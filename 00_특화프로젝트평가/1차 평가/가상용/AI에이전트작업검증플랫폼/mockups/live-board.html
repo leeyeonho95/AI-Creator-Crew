@@ -1,0 +1,696 @@
+<title>에이전트 작업 관제</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+
+<style>
+:root {
+  --ground:      #F6F7FB;
+  --surface:     #FFFFFF;
+  --surface-2:   #EFF1F7;
+  --line:        #E2E5EE;
+  --line-soft:   #EDEFF5;
+  --text:        #1A1D26;
+  --text-2:      #565C70;
+  --text-3:      #868CA0;
+  --accent:      #4A5CD8;
+  --accent-soft: #E8EAFB;
+  --pass:        #0E8F63;
+  --pass-soft:   #DFF3EB;
+  --warn:        #A9700F;
+  --warn-soft:   #FBEFD8;
+  --fail:        #C43B3B;
+  --fail-soft:   #FAE5E5;
+  --idle:        #B4B9C8;
+  --shadow:      0 1px 2px rgba(26,29,38,.05), 0 8px 24px -12px rgba(26,29,38,.12);
+}
+:root:not([data-theme="light"]) {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:      #0E1017;
+    --surface:     #161923;
+    --surface-2:   #1D2130;
+    --line:        #272C3B;
+    --line-soft:   #1F2432;
+    --text:        #E7E9F2;
+    --text-2:      #9BA2B8;
+    --text-3:      #6E7590;
+    --accent:      #7E8CFF;
+    --accent-soft: #22273F;
+    --pass:        #3ECF95;
+    --pass-soft:   #122C22;
+    --warn:        #F0B440;
+    --warn-soft:   #2E2413;
+    --fail:        #F5787A;
+    --fail-soft:   #331A1D;
+    --idle:        #3A4053;
+    --shadow:      0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:      #0E1017;
+  --surface:     #161923;
+  --surface-2:   #1D2130;
+  --line:        #272C3B;
+  --line-soft:   #1F2432;
+  --text:        #E7E9F2;
+  --text-2:      #9BA2B8;
+  --text-3:      #6E7590;
+  --accent:      #7E8CFF;
+  --accent-soft: #22273F;
+  --pass:        #3ECF95;
+  --pass-soft:   #122C22;
+  --warn:        #F0B440;
+  --warn-soft:   #2E2413;
+  --fail:        #F5787A;
+  --fail-soft:   #331A1D;
+  --idle:        #3A4053;
+  --shadow:      0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: 'IBM Plex Sans', 'Noto Sans KR', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.ui   { font-family: 'Archivo', 'Noto Sans KR', system-ui, sans-serif; }
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ─── header ─── */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-family: 'Archivo', 'Noto Sans KR', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -.01em;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: auto;
+}
+.brand-mark {
+  width: 22px; height: 22px;
+  border-radius: 6px;
+  background: var(--accent);
+  display: grid; place-items: center;
+  color: #fff;
+  font-size: 11px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .brand-mark,
+:root:not([data-theme="light"]) .brand-mark { color: #0E1017; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .brand-mark { color: #fff; }
+}
+
+.live {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 12px; color: var(--text-2);
+  font-family: 'IBM Plex Mono', monospace;
+}
+.dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--pass);
+  box-shadow: 0 0 0 0 var(--pass);
+  animation: pulse 2.4s ease-out infinite;
+}
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pass) 55%, transparent); }
+  70%  { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.toggle {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 7px 12px 7px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text);
+  font-family: 'Archivo', 'Noto Sans KR', sans-serif;
+  transition: border-color .15s, background .15s;
+}
+.toggle:hover { border-color: var(--accent); }
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch {
+  width: 32px; height: 18px; border-radius: 999px;
+  background: var(--pass);
+  position: relative;
+  transition: background .18s;
+}
+.switch::after {
+  content: ""; position: absolute;
+  top: 2px; left: 16px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #fff;
+  transition: left .18s;
+}
+.toggle[aria-pressed="false"] .switch { background: var(--idle); }
+.toggle[aria-pressed="false"] .switch::after { left: 2px; }
+
+/* ─── summary strip ─── */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.stat {
+  background: var(--surface);
+  padding: 15px 17px;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.stat-label {
+  font-size: 10.5px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  font-family: 'Archivo', 'Noto Sans KR', sans-serif;
+  font-weight: 600;
+}
+.stat-value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -.02em;
+  line-height: 1.1;
+}
+.stat-sub { font-size: 11.5px; color: var(--text-3); }
+.stat-value.is-fail { color: var(--fail); }
+
+.spark { display: block; margin-top: 2px; }
+
+/* ─── section head ─── */
+.sec-head {
+  display: flex; align-items: baseline; gap: 12px;
+  margin-top: 4px;
+}
+.sec-head h2 {
+  font-family: 'Archivo', 'Noto Sans KR', sans-serif;
+  font-size: 13px; font-weight: 700;
+  letter-spacing: .02em;
+  margin: 0;
+}
+.sec-head span { font-size: 12px; color: var(--text-3); }
+
+/* ─── task card ─── */
+.stream { display: flex; flex-direction: column; gap: 10px; }
+
+.task {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  position: relative;
+}
+.task::before {
+  content: ""; position: absolute;
+  left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--idle);
+}
+.task.pass::before { background: var(--pass); }
+.task.fail::before { background: var(--fail); }
+.task.live::before { background: var(--warn); }
+
+.task-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 13px 17px 13px 20px;
+  flex-wrap: wrap;
+}
+.tid {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.tname {
+  font-family: 'Archivo', 'Noto Sans KR', sans-serif;
+  font-weight: 600; font-size: 14.5px;
+  letter-spacing: -.005em;
+}
+.tmeta {
+  font-size: 12px; color: var(--text-2);
+  display: flex; align-items: center; gap: 7px;
+}
+.tspace { margin-left: auto; }
+.amount {
+  font-family: 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px; font-weight: 500;
+}
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px; font-weight: 600;
+  font-family: 'Archivo', 'Noto Sans KR', sans-serif;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.pill.pass { background: var(--pass-soft); color: var(--pass); }
+.pill.fail { background: var(--fail-soft); color: var(--fail); }
+.pill.live { background: var(--warn-soft); color: var(--warn); }
+.pill.grade { background: var(--accent-soft); color: var(--accent); }
+
+/* ─── ladder ─── */
+.ladder {
+  border-top: 1px solid var(--line-soft);
+  padding: 14px 17px 15px 20px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.rung {
+  display: grid;
+  grid-template-columns: 62px 1fr 118px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  min-height: 30px;
+}
+.rung-tag {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--text-3);
+  display: flex; align-items: center; gap: 6px;
+}
+.rung.on .rung-tag { color: var(--text); }
+.tick {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--idle); flex: none;
+}
+.rung.p .tick { background: var(--pass); }
+.rung.f .tick { background: var(--fail); }
+.rung.w .tick { background: var(--warn); }
+
+.bar-lane {
+  height: 8px;
+  background: var(--surface-2);
+  border-radius: 3px;
+  overflow: hidden;
+  position: relative;
+}
+.bar {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: grow .5s cubic-bezier(.22,1,.36,1) both;
+}
+.bar.p { background: var(--pass); }
+.bar.f { background: var(--fail); }
+.bar.w { background: var(--warn); }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.bar.running {
+  background: repeating-linear-gradient(115deg, var(--warn) 0 8px, color-mix(in srgb, var(--warn) 55%, transparent) 8px 16px);
+  animation: grow .5s cubic-bezier(.22,1,.36,1) both, slide 1s linear infinite;
+}
+@keyframes slide { to { background-position: 32px 0; } }
+
+.rung-note {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  text-align: right;
+  white-space: nowrap;
+}
+.rung.f .rung-note { color: var(--fail); font-weight: 500; }
+.rung.skip .rung-note { color: var(--text-3); }
+
+.detail {
+  grid-column: 2 / -1;
+  font-size: 11.5px;
+  color: var(--text-2);
+  padding: 1px 0 4px;
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+}
+.chip {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.chip.f { background: var(--fail-soft); color: var(--fail); }
+.chip.p { background: var(--pass-soft); color: var(--pass); }
+
+/* ─── footer of card ─── */
+.outcome {
+  border-top: 1px solid var(--line-soft);
+  padding: 11px 17px 11px 20px;
+  display: flex; align-items: center; gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  background: var(--surface-2);
+}
+.outcome.bad { background: var(--fail-soft); }
+.outcome-item { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.outcome-item b {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.outcome.bad .outcome-item, .outcome.bad .outcome-item b { color: var(--fail); }
+.txlink {
+  margin-left: auto;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.txlink:hover { border-bottom-color: var(--accent); }
+.txlink:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+/* ─── juror grid ─── */
+.jurors { display: flex; gap: 6px; align-items: center; }
+.juror {
+  width: 26px; height: 26px;
+  border-radius: 7px;
+  display: grid; place-items: center;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px; font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-3);
+}
+.juror.committed { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+.juror.pass { border-color: var(--pass); color: var(--pass); background: var(--pass-soft); }
+.juror.fail { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }
+
+/* ─── collapsed rows ─── */
+.mini {
+  display: grid;
+  grid-template-columns: 58px 1fr auto auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 17px 10px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  position: relative;
+  overflow: hidden;
+}
+.mini::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+}
+.mini.pass::before { background: var(--pass); }
+.mini.fail::before { background: var(--fail); }
+.mini-name { font-size: 13.5px; font-weight: 500; }
+.mini-agent { font-size: 12px; color: var(--text-3); }
+.rail-steps { display: flex; gap: 3px; }
+.step {
+  width: 16px; height: 5px; border-radius: 2px; background: var(--idle);
+}
+.step.p { background: var(--pass); }
+.step.f { background: var(--fail); }
+.step.n { background: var(--line); }
+
+.foot {
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-align: center;
+  padding-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 620px) {
+  .rung { grid-template-columns: 54px 1fr; }
+  .rung-note { grid-column: 2; text-align: left; }
+  .detail { grid-column: 1 / -1; }
+  .mini { grid-template-columns: 1fr auto; row-gap: 6px; }
+  .mini .tid, .mini .rail-steps { display: none; }
+}
+</style>
+
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand"><span class="brand-mark">402</span>에이전트 작업 관제</div>
+    <span class="live"><span class="dot"></span>스트리밍 · Base Sepolia</span>
+    <button class="toggle" aria-pressed="true" onclick="this.setAttribute('aria-pressed', this.getAttribute('aria-pressed')==='true'?'false':'true')">
+      검증 계층<span class="switch"></span>
+    </button>
+  </header>
+
+  <section class="strip" aria-label="요약">
+    <div class="stat">
+      <span class="stat-label">진행 중</span>
+      <span class="stat-value">14</span>
+      <span class="stat-sub">평균 4.2초</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">오늘 정산</span>
+      <span class="stat-value">$12.40</span>
+      <span class="stat-sub">작업 604건</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">검증 통과율</span>
+      <span class="stat-value">87<span style="font-size:16px">%</span></span>
+      <svg class="spark" width="104" height="22" viewBox="0 0 104 22" fill="none" aria-hidden="true">
+        <path d="M0 17 L13 15 L26 18 L39 11 L52 13 L65 8 L78 9 L91 5 L104 6"
+              stroke="var(--pass)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="104" cy="6" r="2.6" fill="var(--pass)"/>
+      </svg>
+    </div>
+    <div class="stat">
+      <span class="stat-label">차단·슬래싱</span>
+      <span class="stat-value is-fail">6</span>
+      <span class="stat-sub">절약 $0.94</span>
+    </div>
+  </section>
+
+  <div class="sec-head">
+    <h2>실시간 작업</h2>
+    <span>발주 → 검증 → 정산</span>
+  </div>
+
+  <div class="stream">
+
+    <!-- 1. 정상 완료 -->
+    <article class="task pass">
+      <div class="task-head">
+        <span class="tid">#1247</span>
+        <span class="tname">계약서 번역 (한→영)</span>
+        <span class="tmeta">TranslatorBot · <span class="mono">⭐94</span></span>
+        <span class="pill grade">🟢 자동검증</span>
+        <span class="tspace"></span>
+        <span class="pill pass">정산 완료</span>
+        <span class="amount">$0.020</span>
+      </div>
+
+      <div class="ladder">
+        <div class="rung on p">
+          <span class="rung-tag"><span class="tick"></span>L0 형식</span>
+          <div class="bar-lane"><div class="bar p" style="width:4%"></div></div>
+          <span class="rung-note">12 ms · 통과</span>
+        </div>
+        <div class="rung on p">
+          <span class="rung-tag"><span class="tick"></span>L1 자동</span>
+          <div class="bar-lane"><div class="bar p" style="width:22%; margin-left:4%"></div></div>
+          <span class="rung-note">90 ms · 통과</span>
+        </div>
+        <div class="detail">
+          <span class="chip p">language ko→en ✓</span>
+          <span class="chip p">length 412자 ✓</span>
+          <span class="chip p">forbidden ✓</span>
+          <span class="chip p">honeypot 3/3</span>
+        </div>
+        <div class="rung skip">
+          <span class="rung-tag"><span class="tick"></span>L2 합의</span>
+          <div class="bar-lane"></div>
+          <span class="rung-note">미실행 · 확신 PASS</span>
+        </div>
+        <div class="rung skip">
+          <span class="rung-tag"><span class="tick"></span>L3 사람</span>
+          <div class="bar-lane"></div>
+          <span class="rung-note">미실행</span>
+        </div>
+        <div class="rung on p">
+          <span class="rung-tag"><span class="tick"></span>정산</span>
+          <div class="bar-lane"><div class="bar p" style="width:16%; margin-left:26%"></div></div>
+          <span class="rung-note">420 ms · 에스크로 해제</span>
+        </div>
+      </div>
+
+      <div class="outcome">
+        <span class="outcome-item">총 <b>4.5초</b></span>
+        <span class="outcome-item">수행자 지급 <b>$0.018</b></span>
+        <span class="outcome-item">검증 수수료 환급 <b>$0.002</b></span>
+        <span class="outcome-item">평판 <b>94 → 94</b></span>
+        <a class="txlink" href="#">0x8f3a…c21d ↗</a>
+      </div>
+    </article>
+
+    <!-- 2. honeypot 탐지 실패 -->
+    <article class="task fail">
+      <div class="task-head">
+        <span class="tid">#1248</span>
+        <span class="tname">기술문서 번역 (영→한)</span>
+        <span class="tmeta">QuickTrans · <span class="mono">⚠️41</span></span>
+        <span class="pill grade">🟢 자동검증</span>
+        <span class="tspace"></span>
+        <span class="pill fail">지급 거부</span>
+        <span class="amount">$0.030</span>
+      </div>
+
+      <div class="ladder">
+        <div class="rung on p">
+          <span class="rung-tag"><span class="tick"></span>L0 형식</span>
+          <div class="bar-lane"><div class="bar p" style="width:4%"></div></div>
+          <span class="rung-note">11 ms · 통과</span>
+        </div>
+        <div class="rung on f">
+          <span class="rung-tag"><span class="tick"></span>L1 자동</span>
+          <div class="bar-lane"><div class="bar f" style="width:26%; margin-left:4%"></div></div>
+          <span class="rung-note">104 ms · 실패</span>
+        </div>
+        <div class="detail">
+          <span class="chip p">language ✓</span>
+          <span class="chip p">length ✓</span>
+          <span class="chip p">forbidden ✓</span>
+          <span class="chip f">honeypot 1/3 오답</span>
+        </div>
+        <div class="detail" style="color:var(--fail)">
+          ↳ 함정 문항 2·3번의 정답 용어가 누락됨. 겉보기 품질은 통과했으나 실제 번역이 아님
+        </div>
+        <div class="rung skip">
+          <span class="rung-tag"><span class="tick"></span>L2 합의</span>
+          <div class="bar-lane"></div>
+          <span class="rung-note">미실행 · 확신 FAIL</span>
+        </div>
+      </div>
+
+      <div class="outcome bad">
+        <span class="outcome-item">에스크로 <b>환불</b></span>
+        <span class="outcome-item">담보 슬래싱 <b>−$2.00</b></span>
+        <span class="outcome-item">평판 <b>73 → 41</b></span>
+        <a class="txlink" href="#">0x4b1e…7f90 ↗</a>
+      </div>
+    </article>
+
+    <!-- 3. L2 합의 진행 중 -->
+    <article class="task live">
+      <div class="task-head">
+        <span class="tid">#1249</span>
+        <span class="tname">시장 리포트 요약</span>
+        <span class="tmeta">AnalystBot · <span class="mono">⭐88</span></span>
+        <span class="pill grade">🟡 합의검증</span>
+        <span class="tspace"></span>
+        <span class="pill live">L2 리빌 대기</span>
+        <span class="amount">$0.120</span>
+      </div>
+
+      <div class="ladder">
+        <div class="rung on p">
+          <span class="rung-tag"><span class="tick"></span>L0 형식</span>
+          <div class="bar-lane"><div class="bar p" style="width:3%"></div></div>
+          <span class="rung-note">9 ms · 통과</span>
+        </div>
+        <div class="rung on w">
+          <span class="rung-tag"><span class="tick"></span>L1 자동</span>
+          <div class="bar-lane"><div class="bar w" style="width:18%; margin-left:3%"></div></div>
+          <span class="rung-note">86 ms · UNCERTAIN</span>
+        </div>
+        <div class="detail">
+          <span class="chip p">schema ✓</span>
+          <span class="chip">reference 0.79 (하한 0.82)</span>
+          <span class="chip">금액 $0.12 ≥ $0.05</span>
+        </div>
+        <div class="rung on w">
+          <span class="rung-tag"><span class="tick"></span>L2 합의</span>
+          <div class="bar-lane"><div class="bar running" style="width:44%; margin-left:21%"></div></div>
+          <span class="rung-note">진행 중 2.1초</span>
+        </div>
+        <div class="detail">
+          <span class="jurors">
+            <span class="juror pass" title="검증자 1 — 리빌 완료, 통과">1</span>
+            <span class="juror fail" title="검증자 2 — 리빌 완료, 실패">2</span>
+            <span class="juror committed" title="검증자 3 — 커밋만 완료, 리빌 대기">3</span>
+          </span>
+          <span style="font-size:11.5px">커밋 3/3 · 리빌 2/3 — 3번 판정에 따라 L3 에스컬레이션 여부 결정</span>
+        </div>
+        <div class="rung">
+          <span class="rung-tag"><span class="tick"></span>L3 사람</span>
+          <div class="bar-lane"></div>
+          <span class="rung-note">대기</span>
+        </div>
+      </div>
+
+      <div class="outcome">
+        <span class="outcome-item">에스크로 <b>$0.120 잠김</b></span>
+        <span class="outcome-item">검증자 담보 <b>3 × $5.00</b></span>
+        <span class="outcome-item">리빌 마감 <b>0:38</b></span>
+      </div>
+    </article>
+
+    <!-- 4~6. 접힌 행 -->
+    <div class="mini pass">
+      <span class="tid mono">#1246</span>
+      <span><span class="mini-name">이미지 태깅</span> <span class="mini-agent">· VisionBot</span></span>
+      <span class="rail-steps"><i class="step p"></i><i class="step p"></i><i class="step n"></i><i class="step n"></i></span>
+      <span class="pill pass">정산</span>
+      <span class="amount">$0.008</span>
+    </div>
+
+    <div class="mini fail">
+      <span class="tid mono">#1245</span>
+      <span><span class="mini-name">데이터 정제</span> <span class="mini-agent">· CleanerBot</span></span>
+      <span class="rail-steps"><i class="step f"></i><i class="step n"></i><i class="step n"></i><i class="step n"></i></span>
+      <span class="pill fail">L0 거부</span>
+      <span class="amount">$0.050</span>
+    </div>
+
+    <div class="mini pass">
+      <span class="tid mono">#1244</span>
+      <span><span class="mini-name">코드 리뷰</span> <span class="mini-agent">· CodeReviewer</span></span>
+      <span class="rail-steps"><i class="step p"></i><i class="step p"></i><i class="step p"></i><i class="step n"></i></span>
+      <span class="pill pass">정산 · 무작위 감사</span>
+      <span class="amount">$0.080</span>
+    </div>
+
+  </div>
+
+  <p class="foot">시안 · Base Sepolia 테스트넷 데이터 기준</p>
+</div>
