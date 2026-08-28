@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>의사결정 예측시장 서비스 흐름</title>
+</head>
+<body>
+<title>의사결정 예측시장 서비스 흐름</title>
+<style>
+  :root {
+    --paper:      #F2F4F6;
+    --surface:    #FFFFFF;
+    --surface-2:  #E9ECF0;
+    --ink:        #14171C;
+    --ink-soft:   #4A5261;
+    --muted:      #77808F;
+    --line:       #D3D9E0;
+    --line-soft:  #E3E7EC;
+    --chain:      #14595E;
+    --chain-bg:   #DCEBEA;
+    --amber:      #96600A;
+    --amber-bg:   #F2E7CE;
+    --void:       #8B93A1;
+    --shadow:     0 1px 2px rgba(20,23,28,.06), 0 8px 24px -16px rgba(20,23,28,.28);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:      #0F1216;
+      --surface:    #171B21;
+      --surface-2:  #1F242B;
+      --ink:        #E9EBEE;
+      --ink-soft:   #B3BAC5;
+      --muted:      #8A93A0;
+      --line:       #2C333C;
+      --line-soft:  #232931;
+      --chain:      #5BB8BC;
+      --chain-bg:   #163234;
+      --amber:      #E2AC4C;
+      --amber-bg:   #382E17;
+      --void:       #6F7885;
+      --shadow:     0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:      #0F1216;
+    --surface:    #171B21;
+    --surface-2:  #1F242B;
+    --ink:        #E9EBEE;
+    --ink-soft:   #B3BAC5;
+    --muted:      #8A93A0;
+    --line:       #2C333C;
+    --line-soft:  #232931;
+    --chain:      #5BB8BC;
+    --chain-bg:   #163234;
+    --amber:      #E2AC4C;
+    --amber-bg:   #382E17;
+    --void:       #6F7885;
+    --shadow:     0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.7);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Pretendard", "Pretendard Variable", -apple-system, "Apple SD Gothic Neo",
+                 "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all;
+  }
+
+  .wrap {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: 56px 24px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+  }
+
+  /* ---- header ---- */
+  header { display: flex; flex-direction: column; gap: 14px; }
+
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--chain);
+    font-weight: 700;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(30px, 5vw, 42px);
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: 62ch;
+    font-size: 17px;
+    color: var(--ink-soft);
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .tag {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    background: var(--surface);
+  }
+  .tag.chain { color: var(--chain); border-color: var(--chain); background: var(--chain-bg); }
+
+  /* ---- sections ---- */
+  section { display: flex; flex-direction: column; gap: 20px; }
+
+  h2 {
+    margin: 0;
+    font-size: 13px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--muted);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.015em; }
+
+  p { margin: 0; }
+
+  /* ---- cast ---- */
+  .cast { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+  .cast-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    box-shadow: var(--shadow);
+  }
+  .cast-card b { font-size: 15px; }
+  .cast-card span { font-size: 14px; color: var(--ink-soft); }
+
+  /* ---- figure ---- */
+  figure {
+    margin: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px 20px 18px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .scroller { overflow-x: auto; }
+  figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  figcaption { font-size: 13.5px; color: var(--muted); text-align: center; text-wrap: balance; }
+
+  /* ---- svg node styling ---- */
+  .flow { font-family: inherit; }
+  .flow .box       { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+  .flow .box-chain { fill: var(--chain-bg);  stroke: var(--chain); stroke-width: 1.75; }
+  .flow .box-amber { fill: var(--amber-bg);  stroke: var(--amber); stroke-width: 1.75; }
+  .flow .box-void  { fill: none; stroke: var(--void); stroke-width: 1.5; stroke-dasharray: 5 4; }
+
+  .flow .t      { fill: var(--ink); font-size: 14px; font-weight: 650; }
+  .flow .t-sub  { fill: var(--ink-soft); font-size: 11.5px; font-weight: 500; }
+  .flow .t-void { fill: var(--void); font-size: 14px; font-weight: 650; }
+  .flow .t-void-sub { fill: var(--void); font-size: 11.5px; }
+  .flow .t-num  { fill: var(--chain); font-size: 11px; font-weight: 800;
+                  font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .flow .t-edge { fill: var(--muted); font-size: 11px; font-weight: 600; }
+  .flow .t-edge-amber { fill: var(--amber); font-size: 11px; font-weight: 700; }
+
+  .flow .link       { stroke: var(--line); stroke-width: 1.75; fill: none; }
+  .flow .link-chain { stroke: var(--chain); stroke-width: 2; fill: none; }
+  .flow .link-amber { stroke: var(--amber); stroke-width: 2.25; fill: none; }
+  .flow .link-void  { stroke: var(--void); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+
+  .flow .band { fill: var(--chain); opacity: .05; }
+  .flow .band-line { stroke: var(--chain); stroke-width: 1; stroke-dasharray: 3 4; opacity: .45; }
+  .flow .band-label { fill: var(--chain); font-size: 10.5px; font-weight: 800; letter-spacing: .1em;
+                      font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+  /* ---- legend ---- */
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center;
+            font-size: 12.5px; color: var(--ink-soft); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 16px; height: 12px; border-radius: 3px; display: inline-block; }
+  .sw-chain { background: var(--chain-bg); border: 1.5px solid var(--chain); }
+  .sw-off   { background: var(--surface-2); border: 1.5px solid var(--line); }
+  .sw-amber { background: var(--amber-bg); border: 1.5px solid var(--amber); }
+  .sw-void  { background: none; border: 1.5px dashed var(--void); }
+
+  /* ---- steps ---- */
+  .steps { display: flex; flex-direction: column; gap: 10px; }
+
+  .step {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 4px 14px;
+    box-shadow: var(--shadow);
+  }
+  .step.key { border-color: var(--chain); }
+
+  .step-n {
+    grid-row: 1 / span 2;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--muted);
+    padding-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .step.key .step-n { color: var(--chain); }
+
+  .step-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+  .step-head b { font-size: 16px; }
+
+  .where {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .where.on  { color: var(--chain); background: var(--chain-bg); }
+  .where.off { color: var(--muted); background: var(--surface-2); }
+
+  .io { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+  .io-row { display: grid; grid-template-columns: 46px 1fr; gap: 10px; font-size: 14px; }
+  .io-row dt { color: var(--muted); font-size: 12px; font-weight: 700; padding-top: 2px; }
+  .io-row dd { margin: 0; color: var(--ink-soft); }
+  .io-row code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    background: var(--surface-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+
+  /* ---- results table ---- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 14.5px; }
+  th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+  th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  tr.flip td { background: var(--amber-bg); }
+  tr.flip td:first-child { font-weight: 700; }
+
+  .bars { display: flex; flex-direction: column; gap: 10px; }
+  .bar-row { display: grid; grid-template-columns: 96px 1fr 52px; align-items: center; gap: 12px; font-size: 14px; }
+  .bar-track { height: 12px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--amber); border-radius: 999px; }
+  .bar-val { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink-soft); font-weight: 600; }
+  .bar-lbl { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+  /* ---- callout ---- */
+  .callout {
+    border-left: 3px solid var(--chain);
+    background: var(--surface);
+    border-radius: 0 10px 10px 0;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .callout b { font-size: 15px; }
+  .callout p { font-size: 14.5px; color: var(--ink-soft); }
+
+  /* ---- screens ---- */
+  .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .screen {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .screen.demo { border-color: var(--amber); }
+  .screen small { font-size: 11px; font-weight: 800; letter-spacing: .07em; color: var(--muted);
+                  font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .screen.demo small { color: var(--amber); }
+  .screen b { font-size: 15px; }
+  .screen span { font-size: 13px; color: var(--ink-soft); }
+
+  footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 20px; }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 40px 16px 72px; gap: 44px; }
+    .io-row { grid-template-columns: 1fr; gap: 2px; }
+    .bar-row { grid-template-columns: 78px 1fr 46px; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">2차 프로젝트 · 서비스 흐름</div>
+    <h1>의사결정 예측시장</h1>
+    <p class="lede">
+      투표 대신 <b>시장에 물어보고, 그 답대로 실행한다.</b> 참여자가 담보를 걸면 조건부 티켓 두 장으로 쪼개지고,
+      마감 시각에 컨트랙트가 스스로 결정을 집행한 뒤 선택되지 않은 쪽을 전액 환불한다.
+      같은 안건을 한국 인구 표본으로 다시 돌려 <b>참여자 구성이 결정을 바꾸는지</b> 검증한다.
+      예/아니오로 답할 수 있고 결과를 숫자로 잴 수 있으면 <b>공공 정책 · 기업 · DAO · 게임</b> 어디든 같은 컨트랙트가 처리한다.
+    </p>
+    <div class="meta">
+      <span class="tag chain">Polygon Amoy</span>
+      <span class="tag">조건부 토큰</span>
+      <span class="tag">TWAP 자동 집행</span>
+      <span class="tag">분야 무관</span>
+      <span class="tag">페르소나 100만</span>
+      <span class="tag">Spark 시뮬레이션</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>등장인물</h2>
+    <div class="cast">
+      <div class="cast-card">
+        <b>제안자</b>
+        <span>안건과 판정 기준선을 등록한다</span>
+      </div>
+      <div class="cast-card">
+        <b>참여자</b>
+        <span>담보를 걸고 두 시장에서 거래한다</span>
+      </div>
+      <div class="cast-card">
+        <b>연구자</b>
+        <span>같은 안건을 표본만 바꿔 다시 돌린다</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>전체 흐름</h2>
+
+    <figure>
+      <div class="scroller">
+        <svg class="flow" viewBox="0 0 720 1180" width="720" role="img"
+             aria-label="담보가 통과·부결 조건부 티켓 두 장으로 쪼개져 각각 거래되고, 마감 시 컨트랙트가 TWAP으로 한쪽을 채택하면 나머지 시장은 무효 처리되어 전액 환불되며, 같은 안건이 시뮬레이터로 넘어가 표본별로 재실행되는 흐름">
+
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5"
+                    markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--line)"/>
+            </marker>
+            <marker id="ar-c" viewBox="0 0 10 10" refX="9" refY="5"
+                    markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--chain)"/>
+            </marker>
+            <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5"
+                    markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--amber)"/>
+            </marker>
+            <marker id="ar-v" viewBox="0 0 10 10" refX="9" refY="5"
+                    markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--void)"/>
+            </marker>
+          </defs>
+
+          <!-- on-chain bands (03 은 오프체인이므로 띠에서 제외) -->
+          <rect class="band" x="96" y="24" width="528" height="200" rx="14"/>
+          <rect class="band-line" x="96" y="24" width="528" height="200" rx="14" fill="none"/>
+          <text class="band-label" x="112" y="46">ON-CHAIN</text>
+
+          <rect class="band" x="96" y="300" width="528" height="606" rx="14"/>
+          <rect class="band-line" x="96" y="300" width="528" height="606" rx="14" fill="none"/>
+          <text class="band-label" x="112" y="322">ON-CHAIN</text>
+
+          <!-- 1 -->
+          <rect class="box-chain" x="230" y="66" width="260" height="56" rx="9"/>
+          <text class="t-num"  x="246" y="88">01</text>
+          <text class="t"      x="272" y="90">안건 등록</text>
+          <text class="t-sub"  x="272" y="108">제목 · 목표 지표 · 기준선 · 마감</text>
+          <line class="link-chain" x1="360" y1="122" x2="360" y2="152" marker-end="url(#ar-c)"/>
+          <text class="t-edge" x="372" y="141">createProposal()</text>
+
+          <!-- 2 -->
+          <rect class="box-chain" x="230" y="154" width="260" height="56" rx="9"/>
+          <text class="t-num"  x="246" y="176">02</text>
+          <text class="t"      x="272" y="178">시장 두 개 생성</text>
+          <text class="t-sub"  x="272" y="196">통과 시장 · 부결 시장 · 초기 유동성</text>
+          <line class="link" x1="360" y1="210" x2="360" y2="240" marker-end="url(#ar)"/>
+
+          <!-- 3 (off-chain, sits outside band visually via muted style) -->
+          <rect class="box" x="230" y="242" width="260" height="52" rx="9"/>
+          <text class="t-num"  x="246" y="264" style="fill:var(--muted)">03</text>
+          <text class="t"      x="272" y="266">참여자 입장</text>
+          <text class="t-sub"  x="272" y="283">QR 스캔 → 지갑 연결 · 체험 토큰</text>
+          <line class="link-chain" x1="360" y1="294" x2="360" y2="324" marker-end="url(#ar-c)"/>
+
+          <!-- 4 collateral -->
+          <rect class="box-chain" x="230" y="326" width="260" height="56" rx="9"/>
+          <text class="t-num"  x="246" y="348">04</text>
+          <text class="t"      x="272" y="350">담보 100 예치</text>
+          <text class="t-sub"  x="272" y="368">split() — 티켓 두 장으로 쪼갬</text>
+
+          <!-- split -->
+          <path class="link-chain" d="M 360 382 L 360 402"/>
+          <path class="link-chain" d="M 360 402 L 200 402 L 200 430" marker-end="url(#ar-c)"/>
+          <path class="link-chain" d="M 360 402 L 520 402 L 520 430" marker-end="url(#ar-c)"/>
+
+          <!-- two conditional tokens -->
+          <rect class="box-chain" x="104" y="432" width="192" height="50" rx="9"/>
+          <text class="t"     x="200" y="454" text-anchor="middle">통과 조건부 100</text>
+          <text class="t-sub" x="200" y="471" text-anchor="middle">도입됐을 때만 유효</text>
+
+          <rect class="box-chain" x="424" y="432" width="192" height="50" rx="9"/>
+          <text class="t"     x="520" y="454" text-anchor="middle">부결 조건부 100</text>
+          <text class="t-sub" x="520" y="471" text-anchor="middle">부결됐을 때만 유효</text>
+
+          <line class="link" x1="200" y1="482" x2="200" y2="512" marker-end="url(#ar)"/>
+          <line class="link" x1="520" y1="482" x2="520" y2="512" marker-end="url(#ar)"/>
+
+          <!-- 5 trading -->
+          <rect class="box-chain" x="104" y="514" width="192" height="62" rx="9"/>
+          <text class="t-num" x="118" y="534">05</text>
+          <text class="t"     x="200" y="540" text-anchor="middle">통과 시장 거래</text>
+          <text class="t-sub" x="200" y="558" text-anchor="middle">&quot;도입하면 5,000명 넘을까&quot;</text>
+          <text class="t-sub" x="200" y="571" text-anchor="middle">YES 64.8%</text>
+
+          <rect class="box-chain" x="424" y="514" width="192" height="62" rx="9"/>
+          <text class="t-num" x="438" y="534">05</text>
+          <text class="t"     x="520" y="540" text-anchor="middle">부결 시장 거래</text>
+          <text class="t-sub" x="520" y="558" text-anchor="middle">&quot;안 하면 5,000명 넘을까&quot;</text>
+          <text class="t-sub" x="520" y="571" text-anchor="middle">YES 37.1%</text>
+
+          <!-- merge -->
+          <path class="link-chain" d="M 200 576 L 200 606 L 360 606"/>
+          <path class="link-chain" d="M 520 576 L 520 606 L 360 606"/>
+          <line class="link-chain" x1="360" y1="606" x2="360" y2="636" marker-end="url(#ar-c)"/>
+
+          <!-- 6 decision -->
+          <rect class="box-chain" x="200" y="638" width="320" height="66" rx="9"/>
+          <text class="t-num" x="216" y="660">06</text>
+          <text class="t"     x="360" y="664" text-anchor="middle">마감 · TWAP · 자동 집행</text>
+          <text class="t-sub" x="360" y="682" text-anchor="middle">마지막 30분 시간가중평균 비교</text>
+          <text class="t-sub" x="360" y="695" text-anchor="middle">64.8% &gt; 37.1% → 도입 · 되돌릴 수 없음</text>
+
+          <!-- branch after decision -->
+          <path class="link-amber" d="M 360 704 L 360 724 L 200 724 L 200 754" marker-end="url(#ar-a)"/>
+          <path class="link-void"  d="M 360 704 L 360 724 L 520 724 L 520 754" marker-end="url(#ar-v)"/>
+          <text class="t-edge-amber" x="212" y="742">채택</text>
+          <text class="t-edge" x="470" y="742" style="fill:var(--void)">무효</text>
+
+          <rect class="box-amber" x="104" y="756" width="192" height="56" rx="9"/>
+          <text class="t"     x="200" y="778" text-anchor="middle">통과 시장 존속</text>
+          <text class="t-sub" x="200" y="796" text-anchor="middle">실제 결과로 정산 대기</text>
+
+          <rect class="box-void" x="424" y="756" width="192" height="56" rx="9"/>
+          <text class="t-void"     x="520" y="778" text-anchor="middle">부결 시장 소멸</text>
+          <text class="t-void-sub" x="520" y="796" text-anchor="middle">일어나지 않은 세계</text>
+
+          <line class="link-void" x1="520" y1="812" x2="520" y2="838" marker-end="url(#ar-v)"/>
+
+          <!-- 7 refund -->
+          <rect class="box-chain" x="424" y="840" width="192" height="50" rx="9"/>
+          <text class="t-num" x="438" y="860">07</text>
+          <text class="t"     x="520" y="864" text-anchor="middle">전액 환불</text>
+          <text class="t-sub" x="520" y="880" text-anchor="middle">redeem() — 컨트랙트가 반환</text>
+
+          <!-- off-chain band -->
+          <rect class="band" x="96" y="920" width="528" height="228" rx="14" style="fill:var(--muted);opacity:.04"/>
+          <rect x="96" y="920" width="528" height="228" rx="14" fill="none"
+                stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" opacity=".4"/>
+          <text class="band-label" x="112" y="942" style="fill:var(--muted)">OFF-CHAIN</text>
+
+          <!-- hand-off arrow -->
+          <path class="link" d="M 200 812 L 200 962" marker-end="url(#ar)"/>
+          <text class="t-edge" x="212" y="900">같은 안건을</text>
+          <text class="t-edge" x="212" y="914">표본만 바꿔 재실행</text>
+
+          <!-- 8 simulation -->
+          <rect class="box" x="104" y="964" width="512" height="66" rx="9"/>
+          <text class="t-num" x="120" y="986" style="fill:var(--muted)">08</text>
+          <text class="t"     x="360" y="990" text-anchor="middle">시뮬레이션 재실행</text>
+          <text class="t-sub" x="360" y="1008" text-anchor="middle">페르소나 100만 → 표본 추출 → 거래자 변환 → 1,000회 반복</text>
+          <text class="t-sub" x="360" y="1021" text-anchor="middle">인구 대표 · 실제 참여자 · 세대 배제 · 공격자 10/20/30%</text>
+
+          <line class="link" x1="360" y1="1030" x2="360" y2="1058" marker-end="url(#ar)"/>
+
+          <!-- 9 dashboard -->
+          <rect class="box" x="104" y="1060" width="512" height="60" rx="9"/>
+          <text class="t-num" x="120" y="1082" style="fill:var(--muted)">09</text>
+          <text class="t"     x="360" y="1086" text-anchor="middle">시나리오 비교 대시보드</text>
+          <text class="t-sub" x="360" y="1104" text-anchor="middle">결정 · 정확도 · 세대별 후생 · 조작 성공률</text>
+
+        </svg>
+      </div>
+
+      <div class="legend">
+        <span><i class="swatch sw-chain"></i>온체인 — 컨트랙트가 실행</span>
+        <span><i class="swatch sw-off"></i>오프체인 — 서버·Spark</span>
+        <span><i class="swatch sw-amber"></i>채택된 경로</span>
+        <span><i class="swatch sw-void"></i>무효 처리된 경로</span>
+      </div>
+
+      <figcaption>
+        담보 한 장이 조건부 티켓 두 장으로 쪼개져 각각 거래되고, 마감 시 컨트랙트가 TWAP으로 한쪽을 채택하면
+        나머지 시장은 통째로 사라지며 예치금이 전액 환불된다.
+      </figcaption>
+    </figure>
+
+    <div class="callout">
+      <b>이 그림에서 봐야 할 곳은 04와 06입니다</b>
+      <p>
+        04에서 담보가 <b>둘로 쪼개지는 것</b>이 이 시스템의 핵심입니다. 티켓이 복사되는 게 아니라
+        &quot;도입됐을 때만 쓸 수 있는 돈&quot;과 &quot;도입 안 됐을 때만 쓸 수 있는 돈&quot;으로 나뉩니다.
+        이게 있어야 사람들이 <b>일어나지 않을 수도 있는 상황</b>에 정직하게 베팅합니다.
+        06에서는 사람이 아니라 컨트랙트가 결정을 집행합니다. 뒤집을 수 있으면 아무도 참여하지 않고,
+        참여가 없으면 이 방식 자체가 성립하지 않습니다.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>단계별 입출력</h2>
+    <div class="steps">
+
+      <div class="step key">
+        <div class="step-n">01</div>
+        <div class="step-head"><b>안건 등록</b><span class="where on">ON-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>입력</dt><dd>제목 · 목표 지표 · 판정 기준선 <code>5,000명</code> · 마감 시각 · 초기 유동성</dd></div>
+          <div class="io-row"><dt>처리</dt><dd>검증 후 <code>createProposal()</code> 호출</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>안건 ID · 컨트랙트 주소 · 트랜잭션 해시 · 공유 QR</dd></div>
+        </dl>
+      </div>
+
+      <div class="step key">
+        <div class="step-n">02</div>
+        <div class="step-head"><b>시장 두 개 생성</b><span class="where on">ON-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>처리</dt><dd>통과 시장 &quot;도입하면 5,000명 넘을까&quot; / 부결 시장 &quot;안 하면 넘을까&quot;</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>AMM 초기화 · 양쪽 시작가 50%</dd></div>
+        </dl>
+      </div>
+
+      <div class="step">
+        <div class="step-n">03</div>
+        <div class="step-head"><b>참여자 입장</b><span class="where off">OFF-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>입력</dt><dd>QR 스캔 또는 링크</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>지갑 연결 또는 체험 계정 · 테스트 토큰 1,000 지급</dd></div>
+        </dl>
+      </div>
+
+      <div class="step key">
+        <div class="step-n">04</div>
+        <div class="step-head"><b>담보 예치 → 티켓 분할</b><span class="where on">ON-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>입력</dt><dd>담보 <code>100</code></dd></div>
+          <div class="io-row"><dt>처리</dt><dd><code>split()</code> — 통과 조건부 100 + 부결 조건부 100으로 분할</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>조건부 티켓 두 종류. 결정 후 한쪽은 담보로 되돌아옴</dd></div>
+        </dl>
+      </div>
+
+      <div class="step key">
+        <div class="step-n">05</div>
+        <div class="step-head"><b>거래</b><span class="where on">ON-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>입력</dt><dd>시장 선택 · YES/NO · 수량 <code>50</code></dd></div>
+          <div class="io-row"><dt>처리</dt><dd>AMM이 비용 산출 → <code>trade()</code> → 가격 이동</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>YES 티켓 50 · 비용 31.2 · 가격 62% → 65% · Tx 해시</dd></div>
+        </dl>
+      </div>
+
+      <div class="step key">
+        <div class="step-n">06</div>
+        <div class="step-head"><b>마감 · 자동 결정</b><span class="where on">ON-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>입력</dt><dd>없음 — 마감 시각 도달로 자동 실행</dd></div>
+          <div class="io-row"><dt>처리</dt><dd>마지막 30분 TWAP 비교. 순간 조작을 막는 장치</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>통과 64.8% vs 부결 37.1% → <b>도입 확정.</b> 관리자도 변경 불가</dd></div>
+        </dl>
+      </div>
+
+      <div class="step key">
+        <div class="step-n">07</div>
+        <div class="step-head"><b>무효 시장 환불</b><span class="where on">ON-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>처리</dt><dd>부결 시장 전체 무효화 → <code>redeem()</code></dd></div>
+          <div class="io-row"><dt>출력</dt><dd>해당 시장 예치금 전액 반환</dd></div>
+        </dl>
+      </div>
+
+      <div class="step">
+        <div class="step-n">08</div>
+        <div class="step-head"><b>시뮬레이션 재실행</b><span class="where off">OFF-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>입력</dt><dd>안건 ID · 시나리오 선택 · 참여자 수 <code>10,000</code> · 반복 <code>1,000</code></dd></div>
+          <div class="io-row"><dt>처리</dt><dd>페르소나 100만 로드 → 표본 추출 → 나이·직업·취미를 위험선호·자금력·정보우위로 변환 → Spark 분산 실행</dd></div>
+          <div class="io-row"><dt>출력</dt><dd>시나리오별 결정과 정확도. 정답은 시뮬레이션이라 이미 알고 있음</dd></div>
+        </dl>
+      </div>
+
+      <div class="step">
+        <div class="step-n">09</div>
+        <div class="step-head"><b>결과 대시보드</b><span class="where off">OFF-CHAIN</span></div>
+        <dl class="io">
+          <div class="io-row"><dt>출력</dt><dd>시나리오 비교표 · 세대별 후생 · 조작 저항성 곡선</dd></div>
+        </dl>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>08~09에서 나오는 결과</h2>
+
+    <h3>같은 안건, 표본만 교체</h3>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>참여자 구성</th>
+            <th>결정</th>
+            <th class="num">정확도</th>
+            <th class="num">60대 후생</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>인구 대표 표본</td><td>도입</td><td class="num">87%</td><td class="num">+12</td></tr>
+          <tr class="flip"><td>실제 참여자 분포</td><td>미도입</td><td class="num">61%</td><td class="num">−3</td></tr>
+          <tr><td>60대 이상 배제</td><td>도입</td><td class="num">84%</td><td class="num">−18</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:14px;color:var(--muted)">
+      같은 안건인데 <b>참여자 구성만 바꿨더니 결론이 뒤집힌다.</b> 표의 수치는 예시이며 실제 값은 실험으로 산출한다.
+    </p>
+
+    <h3 style="margin-top:12px">조작 저항성</h3>
+    <div class="bars">
+      <div class="bar-row">
+        <span class="bar-lbl">자금 10%</span>
+        <span class="bar-track"><span class="bar-fill" style="width:7%"></span></span>
+        <span class="bar-val">3%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl">자금 20%</span>
+        <span class="bar-track"><span class="bar-fill" style="width:44%"></span></span>
+        <span class="bar-val">18%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl">자금 30%</span>
+        <span class="bar-track"><span class="bar-fill" style="width:100%"></span></span>
+        <span class="bar-val">41%</span>
+      </div>
+    </div>
+    <p style="font-size:14px;color:var(--muted)">
+      공격자가 전체 자금에서 차지하는 비중별 <b>나쁜 결정 유도 성공률.</b>
+      시스템의 한계를 스스로 측정한 결과이므로 발표에서 먼저 밝힌다.
+    </p>
+  </section>
+
+  <section>
+    <h2>화면</h2>
+    <div class="screens">
+      <div class="screen"><small>01</small><b>안건 목록</b><span>진행 중 · 종료</span></div>
+      <div class="screen demo"><small>02 · 데모</small><b>안건 상세 · 거래</b><span>가격 확인, 사고팔기</span></div>
+      <div class="screen demo"><small>03 · 데모</small><b>결정 결과</b><span>자동 집행 · 환불</span></div>
+      <div class="screen"><small>04</small><b>안건 등록</b><span>제안자 전용</span></div>
+      <div class="screen"><small>05</small><b>시뮬레이션 설정</b><span>시나리오 선택</span></div>
+      <div class="screen demo"><small>06 · 데모</small><b>시나리오 비교</b><span>발표 하이라이트</span></div>
+    </div>
+  </section>
+
+  <footer>
+    상세 설계는 <code>주제설명.md</code> 참조 · 페르소나 데이터 출처 NVIDIA Nemotron-Personas-Korea (CC BY 4.0) ·
+    수치는 예시이며 실제 값은 W4~W5 실험으로 산출
+  </footer>
+
+</div>
+</body>
+</html>
