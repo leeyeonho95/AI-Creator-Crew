@@ -35,7 +35,8 @@ Java, Spring Boot와 MySQL의 정확한 버전은 인프라 및 팀 환경을 �
 
 - [기술 결정](./docs/decisions.md)
 - [로컬 개발환경](./docs/local-setup.md)
+- [핵심 도메인 정책](./docs/domain-policy.md)
+- [도메인 상태 머신](./docs/state-machine.md)
 - [데이터베이스 설계](./docs/database/README.md)
 
-상태 머신, API 및 블록체인 연동 문서는 각 설계가 시작될 때 추가한다.
-
+API와 상세 블록체인 연동 문서는 각 설계가 시작될 때 추가한다.
