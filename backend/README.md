@@ -20,16 +20,16 @@ AI 이미지 아레나의 오프체인 서비스 로직을 담당하는 Spring B
 | Language | Java |
 | Framework | Spring Boot |
 | ORM | Spring Data JPA |
-| Database | MySQL 8.x |
+| Database | PostgreSQL (버전 미정) |
 | Migration | Flyway |
 | Local Database | Docker Compose |
-| Database Client | MySQL Workbench |
+| Database Client | pgAdmin 4 |
 | ERD | dbdiagram.io |
-| Authentication | SSAFY API + 서비스 JWT |
+| Authentication | 외부 인증 제공자(SSAFY·Google·Kakao 등) + 서비스 JWT |
 | Object Storage | 미정 |
 | Blockchain | EVM 계열, 세부 네트워크 미정 |
 
-Java, Spring Boot와 MySQL의 정확한 버전은 인프라 및 팀 환경을 확인한 후 고정한다.
+Java, Spring Boot와 PostgreSQL의 정확한 버전은 인프라 및 팀 환경을 확인한 후 고정한다.
 
 ## 문서
 

@@ -4,7 +4,7 @@
 
 ## 1. 구현 원칙
 
-- 상태는 Java `enum`과 MySQL 문자열 컬럼으로 표현한다.
+- 상태는 Java `enum`과 PostgreSQL 문자열 컬럼으로 표현한다.
 - Controller는 클라이언트가 보낸 상태값을 Entity에 직접 대입하지 않는다.
 - Service가 권한, 현재 상태, 시간과 관련 데이터를 확인한 뒤 Entity의 의미 있는 전이 메서드를 호출한다.
 - Entity는 자신이 허용하지 않는 전이를 거부한다.
@@ -38,7 +38,7 @@ WITHDRAWN
 
 | 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
 | --- | --- | --- | --- | --- |
-| 신규 | SSAFY 또는 개발용 로그인 완료 | `ACTIVE` | SYSTEM | 내부 사용자 최초 생성 |
+| 신규 | 외부 인증 또는 개발용 로그인 완료 | `ACTIVE` | SYSTEM | 내부 사용자 최초 생성 |
 | `ACTIVE` | 계정 정지 | `SUSPENDED` | ADMIN | 제재 사유와 처리자 기록 |
 | `SUSPENDED` | 정지 해제 | `ACTIVE` | ADMIN | 해제 사유 기록 |
 | `ACTIVE` | 탈퇴 | `WITHDRAWN` | USER | 개인정보 처리 정책과 미정산 내역 확인 |

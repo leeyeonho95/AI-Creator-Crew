@@ -1,16 +1,16 @@
 # 백엔드 로컬 개발환경
 
-이 문서는 팀원이 백엔드와 로컬 MySQL을 같은 조건으로 실행하기 위한 절차를 관리한다. 실제 프로젝트 파일이 생성된 후 검증된 명령과 값으로 갱신한다.
+이 문서는 팀원이 백엔드와 로컬 PostgreSQL을 같은 조건으로 실행하기 위한 절차를 관리한다. 실제 프로젝트 파일이 생성된 후 검증된 명령과 값으로 갱신한다.
 
 ## 필요한 프로그램
 
 - JDK: 버전 미정
 - IntelliJ IDEA 또는 Visual Studio Code
 - Docker Desktop
-- MySQL Workbench
+- pgAdmin 4
 - Git
 
-Docker Compose로 MySQL을 실행하므로 Windows에 MySQL Server를 직접 설치하지 않는다. Gradle Wrapper와 프로젝트 의존성을 사용하므로 Gradle과 Flyway CLI도 전역으로 설치하지 않는다.
+Docker Compose로 PostgreSQL을 실행하므로 Windows에 PostgreSQL Server를 직접 설치하지 않는다. Gradle Wrapper와 프로젝트 의존성을 사용하므로 Gradle과 Flyway CLI도 전역으로 설치하지 않는다.
 
 ## 로컬 구성
 
@@ -18,13 +18,13 @@ Docker Compose로 MySQL을 실행하므로 Windows에 MySQL Server를 직접 설
 Spring Boot
     │ JDBC
     ▼
-Docker Compose의 MySQL
+Docker Compose의 PostgreSQL
     ▲
     │ SQL 및 데이터 확인
-MySQL Workbench
+pgAdmin 4
 ```
 
-MySQL Workbench는 DB 서버가 아니라 실행 중인 MySQL에 접속하는 클라이언트이다.
+pgAdmin 4는 DB 서버가 아니라 실행 중인 PostgreSQL에 접속하는 클라이언트이다.
 
 ## 환경 변수
 
@@ -32,7 +32,7 @@ MySQL Workbench는 DB 서버가 아니라 실행 중인 MySQL에 접속하는 �
 
 | 이름 | 설명 | 로컬 예시 |
 | --- | --- | --- |
-| `DB_URL` | MySQL JDBC URL | `jdbc:mysql://localhost:3306/arena` |
+| `DB_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://localhost:5432/arena` |
 | `DB_USERNAME` | 애플리케이션 DB 사용자 | `arena` |
 | `DB_PASSWORD` | 애플리케이션 DB 비밀번호 | 로컬 환경 파일에서 설정 |
 | `JWT_SECRET` | 서비스 JWT 서명 키 | 로컬 환경 파일에서 설정 |
@@ -41,7 +41,7 @@ MySQL Workbench는 DB 서버가 아니라 실행 중인 MySQL에 접속하는 �
 
 ## 예정된 실행 절차
 
-### 1. MySQL 실행
+### 1. PostgreSQL 실행
 
 ```powershell
 docker compose up -d
@@ -55,12 +55,12 @@ docker compose up -d
 
 Spring Boot가 DB에 연결되면 Flyway가 아직 적용되지 않은 마이그레이션만 순서대로 실행한다.
 
-### 3. MySQL Workbench 접속
+### 3. pgAdmin 4 접속
 
 | 항목 | 값 |
 | --- | --- |
 | Host | `localhost` |
-| Port | `3306` |
+| Port | `5432` |
 | Database | `arena` |
 | Username | `arena` |
 | Password | 로컬 환경 설정 참고 |
@@ -78,11 +78,10 @@ docker compose down
 배포 환경에서는 애플리케이션 코드 대신 DB 접속 환경 변수를 변경한다.
 
 ```text
-로컬: jdbc:mysql://localhost:3306/arena
-배포: jdbc:mysql://<cloud-db-host>:3306/arena
+로컬: jdbc:postgresql://localhost:5432/arena
+배포: jdbc:postgresql://<cloud-db-host>:5432/arena
 ```
 
-인프라 담당자는 MySQL 서버, 데이터베이스, 접속 계정, 네트워크와 비밀 값 주입을 준비한다. Flyway는 준비된 데이터베이스에 애플리케이션 테이블과 제약조건을 생성한다.
+인프라 담당자는 PostgreSQL 서버, 데이터베이스, 접속 계정, 네트워크와 비밀 값 주입을 준비한다. Flyway는 준비된 데이터베이스에 애플리케이션 테이블과 제약조건을 생성한다.
 
 로컬 테스트 데이터는 클라우드 DB로 이전하지 않는다. 필요한 기준 데이터와 데모 데이터는 별도의 초기화 방법을 정한다.
-
