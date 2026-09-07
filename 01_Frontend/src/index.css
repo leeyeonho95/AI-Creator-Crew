@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+@import './shared/styles/tokens.css';
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 포커스 링은 크림 배경에서 유일하게 대비가 나오는 색으로 고정한다.
+ * 브라우저 기본값은 팔레트와 안 맞아서 눈에 안 띈다. */
+:focus-visible {
+  outline: 2px solid var(--color-wine);
+  outline-offset: 2px;
+}
