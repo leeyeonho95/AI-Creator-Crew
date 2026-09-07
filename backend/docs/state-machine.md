@@ -1,316 +1,82 @@
-# 백엔드 도메인 상태 머신
+# 도메인 상태 머신
 
-이 문서는 주요 도메인이 가질 수 있는 상태와 허용된 전이를 정의한다. API·Entity·Service와 DB 상태값은 이 문서를 기준으로 맞춘다.
+아래 상태명은 [정책](domain-policy.md)을 표현한 **설계 제안**이다. 아직 Java enum이나 SQL은 없다. 권한·기간·다른 Entity 조건은 Service, 객체 전이는 Entity, 중복 방지는 DB 제약으로 나눈다. 모든 상태 변경에는 UTC 시각과 필요한 실패 사유를 기록한다.
 
-## 1. 구현 원칙
+## User
 
-- 상태는 Java `enum`과 PostgreSQL 문자열 컬럼으로 표현한다.
-- Controller는 클라이언트가 보낸 상태값을 Entity에 직접 대입하지 않는다.
-- Service가 권한, 현재 상태, 시간과 관련 데이터를 확인한 뒤 Entity의 의미 있는 전이 메서드를 호출한다.
-- Entity는 자신이 허용하지 않는 전이를 거부한다.
-- 상태 변경은 `@Transactional` 범위에서 처리한다.
-- 외부 트랜잭션 제출 직후 성공 상태로 변경하지 않는다.
-- 중복 요청은 이미 목표 상태라면 성공으로 처리하거나 동일 결과를 반환할 수 있게 멱등성을 보장한다.
-- 시간 기반 단계에서는 저장된 상태뿐 아니라 실제 마감시간도 모든 쓰기 요청에서 확인한다.
-- 트랜잭션 실패 원문과 재시도 정보는 업무 Entity가 아니라 `BlockchainTransaction`에 보존한다.
+`ACTIVE → SUSPENDED → ACTIVE`, `ACTIVE/SUSPENDED → WITHDRAWN`. 정지·해제는 관리자, 탈퇴는 본인/운영 정책에 따른다. WITHDRAWN 재활성화와 개인정보 보존은 D13 결정 후 구현한다.
 
-## 2. 상태 구현 위치
+## Topic
 
-| 책임 | 구현 위치 | 예시 |
+```text
+DRAFT → PUBLISHED → FINALIZING → CLOSED
+  └──────────────→ CANCELLED
+```
+
+| 전이 | 주체 / 가드 | 처리 |
 | --- | --- | --- |
-| 상태 종류 | 기능별 `domain` | `SubmissionStatus.java` |
-| 객체 자체의 전이 규칙 | Entity 메서드 | `submission.approve()` |
-| 권한·시간·다른 객체 조건 | Service | `SubmissionService.approve()` |
-| HTTP 요청 연결 | Controller | `POST /api/admin/submissions/{id}/approve` |
-| 상태 저장과 조회 | Repository/JPA | `SubmissionRepository` |
-| 시간·이벤트 기반 전이 시작 | Scheduler 또는 이벤트 동기화 Service | 리빌 종료, receipt 확인 |
-| 중복 방지 | DB 제약조건과 Service | 사용자·비교 쌍 유니크 키 |
+| DRAFT → PUBLISHED | ADMIN, 필수 규칙·기간 검증 | 평가 정책 버전 고정 |
+| PUBLISHED → FINALIZING | Scheduler, vote_end_at 도달 | 새 Vote 차단, cutoff/표 집합 고정 |
+| FINALIZING → CLOSED | SYSTEM, 수락 표 집계·Snapshot 저장 완료 | 최종 결과 조회 가능; 봉인 성공과 무관 |
+| DRAFT → CANCELLED | ADMIN | 취소 사유 기록 |
 
-## 3. 사용자 상태
+공개 이후 취소는 보상·평가 처리 정책이 필요하므로 일반 전이로 허용하지 않는다. 집계 실패 시 FINALIZING에 머물고 Job 실패를 기록하여 재개한다. CLOSED 결과의 정정은 새 Snapshot version으로 수행한다.
 
-### 3.1 `UserStatus`
+`canSubmit = PUBLISHED && submission_start_at <= now < submission_end_at`
 
-```text
-ACTIVE
-SUSPENDED
-WITHDRAWN
-```
+`canVote = PUBLISHED && vote_start_at <= now < vote_end_at`
 
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | 외부 인증 또는 개발용 로그인 완료 | `ACTIVE` | SYSTEM | 내부 사용자 최초 생성 |
-| `ACTIVE` | 계정 정지 | `SUSPENDED` | ADMIN | 제재 사유와 처리자 기록 |
-| `SUSPENDED` | 정지 해제 | `ACTIVE` | ADMIN | 해제 사유 기록 |
-| `ACTIVE` | 탈퇴 | `WITHDRAWN` | USER | 개인정보 처리 정책과 미정산 내역 확인 |
-| `SUSPENDED` | 탈퇴 처리 | `WITHDRAWN` | USER/ADMIN | 운영 정책에 따라 허용 여부 결정 |
+Scheduler 지연에도 쓰기 요청은 위 식을 검사한다. 투표는 Topic 잠금을 공유하고 마감 작업은 배타적으로 획득하는 등, 진행 중 트랜잭션 완료 이후 cutoff를 고정하도록 구현한다.
 
-`WITHDRAWN` 사용자의 재가입 처리와 기존 온체인 기록 연결 방식은 미결정이다.
+## Artwork Upload/AI
 
-## 4. 기업 프로필 상태
+| 대상 | 상태 전이 | 조건 |
+| --- | --- | --- |
+| Artwork | 신규 → UPLOAD_PENDING | Topic 등록 기간·파일 선언 검증, 전용 객체 키와 만료 시각 생성 |
+| Artwork | UPLOAD_PENDING → ACTIVE | 소유자의 완료 요청, S3 객체·키·크기·MIME 확인 성공 |
+| Artwork | UPLOAD_PENDING → UPLOAD_EXPIRED | 만료 시각 경과; 전용 S3 객체 정리 대상 |
+| Artwork | ACTIVE → HIDDEN 또는 WITHDRAWN | ACTIVE는 업로드 검증 완료 의미; 태깅 성공 의미가 아님 |
+| Artwork | HIDDEN → ACTIVE | ADMIN 복구, 철회는 복구하지 않는 안 |
+| AiAnalysisJob | QUEUED → RUNNING → SUCCEEDED/FAILED | 성공 시 revision 일치·Tag 저장과 상태 전이 원자적 |
+| AiAnalysisJob | FAILED → QUEUED | 재시도 한도·next_retry_at 충족 |
+| AiAnalysisJob | RUNNING → QUEUED | lease 만료 후 동일 jobId로 상태 조회/재시도 |
 
-### 4.1 `CompanyApprovalStatus`
+Topic 참가는 `Artwork.topic_id: NULL → topicId`와 `topic_entered_at` 설정으로 표현한다. 소유자의 ACTIVE 작품이고 Topic 참가 기간일 때만 허용한다. 이미 Topic이 있거나 투표 기록이 생긴 작품은 다른 Topic으로 이동하거나 null로 되돌리지 않는다.
 
-```text
-PENDING
-APPROVED
-REJECTED
-```
+`UPLOAD_PENDING`과 `UPLOAD_EXPIRED`는 공개 목록에서 제외한다. 평가 후보는 Artwork ACTIVE + 해당 `topic_id` + 현재 분석 revision 성공 + Topic 투표 가능 조건을 모두 만족한다. 첫 Sprint 업로드 완료는 AI 응답을 기다리지 않는다.
 
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | 기업 권한 신청 | `PENDING` | USER | 필요한 기업 정보 제출 |
-| `PENDING` | 승인 | `APPROVED` | ADMIN | 사용자 역할을 `COMPANY`로 변경 |
-| `PENDING` | 반려 | `REJECTED` | ADMIN | 반려 사유 필수 |
-| `REJECTED` | 재신청 | `PENDING` | USER | 수정된 정보 제출 |
+## VotePair/VoteSession/Vote
 
-기업 권한 부여 절차 자체가 미결정이므로 이 상태 머신은 기본안이다.
+`VotePair: ASSIGNED → ANSWERED | SKIPPED | EXPIRED`
 
-## 5. 콘테스트 상태
+배정 사용자만 응답하며 만료·이미 응답·Topic 마감은 거부한다. 유효 A/B는 ANSWERED, Skip은 SKIPPED이다. Vote는 ACCEPTED/SKIPPED 결과로 한 번 저장하며 별도 커밋·리빌 상태가 없다. 사후 무효화는 원표 수정 대신 평가 정정 설계를 거쳐 처리한다.
 
-### 5.1 저장되는 `ContestStatus`
+`VoteSession: ACTIVE → COMPLETED | EXPIRED`
+
+유효 A/B 수가 target_vote_count에 도달하면 COMPLETED. 완료 횟수 증가와 보상 요청을 같은 DB 트랜잭션에서 처리한다. Skip은 count 제외. COMPLETED는 지급 완료가 아니며 TokenTransaction을 따로 조회한다. 만료된 Session에는 새 Pair/답변을 받지 않는다.
+
+## Batch/Snapshot 및 Blockchain 요청
+
+VoteBatch는 BUILDING → READY로 전환하면서 회원 목록·순서·payload를 고정한다. READY 내용은 수정하지 않는다. RankingSnapshot은 완전한 payload를 한 트랜잭션에 저장하는 불변 객체이며, 계산 진행/실패는 Topic FINALIZING과 집계 Job에서 표현한다.
 
 ```text
-DRAFT
-PENDING_APPROVAL
-REJECTED
-APPROVED
-ONCHAIN_PENDING
-READY
-SUBMISSION_OPEN
-COMMIT_OPEN
-REVEAL_OPEN
-AGGREGATING
-SETTLEMENT_PENDING
-COMPLETED
-CANCELLED
-FAILED
+BlockchainRequest: REQUESTED → SUBMITTED → PENDING → CONFIRMED
+                         └──────────────→ FAILED
+CONFIRMED → PENDING (reorg 검출 시 재검증)
 ```
 
-`ContestStatus`는 관리자 승인, 온체인 준비, 집계와 정산 등 실제 업무 처리 상태를 DB에 저장한다.
+- REQUESTED에는 아직 txHash가 없을 수 있다. SUBMITTED는 외부 operationId/txHash를 받은 단계다.
+- PENDING은 체인 포함·컨펌 대기, CONFIRMED는 내용/체인/컨트랙트/receipt와 컨펌 검증 완료다.
+- 타임아웃은 error/next_retry_at만 기록하고 상태 조회한다. 명시적 실패를 확인했을 때 FAILED로 전이한다.
+- 실패 후 재전송은 같은 업무 requestId와 새 시도 행을 사용한다. 대체 tx는 이전 attempt를 연결한다.
+- reorg 시 검증 표시를 해제한다. 원본 Vote/Ranking은 유지하고 같은 payload 재봉인 여부를 조정한다.
 
-### 5.2 조회 시 계산하는 `ContestPhase`
+## TokenTransaction/PromptAccess
 
-```text
-UPCOMING
-SUBMISSION
-WAITING_COMMIT
-COMMIT
-WAITING_REVEAL
-REVEAL
-POST_REVEAL
-ENDED
-```
+`REQUESTED → PENDING → CONFIRMED | FAILED`; DB Provider는 원장과 권한을 같은 트랜잭션에서 바로 CONFIRMED로 만들 수 있다. Blockchain Provider는 정산 확인 후 CONFIRMED가 된다. 환불은 별도 REFUND 거래이며 원거래의 상태·금액을 덮어쓰지 않는다.
 
-`ContestPhase`는 DB 컬럼이 아니라 현재 시각과 일정으로 계산하는 조회 값이다. 저장된 상태 전환이 늦더라도 마감 후 쓰기를 허용하지 않기 위해 사용한다.
+PromptAccess는 CONFIRMED 구매에서만 생성하고 `(user_id, artwork_id)`를 유일하게 한다. Token 실패/진행 중에는 생성하지 않는다. 환불 시 열람권 처리와 체인 확정 후 reorg 보상은 D09/D10 정책으로 결정한다.
 
-### 5.3 정상 전이
+## Mentoring (후속 설계 범위)
 
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| `DRAFT` | 승인 요청 | `PENDING_APPROVAL` | COMPANY | 필수 브리프·일정·규칙 입력 완료 |
-| `PENDING_APPROVAL` | 승인 | `APPROVED` | ADMIN | 관리자 검토 통과 |
-| `PENDING_APPROVAL` | 반려 | `REJECTED` | ADMIN | 반려 사유 필수 |
-| `REJECTED` | 수정 후 재요청 | `PENDING_APPROVAL` | COMPANY | 변경 가능한 정책일 때만 허용 |
-| `APPROVED` | 온체인 생성 요청 접수 | `ONCHAIN_PENDING` | SYSTEM | 규칙 해시와 트랜잭션 기록 생성 |
-| `ONCHAIN_PENDING` | 생성·예치 확정 | `READY` | SYSTEM | 필요한 receipt 또는 이벤트 확정 |
-| `READY` | 출품 시작 | `SUBMISSION_OPEN` | SCHEDULER | 출품 시작 시각 도달 |
-| `SUBMISSION_OPEN` | 커밋 시작 | `COMMIT_OPEN` | SCHEDULER | 출품 마감, 최소 출품 조건 확인 |
-| `COMMIT_OPEN` | 리빌 시작 | `REVEAL_OPEN` | SCHEDULER | 커밋 마감 시각 도달 |
-| `REVEAL_OPEN` | 집계 시작 | `AGGREGATING` | SYSTEM | 리빌 마감 시각 도달 |
-| `AGGREGATING` | 집계 확정 | `SETTLEMENT_PENDING` | SYSTEM | 온체인 집계 결과 확인 |
-| `SETTLEMENT_PENDING` | 정산 완료 | `COMPLETED` | SYSTEM | 필요한 보상·상금 상태 확정 |
-
-### 5.4 예외 전이
-
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| `DRAFT` | 삭제 또는 취소 | `CANCELLED` | COMPANY | 아직 승인 요청 전 |
-| `PENDING_APPROVAL` | 승인 요청 취소 | `DRAFT` | COMPANY | 관리자 처리 전 |
-| 진행 상태 | 운영 취소 | `CANCELLED` | ADMIN | 허용 범위와 환불 규칙은 미결정 |
-| `ONCHAIN_PENDING` | 트랜잭션 실패 | `APPROVED` | SYSTEM | 실패 트랜잭션 보존 후 재시도 가능 |
-| `AGGREGATING` | 복구 불가능한 집계 실패 | `FAILED` | SYSTEM/ADMIN | 실패 사유 보존 |
-| `SETTLEMENT_PENDING` | 복구 불가능한 정산 실패 | `FAILED` | SYSTEM/ADMIN | 부분 지급 여부와 실패 사유 보존 |
-| `FAILED` | 복구 작업 재개 | 이전 처리 상태 | ADMIN/SYSTEM | 정확한 복구 정책은 미결정 |
-
-### 5.5 시간 검증
-
-상태가 `SUBMISSION_OPEN`이어도 현재 시각이 `submission_end_at` 이상이면 출품을 거부한다. 스케줄러가 늦게 실행되거나 서버가 중단돼도 마감 규칙은 유지되어야 한다.
-
-```text
-출품 허용 = status == SUBMISSION_OPEN
-          AND submission_start_at <= now < submission_end_at
-```
-
-커밋과 리빌도 같은 방식으로 상태와 시간을 함께 검증한다.
-
-## 6. 출품 상태
-
-### 6.1 `SubmissionStatus`
-
-```text
-PENDING
-APPROVED
-REJECTED
-WITHDRAWN
-ONCHAIN_PENDING
-ONCHAIN_REGISTERED
-```
-
-### 6.2 전이
-
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | 출품 제출 | `PENDING` | USER | 출품 기간, 파일·메타데이터 검증 성공 |
-| `PENDING` | 승인 | `APPROVED` | ADMIN | 승인자와 승인 시각 기록 |
-| `PENDING` | 반려 | `REJECTED` | ADMIN | 반려 사유 필수 |
-| `PENDING` | 철회 | `WITHDRAWN` | USER | 출품 마감 전 |
-| `APPROVED` | 온체인 등록 요청 접수 | `ONCHAIN_PENDING` | SYSTEM | 이미지 해시와 지갑 검증 완료 |
-| `ONCHAIN_PENDING` | 등록 이벤트 확정 | `ONCHAIN_REGISTERED` | SYSTEM | txHash와 온체인 ID 연결 |
-| `ONCHAIN_PENDING` | 트랜잭션 실패 | `APPROVED` | SYSTEM | 실패 기록 보존 후 재시도 허용 |
-
-`REJECTED`, `WITHDRAWN`, `ONCHAIN_REGISTERED`에서 추가 전이를 허용할지는 운영 정책이 필요하다. 비교 쌍에는 `ONCHAIN_REGISTERED` 출품작만 포함한다.
-
-## 7. 비교 쌍 배정 상태
-
-### 7.1 `PairAssignmentStatus`
-
-```text
-ASSIGNED
-SELECTED
-SKIPPED
-EXPIRED
-```
-
-커밋·리빌 상태는 `VoteRecord`에서 관리하고 비교 쌍 상태와 섞지 않는다.
-
-### 7.2 전이
-
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | 다음 쌍 배정 | `ASSIGNED` | SYSTEM | 서로 다른 등록 완료 출품작, 중복 제한 통과 |
-| `ASSIGNED` | A 또는 B 선택 | `SELECTED` | USER | 커밋 기간과 사용자 투표 한도 확인 |
-| `ASSIGNED` | 스킵 | `SKIPPED` | USER | 어느 작품에도 점수 없음 |
-| `ASSIGNED` | 기한 경과 | `EXPIRED` | SYSTEM | 배정 만료시간 정책 확정 필요 |
-
-선택 후 커밋 생성에 실패했을 때 다시 선택할 수 있는지는 미결정이다.
-
-## 8. 투표 상태
-
-### 8.1 `VoteStatus`
-
-```text
-CREATED
-COMMIT_PENDING
-COMMITTED
-REVEAL_PENDING
-REVEALED
-INVALID
-EXPIRED
-```
-
-### 8.2 전이
-
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | 선택 정보로 투표 준비 | `CREATED` | USER/SYSTEM | 배정 소유자, 중복과 기간 검증 |
-| `CREATED` | 커밋 txHash 접수 | `COMMIT_PENDING` | USER/SYSTEM | 트랜잭션 형식과 연결 대상 검증 |
-| `COMMIT_PENDING` | 커밋 이벤트 확정 | `COMMITTED` | SYSTEM | 블록 컨펌 기준 충족 |
-| `COMMIT_PENDING` | 커밋 트랜잭션 실패 | `CREATED` | SYSTEM | 실패 기록 보존, 기간 내 재시도 가능 |
-| `COMMITTED` | 리빌 txHash 접수 | `REVEAL_PENDING` | USER/SYSTEM | 리빌 기간, 커밋 존재 확인 |
-| `REVEAL_PENDING` | 리빌 이벤트 확정 | `REVEALED` | SYSTEM | 선택값과 커밋 일치 |
-| `REVEAL_PENDING` | 리빌 트랜잭션 실패 | `COMMITTED` | SYSTEM | 실패 기록 보존, 기간 내 재시도 가능 |
-| `COMMITTED` | 리빌 마감 | `EXPIRED` | SYSTEM | 집계와 보상 제외 |
-| 미완료 상태 | 온체인 검증 실패 | `INVALID` | SYSTEM | 불일치 사유 보존 |
-
-`REVEALED`, `INVALID`, `EXPIRED`는 최종 상태다.
-
-## 9. 블록체인 트랜잭션 상태
-
-### 9.1 `BlockchainTransactionStatus`
-
-```text
-PENDING
-CONFIRMED
-FAILED
-DROPPED
-REPLACED
-```
-
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | txHash 접수 또는 제출 | `PENDING` | USER/SYSTEM | txHash 중복 확인 |
-| `PENDING` | receipt 성공 및 컨펌 충족 | `CONFIRMED` | SYSTEM | 관련 업무 상태 전이 |
-| `PENDING` | receipt 실패 | `FAILED` | SYSTEM | 오류 정보 저장 |
-| `PENDING` | 제한 시간 동안 체인에서 확인 불가 | `DROPPED` | SYSTEM | 판단 기준 미결정 |
-| `PENDING` | 대체 트랜잭션 확인 | `REPLACED` | SYSTEM | 새 트랜잭션과 연결 방식 미결정 |
-
-`CONFIRMED`, `FAILED`, `DROPPED`, `REPLACED`는 원본 트랜잭션 기록의 최종 상태다. 재시도는 새 트랜잭션 행으로 기록한다.
-
-## 10. 이벤트 처리 상태
-
-`BlockchainEvent`는 상태 enum 대신 다음 정보로 처리 여부를 표현한다.
-
-```text
-processed_at == null  → 미처리 또는 처리 중
-processed_at != null  → 처리 완료
-processing_error      → 마지막 처리 오류
-retry_count           → 재시도 횟수
-```
-
-동일 이벤트는 `(chain_id, tx_hash, log_index)` 유니크 제약으로 한 번만 저장한다.
-
-## 11. 보상 상태
-
-### 11.1 `RewardStatus`
-
-```text
-PENDING
-CLAIMABLE
-PAYMENT_PENDING
-PAID
-FAILED
-```
-
-| 현재 상태 | 행동 | 다음 상태 | 실행자 | 조건 및 처리 |
-| --- | --- | --- | --- | --- |
-| 신규 | 보상 또는 상금 계산 | `PENDING` | SYSTEM | 유효 리빌 또는 최종 순위 확정 |
-| `PENDING` | claim 가능 상태 확정 | `CLAIMABLE` | SYSTEM | claim 방식을 선택한 경우 |
-| `PENDING` | 자동 지급 요청 | `PAYMENT_PENDING` | SYSTEM | 자동 지급 방식을 선택한 경우 |
-| `CLAIMABLE` | claim txHash 접수 | `PAYMENT_PENDING` | USER | 중복 claim 방지 |
-| `PAYMENT_PENDING` | 지급 이벤트 확정 | `PAID` | SYSTEM | 지급 txHash와 시각 저장 |
-| `PAYMENT_PENDING` | 지급 실패 | `FAILED` | SYSTEM | 실패 사유 보존 및 재시도 정책 적용 |
-| `FAILED` | 지급 재시도 | `PAYMENT_PENDING` | SYSTEM/ADMIN | 새 트랜잭션 생성 |
-
-자동 지급과 claim 중 무엇을 사용할지 미결정이므로 두 경로를 모두 표현한다.
-
-## 12. 동시성과 멱등성
-
-- Entity에는 필요 시 JPA `@Version`을 사용해 동시에 발생한 상태 변경 충돌을 감지한다.
-- 사용자 한 명의 동일 비교 쌍 중복 배정은 DB 유니크 제약으로 방지한다.
-- 비교 쌍 하나에는 최대 하나의 투표만 연결한다.
-- `tx_hash`는 트랜잭션에서 유니크하게 관리한다.
-- 온체인 이벤트는 `(chain_id, tx_hash, log_index)`로 중복을 방지한다.
-- 상태 변경 API는 동일 요청 재전송 시 이미 완료된 결과를 확인하고 불필요한 외부 호출을 반복하지 않는다.
-
-## 13. 구현 예시
-
-출품 승인은 다음 위치에 나뉘어 구현한다.
-
-```text
-submission/domain/SubmissionStatus.java
-→ 상태 enum
-
-submission/domain/Submission.java
-→ approve(), reject(), beginOnChainRegistration()
-
-submission/service/SubmissionService.java
-→ 권한·콘테스트 상태·시간 확인과 트랜잭션 조율
-
-submission/controller/AdminSubmissionController.java
-→ 승인·반려 HTTP 요청을 Service에 전달
-
-submission/repository/SubmissionRepository.java
-→ Entity 조회와 저장
-```
-
-Controller가 `status` 문자열을 받아 그대로 저장하는 범용 API는 만들지 않는다. `approve`, `reject`, `withdraw`처럼 의미가 분명한 요청으로만 상태를 변경한다.
+Question OPEN → RESOLVED는 질문 소유자의 유효 답변 채택으로 수행한다. accepted_answer_id가 같은 질문에 속함을 검증하고 동시 채택을 잠금으로 막는다. MentorQualification ACTIVE/REVOKED는 기준 판정 이력과 함께 관리한다. 삭제·재채택·유료 답변 환불은 D10/D12 확정 후 상세화한다.
