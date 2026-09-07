@@ -1,0 +1,130 @@
+Project ai_love_it_backend {
+  database_type: 'PostgreSQL'
+  Note: '현재 구현 기준 누적 ERD. Stage 1 인증·Topic·Artwork까지 포함한다.'
+}
+
+Enum user_role {
+  USER
+  ADMIN
+}
+
+Enum user_status {
+  ACTIVE
+  SUSPENDED
+  WITHDRAWN
+}
+
+Enum topic_status {
+  DRAFT
+  PUBLISHED
+  FINALIZING
+  CLOSED
+  CANCELLED
+}
+
+Enum artwork_status {
+  UPLOAD_PENDING
+  ACTIVE
+  UPLOAD_EXPIRED
+  HIDDEN
+  WITHDRAWN
+}
+
+Table users {
+  id bigint [pk, increment]
+  nickname varchar(50) [not null]
+  role user_role [not null, default: 'USER']
+  status user_status [not null, default: 'ACTIVE']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    status
+  }
+}
+
+Table auth_identities {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  provider varchar(30) [not null]
+  provider_user_id varchar(255) [not null]
+  provider_email varchar(255)
+  last_login_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (provider, provider_user_id) [unique, name: 'uk_auth_provider_user']
+  }
+  Note: '외부 인증 토큰과 비밀번호는 저장하지 않는다.'
+}
+
+Table topics {
+  id bigint [pk, increment]
+  created_by bigint [not null]
+  title varchar(150) [not null]
+  description text [not null]
+  evaluation_criteria text [not null]
+  status topic_status [not null, default: 'DRAFT']
+  submission_start_at timestamptz [not null]
+  submission_end_at timestamptz [not null]
+  vote_start_at timestamptz [not null]
+  vote_end_at timestamptz [not null]
+  max_file_size_bytes bigint [not null]
+  allowed_file_types jsonb [not null]
+  policy_version varchar(50) [not null]
+  status_reason varchar(500)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (status, submission_start_at)
+    (status, vote_end_at)
+  }
+}
+
+Table artworks {
+  id bigint [pk, increment]
+  creator_id bigint [not null]
+  topic_id bigint [note: 'null이면 일반 작품, 값이 있으면 해당 Topic 참가 작품']
+  title varchar(150) [not null]
+  description text
+  status artwork_status [not null, default: 'UPLOAD_PENDING']
+  image_object_key varchar(1024) [not null, unique]
+  image_original_filename varchar(255)
+  image_content_type varchar(100)
+  image_size_bytes bigint
+  image_width int
+  image_height int
+  image_sha256_hash char(64)
+  upload_expires_at timestamptz [not null]
+  upload_completed_at timestamptz
+  topic_entered_at timestamptz
+  status_reason varchar(500)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (creator_id, created_at)
+    (topic_id, status, topic_entered_at)
+    (status, upload_expires_at)
+  }
+
+  Note: 'Artwork를 UPLOAD_PENDING으로 먼저 생성하고 브라우저가 Presigned URL로 S3에 직접 업로드한다.'
+}
+
+Table artwork_generation_metadata {
+  artwork_id bigint [pk]
+  prompt text [not null]
+  model_name varchar(150) [not null]
+  seed varchar(100)
+  prompt_sale_enabled boolean [not null, default: false]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  Note: '비공개 Prompt가 일반 Artwork 조회 DTO에 섞이지 않도록 분리한다.'
+}
+
+Ref: auth_identities.user_id - users.id
+Ref: topics.created_by > users.id
+Ref: artworks.creator_id > users.id
+Ref: artworks.topic_id >? topics.id
+Ref: artwork_generation_metadata.artwork_id - artworks.id
