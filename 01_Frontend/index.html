@@ -8,6 +8,21 @@
       name="description"
       content="AI 이미지를 블라인드로 겨루고 레이팅으로 실력을 확인한다"
     />
+
+    <!-- tokens.css 의 --font-sans / --font-mono 가 이 둘을 참조한다.
+         선언만 하고 안 불러오면 조용히 시스템 폰트로 떨어진다.
+         Pretendard 는 동적 서브셋이라 실제로 쓰인 글자만 받는다. -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
+    />
+
     <title>아크크</title>
   </head>
   <body>
