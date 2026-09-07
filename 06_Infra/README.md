@@ -1,0 +1,223 @@
+# 06_Infra — 배포 인프라
+
+GitLab에 머지되면 Jenkins가 빌드·테스트·배포까지 자동으로 수행한다.
+
+```
+GitLab (lab.ssafy.com)
+   │  push to dev / master
+   ▼  webhook
+https://j15a302.p.ssafy.io/jenkins   ← 호스트 nginx가 프록시
+   │
+Jenkins 컨테이너 (a302-infra)
+   │  호스트 docker.sock 사용 (DooD)
+   ▼
+변경 감지 → 빌드 → 테스트 → 배포 → 헬스체크 → (실패 시) 롤백
+   │
+   ├─ dev    → a302-dev  스택
+   └─ master → a302-prod 스택
+```
+
+| 브랜치 | 스택 | compose 프로젝트 | 접속 |
+| --- | --- | --- | --- |
+| `dev` | 개발 | `a302-dev` | <https://j15a302.p.ssafy.io/dev/> |
+| `master` | 운영 | `a302-prod` | <https://j15a302.p.ssafy.io/> |
+
+두 스택은 PostgreSQL·Redis·MinIO를 각각 따로 갖는다.
+**dev 배포가 운영 DB를 건드릴 일이 구조적으로 없다.**
+
+---
+
+## 파일 구성
+
+```
+06_Infra/
+├── docker-compose.yml           앱 스택 공통 정의 (단독 사용 금지)
+├── docker-compose.dev.yml       dev 오버라이드  — 포트 3010/8081, base path /dev/
+├── docker-compose.prod.yml      prod 오버라이드 — 포트 3000/8080
+├── docker-compose.infra.yml     Jenkins 전용. 앱과 분리돼 있다
+├── Jenkinsfile                  dev·master 공용 파이프라인
+├── .env.example                 시크릿 키 목록 (실제 값은 서버에만)
+├── jenkins/
+│   ├── Dockerfile               Jenkins + docker CLI + compose
+│   ├── plugins.txt              이미지에 굽는 플러그인 목록
+│   ├── casc/jenkins.yaml        전역 설정 (JCasC)
+│   └── README.md                Job·웹훅 설정 절차
+├── nginx/conf.d/app.conf        호스트 nginx 설정 사본
+├── postgres/init/001_schema.sql 최초 스키마 (볼륨이 빌 때 1회만 실행)
+└── scripts/
+    ├── lib.sh                   공통 함수. 서비스↔디렉터리 대응의 유일한 출처
+    ├── bootstrap.sh             서버 최초 1회 세팅
+    ├── changed-services.sh      다시 빌드할 서비스 판별
+    ├── build.sh                 이미지 빌드
+    ├── test.sh                  서비스별 테스트
+    ├── deploy.sh                배포 / 롤백 / 확정
+    ├── health-check.sh          응답 확인
+    └── backup.sh                DB·MinIO 백업
+```
+
+### 서버에만 있는 것 (저장소에 없다)
+
+```
+/srv/a302/{dev,prod}/
+├── .env            시크릿. 사람이 채운다
+├── .tags           현재 서비스별 이미지 태그
+├── .deploy-state   진행 중인 배포의 롤백 지점. 성공하면 사라진다
+├── docker-compose*.yml   배포 시 동기화된 사본
+├── postgres/init/  동기화된 사본
+└── backups/
+
+/var/jenkins_home/  Jenkins 데이터. 호스트에 동일 경로로 바인드
+```
+
+---
+
+## 최초 구축
+
+```bash
+ssh -i <키>.pem ubuntu@j15a302.p.ssafy.io
+git clone https://lab.ssafy.com/s15-blockchain-pred-sub1/S15P21A302.git
+cd S15P21A302
+
+sudo bash 06_Infra/scripts/bootstrap.sh
+```
+
+`bootstrap.sh` 가 끝나면 남은 절차를 화면에 출력한다. 요약하면:
+
+1. `/srv/a302/{dev,prod}/.env` 를 실제 값으로 채운다
+2. Jenkins 기동 → [jenkins/README.md](jenkins/README.md)
+3. nginx 설정 반영
+4. 데이터 계층 먼저 올려 `.env` 검증
+5. Jenkins Job + GitLab 웹훅 등록
+
+`bootstrap.sh` 는 **ufw를 건드리지 않는다.** 열어야 할 포트가 없다.
+모든 서비스는 `127.0.0.1` 에만 바인딩되고 nginx만 외부를 향한다.
+
+---
+
+## 설계 결정
+
+### Jenkins를 앱과 다른 compose 프로젝트에 둔 이유
+
+같은 프로젝트에 있으면 배포 중 `compose up` 이 Jenkins 컨테이너까지 재생성한다.
+**배포를 실행 중인 빌드가 자기 자신에 의해 죽는다.** 로그도 남지 않는다.
+
+### `/var/jenkins_home` 을 동일 경로로 바인드한 이유
+
+Jenkins는 컨테이너 안에 있지만 `docker build` 를 실행하는 주체는
+**호스트의 도커 데몬**이다. 데몬은 컨테이너의 파일시스템을 모른다.
+경로가 양쪽에서 같아야만 빌드 컨텍스트를 찾을 수 있다.
+
+이걸 빼먹으면 `Cannot locate specified Dockerfile` 이 뜬다.
+
+### compose 프로젝트명(`-p`)을 항상 명시하는 이유
+
+`-p` 를 빼면 실행 디렉터리 이름이 프로젝트명이 된다.
+워크스페이스에서 한 번, `/srv/a302` 에서 한 번 실행하면
+**볼륨이 두 벌 생기고 DB가 비어 보인다.**
+배포는 항상 `scripts/deploy.sh` 를 거친다.
+
+### `.env` 를 `/srv/a302` 에 둔 이유
+
+Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
+거기에 `.env` 를 두면 두 번째 빌드부터 배포가 깨진다.
+
+### 이미지를 레지스트리에 올리지 않는 이유
+
+빌드도 실행도 같은 서버, 같은 도커 데몬이다. push/pull이 순수한 낭비다.
+롤백은 빌드번호 태그(`prod-42`)로 한다. `.tags` 파일이 현재 태그를 기록한다.
+
+---
+
+## 배포 흐름
+
+| 단계 | 하는 일 | 실패하면 |
+| --- | --- | --- |
+| Init | 웹훅 `ref` 로 dev/prod 결정 | 빌드 중단. 배포 없음 |
+| Checkout | 해당 브랜치 체크아웃 | 위와 동일 |
+| Detect changes | `before..HEAD` diff로 빌드 대상 선별 | 위와 동일 |
+| Build | 변경된 서비스만 `<env>-<빌드번호>` 태그로 빌드 | 위와 동일 |
+| Test | 각 서비스 테스트 (없으면 건너뜀) | 위와 동일 |
+| Deploy | 롤백 지점 기록 → `up -d --no-deps` 로 교체 | **자동 롤백** |
+| Verify | 컨테이너 상태 + HTTP 응답 확인 | **자동 롤백** |
+
+`--no-deps` 를 쓰므로 앱을 교체해도 PostgreSQL은 재시작되지 않는다.
+
+### 변경 감지 규칙
+
+| 바뀐 경로 | 다시 빌드하는 것 |
+| --- | --- |
+| `01_Frontend/**` | frontend |
+| `02_Backend/**` | backend |
+| `05_ML/**` | ml |
+| `03_Chain/listener/**` | chain-listener |
+| `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
+| 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
+
+`Dockerfile` 이 없는 서비스는 자동으로 제외된다.
+그래서 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돈다.
+각 팀이 `0X_.../Dockerfile` 을 추가하는 순간 그 서비스가 파이프라인에 편입된다.
+
+---
+
+## 손으로 하는 작업
+
+```bash
+# 데이터 계층만 기동 (.env 검증용)
+bash 06_Infra/scripts/deploy.sh --env dev --base
+
+# 강제 롤백
+bash 06_Infra/scripts/deploy.sh --env prod --rollback
+
+# 상태 확인
+bash 06_Infra/scripts/health-check.sh --env prod
+
+# 백업 (cron 등록 권장)
+bash 06_Infra/scripts/backup.sh --env prod --keep 7
+
+# 스택 상태
+docker compose -f /srv/a302/prod/docker-compose.yml \
+               -f /srv/a302/prod/docker-compose.prod.yml \
+               -p a302-prod ps
+```
+
+Jenkins 없이 급하게 배포해야 할 때:
+
+```bash
+cd ~/S15P21A302 && git pull
+bash 06_Infra/scripts/build.sh  --env prod --tag manual-$(date +%s) --services "backend"
+bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
+```
+
+---
+
+## 앱 팀이 해야 할 일
+
+각 서비스 디렉터리에 `Dockerfile` 을 추가하면 자동으로 파이프라인에 들어온다.
+
+| 서비스 | 위치 | 요구사항 |
+| --- | --- | --- |
+| frontend | `01_Frontend/Dockerfile` | 빌드 인자 `BASE_PATH`, `VITE_API_BASE` 를 받을 것. 결과물을 nginx로 **80 포트**에 서빙 |
+| backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /api/health` 가 200을 반환할 것 (헬스체크가 이 경로를 본다) |
+| ml | `05_ML/Dockerfile` | 8000 포트. 호스트에 노출되지 않는다 |
+| chain-listener | `03_Chain/listener/Dockerfile` | 포트 없음 |
+
+`.env` 를 이미지에 `COPY` 하지 않는다. 값은 compose가 환경변수로 주입한다.
+
+프론트가 `/dev/` 서브경로에서 동작하려면 빌드 시 base를 `BASE_PATH` 로 잡아야 한다
+(Vite면 `base: process.env.BASE_PATH`). 이걸 빼면 dev 환경이 흰 화면으로 뜬다.
+
+---
+
+## 장애 대응
+
+기본 대응표는 [`.claude/CLAUDE.md`](.claude/CLAUDE.md) 를 본다. 여기는 CI/CD 관련만.
+
+| 증상 | 원인 |
+| --- | --- |
+| 웹훅 200인데 빌드 안 뜸 | Job의 첫 빌드를 수동 실행하지 않았다. 트리거가 등록되지 않은 상태 |
+| `docker: permission denied` | `DOCKER_GID` 불일치. Jenkins 이미지를 **재빌드**해야 한다 |
+| `Cannot locate specified Dockerfile` | `/var/jenkins_home` 동일 경로 바인드 누락 |
+| 배포는 됐는데 502 | 컨테이너는 떴지만 앱이 죽었다. `docker compose ... logs backend` |
+| dev 화면이 흰색 | 프론트가 `BASE_PATH` 를 반영하지 않았다 |
+| 롤백 후에도 이상 | `/srv/a302/<env>/.tags` 를 직접 고치고 `deploy.sh --env <env> --base` |
+| 디스크 부족 | `docker image ls 'a302/*'` 로 오래된 태그 직접 정리 |

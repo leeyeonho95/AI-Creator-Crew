@@ -1,0 +1,151 @@
+# 애플리케이션 스택 공통 정의.
+#
+# 이 파일만 단독으로 쓰지 않는다. 반드시 오버라이드와 프로젝트명을 함께 준다.
+#   dev  : docker compose -f docker-compose.yml -f docker-compose.dev.yml  -p a302-dev  ...
+#   prod : docker compose -f docker-compose.yml -f docker-compose.prod.yml -p a302-prod ...
+#
+# 프로젝트명(-p)을 빼면 실행 디렉터리 이름이 프로젝트명이 되고,
+# 볼륨이 새로 만들어져 DB가 통째로 비어 보인다. scripts/deploy.sh 를 쓸 것.
+#
+# Jenkins는 여기 없다. docker-compose.infra.yml 에 있다.
+# 같은 프로젝트에 넣으면 배포 도중 Jenkins가 자기 자신을 재시작해 빌드가 죽는다.
+
+services:
+  # ---------------------------------------------------------------- 데이터 계층
+  # CLAUDE.md 규칙 4: 이 셋은 호스트 포트를 절대 열지 않는다.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Asia/Seoul
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # init 스크립트는 볼륨이 비어 있을 때 단 한 번만 실행된다.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ---------------------------------------------------------------- 애플리케이션
+  # build 컨텍스트는 이 파일 기준 상대 경로다.
+  # 배포 시에는 /srv/a302/<env>/ 에서 image: 만 써서 올리므로 컨텍스트가 없어도 된다.
+  # (compose는 실제로 build 할 때만 컨텍스트 존재를 확인한다.)
+  backend:
+    image: a302/backend:${BACKEND_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      # 컨테이너끼리는 서비스 이름으로 붙는다. localhost 를 쓰면 무조건 실패한다.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_USER: ${MINIO_USER}
+      MINIO_PASSWORD: ${MINIO_PASSWORD}
+      ML_BASE_URL: http://ml:8000
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS}
+      CONTRACT_VOTE_ADDRESS: ${CONTRACT_VOTE_ADDRESS}
+      CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS}
+      TZ: Asia/Seoul
+
+  frontend:
+    image: a302/frontend:${FRONTEND_TAG:-current}
+    build:
+      context: ../01_Frontend
+      dockerfile: Dockerfile
+      args:
+        # SPA를 서브경로(/dev/)로 서빙할 때 필요하다. prod는 "/".
+        BASE_PATH: ${FRONTEND_BASE_PATH:-/}
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+        VITE_CHAIN_ID: ${VITE_CHAIN_ID:-11155111}
+        VITE_CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS:-}
+        VITE_CONTRACT_VOTE_ADDRESS: ${CONTRACT_VOTE_ADDRESS:-}
+        VITE_CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
+    restart: unless-stopped
+
+  ml:
+    image: a302/ml:${ML_TAG:-current}
+    build:
+      context: ../05_ML
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # CLAUDE.md 규칙 1: FastAPI는 DB에 직접 붙지 않는다. DB 접속정보를 주지 않는다.
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_USER: ${MINIO_USER}
+      MINIO_PASSWORD: ${MINIO_PASSWORD}
+      TZ: Asia/Seoul
+    depends_on:
+      minio:
+        condition: service_started
+
+  chain-listener:
+    image: a302/chain-listener:${LISTENER_TAG:-current}
+    build:
+      context: ../03_Chain/listener
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      # CLAUDE.md 규칙 1·2: DB 미접속. 서버 지갑은 여기에만 둔다.
+      CHAIN_RPC_WS: ${CHAIN_RPC_WS}
+      ADMIN_PRIVATE_KEY: ${ADMIN_PRIVATE_KEY}
+      BACKEND_BASE_URL: http://backend:8080
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS}
+      CONTRACT_VOTE_ADDRESS: ${CONTRACT_VOTE_ADDRESS}
+      CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS}
+      TZ: Asia/Seoul
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:

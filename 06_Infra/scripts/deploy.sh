@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# 빌드된 이미지를 해당 환경 스택에 반영한다.
+#
+#   deploy.sh --env dev --tag dev-42 --services "backend frontend" --sha a1b2c3d
+#   deploy.sh --env dev --base        # 데이터 계층(postgres/redis/minio)만 기동
+#   deploy.sh --env dev --rollback    # 직전 태그로 되돌린다
+#   deploy.sh --env dev --commit      # 배포 성공 확정 (롤백 지점 폐기)
+#
+# 배포 상태는 /srv/a302/<env>/ 에 남는다. 워크스페이스가 지워져도 살아있다.
+#   .env           시크릿 (사람이 만든다. 저장소에 없다)
+#   .tags          현재 서비스별 이미지 태그
+#   .deploy-state  진행 중인 배포의 롤백 지점. 성공하면 사라진다
+#
+# CLAUDE.md 규칙: `--no-deps` 를 빼면 PostgreSQL이 함께 재시작된다.
+
+set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+
+ENV_ARG=''; TAG=''; SERVICES=''; SHA=''
+MODE='deploy'
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --env)      ENV_ARG="${2:-}"; shift 2 ;;
+        --tag)      TAG="${2:-}"; shift 2 ;;
+        --services) SERVICES="${2:-}"; shift 2 ;;
+        --sha)      SHA="${2:-}"; shift 2 ;;
+        --base)     MODE='base'; shift ;;
+        --rollback) MODE='rollback'; shift ;;
+        --commit)   MODE='commit'; shift ;;
+        *) die "알 수 없는 인자: $1" ;;
+    esac
+done
+
+resolve_env "$ENV_ARG"
+[ -d "$DEPLOY_DIR" ] || die "배포 디렉터리가 없다: ${DEPLOY_DIR} — scripts/bootstrap.sh 를 먼저 실행할 것"
+[ -f "$ENV_FILE" ]   || die "환경 파일이 없다: ${ENV_FILE}"
+
+# ---------------------------------------------------------------- 확정
+if [ "$MODE" = commit ]; then
+    if [ -f "$STATE_FILE" ]; then
+        rm -f "$STATE_FILE"
+        log "배포 확정. 롤백 지점을 지웠다"
+    else
+        log '확정할 배포가 없다'
+    fi
+    exit 0
+fi
+
+# ---------------------------------------------------------------- 롤백
+if [ "$MODE" = rollback ]; then
+    [ -f "$STATE_FILE" ] || die '롤백 지점이 없다. 배포가 시작되지 않았거나 이미 확정됐다'
+
+    # shellcheck disable=SC1090
+    ROLLBACK_SERVICES="$(sed -n 's/^# services=//p' "$STATE_FILE")"
+    log "롤백 대상: ${ROLLBACK_SERVICES:-(없음)}"
+
+    grep -v '^#' "$STATE_FILE" > "$TAGS_FILE"
+    log "태그를 되돌렸다:"
+    sed 's/^/    /' "$TAGS_FILE"
+
+    for svc in $ROLLBACK_SERVICES; do
+        log "롤백 기동 ${svc}"
+        compose_deploy up -d --no-deps "$svc"
+    done
+
+    rm -f "$STATE_FILE"
+    log '롤백 완료'
+    exit 0
+fi
+
+# ---------------------------------------------------------------- 배포 준비
+# compose 파일과 DB 초기화 스크립트를 고정 경로로 동기화한다.
+# 배포는 항상 /srv/a302/<env> 에서 실행한다. 워크스페이스에서 실행하면
+# 다음 빌드에서 디렉터리가 지워졌을 때 스택을 손댈 수 없게 된다.
+log "compose 정의 동기화 → ${DEPLOY_DIR}"
+rsync -a --delete \
+    "${INFRA_DIR}/postgres/init/" "${DEPLOY_DIR}/postgres/init/"
+cp "${INFRA_DIR}/docker-compose.yml" "${DEPLOY_DIR}/docker-compose.yml"
+cp "${INFRA_DIR}/${OVERRIDE}"        "${DEPLOY_DIR}/${OVERRIDE}"
+
+ensure_tags_file
+
+# 데이터 계층은 항상 떠 있어야 한다. 이미 떠 있으면 compose 가 아무것도 하지 않는다.
+log "데이터 계층 확인 (${BASE_SERVICES})"
+compose_deploy up -d --no-deps $BASE_SERVICES
+
+if [ "$MODE" = base ]; then
+    log '데이터 계층만 기동했다'
+    exit 0
+fi
+
+# ---------------------------------------------------------------- 앱 배포
+if [ -z "${SERVICES// /}" ]; then
+    log '배포할 애플리케이션 서비스가 없다 (인프라 변경만). 데이터 계층만 확인하고 끝낸다'
+    exit 0
+fi
+
+[ -n "$TAG" ] || die '--tag 이 필요하다'
+
+# 롤백 지점을 먼저 기록한다. 이 파일이 있으면 "배포가 진행 중"이라는 뜻이다.
+{
+    echo "# deployed_at=$(date -Is)"
+    echo "# sha=${SHA:-unknown}"
+    echo "# services=${SERVICES}"
+    cat "$TAGS_FILE"
+} > "$STATE_FILE"
+log "롤백 지점 기록: ${STATE_FILE}"
+
+deployed=''
+for svc in $SERVICES; do
+    service_exists "$svc" || { warn "$svc: Dockerfile 없음 — 건너뜀"; continue; }
+
+    # 빌드가 실제로 이미지를 만들었는지 확인한다.
+    # 없는 이미지를 태그에 적으면 compose 가 레지스트리에서 pull 을 시도하다 실패한다.
+    if ! docker image inspect "a302/${svc}:${TAG}" >/dev/null 2>&1; then
+        die "이미지가 없다: a302/${svc}:${TAG} — Build 단계가 실패했는지 확인할 것"
+    fi
+
+    set_tag "$(service_tagvar "$svc")" "$TAG"
+    deployed="${deployed}${deployed:+ }${svc}"
+done
+
+if [ -z "$deployed" ]; then
+    rm -f "$STATE_FILE"
+    log '실제로 배포할 서비스가 없었다'
+    exit 0
+fi
+
+for svc in $deployed; do
+    log "교체 ${svc} → ${TAG}"
+    # --no-deps: 이 서비스만 갈아끼운다. 빼면 postgres 까지 재시작된다.
+    compose_deploy up -d --no-deps "$svc"
+done
+
+log '컨테이너 상태:'
+compose_deploy ps
+
+log "배포 반영 완료 (${deployed}). 확정은 health-check 통과 후 --commit 으로 한다"

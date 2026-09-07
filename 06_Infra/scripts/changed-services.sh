@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# 다시 빌드해야 할 서비스 이름을 공백으로 구분해 stdout 으로 출력한다.
+# 그 외 모든 메시지는 stderr 로 보낸다. 호출부가 결과를 그대로 파싱한다.
+#
+#   changed-services.sh                 # HEAD~1..HEAD 비교
+#   changed-services.sh --since <sha>   # <sha>..HEAD 비교 (웹훅의 before)
+#   changed-services.sh --all           # 존재하는 서비스 전부
+#
+# Dockerfile 이 아직 없는 서비스는 결과에서 제외한다.
+# 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돌게 하려는 것이다.
+
+set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+
+SINCE=''
+ALL=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --since) SINCE="${2:-}"; shift 2 ;;
+        --all)   ALL=1; shift ;;
+        *) die "알 수 없는 인자: $1" ;;
+    esac
+done
+
+cd "$REPO_ROOT"
+
+emit() {
+    local out='' svc
+    for svc in "$@"; do
+        if service_exists "$svc"; then
+            out="${out}${out:+ }${svc}"
+        else
+            warn "$svc: $(service_dir "$svc")/Dockerfile 이 없다 — 건너뜀"
+        fi
+    done
+    echo "$out"
+}
+
+if [ "$ALL" -eq 1 ]; then
+    warn '전체 재빌드 모드'
+    emit $APP_SERVICES
+    exit 0
+fi
+
+# 비교 기준을 정한다. 웹훅이 준 before 가 로컬에 없을 수도 있다(force push, 얕은 클론).
+BASE=''
+if [ -n "$SINCE" ] && git cat-file -e "${SINCE}^{commit}" 2>/dev/null; then
+    BASE="$SINCE"
+elif git rev-parse -q --verify 'HEAD~1' >/dev/null 2>&1; then
+    warn "기준 커밋 '${SINCE:-없음}' 을 찾을 수 없다. HEAD~1 로 대체한다"
+    BASE='HEAD~1'
+else
+    warn '비교할 이전 커밋이 없다. 전체를 빌드한다'
+    emit $APP_SERVICES
+    exit 0
+fi
+
+CHANGED="$(git diff --name-only "${BASE}" HEAD)"
+warn "변경 파일 $(printf '%s\n' "$CHANGED" | grep -c . || true) 개 (${BASE}..HEAD)"
+
+selected=''
+for svc in $APP_SERVICES; do
+    dir="$(service_dir "$svc")"
+    if printf '%s\n' "$CHANGED" | grep -q "^${dir}/"; then
+        selected="${selected}${selected:+ }${svc}"
+    fi
+done
+
+# 06_Infra 의 compose / Dockerfile 이 바뀌면 이미지 구성이 달라진 것이다.
+# 어느 서비스가 영향받는지 알 수 없으므로 전부 다시 빌드한다.
+if printf '%s\n' "$CHANGED" | grep -qE '^06_Infra/(docker-compose|Jenkinsfile)'; then
+    warn '인프라 정의가 바뀌었다. 전체를 다시 빌드한다'
+    selected="$APP_SERVICES"
+fi
+
+emit $selected

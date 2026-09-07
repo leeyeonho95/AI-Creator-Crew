@@ -1,0 +1,15 @@
+.claude/
+CLAUDE.md
+
+.env
+.env.local
+06_Infra/.env
+
+# 블록체인
+03_Chain/contracts/artifacts/
+03_Chain/contracts/cache/
+**/node_modules/
+# 인프라 시크릿 — 서버에만 둔다
+**/.env
+*.pem
+*.key

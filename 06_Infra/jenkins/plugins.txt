@@ -1,0 +1,21 @@
+# 파이프라인 기본
+workflow-aggregator
+pipeline-stage-view
+pipeline-utility-steps
+credentials-binding
+ws-cleanup
+timestamper
+build-timeout
+
+# Git / GitLab
+git
+gitlab-plugin
+generic-webhook-trigger
+
+# 설정 코드화 (JCasC)
+configuration-as-code
+
+# 편의
+blueocean
+matrix-auth
+antisamy-markup-formatter
