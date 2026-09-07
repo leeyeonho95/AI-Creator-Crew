@@ -1,0 +1,97 @@
+# Spring Boot 구조 및 API 초안
+
+이 문서는 구현 계약 **제안**이며 실행 중인 endpoint/OpenAPI가 아니다. 첫 Sprint부터 `/api/v1` prefix를 일관되게 사용한다. 외부 인증 제공자별 실제 프로토콜은 D02 확정 후 별도 작성한다.
+
+## 애플리케이션 구조
+
+```text
+<base-package>/
+  common/        # error, response, validation, pagination
+  config/        # security, JPA, OpenAPI, profile
+  auth/, user/, topic/, artwork/, tag/
+  vote/, rating/, ranking/, token/, prompt/, mentoring/, portfolio/
+  integration/ai/, integration/blockchain/, integration/storage/
+  job/           # DB 기반 재시도/Outbox 처리
+```
+
+각 기능 안에 controller/dto/service/domain/repository를 둔다. Controller는 입력·인증을 Service에 연결하고 Entity를 직접 응답하지 않는다. Service가 트랜잭션·권한·외부 작업 예약을 조율한다. Provider/Client 경계를 통해 외부 구현을 교체한다. Redis·별도 메시지 브로커는 초기 필수 의존성으로 추가하지 않는다.
+
+## 공통 응답/오류
+
+성공은 `{"data": {...}}`, 목록은 `{"data":{"items":[],"page":0,"size":20,"totalElements":0,"hasNext":false}}` 형태를 제안한다. page는 0부터, size 기본 20/최대 100 제안이며 정렬 필드는 allowlist와 ID 보조 정렬을 사용한다.
+
+오류 예: `{"error":{"code":"TOPIC_SUBMISSION_CLOSED","message":"작품 등록 기간이 아닙니다.","traceId":"...","fields":[]}}`.
+
+| HTTP | 예시 code | 의미 |
+| --- | --- | --- |
+| 400 | VALIDATION_FAILED / INVALID_CHOICE | 형식·입력 조건 오류 |
+| 401 | UNAUTHENTICATED | 인증 없음/만료 |
+| 403 | FORBIDDEN / PROMPT_ACCESS_REQUIRED | 권한/소유권 부족 |
+| 404 | RESOURCE_NOT_FOUND | 조회 가능한 대상 없음 |
+| 409 | TOPIC_SUBMISSION_CLOSED / PAIR_ALREADY_ANSWERED / IDEMPOTENCY_CONFLICT / INSUFFICIENT_BALANCE | 현재 업무 상태와 충돌 |
+| 413/415 | FILE_TOO_LARGE / UNSUPPORTED_MEDIA_TYPE | 파일 검증 실패 |
+| 429 | RATE_LIMITED | 한도 초과 |
+| 503 | EXTERNAL_SERVICE_UNAVAILABLE | 동기 외부 의존성 장애 |
+
+비동기 Job 접수는 202와 상태 조회 위치를 반환한다. 외부 오류 원문·Prompt·토큰을 응답/로그에 노출하지 않는다.
+
+## 첫 Sprint API
+
+| Method / path | 인증 | 입력 / 응답 핵심 |
+| --- | --- | --- |
+| POST /auth/{provider}/login | 공개 | 제공자 검증 가능한 code와 합의된 callback 정보 → 서비스 토큰; 상세 교환 흐름 D02 |
+| POST /auth/local/login | local 전용 | 개발 계정 키 → 서비스 토큰; 운영 라우트 미등록 |
+| GET /users/me | USER | 내 프로필 |
+| PATCH /users/me | USER | nickname 등 allowlist; role/userId 변경 금지 |
+| GET /topics | 공개 | status, keyword, page, size → 목록·작품 수 |
+| GET /topics/{topicId} | 공개 | 목적·규칙·기간·canSubmit/canVote |
+| GET /topics/{topicId}/artworks | 공개 | tag, sort, page, size → 공개 작품 요약 |
+| POST /artworks | USER | 일반 작품·파일 정보 → `UPLOAD_PENDING` Artwork, Presigned URL과 필수 Header |
+| POST /topics/{topicId}/artworks | USER | `topic_id`가 설정된 `UPLOAD_PENDING` Artwork와 Presigned URL |
+| POST /topics/{topicId}/artworks/{artworkId} | 소유자 | 기존 `ACTIVE`, `topic_id IS NULL` 작품을 Topic에 참가시킴 |
+| POST /artworks/{artworkId}/upload-complete | 소유자 | S3 객체 존재·크기·MIME 확인 → `ACTIVE` |
+| GET /artworks/{artworkId} | 공개/소유자 | 공개 메타데이터·이미지·태그; 원문 Prompt 제외 |
+| GET /users/me/artworks | USER | 본인 작품·분석 상태 |
+| GET /artworks/{artworkId}/prompt | 소유자/열람권 | 비공개 원문; 첫 Sprint는 소유자만 |
+| GET /artworks/{artworkId}/analysis | 소유자 | Stretch: Job 상태/태그/재시도 가능 여부 |
+
+본문의 사용자·가격·상태는 신뢰하지 않는다. Artwork 생성만으로 공개·투표 가능한 작품이 되지 않으며, 완료 API에서 백엔드가 S3 객체를 직접 확인한 뒤 `ACTIVE`로 전환한다. `topic_id IS NULL`이면 일반 작품, 값이 있으면 해당 Topic 참가 작품이다. Presigned URL은 해당 Artwork의 객체 키에만 PUT할 수 있고 짧은 시간 뒤 만료된다.
+
+등록 예시:
+
+```json
+{"title":"여름밤 도시","prompt":"사용자 입력 원문","model":"사용한 모델","seed":"42","description":"빛의 대비를 표현","file":{"filename":"city.png","contentType":"image/png","sizeBytes":2450123}}
+```
+
+응답 예시:
+
+```json
+{"data":{"artworkId":"201","status":"UPLOAD_PENDING","upload":{"method":"PUT","url":"https://s3.example/presigned","expiresAt":"2026-09-07T15:30:00Z","requiredHeaders":{"Content-Type":"image/png"}}}}
+```
+
+JSON에서 bigint ID는 문자열로 표현하는 안이다. Token 금액도 최소 단위의 정수 문자열을 사용한다.
+
+## 다음 Sprint 및 후속 API
+
+| 단계 | Method / path | 핵심 조건 |
+| --- | --- | --- |
+| 평가 | POST /topics/{id}/vote-sessions | 기간·활성 사용자·Session 정책 고정 |
+| 평가 | POST /vote-sessions/{id}/pairs | 소유자·ACTIVE; 없으면 data.pair=null, reason=NO_ELIGIBLE_PAIR |
+| 평가 | POST /vote-pairs/{id}/votes | choice=A/B/SKIP, Idempotency-Key; 서버 배치로 선택 ID 해석 |
+| 평가 | GET /vote-sessions/{id} | 진행 count와 reward 상태 분리 |
+| 평가 | GET /artworks/{id}/rating | 현재 Rating·비교 수·알고리즘 버전 |
+| 평가 | GET /topics/{id}/rankings | 잠정/최종 구분, 자격 미달 표시 |
+| Token | GET /tokens/balance, GET /tokens/transactions | 내 잔액·Provider·기준 시각·거래 상태 |
+| 학습 | POST /artworks/{id}/prompt-purchases | 서버 가격 확정, 멱등 구매; 진행 중은 202 |
+| 학습 | POST /mentoring/questions | 본인 자료·공개 범위 |
+| 학습 | POST /mentoring/questions/{id}/answers | 유효 Mentor 자격 |
+| 학습 | POST /mentoring/questions/{id}/adoption | 질문 소유자, answerId가 같은 질문에 속함 |
+| Portfolio | GET /creators/{id}/portfolio | 공개 결과·Snapshot 버전·봉인 상태 |
+| 검증 | GET /ranking-snapshots/{id}/verification | payload hash, schema, chain, contract, tx, 상태 |
+| 검증 | GET /votes/{id}/proof | 본인 표의 leaf/index/proof·봉인 정보; 개인정보 제한 |
+
+관리자 Topic 생성/공개는 `/admin/topics`, `/admin/topics/{id}/publish`를 제안한다. 첫 Sprint는 관리자 최소 API 또는 명시적 개발 seed로 데모 Topic을 준비한다. 범용 상태 변경 API 대신 의미 있는 행동 API를 사용한다.
+
+## 검증 기준
+
+공통 보안 체인, 잘못된 입력, 다른 사용자의 Artwork 완료 요청, Prompt 응답 누출, Topic 마감 경계, S3 객체 불일치, 완료 요청 재전송을 첫 Sprint 통합 테스트 대상으로 한다. 구현 시 PostgreSQL/Flyway 실제 통합 테스트와 OpenAPI 문서가 이 초안을 대체해야 한다.
