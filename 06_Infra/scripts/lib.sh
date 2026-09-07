@@ -110,6 +110,60 @@ compose_build() {
         -f docker-compose.yml -f "$OVERRIDE" "$@" )
 }
 
+# .env 에서 키 하나의 값을 꺼낸다.
+# source 를 쓰지 않는다 — 값에 든 백틱이나 $() 를 실행해버린다.
+env_value() {
+    sed -n "s/^$1=//p" "$ENV_FILE" | head -1
+}
+
+# .env 가 컨테이너가 요구하는 조건을 만족하는지 본다.
+#
+# 이걸 안 하면 컨테이너가 조용히 재시작 루프에 빠진다.
+# compose 는 값이 비어있어도 불평하지 않고, docker ps 에는
+# Restarting 이라고만 나와서 원인을 찾는 데 한참 걸린다.
+#
+# 실제로 MinIO 가 이 조건 때문에 반나절 동안 재시작했다.
+#   FATAL Unable to validate credentials inherited from the shell environment
+validate_env() {
+    local errors=0 v key
+
+    # 비어 있으면 안 되는 것들
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD; do
+        if [ -z "$(env_value "$key")" ]; then
+            warn "${ENV_FILE}: ${key} 가 비어 있다"
+            errors=$((errors + 1))
+        fi
+    done
+
+    # MinIO 는 길이 제약이 하드코딩돼 있다. 못 맞추면 기동 자체가 안 된다.
+    v="$(env_value MINIO_USER)"
+    if [ -n "$v" ] && [ "${#v}" -lt 3 ]; then
+        warn "${ENV_FILE}: MINIO_USER 는 3자 이상이어야 한다 (현재 ${#v}자)"
+        errors=$((errors + 1))
+    fi
+    v="$(env_value MINIO_PASSWORD)"
+    if [ -n "$v" ] && [ "${#v}" -lt 8 ]; then
+        warn "${ENV_FILE}: MINIO_PASSWORD 는 8자 이상이어야 한다 (현재 ${#v}자)"
+        errors=$((errors + 1))
+    fi
+
+    # HS256 서명은 256비트 미만이면 jjwt 가 WeakKeyException 을 던진다.
+    v="$(env_value JWT_SECRET)"
+    if [ -n "$v" ] && [ "${#v}" -lt 32 ]; then
+        warn "${ENV_FILE}: JWT_SECRET 은 32자 이상이어야 한다 (현재 ${#v}자)"
+        errors=$((errors + 1))
+    fi
+
+    # 예시 값이 남아있으면 경고만 한다.
+    # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.
+    if grep -q 'change-me' "$ENV_FILE" 2>/dev/null; then
+        warn "${ENV_FILE}: 아직 change-me 가 남아있는 키가 있다"
+        grep -n 'change-me' "$ENV_FILE" | cut -d: -f1,2 | sed 's/=.*/=.../' | sed 's/^/    /' >&2
+    fi
+
+    [ "$errors" -eq 0 ] || die "${ENV_FILE} 을 고치고 다시 실행할 것 (문제 ${errors}건)"
+}
+
 # 환경별 공개 포트. nginx 설정과 반드시 같은 값이어야 한다.
 frontend_port() { [ "$ENV_NAME" = prod ] && echo 3000 || echo 3010; }
 backend_port()  { [ "$ENV_NAME" = prod ] && echo 8080 || echo 8081; }

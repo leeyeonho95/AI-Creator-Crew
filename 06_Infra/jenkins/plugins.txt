@@ -16,6 +16,9 @@ generic-webhook-trigger
 configuration-as-code
 
 # 편의
-blueocean
+# blueocean 은 일부러 넣지 않는다.
+#   · 의존성이 100개 가까워 빌드 실패 지점이 그만큼 늘어난다
+#   · 사실상 유지보수가 끝난 플러그인이다
+#   · 파이프라인 시각화는 pipeline-stage-view 로 충분하다
 matrix-auth
 antisamy-markup-formatter
