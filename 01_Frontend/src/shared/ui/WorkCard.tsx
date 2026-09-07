@@ -48,10 +48,24 @@ export function WorkCard({
   return (
     <figure
       className="group relative mb-3 break-inside-avoid overflow-hidden rounded-sm bg-surface"
-      onClick={onClick}
+      // 누를 수 있으면 키보드로도 눌려야 한다. div 에 onClick 만 달면 탭으로 도달할 수 없다
+      {...(onClick
+        ? {
+            onClick,
+            role: 'button',
+            tabIndex: 0,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onClick()
+              }
+            },
+          }
+        : {})}
     >
       <img
         src={thumbUrl}
+        // 작품 자체가 내용이다. alt 를 비우면 접근성 트리에서 통째로 빠진다
         alt={alt}
         width={width}
         height={height}
