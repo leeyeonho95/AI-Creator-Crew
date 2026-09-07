@@ -1,0 +1,32 @@
+# 줄바꿈을 저장소 차원에서 고정한다.
+#
+# 개인 git 설정(core.autocrlf)에 맡기면 사람마다 결과가 달라진다.
+# 윈도우에서 CRLF 로 커밋된 셸 스크립트는 리눅스 서버에서 이렇게 죽는다.
+#   bash: $'\r': command not found
+# 06_Infra 는 셸 스크립트로 배포하므로 이게 곧 배포 중단이다.
+
+# 기본: 텍스트로 판단되는 파일은 저장소에 LF 로 저장한다.
+* text=auto eol=lf
+
+# 리눅스에서 실행되는 것들 — 예외 없이 LF.
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+Jenkinsfile text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.conf      text eol=lf
+*.sql       text eol=lf
+.env.example text eol=lf
+
+# 윈도우 전용 스크립트는 CRLF 를 유지한다.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 바이너리 — 손대지 않는다.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.pdf  binary
+*.pem  binary

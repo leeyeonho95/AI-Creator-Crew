@@ -221,3 +221,31 @@ bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
 | dev 화면이 흰색 | 프론트가 `BASE_PATH` 를 반영하지 않았다 |
 | 롤백 후에도 이상 | `/srv/a302/<env>/.tags` 를 직접 고치고 `deploy.sh --env <env> --base` |
 | 디스크 부족 | `docker image ls 'a302/*'` 로 오래된 태그 직접 정리 |
+
+### nginx server_name 충돌
+
+`app.conf` 를 반영했더니 이런 경고가 뜨면:
+
+```
+[warn] conflicting server name "j15a302.p.ssafy.io" on 0.0.0.0:443, ignored
+```
+
+`/etc/nginx/sites-enabled/default` 에 certbot 이 만들어 둔 같은 도메인 블록이 남아 있는 것이다.
+Ubuntu 는 `conf.d/*` 를 먼저 읽으므로 지금은 우리 설정이 이기지만, **우연히 이기는 것뿐이다.**
+certbot 이 갱신 때 무시되는 블록에 챌린지를 넣으면 90일 뒤 조용히 만료된다.
+
+```bash
+sudo cat /etc/nginx/sites-enabled/default      # 내용 확인
+sudo rm /etc/nginx/sites-enabled/default       # 심볼릭 링크만 제거 (원본은 sites-available 에 남는다)
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot renew --dry-run                   # 갱신 경로가 안 깨졌는지 반드시 확인
+```
+
+되돌리려면 `sudo ln -s /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default`.
+
+충돌을 찾을 때 `grep -r` 로 `sites-enabled/` 를 뒤지면 **아무것도 안 나온다.**
+그 안의 파일은 심볼릭 링크이고 `grep -r` 은 재귀 중 만난 링크를 따라가지 않는다. 원본을 봐야 한다.
+
+```bash
+sudo grep -rn "server_name" /etc/nginx/sites-available/ /etc/nginx/conf.d/
+```

@@ -81,6 +81,11 @@ cp "${INFRA_DIR}/${OVERRIDE}"        "${DEPLOY_DIR}/${OVERRIDE}"
 
 ensure_tags_file
 
+# 컨테이너를 올리기 전에 .env 를 검증한다.
+# 잘못된 값으로 올리면 compose 는 성공했다고 보고하고
+# 컨테이너만 재시작 루프에 빠진다. 여기서 멈춰야 원인이 보인다.
+validate_env
+
 # 데이터 계층은 항상 떠 있어야 한다. 이미 떠 있으면 compose 가 아무것도 하지 않는다.
 log "데이터 계층 확인 (${BASE_SERVICES})"
 compose_deploy up -d --no-deps $BASE_SERVICES
