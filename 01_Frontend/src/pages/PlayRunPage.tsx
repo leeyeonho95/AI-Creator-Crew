@@ -14,8 +14,13 @@ import { VoteArena } from '@/features/vote/ui/VoteArena'
  * **되돌리기가 없다.** 결과를 보고 고칠 수 있으면 데이터가 오염된다.
  */
 
-const PREFETCH_AT = 2 // 큐가 이만큼 남으면 더 받는다
-const BATCH = 3
+/* 큐가 이만큼 남으면 더 받는다.
+ *
+ * 3연타(30ms 간격)에 큐가 바닥나 **선택이 통째로 사라지는 걸** 확인했다.
+ * 큐가 비면 화면에 쌍이 없어서 키 입력이 그냥 버려진다.
+ * 왕복 지연을 200ms 로 잡아도 3쌍 분량의 여유가 남게 키운다. */
+const PREFETCH_AT = 3
+const BATCH = 5
 
 export default function PlayRunPage() {
   const navigate = useNavigate()
@@ -91,14 +96,16 @@ export default function PlayRunPage() {
     <div className="flex min-h-[70vh] flex-col">
       <div className="mb-6">
         <div className="mb-2 flex items-baseline justify-between">
-          <span className="font-mono text-xs text-ink-2">
+          <span className="font-mono text-sm text-ink-2">
             {donePairs + 1}번째{target !== null && ` · ${target}쌍 중`}
           </span>
-          <button onClick={quit} className="text-xs text-mute hover:text-ink-2">
+          {/* 중요한 탈출구다. mute(3.2:1) 로 두면 AA 미달이고 눈에도 안 띈다 */}
+          <button onClick={quit} className="text-sm text-ink-2 underline-offset-4 hover:underline">
             그만하기
           </button>
         </div>
-        <div className="h-0.5 w-full overflow-hidden rounded-full bg-sunken">
+        {/* 트랙을 sunken 으로 두면 크림 배경과 1.06:1 이라 아예 안 보인다 */}
+        <div className="h-[3px] w-full overflow-hidden rounded-full bg-line-2">
           <div
             className="h-full bg-accent transition-[width] duration-200"
             style={{ width: target !== null ? `${(donePairs / target) * 100}%` : '0%' }}
