@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
@@ -7,6 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import PlayStartPage from '@/pages/PlayStartPage'
 import PlayRunPage from '@/pages/PlayRunPage'
 import { usePlayStore } from '@/features/vote/model/playStore'
+import { finishPlay, settlePicks } from '@/features/vote/api/queries'
 import { WORKS } from '@/mocks/fixtures'
 
 /* 투표 통합 테스트.
@@ -183,5 +184,62 @@ describe('SC-07 투표 진행 — 동작', () => {
     usePlayStore.getState().reset()
     const { router } = renderWithProviders(<PlayRunPage />)
     await waitFor(() => expect(router.state.location.pathname).toBe('/play'))
+  })
+})
+
+/* 브라우저로 끝까지 돌려보다 잡은 것들. 회귀 방지용으로 고정한다. */
+describe('SC-07 — 실제로 돌려보고 잡은 버그', () => {
+  it('빠르게 연타해도 큐가 바닥나지 않는다', async () => {
+    await startSession(20)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    // 30ms 간격 연타에 큐가 0 이 되어 선택이 통째로 사라지던 조건이다
+    const seen: number[] = []
+    for (let i = 0; i < 6; i++) {
+      seen.push(usePlayStore.getState().queue.length)
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'ArrowLeft' })
+        await new Promise((r) => setTimeout(r, 30))
+      })
+    }
+
+    expect(Math.min(...seen)).toBeGreaterThan(0)
+    expect(usePlayStore.getState().donePairs).toBe(6)
+  })
+
+  it('세션을 끝내기 전에 남은 선택을 전부 보낸다', async () => {
+    // 화면은 응답을 안 기다리고 넘어가므로, finish 가 먼저 가면
+    // 마지막 한 표가 정산에서 빠진다. 실제로 10쌍이 9쌍으로 정산됐다
+    await startSession(3)
+    const sid = usePlayStore.getState().session!.sessionId
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'ArrowLeft' })
+        await new Promise((r) => setTimeout(r, 10))
+      })
+    }
+
+    await settlePicks()
+    const res = await finishPlay(sid)
+    expect(res.pairsDone).toBe(3)
+    expect(res.picked).toHaveLength(3)
+    expect(res.tokensEarned).toBe(6) // 쌍당 2 T
+  })
+})
+
+describe('SC-06 — 왜 못 누르는지 알려준다', () => {
+  it('스타일을 안 고르면 안내가 뜬다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<PlayStartPage />)
+
+    expect(await screen.findByText('스타일을 하나 골라주세요')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /사실적/ }))
+    await waitFor(() =>
+      expect(screen.queryByText('스타일을 하나 골라주세요')).not.toBeInTheDocument(),
+    )
   })
 })
