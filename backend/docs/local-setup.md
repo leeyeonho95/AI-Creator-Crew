@@ -74,6 +74,25 @@ http://localhost:8080/actuator/health
 | Username | `aicc` |
 | Password | 로컬 환경 설정 참고 |
 
+접속 후 왼쪽 트리에서 `Servers → 등록한 서버 → Databases → aicc → Schemas → public → Tables`를 열면 현재 테이블을 볼 수 있다. `flyway_schema_history`는 Flyway 적용 이력이고, `users`와 `auth_identities`는 V1에서 생성한 서비스 테이블이다.
+
+pgAdmin 없이 PowerShell에서도 확인할 수 있다.
+
+```powershell
+cd backend\infra
+docker compose exec postgres psql -U aicc -d aicc
+```
+
+`psql`에 접속한 뒤 다음 명령을 사용한다.
+
+```text
+\dt
+\d users
+\d auth_identities
+SELECT * FROM flyway_schema_history ORDER BY installed_rank;
+\q
+```
+
 ### 4. 종료
 
 ```powershell

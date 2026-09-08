@@ -2,7 +2,7 @@
 
 [erd.dbml](erd.dbml)은 **핵심 기능 완료 시점의 목표 누적 스키마**다. 실제 DB는 [단계별 DB 확장 및 Flyway 계획](migration-plan.md)에 따라 기능 개발 순서로 확장한다. ERD에 보인다는 이유만으로 모든 테이블을 첫 migration에서 한꺼번에 생성하지 않는다.
 
-아직 Flyway SQL, JPA Entity, Spring Boot 실행 코드는 없다. DBML은 검토용 설계이며 실행 스키마가 아니다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
+DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 현재 실제 DB에는 Flyway V1으로 `users`, `auth_identities`가 구현되어 있다. 나머지 테이블은 해당 기능 개발 단계에서 순서대로 추가한다. JPA Entity는 아직 구현하지 않았다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
 
 ## 핵심 테이블과 책임
 
@@ -47,7 +47,7 @@ V2__create_topics.sql
 V3__create_artworks.sql
 ```
 
-DBML 파일 하나와 SQL 파일 하나가 대응하지 않는다. ERD는 핵심 기능 완료 시점의 목표 모습이고, 각 SQL은 그 구조까지 순차 확장하는 기능 단위 변경 이력이다. 실제 파일은 Java/Spring Boot/PostgreSQL 버전과 미정 정책을 정하고 프로젝트 기반을 생성할 때 작성한다.
+DBML 파일 하나와 SQL 파일 하나가 대응하지 않는다. ERD는 핵심 기능 완료 시점의 목표 모습이고, 각 SQL은 그 구조까지 순차 확장하는 기능 단위 변경 이력이다. 현재 V1이 적용됐으며 V2와 V3는 각 기능 정책을 확인한 뒤 새 파일로 추가한다.
 
 ## SQL 작성 시 필요한 제약
 
