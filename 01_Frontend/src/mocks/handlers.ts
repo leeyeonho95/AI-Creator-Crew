@@ -7,6 +7,7 @@ import {
   getSession,
   DAILY_REWARD_CAP,
   MIN_WORKS_TO_PLAY,
+  maxPairsFor,
   STYLES,
   WORKS,
   workDetail,
@@ -134,6 +135,7 @@ export const handlers = [
         return {
           styleId: s.id,
           workCount: n,
+          maxPairs: maxPairsFor(s.id),
           playable: n >= MIN_WORKS_TO_PLAY,
           reason: n >= MIN_WORKS_TO_PLAY ? null : `작품 ${MIN_WORKS_TO_PLAY - n}장이 더 필요합니다`,
         }
@@ -230,6 +232,29 @@ export const handlers = [
     return HttpResponse.json({
       available: !taken,
       reason: taken ? '이미 쓰는 닉네임입니다' : null,
+    })
+  }),
+
+  /** 소셜 로그인.
+   *
+   *  실서버에서는 제공자로 리다이렉트하고 콜백에서 세션이 만들어진다.
+   *  목에서는 화면 흐름만 볼 수 있으면 되므로 바로 로그인 상태를 준다.
+   *  BE-협의사항 참고 — 토큰은 프론트로 내려오지 않고 httpOnly 쿠키여야 한다. */
+  http.post(url('/auth/oauth/:provider'), async ({ params }) => {
+    const provider = String(params['provider'])
+    await delay(500)
+    return HttpResponse.json({
+      me: {
+        id: '98',
+        handle: `${provider}_user`,
+        nickname: provider === 'kakao' ? '카카오사용자' : '구글사용자',
+        role: 'USER',
+        tokenBalance: 100,
+        profileImage: null,
+        walletAddress: null,
+      },
+      grantedTokens: 100,
+      isNewAccount: true,
     })
   }),
 

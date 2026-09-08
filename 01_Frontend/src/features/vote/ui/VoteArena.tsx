@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { commonArea, fitToArea } from '@/shared/lib/fitArea'
+import { MIN_RATIO, commonArea, fitToArea } from '@/shared/lib/fitArea'
 import type { Pair } from '@/shared/api/schema'
 
 /* 두 장을 나란히 놓는다.
@@ -45,7 +45,15 @@ export function VoteArena({ pair, onPick, disabled }: VoteArenaProps) {
   }, [pair, onPick, disabled])
 
   return (
-    <div ref={wrapRef} className="w-full">
+    <div ref={wrapRef} className="relative w-full">
+      {/* 화면을 반으로 가르는 선.
+          두 작품이 각자의 자리에 놓인 것으로 읽혀야 비교가 쉽다.
+          슬롯 사이 간격 안에 들어가므로 이미지를 가리지 않는다 */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-line-2 to-transparent"
+      />
+
       {/* **자리를 화면 기준으로 고정한다.**
           이미지 폭에 맞추면 쌍마다 이미지도 버튼도 좌우로 미끄러진다.
           한쪽 슬롯을 box.width 로 못 박고 그 안에서 가운데 정렬한다 —
@@ -224,7 +232,10 @@ function useArenaBox(ref: React.RefObject<HTMLDivElement | null>) {
 
       const width = Math.max(120, (rect.width - gap) / 2)
       // 버튼 줄과 아래 여백만 남기고 전부 이미지에 준다
-      const height = Math.max(160, window.innerHeight - rect.top - BUTTON_GAP - BUTTON_HEIGHT - 28)
+      const usable = window.innerHeight - rect.top - BUTTON_GAP - BUTTON_HEIGHT - 28
+      // 비율을 0.5 까지만 허용하므로 폭이 정해지면 이미지는 그 두 배보다 높아질 수 없다.
+      // 남는 세로를 그대로 잡아두면 좁은 화면에서 이미지 위로 빈 공간만 길어진다.
+      const height = Math.max(160, Math.min(usable, width / MIN_RATIO))
 
       // 같은 값이면 상태를 안 바꾼다. 상자 높이가 컨테이너 높이를 정하므로
       // 매번 새 객체를 주면 ResizeObserver 와 물려서 계속 돈다
