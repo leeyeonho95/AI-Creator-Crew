@@ -1,12 +1,10 @@
 # 백엔드 로컬 개발환경
 
-이 문서는 팀원이 백엔드와 로컬 PostgreSQL을 같은 조건으로 실행하기 위한 절차를 관리한다. 실제 프로젝트 파일이 생성된 후 검증된 명령과 값으로 갱신한다.
-
-> 현재 Gradle Wrapper, application 설정, Compose, Flyway 파일이 없으므로 아래 명령은 아직 실행 가능한 절차가 아닌 준비 초안이다. D01/D02/D04 결정 후 파일을 생성하고 검증한다.
+이 문서는 팀원이 백엔드와 로컬 PostgreSQL·Redis·MinIO를 같은 조건으로 실행하기 위한 절차를 관리한다.
 
 ## 필요한 프로그램
 
-- JDK: 버전 미정
+- JDK: Eclipse Temurin 21 또는 다른 Java 21 배포판
 - IntelliJ IDEA 또는 Visual Studio Code
 - Docker Desktop
 - pgAdmin 4
@@ -30,32 +28,41 @@ pgAdmin 4는 DB 서버가 아니라 실행 중인 PostgreSQL에 접속하는 클
 
 ## 환경 변수
 
-아래 이름은 Spring Boot 프로젝트를 생성할 때 최종 확정한다.
+환경변수 이름과 로컬 예시는 `infra/.env.example`에서 관리한다. Spring Boot의 `local` 프로필에도 같은 로컬 기본값이 있어, Compose를 예시 값 그대로 실행한 경우 별도 환경변수 없이 애플리케이션을 실행할 수 있다.
 
 | 이름 | 설명 | 로컬 예시 |
 | --- | --- | --- |
-| `DB_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://localhost:5432/aicc` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | PostgreSQL 접속 위치와 DB | `localhost`, `5432`, `aicc` |
 | `DB_USERNAME` | 애플리케이션 DB 사용자 | `aicc` |
 | `DB_PASSWORD` | 애플리케이션 DB 비밀번호 | 로컬 환경 파일에서 설정 |
-| `JWT_SECRET` | 서비스 JWT 서명 키 | 로컬 환경 파일에서 설정 |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis 접속 정보 | `localhost`, `6379`, 로컬 환경 파일 참고 |
 
-비밀번호와 서명 키를 `application.yml` 또는 Git으로 관리하는 파일에 직접 작성하지 않는다.
+`local` 프로필의 비밀번호는 로컬 Compose에서만 쓰는 공개 예시 값이다. 운영 DB·Redis 비밀번호와 이후 추가할 서명 키는 YAML이나 Git으로 관리하는 파일에 작성하지 않고 실행 환경에서 주입한다.
 
-## 예정된 실행 절차
+## 실행 절차
 
 ### 1. PostgreSQL 실행
 
 ```powershell
+cd backend\infra
+Copy-Item .env.example .env
 docker compose up -d
 ```
 
 ### 2. Spring Boot 실행
 
 ```powershell
-.\gradlew.bat bootRun
+cd backend
+.\gradlew.bat :app:bootRun
 ```
 
-Spring Boot가 DB에 연결되면 Flyway가 아직 적용되지 않은 마이그레이션만 순서대로 실행한다.
+별도 프로필을 지정하지 않으면 `local` 프로필을 사용한다. Spring Boot가 DB에 연결되면 Flyway가 아직 적용되지 않은 마이그레이션만 순서대로 실행하며 JPA는 스키마를 직접 변경하지 않고 `validate`만 수행한다.
+
+연결 상태는 다음 주소에서 확인한다.
+
+```text
+http://localhost:8080/actuator/health
+```
 
 ### 3. pgAdmin 4 접속
 
@@ -70,6 +77,7 @@ Spring Boot가 DB에 연결되면 Flyway가 아직 적용되지 않은 마이그
 ### 4. 종료
 
 ```powershell
+cd backend\infra
 docker compose down
 ```
 
@@ -77,11 +85,11 @@ docker compose down
 
 ## 클라우드 DB 전환
 
-배포 환경에서는 애플리케이션 코드 대신 DB 접속 환경 변수를 변경한다.
+배포 환경에서는 `SPRING_PROFILES_ACTIVE=prod`로 실행하고 애플리케이션 코드 대신 DB·Redis 접속 환경 변수를 변경한다. `prod` 프로필에는 접속 비밀번호의 기본값이 없으므로 실행 환경에서 반드시 주입해야 한다.
 
 ```text
-로컬: jdbc:postgresql://localhost:5432/aicc
-배포: jdbc:postgresql://<cloud-db-host>:5432/aicc
+로컬: DB_HOST=localhost
+배포: DB_HOST=<cloud-db-host>
 ```
 
 인프라 담당자는 PostgreSQL 서버, 데이터베이스, 접속 계정, 네트워크와 비밀 값 주입을 준비한다. Flyway는 준비된 데이터베이스에 애플리케이션 테이블과 제약조건을 생성한다.
