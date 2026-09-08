@@ -41,11 +41,18 @@ node_image() {
     echo "node:${ver}-alpine"
 }
 
-# 패키지 캐시를 도커 named volume 으로 빌드 간에 공유한다.
+# 패키지 캐시와 node_modules 를 도커 volume 으로 빌드 간에 공유한다.
 #
-# Jenkins 워크스페이스는 빌드마다 지워진다(cleanWs). node_modules 도 같이 사라지고,
-# 바인드 마운트라 도커 레이어 캐시도 먹지 않는다. 캐시가 없으면 249개 패키지를
-# 매 빌드마다 네트워크에서 받는다 — 실측 4분.
+# Jenkins 워크스페이스는 빌드마다 지워진다(cleanWs). node_modules 도 같이 사라진다.
+#
+# 중요한 건 네트워크가 아니라 I/O 다. node_modules 는 파일이 수만 개라
+# 바인드 마운트에 직접 설치하면 그 자체가 병목이 된다. 같은 npm 캐시 상태로 재보면
+#   바인드 마운트에 설치 → 253초
+#   도커 볼륨에 설치     → 16초
+# (Docker Desktop/Windows 기준. 리눅스 호스트는 격차가 더 작지만 방향은 같다.)
+#
+# 그래서 캐시 볼륨과 node_modules 볼륨을 둘 다 쓴다.
+# 소스만 바인드 마운트로 넘기고, 쓰기가 많은 경로는 볼륨으로 뺀다.
 NPM_CACHE_VOL='a302-npm-cache'
 PIP_CACHE_VOL='a302-pip-cache'
 
@@ -59,15 +66,25 @@ ensure_cache_volume() {
     docker run --rm -v "${vol}:/cache" alpine chown "$(id -u):$(id -g)" /cache
 }
 
+# 서비스마다 node_modules 볼륨을 따로 둔다.
+# 한 볼륨을 공유하면 프론트와 리스너의 의존성이 섞인다.
+node_modules_volume() { echo "a302-node-modules-$1"; }
+
 # 컨테이너 안에서 돌릴 때는 호스트 절대경로를 넘겨야 한다.
 # Jenkins 컨테이너에서 실행되더라도 /var/jenkins_home 이 동일 경로로
 # 마운트돼 있어 호스트 도커 데몬이 같은 경로를 찾는다.
 run_in() {
-    local image="$1" dir="$2" cmd="$3"
+    local image="$1" dir="$2" cmd="$3" nm_vol="${4:-}"
+    local extra=()
+    if [ -n "$nm_vol" ]; then
+        ensure_cache_volume "$nm_vol"
+        extra=(-v "${nm_vol}:/app/node_modules")
+    fi
     docker run --rm \
         -v "${REPO_ROOT}/${dir}:/app" -w /app \
         -v "${NPM_CACHE_VOL}:/npm-cache" \
         -v "${PIP_CACHE_VOL}:/pip-cache" \
+        "${extra[@]}" \
         -u "$(id -u):$(id -g)" \
         -e HOME=/tmp \
         -e npm_config_cache=/npm-cache \
@@ -92,7 +109,8 @@ for svc in $SERVICES; do
             if [ -f 01_Frontend/package.json ] && grep -q '"test"' 01_Frontend/package.json; then
                 log '01_Frontend — npm test'
                 run_in "$(node_image 01_Frontend)" 01_Frontend \
-                    'npm ci --no-audit --no-fund --prefer-offline && npm test'
+                    'npm ci --no-audit --no-fund --prefer-offline && npm test' \
+                    "$(node_modules_volume frontend)"
             else
                 warn '01_Frontend 테스트 스크립트 없음 — 건너뜀'
             fi
@@ -110,7 +128,8 @@ for svc in $SERVICES; do
             if [ -f 03_Chain/listener/package.json ] && grep -q '"test"' 03_Chain/listener/package.json; then
                 log '03_Chain/listener — npm test'
                 run_in "$(node_image 03_Chain/listener)" 03_Chain/listener \
-                    'npm ci --no-audit --no-fund --prefer-offline && npm test'
+                    'npm ci --no-audit --no-fund --prefer-offline && npm test' \
+                    "$(node_modules_volume chain-listener)"
             else
                 warn '03_Chain/listener 테스트 없음 — 건너뜀'
             fi

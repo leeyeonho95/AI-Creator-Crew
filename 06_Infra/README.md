@@ -159,6 +159,66 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 
 ---
 
+## 저장소를 고쳤을 때 — 서버에 반영이 필요한가
+
+대부분은 push 만 하면 끝난다. 하지만 **파이프라인이 절대 건드리지 않는 것이 넷 있다.**
+그것들은 사람이 서버에서 직접 반영해야 하고, 잊으면 저장소와 서버가 조용히 어긋난다.
+
+### 서버에는 저장소 사본이 두 개 있다
+
+```
+/var/jenkins_home/workspace/a302-deploy   ← 파이프라인이 쓰는 것. 매 빌드 새로 체크아웃된다
+~/S15P21A302                               ← 사람이 수동 명령 쓸 때만. 자동 갱신되지 않는다
+```
+
+`Jenkinsfile` 은 `skipDefaultCheckout(true)` 후 Checkout 단계에서 직접 클론하고,
+끝나면 `cleanWs` 로 워크스페이스를 통째로 지운다. 그래서 파이프라인이 실행하는
+`scripts/*.sh` 와 `Jenkinsfile` 은 **항상 dev 최신이다.**
+
+### 자동 / 수동 구분
+
+| 대상 | 갱신 주체 |
+| --- | --- |
+| `Jenkinsfile`, `scripts/*.sh` | Jenkins 체크아웃 (매 빌드) |
+| `/srv/a302/<env>/docker-compose*.yml` | `deploy.sh` 가 `cp` |
+| `/srv/a302/<env>/postgres/init/` | `deploy.sh` 가 `rsync` |
+| `~/S15P21A302` | **사람** |
+| `/etc/nginx/conf.d/app.conf` | **사람** |
+| Jenkins 이미지 `a302/jenkins:local` | **사람** |
+| `/srv/a302/<env>/.env` | **사람** |
+
+넷이 수동인 데는 각각 이유가 있다.
+nginx 는 호스트에 설치돼 있어 컨테이너 배포 대상이 아니고,
+Jenkins 이미지를 파이프라인이 다시 만들면 배포 중 자기 자신을 죽이며,
+`.env` 는 애초에 저장소에 없다.
+
+### 고친 파일별 서버 작업
+
+| 고친 것 | 서버에서 할 일 |
+| --- | --- |
+| `scripts/*.sh`, `Jenkinsfile`, `docker-compose*.yml` | 없음 — push 로 끝 |
+| `nginx/conf.d/app.conf` | `sudo cp` 후 `sudo nginx -t && sudo systemctl reload nginx` |
+| `jenkins/Dockerfile`, `jenkins/plugins.txt` | `docker compose -f docker-compose.infra.yml -p a302-infra up -d --build` |
+| `jenkins/casc/jenkins.yaml` | `/var/jenkins_home/casc/` 로 복사 후 `docker restart a302-jenkins` |
+| `.env.example` 에 키 추가 | `/srv/a302/{dev,prod}/.env` 에 손으로 추가 |
+
+`jenkins/Dockerfile` 은 **재시작이 아니라 재빌드**여야 한다.
+`DOCKER_GID` 같은 값은 build arg 라 컨테이너를 다시 띄우는 것만으로는 바뀌지 않는다.
+
+### 수동 클론 맞추기
+
+`~/S15P21A302` 는 `deploy.sh --base` 나 `backup.sh` 를 손으로 돌릴 때 쓴다.
+서버에서 파일을 직접 고친 적이 있으면 `git pull` 이 충돌한다.
+
+```bash
+cd ~/S15P21A302
+git status --short          # 뭐가 남았는지 먼저 본다
+git checkout -- 06_Infra/   # 직접 고친 흔적 폐기 (저장소 쪽이 최신일 때만)
+git pull origin dev
+```
+
+---
+
 ## 손으로 하는 작업
 
 ```bash
