@@ -1,4 +1,4 @@
-Project ai_love_it_backend {
+Project aicc_backend {
   database_type: 'PostgreSQL'
   Note: '핵심 기능 목표 누적 ERD: 인증, 작품, AI 태깅, 자유 투표, Rating/Ranking, 퀘스트 진행, 블록체인 봉인.'
 }

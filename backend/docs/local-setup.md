@@ -34,8 +34,8 @@ pgAdmin 4는 DB 서버가 아니라 실행 중인 PostgreSQL에 접속하는 클
 
 | 이름 | 설명 | 로컬 예시 |
 | --- | --- | --- |
-| `DB_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://localhost:5432/ai_love_it` |
-| `DB_USERNAME` | 애플리케이션 DB 사용자 | `ai_love_it` |
+| `DB_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://localhost:5432/aicc` |
+| `DB_USERNAME` | 애플리케이션 DB 사용자 | `aicc` |
 | `DB_PASSWORD` | 애플리케이션 DB 비밀번호 | 로컬 환경 파일에서 설정 |
 | `JWT_SECRET` | 서비스 JWT 서명 키 | 로컬 환경 파일에서 설정 |
 
@@ -63,8 +63,8 @@ Spring Boot가 DB에 연결되면 Flyway가 아직 적용되지 않은 마이그
 | --- | --- |
 | Host | `localhost` |
 | Port | `5432` |
-| Database | `ai_love_it` |
-| Username | `ai_love_it` |
+| Database | `aicc` |
+| Username | `aicc` |
 | Password | 로컬 환경 설정 참고 |
 
 ### 4. 종료
@@ -80,8 +80,8 @@ docker compose down
 배포 환경에서는 애플리케이션 코드 대신 DB 접속 환경 변수를 변경한다.
 
 ```text
-로컬: jdbc:postgresql://localhost:5432/ai_love_it
-배포: jdbc:postgresql://<cloud-db-host>:5432/ai_love_it
+로컬: jdbc:postgresql://localhost:5432/aicc
+배포: jdbc:postgresql://<cloud-db-host>:5432/aicc
 ```
 
 인프라 담당자는 PostgreSQL 서버, 데이터베이스, 접속 계정, 네트워크와 비밀 값 주입을 준비한다. Flyway는 준비된 데이터베이스에 애플리케이션 테이블과 제약조건을 생성한다.

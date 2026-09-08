@@ -1,6 +1,6 @@
-# aI love it — Spring Boot 백엔드 설계
+# AICC — Spring Boot 백엔드
 
-AI 이미지를 등록하고 A/B 비교로 평가받으며, Token으로 Prompt와 노하우를 배우는 Creator 성장 플랫폼이다. 이전 기획의 서비스명은 아크크(ARKK)이며, 이 문서에서는 상세 백엔드 계획의 `aI love it`을 사용한다. 최종 브랜드명은 팀 확인이 필요하다.
+AICC는 AI Creator Crew의 약자다. AI 이미지를 등록하고 A/B 비교로 평가받으며, Token으로 Prompt와 노하우를 배우는 Creator 성장 플랫폼이다.
 
 ## 현재 저장소 상태
 

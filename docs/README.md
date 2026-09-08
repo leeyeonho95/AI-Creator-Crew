@@ -1,6 +1,6 @@
 # 프로젝트 설계 문서
 
-현재 서비스는 AI 이미지 비교·평가와 학습을 연결하는 aI love it(이전 기획명 ARKK)이다.
+현재 서비스는 AI 이미지 비교·평가와 학습을 연결하는 AICC(AI Creator Crew)다.
 
 - [백엔드 설계 안내](../backend/README.md)
 - [기획 변경과 미정 결정](../backend/docs/decisions.md)
