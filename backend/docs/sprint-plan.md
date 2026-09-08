@@ -25,11 +25,11 @@ Jira 번호·Epic·Sprint 정보는 사용자 첨부 `ai_love_it_springboot_back
 
 | Story 제안 | BE 작업 | 완료 조건 |
 | --- | --- | --- |
-| Pair 생성 | Topic/Tag 후보, 좌우 배치, 자기 작품·중복·만료 | 역순 Pair 중복 차단, 소유권 검사, 후보 부족 응답, blind DTO |
-| VoteSession | 목표/진행/상태, 정책 버전, 만료 | 병렬 마지막 투표에도 한 번만 완료, Skip count 제외 |
-| A/B Vote | 선택·검증·멱등 저장 | 같은 요청 재전송 결과 동일, 다른 선택 충돌, 마감 동시 요청 차단 |
+| Redis Pair | 일반/Topic·Tag 후보, 사용자별 TTL, 새로고침 재사용 | 미투표 DB 행 없음, 같은 Pair 반환, 만료·위조 token 거부, blind DTO |
+| A/B Vote | Pair token 1회 소비, 선택·멱등 저장 | 실제 제출에만 Vote 생성, 같은 요청 재전송 결과 동일, 마감 동시 요청 차단 |
 | Rating | Calculator·양쪽 잠금·History·버전 | 사전 합의된 입력/기대 점수 벡터, 동시 갱신 누락 없음, 저장 순서 재계산 일치 |
 | Ranking | Topic별 조회·자격·동점·Snapshot | Rating과 순위 분리, 최소 표수/동률/빈 Topic, 종료 결과 불변 |
+| 일일 투표 Mission | 첫 유효 투표에서 진행도 지연 생성, 목표 달성·보상 | 미접속 사용자 행 없음, 동시 10번째 투표에도 완료·보상 한 번, 이후 투표 허용 |
 
 D06/D07/D08 결정 전 수치나 알고리즘을 확정하지 않는다. 보상 요청 경계는 마련하되 실제 Token 지급은 다음 단계다.
 
@@ -38,8 +38,8 @@ D06/D07/D08 결정 전 수치나 알고리즘을 확정하지 않는다. 보상 
 | 단계 | 범위 | 종료 기준 / 담당 협업 |
 | --- | --- | --- |
 | 1 기반 | 인증·Topic·Artwork, Tagging Stretch | 첫 Sprint 데모; AI·Infra 계약 |
-| 2 평가 | Pair·Session·Vote·Rating·Ranking | 평가 흐름 end-to-end |
-| 3 학습 재화 | Provider·거래 이력·Session 보상·Prompt 구매·Creator 이전·신고/환불 | 중복 지급/이중 소비 없음, 확정 후 권한 부여; Blockchain 협업 |
+| 2 평가 | Redis Pair·Vote·Rating·Ranking·Mission 진행 | 자유 평가 흐름 end-to-end |
+| 3 학습 재화 | Provider·거래 이력·Mission 보상·Prompt 구매·Creator 이전·신고/환불 | 중복 지급/이중 소비 없음, 확정 후 권한 부여; Blockchain 협업 |
 | 4 사람 Mentoring | 질문·답변·자격·채택·유료 열람 | 질문 소유권·답변 자격·결제 권한 검증; 전체 P0 루프 |
 | 5 Profile/Portfolio | 작품·성적·활동 통합 | 공개 범위와 잠정/최종 성적 구분 |
 | 6 봉인 | Vote Batch·Snapshot·상태 Sync·검증 | 실제 체인 Root/hash 기록 및 원본 검증, 재시도/변조 검출 |

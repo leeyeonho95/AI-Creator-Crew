@@ -14,7 +14,7 @@
   job/           # DB 기반 재시도/Outbox 처리
 ```
 
-각 기능 안에 controller/dto/service/domain/repository를 둔다. Controller는 입력·인증을 Service에 연결하고 Entity를 직접 응답하지 않는다. Service가 트랜잭션·권한·외부 작업 예약을 조율한다. Provider/Client 경계를 통해 외부 구현을 교체한다. Redis·별도 메시지 브로커는 초기 필수 의존성으로 추가하지 않는다.
+각 기능 안에 controller/dto/service/domain/repository를 둔다. Controller는 입력·인증을 Service에 연결하고 Entity를 직접 응답하지 않는다. Service가 트랜잭션·권한·외부 작업 예약을 조율한다. Provider/Client 경계를 통해 외부 구현을 교체한다. Redis는 Vote 단계에서 미완료 Pair TTL 저장소로 도입하고, 별도 메시지 브로커는 실제 필요가 확인될 때 추가한다.
 
 ## 공통 응답/오류
 
@@ -48,14 +48,13 @@
 | GET /topics/{topicId}/artworks | 공개 | tag, sort, page, size → 공개 작품 요약 |
 | POST /artworks | USER | 일반 작품·파일 정보 → `UPLOAD_PENDING` Artwork, Presigned URL과 필수 Header |
 | POST /topics/{topicId}/artworks | USER | `topic_id`가 설정된 `UPLOAD_PENDING` Artwork와 Presigned URL |
-| POST /topics/{topicId}/artworks/{artworkId} | 소유자 | 기존 `ACTIVE`, `topic_id IS NULL` 작품을 Topic에 참가시킴 |
 | POST /artworks/{artworkId}/upload-complete | 소유자 | S3 객체 존재·크기·MIME 확인 → `ACTIVE` |
 | GET /artworks/{artworkId} | 공개/소유자 | 공개 메타데이터·이미지·태그; 원문 Prompt 제외 |
 | GET /users/me/artworks | USER | 본인 작품·분석 상태 |
 | GET /artworks/{artworkId}/prompt | 소유자/열람권 | 비공개 원문; 첫 Sprint는 소유자만 |
 | GET /artworks/{artworkId}/analysis | 소유자 | Stretch: Job 상태/태그/재시도 가능 여부 |
 
-본문의 사용자·가격·상태는 신뢰하지 않는다. Artwork 생성만으로 공개·투표 가능한 작품이 되지 않으며, 완료 API에서 백엔드가 S3 객체를 직접 확인한 뒤 `ACTIVE`로 전환한다. `topic_id IS NULL`이면 일반 작품, 값이 있으면 해당 Topic 참가 작품이다. Presigned URL은 해당 Artwork의 객체 키에만 PUT할 수 있고 짧은 시간 뒤 만료된다.
+본문의 사용자·가격·상태·`topic_id`는 신뢰하지 않는다. 일반 API는 `topic_id = null`, Topic 경로 API는 경로의 Topic ID를 서버가 설정한다. 기존 일반 작품을 Topic에 참가시키거나 생성 후 Topic을 바꾸는 API는 없다. Artwork 생성만으로 공개·투표 가능한 작품이 되지 않으며 완료 API에서 S3 객체를 확인한 뒤 `ACTIVE`로 전환한다.
 
 등록 예시:
 
@@ -75,10 +74,10 @@ JSON에서 bigint ID는 문자열로 표현하는 안이다. Token 금액도 최
 
 | 단계 | Method / path | 핵심 조건 |
 | --- | --- | --- |
-| 평가 | POST /topics/{id}/vote-sessions | 기간·활성 사용자·Session 정책 고정 |
-| 평가 | POST /vote-sessions/{id}/pairs | 소유자·ACTIVE; 없으면 data.pair=null, reason=NO_ELIGIBLE_PAIR |
-| 평가 | POST /vote-pairs/{id}/votes | choice=A/B/SKIP, Idempotency-Key; 서버 배치로 선택 ID 해석 |
-| 평가 | GET /vote-sessions/{id} | 진행 count와 reward 상태 분리 |
+| 평가 | GET /votes/pair | 일반 범위 Pair; Redis의 기존 Pair 재사용, 없으면 새 Pair와 token 발급 |
+| 평가 | GET /topics/{id}/votes/pair | Topic 기간·후보 검증; Redis의 사용자별 활성 Pair 반환 |
+| 평가 | POST /votes | pairToken, choice=A/B/SKIP; token 검증·1회 소비 후에만 Vote 저장 |
+| 보상 | GET /users/me/missions/daily | 행이 없으면 진행도 0을 계산해 반환하며 조회만으로 DB 행을 만들지 않음 |
 | 평가 | GET /artworks/{id}/rating | 현재 Rating·비교 수·알고리즘 버전 |
 | 평가 | GET /topics/{id}/rankings | 잠정/최종 구분, 자격 미달 표시 |
 | Token | GET /tokens/balance, GET /tokens/transactions | 내 잔액·Provider·기준 시각·거래 상태 |

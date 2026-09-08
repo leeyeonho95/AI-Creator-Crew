@@ -33,7 +33,7 @@ AI Mentoring은 별도 동의/권한 계약이 필요하며 Tagging 계약을 �
 
 요청 초안은 `POST /internal/v1/vote-batches`와 `POST /internal/v1/ranking-snapshots`다. 응답은 202 operationId, 이후 `GET /internal/v1/operations/{operationId}`로 조회한다. txHash만 반환되었다고 CONFIRMED로 처리하지 않는다.
 
-Vote Batch는 batchId, topicId, schemaVersion, leafVersion, orderedVotes를 전달한다. 각 표에는 voteId, pairId, 양쪽 artworkId, selectedArtworkId, acceptedAt이 필요하다. 개인정보/로그인 ID는 제외하고 유일 voteId로 포함 관계를 확인하는 안이다. Skip 포함 여부는 정책상 제외를 제안했다.
+Vote Batch는 batchId, topicId, schemaVersion, leafVersion, orderedVotes를 전달한다. 각 표에는 voteId, 양쪽 artworkId, selectedArtworkId, votedAt이 필요하다. 개인정보/로그인 ID와 Redis pair token은 제외한다. 한 Vote는 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`로 최대 한 Batch에 속하며 Skip은 Batch에서 제외하는 안이다.
 
 Snapshot은 snapshotId, topicId, version, cutoff, algorithmVersion, parameters, rankingPolicyVersion, eligibleCount, orderedEntries를 전달한다. Entry는 artworkId, rating, wins, losses, comparisonCount, rank, percentile을 담고 산정 불가 값은 명시한다. cutoff는 시간만이 아니라 고정된 수락 표 집합/집계 체크포인트를 식별해야 한다.
 
@@ -53,6 +53,8 @@ Snapshot은 snapshotId, topicId, version, cutoff, algorithmVersion, parameters, 
 3. Rating 계산 완료를 확인하고 Snapshot/Entries와 봉인 요청을 저장한다.
 4. Topic을 CLOSED로 전환한다. 봉인은 별도 재시도 가능하며 Portfolio에 pending/failed를 표시한다.
 5. 성공 receipt의 chain/contract/referenceId/payload hash와 컨펌을 검증한다. reorg 시 검증 완료 표시를 해제하고 재조정한다.
+
+봉인 의도 하나는 `blockchain_requests` 한 행이다. 실제 전송은 같은 Request 아래 `blockchain_transaction_attempts`를 매 시도마다 추가한다. 타임아웃·nonce 충돌·가스 조정으로 새 tx가 생겨도 Request와 payload hash는 유지한다. 성공하면 Request를 `CONFIRMED`로 바꾸고 `final_attempt_id`로 최종 Attempt를 가리킨다. Request에는 최종 결론을, Attempt에는 tx hash·nonce·블록·오류를 포함한 전체 전송 이력을 둔다.
 
 운영자는 실패 Job 재개, 영구 실패 보류, 원본 hash 불일치 점검을 수행한다. 실패를 감추고 새 payload로 같은 requestId를 재사용하지 않는다.
 

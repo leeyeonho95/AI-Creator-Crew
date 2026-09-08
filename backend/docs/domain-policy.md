@@ -26,14 +26,14 @@ Spring은 업무 데이터·권한·트랜잭션·외부 연동 상태를 소유
 
 ## Artwork/Storage/Prompt
 
-- Artwork는 Creator가 소유하는 독립 작품이며 nullable `topic_id`로 참가 여부를 표현한다. `topic_id IS NULL`이면 일반 작품, 값이 있으면 해당 Topic에 참가한 작품이다. 하나의 Artwork는 최대 한 Topic에만 참가한다.
+- Artwork는 Creator가 소유하는 독립 작품이며 nullable `topic_id`로 범위를 표현한다. `topic_id IS NULL`이면 일반 작품, 값이 있으면 해당 Topic에서 신규 등록된 작품이다. 하나의 Artwork는 최대 한 Topic에만 속한다.
 - 생성 정보는 별도 1:1 메타데이터로 저장한다. Prompt는 기본 비공개다. 공개 목록·상세·Pair·로그·AI Tagging 요청에 원문을 섞지 않는다.
 - 소유자는 본인 Prompt를 볼 수 있고 구매자는 확정된 열람권으로 별도 API에서 조회한다. 판매 여부와 원문 접근 권한은 다르다.
 - 파일 바이너리는 객체 저장소, DB에는 소유자·객체 키·MIME·크기·해상도·해시를 저장한다. 서명 URL 만료와 무관하게 객체 키를 식별자로 유지한다.
-- 일반 등록은 Topic 검사 없이 `topic_id = null`인 `UPLOAD_PENDING` Artwork·Metadata·전용 객체 키를 만든다. Topic 화면에서 바로 등록하면 참가 기간을 검사하고 `topic_id`, `topic_entered_at`이 설정된 Artwork를 만든다.
+- 일반 등록은 Topic 검사 없이 `topic_id = null`인 `UPLOAD_PENDING` Artwork·Metadata·전용 객체 키를 만든다. Topic 화면에서 등록하면 참가 기간을 검사하고 생성 시점부터 `topic_id`가 설정된 새 Artwork를 만든다.
 - 브라우저는 백엔드를 거치지 않고 해당 URL로 S3에 직접 업로드한다. 완료 요청을 받으면 백엔드가 S3에서 객체 존재, 키, 실제 크기와 MIME을 확인하고 `ACTIVE`로 전환한다.
-- 완료 시 Artwork를 `ACTIVE`로 바꾼다. 만료 시 `UPLOAD_EXPIRED`로 바꾸고 해당 객체를 정리한다. 기존 일반 작품이 Topic에 참가할 때는 소유권·ACTIVE·`topic_id IS NULL`·참가 기간을 확인하고 `topic_id`, `topic_entered_at`을 설정한다.
-- `topic_id`는 null에서 하나의 Topic ID로만 전이한다. 투표 기록이 생긴 후 null로 되돌리거나 다른 Topic으로 변경하지 않는다. 철회와 재참가가 필요해지면 별도 참가 모델을 다시 검토한다.
+- 완료 시 Artwork를 `ACTIVE`로 바꾼다. 만료 시 `UPLOAD_EXPIRED`로 바꾸고 해당 객체를 정리한다. 기존 일반 작품을 Topic에 참가시키는 기능은 제공하지 않는다.
+- `topic_id`는 생성 시 서버가 API 경로에서 결정하며 생성 이후 변경·해제하지 않는다. Topic 작품은 모두 신규 작품이므로 해당 범위의 동일한 초기 Rating으로 시작한다.
 - 평가 시작 후 이미지/Prompt 교체는 금지하는 안을 제안한다. 수정 작품은 재등록하여 과거 표의 의미를 보존한다. 관리자 숨김/철회와 원본 삭제는 구분하고 봉인된 증거를 덮어쓰지 않는다.
 
 ## Tagging
@@ -42,22 +42,23 @@ Style 같은 불변 Tag와 피사체·분위기 같은 가변 Tag를 분류한�
 
 Job 성공·실패는 Artwork 공개 상태와 분리한다. 첫 Sprint에서는 태깅 실패에도 등록·조회가 가능하고, 평가 풀은 성공한 작품만 사용하는 안이다. 동일 Job 응답을 중복 반영하지 않으며 오래된 분석 결과가 최신 결과를 덮어쓰지 않게 revision을 비교한다.
 
-## Pair/Vote/Session
+## Pair/Vote/Mission
 
-- 같은 Topic, 서로 다른 작품, 사용 가능한 상태, 유사 Tag 기준으로 Pair를 배정한다. 후보 부족 시 명시적인 no-pair 결과를 반환한다.
-- 정규화된 작품 ID 순서와 화면 A/B 배치를 별도로 저장한다. Creator·모델·Prompt·중간 Rating은 Pair 응답에서 제외한다. 외부 공개 페이지를 통한 추론까지 막는 완전 익명성은 보장하지 않는다.
-- 자기 작품 제외·Topic 내 사용자별 조합 재배정 금지를 제안한다. 기간 제한 방식으로 변경하면 유니크 키도 함께 변경해야 한다.
-- 서버가 Pair 소유자, Session, Topic, 기간, 만료, 선택 작품 포함 여부를 검증한다. A/B는 저장된 배치로 서버가 작품 ID로 변환한다.
-- Pair당 답변은 한 번이다. 같은 멱등 키·같은 본문은 기존 결과, 같은 키·다른 본문 또는 이미 답한 Pair의 다른 선택은 충돌이다.
-- Vote 저장, Pair 소비, 유효 A/B에 대한 양쪽 Rating/History, Session count 증가를 한 DB 트랜잭션에서 처리하는 안이다. 동일 작품은 ID 순서로 잠가 동시 업데이트 손실·교착을 줄인다.
-- Skip도 기록하되 Rating·승패·Session 유효 완료 수·평가 Batch에서 제외하는 안이다. Session 목표 횟수와 정책 버전은 생성 시 고정한다.
-- Session 완료와 보상 요청 생성은 원자적이며 `(보상 사유, sessionId)`를 유일하게 한다. 완료 상태와 실제 Token 지급 상태는 분리한다.
+- 일반 투표는 `topic_id IS NULL`인 작품끼리, Topic 투표는 같은 `topic_id`의 작품끼리 배정한다. 서로 다른 ACTIVE 작품과 유사 Tag를 기준으로 하며 후보 부족 시 명시적인 no-pair 결과를 반환한다.
+- 미완료 Pair는 DB에 만들지 않는다. 사용자·투표 범위별 Redis 키에 작품 A/B, 발급 시각과 난수 token을 TTL로 저장하고 새로고침에는 같은 Pair를 반환한다.
+- Creator·모델·Prompt·중간 Rating은 Pair 응답에서 제외한다. 자기 작품 제외와 이미 완료한 조합의 재노출 기간은 D06에서 확정한다.
+- 제출 시 서버가 인증 사용자, Redis Pair token, 범위, Topic 기간, 만료, 선택 작품 포함 여부를 검증한다. 성공한 token은 한 번만 소비하며 실제 제출 결과만 `votes`에 저장한다.
+- Vote 저장, 양쪽 Rating/History 갱신, 일일 Mission 진행도 증가는 한 DB 트랜잭션에서 처리한다. 동일 작품은 ID 순서로 잠가 동시 업데이트 손실·교착을 줄인다.
+- Skip은 Vote로 기록하되 Rating·승패·유효 투표 Mission count·평가 Batch에서 제외하는 안이다.
+- 투표 횟수를 제한하는 Session은 없다. `user_mission_progress`는 사용자의 해당 기간 첫 유효 투표에서 지연 생성하고 목표 도달 후에도 투표를 계속 허용한다. `(user_id, mission_code, period_date)`를 유일하게 하며 완료·보상은 한 번만 처리한다.
 
 ## Rating/Ranking/Snapshot
 
-Rating은 작품의 누적 평가 점수, Ranking은 Topic 내 상대 순위다. 알고리즘은 `RatingCalculator` 경계로 교체하며 알고리즘 버전·파라미터·전후 값·처리 순서를 기록한다. 순서 의존 알고리즘의 재계산은 저장된 처리 순서를 사용한다.
+Rating은 작품의 누적 평가 점수다. 일반 작품 Ranking은 일반 범위의 현재 Rating 정렬이고, Topic Ranking은 해당 Topic 작품의 현재 Rating 정렬이다. 알고리즘은 `RatingCalculator` 경계로 교체하며 알고리즘 버전·전후 값·처리 순서를 기록한다. 순서 의존 알고리즘의 재계산은 저장된 처리 순서를 사용한다.
 
-TopicRanking은 재계산 가능한 조회 모델이며 최종 Snapshot은 불변 증거다. Snapshot에는 작품별 Rating, 승패/비교 수, 순위, 대상 수, 상위 % 계산 규칙, cutoff, 알고리즘/스키마 버전이 필요하다. 최소 비교 수 미달 작품은 자격 미달과 순위 미산정을 명시한다. 동률 정렬을 위한 ID tie-breaker와 사용자에게 표시할 공동 순위 정책을 혼동하지 않는다.
+현재 Ranking은 `artwork_ratings`를 정렬해 계산하는 조회 모델이며 별도 실시간 Ranking 테이블을 두지 않는다. Topic 종료 시에만 최종 Snapshot을 만들어 불변 증거로 보존한다. Snapshot에는 작품별 Rating, 승패/비교 수, 순위, 대상 수, 상위 % 계산 규칙, cutoff, 알고리즘/스키마 버전이 필요하다. 최소 비교 수 미달 작품은 자격 미달과 순위 미산정을 명시한다.
+
+`votes`는 사용자의 원본 선택 이벤트, `artwork_ratings`는 고빈도 현재값, `rating_history`는 각 Vote에 실제 적용한 작품별 전후 점수다. 세 책임을 나누어 대량 Vote 적재, 현재 순위 조회, 변화 이력 조회와 재처리 검증이 서로 다른 인덱스·보존 정책을 갖게 한다.
 
 확정 후 정정은 원본 수정 대신 새 버전과 정정 사유를 남긴다. Portfolio는 확정 결과와 검증 상태를 함께 표시한다. 봉인 실패가 확정 Ranking을 무효로 만들지는 않지만 검증 완료로 표시하면 안 된다.
 

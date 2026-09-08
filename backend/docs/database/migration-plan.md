@@ -1,6 +1,6 @@
 # 단계별 DB 확장 및 Flyway 계획
 
-이 문서는 기능 개발 순서에 맞춰 PostgreSQL 스키마를 확장하는 기준이다. [현재 ERD](erd.dbml)는 현재 단계에서 구현할 누적 구조만 표현한다. 실제 적용 여부는 Flyway 이력으로 확인하며, 미래 기능의 테이블을 미리 생성하지 않는다.
+이 문서는 기능 개발 순서에 맞춰 PostgreSQL 스키마를 확장하는 기준이다. [현재 ERD](erd.dbml)는 핵심 기능 완료 시점의 목표 누적 구조를 표현한다. 실제 DB에는 아래 Stage가 개발될 때 해당 Flyway migration을 순서대로 적용한다.
 
 ## 운영 방식
 
@@ -26,7 +26,7 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | V2 | `V2__create_topics.sql` | topics | Topic 생성 주체와 기간 정책 |
 | V3 | `V3__create_artworks.sql` | artworks, artwork_generation_metadata | Storage, 파일 제한, 작품 수정과 Prompt 공개 정책 |
 
-현재 `erd.dbml`의 범위다. 첫 Sprint 범위가 바뀌면 V1~V3 번호와 묶음도 SQL 생성 전에 다시 조정할 수 있다. 별도 `upload_assets`와 `topic_entries`는 만들지 않는다. 일반 작품은 `topic_id = null`, Topic 참가 작품은 해당 ID와 `topic_entered_at`을 가진다.
+별도 `upload_assets`와 `topic_entries`는 만들지 않는다. 일반 작품은 `topic_id = null`, Topic 작품은 Topic 등록 API에서 신규 생성할 때 해당 ID를 가지며 이후 변경할 수 없다. 기존 일반 작품의 Topic 참가 기능은 없다.
 
 완료 조건:
 
@@ -47,17 +47,15 @@ AI 담당과 Tag taxonomy 및 요청 계약이 정해진 뒤 추가한다.
 
 AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관리한다. 처음부터 범용 `outbox_jobs`를 추가하지 않고 `ai_analysis_jobs`가 재시도 큐 역할을 맡는다. 외부 작업 종류가 늘어나면 공통 Outbox 전환을 다시 검토한다.
 
-## Stage 3 — A/B Vote
+## Stage 3 — 자유 A/B Vote
 
-Pair 재노출, 자기 작품 투표, Session 목표 횟수와 만료 정책이 정해진 뒤 추가한다.
+자기 작품 투표, Pair 재노출 기간과 Redis TTL 정책이 정해진 뒤 추가한다.
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V6__create_vote_sessions.sql` | vote_sessions |
-| `V7__create_vote_pairs.sql` | vote_pairs |
-| `V8__create_votes.sql` | votes |
+| `V6__create_votes.sql` | votes |
 
-`vote_pairs`에는 `topic_id`가 같은 두 Artwork ID를 정규화해 저장하고 실제 좌우 배치를 따로 둔다. `votes.pair_id`는 unique로 두어 Pair당 한 번만 답하게 한다. 범용 `idempotency_requests`는 만들지 않고 Pair·Session의 업무 Unique 제약과 Service 멱등 처리부터 사용한다.
+`vote_sessions`와 영구 `vote_pairs`는 만들지 않는다. 미완료 Pair는 Redis에 사용자·범위별 TTL로 저장하고 새로고침에는 같은 Pair를 돌려준다. 제출 시 token을 검증·원자적으로 소비하고 실제 결과만 `votes`에 저장한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token은 DB에 저장하지 않는다.
 
 ## Stage 4 — Rating과 Ranking
 
@@ -65,32 +63,42 @@ Pair 재노출, 자기 작품 투표, Session 목표 횟수와 만료 정책이 
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V9__create_artwork_ratings.sql` | artwork_ratings |
-| `V10__create_rating_history.sql` | rating_history |
+| `V7__create_artwork_ratings.sql` | artwork_ratings |
+| `V8__create_rating_history.sql` | rating_history |
 
-한 Artwork는 최대 한 Topic에만 참가하므로 Rating은 Artwork에 귀속한다. 초기 Ranking은 `artwork_ratings`와 `artworks.topic_id`로 계산한다. 성능 측정 전에는 `topic_rankings`를 만들지 않는다. 조회 비용이나 대량 재계산 문제가 확인되면 별도 migration으로 캐시 테이블 또는 materialized view를 추가한다.
+Topic 작품은 신규 등록만 허용하므로 모든 작품은 자신의 일반 또는 Topic 범위에서 같은 초기 Rating으로 시작한다. 현재값은 고빈도 갱신 대상인 `artwork_ratings`, Vote별 적용 결과는 `rating_history`에 분리한다. 실시간 Ranking 테이블은 만들지 않고 현재 Rating 정렬로 조회한다.
 
-## Stage 5 — 최종 Ranking과 Blockchain 봉인
+## Stage 5 — 일일 투표 Mission
+
+| Flyway 파일 제안 | 생성 대상 |
+| --- | --- |
+| `V9__create_user_mission_progress.sql` | user_mission_progress |
+
+행은 매일 전체 사용자에게 생성하지 않는다. 사용자의 해당 날짜 첫 유효 투표에서 지연 생성하고 `(user_id, mission_code, period_date)`로 중복을 방지한다. 목표 달성 후에도 자유 투표는 계속 허용하며 보상은 한 번만 지급한다.
+
+## Stage 6 — 최종 Ranking과 Blockchain 봉인
 
 Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockchain 담당과 테스트 벡터로 합의한 뒤 추가한다.
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V11__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
-| `V12__create_vote_batches.sql` | vote_batches, vote_batch_items |
-| `V13__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
+| `V10__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V11__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V12__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
 
-Snapshot payload와 Entry를 함께 저장하면 생성 시 일치 검증과 불변 정책을 둔다. Blockchain 요청은 가능한 경우 `ranking_snapshot_id`, `vote_batch_id`처럼 실제 FK로 표현한다. 범용 `reference_type/reference_id`는 사용하지 않는 안을 권장한다.
+한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. Blockchain Request는 논리적 봉인 의도와 최종 상태, Attempt는 실제 전송 이력을 나타낸다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
 
-## Stage 6 — Token과 Prompt 열람
+Flyway SQL에서는 Request 대상 FK 두 개 중 `request_type`에 맞는 하나만 존재하게 CHECK하고, `CONFIRMED`이면 `final_attempt_id`가 필수이도록 보강한다. Request와 Attempt가 서로 참조하므로 Attempt 생성 후 Request에 final FK를 추가하거나 DEFERRABLE 제약을 사용하는 순서를 결정한다.
+
+## Stage 7 — Token과 Prompt 열람
 
 ERC-20/DB Token, 잔액 정본, 거래 단위와 구매·환불 정책이 확정된 뒤 추가한다.
 
 | Provider 선택 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- | --- |
-| 공통 | `V14__create_token_transactions.sql` | token_transactions |
-| DB Token일 때만 | `V15__create_token_wallets.sql` | token_wallets |
-| 공통 | `V16__create_prompt_purchases.sql` | prompt_purchases, prompt_access |
+| 공통 | `V13__create_token_transactions.sql` | token_transactions |
+| DB Token일 때만 | `V14__create_token_wallets.sql` | token_wallets |
+| 공통 | `V15__create_prompt_purchases.sql` | prompt_purchases, prompt_access |
 
 ERC-20을 잔액 정본으로 선택하면 `token_wallets`는 생성하지 않는다. Purchase가 먼저 생성되고 Token transaction이 Purchase를 참조하는 단방향 관계를 권장한다. 두 테이블이 서로 FK를 가지는 순환 참조는 피한다. 확정된 거래만 PromptAccess를 생성한다.
 
@@ -100,7 +108,7 @@ Mentoring, Creator Portfolio, 안목 Game, AI Mentoring, AI Studio는 해당 Sto
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 위 V1~V16은 현재 migration이 없다는 전제의 제안이다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 위 V1~V15는 현재 migration이 없다는 전제의 제안이다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.
 - 테이블 생성 SQL에는 PK, FK, Unique, CHECK와 필수 인덱스를 함께 넣는다.
 - 데이터가 있는 테이블에 NOT NULL 컬럼을 추가할 때는 nullable 추가 → backfill → 검증 → NOT NULL 순서로 나눈다.

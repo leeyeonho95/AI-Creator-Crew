@@ -41,35 +41,33 @@ Scheduler 지연에도 쓰기 요청은 위 식을 검사한다. 투표는 Topic
 | AiAnalysisJob | FAILED → QUEUED | 재시도 한도·next_retry_at 충족 |
 | AiAnalysisJob | RUNNING → QUEUED | lease 만료 후 동일 jobId로 상태 조회/재시도 |
 
-Topic 참가는 `Artwork.topic_id: NULL → topicId`와 `topic_entered_at` 설정으로 표현한다. 소유자의 ACTIVE 작품이고 Topic 참가 기간일 때만 허용한다. 이미 Topic이 있거나 투표 기록이 생긴 작품은 다른 Topic으로 이동하거나 null로 되돌리지 않는다.
+Topic 작품은 Topic 등록 API가 `UPLOAD_PENDING` Artwork를 신규 생성할 때 `topic_id`를 설정한다. 기존 일반 작품의 참가 전이는 없으며 생성 이후 `topic_id`를 변경하거나 해제하지 않는다.
 
 `UPLOAD_PENDING`과 `UPLOAD_EXPIRED`는 공개 목록에서 제외한다. 평가 후보는 Artwork ACTIVE + 해당 `topic_id` + 현재 분석 revision 성공 + Topic 투표 가능 조건을 모두 만족한다. 첫 Sprint 업로드 완료는 AI 응답을 기다리지 않는다.
 
-## VotePair/VoteSession/Vote
+## Redis Pair/Vote/MissionProgress
 
-`VotePair: ASSIGNED → ANSWERED | SKIPPED | EXPIRED`
+미완료 Pair는 영속 상태 머신이 아니다. Redis에서 `ISSUED` 상태로 TTL 동안 존재하고, 제출 성공 시 원자적으로 소비하거나 만료 시 자동 삭제된다. 새로고침에는 같은 Pair를 반환한다. Redis 유실은 아직 제출하지 않은 화면 배정만 잃으며 DB의 Vote에는 영향을 주지 않는다.
 
-배정 사용자만 응답하며 만료·이미 응답·Topic 마감은 거부한다. 유효 A/B는 ANSWERED, Skip은 SKIPPED이다. Vote는 ACCEPTED/SKIPPED 결과로 한 번 저장하며 별도 커밋·리빌 상태가 없다. 사후 무효화는 원표 수정 대신 평가 정정 설계를 거쳐 처리한다.
+Vote는 제출 시 한 번 생성되는 불변 사건이다. `SELECTED`는 Rating/History와 Mission 진행도를 갱신하고, `SKIPPED`는 선택 사실만 기록한다. 같은 Pair token의 재요청은 기존 결과를 반환하거나 충돌로 거부한다. 사후 무효화는 원표 수정 대신 평가 정정 설계를 거쳐 처리한다.
 
-`VoteSession: ACTIVE → COMPLETED | EXPIRED`
+`MissionProgress: IN_PROGRESS → COMPLETED → REWARDED`
 
-유효 A/B 수가 target_vote_count에 도달하면 COMPLETED. 완료 횟수 증가와 보상 요청을 같은 DB 트랜잭션에서 처리한다. Skip은 count 제외. COMPLETED는 지급 완료가 아니며 TokenTransaction을 따로 조회한다. 만료된 Session에는 새 Pair/답변을 받지 않는다.
+사용자의 해당 날짜 첫 유효 투표에서 행을 지연 생성한다. 목표 도달과 완료 시각 기록은 Vote 트랜잭션 안에서 원자적으로 처리한다. 목표 이후에도 자유 투표는 계속되며 progress는 목표값에서 고정한다. REWARDED는 실제 Token 지급이 한 번 확정됐음을 뜻한다.
 
 ## Batch/Snapshot 및 Blockchain 요청
 
 VoteBatch는 BUILDING → READY로 전환하면서 회원 목록·순서·payload를 고정한다. READY 내용은 수정하지 않는다. RankingSnapshot은 완전한 payload를 한 트랜잭션에 저장하는 불변 객체이며, 계산 진행/실패는 Topic FINALIZING과 집계 Job에서 표현한다.
 
 ```text
-BlockchainRequest: REQUESTED → SUBMITTED → PENDING → CONFIRMED
-                         └──────────────→ FAILED
-CONFIRMED → PENDING (reorg 검출 시 재검증)
+BlockchainRequest: REQUESTED → SUBMITTING → SUBMITTED → CONFIRMED
+                           └───────────────→ FAILED
 ```
 
-- REQUESTED에는 아직 txHash가 없을 수 있다. SUBMITTED는 외부 operationId/txHash를 받은 단계다.
-- PENDING은 체인 포함·컨펌 대기, CONFIRMED는 내용/체인/컨트랙트/receipt와 컨펌 검증 완료다.
-- 타임아웃은 error/next_retry_at만 기록하고 상태 조회한다. 명시적 실패를 확인했을 때 FAILED로 전이한다.
-- 실패 후 재전송은 같은 업무 requestId와 새 시도 행을 사용한다. 대체 tx는 이전 attempt를 연결한다.
-- reorg 시 검증 표시를 해제한다. 원본 Vote/Ranking은 유지하고 같은 payload 재봉인 여부를 조정한다.
+- Request는 논리적 봉인 의도와 종합 상태를 나타낸다. REQUESTED에는 아직 Attempt가 없을 수 있고, CONFIRMED일 때 `final_attempt_id`가 최종 성공 Attempt를 가리킨다.
+- Attempt는 `CREATED → SUBMITTED → PENDING → CONFIRMED | FAILED | REPLACED`로 전이한다. txHash, nonce, block과 오류는 Attempt에 저장한다.
+- 타임아웃은 곧바로 실패로 확정하지 않고 동일 Attempt를 조회한다. 명시적 실패나 replacement가 필요하면 같은 Request 아래 새 Attempt를 만든다.
+- reorg 시 Request와 Attempt의 검증 표시를 해제하고 재검증한다. 원본 Vote/Ranking과 payload hash는 유지한다.
 
 ## TokenTransaction/PromptAccess
 
