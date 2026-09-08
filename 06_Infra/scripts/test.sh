@@ -27,6 +27,38 @@ if [ -z "${SERVICES// /}" ]; then
     exit 0
 fi
 
+# 서비스 디렉터리의 .nvmrc 를 읽어 테스트용 node 이미지를 정한다.
+#
+# 버전을 이 스크립트에 적어두면 반드시 갈라진다.
+# 실제로 01_Frontend 는 Node 24 를 요구하는데(engines, .nvmrc, Dockerfile)
+# 여기만 node:20 을 써서 어긋나 있었고, Test 단계가 그 상태로 dev 에 나갔다.
+node_image() {
+    local dir="$1" ver='24'
+    if [ -f "${REPO_ROOT}/${dir}/.nvmrc" ]; then
+        ver="$(tr -dc '0-9.' < "${REPO_ROOT}/${dir}/.nvmrc" | cut -d. -f1)"
+        [ -n "$ver" ] || ver='24'
+    fi
+    echo "node:${ver}-alpine"
+}
+
+# 패키지 캐시를 도커 named volume 으로 빌드 간에 공유한다.
+#
+# Jenkins 워크스페이스는 빌드마다 지워진다(cleanWs). node_modules 도 같이 사라지고,
+# 바인드 마운트라 도커 레이어 캐시도 먹지 않는다. 캐시가 없으면 249개 패키지를
+# 매 빌드마다 네트워크에서 받는다 — 실측 4분.
+NPM_CACHE_VOL='a302-npm-cache'
+PIP_CACHE_VOL='a302-pip-cache'
+
+# 볼륨은 root 소유로 만들어지는데 컨테이너는 실행 uid(jenkins)로 돌린다.
+# 그냥 붙이면 npm 이 캐시에 못 쓰고 조용히 느려지기만 한다. 생성 시 한 번 넘겨준다.
+ensure_cache_volume() {
+    local vol="$1"
+    docker volume inspect "$vol" >/dev/null 2>&1 && return 0
+    log "캐시 볼륨 생성: ${vol}"
+    docker volume create "$vol" >/dev/null
+    docker run --rm -v "${vol}:/cache" alpine chown "$(id -u):$(id -g)" /cache
+}
+
 # 컨테이너 안에서 돌릴 때는 호스트 절대경로를 넘겨야 한다.
 # Jenkins 컨테이너에서 실행되더라도 /var/jenkins_home 이 동일 경로로
 # 마운트돼 있어 호스트 도커 데몬이 같은 경로를 찾는다.
@@ -34,10 +66,17 @@ run_in() {
     local image="$1" dir="$2" cmd="$3"
     docker run --rm \
         -v "${REPO_ROOT}/${dir}:/app" -w /app \
+        -v "${NPM_CACHE_VOL}:/npm-cache" \
+        -v "${PIP_CACHE_VOL}:/pip-cache" \
         -u "$(id -u):$(id -g)" \
         -e HOME=/tmp \
+        -e npm_config_cache=/npm-cache \
+        -e PIP_CACHE_DIR=/pip-cache \
         "$image" sh -euc "$cmd"
 }
+
+ensure_cache_volume "$NPM_CACHE_VOL"
+ensure_cache_volume "$PIP_CACHE_VOL"
 
 for svc in $SERVICES; do
     case "$svc" in
@@ -52,8 +91,8 @@ for svc in $SERVICES; do
         frontend)
             if [ -f 01_Frontend/package.json ] && grep -q '"test"' 01_Frontend/package.json; then
                 log '01_Frontend — npm test'
-                run_in node:20-alpine 01_Frontend \
-                    'npm ci --no-audit --no-fund && npm test'
+                run_in "$(node_image 01_Frontend)" 01_Frontend \
+                    'npm ci --no-audit --no-fund --prefer-offline && npm test'
             else
                 warn '01_Frontend 테스트 스크립트 없음 — 건너뜀'
             fi
@@ -62,7 +101,7 @@ for svc in $SERVICES; do
             if [ -d 05_ML/tests ] && [ -f 05_ML/requirements.txt ]; then
                 log '05_ML — pytest'
                 run_in python:3.11-slim 05_ML \
-                    'pip install -q --no-cache-dir -r requirements.txt pytest && python -m pytest -q'
+                    'pip install -q -r requirements.txt pytest && python -m pytest -q'
             else
                 warn '05_ML 테스트 없음 — 건너뜀'
             fi
@@ -70,8 +109,8 @@ for svc in $SERVICES; do
         chain-listener)
             if [ -f 03_Chain/listener/package.json ] && grep -q '"test"' 03_Chain/listener/package.json; then
                 log '03_Chain/listener — npm test'
-                run_in node:20-alpine 03_Chain/listener \
-                    'npm ci --no-audit --no-fund && npm test'
+                run_in "$(node_image 03_Chain/listener)" 03_Chain/listener \
+                    'npm ci --no-audit --no-fund --prefer-offline && npm test'
             else
                 warn '03_Chain/listener 테스트 없음 — 건너뜀'
             fi
