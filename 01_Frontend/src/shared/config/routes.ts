@@ -1,0 +1,80 @@
+/* 라우팅 맵. 기능명세서 §5 와 1:1 이다.
+ *
+ * 경로 문자열을 화면에서 직접 쓰지 않는다.
+ * 오타를 컴파일 시점에 잡으려고 여기 모았다.
+ */
+
+/** 라우터에 등록하는 패턴. */
+export const PATH = {
+  HOME: '/',
+  LOGIN: '/login',
+  SIGNUP: '/signup',
+
+  WORK_DETAIL: '/works/:id',
+
+  PLAY: '/play',
+  PLAY_RUN: '/play/run',
+  PLAY_DONE: '/play/done',
+
+  GAME_RATING: '/game/rating',
+  GAME_PROMPT: '/game/prompt',
+
+  STUDIO: '/studio',
+  STUDIO_RESULT: '/studio/result',
+  STUDIO_UPLOAD: '/studio/upload',
+  STUDIO_REVIEW: '/studio/review',
+
+  RANK: '/rank',
+  RANK_USERS: '/rank/users',
+  RANK_ALLROUND: '/rank/allround',
+
+  MENTOR: '/mentor',
+  MENTOR_ASK: '/mentor/ask',
+  MENTOR_INBOX: '/mentor/inbox',
+  MENTOR_AI: '/mentor/ai',
+  MENTOR_THREAD: '/mentor/thread/:id',
+  MENTOR_PROFILE: '/mentor/:userId',
+
+  ME: '/me',
+  ME_WORKS: '/me/works',
+  ME_WORK_REPORT: '/me/works/:id/report',
+  ME_WALLET: '/me/wallet',
+  ME_SETTINGS: '/me/settings',
+
+  PUBLIC_PROFILE: '/u/:handle',
+
+  VERIFY: '/verify',
+  VERIFY_SEASON: '/verify/:seasonId',
+
+  ADMIN: '/admin',
+  ADMIN_WORKS: '/admin/works',
+  ADMIN_USERS: '/admin/users',
+  ADMIN_STYLES: '/admin/styles',
+} as const
+
+/** 링크를 만들 때 쓴다. 파라미터가 있는 경로만 있다. */
+export const to = {
+  work: (id: string) => `/works/${id}`,
+  mentorProfile: (userId: string) => `/mentor/${userId}`,
+  mentorThread: (id: string) => `/mentor/thread/${id}`,
+  workReport: (id: string) => `/me/works/${id}/report`,
+  publicProfile: (handle: string) => `/u/${handle}`,
+  verifySeason: (seasonId: string) => `/verify/${seasonId}`,
+} as const
+
+/** 네브바. 명세 §5 「네비게이션」 */
+export const SERVICE_NAV = [
+  { label: '갤러리', path: PATH.HOME },
+  { label: '투표', path: PATH.PLAY },
+  { label: '게임', path: PATH.GAME_RATING },
+  { label: '랭킹', path: PATH.RANK },
+  { label: '멘토', path: PATH.MENTOR },
+  { label: '스튜디오', path: PATH.STUDIO },
+] as const
+
+export const ADMIN_NAV = [
+  { label: '대시보드', path: PATH.ADMIN },
+  { label: '작품 검수', path: PATH.ADMIN_WORKS },
+  { label: '유저', path: PATH.ADMIN_USERS },
+  { label: '스타일', path: PATH.ADMIN_STYLES },
+] as const

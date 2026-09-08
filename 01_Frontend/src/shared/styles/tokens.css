@@ -1,0 +1,57 @@
+/* 색·타이포 토큰.
+ *
+ * 여기가 유일한 출처다. 컴포넌트에서 #RRGGBB 를 직접 쓰지 않는다.
+ * 디자인을 갈아엎을 때 이 파일 하나만 고친다.
+ *
+ * 가이드 컬러 4색   docs/design/fe/guide-color/image.png
+ * 근거와 대비 계산  docs/design/fe/tech-stack.md §4
+ */
+
+@theme {
+  /* ── 가이드 원색 ─────────────────────────────────── */
+  --color-creme: #eee4da;
+  --color-sand: #d8c4ac;
+  --color-rose: #c8a49f;
+  --color-wine: #4d0e13;
+
+  /* ── 지면 ────────────────────────────────────────── */
+  --color-bg: var(--color-creme);
+  --color-surface: #faf6f1; /* 카드. 배경보다 밝아야 위로 뜬다 */
+  --color-sunken: #e6dacb; /* 함몰면 */
+  --color-line: #e2d6c8; /* 얇은 선 */
+  --color-line-2: var(--color-sand);
+
+  /* ── 글자 · 크림 배경 기준 대비 검증 완료 ─────────── */
+  --color-ink: #2b1a1c; /* 13.2:1  본문·제목 */
+  --color-ink-2: #6b5a56; /*  5.2:1  보조 */
+  --color-mute: #8e7c74; /*  3.2:1  AA 미달. 캡션·플레이스홀더 전용 */
+
+  /* ── 액션 ────────────────────────────────────────── */
+  --color-accent: var(--color-wine);
+  --color-accent-fg: #ffffff;
+  --color-accent-soft: var(--color-rose); /* 선택 상태 배경 */
+
+  /* ── 상태 ────────────────────────────────────────── */
+  /* 팔레트 밖에서 들이는 유일한 색. 나쁜 소식은 wine 으로 표현한다 */
+  --color-ok: #55663f; /*  5.0:1 */
+  --color-ok-bg: #edf1e6;
+
+  /* ── 관리자 ──────────────────────────────────────── */
+  /* 서비스와 화면 전체가 갈려야 한다. 명세 §7.3 */
+  --color-admin-bg: #221618;
+  --color-admin-fg: #e8ddd4;
+
+  /* ── 글꼴 ────────────────────────────────────────── */
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+/* 티어는 순서가 있는 값이라 한 색의 명도 단계로 표현한다.
+ * 스타일 8종은 병렬 항목이라 색을 주지 않는다. 명세 §7.3 참조. */
+@theme {
+  --color-tier-bronze: #b08968;
+  --color-tier-silver: #9a8f88;
+  --color-tier-gold: #8a6a2e;
+  --color-tier-platinum: #6d4550;
+  --color-tier-diamond: var(--color-wine);
+}

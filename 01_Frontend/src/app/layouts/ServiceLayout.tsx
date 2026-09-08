@@ -1,0 +1,56 @@
+import { NavLink, Outlet } from 'react-router'
+import { PATH, SERVICE_NAV } from '@/shared/config/routes'
+import { useSession } from '@/features/account/model/session'
+import { AccountMenu } from '@/features/account/ui/AccountMenu'
+
+/** 서비스 레이아웃.
+ *
+ *  네브바는 전역이다. 어느 화면에서든 같다.
+ *  뒤로가기는 여기 넣지 않는다. 그건 화면에 속한 것이라 본문 최상단에 둔다. 명세 §7.3 */
+export function ServiceLayout() {
+  const { me } = useSession()
+
+  return (
+    <div className="min-h-full">
+      <nav className="flex items-center gap-6 border-b border-line bg-surface px-6 py-3">
+        <NavLink to="/" className="text-lg tracking-tight text-ink">
+          아<span className="text-accent">크크</span>
+        </NavLink>
+
+        <div className="flex items-center gap-5">
+          {SERVICE_NAV.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.path === '/'}
+              className={({ isActive }) =>
+                `text-sm ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </div>
+
+        <div className="ml-auto flex items-center gap-3">
+          {me ? (
+            <>
+              <span className="font-mono text-xs text-ink-2">
+                {me.tokenBalance.toLocaleString()} T
+              </span>
+              <AccountMenu me={me} />
+            </>
+          ) : (
+            <NavLink to={PATH.LOGIN} className="text-sm text-ink-2 hover:text-ink">
+              로그인
+            </NavLink>
+          )}
+        </div>
+      </nav>
+
+      <main className="mx-auto max-w-6xl px-6 py-8">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
