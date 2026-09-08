@@ -47,7 +47,8 @@ export function WorkCard({
 
   return (
     <figure
-      className="group relative mb-3 break-inside-avoid overflow-hidden rounded-sm bg-surface"
+      // 바깥 여백을 카드가 갖지 않는다. 간격은 놓는 쪽 격자가 정한다
+      className="group relative overflow-hidden rounded-sm bg-surface"
       // 누를 수 있으면 키보드로도 눌려야 한다. div 에 onClick 만 달면 탭으로 도달할 수 없다
       {...(onClick
         ? {
