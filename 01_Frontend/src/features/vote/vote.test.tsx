@@ -6,6 +6,7 @@ import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import PlayStartPage from '@/pages/PlayStartPage'
 import PlayRunPage from '@/pages/PlayRunPage'
+import PlayDonePage from '@/pages/PlayDonePage'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import { finishPlay, settlePicks } from '@/features/vote/api/queries'
 import { WORKS } from '@/mocks/fixtures'
@@ -241,5 +242,61 @@ describe('SC-06 — 왜 못 누르는지 알려준다', () => {
     await waitFor(() =>
       expect(screen.queryByText('스타일을 하나 골라주세요')).not.toBeInTheDocument(),
     )
+  })
+})
+
+describe('SC-08 결과 화면', () => {
+  it('작품 상세에 갔다 돌아와도 결과가 남아 있다', async () => {
+    await startSession(2)
+    const sid = usePlayStore.getState().session!.sessionId
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'ArrowLeft' })
+        await new Promise((r) => setTimeout(r, 10))
+      })
+    }
+    await settlePicks()
+    usePlayStore.getState().finish(await finishPlay(sid))
+
+    // 세션은 지워졌지만 결과는 남는다.
+    // 이게 없으면 결과 화면이 「세션 없음」으로 보고 시작 화면으로 튕긴다
+    expect(usePlayStore.getState().session).toBeNull()
+    expect(usePlayStore.getState().result).not.toBeNull()
+
+    const { router } = renderWithProviders(<PlayDonePage />, { route: '/play/done' })
+    expect(await screen.findByText('내가 고른 것들', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/play/done')
+  })
+
+  it('같은 작품을 여러 번 골라도 격자에 한 번만 걸린다', async () => {
+    await startSession(4)
+    const sid = usePlayStore.getState().session!.sessionId
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'ArrowLeft' })
+        await new Promise((r) => setTimeout(r, 10))
+      })
+    }
+    await settlePicks()
+    const res = await finishPlay(sid)
+    usePlayStore.getState().finish(res)
+
+    renderWithProviders(<PlayDonePage />, { route: '/play/done' })
+    await screen.findByText('내가 고른 것들', {}, { timeout: 4000 })
+
+    const unique = new Set(res.picked.map((w) => w.workId)).size
+    expect(screen.getAllByRole('figure')).toHaveLength(unique)
+  })
+
+  it('결과도 세션도 없으면 시작 화면으로 보낸다', async () => {
+    usePlayStore.getState().reset()
+    const { router } = renderWithProviders(<PlayDonePage />, { route: '/play/done' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/play'))
   })
 })
