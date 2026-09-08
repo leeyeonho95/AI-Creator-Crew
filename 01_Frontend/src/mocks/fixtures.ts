@@ -148,3 +148,100 @@ export function workDetail(id: string): WorkDetail | null {
     createdAt: new Date(Date.UTC(2026, 7, 1 + (i % 28), 3, 0, 0)).toISOString(),
   }
 }
+
+/* ── 투표 세션 ───────────────────────────────────────────────
+ *
+ * 메모리에만 산다. 새로고침하면 사라지는데, 실제 서버는 DB에 들고 있다.
+ * 목에서까지 영속화할 이유가 없다.
+ */
+
+export const MIN_WORKS_TO_PLAY = 8
+
+interface MockSession {
+  sessionId: string
+  styleId: string
+  mode: string
+  targetPairs: number | null
+  picks: string[]
+  seen: Set<string>
+  seq: number
+}
+
+const sessions = new Map<string, MockSession>()
+
+export function createSession(styleId: string, mode: string, targetPairs: number | null) {
+  const sessionId = `s${Date.now()}${sessions.size}`
+  sessions.set(sessionId, {
+    sessionId,
+    styleId,
+    mode,
+    targetPairs,
+    picks: [],
+    seen: new Set(),
+    seq: 0,
+  })
+  return sessions.get(sessionId)!
+}
+
+export function getSession(id: string) {
+  return sessions.get(id) ?? null
+}
+
+/** 쌍을 미리 만들어두지 않는다. 부를 때마다 그 자리에서 뽑는다. §6.2 */
+export function drawPairs(s: MockSession, count: number) {
+  const pool = WORKS.filter((w) => w.styleId === s.styleId)
+  const pairs = []
+
+  for (let n = 0; n < count; n++) {
+    // 노출 균등화 대신 목에서는 단순 순환으로 충분하다.
+    // 같은 쌍이 세션 안에서 두 번 나오지 않게만 막는다
+    let a = pool[(s.seq * 2) % pool.length]!
+    let b = pool[(s.seq * 2 + 1 + (s.seq % 3)) % pool.length]!
+    let guard = 0
+    while (
+      (a.workId === b.workId || s.seen.has(key(a.workId, b.workId))) &&
+      guard++ < pool.length
+    ) {
+      b = pool[(s.seq * 2 + 1 + guard) % pool.length]!
+    }
+    s.seen.add(key(a.workId, b.workId))
+
+    // 좌우는 무작위로 섞는다. 항상 같은 자리에 두면 위치 선호가 결과에 섞인다
+    if (s.seq % 2 === 1) [a, b] = [b, a]
+
+    pairs.push({
+      pairId: `${s.sessionId}-${s.seq}`,
+      a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
+      b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
+    })
+    s.seq++
+  }
+  return pairs
+}
+
+function key(x: string, y: string) {
+  return [x, y].sort().join('-')
+}
+
+export function finishSession(s: MockSession) {
+  const picked = s.picks.map((id) => {
+    const w = WORKS.find((x) => x.workId === id)!
+    const d = workDetail(id)!
+    return {
+      workId: w.workId,
+      thumbUrl: w.thumbUrl,
+      width: w.width,
+      height: w.height,
+      creatorHandle: d.creator.handle,
+      creatorNickname: d.creator.nickname,
+      creatorIsMentor: d.creator.isMentor,
+      rating: d.rating,
+    }
+  })
+
+  // 10쌍 = 20 T. 중간 이탈이면 비례 지급. 블록체인 스펙 §0
+  const tokensEarned = Math.floor(s.picks.length * 2)
+  sessions.delete(s.sessionId)
+
+  return { pairsDone: s.picks.length, tokensEarned, picked }
+}
