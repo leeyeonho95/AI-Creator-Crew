@@ -1,0 +1,19 @@
+{
+  "name": "arkk-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "아크크 스마트컨트랙트 (CrewToken / SeasonRegistry / MentoringEscrow / WorkRegistry)",
+  "scripts": {
+    "build": "hardhat compile",
+    "test": "hardhat test",
+    "check": "hardhat run scripts/check-connection.js --network sepolia",
+    "check:local": "hardhat run scripts/check-connection.js",
+    "node": "hardhat node"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "^5.1.0",
+    "dotenv": "^16.4.5",
+    "hardhat": "^2.22.0"
+  }
+}
