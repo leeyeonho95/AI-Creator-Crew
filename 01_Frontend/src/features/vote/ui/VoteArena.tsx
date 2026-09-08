@@ -46,60 +46,80 @@ export function VoteArena({ pair, onPick, disabled }: VoteArenaProps) {
 
   return (
     <div ref={wrapRef} className="w-full">
-      {/* **높이를 상자 높이로 고정한다.**
-          쌍마다 달라지는 값(둘 중 큰 쪽)에 맞추면 버튼이 계속 움직인다.
-          상자 높이는 화면 크기에만 의존하므로 세션 내내 같은 자리에 선다 */}
-      <div className="flex items-end justify-center gap-4 sm:gap-8" style={{ height: box.height }}>
-        <Side
-          side="a"
-          label="왼쪽"
-          work={pair.a}
-          fit={fitA}
-          dimmed={hover === 'b'}
-          onEnter={() => setHover('a')}
-          onLeave={() => setHover(null)}
-          onPick={onPick}
-          disabled={disabled}
-        />
-        <Side
-          side="b"
-          label="오른쪽"
-          work={pair.b}
-          fit={fitB}
-          dimmed={hover === 'a'}
-          onEnter={() => setHover('b')}
-          onLeave={() => setHover(null)}
-          onPick={onPick}
-          disabled={disabled}
-        />
+      {/* **자리를 화면 기준으로 고정한다.**
+          이미지 폭에 맞추면 쌍마다 이미지도 버튼도 좌우로 미끄러진다.
+          한쪽 슬롯을 box.width 로 못 박고 그 안에서 가운데 정렬한다 —
+          슬롯 크기는 화면 크기에만 의존하므로 세션 내내 같은 자리다. */}
+      <div className="flex justify-center gap-4 sm:gap-8">
+        <Slot width={box.width} height={box.height}>
+          <Side
+            side="a"
+            label="왼쪽"
+            work={pair.a}
+            fit={fitA}
+            dimmed={hover === 'b'}
+            onEnter={() => setHover('a')}
+            onLeave={() => setHover(null)}
+            onPick={onPick}
+            disabled={disabled}
+          />
+        </Slot>
+        <Slot width={box.width} height={box.height}>
+          <Side
+            side="b"
+            label="오른쪽"
+            work={pair.b}
+            fit={fitB}
+            dimmed={hover === 'a'}
+            onEnter={() => setHover('b')}
+            onLeave={() => setHover(null)}
+            onPick={onPick}
+            disabled={disabled}
+          />
+        </Slot>
       </div>
 
-      {/* 버튼 줄은 이미지 밖에 따로 둔다. 이미지 폭과 무관하게 규격이 같다 */}
-      <div
-        className="flex items-start justify-center gap-4 sm:gap-8"
-        style={{ marginTop: BUTTON_GAP }}
-      >
-        <PickButton
-          side="a"
-          dimmed={hover === 'b'}
-          active={hover === 'a'}
-          slot={fitA.width}
-          onEnter={() => setHover('a')}
-          onLeave={() => setHover(null)}
-          onClick={() => !disabled && onPick(pair.a.workId)}
-          disabled={disabled}
-        />
-        <PickButton
-          side="b"
-          dimmed={hover === 'a'}
-          active={hover === 'b'}
-          slot={fitB.width}
-          onEnter={() => setHover('b')}
-          onLeave={() => setHover(null)}
-          onClick={() => !disabled && onPick(pair.b.workId)}
-          disabled={disabled}
-        />
+      <div className="flex justify-center gap-4 sm:gap-8" style={{ marginTop: BUTTON_GAP }}>
+        <Slot width={box.width}>
+          <PickButton
+            side="a"
+            dimmed={hover === 'b'}
+            active={hover === 'a'}
+            onEnter={() => setHover('a')}
+            onLeave={() => setHover(null)}
+            onClick={() => !disabled && onPick(pair.a.workId)}
+            disabled={disabled}
+          />
+        </Slot>
+        <Slot width={box.width}>
+          <PickButton
+            side="b"
+            dimmed={hover === 'a'}
+            active={hover === 'b'}
+            onEnter={() => setHover('b')}
+            onLeave={() => setHover(null)}
+            onClick={() => !disabled && onPick(pair.b.workId)}
+            disabled={disabled}
+          />
+        </Slot>
       </div>
+    </div>
+  )
+}
+
+/** 화면 기준으로 고정된 한쪽 자리. 안에 든 것이 무엇이든 위치가 안 변한다. */
+function Slot({
+  width,
+  height,
+  children,
+}: {
+  width: number
+  height?: number
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex shrink-0 items-end justify-center" style={{ width, height }}>
+      {children}
     </div>
   )
 }
@@ -141,12 +161,11 @@ function Side({ label, work, fit, dimmed, onEnter, onLeave, onPick, disabled }: 
   )
 }
 
-/** 이미지가 차지한 자리 가운데에 규격 버튼을 놓는다. */
+/** 규격 버튼. 크기가 이미지와 무관하게 항상 같다. */
 function PickButton({
   side,
   dimmed,
   active,
-  slot,
   onEnter,
   onLeave,
   onClick,
@@ -155,35 +174,32 @@ function PickButton({
   side: 'a' | 'b'
   dimmed: boolean
   active: boolean
-  slot: number
   onEnter: () => void
   onLeave: () => void
   onClick: () => void
   disabled?: boolean
 }) {
   return (
-    <div className="flex shrink-0 justify-center" style={{ width: slot }}>
-      <button
-        onClick={onClick}
-        onMouseEnter={onEnter}
-        onMouseLeave={onLeave}
-        disabled={disabled}
-        tabIndex={-1}
-        aria-hidden="true"
-        style={{ width: BUTTON_WIDTH, height: BUTTON_HEIGHT }}
-        className={[
-          'flex items-center justify-center rounded-full border text-xl',
-          'transition-colors duration-150',
-          active
-            ? 'border-accent bg-accent text-accent-fg'
-            : 'border-line-2 bg-surface text-ink-2 hover:border-ink-2',
-          dimmed ? 'opacity-55' : 'opacity-100',
-          disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-        ].join(' ')}
-      >
-        {side === 'a' ? '←' : '→'}
-      </button>
-    </div>
+    <button
+      onClick={onClick}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+      disabled={disabled}
+      tabIndex={-1}
+      aria-hidden="true"
+      style={{ width: BUTTON_WIDTH, height: BUTTON_HEIGHT }}
+      className={[
+        'flex items-center justify-center rounded-full border text-xl',
+        'transition-colors duration-150',
+        active
+          ? 'border-accent bg-accent text-accent-fg'
+          : 'border-line-2 bg-surface text-ink-2 hover:border-ink-2',
+        dimmed ? 'opacity-55' : 'opacity-100',
+        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+      ].join(' ')}
+    >
+      {side === 'a' ? '←' : '→'}
+    </button>
   )
 }
 

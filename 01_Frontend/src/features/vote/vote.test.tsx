@@ -300,3 +300,48 @@ describe('SC-08 결과 화면', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/play'))
   })
 })
+
+describe('SC-07 자리 고정', () => {
+  it('쌍이 바뀌어도 이미지 슬롯과 버튼 자리가 안 움직인다', async () => {
+    await startSession(10)
+    const { container } = renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    // 이미지 폭에 맞추면 쌍마다 좌우로 미끄러진다. 슬롯 폭은 화면 크기에만
+    // 의존해야 한다 — jsdom 은 레이아웃을 안 하므로 인라인 폭으로 확인한다
+    const widths: string[] = []
+    for (let i = 0; i < 4; i++) {
+      const slots = [...container.querySelectorAll<HTMLElement>('.shrink-0.items-end')]
+      widths.push(slots.map((s) => s.style.width).join('|'))
+
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'ArrowLeft' })
+        await new Promise((r) => setTimeout(r, 20))
+      })
+    }
+
+    expect(new Set(widths).size).toBe(1)
+  })
+
+  it('선택 버튼 크기가 이미지와 무관하게 항상 같다', async () => {
+    await startSession(10)
+    const { container } = renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    const sizes: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const arrows = [...container.querySelectorAll<HTMLElement>('button')].filter((b) =>
+        ['←', '→'].includes(b.textContent?.trim() ?? ''),
+      )
+      sizes.push(arrows.map((b) => `${b.style.width}x${b.style.height}`).join('|'))
+
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'ArrowLeft' })
+        await new Promise((r) => setTimeout(r, 20))
+      })
+    }
+
+    expect(new Set(sizes).size).toBe(1)
+    expect(sizes[0]).toBe('132pxx48px|132pxx48px')
+  })
+})
