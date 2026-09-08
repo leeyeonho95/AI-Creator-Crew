@@ -93,8 +93,11 @@ export default function PlayRunPage() {
   if (!session) return null
 
   return (
-    <div className="flex min-h-[70vh] flex-col">
-      <div className="mb-6">
+    // 아레나를 수직 가운데 정렬하지 않는다.
+    // 높이를 재려면 위치가 필요한데 가운데 정렬은 높이에 따라 위치가 변해서
+    // 서로 물린다. 첫 측정값에 갇혀 이미지가 화면의 1/3 밖에 못 썼다
+    <div>
+      <div className="mb-5">
         <div className="mb-2 flex items-baseline justify-between">
           <span className="font-mono text-sm text-ink-2">
             {donePairs + 1}번째{target !== null && ` · ${target}쌍 중`}
@@ -113,13 +116,11 @@ export default function PlayRunPage() {
         </div>
       </div>
 
-      <div className="flex flex-1 items-center justify-center">
-        {pair ? (
-          <VoteArena pair={pair} onPick={pick} />
-        ) : (
-          <p className="font-mono text-xs text-mute">다음 쌍을 가져오는 중</p>
-        )}
-      </div>
+      {pair ? (
+        <VoteArena pair={pair} onPick={pick} />
+      ) : (
+        <p className="py-24 text-center font-mono text-xs text-mute">다음 쌍을 가져오는 중</p>
+      )}
     </div>
   )
 }
