@@ -1,0 +1,9 @@
+plugins { id 'java-library' }
+
+description = 'Topic, artwork, storage, and AI analysis module'
+
+dependencies {
+	implementation project(':shared:common')
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+}

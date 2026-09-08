@@ -1,0 +1,3 @@
+plugins { id 'java-library' }
+
+description = 'Shared technical primitives without business domain models'
