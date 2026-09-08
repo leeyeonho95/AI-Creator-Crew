@@ -3,18 +3,85 @@ Project ai_love_it_backend {
   Note: '핵심 기능 목표 누적 ERD: 인증, 작품, AI 태깅, 자유 투표, Rating/Ranking, 퀘스트 진행, 블록체인 봉인.'
 }
 
-Enum user_role { USER ADMIN }
-Enum user_status { ACTIVE SUSPENDED WITHDRAWN }
-Enum topic_status { DRAFT PUBLISHED FINALIZING CLOSED CANCELLED }
-Enum artwork_status { UPLOAD_PENDING ACTIVE UPLOAD_EXPIRED HIDDEN WITHDRAWN }
-Enum ai_job_status { QUEUED RUNNING SUCCEEDED FAILED }
-Enum vote_result { SELECTED SKIPPED }
-Enum mission_status { IN_PROGRESS COMPLETED REWARDED }
-Enum snapshot_status { CREATED ANCHOR_PENDING ANCHORED }
-Enum batch_status { BUILDING READY ANCHOR_PENDING ANCHORED }
-Enum blockchain_request_type { VOTE_BATCH_ANCHOR RANKING_SNAPSHOT_ANCHOR }
-Enum blockchain_request_status { REQUESTED SUBMITTING SUBMITTED CONFIRMED FAILED }
-Enum blockchain_attempt_status { CREATED SUBMITTED PENDING CONFIRMED FAILED REPLACED }
+Enum user_role {
+  USER
+  ADMIN
+}
+
+Enum user_status {
+  ACTIVE
+  SUSPENDED
+  WITHDRAWN
+}
+
+Enum topic_status {
+  DRAFT
+  PUBLISHED
+  FINALIZING
+  CLOSED
+  CANCELLED
+}
+
+Enum artwork_status {
+  UPLOAD_PENDING
+  ACTIVE
+  UPLOAD_EXPIRED
+  HIDDEN
+  WITHDRAWN
+}
+
+Enum ai_job_status {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+Enum vote_result {
+  SELECTED
+  SKIPPED
+}
+
+Enum mission_status {
+  IN_PROGRESS
+  COMPLETED
+  REWARDED
+}
+
+Enum snapshot_status {
+  CREATED
+  ANCHOR_PENDING
+  ANCHORED
+}
+
+Enum batch_status {
+  BUILDING
+  READY
+  ANCHOR_PENDING
+  ANCHORED
+}
+
+Enum blockchain_request_type {
+  VOTE_BATCH_ANCHOR
+  RANKING_SNAPSHOT_ANCHOR
+}
+
+Enum blockchain_request_status {
+  REQUESTED
+  SUBMITTING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+Enum blockchain_attempt_status {
+  CREATED
+  SUBMITTED
+  PENDING
+  CONFIRMED
+  FAILED
+  REPLACED
+}
 
 Table users {
   id bigint [pk, increment]
@@ -24,7 +91,9 @@ Table users {
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
-  indexes { status }
+  indexes {
+    status
+  }
 }
 
 Table auth_identities {
@@ -36,7 +105,9 @@ Table auth_identities {
   last_login_at timestamptz
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
-  indexes { (provider, provider_user_id) [unique, name: 'uk_auth_provider_user'] }
+  indexes {
+    (provider, provider_user_id) [unique, name: 'uk_auth_provider_user']
+  }
 }
 
 Table topics {
@@ -57,7 +128,10 @@ Table topics {
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
-  indexes { (status, submission_start_at) (status, vote_end_at) }
+  indexes {
+    (status, submission_start_at)
+    (status, vote_end_at)
+  }
 }
 
 Table artworks {
@@ -79,7 +153,11 @@ Table artworks {
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
-  indexes { (creator_id, created_at) (topic_id, status, created_at) (status, upload_expires_at) }
+  indexes {
+    (creator_id, created_at)
+    (topic_id, status, created_at)
+    (status, upload_expires_at)
+  }
   Note: 'UPLOAD_PENDING Artwork를 먼저 만들고 브라우저가 Presigned URL로 S3에 직접 업로드한다.'
 }
 
@@ -100,7 +178,9 @@ Table tags {
   display_name varchar(100) [not null]
   active boolean [not null, default: true]
   created_at timestamptz [not null]
-  indexes { (category, code) [unique, name: 'uk_tag_category_code'] }
+  indexes {
+    (category, code) [unique, name: 'uk_tag_category_code']
+  }
 }
 
 Table ai_analysis_jobs {
@@ -120,7 +200,10 @@ Table ai_analysis_jobs {
   started_at timestamptz
   completed_at timestamptz
   updated_at timestamptz [not null]
-  indexes { (artwork_id, revision) [unique, name: 'uk_analysis_artwork_revision'] (status, next_retry_at) }
+  indexes {
+    (artwork_id, revision) [unique, name: 'uk_analysis_artwork_revision']
+    (status, next_retry_at)
+  }
 }
 
 Table artwork_tags {
@@ -129,7 +212,10 @@ Table artwork_tags {
   analysis_job_id bigint [not null]
   confidence decimal(5,4) [not null]
   created_at timestamptz [not null]
-  indexes { (artwork_id, tag_id) [pk] (tag_id, artwork_id) }
+  indexes {
+    (artwork_id, tag_id) [pk]
+    (tag_id, artwork_id)
+  }
 }
 
 Table votes {
@@ -146,7 +232,13 @@ Table votes {
   leaf_index int
   leaf_hash char(64)
   voted_at timestamptz [not null]
-  indexes { (voter_id, voted_at) (topic_id, voted_at) (vote_batch_id, leaf_index) [unique] (artwork_a_id, voted_at) (artwork_b_id, voted_at) }
+  indexes {
+    (voter_id, voted_at)
+    (topic_id, voted_at)
+    (vote_batch_id, leaf_index) [unique]
+    (artwork_a_id, voted_at)
+    (artwork_b_id, voted_at)
+  }
   Note: '미완료 pair는 Redis TTL로 관리하고 제출된 결과만 영구 저장한다.'
 }
 
@@ -173,7 +265,10 @@ Table rating_history {
   algorithm_version varchar(50) [not null]
   processing_sequence bigint [not null]
   created_at timestamptz [not null]
-  indexes { (vote_id, artwork_id) [unique, name: 'uk_rating_history_vote_artwork'] (artwork_id, created_at) }
+  indexes {
+    (vote_id, artwork_id) [unique, name: 'uk_rating_history_vote_artwork']
+    (artwork_id, created_at)
+  }
 }
 
 Table user_mission_progress {
@@ -189,7 +284,10 @@ Table user_mission_progress {
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
-  indexes { (user_id, mission_code, period_date) [unique, name: 'uk_user_mission_period'] (status, period_date) }
+  indexes {
+    (user_id, mission_code, period_date) [unique, name: 'uk_user_mission_period']
+    (status, period_date)
+  }
   Note: '매일 미리 만들지 않고 해당 기간 첫 유효 행동에서 지연 생성한다.'
 }
 
@@ -205,7 +303,10 @@ Table ranking_snapshots {
   canonical_payload text [not null]
   payload_hash char(64) [not null]
   created_at timestamptz [not null]
-  indexes { (topic_id, snapshot_version) [unique, name: 'uk_snapshot_topic_version'] payload_hash }
+  indexes {
+    (topic_id, snapshot_version) [unique, name: 'uk_snapshot_topic_version']
+    payload_hash
+  }
 }
 
 Table ranking_snapshot_entries {
@@ -218,7 +319,10 @@ Table ranking_snapshot_entries {
   losses bigint [not null]
   comparison_count bigint [not null]
   eligible boolean [not null]
-  indexes { (snapshot_id, artwork_id) [pk] (snapshot_id, rank) }
+  indexes {
+    (snapshot_id, artwork_id) [pk]
+    (snapshot_id, rank)
+  }
 }
 
 Table vote_batches {
@@ -234,7 +338,10 @@ Table vote_batches {
   canonical_payload text
   created_at timestamptz [not null]
   ready_at timestamptz
-  indexes { (topic_id, first_sequence) (status, created_at) }
+  indexes {
+    (topic_id, first_sequence)
+    (status, created_at)
+  }
   Note: '한 Vote는 votes.vote_batch_id를 통해 최대 한 Batch에 속한다.'
 }
 
@@ -251,7 +358,9 @@ Table blockchain_requests {
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   completed_at timestamptz
-  indexes { (status, next_retry_at) }
+  indexes {
+    (status, next_retry_at)
+  }
 }
 
 Table blockchain_transaction_attempts {
@@ -273,24 +382,27 @@ Table blockchain_transaction_attempts {
   submitted_at timestamptz
   confirmed_at timestamptz
   updated_at timestamptz [not null]
-  indexes { (blockchain_request_id, attempt_no) [unique, name: 'uk_blockchain_request_attempt'] (chain_id, tx_hash) [unique] }
+  indexes {
+    (blockchain_request_id, attempt_no) [unique, name: 'uk_blockchain_request_attempt']
+    (chain_id, tx_hash) [unique]
+  }
 }
 
 Ref: auth_identities.user_id - users.id
 Ref: topics.created_by > users.id
 Ref: artworks.creator_id > users.id
-Ref: artworks.topic_id >? topics.id
+Ref: artworks.topic_id > topics.id
 Ref: artwork_generation_metadata.artwork_id - artworks.id
 Ref: ai_analysis_jobs.artwork_id > artworks.id
 Ref: artwork_tags.artwork_id > artworks.id
 Ref: artwork_tags.tag_id > tags.id
 Ref: artwork_tags.analysis_job_id > ai_analysis_jobs.id
 Ref: votes.voter_id > users.id
-Ref: votes.topic_id >? topics.id
+Ref: votes.topic_id > topics.id
 Ref: votes.artwork_a_id > artworks.id
 Ref: votes.artwork_b_id > artworks.id
-Ref: votes.selected_artwork_id >? artworks.id
-Ref: votes.vote_batch_id >? vote_batches.id
+Ref: votes.selected_artwork_id > artworks.id
+Ref: votes.vote_batch_id > vote_batches.id
 Ref: artwork_ratings.artwork_id - artworks.id
 Ref: rating_history.vote_id > votes.id
 Ref: rating_history.artwork_id > artworks.id
@@ -298,9 +410,9 @@ Ref: user_mission_progress.user_id > users.id
 Ref: ranking_snapshots.topic_id > topics.id
 Ref: ranking_snapshot_entries.snapshot_id > ranking_snapshots.id
 Ref: ranking_snapshot_entries.artwork_id > artworks.id
-Ref: vote_batches.topic_id >? topics.id
+Ref: vote_batches.topic_id > topics.id
 Ref: blockchain_requests.vote_batch_id - vote_batches.id
 Ref: blockchain_requests.ranking_snapshot_id - ranking_snapshots.id
 Ref: blockchain_requests.final_attempt_id - blockchain_transaction_attempts.id
 Ref: blockchain_transaction_attempts.blockchain_request_id > blockchain_requests.id
-Ref: blockchain_transaction_attempts.replaced_attempt_id >? blockchain_transaction_attempts.id
+Ref: blockchain_transaction_attempts.replaced_attempt_id > blockchain_transaction_attempts.id
