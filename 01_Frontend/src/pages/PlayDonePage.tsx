@@ -5,8 +5,9 @@ import { WorkCard } from '@/shared/ui/WorkCard'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { PATH, to } from '@/shared/config/routes'
 import { usePlayStore } from '@/features/vote/model/playStore'
-import { finishPlay } from '@/features/vote/api/queries'
-import type { PlayResult } from '@/shared/api/schema'
+import { finishPlay, settlePicks, useStartPlay } from '@/features/vote/api/queries'
+import { useStyles } from '@/features/gallery/api/queries'
+import type { PlaySession, PlayResult } from '@/shared/api/schema'
 
 /* SC-08 투표 결과.
  *
@@ -19,10 +20,18 @@ import type { PlayResult } from '@/shared/api/schema'
 
 export default function PlayDonePage() {
   const navigate = useNavigate()
-  const { session, donePairs, reset } = usePlayStore()
+  const { session, donePairs, reset, start } = usePlayStore()
+  const styles = useStyles()
+  const startPlay = useStartPlay()
+
   const [result, setResult] = useState<PlayResult | null>(null)
   const [error, setError] = useState(false)
   const called = useRef(false)
+
+  // reset() 이 세션을 지우므로 방금 무엇을 했는지 마운트 시점에 붙잡아둔다.
+  // 「한 판 더」가 같은 조건으로 다시 시작하려면 이게 필요하다.
+  // ref 에 렌더 중 쓰면 리렌더가 반영을 놓칠 수 있어 lazy state 를 쓴다
+  const [last] = useState<PlaySession | null>(() => usePlayStore.getState().session)
 
   useEffect(() => {
     if (called.current) return
@@ -32,11 +41,25 @@ export default function PlayDonePage() {
       navigate(PATH.PLAY, { replace: true })
       return
     }
-    finishPlay(session.sessionId)
+    // 아직 안 닿은 선택을 먼저 보낸다. 안 그러면 마지막 한 표가 정산에서 빠진다
+    settlePicks()
+      .then(() => finishPlay(session.sessionId))
       .then(setResult)
       .catch(() => setError(true))
       .finally(reset)
   }, [session, navigate, reset])
+
+  /** 같은 스타일·방식으로 바로 이어서 한 판 더. */
+  async function again() {
+    if (!last) return
+    const next = await startPlay.mutateAsync({
+      styleId: last.styleId,
+      mode: last.mode,
+      targetPairs: last.targetPairs ?? 10,
+    })
+    start(next)
+    navigate(PATH.PLAY_RUN, { replace: true })
+  }
 
   if (error) {
     return (
@@ -56,6 +79,8 @@ export default function PlayDonePage() {
     return <p className="py-20 text-center font-mono text-xs text-mute">정리하는 중</p>
   }
 
+  const styleName = styles.data?.find((s) => s.id === last?.styleId)?.name
+
   // 고른 것 중 레이팅이 가장 높은 하나. 내 취향과 전체 평가가 만나는 지점이다
   const best = result.picked.reduce<PlayResult['picked'][number] | null>(
     (top, w) => (w.rating !== null && (top === null || w.rating > (top.rating ?? 0)) ? w : top),
@@ -67,6 +92,7 @@ export default function PlayDonePage() {
     <div className="mx-auto max-w-4xl space-y-10">
       <header className="text-center">
         <p className="font-mono text-xs tracking-widest text-mute">
+          {styleName && <>{styleName} · </>}
           {result.pairsDone || donePairs}쌍 비교
         </p>
         <h1 className="mt-2 text-2xl text-ink">내가 고른 것들</h1>
@@ -114,18 +140,25 @@ export default function PlayDonePage() {
       )}
 
       <div className="flex flex-wrap justify-center gap-3">
+        {/* 같은 스타일로 바로 이어간다. /play 로 되돌려 보내면
+            방금 고른 조건을 처음부터 다시 골라야 한다 */}
+        <Button onClick={again} disabled={startPlay.isPending || !last}>
+          {startPlay.isPending ? '준비 중' : styleName ? `${styleName} 한 판 더` : '한 판 더'}
+        </Button>
         <Link to={PATH.PLAY}>
-          <Button>열 쌍 더</Button>
+          <Button variant="ghost">다른 스타일 고르기</Button>
         </Link>
-        <Link to={PATH.PLAY}>
-          <Button variant="ghost">다른 스타일</Button>
-        </Link>
-        {mentors.length > 0 && (
-          <Link to={PATH.MENTOR}>
-            <Button variant="ghost">고른 작품 중 {mentors.length}명이 멘토입니다</Button>
-          </Link>
-        )}
       </div>
+
+      {/* 문장을 버튼 라벨에 넣지 않는다. 안내는 안내고 버튼은 버튼이다 */}
+      {mentors.length > 0 && (
+        <p className="text-center text-sm text-ink-2">
+          고른 작품 중 {mentors.length}명이 멘토입니다 ·{' '}
+          <Link to={PATH.MENTOR} className="text-accent underline underline-offset-4">
+            멘토 찾기
+          </Link>
+        </p>
+      )}
     </div>
   )
 }
