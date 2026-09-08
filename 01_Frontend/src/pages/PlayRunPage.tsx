@@ -1,5 +1,118 @@
-import { ScreenStub } from '@/shared/ui/ScreenStub'
+import { useCallback, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router'
+import { PATH } from '@/shared/config/routes'
+import { usePlayStore } from '@/features/vote/model/playStore'
+import { fetchPairs, sendPick } from '@/features/vote/api/queries'
+import { VoteArena } from '@/features/vote/ui/VoteArena'
+
+/* SC-07 투표 진행.
+ *
+ * 화면에 두 장과 진행률뿐이다. 받을 토큰·고른 것·남은 시간을 전부 뺐다.
+ * 토큰을 보여주면 보상을 세면서 고르고, 고른 것을 보여주면 이전 선택과
+ * 맞추려는 압력이 생긴다. 둘 다 판단을 흐린다.
+ *
+ * **되돌리기가 없다.** 결과를 보고 고칠 수 있으면 데이터가 오염된다.
+ */
+
+const PREFETCH_AT = 2 // 큐가 이만큼 남으면 더 받는다
+const BATCH = 3
 
 export default function PlayRunPage() {
-  return <ScreenStub sc="SC-07" title="투표 진행" path="/play/run" />
+  const navigate = useNavigate()
+  const { session, queue, donePairs, shownAt, enqueue, advance, addPending } = usePlayStore()
+
+  const fetching = useRef(false)
+
+  const target = session?.targetPairs ?? null
+  const pair = queue[0]
+
+  // 세션 없이 직접 들어온 경우
+  useEffect(() => {
+    if (!session) navigate(PATH.PLAY, { replace: true })
+  }, [session, navigate])
+
+  // 큐가 마르기 전에 미리 받는다. 바닥나고 나서 부르면 사용자가 기다린다
+  useEffect(() => {
+    if (!session || fetching.current) return
+    if (queue.length > PREFETCH_AT) return
+    if (target !== null && donePairs + queue.length >= target) return
+
+    fetching.current = true
+    fetchPairs(session.sessionId, BATCH)
+      .then((r) => enqueue(r.pairs))
+      .catch(() => {})
+      .finally(() => {
+        fetching.current = false
+      })
+  }, [session, queue.length, donePairs, target, enqueue])
+
+  // 다음 쌍 이미지를 미리 받아둔다. 전환 때 흰 칸이 보이면 안 된다
+  useEffect(() => {
+    const next = queue[1]
+    if (!next) return
+    for (const url of [next.a.mediumUrl, next.b.mediumUrl]) {
+      const img = new Image()
+      img.src = url
+    }
+  }, [queue])
+
+  const finished = target !== null && donePairs >= target
+
+  useEffect(() => {
+    if (finished) navigate(PATH.PLAY_DONE, { replace: true })
+  }, [finished, navigate])
+
+  const pick = useCallback(
+    (winnerId: string) => {
+      if (!session || !pair) return
+      const elapsedMs = Date.now() - shownAt
+
+      // 화면을 먼저 넘긴다. 서버 응답을 기다리면 200ms 를 못 지킨다
+      advance()
+
+      sendPick(session.sessionId, { pairId: pair.pairId, winnerId, elapsedMs }).catch(() => {
+        // 끊겨도 투표는 이어진다. 복구되면 일괄 전송한다
+        addPending({ pairId: pair.pairId, winnerId, elapsedMs })
+      })
+    },
+    [session, pair, shownAt, advance, addPending],
+  )
+
+  function quit() {
+    const msg =
+      donePairs > 0 ? `지금까지 고른 ${donePairs}쌍은 반영됩니다. 그만할까요?` : '그만할까요?'
+    if (!window.confirm(msg)) return
+    navigate(donePairs > 0 ? PATH.PLAY_DONE : PATH.PLAY, { replace: true })
+  }
+
+  if (!session) return null
+
+  return (
+    <div className="flex min-h-[70vh] flex-col">
+      <div className="mb-6">
+        <div className="mb-2 flex items-baseline justify-between">
+          <span className="font-mono text-xs text-ink-2">
+            {donePairs + 1}번째{target !== null && ` · ${target}쌍 중`}
+          </span>
+          <button onClick={quit} className="text-xs text-mute hover:text-ink-2">
+            그만하기
+          </button>
+        </div>
+        <div className="h-0.5 w-full overflow-hidden rounded-full bg-sunken">
+          <div
+            className="h-full bg-accent transition-[width] duration-200"
+            style={{ width: target !== null ? `${(donePairs / target) * 100}%` : '0%' }}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-1 items-center justify-center">
+        {pair ? (
+          <VoteArena pair={pair} onPick={pick} />
+        ) : (
+          <p className="font-mono text-xs text-mute">다음 쌍을 가져오는 중</p>
+        )}
+      </div>
+    </div>
+  )
 }
