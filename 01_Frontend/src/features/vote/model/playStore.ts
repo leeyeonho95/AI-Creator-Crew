@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Pair, PlaySession } from '@/shared/api/schema'
+import type { Pair, PlayResult, PlaySession } from '@/shared/api/schema'
 
 /* 투표 세션 상태.
  *
@@ -27,25 +27,44 @@ interface PlayState {
   /** 현재 쌍이 화면에 뜬 시각. 어뷰징 판정용 소요 시간을 재려고 둔다 */
   shownAt: number
 
+  /** 정산 결과.
+   *
+   *  결과 화면에서 작품을 눌러 상세로 갔다가 뒤로 오면 이 화면이 다시 마운트된다.
+   *  세션은 이미 정산돼 없으므로, 이걸 안 들고 있으면 「세션 없음」으로 보고
+   *  시작 화면으로 튕겨버린다. 실제로 그 버그가 있었다. */
+  result: PlayResult | null
+  /** 방금 무엇을 했는지. 「한 판 더」가 같은 조건으로 다시 시작하는 데 쓴다 */
+  lastSession: PlaySession | null
+
   start: (session: PlaySession) => void
   enqueue: (pairs: Pair[]) => void
   advance: () => void
   addPending: (p: PendingPick) => void
   clearPending: () => void
+  /** 정산이 끝났다. 세션은 지우고 결과는 남긴다 */
+  finish: (result: PlayResult) => void
   reset: () => void
+}
+
+/** 세션 관련 상태를 비운 값. 매번 새 배열을 줘야 하므로 함수다 */
+function empty() {
+  return {
+    session: null,
+    queue: [] as Pair[],
+    donePairs: 0,
+    pending: [] as PendingPick[],
+    result: null,
+  }
 }
 
 export const usePlayStore = create<PlayState>()(
   persist(
     (set) => ({
-      session: null,
-      queue: [],
-      donePairs: 0,
-      pending: [],
+      ...empty(),
+      lastSession: null,
       shownAt: Date.now(),
 
-      start: (session) =>
-        set({ session, queue: [], donePairs: 0, pending: [], shownAt: Date.now() }),
+      start: (session) => set({ ...empty(), session, lastSession: session, shownAt: Date.now() }),
 
       enqueue: (pairs) => set((s) => ({ queue: [...s.queue, ...pairs] })),
 
@@ -59,8 +78,9 @@ export const usePlayStore = create<PlayState>()(
       addPending: (p) => set((s) => ({ pending: [...s.pending, p] })),
       clearPending: () => set({ pending: [] }),
 
-      reset: () =>
-        set({ session: null, queue: [], donePairs: 0, pending: [], shownAt: Date.now() }),
+      finish: (result) => set({ session: null, queue: [], pending: [], result }),
+
+      reset: () => set({ ...empty(), lastSession: null, shownAt: Date.now() }),
     }),
     {
       name: 'acrew-play',

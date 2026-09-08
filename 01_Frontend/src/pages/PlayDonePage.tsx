@@ -7,7 +7,7 @@ import { PATH, to } from '@/shared/config/routes'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import { finishPlay, settlePicks, useStartPlay } from '@/features/vote/api/queries'
 import { useStyles } from '@/features/gallery/api/queries'
-import type { PlaySession, PlayResult } from '@/shared/api/schema'
+import type { PlayResult } from '@/shared/api/schema'
 
 /* SC-08 투표 결과.
  *
@@ -20,23 +20,23 @@ import type { PlaySession, PlayResult } from '@/shared/api/schema'
 
 export default function PlayDonePage() {
   const navigate = useNavigate()
-  const { session, donePairs, reset, start } = usePlayStore()
+  const { session, donePairs, result, lastSession, finish, start } = usePlayStore()
   const styles = useStyles()
   const startPlay = useStartPlay()
 
-  const [result, setResult] = useState<PlayResult | null>(null)
   const [error, setError] = useState(false)
   const called = useRef(false)
 
-  // reset() 이 세션을 지우므로 방금 무엇을 했는지 마운트 시점에 붙잡아둔다.
-  // 「한 판 더」가 같은 조건으로 다시 시작하려면 이게 필요하다.
-  // ref 에 렌더 중 쓰면 리렌더가 반영을 놓칠 수 있어 lazy state 를 쓴다
-  const [last] = useState<PlaySession | null>(() => usePlayStore.getState().session)
-
   useEffect(() => {
     if (called.current) return
+
+    // 작품 상세에 갔다 뒤로 오면 이 화면이 다시 마운트된다.
+    // 이미 정산된 결과가 있으면 그대로 보여준다 — 다시 정산하면 안 된다
+    if (result) return
+
     called.current = true
 
+    // 결과도 세션도 없으면 직접 주소를 친 것이다
     if (!session) {
       navigate(PATH.PLAY, { replace: true })
       return
@@ -44,18 +44,17 @@ export default function PlayDonePage() {
     // 아직 안 닿은 선택을 먼저 보낸다. 안 그러면 마지막 한 표가 정산에서 빠진다
     settlePicks()
       .then(() => finishPlay(session.sessionId))
-      .then(setResult)
+      .then(finish)
       .catch(() => setError(true))
-      .finally(reset)
-  }, [session, navigate, reset])
+  }, [session, result, navigate, finish])
 
   /** 같은 스타일·방식으로 바로 이어서 한 판 더. */
   async function again() {
-    if (!last) return
+    if (!lastSession) return
     const next = await startPlay.mutateAsync({
-      styleId: last.styleId,
-      mode: last.mode,
-      targetPairs: last.targetPairs ?? 10,
+      styleId: lastSession.styleId,
+      mode: lastSession.mode,
+      targetPairs: lastSession.targetPairs ?? 10,
     })
     start(next)
     navigate(PATH.PLAY_RUN, { replace: true })
@@ -79,7 +78,7 @@ export default function PlayDonePage() {
     return <p className="py-20 text-center font-mono text-xs text-mute">정리하는 중</p>
   }
 
-  const styleName = styles.data?.find((s) => s.id === last?.styleId)?.name
+  const styleName = styles.data?.find((s) => s.id === lastSession?.styleId)?.name
 
   // 고른 것 중 레이팅이 가장 높은 하나. 내 취향과 전체 평가가 만나는 지점이다
   const best = result.picked.reduce<PlayResult['picked'][number] | null>(
@@ -87,6 +86,10 @@ export default function PlayDonePage() {
     null,
   )
   const mentors = result.picked.filter((w) => w.creatorIsMentor)
+
+  // 같은 작품이 여러 쌍에서 뽑힐 수 있다. 격자에 두 번 걸면 오류처럼 보이고
+  // React key 도 겹친다. 「고른 것들의 모음」이므로 한 번만 건다
+  const gallery = [...new Map(result.picked.map((w) => [w.workId, w])).values()]
 
   return (
     <div className="mx-auto max-w-4xl space-y-10">
@@ -111,7 +114,7 @@ export default function PlayDonePage() {
       ) : (
         <>
           <div className="columns-2 gap-[13px] sm:columns-3 lg:columns-4">
-            {result.picked.map((w) => (
+            {gallery.map((w) => (
               <Link key={w.workId} to={to.work(w.workId)}>
                 <WorkCard
                   thumbUrl={w.thumbUrl}
@@ -142,7 +145,7 @@ export default function PlayDonePage() {
       <div className="flex flex-wrap justify-center gap-3">
         {/* 같은 스타일로 바로 이어간다. /play 로 되돌려 보내면
             방금 고른 조건을 처음부터 다시 골라야 한다 */}
-        <Button onClick={again} disabled={startPlay.isPending || !last}>
+        <Button onClick={again} disabled={startPlay.isPending || !lastSession}>
           {startPlay.isPending ? '준비 중' : styleName ? `${styleName} 한 판 더` : '한 판 더'}
         </Button>
         <Link to={PATH.PLAY}>
