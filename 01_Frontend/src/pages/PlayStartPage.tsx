@@ -113,6 +113,11 @@ export default function PlayStartPage() {
           {start.isPending ? '준비 중' : '시작하기'}
         </Button>
 
+        {/* 왜 못 누르는지 말해준다. 비활성 버튼만 두면 사용자가 멈춘다 */}
+        {!styleId && (
+          <p className="mt-2 text-center text-xs text-ink-2">스타일을 하나 골라주세요</p>
+        )}
+
         {today.data && (
           // 한도는 토큰으로만 센다. 투표와 안목 게임이 합산되므로
           // 「쌍」으로 남은 양을 말하면 게임을 한 만큼 어긋난다
