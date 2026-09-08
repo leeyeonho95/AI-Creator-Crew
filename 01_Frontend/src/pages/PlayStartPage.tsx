@@ -114,12 +114,14 @@ export default function PlayStartPage() {
         </Button>
 
         {today.data && (
+          // 한도는 토큰으로만 센다. 투표와 안목 게임이 합산되므로
+          // 「쌍」으로 남은 양을 말하면 게임을 한 만큼 어긋난다
           <p className="mt-3 text-center text-xs text-mute">
             오늘 {today.data.pairsDone}쌍 비교 · {today.data.tokensEarned} T 획득
             {today.data.limitReached ? (
               <span className="ml-1 text-accent">오늘 토큰은 다 받았어요</span>
             ) : (
-              <> · 한도까지 {today.data.dailyLimit - today.data.pairsDone}쌍</>
+              <> · 한도까지 {today.data.dailyRewardCap - today.data.tokensEarned} T</>
             )}
           </p>
         )}

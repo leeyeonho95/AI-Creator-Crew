@@ -55,9 +55,11 @@ describe('SC-06 투표 시작', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '시작하기' })).toBeEnabled())
   })
 
-  it('오늘 현황이 표시된다', async () => {
+  it('남은 한도를 토큰으로 센다 — 투표와 게임이 합산되므로 쌍으로 말하면 어긋난다', async () => {
     renderWithProviders(<PlayStartPage />)
-    expect(await screen.findByText(/오늘 62쌍 비교/)).toBeInTheDocument()
+    const line = await screen.findByText(/오늘 30쌍 비교/)
+    expect(line).toHaveTextContent('한도까지 40 T')
+    expect(line.textContent).not.toMatch(/한도까지 \d+쌍/)
   })
 })
 

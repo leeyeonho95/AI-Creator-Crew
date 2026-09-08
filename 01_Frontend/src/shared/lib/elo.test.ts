@@ -22,13 +22,13 @@ describe('expectedScore', () => {
 })
 
 describe('kFactor', () => {
-  it('30경기 미만은 32', () => {
+  it('20경기 미만은 32', () => {
     expect(kFactor(0)).toBe(32)
-    expect(kFactor(29)).toBe(32)
+    expect(kFactor(19)).toBe(32)
   })
 
-  it('30경기부터 16', () => {
-    expect(kFactor(30)).toBe(16)
+  it('20경기부터 16 — 랭킹 노출 임계값과 경계를 맞췄다', () => {
+    expect(kFactor(20)).toBe(16)
     expect(kFactor(200)).toBe(16)
   })
 })
@@ -73,7 +73,7 @@ describe('applyMatch', () => {
       ratingA: 1000,
       ratingB: 1000,
       matchCountA: 0, // K=32
-      matchCountB: 50, // K=16
+      matchCountB: 30, // K=16
       aWon: true,
     })
     expect(r.ratingA - 1000).toBeCloseTo(16, 10)

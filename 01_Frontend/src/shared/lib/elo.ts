@@ -7,10 +7,14 @@
 
 export const INITIAL_RATING = 1000
 
-/** 경기 수가 적을 때는 크게 움직인다. 초반 수렴을 빠르게 하려는 것. */
+/** 경기 수가 적을 때는 크게 움직인다. 초반 수렴을 빠르게 하려는 것.
+ *
+ *  경계를 20 에 둔 이유는 랭킹 노출 임계값과 맞추기 위해서다.
+ *  순위표에 오르는 시점에는 레이팅이 안정돼 있어야 한다.
+ *  블록체인 스펙 v8 §4-1 확정값. */
 export const K_NEW = 32
 export const K_SETTLED = 16
-export const K_THRESHOLD = 30
+export const K_THRESHOLD = 20
 
 export function kFactor(matchCount: number): number {
   return matchCount < K_THRESHOLD ? K_NEW : K_SETTLED
