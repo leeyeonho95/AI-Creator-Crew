@@ -1,6 +1,15 @@
 import { http, HttpResponse, delay } from 'msw'
 import type { Me } from '@/shared/api/schema'
-import { STYLES, WORKS, workDetail } from './fixtures'
+import {
+  createSession,
+  drawPairs,
+  finishSession,
+  getSession,
+  MIN_WORKS_TO_PLAY,
+  STYLES,
+  WORKS,
+  workDetail,
+} from './fixtures'
 
 /* 목 핸들러.
  *
@@ -112,5 +121,88 @@ export const handlers = [
       .map(([tag, n]) => ({ tag, count: n }))
 
     return HttpResponse.json(top)
+  }),
+
+  /* ── 투표 ─────────────────────────────────────────────── */
+
+  http.get(url('/play/availability'), () => {
+    // 스타일 8종을 한 번에 준다. 하나씩 부르면 SC-06 이 8번 호출해야 한다
+    return HttpResponse.json(
+      STYLES.map((s) => {
+        const n = WORKS.filter((w) => w.styleId === s.id).length
+        return {
+          styleId: s.id,
+          workCount: n,
+          playable: n >= MIN_WORKS_TO_PLAY,
+          reason: n >= MIN_WORKS_TO_PLAY ? null : `작품 ${MIN_WORKS_TO_PLAY - n}장이 더 필요합니다`,
+        }
+      }),
+    )
+  }),
+
+  http.get(url('/play/today'), () =>
+    HttpResponse.json({ pairsDone: 62, tokensEarned: 124, dailyLimit: 100, limitReached: false }),
+  ),
+
+  http.post(url('/play/start'), async ({ request }) => {
+    const body = (await request.json()) as {
+      styleId: string
+      mode: string
+      targetPairs: number | null
+    }
+    const n = WORKS.filter((w) => w.styleId === body.styleId).length
+    if (n < MIN_WORKS_TO_PLAY) {
+      return HttpResponse.json(
+        { code: 'NOT_ENOUGH_WORKS', message: '작품이 부족합니다', detail: { workCount: n } },
+        { status: 409 },
+      )
+    }
+    const s = createSession(body.styleId, body.mode, body.targetPairs)
+    return HttpResponse.json({
+      sessionId: s.sessionId,
+      styleId: s.styleId,
+      mode: s.mode,
+      targetPairs: s.targetPairs,
+      donePairs: 0,
+    })
+  }),
+
+  http.get(url('/play/:sid/next'), async ({ params, request }) => {
+    const s = getSession(String(params['sid']))
+    if (!s) {
+      return HttpResponse.json(
+        { code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다' },
+        { status: 410 },
+      )
+    }
+    const count = Number(new URL(request.url).searchParams.get('count') ?? 1)
+    await delay(120)
+    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, 5)) })
+  }),
+
+  http.post(url('/play/:sid/pick'), async ({ params, request }) => {
+    const s = getSession(String(params['sid']))
+    if (!s) {
+      return HttpResponse.json(
+        { code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다' },
+        { status: 410 },
+      )
+    }
+    const body = (await request.json()) as { winnerId: string }
+    s.picks.push(body.winnerId)
+    return HttpResponse.json({ donePairs: s.picks.length })
+  }),
+
+  http.post(url('/play/:sid/finish'), async ({ params }) => {
+    const s = getSession(String(params['sid']))
+    if (!s) {
+      return HttpResponse.json(
+        { code: 'SESSION_ALREADY_FINISHED', message: '이미 끝난 세션입니다' },
+        { status: 409 },
+      )
+    }
+    const r = finishSession(s)
+    await delay(150)
+    return HttpResponse.json({ ...r, tokenBalance: 1240 + r.tokensEarned, withheldReason: null })
   }),
 ]

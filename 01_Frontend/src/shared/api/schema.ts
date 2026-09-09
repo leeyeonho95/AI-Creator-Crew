@@ -119,3 +119,75 @@ export const StyleListSchema = z.array(StyleSchema)
 export const TagSuggestionSchema = z.object({ tag: z.string(), count: z.number() })
 export const TagSuggestionListSchema = z.array(TagSuggestionSchema)
 export type TagSuggestion = z.infer<typeof TagSuggestionSchema>
+
+/* ── 투표 ─────────────────────────────────────────────────────
+ *
+ * 블라인드가 여기 걸려 있다. next 응답에는 workId·mediumUrl·width·height 넷뿐이다.
+ * 창작자·레이팅·티어·해시태그·프롬프트는 **응답에 없어야 한다.** §7.1
+ */
+
+export const PlayModeSchema = z.enum(['recommended', 'recent', 'top'])
+export type PlayMode = z.infer<typeof PlayModeSchema>
+
+/** GET /api/play/availability — 스타일 8종을 한 번에. BE 협의 §2-10 */
+export const AvailabilitySchema = z.array(
+  z.object({
+    styleId: z.string(),
+    workCount: z.number(),
+    playable: z.boolean(),
+    /** playable 이 false 일 때만. 「작품 3장 · 8장부터 열립니다」 */
+    reason: z.string().nullable(),
+  }),
+)
+export type Availability = z.infer<typeof AvailabilitySchema>
+
+/** GET /api/play/today — 오늘 현황. SC-06 */
+export const TodayStatSchema = z.object({
+  pairsDone: z.number(),
+  tokensEarned: z.number(),
+  dailyLimit: z.number(),
+  limitReached: z.boolean(),
+})
+
+/** POST /api/play/start */
+export const PlaySessionSchema = z.object({
+  sessionId: z.string(),
+  styleId: z.string(),
+  mode: PlayModeSchema,
+  /** null 이면 「계속」 */
+  targetPairs: z.number().nullable(),
+  donePairs: z.number(),
+})
+export type PlaySession = z.infer<typeof PlaySessionSchema>
+
+export const PairSchema = z.object({
+  pairId: z.string(),
+  a: BlindWorkSchema,
+  b: BlindWorkSchema,
+})
+export type Pair = z.infer<typeof PairSchema>
+
+/** GET /api/play/:sid/next?count=3 — 왕복 대기를 없애려고 여러 쌍을 한 번에 받는다 */
+export const PairBatchSchema = z.object({ pairs: z.array(PairSchema) })
+
+/** POST /api/play/:sid/finish — 여기서 처음 창작자가 공개된다. SC-08 */
+export const PlayResultSchema = z.object({
+  pairsDone: z.number(),
+  tokensEarned: z.number(),
+  tokenBalance: z.number(),
+  /** 어뷰징 판정 등으로 지급이 안 된 경우의 사유. 비난하지 않는 문구 */
+  withheldReason: z.string().nullable(),
+  picked: z.array(
+    z.object({
+      workId: z.string(),
+      thumbUrl: z.string(),
+      width: z.number(),
+      height: z.number(),
+      creatorHandle: z.string(),
+      creatorNickname: z.string(),
+      creatorIsMentor: z.boolean(),
+      rating: z.number().nullable(),
+    }),
+  ),
+})
+export type PlayResult = z.infer<typeof PlayResultSchema>
