@@ -28,8 +28,14 @@ RUN chmod +x gradlew \
 
 COPY . .
 
+# chmod 를 여기서 한 번 더 한다.
+# 위 12단계에서 실행권한을 줬지만 COPY . . 가 원본 모드로 덮어쓴다.
+# gradlew 는 윈도우에서 커밋돼 저장소에 100644 로 들어가 있었고,
+# 리눅스에서 빌드하면 여기서 "/bin/sh: ./gradlew: Permission denied" 가 났다.
+# git 쪽도 100755 로 고쳤지만, 누가 다시 644 로 올려도 빌드가 깨지지 않게 둔다.
+#
 # 테스트는 파이프라인의 Test 단계가 따로 돌린다. 여기서 또 돌리면 빌드가 두 배로 길어진다.
-RUN ./gradlew :app:bootJar --no-daemon --console=plain -x test
+RUN chmod +x gradlew     && ./gradlew :app:bootJar --no-daemon --console=plain -x test
 
 # ---------------------------------------------------------------- runtime
 # JRE 만 남긴다. 컴파일러와 Gradle 캐시는 런타임에 필요 없다.
