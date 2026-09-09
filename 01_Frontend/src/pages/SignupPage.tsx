@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { Field } from '@/shared/ui/Field'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
-import { useNameCheck, useSignup } from '@/features/account/api/auth'
+import { useNameCheck, useOAuth, useSignup } from '@/features/account/api/auth'
+import { SocialAuth } from '@/features/account/ui/SocialAuth'
 
 /* SC-02 회원가입.
  *
@@ -42,6 +43,7 @@ type Form = z.infer<typeof Schema>
 export default function SignupPage() {
   const navigate = useNavigate()
   const signup = useSignup()
+  const oauth = useOAuth()
 
   const {
     register,
@@ -70,8 +72,10 @@ export default function SignupPage() {
 
   async function onSubmit(v: Form) {
     await signup.mutateAsync({ handle: v.handle, password: v.password, nickname: v.nickname })
-    // 가입 즉시 로그인 상태다. 첫 작품을 올리는 곳으로 보낸다
-    navigate(PATH.STUDIO_UPLOAD, { replace: true })
+    // 가입 즉시 로그인 상태다. **갤러리로 보낸다.**
+    // 전에는 업로드로 보냈는데, 아무것도 못 본 사람에게 빈 업로드 폼부터
+    // 들이미는 꼴이었다. 명세도 「들어오면 먼저 둘러보고」다
+    navigate(PATH.HOME, { replace: true })
   }
 
   return (
@@ -135,6 +139,16 @@ export default function SignupPage() {
           {signup.isPending ? '만드는 중' : '가입하기'}
         </Button>
       </form>
+
+      <div className="mt-6">
+        <SocialAuth
+          onPick={(p) =>
+            oauth.mutate(p, { onSuccess: () => navigate(PATH.HOME, { replace: true }) })
+          }
+          disabled={signup.isPending}
+          pending={oauth.isPending ? oauth.variables : null}
+        />
+      </div>
 
       <p className="mt-6 text-center text-sm text-mute">
         이미 계정이 있나요?{' '}

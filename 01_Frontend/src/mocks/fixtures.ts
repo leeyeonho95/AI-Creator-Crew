@@ -22,7 +22,7 @@ export const STYLES: Style[] = [
   slug: `style-${i + 1}`,
   sortOrder: i,
   isActive: true,
-  workCount: [41, 33, 28, 22, 19, 17, 14, 9][i]!,
+  workCount: 30,
 }))
 
 const TAG_POOL = [
@@ -59,7 +59,29 @@ const RATIOS: Array<[number, number]> = [
 
 const SWATCH = ['#D8C4AC', '#C8A49F', '#E6DACB', '#B6A48F', '#CBB6A6', '#A8938A']
 
+/** 목 데이터용 실제 그림.
+ *
+ *  `src/mocks/images/` 는 .gitignore 에 있다 — 레포에 4MB 를 올리지 않는다.
+ *  그래서 **파일이 없는 게 정상 상태 중 하나다.** 글롭으로 읽으면 없을 때
+ *  빈 객체가 되고, 아래에서 도형 플레이스홀더로 떨어진다.
+ *  경로를 문자열로 박으면 그 자리가 404 로 깨진다.
+ *
+ *  ComfyUI 출력물이 전부 1024×1024 라 위 RATIOS 에 맞춰 잘라 만들었다.
+ *  스타일 배정도 `(i % 8) + 1` 규칙을 그대로 따라서, 화면에 뜨는 그림이
+ *  그 작품의 스타일과 실제로 맞는다.
+ *  원본·생성 스크립트는 저장소 밖 assets/comfyui/ 에 있다. */
+const REAL: Record<string, string> = import.meta.glob('./images/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+
 function image(seed: number, w: number, h: number): string {
+  return REAL[`./images/w${1000 + seed}.webp`] ?? placeholder(seed, w, h)
+}
+
+/** 그림이 없는 자리를 채우는 도형. */
+function placeholder(seed: number, w: number, h: number): string {
   const a = SWATCH[seed % SWATCH.length]!
   const b = SWATCH[(seed * 3 + 2) % SWATCH.length]!
   const svg =
@@ -103,7 +125,7 @@ function makeWorks(count: number) {
   return works
 }
 
-export const WORKS = makeWorks(84)
+export const WORKS = makeWorks(240)
 
 export function workDetail(id: string): WorkDetail | null {
   const w = WORKS.find((x) => x.workId === id)
@@ -164,27 +186,58 @@ export const MIN_WORKS_TO_PLAY = 8
 export const DAILY_REWARD_CAP = 100
 export const TOKENS_PER_PAIR = 2
 
+type PoolWork = (typeof WORKS)[number]
+
 interface MockSession {
   sessionId: string
   styleId: string
   mode: string
-  targetPairs: number | null
+  /** 실제로 성사된 쌍 수. 요청보다 작을 수 있다 — 작품이 모자라면 줄인다 */
+  targetPairs: number
+  requestedPairs: number | null
+  /** 세션 시작할 때 통째로 뽑아둔 대진표 */
+  deck: Array<[PoolWork, PoolWork]>
   picks: string[]
-  seen: Set<string>
   seq: number
 }
 
 const sessions = new Map<string, MockSession>()
 
-export function createSession(styleId: string, mode: string, targetPairs: number | null) {
+/** 이 스타일로 만들 수 있는 최대 쌍 수. 한 작품은 세션에 한 번만 나온다 */
+export function maxPairsFor(styleId: string) {
+  return Math.floor(WORKS.filter((w) => w.styleId === styleId).length / 2)
+}
+
+/** 세션을 만들면서 **대진표를 통째로 뽑는다.**
+ *
+ *  10쌍이면 20장을 무작위로 골라 두 장씩 묶는다. 한 작품이 세션 안에서
+ *  두 번 나오지 않는다 — 이겼다고 다음 판에 다시 올라오는 구조가 아니다.
+ *  토너먼트로 오해되면 「이긴 쪽이 강하다」는 정보가 새고, 그게 다음 판
+ *  선택에 섞여서 Elo 가 오염된다.
+ *
+ *  작품이 모자라면 요청보다 적은 쌍으로 시작한다. 모자란 만큼 같은 작품을
+ *  다시 넣는 것보다 짧게 끝내는 편이 정직하다. */
+export function createSession(styleId: string, mode: string, requestedPairs: number | null) {
+  const pool = shuffle(WORKS.filter((w) => w.styleId === styleId))
+  const targetPairs = Math.min(requestedPairs ?? pool.length, Math.floor(pool.length / 2))
+
+  const deck: Array<[PoolWork, PoolWork]> = []
+  for (let i = 0; i < targetPairs; i++) {
+    // 좌우도 섞는다. 항상 같은 자리에 두면 위치 선호가 결과에 섞인다
+    const pair: [PoolWork, PoolWork] = [pool[i * 2]!, pool[i * 2 + 1]!]
+    if (Math.random() < 0.5) pair.reverse()
+    deck.push(pair)
+  }
+
   const sessionId = `s${Date.now()}${sessions.size}`
   sessions.set(sessionId, {
     sessionId,
     styleId,
     mode,
     targetPairs,
+    requestedPairs,
+    deck,
     picks: [],
-    seen: new Set(),
     seq: 0,
   })
   return sessions.get(sessionId)!
@@ -194,40 +247,25 @@ export function getSession(id: string) {
   return sessions.get(id) ?? null
 }
 
-/** 쌍을 미리 만들어두지 않는다. 부를 때마다 그 자리에서 뽑는다. §6.2 */
+/** 미리 뽑아둔 대진표에서 앞에서부터 꺼내 준다. */
 export function drawPairs(s: MockSession, count: number) {
-  const pool = WORKS.filter((w) => w.styleId === s.styleId)
-  const pairs = []
-
-  for (let n = 0; n < count; n++) {
-    // 노출 균등화 대신 목에서는 단순 순환으로 충분하다.
-    // 같은 쌍이 세션 안에서 두 번 나오지 않게만 막는다
-    let a = pool[(s.seq * 2) % pool.length]!
-    let b = pool[(s.seq * 2 + 1 + (s.seq % 3)) % pool.length]!
-    let guard = 0
-    while (
-      (a.workId === b.workId || s.seen.has(key(a.workId, b.workId))) &&
-      guard++ < pool.length
-    ) {
-      b = pool[(s.seq * 2 + 1 + guard) % pool.length]!
-    }
-    s.seen.add(key(a.workId, b.workId))
-
-    // 좌우는 무작위로 섞는다. 항상 같은 자리에 두면 위치 선호가 결과에 섞인다
-    if (s.seq % 2 === 1) [a, b] = [b, a]
-
-    pairs.push({
-      pairId: `${s.sessionId}-${s.seq}`,
-      a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
-      b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
-    })
-    s.seq++
-  }
+  const slice = s.deck.slice(s.seq, s.seq + count)
+  const pairs = slice.map(([a, b], k) => ({
+    pairId: `${s.sessionId}-${s.seq + k}`,
+    a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
+    b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
+  }))
+  s.seq += slice.length
   return pairs
 }
 
-function key(x: string, y: string) {
-  return [x, y].sort().join('-')
+function shuffle<T>(xs: T[]): T[] {
+  const out = [...xs]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
 }
 
 export function finishSession(s: MockSession) {
@@ -251,4 +289,149 @@ export function finishSession(s: MockSession) {
   sessions.delete(s.sessionId)
 
   return { pairsDone: s.picks.length, tokensEarned, picked }
+}
+
+/* ── 스튜디오 ─────────────────────────────────────────────────
+ *
+ * 🟡 단가는 잠정값이다. 블록체인 스펙 v8 의 `SDXL Turbo 10 … DALL·E 3 40` 을
+ *    그대로 옮겼고, BE 확정을 기다린다. BE-협의사항 ★스튜디오 F
+ *
+ * 기준은 명세 §6.8 — **투표 한 세션에 이미지 한 장.** 10쌍이 20 T 이므로
+ * 중간 단가가 20 근처여야 그 비율이 성립한다.
+ */
+
+export const STUDIO_MODELS = [
+  { id: 'sdxl-turbo', name: 'SDXL Turbo', priceToken: 10, sortOrder: 0 },
+  { id: 'sdxl', name: 'SDXL 1.0', priceToken: 16, sortOrder: 1 },
+  { id: 'flux-schnell', name: 'FLUX.1 schnell', priceToken: 18, sortOrder: 2 },
+  { id: 'flux-dev', name: 'FLUX.1 dev', priceToken: 24, sortOrder: 3 },
+  { id: 'sd35-large', name: 'Stable Diffusion 3.5 Large', priceToken: 30, sortOrder: 4 },
+  { id: 'dalle3', name: 'DALL·E 3', priceToken: 40, sortOrder: 5 },
+].map((m) => ({
+  ...m,
+  isActive: true,
+  // DALL·E 3 만 지원 비율이 좁다. 「모델이 지원 안 하는 조합」이 실제로 있는
+  // 상태를 만들어둬야 그 분기가 화면에서 확인된다
+  aspects:
+    m.id === 'dalle3'
+      ? (['1:1', '16:9', '9:16'] as const).slice()
+      : (['1:1', '4:5', '3:2', '16:9', '9:16'] as const).slice(),
+  resolutions:
+    m.id === 'sdxl-turbo' ? [1024 as const] : [1024 as const, 1536 as const, 2048 as const],
+}))
+
+/* ── 스튜디오 생성 잡 ─────────────────────────────────────────
+ *
+ * 메모리에만 산다. 실제 서버는 큐와 DB 를 쓴다.
+ * 🟡 홀드·확정·해제 규격이 안 와서 프론트 가정대로 만들었다. BE 협의 ★스튜디오 E
+ */
+
+interface MockJob {
+  jobId: string
+  startedAt: number
+  holdAmount: number
+  prompt: string
+  modelName: string
+  /** 몇 번째 잡인지. 결과 그림을 돌려쓰는 데 쓴다 */
+  seq: number
+}
+
+const jobs = new Map<string, MockJob>()
+let jobSeq = 0
+
+/** 생성이 끝나는 데 걸리는 시간. 폴링이 실제로 도는 걸 보려면 즉시 끝나면 안 된다 */
+const JOB_MS = 6000
+
+export function createJob(holdAmount: number, prompt: string, modelName: string) {
+  const jobId = `j${Date.now()}${jobs.size}`
+  jobs.set(jobId, { jobId, startedAt: Date.now(), holdAmount, prompt, modelName, seq: jobSeq++ })
+  return jobs.get(jobId)!
+}
+
+export function jobStatus(jobId: string) {
+  const j = jobs.get(jobId)
+  if (!j) return null
+
+  const elapsed = Date.now() - j.startedAt
+  if (elapsed < JOB_MS) {
+    return {
+      status: 'running' as const,
+      progress: Math.min(95, Math.round((elapsed / JOB_MS) * 100)),
+      etaSec: Math.max(1, Math.ceil((JOB_MS - elapsed) / 1000)),
+    }
+  }
+
+  // 결과는 목 그림에서 가져온다. 새 작품을 만들지 않고 기존 것을 빌린다 —
+  // 생성 결과가 갤러리에도 뜨면 목 데이터가 꼬인다
+  const w = WORKS[(j.seq * 13) % WORKS.length]!
+  studioCreations.unshift({
+    workId: w.workId,
+    mediumUrl: w.thumbUrl,
+    width: w.width,
+    height: w.height,
+    prompt: j.prompt,
+    modelName: j.modelName,
+    createdAt: new Date().toISOString(),
+    submitted: false,
+  })
+  jobs.delete(jobId)
+
+  return {
+    status: 'done' as const,
+    workId: w.workId,
+    mediumUrl: w.thumbUrl,
+    width: w.width,
+    height: w.height,
+  }
+}
+
+/** 오늘 만든 것. 새로 만들수록 앞에 쌓인다 */
+export const studioCreations: Array<{
+  workId: string
+  mediumUrl: string
+  width: number
+  height: number
+  prompt: string
+  modelName: string
+  createdAt: string
+  submitted: boolean
+}> = []
+
+/** 분류 결과.
+ *
+ *  작품 번호로 결과를 갈라서 **확신·불확신·경계·차단이 전부 화면에서 확인되게** 한다.
+ *  하나만 만들어두면 나머지 분기가 도는지 알 수 없다. */
+export function classify(workId: string) {
+  const w = WORKS.find((x) => x.workId === workId)
+  const i = Number(workId) - 1000
+  const styleId = w?.styleId ?? '1'
+
+  // 아주 가끔 AI 가 아예 판단을 못 한다. 그 갈래도 화면에서 확인돼야 한다
+  const failed = i % 17 === 5
+  const sure = !failed && i % 5 !== 3
+  const verdict = i % 11 === 7 ? 'review' : i % 23 === 19 ? 'block' : 'pass'
+
+  return {
+    primary: failed ? null : { styleId, confidence: sure ? 0.86 + (i % 12) / 100 : 0.41 },
+    candidates:
+      sure || failed
+        ? []
+        : [
+            { styleId, confidence: 0.41 },
+            { styleId: String(((i + 2) % 8) + 1), confidence: 0.33 },
+            { styleId: String(((i + 5) % 8) + 1), confidence: 0.26 },
+          ],
+    secondary: i % 3 === 0 ? [String(((i + 3) % 8) + 1)] : [],
+    tags: w?.tags ?? ['야경', '골목'],
+    safety: {
+      verdict,
+      reason:
+        verdict === 'review'
+          ? '사람이 한 번 더 봅니다'
+          : verdict === 'block'
+            ? '폭력적 요소로 판단되었습니다'
+            : null,
+    },
+    styleChangeLeft: 1,
+  }
 }

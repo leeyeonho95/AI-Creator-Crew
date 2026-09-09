@@ -1,5 +1,97 @@
-import { ScreenStub } from '@/shared/ui/ScreenStub'
+import { Link, useSearchParams } from 'react-router'
+import { BackButton } from '@/shared/ui/BackButton'
+import { Button } from '@/shared/ui/Button'
+import { EmptyState } from '@/shared/ui/EmptyState'
+import { PATH, to } from '@/shared/config/routes'
+import { useCreations } from '@/features/studio/api/mutations'
+
+/* SC-13 생성 결과 — 지난 생성 하나를 여는 딥링크.
+ *
+ * 평소 흐름은 여기로 오지 않는다. 만들기 화면 오른쪽에 결과가 바로 나오고,
+ * 프롬프트를 고쳐 다시 만드는 리듬이 거기서 끊기면 안 되기 때문이다.
+ * 이 주소는 「오늘 만든 것」에서 하나를 골라 크게 볼 때만 쓴다.
+ */
 
 export default function StudioResultPage() {
-  return <ScreenStub sc="SC-13" title="스튜디오 · 생성 결과" path="/studio/result" />
+  const [params] = useSearchParams()
+  const workId = params.get('work')
+  const creations = useCreations()
+
+  const item = creations.data?.find((c) => c.workId === workId)
+
+  if (creations.isPending) {
+    return <div className="mx-auto h-96 max-w-3xl animate-pulse rounded-sm bg-sunken" />
+  }
+
+  if (!item) {
+    return (
+      <EmptyState
+        title="찾을 수 없는 생성 기록입니다"
+        hint="오늘 만든 것에서 다시 골라주세요"
+        action={
+          <Link to={PATH.STUDIO}>
+            <Button size="sm">스튜디오로</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <BackButton />
+
+      <img
+        src={item.mediumUrl}
+        alt={item.prompt}
+        width={item.width}
+        height={item.height}
+        style={{ aspectRatio: `${item.width} / ${item.height}` }}
+        className="max-h-[60vh] w-auto rounded-sm bg-sunken object-contain"
+      />
+
+      <dl className="mt-6 space-y-4">
+        <div>
+          <dt className="font-mono text-[11px] tracking-widest text-mute">프롬프트</dt>
+          <dd className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">
+            {item.prompt}
+          </dd>
+        </div>
+
+        <div className="flex gap-8">
+          <div>
+            <dt className="font-mono text-[11px] tracking-widest text-mute">모델</dt>
+            <dd className="mt-1 text-sm text-ink-2">{item.modelName}</dd>
+          </div>
+          <div>
+            <dt className="font-mono text-[11px] tracking-widest text-mute">만든 때</dt>
+            <dd className="mt-1 font-mono text-sm text-ink-2">
+              {new Date(item.createdAt).toLocaleString('ko-KR')}
+            </dd>
+          </div>
+        </div>
+      </dl>
+
+      {/* 스튜디오에서 만든 것은 모델·프롬프트를 서버가 안다.
+          자진 신고인 업로드 작품과 근거의 무게가 다르다 */}
+      <p className="mt-4 text-xs text-mute">
+        스튜디오에서 만든 작품이라 모델과 프롬프트가 서버에 자동으로 기록됐습니다
+      </p>
+
+      <div className="mt-7 flex gap-2 border-t border-line pt-6">
+        {item.submitted ? (
+          <Link to={to.work(item.workId)}>
+            <Button variant="ghost">작품 보기</Button>
+          </Link>
+        ) : (
+          <Link to={`${PATH.STUDIO_REVIEW}?work=${item.workId}`}>
+            <Button>출품하기</Button>
+          </Link>
+        )}
+        <Link to={PATH.STUDIO}>
+          <Button variant="ghost">또 만들기</Button>
+        </Link>
+      </div>
+    </div>
+  )
 }

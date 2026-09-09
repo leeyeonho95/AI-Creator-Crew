@@ -31,8 +31,11 @@ describe('SC-04 갤러리', () => {
     const { container } = renderWithProviders(<GalleryPage />)
     await screen.findAllByRole('img', {}, { timeout: 4000 })
 
-    const grid = container.querySelector('.columns-2')!
-    const text = grid.textContent ?? ''
+    // 격자의 클래스가 아니라 카드 자체를 본다.
+    // 배치 방식이 바뀌어도 「카드에 무엇이 실리는가」는 그대로여야 한다
+    const cards = [...container.querySelectorAll('figure')]
+    expect(cards.length).toBeGreaterThan(10)
+    const text = cards.map((c) => c.textContent ?? '').join(' ')
 
     // 목 데이터의 창작자 닉네임이 하나라도 새어나오면 안 된다
     for (const nick of ['도시산책', '밤의결', '오후네시']) {
@@ -40,7 +43,10 @@ describe('SC-04 갤러리', () => {
     }
     // 레이팅·티어 표기도 없어야 한다
     expect(text).not.toMatch(/경기|측정 중|브론즈|실버|골드|플래티넘|다이아/)
-    expect(within(grid as HTMLElement).queryAllByRole('figure')).toHaveLength(0)
+    // 카드에 캡션이 아예 안 붙는다
+    for (const card of cards) {
+      expect(within(card).queryByRole('figcaption')).toBeNull()
+    }
   })
 
   it('이미지마다 width·height 가 박혀 있다 — 로드 전에 자리를 잡아야 한다', async () => {
