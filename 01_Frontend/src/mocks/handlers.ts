@@ -5,6 +5,7 @@ import {
   drawPairs,
   finishSession,
   getSession,
+  DAILY_REWARD_CAP,
   MIN_WORKS_TO_PLAY,
   STYLES,
   WORKS,
@@ -141,7 +142,13 @@ export const handlers = [
   }),
 
   http.get(url('/play/today'), () =>
-    HttpResponse.json({ pairsDone: 62, tokensEarned: 124, dailyLimit: 100, limitReached: false }),
+    // DAILY_REWARD_CAP = 100 T. 하루 5판 = 50쌍 = 100 T 가 상한이다
+    HttpResponse.json({
+      pairsDone: 30,
+      tokensEarned: 60,
+      dailyRewardCap: DAILY_REWARD_CAP,
+      limitReached: false,
+    }),
   ),
 
   http.post(url('/play/start'), async ({ request }) => {

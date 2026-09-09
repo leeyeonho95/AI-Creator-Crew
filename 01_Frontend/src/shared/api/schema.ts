@@ -70,7 +70,8 @@ export const WorkDetailSchema = z.object({
   }),
 
   styleId: z.string(),
-  subStyleIds: z.array(z.string()),
+  /** 최대 2개. 표시용이고 레이팅은 대표 스타일에만 쌓인다. WRK-06 */
+  subStyleIds: z.array(z.string()).max(2),
   hashtags: z.array(z.string()),
   description: z.string().nullable(),
 
@@ -81,6 +82,12 @@ export const WorkDetailSchema = z.object({
   styleRank: z.number().nullable(),
 
   prompt: PromptSchema,
+
+  /** 검수 상태. 숨김은 여기 안 들어간다 — 직교하는 개념이라 따로 뺀다.
+   *  블록체인 스펙 v8 §3-3 */
+  status: z.enum(['pending', 'approved', 'rejected', 'review_needed']),
+  /** 창작자가 숨긴 작품. 리그에서 빠지되 경기 기록은 남는다. WRK-12 */
+  isHidden: z.boolean(),
 
   /** 본인 작품이면 편집·숨김이 열린다 */
   isMine: z.boolean(),
@@ -141,11 +148,17 @@ export const AvailabilitySchema = z.array(
 )
 export type Availability = z.infer<typeof AvailabilitySchema>
 
-/** GET /api/play/today — 오늘 현황. SC-06 */
+/** GET /api/play/today — 오늘 현황. SC-06
+ *
+ *  한도를 **토큰 하나로** 센다. 투표와 안목 게임을 합산한다.
+ *  화면은 각자 편한 단위(쌍·세트)로 표시하고 한도만 토큰으로 본다.
+ *  「판·세트·쌍」 단위 논쟁이 이걸로 끝났다. 블록체인 스펙 v8 §0 */
 export const TodayStatSchema = z.object({
   pairsDone: z.number(),
+  /** 오늘 받은 토큰. 투표 + 게임 합산 */
   tokensEarned: z.number(),
-  dailyLimit: z.number(),
+  /** DAILY_REWARD_CAP = 100 T */
+  dailyRewardCap: z.number(),
   limitReached: z.boolean(),
 })
 

@@ -44,7 +44,9 @@ export const PATH = {
   PUBLIC_PROFILE: '/u/:handle',
 
   VERIFY: '/verify',
-  VERIFY_SEASON: '/verify/:seasonId',
+  /** 시즌 주기가 달력 월이 아니라 순번이 됐다.
+   *  seasonKey = keccak256(styleId, seasonNo). 블록체인 스펙 v8 */
+  VERIFY_SEASON: '/verify/:styleSlug/:seasonNo',
 
   ADMIN: '/admin',
   ADMIN_WORKS: '/admin/works',
@@ -59,7 +61,8 @@ export const to = {
   mentorThread: (id: string) => `/mentor/thread/${id}`,
   workReport: (id: string) => `/me/works/${id}/report`,
   publicProfile: (handle: string) => `/u/${handle}`,
-  verifySeason: (seasonId: string) => `/verify/${seasonId}`,
+  verifySeason: (styleSlug: string, seasonNo: number | string) =>
+    `/verify/${styleSlug}/${seasonNo}`,
 } as const
 
 /** 네브바. 명세 §5 「네비게이션」 */

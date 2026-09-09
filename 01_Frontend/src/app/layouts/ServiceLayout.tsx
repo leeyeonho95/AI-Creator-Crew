@@ -48,7 +48,8 @@ export function ServiceLayout() {
         </div>
       </nav>
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      {/* 폭은 화면이 스스로 정한다. 투표는 넓게 써야 이미지가 커진다 */}
+      <main className="mx-auto max-w-[1440px] px-6 py-8">
         <Outlet />
       </main>
     </div>

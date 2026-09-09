@@ -44,11 +44,25 @@ export function fetchPairs(sessionId: string, count = 3) {
 
 const PickAckSchema = z.object({ donePairs: z.number() })
 
+/** 아직 서버에 안 닿은 선택들.
+ *
+ *  화면은 응답을 기다리지 않고 다음 쌍으로 넘어간다(200ms 규칙).
+ *  그래서 **마지막 선택이 도착하기 전에 finish 가 먼저 갈 수 있다.**
+ *  실제로 10쌍을 골랐는데 서버가 9쌍으로 정산하는 걸 확인했다. */
+const inFlight = new Set<Promise<unknown>>()
+
 export function sendPick(
   sessionId: string,
   body: { pairId: string; winnerId: string; elapsedMs: number },
 ) {
-  return request(`/play/${sessionId}/pick`, PickAckSchema, { method: 'POST', body })
+  const p = request(`/play/${sessionId}/pick`, PickAckSchema, { method: 'POST', body })
+  inFlight.add(p)
+  return p.finally(() => inFlight.delete(p))
+}
+
+/** 남은 선택이 전부 서버에 닿을 때까지 기다린다. finish 직전에 부른다. */
+export async function settlePicks() {
+  await Promise.allSettled([...inFlight])
 }
 
 export function finishPlay(sessionId: string) {

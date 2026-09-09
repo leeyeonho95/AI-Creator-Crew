@@ -21,3 +21,16 @@ Object.defineProperty(globalThis, 'IntersectionObserver', {
   configurable: true,
   value: NoopIntersectionObserver,
 })
+
+// 투표 화면이 컨테이너를 잴 때 쓴다. jsdom 에는 구현이 없다.
+class NoopResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+Object.defineProperty(globalThis, 'ResizeObserver', {
+  writable: true,
+  configurable: true,
+  value: NoopResizeObserver,
+})
