@@ -31,7 +31,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(BusinessException.class)
 	public ResponseEntity<ApiErrorResponse> handleBusinessException(BusinessException exception) {
 		ErrorCode errorCode = exception.errorCode();
-		return response(errorCode, exception.getMessage(), List.of());
+		return response(errorCode, exception.getMessage(), List.of(), exception.details());
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
@@ -101,20 +101,21 @@ public class GlobalExceptionHandler {
 	}
 
 	private ResponseEntity<ApiErrorResponse> response(ErrorCode errorCode) {
-		return response(errorCode, errorCode.message(), List.of());
+		return response(errorCode, errorCode.message(), List.of(), null);
 	}
 
 	private ResponseEntity<ApiErrorResponse> response(ErrorCode errorCode, List<FieldViolation> fields) {
-		return response(errorCode, errorCode.message(), fields);
+		return response(errorCode, errorCode.message(), fields, null);
 	}
 
 	private ResponseEntity<ApiErrorResponse> response(
 			ErrorCode errorCode,
 			String message,
-			List<FieldViolation> fields
+			List<FieldViolation> fields,
+			ErrorDetails details
 	) {
 		return ResponseEntity.status(errorCode.status())
-				.body(ApiErrorResponse.of(errorCode, message, newTraceId(), fields));
+				.body(ApiErrorResponse.of(errorCode, message, newTraceId(), fields, details));
 	}
 
 	private String safeReason(String reason) {

@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.nullValue;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -20,6 +21,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.common.error.ErrorDetails;
 import com.ssafy.aicc.common.error.GlobalExceptionHandler;
 
 class GlobalExceptionHandlerTests {
@@ -48,7 +50,18 @@ class GlobalExceptionHandlerTests {
 				.andExpect(jsonPath("$.message").value("요청한 리소스를 찾을 수 없습니다."))
 				.andExpect(jsonPath("$.traceId").isNotEmpty())
 				.andExpect(jsonPath("$.fields").isArray())
+				.andExpect(jsonPath("$.details").value(nullValue()))
 				.andExpect(jsonPath("$.error").doesNotExist());
+	}
+
+	@Test
+	void mapsStructuredBusinessErrorDetails() throws Exception {
+		mockMvc.perform(get("/test/conflict"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"))
+				.andExpect(jsonPath("$.fields").isEmpty())
+				.andExpect(jsonPath("$.details.required").value("120"))
+				.andExpect(jsonPath("$.details.balance").value("40"));
 	}
 
 	@Test
@@ -61,7 +74,8 @@ class GlobalExceptionHandlerTests {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
 				.andExpect(jsonPath("$.fields[0].field").value("nickname"))
-				.andExpect(jsonPath("$.fields[0].reason").value("공백일 수 없습니다."));
+				.andExpect(jsonPath("$.fields[0].reason").value("공백일 수 없습니다."))
+				.andExpect(jsonPath("$.details").value(nullValue()));
 	}
 
 	@Test
@@ -72,7 +86,8 @@ class GlobalExceptionHandlerTests {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 				.andExpect(jsonPath("$.message").value("요청 형식이 올바르지 않습니다."))
-				.andExpect(jsonPath("$.fields").isEmpty());
+				.andExpect(jsonPath("$.fields").isEmpty())
+				.andExpect(jsonPath("$.details").value(nullValue()));
 	}
 
 	@RestController
@@ -89,6 +104,14 @@ class GlobalExceptionHandlerTests {
 			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
 		}
 
+		@GetMapping("/conflict")
+		ApiResponse<Void> conflict() {
+			throw new BusinessException(
+					CommonErrorCode.CONFLICT,
+					new BalanceDetails("120", "40")
+			);
+		}
+
 		@PostMapping("/validation")
 		ApiResponse<TestResponse> validate(@Valid @RequestBody TestRequest request) {
 			return ApiResponse.of(new TestResponse(request.nickname()));
@@ -99,5 +122,8 @@ class GlobalExceptionHandlerTests {
 	}
 
 	private record TestResponse(String value) {
+	}
+
+	private record BalanceDetails(String required, String balance) implements ErrorDetails {
 	}
 }
