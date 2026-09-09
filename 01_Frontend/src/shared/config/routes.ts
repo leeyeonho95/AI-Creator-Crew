@@ -26,7 +26,6 @@ export const PATH = {
 
   RANK: '/rank',
   RANK_USERS: '/rank/users',
-  RANK_ALLROUND: '/rank/allround',
 
   MENTOR: '/mentor',
   MENTOR_ASK: '/mentor/ask',

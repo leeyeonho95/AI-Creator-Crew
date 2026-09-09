@@ -1,5 +1,6 @@
 import { http, HttpResponse, delay } from 'msw'
 import type { Me } from '@/shared/api/schema'
+import { RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
 import {
   createSession,
   drawPairs,
@@ -12,6 +13,9 @@ import {
   createJob,
   jobStatus,
   maxPairsFor,
+  myWorks,
+  rankCreators,
+  rankWorks,
   studioCreations,
   STYLES,
   WORKS,
@@ -425,31 +429,137 @@ export const handlers = [
     return HttpResponse.json({ pairs })
   }),
 
-  /* ── 랭킹 (미리보기) ───────────────────────────────────── */
+  /* ── 랭킹 ─────────────────────────────────────────────── */
 
-  http.get(url('/rank/works'), ({ request }) => {
+  http.get(url('/rank/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const style = q.get('style')
-    const limit = Number(q.get('limit') ?? 20)
+    const limit = Number(q.get('limit') ?? PAGE_SIZE)
+    const cursor = Number(q.get('cursor') ?? 0)
 
-    let rows = WORKS.filter((w) => w.matchCount >= 20)
-    if (style) rows = rows.filter((w) => w.styleId === style)
-    rows = [...rows].sort((a, b) => b.rating - a.rating)
+    const rows = rankWorks(style)
+    const slice = rows.slice(cursor, cursor + limit)
+    const next = cursor + limit
+    await delay(150)
 
-    const items = rows.slice(0, limit).map((w, i) => {
-      const d = workDetail(w.workId)!
-      return {
-        rank: i + 1,
-        workId: w.workId,
-        thumbUrl: w.thumbUrl,
-        width: w.width,
-        height: w.height,
-        rating: w.rating,
-        matchCount: w.matchCount,
-        creatorNickname: d.creator.nickname,
-        tier: d.creator.tier ?? 'SILVER',
-      }
+    return HttpResponse.json({
+      items: slice.map((w, i) => {
+        const d = workDetail(w.workId)!
+        return {
+          rank: cursor + i + 1,
+          workId: w.workId,
+          thumbUrl: w.thumbUrl,
+          width: w.width,
+          height: w.height,
+          rating: w.rating,
+          matchCount: w.matchCount,
+          winRate: d.winRate,
+          creatorHandle: d.creator.handle,
+          creatorNickname: d.creator.nickname,
+          tier: tierOf(w.rating),
+        }
+      }),
+      nextCursor: next < rows.length ? String(next) : null,
+      hasNext: next < rows.length,
+      total: rows.length,
     })
-    return HttpResponse.json({ items, nextCursor: null, hasNext: false, total: rows.length })
+  }),
+
+  http.get(url('/rank/users'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const rows = rankCreators(q.get('style'))
+    const cursor = Number(q.get('cursor') ?? 0)
+    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
+    await delay(150)
+
+    return HttpResponse.json({
+      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
+      hasNext: cursor + PAGE_SIZE < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  /** 내 위치. **절대 순위보다 변화량을 앞에 둔다.** §7.4 */
+  http.get(url('/rank/me'), async ({ request }) => {
+    const style = new URL(request.url).searchParams.get('style')
+    const rows = rankWorks(style)
+    const mine = myWorks().filter((w) => !style || w.styleId === style)
+
+    let best: unknown = null
+    for (const w of mine) {
+      const at = rows.findIndex((r) => r.workId === w.workId)
+      if (at < 0) continue
+      const cur = best as { rank: number } | null
+      if (!cur || at + 1 < cur.rank) {
+        best = {
+          workId: w.workId,
+          thumbUrl: w.thumbUrl,
+          rank: at + 1,
+          total: rows.length,
+          rating: w.rating,
+          // 지난주 대비. 목이라 작품 번호로 만들어낸다
+          delta: (Number(w.workId) % 3) - 1 === 0 ? null : ((Number(w.workId) * 7) % 41) - 20,
+        }
+      }
+    }
+
+    const waiting = mine.filter((w) => w.matchCount < RANKING_THRESHOLD)
+    await delay(150)
+
+    return HttpResponse.json({
+      best,
+      pending: {
+        works: waiting.length,
+        matchesNeeded: waiting.reduce((s, w) => s + (RANKING_THRESHOLD - w.matchCount), 0),
+      },
+    })
+  }),
+
+  /* ── 내 작품 ──────────────────────────────────────────── */
+
+  http.get(url('/me/works'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const tab = q.get('tab') === 'archive' ? 'archive' : 'submitted'
+    const cursor = Number(q.get('cursor') ?? 0)
+
+    // 보관함은 스튜디오에서 만들고 아직 출품하지 않은 것
+    const archived = new Set(studioCreations.filter((c) => !c.submitted).map((c) => c.workId))
+    const rows = myWorks().filter((w) =>
+      tab === 'archive' ? archived.has(w.workId) : !archived.has(w.workId),
+    )
+
+    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
+    await delay(200)
+
+    return HttpResponse.json({
+      items: slice.map((w) => {
+        const d = workDetail(w.workId)!
+        const i = Number(w.workId) - 1000
+        return {
+          workId: w.workId,
+          thumbUrl: w.thumbUrl,
+          width: w.width,
+          height: w.height,
+          styleId: w.styleId,
+          // 상태 네 가지가 다 화면에 나오게 갈라둔다
+          status: i % 19 === 5 ? 'review' : i % 31 === 7 ? 'analyzing' : 'approved',
+          rating: d.rating,
+          matchCount: w.matchCount,
+          styleRank: d.styleRank,
+          isHidden: i % 23 === 11,
+          createdAt: d.createdAt,
+        }
+      }),
+      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
+      hasNext: cursor + PAGE_SIZE < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  http.post(url('/me/works/:id/hidden'), async ({ request }) => {
+    const b = (await request.json()) as { isHidden: boolean }
+    await delay(250)
+    return HttpResponse.json({ isHidden: b.isHidden })
   }),
 ]
