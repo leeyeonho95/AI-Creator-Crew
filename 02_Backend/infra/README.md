@@ -7,7 +7,7 @@
 PowerShell에서 예시 환경 파일을 복사한 뒤 필요한 로컬 값으로 변경한다.
 
 ```powershell
-cd C:\workspace\S15P21A302\backend\infra
+cd C:\workspace\S15P21A302\02_Backend\infra
 Copy-Item .env.example .env
 docker compose up -d
 docker compose ps

@@ -2,9 +2,15 @@
 
 AICC는 AI Creator Crew의 약자다. AI 이미지를 등록하고 A/B 비교로 평가받으며, Token으로 Prompt와 노하우를 배우는 Creator 성장 플랫폼이다.
 
-## 현재 저장소 상태
+## 현재 구현 상태
 
-2026-09-07 현재 체크아웃에는 설계 Markdown과 DBML만 있다. Java 소스, Gradle/Maven 빌드 파일, 실행 설정, Flyway SQL, Docker Compose, 테스트는 없다. 아래 내용은 **구현할 설계**이며 실행 완료 기능이 아니다. 다른 브랜치나 원격 저장소의 구현 여부는 확인하지 않았다.
+- Java 21, Spring Boot 4.1.1, Gradle 멀티 모듈 프로젝트
+- PostgreSQL 17, Redis 8, MinIO 로컬 Docker Compose 환경
+- `local`, `prod` Spring Profile과 환경변수 기반 연결 설정
+- Flyway V1: `users`, `auth_identities`
+- Testcontainers 기반 Spring Context 및 DB 제약조건 테스트
+
+목표 ERD의 나머지 테이블은 기능 개발 단계에 맞춰 새 Flyway migration으로 추가한다. JPA Entity와 실제 API는 아직 구현하지 않았다.
 
 ## 담당 범위
 
@@ -24,6 +30,37 @@ Spring Boot는 User/Auth, Topic, Artwork, Vote/Session, Rating/Ranking, Token �
 8. [Spring Boot Story 및 완료 조건](docs/sprint-plan.md)
 9. [로컬 환경 준비](docs/local-setup.md)
 
-Java/Spring Boot/PostgreSQL 버전, 로그인 제공자, Storage, Chain은 미정이다. 기존 PostgreSQL·Flyway·JPA validate·UTC 방향은 유지한다.
+## 빠른 로컬 실행
+
+Docker Desktop을 실행하고 로컬 인프라를 시작한다.
+
+```powershell
+cd 02_Backend\infra
+Copy-Item .env.example .env
+docker compose up -d
+docker compose ps
+```
+
+다른 PowerShell에서 Spring Boot를 실행한다.
+
+```powershell
+cd 02_Backend
+.\gradlew.bat :app:bootRun
+```
+
+애플리케이션 상태는 `http://localhost:8080/actuator/health`에서 확인한다.
+
+## 테스트
+
+Docker Desktop을 실행한 상태에서 다음 명령을 사용한다. 테스트는 Testcontainers로 별도의 PostgreSQL과 Redis를 생성하고 종료 시 자동 정리한다.
+
+```powershell
+cd 02_Backend
+.\gradlew.bat compileJava
+.\gradlew.bat compileTestJava
+.\gradlew.bat test
+```
+
+`BUILD SUCCESSFUL`이 출력되면 정상이다. 환경변수, DB 확인 및 종료 방법은 [로컬 환경 준비](docs/local-setup.md)를 참고한다.
 
 이전 편집 내용을 포함한 문서는 [변경 전 이력](docs/history/2026-09-07-before-topic-redesign/README.md)에 보존했다. 과거 문서는 현재 구현 기준이 아니다.

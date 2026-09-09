@@ -44,7 +44,7 @@ pgAdmin 4는 DB 서버가 아니라 실행 중인 PostgreSQL에 접속하는 클
 ### 1. PostgreSQL 실행
 
 ```powershell
-cd backend\infra
+cd 02_Backend\infra
 Copy-Item .env.example .env
 docker compose up -d
 ```
@@ -52,7 +52,7 @@ docker compose up -d
 ### 2. Spring Boot 실행
 
 ```powershell
-cd backend
+cd 02_Backend
 .\gradlew.bat :app:bootRun
 ```
 
@@ -79,7 +79,7 @@ http://localhost:8080/actuator/health
 pgAdmin 없이 PowerShell에서도 확인할 수 있다.
 
 ```powershell
-cd backend\infra
+cd 02_Backend\infra
 docker compose exec postgres psql -U aicc -d aicc
 ```
 
@@ -96,7 +96,7 @@ SELECT * FROM flyway_schema_history ORDER BY installed_rank;
 ### 4. 종료
 
 ```powershell
-cd backend\infra
+cd 02_Backend\infra
 docker compose down
 ```
 
