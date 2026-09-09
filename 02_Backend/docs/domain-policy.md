@@ -38,7 +38,7 @@ Spring은 업무 데이터·권한·트랜잭션·외부 연동 상태를 소유
 
 ## Tagging
 
-Style 같은 불변 Tag와 피사체·분위기 같은 가변 Tag를 분류한다. 분석 taxonomy/model 버전과 confidence를 남긴다. 불변은 스타일 분류의 의미이며 모델 재분석 자체를 금지한다는 뜻은 아니다.
+Style은 별도 도메인 테이블로 분리하지 않고 `tags.category = 'STYLE'`인 Tag로 관리한다. 피사체·분위기 등 다른 분류도 Tag category로 구분한다. Style 같은 불변 Tag와 피사체·분위기 같은 가변 Tag를 분류하고, 분석 taxonomy/model 버전과 confidence를 남긴다. 불변은 스타일 분류의 의미이며 모델 재분석 자체를 금지한다는 뜻은 아니다.
 
 Job 성공·실패는 Artwork 공개 상태와 분리한다. 첫 Sprint에서는 태깅 실패에도 등록·조회가 가능하고, 평가 풀은 성공한 작품만 사용하는 안이다. 동일 Job 응답을 중복 반영하지 않으며 오래된 분석 결과가 최신 결과를 덮어쓰지 않게 revision을 비교한다.
 

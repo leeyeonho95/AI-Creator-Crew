@@ -19,6 +19,15 @@
 - 적용: Java 기본 패키지는 `com.ssafy.aicc`, Gradle 프로젝트와 애플리케이션 이름은 `aicc-backend`, 로컬 PostgreSQL database/user 예시는 `aicc`로 사용한다.
 - 예외: `arkk_latest_project_context.md`, `ai_love_it_springboot_backend_plan.md`는 제공받은 원본 자료의 실제 파일명이므로 출처 식별을 위해 변경하지 않는다.
 
+## 2026-09-09: 공통 API 계약과 Style 표현
+
+- 상태: 사용자 결정
+- 외부 업무 API는 별도 버전 segment 없이 `/api` prefix를 사용한다. `/internal`, `/actuator`, OpenAPI 문서 경로는 이 prefix와 분리한다.
+- JSON 성공 응답은 `{"data": ...}` envelope를 사용하고 오류는 `{"code", "message", "traceId", "fields"}` 형태로 중첩 없이 반환한다.
+- Frontend는 Error Code로 사용자 문구를 선택하고 Backend message는 안전한 fallback으로만 사용한다.
+- CORS는 profile별 origin allowlist로 제한하고 credential 허용 시 wildcard origin을 사용하지 않는다.
+- Style은 별도 테이블이 아니라 `tags.category = 'STYLE'`인 Tag로 관리한다.
+
 **확정 방향**은 첨부에서 명시된 기획, **유지**는 기존 기술 결정, **설계 제안**은 이번에 보완한 검토안, **미정**은 담당자 합의가 필요한 값이다. 제안된 Enum·API·제약도 구현 완료나 팀 승인으로 해석하지 않는다.
 
 ## 2026-09-07: 공모전에서 Creator 성장 플랫폼으로 전환

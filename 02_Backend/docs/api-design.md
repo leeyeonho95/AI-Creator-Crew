@@ -1,6 +1,6 @@
 # Spring Boot 구조 및 API 초안
 
-이 문서는 구현 계약 **제안**이며 실행 중인 endpoint/OpenAPI가 아니다. 첫 Sprint부터 `/api/v1` prefix를 일관되게 사용한다. 외부 인증 제공자별 실제 프로토콜은 D02 확정 후 별도 작성한다.
+이 문서는 구현 계약 **제안**이며 실행 중인 endpoint/OpenAPI가 아니다. 외부 업무 API는 `/api` prefix를 일관되게 사용한다. `/internal`, `/actuator`, OpenAPI 문서 경로는 외부 업무 API prefix와 분리한다. 외부 인증 제공자별 실제 프로토콜은 D02 확정 후 별도 작성한다.
 
 ## 애플리케이션 구조
 
@@ -18,9 +18,11 @@
 
 ## 공통 응답/오류
 
-성공은 `{"data": {...}}`, 목록은 `{"data":{"items":[],"page":0,"size":20,"totalElements":0,"hasNext":false}}` 형태를 제안한다. page는 0부터, size 기본 20/최대 100 제안이며 정렬 필드는 allowlist와 ID 보조 정렬을 사용한다.
+JSON 성공 응답은 `{"data": ...}` envelope로 통일한다. 단건은 `{"data": {...}}`, 목록은 `{"data":{"items":[],"nextCursor":null,"hasNext":false,"total":0}}` 형태를 사용한다. 사용자 무한 스크롤 목록은 cursor pagination을 기본으로 하며, 정렬 필드는 allowlist와 ID 보조 정렬을 사용한다.
 
-오류 예: `{"error":{"code":"TOPIC_SUBMISSION_CLOSED","message":"작품 등록 기간이 아닙니다.","traceId":"...","fields":[]}}`.
+오류 응답은 성공 envelope와 달리 중첩하지 않고 `{"code":"TOPIC_SUBMISSION_CLOSED","message":"작품 등록 기간이 아닙니다.","traceId":"...","fields":[]}` 형태를 사용한다. `fields`는 요청 필드 검증 오류가 없으면 빈 배열이다.
+
+`204 No Content`, CSV·이미지 같은 파일 응답, Presigned URL을 사용한 객체 업로드, Actuator 응답에는 JSON 성공 envelope를 적용하지 않는다. 상세 Frontend 반영 계약은 [Frontend API 응답 계약](frontend-api-contract.md)을 따른다.
 
 | HTTP | 예시 code | 의미 |
 | --- | --- | --- |
