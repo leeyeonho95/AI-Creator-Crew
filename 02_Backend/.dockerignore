@@ -1,0 +1,20 @@
+# 빌드 컨텍스트에서 뺄 것.
+# gradle/ 은 절대 빼면 안 된다. wrapper jar 가 거기 있다.
+
+.gradle
+build/
+**/build/
+!**/src/main/**/build/
+
+# 로컬 개발 전용. 이미지에 들어가면 안 된다.
+.env
+**/.env
+infra/
+
+docs/
+*.log
+HELP.md
+
+.idea/
+.vscode/
+*.iml
