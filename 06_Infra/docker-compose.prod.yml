@@ -1,0 +1,49 @@
+# 운영(master) 오버라이드. 프로젝트명은 a302-prod.
+#
+# 호스트 포트는 전부 127.0.0.1 에만 바인딩한다.
+# 0.0.0.0 으로 열면 ufw 규칙과 무관하게 docker가 iptables를 직접 건드려
+# 외부에 그대로 노출된다. CLAUDE.md 규칙 4 위반.
+services:
+  frontend:
+    ports:
+      - "127.0.0.1:3000:80"
+    deploy:
+      resources:
+        limits: { memory: 256M }
+
+  backend:
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: "-Xms512m -Xmx1536m -XX:+UseG1GC"
+    deploy:
+      resources:
+        limits: { memory: 2G }
+
+  ml:
+    # 외부 노출 없음. backend가 컨테이너 네트워크로만 호출한다.
+    deploy:
+      resources:
+        limits: { memory: 2G }
+
+  chain-listener:
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  postgres:
+    deploy:
+      resources:
+        limits: { memory: 2G }
+
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "384mb", "--maxmemory-policy", "allkeys-lru"]
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  minio:
+    deploy:
+      resources:
+        limits: { memory: 1G }

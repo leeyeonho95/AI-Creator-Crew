@@ -1,0 +1,185 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setupServer } from 'msw/node'
+import { handlers } from '@/mocks/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import PlayStartPage from '@/pages/PlayStartPage'
+import PlayRunPage from '@/pages/PlayRunPage'
+import { usePlayStore } from '@/features/vote/model/playStore'
+import { WORKS } from '@/mocks/fixtures'
+
+/* 투표 통합 테스트.
+ *
+ * 가장 중요한 것은 블라인드다. 화면에도 응답에도 창작자가 없어야 한다.
+ * 새어나가면 레이팅이 인기 순위가 된다.
+ */
+
+const server = setupServer(...handlers)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+beforeEach(() => {
+  usePlayStore.getState().reset()
+})
+
+/** 세션을 만들고 진행 화면을 띄운다 */
+async function startSession(target: number | null = 10) {
+  const res = await fetch('/api/play/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ styleId: '1', mode: 'recommended', targetPairs: target }),
+  })
+  usePlayStore.getState().start(await res.json())
+}
+
+describe('SC-06 투표 시작', () => {
+  it('스타일을 고르기 전에는 시작할 수 없다', async () => {
+    renderWithProviders(<PlayStartPage />)
+    expect(await screen.findByRole('button', { name: '시작하기' })).toBeDisabled()
+  })
+
+  it('참가작을 미리 보여주지 않는다 — 다시 돌려 조합을 만들 수 있다', async () => {
+    const { container } = renderWithProviders(<PlayStartPage />)
+    await screen.findByRole('button', { name: /사실적/ })
+    expect(container.querySelectorAll('img')).toHaveLength(0)
+  })
+
+  it('스타일을 고르면 시작할 수 있다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<PlayStartPage />)
+
+    await user.click(await screen.findByRole('button', { name: /사실적/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '시작하기' })).toBeEnabled())
+  })
+
+  it('오늘 현황이 표시된다', async () => {
+    renderWithProviders(<PlayStartPage />)
+    expect(await screen.findByText(/오늘 62쌍 비교/)).toBeInTheDocument()
+  })
+})
+
+describe('SC-07 투표 진행 — 블라인드', () => {
+  it('화면에 창작자·레이팅·티어가 하나도 없다', async () => {
+    await startSession()
+    const { container } = renderWithProviders(<PlayRunPage />)
+
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+    const text = container.textContent ?? ''
+
+    for (const nick of ['도시산책', '밤의결', '오후네시', '무명', '레인']) {
+      expect(text).not.toContain(nick)
+    }
+    expect(text).not.toMatch(/브론즈|실버|골드|플래티넘|다이아|레이팅|해시태그|프롬프트/)
+  })
+
+  it('받을 토큰과 지금까지 고른 것을 보여주지 않는다', async () => {
+    await startSession()
+    const { container } = renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    const text = container.textContent ?? ''
+    expect(text).not.toMatch(/ T\b|토큰|고른 것|남은 시간/)
+  })
+
+  it('응답 자체에 창작자가 없다 — 개발자 도구로도 안 보인다', async () => {
+    await startSession()
+    const sid = usePlayStore.getState().session!.sessionId
+    const raw = await (await fetch(`/api/play/${sid}/next?count=1`)).text()
+
+    for (const forbidden of ['creator', 'nickname', 'rating', 'tier', 'hashtag', 'prompt']) {
+      expect(raw).not.toContain(forbidden)
+    }
+  })
+})
+
+describe('SC-07 투표 진행 — 동작', () => {
+  it('진행 표시가 나온다', async () => {
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    expect(await screen.findByText(/1번째 · 10쌍 중/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('고르면 즉시 다음 쌍으로 넘어간다', async () => {
+    const user = userEvent.setup()
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+
+    const first = await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+    await user.click(first[0]!)
+
+    expect(await screen.findByText(/2번째/)).toBeInTheDocument()
+  })
+
+  it('좌우 방향키로 고를 수 있다', async () => {
+    const user = userEvent.setup()
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    await user.keyboard('{ArrowLeft}')
+    expect(await screen.findByText(/2번째/)).toBeInTheDocument()
+
+    await user.keyboard('{ArrowRight}')
+    expect(await screen.findByText(/3번째/)).toBeInTheDocument()
+  })
+
+  it('되돌리기가 없다', async () => {
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    expect(screen.queryByRole('button', { name: /이전|되돌리|취소/ })).not.toBeInTheDocument()
+  })
+
+  it('큐를 미리 채워둔다 — 고를 때 왕복을 기다리지 않는다', async () => {
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    await waitFor(() => expect(usePlayStore.getState().queue.length).toBeGreaterThan(1))
+  })
+
+  it('같은 작품끼리 붙지 않는다', async () => {
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    for (const p of usePlayStore.getState().queue) {
+      expect(p.a.workId).not.toBe(p.b.workId)
+    }
+  })
+
+  it('고른 스타일의 작품만 나온다', async () => {
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    const inStyle1 = new Set(WORKS.filter((w) => w.styleId === '1').map((w) => w.workId))
+    for (const p of usePlayStore.getState().queue) {
+      expect(inStyle1.has(p.a.workId)).toBe(true)
+      expect(inStyle1.has(p.b.workId)).toBe(true)
+    }
+  })
+
+  it('그만하기를 누르면 확인을 거친다', async () => {
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    await startSession(10)
+    renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: '그만하기' }))
+    expect(confirm).toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('세션 없이 들어오면 시작 화면으로 보낸다', async () => {
+    usePlayStore.getState().reset()
+    const { router } = renderWithProviders(<PlayRunPage />)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/play'))
+  })
+})

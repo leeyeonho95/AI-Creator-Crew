@@ -1,0 +1,16 @@
+# 줄바꿈은 저장소에 항상 LF 로 넣는다.
+#
+# 윈도우에서 작업하면 git 이 기본적으로 CRLF 로 체크아웃·커밋한다.
+# Dockerfile 과 셸 스크립트가 CRLF 로 들어가면 리눅스에서 깨진다.
+#   - Dockerfile: RUN 명령 끝에 \r 이 붙어 빌드가 실패한다
+#   - .husky/*  : 셰뱅 뒤 \r 때문에 인터프리터를 못 찾는다
+# Jenkins 는 리눅스에서 돈다. 06_Infra/README.md
+
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary

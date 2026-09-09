@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "note": "시즌 시작 시 이 파일과 elo-table.json 의 해시를 SeasonRegistry.eloParamsHash 로 봉인한다. 봉인 후 변경하면 과거 시즌 검증이 깨진다.",
+
+  "unit": "milli",
+  "initialRating": 1000000,
+  "ratingFloor": 0,
+
+  "kFactors": [
+    { "maxMatches": 19, "k": 32000, "note": "경기 20회 미만. 랭킹 노출 전이라 빠르게 수렴시킨다" },
+    { "maxMatches": null, "k": 16000, "note": "경기 20회 이상" }
+  ],
+  "kBasis": "이 경기 이전까지의 해당 작품 경기 수",
+
+  "matchOrder": ["voted_at ASC", "match_id ASC"],
+  "truncation": "toward_zero",
+  "draw": false,
+
+  "measuringThreshold": 10,
+  "rankingThreshold": 20,
+  "measuringIncludedInComputation": true,
+
+  "tierBounds": {
+    "SILVER": 1000000,
+    "GOLD": 1200000,
+    "PLATINUM": 1400000,
+    "DIAMOND": 1600000
+  },
+
+  "guestVotesExcluded": true,
+  "ineligibleVotesIncluded": true,
+  "styleChangeAfterFirstMatch": false,
+
+  "sources": {
+    "initialRating": "기능목록 RTG-01",
+    "kFactors": "기능목록 RTG-01 (32 또는 16). 경계 20회는 RTG-04 랭킹 노출 임계값에 맞춤",
+    "measuringThreshold": "기능목록 RTG-02",
+    "rankingThreshold": "기능목록 RTG-04",
+    "tierBounds": "목업 화면 23 역산 (GOLD 1284 + 116 = PLATINUM 1400, SILVER 1032 + 168 = GOLD 1200)"
+  }
+}

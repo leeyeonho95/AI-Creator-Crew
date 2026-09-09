@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# 변경된 서비스의 테스트를 돌린다.
+#
+#   test.sh --services "backend frontend"
+#
+# 테스트 설정이 아직 없는 서비스는 조용히 건너뛴다.
+# 각 팀이 테스트를 붙이는 순간 여기가 자동으로 켜진다.
+#
+# 프론트/ML/리스너는 호스트를 오염시키지 않으려고 컨테이너 안에서 돌린다.
+# 백엔드는 gradle 캐시 재사용이 커서 워크스페이스에서 그대로 돌린다.
+
+set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+
+SERVICES=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --services) SERVICES="${2:-}"; shift 2 ;;
+        *) die "알 수 없는 인자: $1" ;;
+    esac
+done
+
+require_docker
+cd "$REPO_ROOT"
+
+if [ -z "${SERVICES// /}" ]; then
+    log '테스트할 서비스가 없다'
+    exit 0
+fi
+
+# 서비스 디렉터리의 .nvmrc 를 읽어 테스트용 node 이미지를 정한다.
+#
+# 버전을 이 스크립트에 적어두면 반드시 갈라진다.
+# 실제로 01_Frontend 는 Node 24 를 요구하는데(engines, .nvmrc, Dockerfile)
+# 여기만 node:20 을 써서 어긋나 있었고, Test 단계가 그 상태로 dev 에 나갔다.
+node_image() {
+    local dir="$1" ver='24'
+    if [ -f "${REPO_ROOT}/${dir}/.nvmrc" ]; then
+        ver="$(tr -dc '0-9.' < "${REPO_ROOT}/${dir}/.nvmrc" | cut -d. -f1)"
+        [ -n "$ver" ] || ver='24'
+    fi
+    echo "node:${ver}-alpine"
+}
+
+# 패키지 캐시와 node_modules 를 도커 volume 으로 빌드 간에 공유한다.
+#
+# Jenkins 워크스페이스는 빌드마다 지워진다(cleanWs). node_modules 도 같이 사라진다.
+#
+# 중요한 건 네트워크가 아니라 I/O 다. node_modules 는 파일이 수만 개라
+# 바인드 마운트에 직접 설치하면 그 자체가 병목이 된다. 같은 npm 캐시 상태로 재보면
+#   바인드 마운트에 설치 → 253초
+#   도커 볼륨에 설치     → 16초
+# (Docker Desktop/Windows 기준. 리눅스 호스트는 격차가 더 작지만 방향은 같다.)
+#
+# 그래서 캐시 볼륨과 node_modules 볼륨을 둘 다 쓴다.
+# 소스만 바인드 마운트로 넘기고, 쓰기가 많은 경로는 볼륨으로 뺀다.
+NPM_CACHE_VOL='a302-npm-cache'
+PIP_CACHE_VOL='a302-pip-cache'
+# hardhat 은 solc 컴파일러를 HOME/.cache 아래 받는다 (0.8.24, 약 15MB).
+# HOME 이 매번 새로 생기면 빌드마다 다시 받는다.
+HOME_CACHE_VOL='a302-home-cache'
+
+# 볼륨은 root 소유로 만들어지는데 컨테이너는 실행 uid(jenkins)로 돌린다.
+# 그냥 붙이면 npm 이 캐시에 못 쓰고 조용히 느려지기만 한다. 생성 시 한 번 넘겨준다.
+ensure_cache_volume() {
+    local vol="$1"
+    docker volume inspect "$vol" >/dev/null 2>&1 && return 0
+    log "캐시 볼륨 생성: ${vol}"
+    docker volume create "$vol" >/dev/null
+    docker run --rm -v "${vol}:/cache" alpine chown "$(id -u):$(id -g)" /cache
+}
+
+# 서비스마다 node_modules 볼륨을 따로 둔다.
+# 한 볼륨을 공유하면 프론트와 리스너의 의존성이 섞인다.
+node_modules_volume() { echo "a302-node-modules-$1"; }
+
+# 컨테이너 안에서 돌릴 때는 호스트 절대경로를 넘겨야 한다.
+# Jenkins 컨테이너에서 실행되더라도 /var/jenkins_home 이 동일 경로로
+# 마운트돼 있어 호스트 도커 데몬이 같은 경로를 찾는다.
+run_in() {
+    local image="$1" dir="$2" cmd="$3" nm_vol="${4:-}"
+    local extra=()
+    if [ -n "$nm_vol" ]; then
+        ensure_cache_volume "$nm_vol"
+        extra=(-v "${nm_vol}:/app/node_modules")
+    fi
+    docker run --rm \
+        -v "${REPO_ROOT}/${dir}:/app" -w /app \
+        -v "${NPM_CACHE_VOL}:/npm-cache" \
+        -v "${PIP_CACHE_VOL}:/pip-cache" \
+        -v "${HOME_CACHE_VOL}:/home/ci" \
+        "${extra[@]}" \
+        -u "$(id -u):$(id -g)" \
+        -e HOME=/home/ci \
+        -e npm_config_cache=/npm-cache \
+        -e PIP_CACHE_DIR=/pip-cache \
+        "$image" sh -euc "$cmd"
+}
+
+ensure_cache_volume "$NPM_CACHE_VOL"
+ensure_cache_volume "$PIP_CACHE_VOL"
+ensure_cache_volume "$HOME_CACHE_VOL"
+
+for svc in $SERVICES; do
+    case "$svc" in
+        backend)
+            if [ -x 02_Backend/gradlew ]; then
+                log '02_Backend — gradle test'
+                ( cd 02_Backend && ./gradlew --no-daemon test )
+            else
+                warn '02_Backend/gradlew 없음 — 건너뜀'
+            fi
+            ;;
+        frontend)
+            if [ -f 01_Frontend/package.json ] && grep -q '"test"' 01_Frontend/package.json; then
+                log '01_Frontend — npm test'
+                run_in "$(node_image 01_Frontend)" 01_Frontend \
+                    'npm ci --no-audit --no-fund --prefer-offline && npm test' \
+                    "$(node_modules_volume frontend)"
+            else
+                warn '01_Frontend 테스트 스크립트 없음 — 건너뜀'
+            fi
+            ;;
+        ml)
+            if [ -d 05_ML/tests ] && [ -f 05_ML/requirements.txt ]; then
+                log '05_ML — pytest'
+                run_in python:3.11-slim 05_ML \
+                    'pip install -q -r requirements.txt pytest && python -m pytest -q'
+            else
+                warn '05_ML 테스트 없음 — 건너뜀'
+            fi
+            ;;
+        chain-listener)
+            if [ -f 03_Chain/listener/package.json ] && grep -q '"test"' 03_Chain/listener/package.json; then
+                log '03_Chain/listener — npm test'
+                run_in "$(node_image 03_Chain/listener)" 03_Chain/listener \
+                    'npm ci --no-audit --no-fund --prefer-offline && npm test' \
+                    "$(node_modules_volume chain-listener)"
+            else
+                warn '03_Chain/listener 테스트 없음 — 건너뜀'
+            fi
+            ;;
+        contracts)
+            # 03_Chain/contracts 는 배포하지 않는다. 온체인에 올라가는 코드라
+            # 컨테이너로 돌 물건이 아니다. 테스트만 돌린다.
+            #
+            # 로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로
+            # 개인키도 가스비도 필요 없다. hardhat.config.js 가
+            # DEPLOYER_PRIVATE_KEY 가 비어있어도 동작하도록 조건부로 넣는다.
+            if [ -f 03_Chain/contracts/package.json ]; then
+                log "03_Chain/contracts — hardhat test ($(node_image 03_Chain/contracts))"
+                run_in "$(node_image 03_Chain/contracts)" 03_Chain/contracts \
+                    'npm ci --no-audit --no-fund --prefer-offline && npx hardhat test' \
+                    "$(node_modules_volume contracts)"
+            else
+                warn '03_Chain/contracts 없음 — 건너뜀'
+            fi
+            ;;
+        *) warn "알 수 없는 서비스: ${svc}" ;;
+    esac
+done
+
+log '테스트 단계 종료'

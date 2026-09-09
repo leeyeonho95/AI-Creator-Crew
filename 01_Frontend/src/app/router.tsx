@@ -1,0 +1,126 @@
+import { createBrowserRouter } from 'react-router'
+import { PATH } from '@/shared/config/routes'
+import { ServiceLayout } from './layouts/ServiceLayout'
+import { AdminLayout } from './layouts/AdminLayout'
+import { AdminOnly } from './guards/AdminOnly'
+import { HomeRoute } from './guards/HomeRoute'
+
+import NotFoundPage from '@/pages/NotFoundPage'
+import LoginPage from '@/pages/LoginPage'
+import SignupPage from '@/pages/SignupPage'
+import WorkDetailPage from '@/pages/WorkDetailPage'
+import PlayStartPage from '@/pages/PlayStartPage'
+import PlayRunPage from '@/pages/PlayRunPage'
+import PlayDonePage from '@/pages/PlayDonePage'
+import GameRatingPage from '@/pages/GameRatingPage'
+import GamePromptPage from '@/pages/GamePromptPage'
+import StudioCreatePage from '@/pages/StudioCreatePage'
+import StudioResultPage from '@/pages/StudioResultPage'
+import StudioUploadPage from '@/pages/StudioUploadPage'
+import StudioReviewPage from '@/pages/StudioReviewPage'
+import RankWorksPage from '@/pages/RankWorksPage'
+import RankUsersPage from '@/pages/RankUsersPage'
+import RankAllroundPage from '@/pages/RankAllroundPage'
+import MentorFindPage from '@/pages/MentorFindPage'
+import MentorAskPage from '@/pages/MentorAskPage'
+import MentorInboxPage from '@/pages/MentorInboxPage'
+import MentorAiPage from '@/pages/MentorAiPage'
+import MentorThreadPage from '@/pages/MentorThreadPage'
+import MentorProfilePage from '@/pages/MentorProfilePage'
+import MyProfilePage from '@/pages/MyProfilePage'
+import MyWorksPage from '@/pages/MyWorksPage'
+import WorkReportPage from '@/pages/WorkReportPage'
+import WalletPage from '@/pages/WalletPage'
+import SettingsPage from '@/pages/SettingsPage'
+import PublicProfilePage from '@/pages/PublicProfilePage'
+import VerifyPage from '@/pages/VerifyPage'
+import VerifySeasonPage from '@/pages/VerifySeasonPage'
+import AdminDashboardPage from '@/pages/AdminDashboardPage'
+import AdminWorksPage from '@/pages/AdminWorksPage'
+import AdminUsersPage from '@/pages/AdminUsersPage'
+import AdminStylesPage from '@/pages/AdminStylesPage'
+
+/* 기능명세서 §5 라우팅 맵과 1:1 이다.
+ *
+ * basename 은 Vite 의 base 를 그대로 쓴다.
+ *   dev  → /dev/
+ *   prod → /
+ * 둘이 어긋나면 자산은 뜨는데 라우팅만 안 되는 상태가 된다. */
+export const router = createBrowserRouter(
+  [
+    {
+      element: <ServiceLayout />,
+      children: [
+        { path: PATH.HOME, element: <HomeRoute /> },
+        { path: PATH.LOGIN, element: <LoginPage /> },
+        { path: PATH.SIGNUP, element: <SignupPage /> },
+
+        { path: PATH.WORK_DETAIL, element: <WorkDetailPage /> },
+
+        { path: PATH.PLAY, element: <PlayStartPage /> },
+        { path: PATH.PLAY_RUN, element: <PlayRunPage /> },
+        { path: PATH.PLAY_DONE, element: <PlayDonePage /> },
+
+        { path: PATH.GAME_RATING, element: <GameRatingPage /> },
+        { path: PATH.GAME_PROMPT, element: <GamePromptPage /> },
+
+        { path: PATH.STUDIO, element: <StudioCreatePage /> },
+        { path: PATH.STUDIO_RESULT, element: <StudioResultPage /> },
+        { path: PATH.STUDIO_UPLOAD, element: <StudioUploadPage /> },
+        { path: PATH.STUDIO_REVIEW, element: <StudioReviewPage /> },
+
+        { path: PATH.RANK, element: <RankWorksPage /> },
+        { path: PATH.RANK_USERS, element: <RankUsersPage /> },
+        { path: PATH.RANK_ALLROUND, element: <RankAllroundPage /> },
+
+        // 정적 경로가 :userId 보다 먼저 잡혀야 한다.
+        // React Router 는 구체적인 쪽을 자동으로 우선하지만, 읽는 사람을 위해 순서도 맞춰둔다.
+        { path: PATH.MENTOR, element: <MentorFindPage /> },
+        { path: PATH.MENTOR_ASK, element: <MentorAskPage /> },
+        { path: PATH.MENTOR_INBOX, element: <MentorInboxPage /> },
+        { path: PATH.MENTOR_AI, element: <MentorAiPage /> },
+        { path: PATH.MENTOR_THREAD, element: <MentorThreadPage /> },
+        { path: PATH.MENTOR_PROFILE, element: <MentorProfilePage /> },
+
+        { path: PATH.ME, element: <MyProfilePage /> },
+        { path: PATH.ME_WORKS, element: <MyWorksPage /> },
+        { path: PATH.ME_WORK_REPORT, element: <WorkReportPage /> },
+        { path: PATH.ME_WALLET, element: <WalletPage /> },
+        { path: PATH.ME_SETTINGS, element: <SettingsPage /> },
+
+        { path: PATH.PUBLIC_PROFILE, element: <PublicProfilePage /> },
+
+        { path: PATH.VERIFY, element: <VerifyPage /> },
+        { path: PATH.VERIFY_SEASON, element: <VerifySeasonPage /> },
+
+        // 공통 컴포넌트 미리보기. 개발 빌드에만 있다.
+        // 명세 §5 라우팅 맵에 없는 화면이라 프로덕션에 나가면 안 된다.
+        ...(import.meta.env.DEV
+          ? [
+              {
+                path: '/__ui',
+                lazy: async () => ({ Component: (await import('@/pages/dev/UiKitPage')).default }),
+              },
+            ]
+          : []),
+
+        { path: '*', element: <NotFoundPage /> },
+      ],
+    },
+    {
+      element: (
+        <AdminOnly>
+          <AdminLayout />
+        </AdminOnly>
+      ),
+      children: [
+        { path: PATH.ADMIN, element: <AdminDashboardPage /> },
+        { path: PATH.ADMIN_WORKS, element: <AdminWorksPage /> },
+        { path: PATH.ADMIN_USERS, element: <AdminUsersPage /> },
+        { path: PATH.ADMIN_STYLES, element: <AdminStylesPage /> },
+      ],
+    },
+  ],
+  // BASE_URL 은 "/dev/" 처럼 끝에 슬래시가 붙는다. basename 은 안 붙는 형태를 쓴다.
+  { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' },
+)

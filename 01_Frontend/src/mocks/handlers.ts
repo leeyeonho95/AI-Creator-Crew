@@ -1,0 +1,303 @@
+import { http, HttpResponse, delay } from 'msw'
+import type { Me } from '@/shared/api/schema'
+import {
+  createSession,
+  drawPairs,
+  finishSession,
+  getSession,
+  MIN_WORKS_TO_PLAY,
+  STYLES,
+  WORKS,
+  workDetail,
+} from './fixtures'
+
+/* 목 핸들러.
+ *
+ * BE 미결 2번(필드 노출표)이 안 닫혀서 실제 API 에 못 붙는다.
+ * 그동안 이걸로 전 화면을 만든다. BE 가 붙으면 아래 핸들러만 지운다.
+ *
+ * 규칙 — 여기 응답은 BE-협의사항.md §2-1 노출표를 그대로 따른다.
+ * 목이 노출표보다 관대하면 나중에 실 API 로 바꿀 때 화면이 깨진다.
+ * 그래서 갤러리 목록에서 창작자·레이팅을 빼고 내려준다.
+ */
+
+const BASE = import.meta.env.VITE_API_BASE ?? '/api'
+const url = (path: string) => `${BASE}${path}`
+
+const PAGE_SIZE = 24
+
+/** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
+const MOCK_ME: Me | null = {
+  id: '1',
+  handle: 'nightwalker',
+  nickname: '도시산책',
+  role: 'USER',
+  tokenBalance: 1240,
+  profileImage: null,
+  walletAddress: null,
+}
+
+function notFound() {
+  return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작품입니다' }, { status: 404 })
+}
+
+export const handlers = [
+  http.get(url('/me'), () => {
+    if (!MOCK_ME) {
+      return HttpResponse.json(
+        { code: 'UNAUTHORIZED', message: '로그인이 필요합니다' },
+        { status: 401 },
+      )
+    }
+    return HttpResponse.json(MOCK_ME)
+  }),
+
+  http.get(url('/styles'), () => HttpResponse.json(STYLES)),
+
+  http.get(url('/works'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const style = q.get('style')
+    const tags = (q.get('tags') ?? '').split(',').filter(Boolean)
+    const sort = q.get('sort') === 'rating' ? 'rating' : 'recent'
+    const cursor = q.get('cursor')
+
+    let rows = WORKS
+    if (style) rows = rows.filter((w) => w.styleId === style)
+    // 태그는 AND 다. 겹칠수록 결과가 줄어든다. SC-04
+    if (tags.length > 0) rows = rows.filter((w) => tags.every((t) => w.tags.includes(t)))
+
+    rows = [...rows].sort((a, b) =>
+      sort === 'rating' ? b.rating - a.rating : Number(b.workId) - Number(a.workId),
+    )
+
+    const start = cursor ? Number(cursor) : 0
+    const slice = rows.slice(start, start + PAGE_SIZE)
+    const next = start + PAGE_SIZE
+
+    // 무한 스크롤이 실제로 도는지 보려면 약간의 지연이 필요하다
+    await delay(250)
+
+    return HttpResponse.json({
+      // 노출표대로 카드에 필요한 것만 내린다
+      items: slice.map(({ workId, thumbUrl, width, height, styleId }) => ({
+        workId,
+        thumbUrl,
+        width,
+        height,
+        styleId,
+      })),
+      nextCursor: next < rows.length ? String(next) : null,
+      hasNext: next < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  http.get(url('/works/:id'), async ({ params }) => {
+    await delay(200)
+    const detail = workDetail(String(params['id']))
+    return detail ? HttpResponse.json(detail) : notFound()
+  }),
+
+  http.get(url('/tags/suggest'), ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const withTags = (q.get('with') ?? '').split(',').filter(Boolean)
+
+    // 지금 고른 태그가 붙은 작품들에서, 같이 쓰인 다른 태그를 빈도순으로
+    const pool = withTags.length
+      ? WORKS.filter((w) => withTags.every((t) => w.tags.includes(t)))
+      : WORKS
+
+    const count = new Map<string, number>()
+    for (const w of pool) {
+      for (const t of w.tags) {
+        if (withTags.includes(t)) continue
+        count.set(t, (count.get(t) ?? 0) + 1)
+      }
+    }
+
+    const top = [...count.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([tag, n]) => ({ tag, count: n }))
+
+    return HttpResponse.json(top)
+  }),
+
+  /* ── 투표 ─────────────────────────────────────────────── */
+
+  http.get(url('/play/availability'), () => {
+    // 스타일 8종을 한 번에 준다. 하나씩 부르면 SC-06 이 8번 호출해야 한다
+    return HttpResponse.json(
+      STYLES.map((s) => {
+        const n = WORKS.filter((w) => w.styleId === s.id).length
+        return {
+          styleId: s.id,
+          workCount: n,
+          playable: n >= MIN_WORKS_TO_PLAY,
+          reason: n >= MIN_WORKS_TO_PLAY ? null : `작품 ${MIN_WORKS_TO_PLAY - n}장이 더 필요합니다`,
+        }
+      }),
+    )
+  }),
+
+  http.get(url('/play/today'), () =>
+    HttpResponse.json({ pairsDone: 62, tokensEarned: 124, dailyLimit: 100, limitReached: false }),
+  ),
+
+  http.post(url('/play/start'), async ({ request }) => {
+    const body = (await request.json()) as {
+      styleId: string
+      mode: string
+      targetPairs: number | null
+    }
+    const n = WORKS.filter((w) => w.styleId === body.styleId).length
+    if (n < MIN_WORKS_TO_PLAY) {
+      return HttpResponse.json(
+        { code: 'NOT_ENOUGH_WORKS', message: '작품이 부족합니다', detail: { workCount: n } },
+        { status: 409 },
+      )
+    }
+    const s = createSession(body.styleId, body.mode, body.targetPairs)
+    return HttpResponse.json({
+      sessionId: s.sessionId,
+      styleId: s.styleId,
+      mode: s.mode,
+      targetPairs: s.targetPairs,
+      donePairs: 0,
+    })
+  }),
+
+  http.get(url('/play/:sid/next'), async ({ params, request }) => {
+    const s = getSession(String(params['sid']))
+    if (!s) {
+      return HttpResponse.json(
+        { code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다' },
+        { status: 410 },
+      )
+    }
+    const count = Number(new URL(request.url).searchParams.get('count') ?? 1)
+    await delay(120)
+    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, 5)) })
+  }),
+
+  http.post(url('/play/:sid/pick'), async ({ params, request }) => {
+    const s = getSession(String(params['sid']))
+    if (!s) {
+      return HttpResponse.json(
+        { code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다' },
+        { status: 410 },
+      )
+    }
+    const body = (await request.json()) as { winnerId: string }
+    s.picks.push(body.winnerId)
+    return HttpResponse.json({ donePairs: s.picks.length })
+  }),
+
+  http.post(url('/play/:sid/finish'), async ({ params }) => {
+    const s = getSession(String(params['sid']))
+    if (!s) {
+      return HttpResponse.json(
+        { code: 'SESSION_ALREADY_FINISHED', message: '이미 끝난 세션입니다' },
+        { status: 409 },
+      )
+    }
+    const r = finishSession(s)
+    await delay(150)
+    return HttpResponse.json({ ...r, tokenBalance: 1240 + r.tokensEarned, withheldReason: null })
+  }),
+
+  /* ── 인증 ─────────────────────────────────────────────── */
+
+  http.get(url('/auth/check-id'), ({ request }) => {
+    const v = new URL(request.url).searchParams.get('value') ?? ''
+    const taken = ['admin', 'nightwalker', 'test'].includes(v.toLowerCase())
+    return HttpResponse.json({
+      available: !taken,
+      reason: taken ? '이미 쓰는 아이디입니다' : null,
+    })
+  }),
+
+  http.get(url('/auth/check-nickname'), ({ request }) => {
+    const v = new URL(request.url).searchParams.get('value') ?? ''
+    const taken = ['도시산책', '관리자'].includes(v)
+    return HttpResponse.json({
+      available: !taken,
+      reason: taken ? '이미 쓰는 닉네임입니다' : null,
+    })
+  }),
+
+  http.post(url('/auth/signup'), async ({ request }) => {
+    const b = (await request.json()) as { handle: string; nickname: string }
+    await delay(300)
+    return HttpResponse.json({
+      me: {
+        id: '99',
+        handle: b.handle,
+        nickname: b.nickname,
+        role: 'USER',
+        tokenBalance: 100,
+        profileImage: null,
+        walletAddress: null,
+      },
+      grantedTokens: 100,
+    })
+  }),
+
+  http.post(url('/auth/login'), async ({ request }) => {
+    const b = (await request.json()) as { handle: string; password: string }
+    await delay(300)
+    if (b.password !== 'password1') {
+      return HttpResponse.json(
+        { code: 'UNAUTHORIZED', message: '아이디 또는 비밀번호가 맞지 않습니다' },
+        { status: 401 },
+      )
+    }
+    return HttpResponse.json({ me: { ...MOCK_ME, handle: b.handle }, grantedTokens: null })
+  }),
+
+  /* ── 체험 투표 ─────────────────────────────────────────
+   * 로그인 없이 돈다. 브라켓을 만들지 않고 랜덤 쌍을 준다. SC-01 */
+
+  http.get(url('/play/demo'), () => {
+    const pool = WORKS.slice(0, 20)
+    const pairs = []
+    for (let i = 0; i < 5; i++) {
+      const a = pool[i * 2]!
+      const b = pool[i * 2 + 1]!
+      pairs.push({
+        pairId: `demo-${i}`,
+        a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
+        b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
+      })
+    }
+    return HttpResponse.json({ pairs })
+  }),
+
+  /* ── 랭킹 (미리보기) ───────────────────────────────────── */
+
+  http.get(url('/rank/works'), ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const style = q.get('style')
+    const limit = Number(q.get('limit') ?? 20)
+
+    let rows = WORKS.filter((w) => w.matchCount >= 20)
+    if (style) rows = rows.filter((w) => w.styleId === style)
+    rows = [...rows].sort((a, b) => b.rating - a.rating)
+
+    const items = rows.slice(0, limit).map((w, i) => {
+      const d = workDetail(w.workId)!
+      return {
+        rank: i + 1,
+        workId: w.workId,
+        thumbUrl: w.thumbUrl,
+        width: w.width,
+        height: w.height,
+        rating: w.rating,
+        matchCount: w.matchCount,
+        creatorNickname: d.creator.nickname,
+        tier: d.creator.tier ?? 'SILVER',
+      }
+    })
+    return HttpResponse.json({ items, nextCursor: null, hasNext: false, total: rows.length })
+  }),
+]
