@@ -20,6 +20,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+require_docker
 cd "$REPO_ROOT"
 
 if [ -z "${SERVICES// /}" ]; then
@@ -55,6 +56,9 @@ node_image() {
 # 소스만 바인드 마운트로 넘기고, 쓰기가 많은 경로는 볼륨으로 뺀다.
 NPM_CACHE_VOL='a302-npm-cache'
 PIP_CACHE_VOL='a302-pip-cache'
+# hardhat 은 solc 컴파일러를 HOME/.cache 아래 받는다 (0.8.24, 약 15MB).
+# HOME 이 매번 새로 생기면 빌드마다 다시 받는다.
+HOME_CACHE_VOL='a302-home-cache'
 
 # 볼륨은 root 소유로 만들어지는데 컨테이너는 실행 uid(jenkins)로 돌린다.
 # 그냥 붙이면 npm 이 캐시에 못 쓰고 조용히 느려지기만 한다. 생성 시 한 번 넘겨준다.
@@ -84,9 +88,10 @@ run_in() {
         -v "${REPO_ROOT}/${dir}:/app" -w /app \
         -v "${NPM_CACHE_VOL}:/npm-cache" \
         -v "${PIP_CACHE_VOL}:/pip-cache" \
+        -v "${HOME_CACHE_VOL}:/home/ci" \
         "${extra[@]}" \
         -u "$(id -u):$(id -g)" \
-        -e HOME=/tmp \
+        -e HOME=/home/ci \
         -e npm_config_cache=/npm-cache \
         -e PIP_CACHE_DIR=/pip-cache \
         "$image" sh -euc "$cmd"
@@ -94,6 +99,7 @@ run_in() {
 
 ensure_cache_volume "$NPM_CACHE_VOL"
 ensure_cache_volume "$PIP_CACHE_VOL"
+ensure_cache_volume "$HOME_CACHE_VOL"
 
 for svc in $SERVICES; do
     case "$svc" in
@@ -132,6 +138,22 @@ for svc in $SERVICES; do
                     "$(node_modules_volume chain-listener)"
             else
                 warn '03_Chain/listener 테스트 없음 — 건너뜀'
+            fi
+            ;;
+        contracts)
+            # 03_Chain/contracts 는 배포하지 않는다. 온체인에 올라가는 코드라
+            # 컨테이너로 돌 물건이 아니다. 테스트만 돌린다.
+            #
+            # 로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로
+            # 개인키도 가스비도 필요 없다. hardhat.config.js 가
+            # DEPLOYER_PRIVATE_KEY 가 비어있어도 동작하도록 조건부로 넣는다.
+            if [ -f 03_Chain/contracts/package.json ]; then
+                log "03_Chain/contracts — hardhat test ($(node_image 03_Chain/contracts))"
+                run_in "$(node_image 03_Chain/contracts)" 03_Chain/contracts \
+                    'npm ci --no-audit --no-fund --prefer-offline && npx hardhat test' \
+                    "$(node_modules_volume contracts)"
+            else
+                warn '03_Chain/contracts 없음 — 건너뜀'
             fi
             ;;
         *) warn "알 수 없는 서비스: ${svc}" ;;

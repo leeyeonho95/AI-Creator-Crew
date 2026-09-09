@@ -32,6 +32,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+require_docker
 resolve_env "$ENV_ARG"
 [ -d "$DEPLOY_DIR" ] || die "배포 디렉터리가 없다: ${DEPLOY_DIR} — scripts/bootstrap.sh 를 먼저 실행할 것"
 [ -f "$ENV_FILE" ]   || die "환경 파일이 없다: ${ENV_FILE}"

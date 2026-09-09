@@ -21,6 +21,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+require_docker
 resolve_env "$ENV_ARG"
 
 failed=0

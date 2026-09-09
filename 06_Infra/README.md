@@ -150,8 +150,21 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | `02_Backend/**` | backend |
 | `05_ML/**` | ml |
 | `03_Chain/listener/**` | chain-listener |
+| **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
+
+### 배포하지 않고 검사만 하는 대상
+
+`03_Chain/contracts` 는 컨테이너가 아니라 **온체인에 배포되는 코드**다.
+Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 `hardhat test` 를 돌려
+"컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
+
+로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로 개인키도 가스비도 필요 없다.
+실제 배포는 사람이 `03_Chain/contracts` 에서 직접 한다.
+
+`scripts/lib.sh` 의 `CHECK_SERVICES` 가 이 목록이다.
+판정 기준도 다르다 — 배포 대상은 `Dockerfile`, 검사 대상은 `package.json` 이다.
 
 `Dockerfile` 이 없는 서비스는 자동으로 제외된다.
 그래서 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돈다.
@@ -260,6 +273,7 @@ bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
 | backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /api/health` 가 200을 반환할 것 (헬스체크가 이 경로를 본다) |
 | ml | `05_ML/Dockerfile` | 8000 포트. 호스트에 노출되지 않는다 |
 | chain-listener | `03_Chain/listener/Dockerfile` | 포트 없음 |
+| contracts | `03_Chain/contracts/` | **Dockerfile 을 만들지 않는다.** `npm test` 가 통과하면 된다 |
 
 `.env` 를 이미지에 `COPY` 하지 않는다. 값은 compose가 환경변수로 주입한다.
 
