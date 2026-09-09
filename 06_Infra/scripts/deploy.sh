@@ -51,21 +51,37 @@ fi
 if [ "$MODE" = rollback ]; then
     [ -f "$STATE_FILE" ] || die '롤백 지점이 없다. 배포가 시작되지 않았거나 이미 확정됐다'
 
-    # shellcheck disable=SC1090
     ROLLBACK_SERVICES="$(sed -n 's/^# services=//p' "$STATE_FILE")"
     log "롤백 대상: ${ROLLBACK_SERVICES:-(없음)}"
 
-    grep -v '^#' "$STATE_FILE" > "$TAGS_FILE"
-    log "태그를 되돌렸다:"
-    sed 's/^/    /' "$TAGS_FILE"
-
+    rolled=''
     for svc in $ROLLBACK_SERVICES; do
-        log "롤백 기동 ${svc}"
+        tagvar="$(service_tagvar "$svc")"
+        prev="$(sed -n "s/^${tagvar}=//p" "$STATE_FILE" | head -1)"
+
+        # 최초 배포였다면 이전 태그가 'current' 이고 그런 이미지는 존재하지 않는다.
+        # 없는 이미지로 되돌리려 하면 compose 가 레지스트리에서 pull 을 시도하다 실패하고,
+        # 롤백 자체가 죽어서 .deploy-state 도 남는다. 실제로 프론트 최초 배포에서 그랬다.
+        # 되돌릴 곳이 없으면 그냥 두는 편이 낫다. 새 컨테이너는 최소한 떠 있다.
+        if [ -z "$prev" ] || ! docker image inspect "a302/${svc}:${prev}" >/dev/null 2>&1; then
+            warn "${svc}: 되돌릴 이미지가 없다 (a302/${svc}:${prev:-없음}) — 최초 배포로 보인다. 현재 상태를 유지한다"
+            continue
+        fi
+
+        set_tag "$tagvar" "$prev"
+        log "롤백 기동 ${svc} → ${prev}"
         compose_deploy up -d --no-deps "$svc"
+        rolled="${rolled}${rolled:+ }${svc}"
     done
 
+    # 되돌렸든 못 되돌렸든 롤백 지점은 소비됐다. 남겨두면 다음 실패 때 오판한다.
     rm -f "$STATE_FILE"
-    log '롤백 완료'
+
+    if [ -n "$rolled" ]; then
+        log "롤백 완료: ${rolled}"
+    else
+        log '되돌릴 수 있는 서비스가 없었다. 배포된 상태를 그대로 둔다'
+    fi
     exit 0
 fi
 
