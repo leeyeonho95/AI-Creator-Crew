@@ -112,9 +112,9 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 ## 2026-09-08: 자유 투표와 Redis Pair
 
 - 상태: 사용자 결정
-- 결정: `vote_sessions`와 영구 `vote_pairs` 테이블을 두지 않는다. 투표 화면의 미완료 Pair는 사용자·범위별 Redis 키에 TTL과 함께 저장하고, 실제 제출된 결과만 `votes`에 저장한다.
+- 결정: `vote_sessions`와 영구 `vote_pairs` 테이블을 두지 않는다. 논리적 Vote Session과 투표 화면의 미완료 Pair는 Redis TTL로 관리하고, 실제 제출된 결과만 `votes`에 저장한다. Session은 여러 선발급 Pair와 진행 수를 묶는 임시 상태일 뿐 영구 투표 원장이 아니다.
 - 이유: 사용자는 정해진 횟수의 Session에 들어가는 것이 아니라 원하는 만큼 연속 투표한다. 화면 진입·새로고침만으로 DB 행이 쌓이는 것도 방지해야 한다.
-- 영향: 새로고침에는 같은 Pair를 반환한다. 제출 시 서명된 Pair token/hash로 후보·소유자·만료를 검증하고 한 번만 소비한다. Redis 유실 시 미완료 Pair만 사라지며 영구 투표 기록은 손상되지 않는다.
+- 영향: 새로고침에는 같은 Pair를 반환한다. 제출 시 Pair token/hash로 후보·소유자·만료를 검증하고 실제 Vote를 DB에 즉시 저장한 뒤 한 번만 소비한다. Session 완료는 멱등 처리해 보상을 중복 지급하지 않는다. Redis 유실 시 미완료 Session/Pair만 사라지며 영구 투표 기록은 손상되지 않는다.
 
 ## 2026-09-08: Mission 진행도 지연 생성
 

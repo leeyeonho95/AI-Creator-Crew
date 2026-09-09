@@ -45,7 +45,9 @@ Job 성공·실패는 Artwork 공개 상태와 분리한다. 첫 Sprint에서는
 ## Pair/Vote/Mission
 
 - 일반 투표는 `topic_id IS NULL`인 작품끼리, Topic 투표는 같은 `topic_id`의 작품끼리 배정한다. 서로 다른 ACTIVE 작품과 유사 Tag를 기준으로 하며 후보 부족 시 명시적인 no-pair 결과를 반환한다.
-- 미완료 Pair는 DB에 만들지 않는다. 사용자·투표 범위별 Redis 키에 작품 A/B, 발급 시각과 난수 token을 TTL로 저장하고 새로고침에는 같은 Pair를 반환한다.
+- 논리적 Vote Session과 미완료 Pair는 DB에 만들지 않는다. Redis TTL Session이 사용자·투표 범위·진행 수와 최대 3개의 선발급 Pair를 묶고, 각 Pair는 작품 A/B, 발급 시각과 난수 token을 가진다. 새로고침에는 같은 미완료 Pair를 반환한다.
+- Pair 선택 요청이 유효하면 실제 Vote를 PostgreSQL에 즉시 저장한 뒤 Redis Pair를 한 번만 소비하고 Session 진행 수를 갱신한다. Session 만료가 이미 저장된 Vote를 삭제하지 않는다.
+- Session 완료 요청은 멱등하게 처리하여 재요청에 기존 결과를 반환하고 보상을 중복 지급하지 않는다. 완료된 Session에는 새 Pair 발급과 추가 Vote를 허용하지 않는다.
 - Creator·모델·Prompt·중간 Rating은 Pair 응답에서 제외한다. 자기 작품 제외와 이미 완료한 조합의 재노출 기간은 D06에서 확정한다.
 - 제출 시 서버가 인증 사용자, Redis Pair token, 범위, Topic 기간, 만료, 선택 작품 포함 여부를 검증한다. 성공한 token은 한 번만 소비하며 실제 제출 결과만 `votes`에 저장한다.
 - Vote 저장, 양쪽 Rating/History 갱신, 일일 Mission 진행도 증가는 한 DB 트랜잭션에서 처리한다. 동일 작품은 ID 순서로 잠가 동시 업데이트 손실·교착을 줄인다.

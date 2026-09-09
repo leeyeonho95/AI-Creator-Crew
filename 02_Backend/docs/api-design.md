@@ -20,7 +20,7 @@
 
 JSON 성공 응답은 `{"data": ...}` envelope로 통일한다. 단건은 `{"data": {...}}`, 목록은 `{"data":{"items":[],"nextCursor":null,"hasNext":false,"total":0}}` 형태를 사용한다. 사용자 무한 스크롤 목록은 cursor pagination을 기본으로 하며, 정렬 필드는 allowlist와 ID 보조 정렬을 사용한다.
 
-오류 응답은 성공 envelope와 달리 중첩하지 않고 `{"code":"TOPIC_SUBMISSION_CLOSED","message":"작품 등록 기간이 아닙니다.","traceId":"...","fields":[]}` 형태를 사용한다. `fields`는 요청 필드 검증 오류가 없으면 빈 배열이다.
+오류 응답은 성공 envelope와 달리 중첩하지 않고 `{"code":"TOPIC_SUBMISSION_CLOSED","message":"작품 등록 기간이 아닙니다.","traceId":"...","fields":[],"details":null}` 형태를 사용한다. `fields`는 요청 필드 검증 오류가 없으면 빈 배열이고, `details`는 Error Code별 화면 문구 구성 값이 없으면 null이다.
 
 `204 No Content`, CSV·이미지 같은 파일 응답, Presigned URL을 사용한 객체 업로드, Actuator 응답에는 JSON 성공 envelope를 적용하지 않는다. 상세 Frontend 반영 계약은 [Frontend API 응답 계약](frontend-api-contract.md)을 따른다.
 
@@ -76,9 +76,10 @@ JSON에서 bigint ID는 문자열로 표현하는 안이다. Token 금액도 최
 
 | 단계 | Method / path | 핵심 조건 |
 | --- | --- | --- |
-| 평가 | GET /votes/pair | 일반 범위 Pair; Redis의 기존 Pair 재사용, 없으면 새 Pair와 token 발급 |
-| 평가 | GET /topics/{id}/votes/pair | Topic 기간·후보 검증; Redis의 사용자별 활성 Pair 반환 |
-| 평가 | POST /votes | pairToken, choice=A/B/SKIP; token 검증·1회 소비 후에만 Vote 저장 |
+| 평가 | POST /play/start | 범위·Style·목표 수를 가진 Redis TTL Vote Session 생성 |
+| 평가 | GET /play/{sessionId}/next | 기존 미완료 Pair 재사용 또는 최대 3개 Pair와 token 발급 |
+| 평가 | POST /play/{sessionId}/pick | pairId, winnerId, elapsedMs; Pair 검증·1회 소비 후 Vote 즉시 저장 |
+| 평가 | POST /play/{sessionId}/finish | 완료 조건 확인·결과 반환·멱등 보상 요청 |
 | 보상 | GET /users/me/missions/daily | 행이 없으면 진행도 0을 계산해 반환하며 조회만으로 DB 행을 만들지 않음 |
 | 평가 | GET /artworks/{id}/rating | 현재 Rating·비교 수·알고리즘 버전 |
 | 평가 | GET /topics/{id}/rankings | 잠정/최종 구분, 자격 미달 표시 |
