@@ -1,0 +1,212 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setupServer } from 'msw/node'
+import { handlers } from '@/mocks/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import StudioCreatePage from '@/pages/StudioCreatePage'
+import StudioReviewPage from '@/pages/StudioReviewPage'
+import { checkImage, MIN_SIDE } from '@/features/studio/model/imageCheck'
+
+/* 스튜디오 통합 테스트.
+ *
+ * 브라우저로 끝까지 돌려보며 확인한 것을 고정한다.
+ * 지갑이 없는 환경이므로 생성 흐름은 「지갑이 필요합니다」에서 멈추는 것까지 본다.
+ */
+
+const server = setupServer(...handlers)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+describe('SC-12 만들기', () => {
+  it('모델 목록에 이름과 단가만 있다 — 설명을 붙이지 않는다', async () => {
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    const options = [...(select as HTMLSelectElement).options].map((o) => o.text)
+    expect(options.length).toBeGreaterThan(3)
+    for (const text of options) {
+      // 「이름 · 숫자 T」 말고 다른 게 붙으면 안 된다
+      expect(text).toMatch(/^.+ · \d+ T$/)
+    }
+  })
+
+  it('모델이 지원하지 않는 비율·해상도는 고를 수 없다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    // DALL·E 3 는 4:5 를 지원하지 않는다
+    await user.selectOptions(select, 'dalle3')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '4:5' })).toBeDisabled()
+    })
+  })
+
+  it('지원하지 않는 비율을 고른 채로 모델을 바꾸면 지원하는 쪽으로 옮겨간다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.selectOptions(select, 'flux-dev')
+    await user.click(await screen.findByRole('button', { name: '4:5' }))
+    expect(screen.getByRole('button', { name: '4:5' })).toHaveAttribute('aria-pressed', 'true')
+
+    // 4:5 를 못 쓰는 모델로 바꾼다. 고른 값이 남아 있으면 생성이 실패한다
+    await user.selectOptions(select, 'dalle3')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '1:1' })).toHaveAttribute('aria-pressed', 'true')
+    })
+  })
+
+  it('프롬프트가 비면 보낼 수 없다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    const send = screen.getByRole('button', { name: '생성하기' })
+    expect(send).toBeDisabled()
+
+    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await waitFor(() => expect(send).toBeEnabled())
+  })
+
+  it('지갑이 없으면 설치 안내가 뜬다 — 둘러보기는 된다고 같이 말한다', async () => {
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    expect(
+      await screen.findByText(/MetaMask 가 필요합니다/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/둘러보기와 투표는 지갑 없이 됩니다/)).toBeInTheDocument()
+  })
+})
+
+describe('SC-11 올리기 · 규격 검사', () => {
+  it('짧은 변이 모자라면 몇 px 인지 말해준다', async () => {
+    const file = await pngFile(512, 512)
+    const r = await checkImage(file)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('512px')
+    expect(r.reason).toContain(`${MIN_SIDE}px`)
+  })
+
+  it('규격을 만족하면 통과한다', async () => {
+    const r = await checkImage(await pngFile(1280, 1024))
+    expect(r.ok).toBe(true)
+    expect(r.width).toBe(1280)
+    expect(r.height).toBe(1024)
+  })
+
+  it('허용하지 않는 형식은 거부한다', async () => {
+    const r = await checkImage(new File(['x'], 'a.gif', { type: 'image/gif' }))
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/PNG/)
+  })
+})
+
+describe('SC-14 분류 확인', () => {
+  it('확신도가 낮으면 후보를 제시한다', async () => {
+    // 픽스처에서 1003 은 확신도가 낮게 나오게 해뒀다
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1003' })
+    expect(await screen.findByText(/확실하지 않습니다/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('차단이면 올릴 수 없다', async () => {
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1019' })
+    expect(
+      await screen.findByText('올릴 수 없는 작품입니다', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '리그에 올리기' })).toBeDisabled()
+  })
+
+  it('경계면 사람이 본다고 알려주되 올리는 건 막지 않는다', async () => {
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1007' })
+    expect(
+      await screen.findByText('사람이 한 번 더 봅니다', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '리그에 올리기' })).toBeEnabled()
+  })
+
+  it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1000' })
+    await screen.findByText(/확신도/, {}, { timeout: 4000 })
+
+    // 판정 칩 하나만 있고 고를 수 있는 다른 스타일이 없다
+    expect(screen.queryByText('다른 스타일로 바꾸기')).toBeNull()
+    expect(screen.queryByRole('button', { name: '수채·회화' })).toBeNull()
+  })
+
+  it('나중에 고칠 수 있다는 것은 알려준다 — 여기서가 아니라 내 작품에서', async () => {
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1000' })
+    expect(
+      await screen.findByText(/내 작품에서 1번 고칠 수 있습니다/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+  })
+
+  it('AI 가 판단하지 못하면 직접 고르고, 변경 횟수를 쓰지 않는다', async () => {
+    // 픽스처에서 1005 는 분류 실패로 떨어진다
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1005' })
+    expect(
+      await screen.findByText('AI 가 판단하지 못했습니다. 직접 골라주세요', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('직접 고른 것은 변경 횟수에 포함되지 않습니다')).toBeInTheDocument()
+    // 여덟 개가 다 열린다
+    expect(screen.getByRole('button', { name: '수채·회화' })).toBeInTheDocument()
+  })
+
+  it('해시태그가 쌍 뽑기에 영향을 주지 않는다고 적어둔다 — 도배 방지', async () => {
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review?work=1000' })
+    expect(
+      await screen.findByText(/쌍 뽑기에는 영향이 없습니다/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+  })
+
+  it('work 없이 들어오면 스튜디오로 안내한다', () => {
+    renderWithProviders(<StudioReviewPage />, { route: '/studio/review' })
+    expect(screen.getByText('확인할 작품이 없습니다')).toBeInTheDocument()
+  })
+})
+
+/** jsdom 에도 canvas 가 없다. 최소 PNG 를 손으로 만든다.
+ *  IHDR 에 폭·높이가 들어 있어서 Image 가 크기를 읽을 수 있다. */
+async function pngFile(w: number, h: number): Promise<File> {
+  const crc = (bytes: Uint8Array) => {
+    let c = ~0
+    for (const b of bytes) {
+      c ^= b
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
+    }
+    return ~c >>> 0
+  }
+  const chunk = (type: string, data: Uint8Array) => {
+    const name = new TextEncoder().encode(type)
+    const body = new Uint8Array(name.length + data.length)
+    body.set(name)
+    body.set(data, name.length)
+    const out = new Uint8Array(8 + data.length + 4)
+    new DataView(out.buffer).setUint32(0, data.length)
+    out.set(body, 4)
+    new DataView(out.buffer).setUint32(8 + data.length, crc(body))
+    return out
+  }
+
+  const ihdr = new Uint8Array(13)
+  const dv = new DataView(ihdr.buffer)
+  dv.setUint32(0, w)
+  dv.setUint32(4, h)
+  ihdr[8] = 8
+  ihdr[9] = 0
+
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+  const parts = [sig, chunk('IHDR', ihdr), chunk('IEND', new Uint8Array(0))]
+  const total = parts.reduce((n, p) => n + p.length, 0)
+  const bytes = new Uint8Array(total)
+  let at = 0
+  for (const p of parts) {
+    bytes.set(p, at)
+    at += p.length
+  }
+
+  return new File([bytes], `${w}x${h}.png`, { type: 'image/png' })
+}
