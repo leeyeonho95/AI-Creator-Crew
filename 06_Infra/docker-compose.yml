@@ -35,11 +35,14 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    # 백엔드(application-prod.yml)가 REDIS_PASSWORD 로 인증을 전제한다.
+    # 컨테이너 네트워크 안에만 있지만 비밀번호를 거는 편이 맞다.
+    # dev/prod 오버라이드가 이 command 를 통째로 교체하므로 거기에도 같은 옵션이 있어야 한다.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -77,12 +80,22 @@ services:
         condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      # 변수 이름은 02_Backend/app/src/main/resources/application-prod.yml 이 선언한 것을 따른다.
+      # SPRING_DATASOURCE_URL 같은 Spring 표준 이름으로 주입하면 우선순위상 이기긴 하지만,
+      # yml 안의 ${DB_HOST} 가 영영 해석되지 않는 죽은 설정이 되어 추적이 어려워진다.
+      #
       # 컨테이너끼리는 서비스 이름으로 붙는다. localhost 를 쓰면 무조건 실패한다.
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # application-prod.yml 이 기본값 없이 ${REDIS_PASSWORD} 를 참조한다.
+      # 주입하지 않으면 Spring 이 RedisProperties 를 바인딩하다
+      # "Could not resolve placeholder 'REDIS_PASSWORD'" 로 기동 자체가 실패한다.
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}

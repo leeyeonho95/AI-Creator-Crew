@@ -162,7 +162,7 @@ validate_env() {
     local errors=0 v key
 
     # 비어 있으면 안 되는 것들
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD; do
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))

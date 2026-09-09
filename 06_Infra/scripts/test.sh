@@ -59,6 +59,8 @@ PIP_CACHE_VOL='a302-pip-cache'
 # hardhat 은 solc 컴파일러를 HOME/.cache 아래 받는다 (0.8.24, 약 15MB).
 # HOME 이 매번 새로 생기면 빌드마다 다시 받는다.
 HOME_CACHE_VOL='a302-home-cache'
+# Gradle 의존성은 수백 MB다. 워크스페이스가 매번 지워지므로 볼륨에 둔다.
+GRADLE_CACHE_VOL='a302-gradle-cache'
 
 # 볼륨은 root 소유로 만들어지는데 컨테이너는 실행 uid(jenkins)로 돌린다.
 # 그냥 붙이면 npm 이 캐시에 못 쓰고 조용히 느려지기만 한다. 생성 시 한 번 넘겨준다.
@@ -100,13 +102,33 @@ run_in() {
 ensure_cache_volume "$NPM_CACHE_VOL"
 ensure_cache_volume "$PIP_CACHE_VOL"
 ensure_cache_volume "$HOME_CACHE_VOL"
+ensure_cache_volume "$GRADLE_CACHE_VOL"
 
 for svc in $SERVICES; do
     case "$svc" in
         backend)
+            # Jenkins 컨테이너 안에서 gradlew 를 그대로 돌리면 안 된다.
+            #
+            # 테스트가 Testcontainers 로 postgres/redis 를 띄운다. Testcontainers 는
+            # 컨테이너를 호스트 데몬에 만들고, 테스트 JVM 은 localhost:<랜덤포트> 로 붙는다.
+            # JVM 이 다른 컨테이너 안에 있으면 그 localhost 는 호스트가 아니라 자기 자신이라
+            # 연결이 안 된다.
+            #
+            # --network host 로 호스트 네트워크 네임스페이스에 넣으면
+            # 평범한 호스트에서 돌리는 것과 똑같아진다. 우회 설정이 필요 없다.
+            # docker.sock 도 넘겨야 Testcontainers 가 컨테이너를 만들 수 있다.
             if [ -x 02_Backend/gradlew ]; then
-                log '02_Backend — gradle test'
-                ( cd 02_Backend && ./gradlew --no-daemon test )
+                log '02_Backend — gradle test (eclipse-temurin:21-jdk-alpine, --network host)'
+                docker run --rm --network host \
+                    -v /var/run/docker.sock:/var/run/docker.sock \
+                    -v "${REPO_ROOT}/02_Backend:/app" -w /app \
+                    -v "${GRADLE_CACHE_VOL}:/home/ci/.gradle" \
+                    -u "$(id -u):$(id -g)" \
+                    --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+                    -e HOME=/home/ci \
+                    -e GRADLE_USER_HOME=/home/ci/.gradle \
+                    eclipse-temurin:21-jdk-alpine \
+                    sh -euc './gradlew --no-daemon --console=plain test'
             else
                 warn '02_Backend/gradlew 없음 — 건너뜀'
             fi
