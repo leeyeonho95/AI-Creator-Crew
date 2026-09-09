@@ -1,0 +1,129 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setupServer } from 'msw/node'
+import { handlers } from '@/mocks/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import SignupPage from '@/pages/SignupPage'
+import LoginPage from '@/pages/LoginPage'
+import LandingPage from '@/pages/LandingPage'
+
+const server = setupServer(...handlers)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+describe('SC-02 회원가입', () => {
+  it('지갑 연결을 가입 단계에 넣지 않는다 — 여기서 막히면 전부 이탈한다', async () => {
+    const { container } = renderWithProviders(<SignupPage />)
+    expect(container.textContent).not.toMatch(/지갑|MetaMask|메타마스크|월렛/)
+  })
+
+  it('비밀번호가 다르면 알려준다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SignupPage />)
+
+    await user.type(screen.getByLabelText(/비밀번호$/), 'abcd1234')
+    await user.type(screen.getByLabelText('비밀번호 확인'), 'abcd9999')
+
+    expect(await screen.findByText('비밀번호가 다릅니다')).toBeInTheDocument()
+  })
+
+  it('비밀번호에 숫자가 없으면 알려준다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SignupPage />)
+    await user.type(screen.getByLabelText(/비밀번호$/), 'abcdefgh')
+    expect(await screen.findByText('숫자를 포함해야 합니다')).toBeInTheDocument()
+  })
+
+  it('이미 쓰는 아이디면 가입 버튼이 막힌다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SignupPage />)
+
+    await user.type(screen.getByLabelText('아이디'), 'admin')
+    expect(
+      await screen.findByText('이미 쓰는 아이디입니다', {}, { timeout: 3000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /가입/ })).toBeDisabled()
+  })
+
+  it('쓸 수 있는 아이디면 그렇게 알려준다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SignupPage />)
+
+    await user.type(screen.getByLabelText('아이디'), 'newbie99')
+    expect(await screen.findByText('쓸 수 있습니다', {}, { timeout: 3000 })).toBeInTheDocument()
+  })
+
+  it('필수 약관에 동의해야 가입할 수 있다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SignupPage />)
+
+    await user.type(screen.getByLabelText('아이디'), 'newbie99')
+    await user.type(screen.getByLabelText('닉네임'), '새사람')
+    await user.type(screen.getByLabelText(/비밀번호$/), 'abcd1234')
+    await user.type(screen.getByLabelText('비밀번호 확인'), 'abcd1234')
+
+    expect(screen.getByRole('button', { name: /가입/ })).toBeDisabled()
+
+    await user.click(screen.getByLabelText(/\[필수\]/))
+    await waitFor(() => expect(screen.getByRole('button', { name: /가입/ })).toBeEnabled(), {
+      timeout: 3000,
+    })
+  })
+})
+
+describe('SC-03 로그인', () => {
+  it('실패 메시지를 필드별로 나누지 않는다 — 아이디 존재 여부가 새면 안 된다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<LoginPage />)
+
+    await user.type(screen.getByLabelText('아이디'), 'nightwalker')
+    await user.type(screen.getByLabelText('비밀번호'), 'wrongpass')
+    await user.click(screen.getByRole('button', { name: '로그인' }))
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 3000 })
+    expect(alert).toHaveTextContent('아이디 또는 비밀번호가 맞지 않습니다')
+    expect(alert.textContent).not.toMatch(/아이디가 없|비밀번호가 틀/)
+  })
+
+  it('맞으면 홈으로 보낸다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderWithProviders(<LoginPage />)
+
+    await user.type(screen.getByLabelText('아이디'), 'nightwalker')
+    await user.type(screen.getByLabelText('비밀번호'), 'password1')
+    await user.click(screen.getByRole('button', { name: '로그인' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'), { timeout: 3000 })
+  })
+})
+
+describe('SC-01 랜딩', () => {
+  it('체험 투표가 바로 보인다', async () => {
+    renderWithProviders(<LandingPage />)
+    expect(
+      await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 }),
+    ).toHaveLength(2)
+  })
+
+  it('체험은 브라켓이 아니다 — 8강 같은 말이 없다', async () => {
+    const { container } = renderWithProviders(<LandingPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+    expect(container.textContent).not.toMatch(/8강|브라켓|토너먼트|우승/)
+  })
+
+  it('다섯 쌍을 끝내면 고른 것들과 가입 유도가 나온다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<LandingPage />)
+
+    for (let i = 0; i < 5; i++) {
+      const btns = await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+      await user.click(btns[0]!)
+    }
+
+    expect(await screen.findByText('이게 당신이 고른 것들입니다')).toBeInTheDocument()
+    expect(screen.getByText(/체험 결과는 레이팅에 반영되지 않습니다/)).toBeInTheDocument()
+  })
+})

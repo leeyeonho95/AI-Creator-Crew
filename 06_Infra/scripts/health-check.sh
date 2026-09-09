@@ -21,6 +21,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+require_docker
 resolve_env "$ENV_ARG"
 
 failed=0
@@ -106,7 +107,10 @@ for svc in $APP_SERVICES; do
             wait_http 'frontend' "$(frontend_port)" '/' || failed=1
             ;;
         backend)
-            wait_http 'backend' "$(backend_port)" '/api/health' || failed=1
+            # 백엔드는 /actuator/health 만 노출한다 (application.yml 의
+            # management.endpoints.web.exposure.include: health,info).
+            # actuator 를 nginx 로 외부에 열지는 않는다. 여기서만 본다.
+            wait_http 'backend' "$(backend_port)" '/actuator/health' || failed=1
             ;;
         *)
             # ml 과 chain-listener 는 호스트 포트를 열지 않는다.

@@ -38,7 +38,10 @@ services:
         limits: { memory: 2G }
 
   redis:
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "384mb", "--maxmemory-policy", "allkeys-lru"]
+    # base 의 command 를 통째로 교체하므로 --requirepass 를 여기에도 써야 한다.
+    # 빠뜨리면 redis 는 인증 없이 뜨고 백엔드는 비밀번호로 붙으려다 실패한다.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}",
+              "--maxmemory", "384mb", "--maxmemory-policy", "allkeys-lru"]
     deploy:
       resources:
         limits: { memory: 512M }

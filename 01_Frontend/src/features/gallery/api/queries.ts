@@ -8,12 +8,17 @@ import {
 } from '@/shared/api/schema'
 import type { GalleryParams } from '../model/useGalleryParams'
 
-/** 스타일 8종. 필터 칩과 작품 수. 자주 안 바뀌므로 오래 들고 있는다. */
-export function useStyles() {
+/** 스타일 8종. 필터 칩과 작품 수. 자주 안 바뀌므로 오래 들고 있는다.
+ *
+ *  비활성 스타일은 목록에서 숨긴다. 신규 배정만 막는 것이라
+ *  기존 작품·레이팅·봉인된 시즌은 그대로 살아 있고 직접 URL 접근도 된다.
+ *  블록체인 스펙 v9 §3-2 (ADM-08) */
+export function useStyles({ includeInactive = false } = {}) {
   return useQuery({
     queryKey: ['styles'],
     queryFn: () => request('/styles', StyleListSchema),
     staleTime: 10 * 60 * 1000,
+    select: (rows) => (includeInactive ? rows : rows.filter((s) => s.isActive)),
   })
 }
 

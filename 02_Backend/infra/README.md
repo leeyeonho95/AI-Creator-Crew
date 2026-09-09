@@ -1,0 +1,89 @@
+# 로컬 인프라
+
+이 Compose 구성은 AICC 로컬 개발에 사용하는 PostgreSQL, Redis와 MinIO를 실행한다. 애플리케이션 자동화 테스트가 만드는 임시 Testcontainers와 별개이며, named volume을 사용하므로 컨테이너를 다시 만들어도 로컬 데이터가 유지된다.
+
+## 최초 실행
+
+PowerShell에서 예시 환경 파일을 복사한 뒤 필요한 로컬 값으로 변경한다.
+
+```powershell
+cd C:\workspace\S15P21A302\02_Backend\infra
+Copy-Item .env.example .env
+docker compose up -d
+docker compose ps
+```
+
+이후 실행부터는 같은 디렉터리에서 `docker compose up -d`만 실행하면 된다. Compose가 `.env`를 자동으로 읽고 기존 named volume을 재사용한다. 이미지나 설정이 바뀌면 필요한 컨테이너만 다시 생성한다.
+
+기본 접속 정보는 다음과 같다.
+
+| 서비스 | 주소 |
+| --- | --- |
+| PostgreSQL | `localhost:5432`, database/user `aicc` |
+| Redis | `localhost:6379` |
+| MinIO S3 API | `http://localhost:9000` |
+| MinIO Console | `http://localhost:9001` |
+| MinIO bucket | `aicc-artworks` |
+
+`minio-init`은 MinIO가 healthy가 된 뒤 bucket을 멱등 생성하고 정상 종료한다.
+
+## 종료와 데이터 초기화
+
+컨테이너를 종료하되 데이터는 보존한다.
+
+```powershell
+docker compose down
+```
+
+로컬 데이터를 포함한 named volume까지 삭제하려는 경우에만 다음 명령을 사용한다.
+
+```powershell
+docker compose down --volumes
+```
+
+`.env`는 Git에 포함하지 않는다. `.env.example`은 모든 환경에서 사용하는 변수 이름의 단일 기준이며, 들어 있는 값은 로컬 개발 예시다. 운영에서는 같은 키에 운영 값을 주입한다.
+
+## EC2 배포 준비 경계
+
+현재 `compose.yml`은 로컬 개발 전용이다. `.env.example`의 변수명은 향후 `compose.prod.yml`과 `application-prod.yml`에서도 동일하게 사용하고 실행 환경에 따라 값만 바꾼다. 아직 EC2 배포 구성을 완성한 것은 아니다.
+
+EC2 배포 시 애플리케이션 업무 코드는 유지하고 다음 설정을 배포 파일에서 교체한다.
+
+| 구분 | 로컬 | EC2 배포 |
+| --- | --- | --- |
+| Spring profile | 이후 `local` | `prod` |
+| PostgreSQL | `localhost:5432` | Compose의 `postgres` 또는 RDS endpoint |
+| Redis | `localhost:6379` | Compose의 `redis` 또는 ElastiCache endpoint |
+| MinIO 내부 주소 | `http://localhost:9000` | `http://minio:9000` 등 내부 주소 |
+| Presigned URL 주소 | `http://localhost:9000` | 브라우저가 접근 가능한 HTTPS storage domain |
+| 데이터 | Docker named volume | EBS mount 또는 관리형 서비스 |
+| 비밀 값 | 로컬 `.env` | EC2 환경변수 또는 AWS 비밀 값 저장소 |
+
+향후 배포 단계에서 다음 파일을 추가해야 한다.
+
+```text
+app/Dockerfile
+infra/compose.prod.yml
+app/src/main/resources/application-prod.yml
+reverse proxy 및 HTTPS 설정
+```
+
+실제 DB 비밀번호, Redis 비밀번호, MinIO Secret과 TLS 키 경로 값은 커밋하지 않고 실행 환경에서 주입한다. 특히 브라우저 직접 업로드용 Presigned URL은 Docker 내부 주소가 아니라 `MINIO_PUBLIC_ENDPOINT`를 사용해야 한다.
+
+로컬에서는 다음 값을 사용한다.
+
+```text
+DB_HOST=localhost
+REDIS_HOST=localhost
+MINIO_INTERNAL_ENDPOINT=http://localhost:9000
+MINIO_PUBLIC_ENDPOINT=http://localhost:9000
+```
+
+EC2에서 모든 컨테이너를 함께 실행한다면 같은 키의 값만 바꾼다.
+
+```text
+DB_HOST=postgres
+REDIS_HOST=redis
+MINIO_INTERNAL_ENDPOINT=http://minio:9000
+MINIO_PUBLIC_ENDPOINT=https://<storage-domain>
+```

@@ -43,7 +43,7 @@ Jenkins 컨테이너 (a302-infra)
 │   ├── casc/jenkins.yaml        전역 설정 (JCasC)
 │   └── README.md                Job·웹훅 설정 절차
 ├── nginx/conf.d/app.conf        호스트 nginx 설정 사본
-├── postgres/init/001_schema.sql 최초 스키마 (볼륨이 빌 때 1회만 실행)
+├── postgres/init/README.md      비워둔다. 스키마는 02_Backend 의 Flyway 가 관리
 └── scripts/
     ├── lib.sh                   공통 함수. 서비스↔디렉터리 대응의 유일한 출처
     ├── bootstrap.sh             서버 최초 1회 세팅
@@ -150,8 +150,21 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | `02_Backend/**` | backend |
 | `05_ML/**` | ml |
 | `03_Chain/listener/**` | chain-listener |
+| **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
+
+### 배포하지 않고 검사만 하는 대상
+
+`03_Chain/contracts` 는 컨테이너가 아니라 **온체인에 배포되는 코드**다.
+Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 `hardhat test` 를 돌려
+"컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
+
+로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로 개인키도 가스비도 필요 없다.
+실제 배포는 사람이 `03_Chain/contracts` 에서 직접 한다.
+
+`scripts/lib.sh` 의 `CHECK_SERVICES` 가 이 목록이다.
+판정 기준도 다르다 — 배포 대상은 `Dockerfile`, 검사 대상은 `package.json` 이다.
 
 `Dockerfile` 이 없는 서비스는 자동으로 제외된다.
 그래서 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돈다.
@@ -181,7 +194,7 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | --- | --- |
 | `Jenkinsfile`, `scripts/*.sh` | Jenkins 체크아웃 (매 빌드) |
 | `/srv/a302/<env>/docker-compose*.yml` | `deploy.sh` 가 `cp` |
-| `/srv/a302/<env>/postgres/init/` | `deploy.sh` 가 `rsync` |
+| `/srv/a302/<env>/postgres/init/` | `deploy.sh` 가 `rsync` (비어 있다) |
 | `~/S15P21A302` | **사람** |
 | `/etc/nginx/conf.d/app.conf` | **사람** |
 | Jenkins 이미지 `a302/jenkins:local` | **사람** |
@@ -257,9 +270,10 @@ bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
 | 서비스 | 위치 | 요구사항 |
 | --- | --- | --- |
 | frontend | `01_Frontend/Dockerfile` | 빌드 인자 `BASE_PATH`, `VITE_API_BASE` 를 받을 것. 결과물을 nginx로 **80 포트**에 서빙 |
-| backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /api/health` 가 200을 반환할 것 (헬스체크가 이 경로를 본다) |
+| backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /actuator/health` 가 200 (actuator 는 nginx 로 외부에 열지 않는다) |
 | ml | `05_ML/Dockerfile` | 8000 포트. 호스트에 노출되지 않는다 |
 | chain-listener | `03_Chain/listener/Dockerfile` | 포트 없음 |
+| contracts | `03_Chain/contracts/` | **Dockerfile 을 만들지 않는다.** `npm test` 가 통과하면 된다 |
 
 `.env` 를 이미지에 `COPY` 하지 않는다. 값은 compose가 환경변수로 주입한다.
 

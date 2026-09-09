@@ -5,6 +5,7 @@ import {
   drawPairs,
   finishSession,
   getSession,
+  DAILY_REWARD_CAP,
   MIN_WORKS_TO_PLAY,
   STUDIO_MODELS,
   classify,
@@ -150,7 +151,13 @@ export const handlers = [
   }),
 
   http.get(url('/play/today'), () =>
-    HttpResponse.json({ pairsDone: 62, tokensEarned: 124, dailyLimit: 100, limitReached: false }),
+    // DAILY_REWARD_CAP = 100 T. 하루 5판 = 50쌍 = 100 T 가 상한이다
+    HttpResponse.json({
+      pairsDone: 30,
+      tokensEarned: 60,
+      dailyRewardCap: DAILY_REWARD_CAP,
+      limitReached: false,
+    }),
   ),
 
   http.post(url('/play/start'), async ({ request }) => {
@@ -324,5 +331,100 @@ export const handlers = [
     const r = finishSession(s)
     await delay(150)
     return HttpResponse.json({ ...r, tokenBalance: 1240 + r.tokensEarned, withheldReason: null })
+  }),
+
+  /* ── 인증 ─────────────────────────────────────────────── */
+
+  http.get(url('/auth/check-id'), ({ request }) => {
+    const v = new URL(request.url).searchParams.get('value') ?? ''
+    const taken = ['admin', 'nightwalker', 'test'].includes(v.toLowerCase())
+    return HttpResponse.json({
+      available: !taken,
+      reason: taken ? '이미 쓰는 아이디입니다' : null,
+    })
+  }),
+
+  http.get(url('/auth/check-nickname'), ({ request }) => {
+    const v = new URL(request.url).searchParams.get('value') ?? ''
+    const taken = ['도시산책', '관리자'].includes(v)
+    return HttpResponse.json({
+      available: !taken,
+      reason: taken ? '이미 쓰는 닉네임입니다' : null,
+    })
+  }),
+
+  http.post(url('/auth/signup'), async ({ request }) => {
+    const b = (await request.json()) as { handle: string; nickname: string }
+    await delay(300)
+    return HttpResponse.json({
+      me: {
+        id: '99',
+        handle: b.handle,
+        nickname: b.nickname,
+        role: 'USER',
+        tokenBalance: 100,
+        profileImage: null,
+        walletAddress: null,
+      },
+      grantedTokens: 100,
+    })
+  }),
+
+  http.post(url('/auth/login'), async ({ request }) => {
+    const b = (await request.json()) as { handle: string; password: string }
+    await delay(300)
+    if (b.password !== 'password1') {
+      return HttpResponse.json(
+        { code: 'UNAUTHORIZED', message: '아이디 또는 비밀번호가 맞지 않습니다' },
+        { status: 401 },
+      )
+    }
+    return HttpResponse.json({ me: { ...MOCK_ME, handle: b.handle }, grantedTokens: null })
+  }),
+
+  /* ── 체험 투표 ─────────────────────────────────────────
+   * 로그인 없이 돈다. 브라켓을 만들지 않고 랜덤 쌍을 준다. SC-01 */
+
+  http.get(url('/play/demo'), () => {
+    const pool = WORKS.slice(0, 20)
+    const pairs = []
+    for (let i = 0; i < 5; i++) {
+      const a = pool[i * 2]!
+      const b = pool[i * 2 + 1]!
+      pairs.push({
+        pairId: `demo-${i}`,
+        a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
+        b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
+      })
+    }
+    return HttpResponse.json({ pairs })
+  }),
+
+  /* ── 랭킹 (미리보기) ───────────────────────────────────── */
+
+  http.get(url('/rank/works'), ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const style = q.get('style')
+    const limit = Number(q.get('limit') ?? 20)
+
+    let rows = WORKS.filter((w) => w.matchCount >= 20)
+    if (style) rows = rows.filter((w) => w.styleId === style)
+    rows = [...rows].sort((a, b) => b.rating - a.rating)
+
+    const items = rows.slice(0, limit).map((w, i) => {
+      const d = workDetail(w.workId)!
+      return {
+        rank: i + 1,
+        workId: w.workId,
+        thumbUrl: w.thumbUrl,
+        width: w.width,
+        height: w.height,
+        rating: w.rating,
+        matchCount: w.matchCount,
+        creatorNickname: d.creator.nickname,
+        tier: d.creator.tier ?? 'SILVER',
+      }
+    })
+    return HttpResponse.json({ items, nextCursor: null, hasNext: false, total: rows.length })
   }),
 ]
