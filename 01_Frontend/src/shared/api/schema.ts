@@ -191,3 +191,36 @@ export const PlayResultSchema = z.object({
   ),
 })
 export type PlayResult = z.infer<typeof PlayResultSchema>
+
+/* ── 인증 ─────────────────────────────────────────────────── */
+
+export const AvailabilityCheckSchema = z.object({
+  available: z.boolean(),
+  /** 쓸 수 없을 때의 이유. 「이미 쓰는 아이디입니다」 */
+  reason: z.string().nullable(),
+})
+
+/** POST /api/auth/signup · /api/auth/login — 둘 다 가입/로그인 직후 상태를 준다 */
+export const AuthResultSchema = z.object({
+  me: MeSchema,
+  /** 가입 보상. 로그인이면 null */
+  grantedTokens: z.number().nullable(),
+})
+export type AuthResult = z.infer<typeof AuthResultSchema>
+
+/* ── 랭킹 (미리보기용 최소 형태) ─────────────────────────────
+ * 188 에서 확장한다. 랜딩이 상위 5작을 보여줘야 해서 먼저 만든다. */
+
+export const RankRowSchema = z.object({
+  rank: z.number(),
+  workId: z.string(),
+  thumbUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+  rating: z.number(),
+  matchCount: z.number(),
+  creatorNickname: z.string(),
+  tier: TierSchema,
+})
+export const RankPageSchema = pageOf(RankRowSchema)
+export type RankRow = z.infer<typeof RankRowSchema>
