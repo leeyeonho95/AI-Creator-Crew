@@ -141,6 +141,10 @@ export const AvailabilitySchema = z.array(
   z.object({
     styleId: z.string(),
     workCount: z.number(),
+    /** 이 스타일로 만들 수 있는 최대 쌍 수.
+     *  한 작품은 세션에 한 번만 나오므로 작품 수의 절반이다.
+     *  횟수 선택지를 이 값으로 막는다 — 20쌍을 골랐는데 15쌍에서 끝나면 속은 기분이 든다 */
+    maxPairs: z.number(),
     playable: z.boolean(),
     /** playable 이 false 일 때만. 「작품 3장 · 8장부터 열립니다」 */
     reason: z.string().nullable(),
@@ -218,8 +222,15 @@ export const AuthResultSchema = z.object({
   me: MeSchema,
   /** 가입 보상. 로그인이면 null */
   grantedTokens: z.number().nullable(),
+  /** 소셜에서 방금 계정이 만들어졌는지. 소셜은 로그인과 가입을 구분하지 않아서
+   *  서버만 알 수 있다. 첫 진입이면 안내를 다르게 해야 한다 */
+  isNewAccount: z.boolean().default(false),
 })
 export type AuthResult = z.infer<typeof AuthResultSchema>
+
+/** 붙일 소셜 제공자. 늘어나면 여기만 고친다 */
+export const OAuthProviderSchema = z.enum(['google', 'kakao'])
+export type OAuthProvider = z.infer<typeof OAuthProviderSchema>
 
 /* ── 랭킹 (미리보기용 최소 형태) ─────────────────────────────
  * 188 에서 확장한다. 랜딩이 상위 5작을 보여줘야 해서 먼저 만든다. */

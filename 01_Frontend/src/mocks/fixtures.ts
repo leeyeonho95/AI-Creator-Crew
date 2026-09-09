@@ -22,7 +22,7 @@ export const STYLES: Style[] = [
   slug: `style-${i + 1}`,
   sortOrder: i,
   isActive: true,
-  workCount: [41, 33, 28, 22, 19, 17, 14, 9][i]!,
+  workCount: 30,
 }))
 
 const TAG_POOL = [
@@ -59,7 +59,29 @@ const RATIOS: Array<[number, number]> = [
 
 const SWATCH = ['#D8C4AC', '#C8A49F', '#E6DACB', '#B6A48F', '#CBB6A6', '#A8938A']
 
+/** 목 데이터용 실제 그림.
+ *
+ *  `src/mocks/images/` 는 .gitignore 에 있다 — 레포에 4MB 를 올리지 않는다.
+ *  그래서 **파일이 없는 게 정상 상태 중 하나다.** 글롭으로 읽으면 없을 때
+ *  빈 객체가 되고, 아래에서 도형 플레이스홀더로 떨어진다.
+ *  경로를 문자열로 박으면 그 자리가 404 로 깨진다.
+ *
+ *  ComfyUI 출력물이 전부 1024×1024 라 위 RATIOS 에 맞춰 잘라 만들었다.
+ *  스타일 배정도 `(i % 8) + 1` 규칙을 그대로 따라서, 화면에 뜨는 그림이
+ *  그 작품의 스타일과 실제로 맞는다.
+ *  원본·생성 스크립트는 저장소 밖 assets/comfyui/ 에 있다. */
+const REAL: Record<string, string> = import.meta.glob('./images/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+
 function image(seed: number, w: number, h: number): string {
+  return REAL[`./images/w${1000 + seed}.webp`] ?? placeholder(seed, w, h)
+}
+
+/** 그림이 없는 자리를 채우는 도형. */
+function placeholder(seed: number, w: number, h: number): string {
   const a = SWATCH[seed % SWATCH.length]!
   const b = SWATCH[(seed * 3 + 2) % SWATCH.length]!
   const svg =
@@ -103,7 +125,7 @@ function makeWorks(count: number) {
   return works
 }
 
-export const WORKS = makeWorks(84)
+export const WORKS = makeWorks(240)
 
 export function workDetail(id: string): WorkDetail | null {
   const w = WORKS.find((x) => x.workId === id)
@@ -164,27 +186,58 @@ export const MIN_WORKS_TO_PLAY = 8
 export const DAILY_REWARD_CAP = 100
 export const TOKENS_PER_PAIR = 2
 
+type PoolWork = (typeof WORKS)[number]
+
 interface MockSession {
   sessionId: string
   styleId: string
   mode: string
-  targetPairs: number | null
+  /** 실제로 성사된 쌍 수. 요청보다 작을 수 있다 — 작품이 모자라면 줄인다 */
+  targetPairs: number
+  requestedPairs: number | null
+  /** 세션 시작할 때 통째로 뽑아둔 대진표 */
+  deck: Array<[PoolWork, PoolWork]>
   picks: string[]
-  seen: Set<string>
   seq: number
 }
 
 const sessions = new Map<string, MockSession>()
 
-export function createSession(styleId: string, mode: string, targetPairs: number | null) {
+/** 이 스타일로 만들 수 있는 최대 쌍 수. 한 작품은 세션에 한 번만 나온다 */
+export function maxPairsFor(styleId: string) {
+  return Math.floor(WORKS.filter((w) => w.styleId === styleId).length / 2)
+}
+
+/** 세션을 만들면서 **대진표를 통째로 뽑는다.**
+ *
+ *  10쌍이면 20장을 무작위로 골라 두 장씩 묶는다. 한 작품이 세션 안에서
+ *  두 번 나오지 않는다 — 이겼다고 다음 판에 다시 올라오는 구조가 아니다.
+ *  토너먼트로 오해되면 「이긴 쪽이 강하다」는 정보가 새고, 그게 다음 판
+ *  선택에 섞여서 Elo 가 오염된다.
+ *
+ *  작품이 모자라면 요청보다 적은 쌍으로 시작한다. 모자란 만큼 같은 작품을
+ *  다시 넣는 것보다 짧게 끝내는 편이 정직하다. */
+export function createSession(styleId: string, mode: string, requestedPairs: number | null) {
+  const pool = shuffle(WORKS.filter((w) => w.styleId === styleId))
+  const targetPairs = Math.min(requestedPairs ?? pool.length, Math.floor(pool.length / 2))
+
+  const deck: Array<[PoolWork, PoolWork]> = []
+  for (let i = 0; i < targetPairs; i++) {
+    // 좌우도 섞는다. 항상 같은 자리에 두면 위치 선호가 결과에 섞인다
+    const pair: [PoolWork, PoolWork] = [pool[i * 2]!, pool[i * 2 + 1]!]
+    if (Math.random() < 0.5) pair.reverse()
+    deck.push(pair)
+  }
+
   const sessionId = `s${Date.now()}${sessions.size}`
   sessions.set(sessionId, {
     sessionId,
     styleId,
     mode,
     targetPairs,
+    requestedPairs,
+    deck,
     picks: [],
-    seen: new Set(),
     seq: 0,
   })
   return sessions.get(sessionId)!
@@ -194,40 +247,25 @@ export function getSession(id: string) {
   return sessions.get(id) ?? null
 }
 
-/** 쌍을 미리 만들어두지 않는다. 부를 때마다 그 자리에서 뽑는다. §6.2 */
+/** 미리 뽑아둔 대진표에서 앞에서부터 꺼내 준다. */
 export function drawPairs(s: MockSession, count: number) {
-  const pool = WORKS.filter((w) => w.styleId === s.styleId)
-  const pairs = []
-
-  for (let n = 0; n < count; n++) {
-    // 노출 균등화 대신 목에서는 단순 순환으로 충분하다.
-    // 같은 쌍이 세션 안에서 두 번 나오지 않게만 막는다
-    let a = pool[(s.seq * 2) % pool.length]!
-    let b = pool[(s.seq * 2 + 1 + (s.seq % 3)) % pool.length]!
-    let guard = 0
-    while (
-      (a.workId === b.workId || s.seen.has(key(a.workId, b.workId))) &&
-      guard++ < pool.length
-    ) {
-      b = pool[(s.seq * 2 + 1 + guard) % pool.length]!
-    }
-    s.seen.add(key(a.workId, b.workId))
-
-    // 좌우는 무작위로 섞는다. 항상 같은 자리에 두면 위치 선호가 결과에 섞인다
-    if (s.seq % 2 === 1) [a, b] = [b, a]
-
-    pairs.push({
-      pairId: `${s.sessionId}-${s.seq}`,
-      a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
-      b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
-    })
-    s.seq++
-  }
+  const slice = s.deck.slice(s.seq, s.seq + count)
+  const pairs = slice.map(([a, b], k) => ({
+    pairId: `${s.sessionId}-${s.seq + k}`,
+    a: { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
+    b: { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
+  }))
+  s.seq += slice.length
   return pairs
 }
 
-function key(x: string, y: string) {
-  return [x, y].sort().join('-')
+function shuffle<T>(xs: T[]): T[] {
+  const out = [...xs]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
 }
 
 export function finishSession(s: MockSession) {
