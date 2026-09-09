@@ -38,7 +38,7 @@ contract SeasonRegistry is AccessControl {
         bytes32 datasetRoot; // 시즌 전체 경기 로그의 머클루트 — 재계산 검증의 기준값
         bytes32 eloParamsHash; // Elo 파라미터 + 룩업테이블 해시 (elo/lib/elo-params.json 등)
         bytes32 rankingHash; // 최종 순위 결과 해시 (배열 원문 아님)
-        bytes32 voterAuditRoot; // (선택) 투표자 감사용 별도 루트 — 기술 스펙 §2-1 참고. 미채택 시(실사용 전) bytes32(0)
+        bytes32 voterAuditRoot; // (선택) 투표자 감사용 별도 루트 — 기술 스펙 §2-1 · 기능명세서 §9-2. 미채택 시(실사용 전) bytes32(0)
         uint40 sealedAt;
     }
 
@@ -47,7 +47,7 @@ contract SeasonRegistry is AccessControl {
     mapping(bytes32 => Season) private _seasons;
 
     /// @dev 일 단위 중간 체크포인트. key = keccak256("DAILY", styleId, dayDate).
-    ///      채택 여부 미확정 — 기술 스펙 §1장 참고.
+    ///      채택 여부 미확정 — 기술 스펙 §1장 · 기능명세서 §9-1.
     ///      채택 시 매일 00시(KST) 스케줄러가 전일 구간을 봉인한다.
     ///      봉인 전 구간이 조작될 수 있는 창을 최대 24시간으로 줄이는 장치다.
     mapping(bytes32 => bytes32) private _dailyCheckpoints;
