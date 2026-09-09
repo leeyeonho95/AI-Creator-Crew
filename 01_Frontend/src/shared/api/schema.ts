@@ -191,3 +191,144 @@ export const PlayResultSchema = z.object({
   ),
 })
 export type PlayResult = z.infer<typeof PlayResultSchema>
+
+/* ── 스튜디오 ─────────────────────────────────────────────────
+ *
+ * 작품이 들어오는 유일한 입구다. 만들기와 올리기가 분류 확인에서 합류한다. §8.5
+ *
+ * 🟡 아래 값들은 BE 답을 기다린다. BE-협의사항 ★스튜디오 E~J 참조.
+ *    목이 내려주는 단가·규격은 잠정값이다.
+ */
+
+/** 생성 비율. 모델이 지원하는 것만 고를 수 있어야 한다 — BE 협의 F */
+export const AspectSchema = z.enum(['1:1', '4:5', '3:2', '16:9', '9:16'])
+export type Aspect = z.infer<typeof AspectSchema>
+
+export const ResolutionSchema = z.union([z.literal(1024), z.literal(1536), z.literal(2048)])
+export type Resolution = z.infer<typeof ResolutionSchema>
+
+/** GET /api/studio/models
+ *
+ *  **이름과 단가만 보여준다.** 설명을 안 붙인다 — 아는 사람은 이름만으로 알고,
+ *  모르는 사람은 한 줄 설명으로 어차피 판단 못 한다. SC-12 */
+export const StudioModelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  priceToken: z.number(),
+  sortOrder: z.number(),
+  isActive: z.boolean(),
+  /** 이 모델이 지원하는 비율·해상도. 지원 안 하는 조합을 고르면 생성이 실패한다 */
+  aspects: z.array(AspectSchema),
+  resolutions: z.array(ResolutionSchema),
+})
+export type StudioModel = z.infer<typeof StudioModelSchema>
+export const StudioModelListSchema = z.array(StudioModelSchema)
+
+/** 지갑 서명이 필요한 행위.
+ *
+ *  **쓰는 것만 서명한다.** 버는 쪽(세션 보상)은 오라클이 대신 호출하므로
+ *  유저 서명이 없다 — 10쌍마다 팝업이 뜨면 투표가 안 굴러간다.
+ *  블록체인 2차 회신 B-2 */
+export const ChainActionSchema = z.enum(['STUDIO_GENERATE', 'MENTORING_ESCROW', 'PROMPT_PURCHASE'])
+export type ChainAction = z.infer<typeof ChainActionSchema>
+
+/** GET /api/chain/sign-payload?action=…&amount=…
+ *
+ *  **domain·types·nonce 를 프론트가 조립하지 않는다.** 필드 하나만 어긋나도
+ *  서명 검증이 실패하고 원인을 찾기 어렵다. 서버가 완성본을 내려준다.
+ *  받은 그대로 `signTypedData` 에 넘긴다. 블록체인 2차 회신 B-1·B-3 */
+export const SignPayloadSchema = z.object({
+  domain: z.object({
+    name: z.string(),
+    version: z.string(),
+    chainId: z.number(),
+    /** 행위마다 다르다 — 차감은 CrewToken, 멘토링은 MentoringEscrow */
+    verifyingContract: z.string(),
+  }),
+  types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
+  primaryType: z.string(),
+  message: z.record(z.string(), z.unknown()),
+})
+export type SignPayload = z.infer<typeof SignPayloadSchema>
+
+/** POST /api/chain/relay — 항상 Spring 으로. Node 로 직접 보내지 않는다.
+ *
+ *  **즉시 확정이 아니다.** `TX_PENDING` 이 먼저 오고 블록에 들어가면 바뀐다
+ *  (Sepolia 약 12초). 화면은 낙관적으로 반영하고 나중에 정정한다. */
+export const RelayAckSchema = z.object({
+  status: z.enum(['TX_PENDING', 'CONFIRMED', 'FAILED']),
+  txHash: z.string().nullable(),
+})
+
+/** POST /api/studio/generate → 202 */
+export const GenerateAckSchema = z.object({
+  jobId: z.string(),
+  /** 서버가 잡아둔 금액. 프론트가 빼서 계산하지 않는다 —
+   *  다른 탭에서 동시에 쓰면 어긋난다. BE 협의 ★스튜디오 E-1 */
+  holdAmount: z.number(),
+  balanceAfterHold: z.number(),
+})
+
+/** GET /api/studio/jobs/:id — 2초 간격 폴링, 120초 상한. BE 협의 2-12 */
+export const GenerateJobSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('running'), progress: z.number(), etaSec: z.number().nullable() }),
+  z.object({
+    status: z.literal('done'),
+    workId: z.string(),
+    mediumUrl: z.string(),
+    width: z.number(),
+    height: z.number(),
+  }),
+  z.object({
+    status: z.literal('failed'),
+    code: z.string(),
+    /** 사용자가 제일 먼저 묻는 게 이거다 */
+    refunded: z.boolean(),
+  }),
+])
+export type GenerateJob = z.infer<typeof GenerateJobSchema>
+
+/** 스튜디오에서 만들었지만 아직 출품하지 않은 것 포함. SC-13 「오늘 만든 것」 */
+export const StudioCreationSchema = z.object({
+  workId: z.string(),
+  mediumUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+  prompt: z.string(),
+  modelName: z.string(),
+  createdAt: z.string(),
+  /** 출품했는지. 만든 걸 전부 리그에 올리게 강제하면 실험을 안 하게 된다 */
+  submitted: z.boolean(),
+})
+export type StudioCreation = z.infer<typeof StudioCreationSchema>
+export const StudioCreationListSchema = z.array(StudioCreationSchema)
+
+/** GET /api/studio/works/:id/classification — SC-14
+ *
+ *  확신도 임계값은 **서버가 판단한다.** 낮으면 `candidates` 를 채워 보낸다.
+ *  프론트가 숫자를 들고 있으면 모델이 바뀔 때 양쪽을 고쳐야 한다.
+ *  BE 협의 ★스튜디오 G-1 */
+export const ClassificationSchema = z.object({
+  /** null 이면 **AI 가 판단하지 못한 것**이다. 이때는 사용자가 직접 고르고
+   *  그 선택은 변경 횟수를 소모하지 않는다. 명세 §8.5 엣지 */
+  primary: z.object({ styleId: z.string(), confidence: z.number() }).nullable(),
+  /** 확신도가 낮을 때만. 비어 있으면 서버가 확신한 것이다 */
+  candidates: z.array(z.object({ styleId: z.string(), confidence: z.number() })),
+  secondary: z.array(z.string()),
+  tags: z.array(z.string()),
+  safety: z.object({
+    verdict: z.enum(['pass', 'review', 'block']),
+    reason: z.string().nullable(),
+  }),
+  /** 대표 스타일은 1회만 바꿀 수 있다. 무제한이면 레이팅 세탁에 쓰인다. §8.5 */
+  styleChangeLeft: z.number(),
+})
+export type Classification = z.infer<typeof ClassificationSchema>
+
+/** POST /api/studio/upload → 업로드 직후. 분류는 아직 안 끝났다 */
+export const UploadAckSchema = z.object({
+  workId: z.string(),
+  mediumUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+})

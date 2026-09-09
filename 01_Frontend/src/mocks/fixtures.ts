@@ -245,3 +245,148 @@ export function finishSession(s: MockSession) {
 
   return { pairsDone: s.picks.length, tokensEarned, picked }
 }
+
+/* ── 스튜디오 ─────────────────────────────────────────────────
+ *
+ * 🟡 단가는 잠정값이다. 블록체인 스펙 v8 의 `SDXL Turbo 10 … DALL·E 3 40` 을
+ *    그대로 옮겼고, BE 확정을 기다린다. BE-협의사항 ★스튜디오 F
+ *
+ * 기준은 명세 §6.8 — **투표 한 세션에 이미지 한 장.** 10쌍이 20 T 이므로
+ * 중간 단가가 20 근처여야 그 비율이 성립한다.
+ */
+
+export const STUDIO_MODELS = [
+  { id: 'sdxl-turbo', name: 'SDXL Turbo', priceToken: 10, sortOrder: 0 },
+  { id: 'sdxl', name: 'SDXL 1.0', priceToken: 16, sortOrder: 1 },
+  { id: 'flux-schnell', name: 'FLUX.1 schnell', priceToken: 18, sortOrder: 2 },
+  { id: 'flux-dev', name: 'FLUX.1 dev', priceToken: 24, sortOrder: 3 },
+  { id: 'sd35-large', name: 'Stable Diffusion 3.5 Large', priceToken: 30, sortOrder: 4 },
+  { id: 'dalle3', name: 'DALL·E 3', priceToken: 40, sortOrder: 5 },
+].map((m) => ({
+  ...m,
+  isActive: true,
+  // DALL·E 3 만 지원 비율이 좁다. 「모델이 지원 안 하는 조합」이 실제로 있는
+  // 상태를 만들어둬야 그 분기가 화면에서 확인된다
+  aspects:
+    m.id === 'dalle3'
+      ? (['1:1', '16:9', '9:16'] as const).slice()
+      : (['1:1', '4:5', '3:2', '16:9', '9:16'] as const).slice(),
+  resolutions:
+    m.id === 'sdxl-turbo' ? [1024 as const] : [1024 as const, 1536 as const, 2048 as const],
+}))
+
+/* ── 스튜디오 생성 잡 ─────────────────────────────────────────
+ *
+ * 메모리에만 산다. 실제 서버는 큐와 DB 를 쓴다.
+ * 🟡 홀드·확정·해제 규격이 안 와서 프론트 가정대로 만들었다. BE 협의 ★스튜디오 E
+ */
+
+interface MockJob {
+  jobId: string
+  startedAt: number
+  holdAmount: number
+  prompt: string
+  modelName: string
+  /** 몇 번째 잡인지. 결과 그림을 돌려쓰는 데 쓴다 */
+  seq: number
+}
+
+const jobs = new Map<string, MockJob>()
+let jobSeq = 0
+
+/** 생성이 끝나는 데 걸리는 시간. 폴링이 실제로 도는 걸 보려면 즉시 끝나면 안 된다 */
+const JOB_MS = 6000
+
+export function createJob(holdAmount: number, prompt: string, modelName: string) {
+  const jobId = `j${Date.now()}${jobs.size}`
+  jobs.set(jobId, { jobId, startedAt: Date.now(), holdAmount, prompt, modelName, seq: jobSeq++ })
+  return jobs.get(jobId)!
+}
+
+export function jobStatus(jobId: string) {
+  const j = jobs.get(jobId)
+  if (!j) return null
+
+  const elapsed = Date.now() - j.startedAt
+  if (elapsed < JOB_MS) {
+    return {
+      status: 'running' as const,
+      progress: Math.min(95, Math.round((elapsed / JOB_MS) * 100)),
+      etaSec: Math.max(1, Math.ceil((JOB_MS - elapsed) / 1000)),
+    }
+  }
+
+  // 결과는 목 그림에서 가져온다. 새 작품을 만들지 않고 기존 것을 빌린다 —
+  // 생성 결과가 갤러리에도 뜨면 목 데이터가 꼬인다
+  const w = WORKS[(j.seq * 13) % WORKS.length]!
+  studioCreations.unshift({
+    workId: w.workId,
+    mediumUrl: w.thumbUrl,
+    width: w.width,
+    height: w.height,
+    prompt: j.prompt,
+    modelName: j.modelName,
+    createdAt: new Date().toISOString(),
+    submitted: false,
+  })
+  jobs.delete(jobId)
+
+  return {
+    status: 'done' as const,
+    workId: w.workId,
+    mediumUrl: w.thumbUrl,
+    width: w.width,
+    height: w.height,
+  }
+}
+
+/** 오늘 만든 것. 새로 만들수록 앞에 쌓인다 */
+export const studioCreations: Array<{
+  workId: string
+  mediumUrl: string
+  width: number
+  height: number
+  prompt: string
+  modelName: string
+  createdAt: string
+  submitted: boolean
+}> = []
+
+/** 분류 결과.
+ *
+ *  작품 번호로 결과를 갈라서 **확신·불확신·경계·차단이 전부 화면에서 확인되게** 한다.
+ *  하나만 만들어두면 나머지 분기가 도는지 알 수 없다. */
+export function classify(workId: string) {
+  const w = WORKS.find((x) => x.workId === workId)
+  const i = Number(workId) - 1000
+  const styleId = w?.styleId ?? '1'
+
+  // 아주 가끔 AI 가 아예 판단을 못 한다. 그 갈래도 화면에서 확인돼야 한다
+  const failed = i % 17 === 5
+  const sure = !failed && i % 5 !== 3
+  const verdict = i % 11 === 7 ? 'review' : i % 23 === 19 ? 'block' : 'pass'
+
+  return {
+    primary: failed ? null : { styleId, confidence: sure ? 0.86 + (i % 12) / 100 : 0.41 },
+    candidates:
+      sure || failed
+        ? []
+        : [
+            { styleId, confidence: 0.41 },
+            { styleId: String(((i + 2) % 8) + 1), confidence: 0.33 },
+            { styleId: String(((i + 5) % 8) + 1), confidence: 0.26 },
+          ],
+    secondary: i % 3 === 0 ? [String(((i + 3) % 8) + 1)] : [],
+    tags: w?.tags ?? ['야경', '골목'],
+    safety: {
+      verdict,
+      reason:
+        verdict === 'review'
+          ? '사람이 한 번 더 봅니다'
+          : verdict === 'block'
+            ? '폭력적 요소로 판단되었습니다'
+            : null,
+    },
+    styleChangeLeft: 1,
+  }
+}

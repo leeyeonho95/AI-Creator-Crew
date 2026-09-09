@@ -6,6 +6,11 @@ import {
   finishSession,
   getSession,
   MIN_WORKS_TO_PLAY,
+  STUDIO_MODELS,
+  classify,
+  createJob,
+  jobStatus,
+  studioCreations,
   STYLES,
   WORKS,
   workDetail,
@@ -25,6 +30,10 @@ const BASE = import.meta.env.VITE_API_BASE ?? '/api'
 const url = (path: string) => `${BASE}${path}`
 
 const PAGE_SIZE = 24
+
+/** 목 안에서만 움직이는 값. 홀드가 잔액에 반영되는 걸 보려면 어딘가 들고 있어야 한다 */
+let mockBalance = 1240
+let mockNonce = 7
 
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
@@ -49,7 +58,7 @@ export const handlers = [
         { status: 401 },
       )
     }
-    return HttpResponse.json(MOCK_ME)
+    return HttpResponse.json({ ...MOCK_ME, tokenBalance: mockBalance })
   }),
 
   http.get(url('/styles'), () => HttpResponse.json(STYLES)),
@@ -191,6 +200,117 @@ export const handlers = [
     const body = (await request.json()) as { winnerId: string }
     s.picks.push(body.winnerId)
     return HttpResponse.json({ donePairs: s.picks.length })
+  }),
+
+  /* ── 스튜디오 ─────────────────────────────────────────── */
+
+  http.get(url('/studio/models'), () =>
+    HttpResponse.json([...STUDIO_MODELS].sort((a, b) => a.sortOrder - b.sortOrder)),
+  ),
+
+  /** 서버가 완성된 EIP-712 payload 를 내려준다. 프론트는 조립하지 않는다.
+   *  블록체인 2차 회신 B-1·B-3 */
+  http.get(url('/chain/sign-payload'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const action = q.get('action') ?? 'STUDIO_GENERATE'
+    const amount = Number(q.get('amount') ?? 0)
+    await delay(200)
+
+    return HttpResponse.json({
+      domain: {
+        name: 'ARKK',
+        version: '1',
+        chainId: 11155111,
+        verifyingContract: '0x0000000000000000000000000000000000000001',
+      },
+      types: {
+        Spend: [
+          { name: 'action', type: 'string' },
+          { name: 'amount', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+        ],
+      },
+      primaryType: 'Spend',
+      message: {
+        action,
+        amount,
+        nonce: mockNonce++,
+        deadline: Math.floor(Date.now() / 1000) + 600,
+      },
+    })
+  }),
+
+  /** 항상 Spring 으로 온다. Node 는 컨테이너 안에서만 붙는다 */
+  http.post(url('/chain/relay'), async () => {
+    await delay(400)
+    // 즉시 확정이 아니다. 화면은 낙관적으로 반영하고 나중에 정정한다
+    return HttpResponse.json({ status: 'TX_PENDING', txHash: `0x${'ab'.repeat(32)}` })
+  }),
+
+  http.post(url('/studio/generate'), async ({ request }) => {
+    const b = (await request.json()) as { modelId: string; prompt: string }
+    const model = STUDIO_MODELS.find((m) => m.id === b.modelId)
+    if (!model) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: '없는 모델입니다' },
+        { status: 400 },
+      )
+    }
+    if (model.priceToken > mockBalance) {
+      return HttpResponse.json(
+        {
+          code: 'INSUFFICIENT_TOKEN',
+          message: '토큰이 부족합니다',
+          detail: { required: model.priceToken, balance: mockBalance },
+        },
+        { status: 409 },
+      )
+    }
+
+    // 오프체인 홀드. 잔액에서 뺀 것처럼 보인다
+    mockBalance -= model.priceToken
+    const job = createJob(model.priceToken, b.prompt, model.name)
+    await delay(300)
+
+    return HttpResponse.json(
+      { jobId: job.jobId, holdAmount: model.priceToken, balanceAfterHold: mockBalance },
+      { status: 202 },
+    )
+  }),
+
+  http.get(url('/studio/jobs/:id'), ({ params }) => {
+    const s = jobStatus(String(params['id']))
+    if (!s) {
+      return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작업입니다' }, { status: 404 })
+    }
+    return HttpResponse.json(s)
+  }),
+
+  http.get(url('/studio/creations'), () => HttpResponse.json(studioCreations)),
+
+  http.post(url('/studio/upload'), async () => {
+    await delay(700)
+    // 업로드한 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다
+    const w = WORKS[(studioCreations.length * 7 + 3) % WORKS.length]!
+    return HttpResponse.json({
+      workId: w.workId,
+      mediumUrl: w.thumbUrl,
+      width: w.width,
+      height: w.height,
+    })
+  }),
+
+  http.get(url('/studio/works/:id/classification'), async ({ params }) => {
+    await delay(900)
+    return HttpResponse.json(classify(String(params['id'])))
+  }),
+
+  http.post(url('/studio/works/:id/submit'), async ({ params }) => {
+    const found = studioCreations.find((c) => c.workId === String(params['id']))
+    if (found) found.submitted = true
+    await delay(400)
+    return HttpResponse.json({ workId: String(params['id']), submitted: true })
   }),
 
   http.post(url('/play/:sid/finish'), async ({ params }) => {
