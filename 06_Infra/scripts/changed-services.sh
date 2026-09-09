@@ -5,6 +5,7 @@
 #   changed-services.sh                 # HEAD~1..HEAD 비교
 #   changed-services.sh --since <sha>   # <sha>..HEAD 비교 (웹훅의 before)
 #   changed-services.sh --all           # 존재하는 서비스 전부
+#   changed-services.sh --kind check    # 배포하지 않고 테스트만 할 대상 (03_Chain/contracts)
 #
 # Dockerfile 이 아직 없는 서비스는 결과에서 제외한다.
 # 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돌게 하려는 것이다.
@@ -14,24 +15,32 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 SINCE=''
 ALL=0
+KIND='build'
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --since) SINCE="${2:-}"; shift 2 ;;
         --all)   ALL=1; shift ;;
+        --kind)  KIND="${2:-}"; shift 2 ;;
         *) die "알 수 없는 인자: $1" ;;
     esac
 done
+
+case "$KIND" in
+    build) TARGETS="$APP_SERVICES";   EXISTS=service_exists ;;
+    check) TARGETS="$CHECK_SERVICES"; EXISTS=check_service_exists ;;
+    *) die "--kind 는 build 또는 check 여야 한다 (받은 값: '${KIND}')" ;;
+esac
 
 cd "$REPO_ROOT"
 
 emit() {
     local out='' svc
     for svc in "$@"; do
-        if service_exists "$svc"; then
+        if "$EXISTS" "$svc"; then
             out="${out}${out:+ }${svc}"
         else
-            warn "$svc: $(service_dir "$svc")/Dockerfile 이 없다 — 건너뜀"
+            warn "$svc: $(service_dir "$svc") 가 아직 구현되지 않았다 — 건너뜀"
         fi
     done
     echo "$out"
@@ -39,7 +48,7 @@ emit() {
 
 if [ "$ALL" -eq 1 ]; then
     warn '전체 재빌드 모드'
-    emit $APP_SERVICES
+    emit $TARGETS
     exit 0
 fi
 
@@ -52,7 +61,7 @@ elif git rev-parse -q --verify 'HEAD~1' >/dev/null 2>&1; then
     BASE='HEAD~1'
 else
     warn '비교할 이전 커밋이 없다. 전체를 빌드한다'
-    emit $APP_SERVICES
+    emit $TARGETS
     exit 0
 fi
 
@@ -60,7 +69,7 @@ CHANGED="$(git diff --name-only "${BASE}" HEAD)"
 warn "변경 파일 $(printf '%s\n' "$CHANGED" | grep -c . || true) 개 (${BASE}..HEAD)"
 
 selected=''
-for svc in $APP_SERVICES; do
+for svc in $TARGETS; do
     dir="$(service_dir "$svc")"
     if printf '%s\n' "$CHANGED" | grep -q "^${dir}/"; then
         selected="${selected}${selected:+ }${svc}"

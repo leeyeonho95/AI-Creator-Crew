@@ -20,6 +20,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+require_docker
 cd "$REPO_ROOT"
 
 if [ -z "${SERVICES// /}" ]; then
@@ -55,6 +56,11 @@ node_image() {
 # 소스만 바인드 마운트로 넘기고, 쓰기가 많은 경로는 볼륨으로 뺀다.
 NPM_CACHE_VOL='a302-npm-cache'
 PIP_CACHE_VOL='a302-pip-cache'
+# hardhat 은 solc 컴파일러를 HOME/.cache 아래 받는다 (0.8.24, 약 15MB).
+# HOME 이 매번 새로 생기면 빌드마다 다시 받는다.
+HOME_CACHE_VOL='a302-home-cache'
+# Gradle 의존성은 수백 MB다. 워크스페이스가 매번 지워지므로 볼륨에 둔다.
+GRADLE_CACHE_VOL='a302-gradle-cache'
 
 # 볼륨은 root 소유로 만들어지는데 컨테이너는 실행 uid(jenkins)로 돌린다.
 # 그냥 붙이면 npm 이 캐시에 못 쓰고 조용히 느려지기만 한다. 생성 시 한 번 넘겨준다.
@@ -84,9 +90,10 @@ run_in() {
         -v "${REPO_ROOT}/${dir}:/app" -w /app \
         -v "${NPM_CACHE_VOL}:/npm-cache" \
         -v "${PIP_CACHE_VOL}:/pip-cache" \
+        -v "${HOME_CACHE_VOL}:/home/ci" \
         "${extra[@]}" \
         -u "$(id -u):$(id -g)" \
-        -e HOME=/tmp \
+        -e HOME=/home/ci \
         -e npm_config_cache=/npm-cache \
         -e PIP_CACHE_DIR=/pip-cache \
         "$image" sh -euc "$cmd"
@@ -94,13 +101,34 @@ run_in() {
 
 ensure_cache_volume "$NPM_CACHE_VOL"
 ensure_cache_volume "$PIP_CACHE_VOL"
+ensure_cache_volume "$HOME_CACHE_VOL"
+ensure_cache_volume "$GRADLE_CACHE_VOL"
 
 for svc in $SERVICES; do
     case "$svc" in
         backend)
+            # Jenkins 컨테이너 안에서 gradlew 를 그대로 돌리면 안 된다.
+            #
+            # 테스트가 Testcontainers 로 postgres/redis 를 띄운다. Testcontainers 는
+            # 컨테이너를 호스트 데몬에 만들고, 테스트 JVM 은 localhost:<랜덤포트> 로 붙는다.
+            # JVM 이 다른 컨테이너 안에 있으면 그 localhost 는 호스트가 아니라 자기 자신이라
+            # 연결이 안 된다.
+            #
+            # --network host 로 호스트 네트워크 네임스페이스에 넣으면
+            # 평범한 호스트에서 돌리는 것과 똑같아진다. 우회 설정이 필요 없다.
+            # docker.sock 도 넘겨야 Testcontainers 가 컨테이너를 만들 수 있다.
             if [ -x 02_Backend/gradlew ]; then
-                log '02_Backend — gradle test'
-                ( cd 02_Backend && ./gradlew --no-daemon test )
+                log '02_Backend — gradle test (eclipse-temurin:21-jdk-alpine, --network host)'
+                docker run --rm --network host \
+                    -v /var/run/docker.sock:/var/run/docker.sock \
+                    -v "${REPO_ROOT}/02_Backend:/app" -w /app \
+                    -v "${GRADLE_CACHE_VOL}:/home/ci/.gradle" \
+                    -u "$(id -u):$(id -g)" \
+                    --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+                    -e HOME=/home/ci \
+                    -e GRADLE_USER_HOME=/home/ci/.gradle \
+                    eclipse-temurin:21-jdk-alpine \
+                    sh -euc './gradlew --no-daemon --console=plain test'
             else
                 warn '02_Backend/gradlew 없음 — 건너뜀'
             fi
@@ -132,6 +160,22 @@ for svc in $SERVICES; do
                     "$(node_modules_volume chain-listener)"
             else
                 warn '03_Chain/listener 테스트 없음 — 건너뜀'
+            fi
+            ;;
+        contracts)
+            # 03_Chain/contracts 는 배포하지 않는다. 온체인에 올라가는 코드라
+            # 컨테이너로 돌 물건이 아니다. 테스트만 돌린다.
+            #
+            # 로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로
+            # 개인키도 가스비도 필요 없다. hardhat.config.js 가
+            # DEPLOYER_PRIVATE_KEY 가 비어있어도 동작하도록 조건부로 넣는다.
+            if [ -f 03_Chain/contracts/package.json ]; then
+                log "03_Chain/contracts — hardhat test ($(node_image 03_Chain/contracts))"
+                run_in "$(node_image 03_Chain/contracts)" 03_Chain/contracts \
+                    'npm ci --no-audit --no-fund --prefer-offline && npx hardhat test' \
+                    "$(node_modules_volume contracts)"
+            else
+                warn '03_Chain/contracts 없음 — 건너뜀'
             fi
             ;;
         *) warn "알 수 없는 서비스: ${svc}" ;;

@@ -18,6 +18,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+require_docker
 resolve_env "$ENV_ARG"
 BACKUP_DIR="${DEPLOY_DIR}/backups"
 STAMP="$(date +%F-%H%M)"

@@ -22,10 +22,18 @@ services:
     ports:
       - "127.0.0.1:8081:8080"
     environment:
-      SPRING_PROFILES_ACTIVE: dev
+      # 백엔드에는 local 과 prod 프로파일만 있다 (application-{local,prod}.yml).
+      # dev 를 주면 application-dev.yml 이 없어 datasource·redis 설정이
+      # 아무 데서도 오지 않아 기동에 실패한다.
+      #
+      # Spring 프로파일은 "환경 이름"이 아니라 "설정 형태"다. dev 스택도
+      # 실제 Postgres·Redis 를 쓰는 배포 환경이라 prod 형태가 맞다.
+      # 백엔드가 application-dev.yml 을 추가하면 그때 dev 로 바꾼다.
+      SPRING_PROFILES_ACTIVE: prod
       JAVA_TOOL_OPTIONS: "-Xms256m -Xmx768m -XX:+UseG1GC"
       LOGGING_LEVEL_ROOT: INFO
-      LOGGING_LEVEL_COM_A302: DEBUG
+      # 패키지는 com.ssafy.aicc 다. com.a302 로 적혀 있어 아무 효과가 없었다.
+      LOGGING_LEVEL_COM_SSAFY_AICC: DEBUG
     deploy:
       resources:
         limits: { memory: 1G }
@@ -46,7 +54,10 @@ services:
         limits: { memory: 1G }
 
   redis:
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
+    # base 의 command 를 통째로 교체하므로 --requirepass 를 여기에도 써야 한다.
+    # 빠뜨리면 redis 는 인증 없이 뜨고 백엔드는 비밀번호로 붙으려다 실패한다.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}",
+              "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
     deploy:
       resources:
         limits: { memory: 256M }
