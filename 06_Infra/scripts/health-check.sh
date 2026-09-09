@@ -23,15 +23,6 @@ done
 
 resolve_env "$ENV_ARG"
 
-# Jenkins 컨테이너 안에서는 호스트의 127.0.0.1 에 닿을 수 없다.
-# docker-compose.infra.yml 이 host.docker.internal 을 host-gateway 로 매핑해 둔다.
-if [ -f /.dockerenv ]; then
-    HOST='host.docker.internal'
-else
-    HOST='127.0.0.1'
-fi
-log "검사 대상 호스트: ${HOST}"
-
 failed=0
 
 # 컨테이너가 이 프로젝트에 존재하는지
@@ -53,17 +44,42 @@ check_running() {
     return 0
 }
 
-# HTTP 응답을 기다린다
+# 호스트에 게시된 포트로 HTTP 응답을 기다린다.
+#
+# 검사 컨테이너를 `--network host` 로 띄우는 것이 핵심이다.
+# 서비스 포트는 CLAUDE.md 규칙 4 에 따라 127.0.0.1 에만 게시된다.
+# Jenkins 컨테이너에서 host.docker.internal(=브리지 게이트웨이 172.17.0.1)로
+# 부르면 루프백 리스너에 닿지 못하고, ufw 가 DROP 해서 "거부"가 아니라
+# "타임아웃"이 난다. 실제로 이것 때문에 Verify 가 통과하지 못했다.
+#
+# --network host 로 호스트 네트워크 네임스페이스에 들어가면
+# 127.0.0.1 이 호스트의 진짜 루프백이 된다. nginx 가 쓰는 경로와 동일하다.
+# docker run 은 호스트 데몬이 실행하므로, 이 스크립트가 Jenkins 안에서 돌든
+# 호스트에서 직접 돌든 결과가 같다.
 wait_http() {
-    local label="$1" url="$2" i
-    for (( i = 1; i <= RETRIES; i++ )); do
-        if curl -fsS -m 5 -o /dev/null "$url"; then
-            log "${label} OK — ${url} (${i}회째)"
-            return 0
-        fi
-        sleep "$INTERVAL"
-    done
-    warn "${label} 실패 — ${url} 에서 ${RETRIES}회 응답 없음"
+    local svc="$1" port="$2" path="$3" cid
+    local url="http://127.0.0.1:${port}${path}"
+    log "${svc} 응답 확인 — ${url}"
+
+    if docker run --rm --network host alpine sh -c "
+            for i in \$(seq 1 ${RETRIES}); do
+                if wget -q -O /dev/null -T 5 '${url}'; then
+                    echo \"    응답 OK (\${i}회째)\"
+                    exit 0
+                fi
+                sleep ${INTERVAL}
+            done
+            exit 1
+        "; then
+        return 0
+    fi
+
+    warn "${svc} 실패 — ${url} 에서 ${RETRIES}회 응답 없음"
+    cid="$(compose_deploy ps -q "$svc" 2>/dev/null || true)"
+    if [ -n "$cid" ]; then
+        warn "${svc} 최근 로그:"
+        docker logs --tail 40 "$cid" 2>&1 | sed 's/^/    /' >&2
+    fi
     return 1
 }
 
@@ -87,10 +103,10 @@ for svc in $APP_SERVICES; do
 
     case "$svc" in
         frontend)
-            wait_http 'frontend' "http://${HOST}:$(frontend_port)/" || failed=1
+            wait_http 'frontend' "$(frontend_port)" '/' || failed=1
             ;;
         backend)
-            wait_http 'backend' "http://${HOST}:$(backend_port)/api/health" || failed=1
+            wait_http 'backend' "$(backend_port)" '/api/health' || failed=1
             ;;
         *)
             # ml 과 chain-listener 는 호스트 포트를 열지 않는다.
