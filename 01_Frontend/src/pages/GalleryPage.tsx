@@ -31,7 +31,7 @@ export default function GalleryPage() {
   }, [works])
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-6xl space-y-5">
       <SearchBar tags={tags} total={total} onAdd={addTag} onRemove={removeTag} />
 
       {/* 함께 쓰인 태그. 사용자가 태그를 외우고 있지 않아도 좁혀갈 수 있게 한다 */}

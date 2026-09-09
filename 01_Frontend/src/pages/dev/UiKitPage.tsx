@@ -5,7 +5,8 @@ import { Rating } from '@/shared/ui/Rating'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { BackButton } from '@/shared/ui/BackButton'
 import { WorkCard } from '@/shared/ui/WorkCard'
-import { commonArea, fitToArea } from '@/shared/lib/fitArea'
+import { VoteArena } from '@/features/vote/ui/VoteArena'
+import type { Pair } from '@/shared/api/schema'
 import { TIERS } from '@/shared/lib/rating'
 
 /* 공통 컴포넌트 미리보기.
@@ -40,15 +41,26 @@ const SIZES: Array<[number, number]> = [
   [512, 512],
 ]
 
-export default function UiKitPage() {
-  // 투표 화면 면적 정규화 시연 — 극단적으로 다른 두 장
-  const left = { width: 4096, height: 4096 }
-  const right = { width: 800, height: 1600 }
-  const box = { width: 320, height: 320 }
-  const area = commonArea(left, right, box)
-  const leftFit = fitToArea(left, area)
-  const rightFit = fitToArea(right, area)
+const pairOf = (
+  label: string,
+  a: [number, number],
+  b: [number, number],
+): { label: string; pair: Pair } => ({
+  label,
+  pair: {
+    pairId: label,
+    a: { workId: `${label}-a`, mediumUrl: ph(a[0], a[1]), width: a[0], height: a[1] },
+    b: { workId: `${label}-b`, mediumUrl: ph(b[0], b[1]), width: b[0], height: b[1] },
+  },
+})
 
+const VOTE_CASES = [
+  pairOf('세로 9:16  vs  가로 16:9', [900, 1600], [1600, 900]),
+  pairOf('정사각  vs  세로 4:5', [1024, 1024], [1024, 1280]),
+  pairOf('정사각  vs  6:1 파노라마 — 클램프 동작', [1024, 1024], [3000, 500]),
+]
+
+export default function UiKitPage() {
   return (
     <div className="space-y-12">
       <BackButton />
@@ -162,31 +174,29 @@ export default function UiKitPage() {
         </div>
       </Section>
 
-      <Section title="투표 화면 면적 정규화">
+      <Section title="투표 화면 — 면적 정규화와 버튼 정렬">
         <p className="mb-4 max-w-xl text-sm text-ink-2">
-          4096×4096 과 800×1600 이다. 비율은 그대로인데{' '}
-          <b className="text-ink">렌더 면적이 같다.</b> 면적이 다르면 그 차이가 승패에 섞이고 Elo 가
-          그걸 실력으로 기록한다.
+          비율이 달라도 <b className="text-ink">렌더 면적이 같다.</b> 면적이 다르면 그 차이가 승패에
+          섞이고 Elo 가 그걸 실력으로 기록한다.
+          <br />
+          <b className="text-ink">버튼은 항상 같은 높이에 선다.</b> 이미지 밑에 붙이면 세로·가로에
+          따라 y 가 움직여서 매 쌍마다 마우스를 다시 조준해야 한다.
         </p>
-        <div className="flex items-center gap-6 rounded-sm bg-sunken p-6">
-          {[
-            { nat: left, fit: leftFit },
-            { nat: right, fit: rightFit },
-          ].map(({ nat, fit }) => (
-            <div key={`${nat.width}x${nat.height}`} className="text-center">
-              <img
-                src={ph(nat.width, nat.height)}
-                style={{ width: fit.width, height: fit.height }}
-                alt=""
-                className="rounded-sm"
-              />
-              <span className="mt-2 block font-mono text-[10px] text-mute">
-                {Math.round(fit.width)}×{Math.round(fit.height)} · 면적{' '}
-                {Math.round((fit.width * fit.height) / 1000)}k
-              </span>
+
+        {VOTE_CASES.map((c) => (
+          <div key={c.label} className="mb-10">
+            <p className="mb-3 font-mono text-[11px] tracking-widest text-mute">{c.label}</p>
+            <div className="rounded-sm bg-sunken p-6">
+              <VoteArena pair={c.pair} onPick={() => {}} />
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
+
+        <p className="max-w-xl text-sm text-ink-2">
+          마지막 경우가 <b className="text-ink">비율 클램프</b>다. 6:1 파노라마는 2:1 상자 안에
+          여백을 두고 들어간다. 클램프가 없으면 정사각이 235px 까지 쪼그라들어{' '}
+          <b className="text-ink">파노라마를 올린 사람이 아니라 상대가 손해를 본다.</b>
+        </p>
       </Section>
 
       <Section title="빈 상태">

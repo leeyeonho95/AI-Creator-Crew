@@ -144,6 +144,8 @@ export function workDetail(id: string): WorkDetail | null {
         : i % 3 === 1
           ? { visibility: 'for_sale', price: 80 }
           : { visibility: 'private' },
+    status: 'approved',
+    isHidden: false,
     isMine: i === 2,
     createdAt: new Date(Date.UTC(2026, 7, 1 + (i % 28), 3, 0, 0)).toISOString(),
   }
@@ -156,6 +158,11 @@ export function workDetail(id: string): WorkDetail | null {
  */
 
 export const MIN_WORKS_TO_PLAY = 8
+
+/** 하루에 받을 수 있는 토큰 상한. 투표와 안목 게임을 합산한다.
+ *  블록체인 스펙 v8 §0 — 5판 = 50쌍 = 100 T */
+export const DAILY_REWARD_CAP = 100
+export const TOKENS_PER_PAIR = 2
 
 interface MockSession {
   sessionId: string
@@ -239,8 +246,8 @@ export function finishSession(s: MockSession) {
     }
   })
 
-  // 10쌍 = 20 T. 중간 이탈이면 비례 지급. 블록체인 스펙 §0
-  const tokensEarned = Math.floor(s.picks.length * 2)
+  // 쌍당 2 T. 10쌍 = 20 T. 중간 이탈이면 비례 지급. 블록체인 스펙 v8 §0
+  const tokensEarned = s.picks.length * TOKENS_PER_PAIR
   sessions.delete(s.sessionId)
 
   return { pairsDone: s.picks.length, tokensEarned, picked }

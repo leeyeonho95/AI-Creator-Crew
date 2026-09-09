@@ -28,7 +28,7 @@ export default function WorkDetailPage() {
   const measuring = w.rating === null
 
   return (
-    <div>
+    <div className="mx-auto max-w-6xl">
       <BackButton />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -157,7 +157,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function Skeleton() {
   return (
-    <div>
+    <div className="mx-auto max-w-6xl">
       <BackButton />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="aspect-[4/3] w-full animate-pulse rounded-sm bg-sunken" />
