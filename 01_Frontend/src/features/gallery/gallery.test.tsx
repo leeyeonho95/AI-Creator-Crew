@@ -1,0 +1,140 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setupServer } from 'msw/node'
+import { handlers } from '@/mocks/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import GalleryPage from '@/pages/GalleryPage'
+import WorkDetailPage from '@/pages/WorkDetailPage'
+import { WORKS } from '@/mocks/fixtures'
+
+/* 갤러리 통합 테스트.
+ *
+ * 브라우저에서 눈으로 보는 것과 같은 경로를 노드에서 돈다.
+ * 실제 MSW 핸들러를 그대로 쓰므로, 목 응답이 노출표를 어기면 여기서 걸린다.
+ */
+
+const server = setupServer(...handlers)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+describe('SC-04 갤러리', () => {
+  it('작품 카드가 뜬다', async () => {
+    renderWithProviders(<GalleryPage />)
+    const imgs = await screen.findAllByRole('img', {}, { timeout: 4000 })
+    expect(imgs.length).toBeGreaterThan(10)
+  })
+
+  it('카드에 창작자·레이팅·티어가 없다 — 이 화면의 핵심 규칙', async () => {
+    const { container } = renderWithProviders(<GalleryPage />)
+    await screen.findAllByRole('img', {}, { timeout: 4000 })
+
+    const grid = container.querySelector('.columns-2')!
+    const text = grid.textContent ?? ''
+
+    // 목 데이터의 창작자 닉네임이 하나라도 새어나오면 안 된다
+    for (const nick of ['도시산책', '밤의결', '오후네시']) {
+      expect(text).not.toContain(nick)
+    }
+    // 레이팅·티어 표기도 없어야 한다
+    expect(text).not.toMatch(/경기|측정 중|브론즈|실버|골드|플래티넘|다이아/)
+    expect(within(grid as HTMLElement).queryAllByRole('figure')).toHaveLength(0)
+  })
+
+  it('이미지마다 width·height 가 박혀 있다 — 로드 전에 자리를 잡아야 한다', async () => {
+    renderWithProviders(<GalleryPage />)
+    const imgs = await screen.findAllByRole('img', {}, { timeout: 4000 })
+
+    for (const img of imgs.slice(0, 8)) {
+      expect(img).toHaveAttribute('width')
+      expect(img).toHaveAttribute('height')
+      expect(img.style.aspectRatio).toBeTruthy()
+    }
+  })
+
+  it('총 결과 수가 표시된다', async () => {
+    renderWithProviders(<GalleryPage />)
+    expect(await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('스타일 필터를 누르면 결과가 줄고 URL 에 남는다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderWithProviders(<GalleryPage />)
+
+    await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })
+    await user.click(screen.getByRole('button', { name: /사실적/ }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('style=1')
+    })
+    const expected = WORKS.filter((w) => w.styleId === '1').length
+    expect(await screen.findByText(`${expected}점`)).toBeInTheDocument()
+  })
+
+  it('해시태그는 겹칠수록 결과가 준다 — AND 다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<GalleryPage />)
+    await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })
+
+    const input = screen.getByLabelText('해시태그 검색')
+    await user.type(input, '야경{Enter}')
+
+    const one = WORKS.filter((w) => w.tags.includes('야경')).length
+    expect(await screen.findByText(`${one}점`)).toBeInTheDocument()
+    expect(one).toBeLessThan(WORKS.length)
+  })
+
+  it('태그를 대문자·공백으로 넣어도 정규화된다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderWithProviders(<GalleryPage />)
+    await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('해시태그 검색'), '  #야 경 {Enter}')
+    await waitFor(() => {
+      expect(decodeURIComponent(router.state.location.search)).toContain('tags=야경')
+    })
+  })
+
+  it('결과가 없으면 무엇을 하면 되는지 알려준다', async () => {
+    renderWithProviders(<GalleryPage />, { route: '/?tags=없는태그' })
+    expect(
+      await screen.findByText('조건에 맞는 작품이 없습니다', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('SC-05 작품 상세', () => {
+  it('갤러리에서 뺐던 정보가 여기서 나온다', async () => {
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1005', path: '/works/:id' })
+    expect(await screen.findByText('@creator6', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText('성적')).toBeInTheDocument()
+  })
+
+  it('경기 10회 미만이면 레이팅 대신 측정 중이다', async () => {
+    // 픽스처에서 앞 4개는 경기 수가 10 미만이다
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1001', path: '/works/:id' })
+    expect(await screen.findByText('측정 중', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('판매 중인 프롬프트는 본문이 응답에 없다', async () => {
+    // id 1001 → i=1 → for_sale
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1001', path: '/works/:id' })
+    expect(await screen.findByText(/판매 중입니다/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.queryByText(/rainy alley/)).not.toBeInTheDocument()
+  })
+
+  it('비공개 프롬프트는 그렇게 말한다', async () => {
+    // id 1002 → i=2 → private
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1002', path: '/works/:id' })
+    expect(
+      await screen.findByText('창작자가 공개하지 않았습니다', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+  })
+
+  it('없는 작품이면 404', async () => {
+    renderWithProviders(<WorkDetailPage />, { route: '/works/999999', path: '/works/:id' })
+    expect(await screen.findByText('없는 페이지다', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+})
