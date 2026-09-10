@@ -23,7 +23,7 @@
 
 - 상태: 사용자 결정
 - 외부 업무 API는 별도 버전 segment 없이 `/api` prefix를 사용한다. `/internal`, `/actuator`, OpenAPI 문서 경로는 이 prefix와 분리한다.
-- JSON 성공 응답은 `{"data": ...}` envelope를 사용하고 오류는 `{"code", "message", "traceId", "fields"}` 형태로 중첩 없이 반환한다.
+- JSON 성공 응답은 `{"data": ...}` envelope를 사용하고 오류는 `{"code", "message", "traceId", "fields", "details"}` 형태로 중첩 없이 반환한다.
 - Frontend는 Error Code로 사용자 문구를 선택하고 Backend message는 안전한 fallback으로만 사용한다.
 - CORS는 profile별 origin allowlist로 제한하고 credential 허용 시 wildcard origin을 사용하지 않는다.
 - Style은 별도 테이블이 아니라 `tags.category = 'STYLE'`인 Tag로 관리한다.
@@ -47,7 +47,7 @@
 
 ## 유지하는 기술 결정
 
-PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Compose 로컬 DB, pgAdmin 4, DBML, snake_case, bigint identity PK를 유지한다. 실제 버전과 실행 파일은 아직 없다. JSONB는 외부 결과 등 유동적인 구조에만 쓰고 핵심 관계는 FK로 표현한다.
+PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Compose 로컬 DB, pgAdmin 4, DBML, snake_case, bigint identity PK를 유지한다. Java 21, Spring Boot 4.1.1과 Gradle Wrapper 9.7.1을 사용한다. JSONB는 외부 결과 등 유동적인 구조에만 쓰고 핵심 관계는 FK로 표현한다.
 
 외부 로그인 식별자와 User는 분리하고 서비스 JWT를 발급한다. 기존 정책인 제공자별 별도 계정과 이메일 자동 병합 금지를 유지한다. 우선 제공자와 JWT 갱신/로그아웃 정책은 정해야 한다. 개발 로그인은 local 전용이며 운영에서 비활성화한다.
 
