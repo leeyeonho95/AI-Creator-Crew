@@ -2,7 +2,6 @@ package com.ssafy.aicc.common.error;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -21,6 +20,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import com.ssafy.aicc.common.trace.TraceIdContext;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
@@ -94,7 +95,7 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ApiErrorResponse> handleUnexpectedException(Exception exception) {
-		String traceId = newTraceId();
+		String traceId = TraceIdContext.currentOrCreate();
 		log.error("Unexpected server error. traceId={}", traceId, exception);
 		return ResponseEntity.status(CommonErrorCode.INTERNAL_SERVER_ERROR.status())
 				.body(ApiErrorResponse.of(CommonErrorCode.INTERNAL_SERVER_ERROR, traceId));
@@ -115,14 +116,10 @@ public class GlobalExceptionHandler {
 			ErrorDetails details
 	) {
 		return ResponseEntity.status(errorCode.status())
-				.body(ApiErrorResponse.of(errorCode, message, newTraceId(), fields, details));
+				.body(ApiErrorResponse.of(errorCode, message, TraceIdContext.currentOrCreate(), fields, details));
 	}
 
 	private String safeReason(String reason) {
 		return reason == null ? "요청 값이 올바르지 않습니다." : reason;
-	}
-
-	private String newTraceId() {
-		return UUID.randomUUID().toString();
 	}
 }
