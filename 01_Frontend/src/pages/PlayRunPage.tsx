@@ -16,10 +16,17 @@ import { VoteArena } from '@/features/vote/ui/VoteArena'
 
 /* 큐가 이만큼 남으면 더 받는다.
  *
- * 3연타(30ms 간격)에 큐가 바닥나 **선택이 통째로 사라지는 걸** 확인했다.
+ * 연타(30ms 간격)에 큐가 바닥나 **선택이 통째로 사라지는 걸** 확인했다.
  * 큐가 비면 화면에 쌍이 없어서 키 입력이 그냥 버려진다.
- * 왕복 지연을 200ms 로 잡아도 3쌍 분량의 여유가 남게 키운다. */
-const PREFETCH_AT = 3
+ *
+ * **임계값이 왕복 지연을 덮어야 한다.** 30ms 간격으로 누르면 200ms 왕복
+ * 동안 7쌍이 나간다. 임계값이 3이면 정상 상태 큐가 5장뿐이라 보충이
+ * 제때 와야만 버티는데, 서버가 조금만 느려지면 그대로 바닥난다.
+ * 6으로 두면 큐가 10장에서 시작하므로 200ms 를 견디고도 3쌍이 남는다.
+ *
+ * BE 는 한 요청에 최대 3쌍을 준다. 그래도 효과가 다시 돌면서 채우므로
+ * 정상 상태는 9장이고, 여전히 임계값 위다. */
+const PREFETCH_AT = 6
 const BATCH = 5
 
 export default function PlayRunPage() {
@@ -44,9 +51,16 @@ export default function PlayRunPage() {
 
     fetching.current = true
     fetchPairs(session.sessionId, BATCH)
-      .then((r) => enqueue(r.pairs))
-      .catch(() => {})
-      .finally(() => {
+      // **플래그를 enqueue 보다 먼저 내린다.**
+      // finally 에 두면 enqueue 가 일으킨 리렌더로 이 효과가 다시 도는 시점에
+      // 아직 true 라서 그냥 빠져나간다. 플래그는 상태가 아니라 다시 돌 계기가
+      // 없고, 결국 한 배치를 받은 뒤로는 다음 선택 전까지 더 받지 않는다.
+      // 임계값을 아무리 올려도 큐가 한 배치에서 안 자라던 이유다.
+      .then((r) => {
+        fetching.current = false
+        enqueue(r.pairs)
+      })
+      .catch(() => {
         fetching.current = false
       })
   }, [session, queue.length, donePairs, target, enqueue])
