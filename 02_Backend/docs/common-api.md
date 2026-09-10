@@ -1,0 +1,80 @@
+# 공통 API 기반 구현 현황
+
+이 문서는 `S15P21A302-174`에서 실제 구현한 공통 API 기반을 설명한다. Frontend와 공유하는 상세 JSON 계약은 [Frontend API 응답 계약](frontend-api-contract.md)을 정본으로 사용하고 여기서 중복 정의하지 않는다.
+
+## 구현 범위
+
+- 성공 응답 `{"data": ...}` envelope
+- 구조화된 오류 응답과 공통 Error Code
+- Bean Validation 오류의 필드별 변환
+- 요청 `X-Trace-Id` 전달 또는 UUID 생성
+- Spring Security 기본 접근 정책
+- profile별 credential CORS allowlist
+- Cookie 인증을 위한 SPA CSRF 기반
+- 외부·내부 API별 OpenAPI 문서와 Swagger UI
+- Controller → Service → Repository → PostgreSQL smoke 흐름
+
+JWT 발급·검증, 로그인·갱신·로그아웃과 인증 Cookie의 이름·수명은 `S15P21A302-175`에서 구현한다. 현재 Security 설정은 그 전제만 제공한다.
+
+## HTTP 경로
+
+| 용도 | 경로 |
+| --- | --- |
+| 외부 업무 API | `/api/**` |
+| 내부 서비스 API | `/internal/**` |
+| Health Check | `/actuator/health` |
+| 외부 OpenAPI | `/v3/api-docs/external-api` |
+| 내부 OpenAPI | `/v3/api-docs/internal-api` |
+| Swagger UI | `/swagger-ui.html` |
+
+OpenAPI의 `/v3`는 OpenAPI Specification 3 계열을 의미하며 AICC 업무 API의 URL 버전이 아니다. AICC 업무 API는 `/api/v1`이 아닌 `/api`를 사용한다.
+
+## 보안과 CORS
+
+- `OPTIONS /**`, Actuator Health와 OpenAPI 경로는 공개한다.
+- `/api/auth/**`는 이후 로그인 구현을 위해 공개한다.
+- 계약상 공개 조회 API만 GET allowlist로 허용한다.
+- `/api/admin/**`는 `ADMIN` 역할을 요구한다.
+- 나머지 `/api/**`는 인증을 요구한다.
+- `/internal/**`는 내부 인증이 구현될 때까지 차단한다.
+- 허용 Origin은 `CORS_ALLOWED_ORIGINS`로 주입하며 wildcard를 사용하지 않는다.
+- Cookie 전달을 위해 `Access-Control-Allow-Credentials: true`를 사용한다.
+
+상태 변경 요청은 CSRF token을 요구한다. CSRF token Cookie는 브라우저 코드가 읽어 `X-XSRF-TOKEN` Header로 보내야 하므로 HttpOnly가 아니다. 이후 JWT 인증 Cookie는 별개이며 HttpOnly로 구성한다. local 기본 Cookie는 `Secure=false`, prod 기본 Cookie는 `Secure=true`, `SameSite=Lax`다.
+
+## DB 수직 흐름
+
+`GET /api/system/status`는 공통 기반의 smoke endpoint다.
+
+```text
+SystemStatusController
+→ SystemStatusService
+→ DatabaseProbeRepository
+→ JPA EntityManager
+→ PostgreSQL SELECT 1
+```
+
+DB 조회가 성공하면 다음 응답을 반환한다.
+
+```json
+{
+  "data": {
+    "status": "UP"
+  }
+}
+```
+
+운영 인프라 상태 판단의 정본은 `/actuator/health`다. `/api/system/status`는 AICC 계층 구조와 공통 응답을 실제 DB까지 검증하기 위한 smoke API다.
+
+## 로컬 확인
+
+```powershell
+cd 02_Backend
+.\gradlew.bat :app:bootRun
+```
+
+```powershell
+Invoke-RestMethod http://localhost:8080/api/system/status
+```
+
+브라우저에서 `http://localhost:8080/swagger-ui.html`을 열면 현재 구현된 API를 확인할 수 있다.
