@@ -6,7 +6,7 @@
   "scripts": {
     "build": "hardhat compile",
     "test": "hardhat test",
-    "check": "hardhat run scripts/check-connection.js --network sepolia",
+    "check": "hardhat run scripts/check-connection.js --network ssafy",
     "check:local": "hardhat run scripts/check-connection.js",
     "node": "hardhat node",
     "elo:table": "node elo/scripts/gen-elo-table.js",
