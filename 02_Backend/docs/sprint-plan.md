@@ -1,6 +1,6 @@
 # Spring Boot 작업 계획과 완료 조건
 
-Jira 번호·Epic·Sprint 정보는 사용자 첨부 `ai_love_it_springboot_backend_plan.md`의 기록이다. 실시간 Jira 확인 또는 수정 결과가 아니다. 현재 저장소에 기능 구현은 없으므로 모두 구현 예정으로 관리한다.
+Jira 번호·Epic·Sprint 정보는 사용자 첨부 `ai_love_it_springboot_backend_plan.md`의 기록이다. 실시간 Jira 확인 또는 수정 결과가 아니다. 현재 저장소에는 S15P21A302-174의 공통 기반과 DB smoke API가 구현됐으며 나머지 업무 기능은 구현 예정으로 관리한다.
 
 ## 첫 Sprint: 로그인 → Topic → Artwork
 

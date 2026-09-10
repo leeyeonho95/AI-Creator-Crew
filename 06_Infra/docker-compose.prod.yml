@@ -16,6 +16,8 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      CSRF_COOKIE_NAME: AICC_XSRF_TOKEN
+      CSRF_COOKIE_PATH: /
       JAVA_TOOL_OPTIONS: "-Xms512m -Xmx1536m -XX:+UseG1GC"
     deploy:
       resources:
