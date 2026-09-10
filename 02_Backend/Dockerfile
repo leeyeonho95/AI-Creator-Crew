@@ -35,7 +35,7 @@ COPY . .
 # git 쪽도 100755 로 고쳤지만, 누가 다시 644 로 올려도 빌드가 깨지지 않게 둔다.
 #
 # 테스트는 파이프라인의 Test 단계가 따로 돌린다. 여기서 또 돌리면 빌드가 두 배로 길어진다.
-RUN chmod +x gradlew     && ./gradlew :app:bootJar --no-daemon --console=plain -x test
+RUN chmod +x gradlew \n    && ./gradlew :app:bootJar --no-daemon --console=plain -x test
 
 # ---------------------------------------------------------------- runtime
 # JRE 만 남긴다. 컴파일러와 Gradle 캐시는 런타임에 필요 없다.
