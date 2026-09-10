@@ -1,5 +1,5 @@
 // SeasonRegistry 를 배포하고 봉인 가드를 실제로 확인한다 (-159).
-//   npx hardhat run scripts/deploy-season-registry.js --network sepolia
+//   npx hardhat run scripts/deploy-season-registry.js --network ssafy
 //
 // 컨트랙트는 온체인에 올라가므로 CI 가 자동 배포하지 않는다(06_Infra/scripts/lib.sh:28).
 // 배포하면 주소가 확정되고, 버그를 고치면 새 주소에 다시 배포해야 한다.
@@ -7,7 +7,8 @@ const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
 
-const EXPLORER = { sepolia: "https://sepolia.etherscan.io" };
+// SSAFY 네트워크에는 블록 탐색기가 없다. 확인은 RPC 직접 조회로 한다.
+const RPC_URL = process.env.CHAIN_RPC_URL || "https://rpc.ssafy-blockchain.com";
 
 async function main() {
   const [deployer] = await ethers.getSigners();
@@ -89,12 +90,10 @@ async function main() {
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2) + "\n");
   console.log("\n산출물 기록 :", outPath);
 
-  const explorer = EXPLORER[network.name];
-  if (explorer) {
-    console.log("\n확인 링크");
-    console.log("  컨트랙트 :", `${explorer}/address/${address}`);
-    console.log("  배포 tx  :", `${explorer}/tx/${deployTx.hash}`);
-  }
+  // 탐색기가 없으므로 누구나 재현할 수 있는 조회 명령을 남긴다.
+  console.log("\n확인 방법 (블록 탐색기 없음 — RPC 직접 조회)");
+  console.log(`  curl -s -X POST ${RPC_URL} -H "Content-Type: application/json" \\`);
+  console.log(`    -d '{"jsonrpc":"2.0","id":1,"method":"eth_getCode","params":["${address}","latest"]}'`);
 
   console.log("\n인프라에 전달할 값");
   console.log(`  CONTRACT_SEASON_ADDRESS=${address}`);
