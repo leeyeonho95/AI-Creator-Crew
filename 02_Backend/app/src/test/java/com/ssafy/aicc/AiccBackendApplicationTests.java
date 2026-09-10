@@ -31,7 +31,15 @@ class AiccBackendApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.openapi").isNotEmpty())
 				.andExpect(jsonPath("$.info.title").value("AICC API"))
-				.andExpect(jsonPath("$.info.version").value("1.0.0"));
+				.andExpect(jsonPath("$.info.version").value("1.0.0"))
+				.andExpect(jsonPath("$.paths['/api/system/status'].get").exists());
+	}
+
+	@Test
+	void readsSystemStatusThroughDatabase() throws Exception {
+		mockMvc.perform(get("/api/system/status"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.status").value("UP"));
 	}
 
 	@Test

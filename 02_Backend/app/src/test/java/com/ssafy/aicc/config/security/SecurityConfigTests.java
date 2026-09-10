@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.trace.TraceIdFilter;
 
-@WebMvcTest
+@WebMvcTest(controllers = SecurityConfigTests.TestController.class)
 @Import({
 		SecurityConfigTests.TestController.class,
 		SecurityConfig.class,
