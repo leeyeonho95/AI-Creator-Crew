@@ -17,3 +17,11 @@ management:
     health:
       show-details: never
 
+aicc:
+  security:
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:https://j15a302.p.ssafy.io}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
