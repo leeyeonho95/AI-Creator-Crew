@@ -1,0 +1,667 @@
+<meta charset="utf-8">
+<title>수정 가이드 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 색은 01_Frontend/src/shared/styles/tokens.css 를 그대로 옮긴 것 */
+:root{
+  --creme:#EEE4DA; --sand:#D8C4AC; --rose:#C8A49F; --wine:#4D0E13;
+  --bg:var(--creme); --surface:#FAF6F1; --sunken:#E6DACB;
+  --line:#E2D6C8; --line2:var(--sand);
+  --ink:#2B1A1C; --ink2:#6B5A56; --mute:#8E7C74;
+  --accent:var(--wine); --accent-fg:#fff; --accent-soft:var(--rose);
+  --ok:#55663F; --ok-bg:#EDF1E6;
+  --sans:'Pretendard Variable',Pretendard,'Noto Sans KR',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --ia07:url(mockup-assets/ia07.jpg);
+  --ib03:url(mockup-assets/ib03.jpg);
+  --ib05:url(mockup-assets/ib05.jpg);
+  --ia03:url(mockup-assets/ia03.jpg);
+  --ic01:url(mockup-assets/ic01.jpg);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding:56px 20px 90px}
+
+/* 표지 */
+.cover{padding-bottom:40px;border-bottom:1px solid var(--line2)}
+.kicker{font:500 11px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.cover h1{font-size:38px;font-weight:700;letter-spacing:-.02em;margin:15px 0 12px;text-wrap:balance}
+.cover h1 span{color:var(--accent)}
+.cover .sub{font-size:15px;color:var(--ink2);margin:0;max-width:54ch}
+.cover .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.cover .meta span{font:400 11px/1 var(--mono);color:var(--ink2);background:var(--surface);
+  border:1px solid var(--line);border-radius:2px;padding:6px 9px}
+
+.note{margin-top:30px;background:var(--surface);border:1px solid var(--line);
+  border-left:3px solid var(--accent-soft);border-radius:3px;padding:17px 19px}
+.note h4{font-size:13px;font-weight:700;margin:0 0 8px}
+.note p{font-size:13px;color:var(--ink2);margin:0}
+.note p+p{margin-top:8px}
+.note b{color:var(--ink)}
+
+/* 화면 블록 */
+.screen{margin-top:58px}
+.plate{display:flex;align-items:baseline;gap:11px;margin-bottom:12px;flex-wrap:wrap}
+.plate .rn{font:500 11px/1 var(--mono);color:var(--mute)}
+.plate h3{font-size:17px;font-weight:700;margin:0;letter-spacing:-.01em}
+.plate .step{font:400 11px/1 var(--mono);color:var(--accent);background:#F6ECEC;
+  border:1px solid #E8D3D3;border-radius:99px;padding:5px 10px}
+
+.frame{background:var(--surface);border:1px solid var(--line2);border-radius:5px;overflow:hidden}
+.chrome{display:flex;align-items:center;gap:6px;padding:9px 12px;background:var(--sunken);
+  border-bottom:1px solid var(--line)}
+.chrome i{width:8px;height:8px;border-radius:50%;background:var(--line2)}
+.chrome u{flex:1;margin-left:8px;text-decoration:none;font:400 10.5px/1 var(--mono);color:var(--mute)}
+.view{padding:20px 22px 24px;background:var(--bg)}
+
+/* 대화 */
+.msg{display:flex;gap:9px;max-width:min(90%,700px);margin-bottom:13px}
+.msg.me{margin-left:auto;flex-direction:row-reverse}
+.msg.full{max-width:100%}
+.who{width:25px;height:25px;border-radius:50%;flex:none;background:var(--accent);
+  color:var(--accent-fg);font:500 9px/25px var(--mono);text-align:center}
+.msg.me .who{background:var(--sunken);color:var(--ink2)}
+.bub{background:var(--surface);border:1px solid var(--line);border-radius:3px 12px 12px 12px;padding:12px 14px}
+.msg.me .bub{background:var(--sunken);border-color:var(--line2);border-radius:12px 3px 12px 12px}
+.bub .lead{font-weight:700;margin:0 0 5px;font-size:13.5px}
+.bub p{margin:0;color:var(--ink2)}
+.bub p+p{margin-top:7px}
+.why{margin-top:8px;padding-left:9px;border-left:2px solid var(--accent-soft);
+  font-size:11.5px;color:var(--ink2)}
+code{font:400 11.5px var(--mono);background:var(--sunken);padding:1px 5px;border-radius:2px;color:var(--ink)}
+
+/* 이미지 */
+.shot{border:1px solid var(--line2);border-radius:3px;overflow:hidden;background:var(--sunken)}
+.shot .im{display:block;background-size:cover;background-position:center}
+.shot .ft{padding:7px 9px;background:var(--surface);font:400 9.5px/1.4 var(--mono);color:var(--mute)}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:10px}
+.pair .lbl{font:500 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;
+  color:var(--mute);margin-bottom:5px}
+.pair .lbl.now{color:var(--accent)}
+
+/* 버튼 */
+.acts{display:flex;gap:7px;margin-top:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);
+  background:var(--surface);border-radius:4px;padding:9px 13px;font-size:12px;color:var(--ink)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700}
+.btn.wide{flex:1;justify-content:center}
+.btn.ghost{border-style:dashed;color:var(--mute)}
+.btn.sm{padding:6px 10px;font-size:11px}
+
+/* 기준 선택 — 라디오 */
+.axes{margin-top:11px;border-top:1px solid var(--line)}
+.ax{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ax .rd{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--line2);flex:none;background:var(--surface)}
+.ax.on .rd{border-color:var(--accent);border-width:5px}
+.ax .nm{font-size:12.5px;font-weight:500;min-width:88px}
+.ax .vl{font:400 10.5px/1.4 var(--mono);color:var(--mute);flex:1}
+.ax .tg{font:400 9.5px/1 var(--mono);border-radius:99px;padding:4px 8px;flex:none}
+.ax .tg.set{background:var(--sunken);color:var(--ink2)}
+.ax .tg.empty{background:#F6ECEC;color:var(--accent)}
+.ax.on{background:#FBF3F1;margin:0 -10px;padding:10px}
+
+/* 체크박스 (최대 2개) */
+.ax .cb{width:15px;height:15px;border-radius:3px;border:1.5px solid var(--line2);
+  flex:none;background:var(--surface)}
+.ax.on .cb{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);
+  font:700 10px/13px var(--sans);text-align:center}
+.ax.no{opacity:.42}
+
+/* 4장 비교 그리드 */
+.quad{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:10px}
+.quad .lb{font:500 9.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--mute);margin-bottom:5px}
+.quad .lb.base{color:var(--ink2)}
+.quad .lb.want{color:var(--accent)}
+
+/* 교체 칩 */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:flex;flex-direction:column;gap:1px;background:var(--surface);
+  border:1px solid var(--line2);border-radius:4px;padding:7px 10px}
+.chip b{font-size:12px;font-weight:500}
+.chip em{font-style:normal;font:400 9px/1.3 var(--mono);color:var(--mute)}
+.chip.cur{border-color:var(--accent);background:#FBF3F1}
+.chip.cur b{color:var(--accent);font-weight:700}
+.chip.free{border-style:dashed;justify-content:center;color:var(--mute);font-size:11.5px}
+
+/* 차단 안내 */
+.block{margin-top:11px;background:#F6ECEC;border:1px solid #E8D3D3;border-radius:4px;padding:11px 13px}
+.block .t{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:4px}
+.block p{margin:0;font-size:11.5px;color:var(--ink2)}
+
+/* 접힌 영역 */
+.fold{margin-top:9px;border:1px solid var(--line2);border-radius:4px;padding:9px 11px;
+  display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--mute)}
+
+/* 이력 */
+.hist{margin-top:11px;border-top:1px solid var(--line)}
+.hrow{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
+.hrow .n{font:400 9.5px/1 var(--mono);color:var(--mute);background:var(--sunken);
+  border-radius:99px;padding:4px 8px;flex:none;margin-top:2px}
+.hrow .im{width:52px;height:52px;flex:none;border-radius:2px;background-size:cover;background-position:center}
+.hrow .bd{flex:1}
+.hrow .ch{font-size:11.5px;margin-bottom:3px}
+.hrow .rs{font-size:11.5px;color:var(--ink2)}
+.keep{color:var(--ok);font-weight:700}
+.undo{color:var(--mute)}
+
+/* 문항 묶음 */
+.turn{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.turn b{font:500 10px/1 var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--accent)}
+.turn .bars{display:flex;gap:4px;margin-left:auto}
+.turn .bars i{width:18px;height:3px;border-radius:99px;background:#E0C9C9}
+.turn .bars i.on{background:var(--accent)}
+.axg{padding:12px 0;border-top:1px solid var(--line)}
+.axg .hd{font-size:12.5px;font-weight:700}
+.axg .wy{font-weight:400;font-size:11px;color:var(--mute);margin-left:7px}
+
+.pmt{font:400 11.5px/1.7 var(--mono);background:var(--bg);border:1px solid var(--line);
+  border-radius:3px;padding:11px;margin-top:9px;white-space:pre-wrap;word-break:break-word}
+
+/* 선택 가능한 카드 */
+.shot.pk{position:relative}
+.shot.pk.on{box-shadow:0 0 0 2px var(--accent)}
+.shot.pk.on .ft{background:#FBF3F1;color:var(--accent);font-weight:500}
+.shot.pk .mk{position:absolute;left:8px;top:8px;width:20px;height:20px;border-radius:50%;
+  background:var(--surface);border:1px solid var(--line2)}
+.shot.pk.on .mk{background:var(--accent);border-color:var(--accent);
+  color:var(--accent-fg);font:700 11px/20px var(--sans);text-align:center}
+.hint{margin:9px 0 0;font-size:11.5px;color:var(--mute)}
+.hint b{color:var(--ink)}
+
+/* 직접 입력 행 */
+.axfree{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.axfree .rd{width:15px;height:15px;border-radius:50%;border:1.5px dashed var(--line2);flex:none}
+.axfree .fld{flex:1;background:var(--surface);border:1px dashed var(--line2);border-radius:4px;
+  padding:8px 10px;font-size:11.5px;color:var(--mute)}
+
+/* 분기 인셋 */
+.inset{margin-top:10px;border:1px solid var(--line);border-radius:4px;
+  background:var(--surface);padding:11px 13px}
+.inset .q{font-size:12px;font-weight:700;margin-bottom:5px}
+.inset .q em{font-style:normal;font-weight:400;color:var(--mute);margin-left:6px;font-size:11px}
+.inset p{margin:0;font-size:11.5px;color:var(--ink2)}
+.inset .acts{margin-top:9px}
+.inset.hard{background:#F6ECEC;border-color:#E8D3D3}
+.divline{margin:16px 0 11px;padding-top:11px;border-top:1px dashed var(--line2);
+  font:500 10px/1 var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--mute)}
+
+/* 갈림길 */
+.fork{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.fk{display:flex;gap:12px;align-items:baseline;border:1px solid var(--line2);
+  background:var(--surface);border-radius:4px;padding:11px 13px}
+.fk .t{font-size:12.5px;font-weight:700;min-width:158px;flex:none}
+.fk .d{font-size:11.5px;color:var(--ink2)}
+.fk.pri{border-color:var(--accent);background:#FBF3F1}
+.fk.pri .t{color:var(--accent)}
+.seedtag{display:inline-flex;align-items:center;gap:5px;font:400 10px/1 var(--mono);
+  background:var(--ok-bg);color:var(--ok);border-radius:99px;padding:5px 9px;margin-left:6px}
+
+.cap{font-size:13px;color:var(--ink2);margin:15px 0 0;max-width:80ch}
+.cap b{color:var(--ink);font-weight:700}
+.cap .q{display:block;margin:10px 0;padding:10px 13px;border-left:2px solid var(--accent-soft);
+  background:var(--surface);font-size:12.5px}
+
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:76px;
+  padding-top:24px;border-top:1px solid var(--line2);font:400 11px/1 var(--mono);color:var(--mute)}
+
+@media(max-width:760px){
+  .quad{grid-template-columns:1fr 1fr}
+  .shots{grid-template-columns:1fr}
+  .pair{grid-template-columns:1fr}
+  .cover h1{font-size:28px}
+}
+</style>
+
+<div class="wrap">
+
+<div class="cover">
+  <div class="kicker">아크크 · F3 수정 가이드 시안</div>
+  <h1>고치는 <span>방법</span>을 가르친다</h1>
+  <p class="sub">초보는 무엇을 고칠지 몰라서가 아니라, <b>어떻게 고쳐야 하는지 몰라서</b> 헤맨다.
+    F3는 그 절차를 화면으로 강제한다.</p>
+  <div class="meta">
+    <span>8 화면</span><span>페인 5 · 수정 절차를 모름</span><span>한 번에 최대 2기준</span><span>문항 8개 → 3턴</span><span>VLM 불필요</span><span>미확정 시안</span>
+  </div>
+</div>
+
+<div class="note">
+  <h4>F3가 해결하는 것</h4>
+  <p>초보가 생성 후에 실제로 하는 행동은 이렇다 — <b>재생성 버튼만 계속 누르거나</b>,
+    <b>프롬프트를 통째로 다시 쓰거나</b>, <b>여러 곳을 한꺼번에 바꾸거나</b>,
+    <b>단어를 계속 추가만 한다.</b> 그러면 결과가 좋아져도 무엇 때문인지 모르고, 나빠져도 되돌릴 수 없다.</p>
+  <p>그래서 F3는 <b>「무엇을 고칠까」를 정해주는 기능이 아니다.</b> 고치는 <b>순서</b>를 화면이 강제해서,
+    사용자가 그 순서를 몸에 익히게 하는 기능이다.</p>
+  <p>절차를 글로 적어두면 아무도 읽지 않는다. <b>버튼을 그렇게밖에 못 누르게 만들면 배운다.</b>
+    이미지를 판독하지 않으므로 VLM 이 필요 없고, 데이터가 쌓일 필요도 없다.</p>
+</div>
+
+
+<!-- ══════ A1 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">A1</span><h3>문항을 묶어서 묻는다</h3><span class="step">F1 — 8문항을 3턴으로</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg me"><span class="who">나</span>
+      <div class="bub"><p style="color:var(--ink)">비 오는 밤 도시 골목</p></div></div>
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <div class="turn"><b>턴 1 / 3</b>
+          <span class="bars"><i class="on"></i><i></i><i></i></span></div>
+        <p class="lead">빛과 배경을 정해볼까요?</p>
+
+        <div class="axg">
+          <div class="hd">조명 <span class="wy">결과를 가장 크게 바꾸는 항목이에요</span></div>
+          <div class="chips">
+            <span class="chip"><b>네온 · 간판빛</b><em>neon signage glow</em></span>
+            <span class="chip"><b>역광</b><em>backlit</em></span>
+            <span class="chip"><b>부드러운 확산광</b><em>soft diffused light</em></span>
+            <span class="chip"><b>극적인 명암</b><em>dramatic lighting</em></span>
+            <span class="chip free">직접 적기</span>
+            <span class="chip free">건너뛰기</span>
+          </div>
+        </div>
+
+        <div class="axg">
+          <div class="hd">배경 <span class="wy">비워두면 모델이 임의로 채워서 산만해져요</span></div>
+          <div class="chips">
+            <span class="chip"><b>좁은 골목</b><em>narrow alley</em></span>
+            <span class="chip"><b>도시 거리</b><em>city street</em></span>
+            <span class="chip"><b>실내 창가</b><em>sunlit room</em></span>
+            <span class="chip"><b>배경 흐리게</b><em>blurred background</em></span>
+            <span class="chip free">직접 적기</span>
+            <span class="chip free">건너뛰기</span>
+          </div>
+        </div>
+
+        <div class="acts">
+          <span class="btn pri">다음 (구도)</span>
+          <span class="btn">이대로 만들기</span>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>8문항을 8턴으로 물으면 이탈한다.</b> 대화형이라 한 문항에 한 번씩 왕복하면 지루하다.
+  한 말풍선에 2~기준 3개을 묶으면 <b>8문항이 3턴</b>이 된다.
+  <span class="q"><b>「이대로 만들기」가 매 턴에 있다.</b> 이게 있으면 중간에 끝내는 것이
+  <b>이탈이 아니라 완료</b>가 된다. 없으면 8문항을 다 채우게 강요하는 셈이 되고,
+  「기준을 다 채우도록 강요하지 않는다」는 원칙에 어긋난다.</span>
+  <b>기준마다 「왜 묻는지」가 한 줄 붙는다.</b> 이유 없는 질문은 설문이고, 이유 있는 질문이 코칭이다.
+  그리고 <b>「직접 적기」가 칩과 같은 크기</b>다 — 선택지에 없는 걸 적을 수 있어야 한다.
+  <br><br>턴 3의 <b>시간대·계절 같은 기준은 주제 카테고리에 따라 달라진다.</b> 카테고리(인물·동물·사물·풍경·건축)는
+  묻지 않고 <b>첫 판정에서 자동으로 잡는다</b> — 이미 <code>도시 골목</code>이라고 적었으니 풍경·건축인 게 명백하다.
+  이미 쓴 것을 또 물으면 질문 자리만 낭비한다.</p>
+</div>
+
+
+<!-- ══════ G1 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G1</span><h3>생성 직후</h3><span class="step">아무 말도 하지 않는다</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <div class="shot" style="max-width:260px">
+          <span class="im" style="height:260px;background-image:var(--ia07)"></span>
+          <span class="ft">1:1 · 사진 · seed 41822 · 40 T</span>
+        </div>
+        <div class="acts">
+          <span class="btn pri">이 이미지 고르기</span>
+          <span class="btn">고치고 싶어요</span>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>먼저 아무것도 지적하지 않는다.</b> 잘 나왔는데 「조명이 아쉽네요」가 먼저 뜨면
+  코칭이 아니라 잔소리다. 사용자가 <b>「고치고 싶어요」를 누를 때만</b> 가이드가 시작된다.
+  <span class="q">이게 이전 설계와 가장 크게 다른 점이다. 예전에는 생성 직후 자동으로 반영 여부를
+  판정해서 「조명이 안 나왔어요」를 띄웠다. 그건 <b>사실 주장</b>이라 틀리면 신뢰가 무너진다.
+  지금은 사용자가 요청할 때 <b>제안</b>을 하므로 틀려도 무해하다.</span></p>
+</div>
+
+
+<!-- ══════ G2 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G2</span><h3>두 갈래를 나란히 준다</h3><span class="step">0단계 — 지시가 아니라 갈림길</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg me"><span class="who">나</span>
+      <div class="bub"><p style="color:var(--ink)">고치고 싶어요</p></div></div>
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <p class="lead">두 가지 길이 있어요</p>
+        <p>같은 문장으로도 결과는 매번 달라집니다. 그래서 <b style="color:var(--ink)">문장을 고치는 것</b>과
+          <b style="color:var(--ink)">운을 확인하는 것</b>이 다른 일이에요.</p>
+        <div class="fork">
+          <div class="fk pri"><span class="t">같은 문장으로 2장 더</span>
+            <span class="d">문장은 그대로 둡니다. 셋이 비슷하게 아쉬우면 문장 문제, 제각각이면 운이었던 거예요 · −80 T</span></div>
+          <div class="fk"><span class="t">문장 고치기</span>
+            <span class="d">어디를 바꿀지 고릅니다. 한 번에 한 곳만 바꿔요</span></div>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>처음부터 3장을 주지 않고 여기서 준다.</b> 처음에 여러 장을 보여주면 편차를 보긴 하지만
+  <b>자기 문제와 연결되지 않는다</b> — 아쉬움을 느끼기 전에 봤으니 「여러 개 중 고르는 화면」으로만 인식하고 넘어간다.
+  아쉬움을 느낀 뒤에 <b>문장을 안 고치고 해결되는 경험</b>을 하면 그건 잊히지 않는다.
+  <span class="q"><b>지시가 아니라 갈림길로 놓는다.</b> 「먼저 확인하세요」는 고치려는 사람을 막는 관문처럼 읽힌다.
+  두 선택지를 <b>동등한 크기로</b> 놓고 각각 한 줄씩 설명을 붙이면 안내가 된다.
+  기본 강조만 왼쪽에 둔다.
+  <br><br><b>두 번째부터는 축약한다.</b> 0단계를 이미 겪은 사용자에게 매번 갈림길을 띄우면 귀찮다 —
+  2회차부터는 「문장 고치기」를 기본으로 두고 「2장 더」를 작게 내린다.</span>
+  비용을 버튼에 적는다(−80 T). 토큰이 드는 일을 숨기지 않는다.
+  <br><br>이 방식은 <b>팀 목업의 「한 번에 한 장」 결정과 충돌하지 않는다</b> — 첫 생성은 1장 그대로이고,
+  여러 장은 사용자가 요청할 때만 나온다.</p>
+</div>
+
+
+<!-- ══════ G3 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G3</span><h3>세 장을 나란히</h3><span class="step">0단계 결과</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <p class="lead">같은 문장, 다른 시드 세 장이에요</p>
+        <p>셋을 비교해 보세요.</p>
+        <div class="shots">
+          <div class="shot pk on"><i class="mk">✓</i>
+            <span class="im" style="height:150px;background-image:var(--ia07)"></span>
+            <span class="ft">seed 41822 · 선택</span></div>
+          <div class="shot pk"><i class="mk"></i>
+            <span class="im" style="height:150px;background-image:var(--ib03)"></span>
+            <span class="ft">seed 90114</span></div>
+          <div class="shot pk"><i class="mk"></i>
+            <span class="im" style="height:150px;background-image:var(--ib05)"></span>
+            <span class="ft">seed 20573</span></div>
+        </div>
+        <p class="hint">셋 다 아쉬워도 <b>그중 제일 나은 것</b>을 고르세요. 그 장이 기준이 됩니다</p>
+        <div class="acts">
+          <span class="btn pri">이걸로 저장</span>
+          <span class="btn">이걸 기준으로 고치기</span>
+        </div>
+        <p class="hint">고치기로 하면 <b>seed 41822 를 고정</b>하고 기준 하나만 바꿔 다시 만듭니다</p>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>반드시 한 장을 고르게 한다.</b> 「셋 다 아쉬워요」로 넘어가면
+  <b>어느 시드를 고정할지가 정해지지 않는다.</b> 셋 다 아쉬워도 사람은 「그래도 이게 제일 낫다」를
+  판단할 수 있고, 그 한 장이 이후 모든 비교의 <b>기준</b>이 된다.
+  <span class="q">고른 장의 시드가 고정되므로 다음 화면부터 <b>기준 하나만 다른 두 장</b>을 비교할 수 있다.
+  기준이 없으면 G6 의 「이전 / 지금」에서 「이전」이 무엇인지 애매해진다.</span>
+  <b>판단은 사용자가 한다.</b> 「비슷한가 제각각인가」를 AI 가 대신 말하지 않는다 —
+  그건 취향이 섞인 판단이고, 세 장을 나란히 놓으면 사람이 훨씬 잘 본다.
+  AI 가 하는 일은 <b>비교할 수 있는 상태로 만들어 주는 것</b>이다.
+  <span class="q">여기서 「하나가 마음에 든다」로 끝나면 <b>문장을 한 글자도 안 고치고 해결된 것</b>이다.
+  초보가 자주 겪는 상황이고, 그걸 겪어봐야 「운이라는 변수가 있다」를 배운다.</span></p>
+</div>
+
+
+<!-- ══════ G4 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G4</span><h3>바꿀 곳을 고른다</h3><span class="step">1단계 — 최대 2개까지</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <p class="lead">어디를 바꿔볼까요?</p>
+        <p><b style="color:var(--ink)">한 번에 두 곳까지</b> 고를 수 있어요.</p>
+        <div class="axes">
+          <div class="ax on"><i class="cb">✓</i><span class="nm">조명</span>
+            <span class="vl">neon signage glow</span><span class="tg set">정해둠</span></div>
+          <div class="ax on"><i class="cb">✓</i><span class="nm">구도 · 앵글</span>
+            <span class="vl">low angle</span><span class="tg set">정해둠</span></div>
+          <div class="ax no"><i class="cb"></i><span class="nm">배경</span>
+            <span class="vl">narrow alley</span><span class="tg set">정해둠</span></div>
+          <div class="ax no"><i class="cb"></i><span class="nm">색 · 분위기</span>
+            <span class="vl">아직 정하지 않음 — 지금은 모델 기본값이 나와요</span>
+            <span class="tg empty">비어 있음</span></div>
+          <div class="ax no"><i class="cb"></i><span class="nm">시간대</span>
+            <span class="vl">아직 정하지 않음 — 풍경에서는 결과를 크게 바꿉니다</span>
+            <span class="tg empty">비어 있음</span></div>
+          <div class="axfree"><i class="cb"></i>
+            <span class="fld">직접 적을게요 — 예: 재질이 플라스틱 같아요</span></div>
+        </div>
+
+        <div class="block">
+          <div class="t">세 번째는 고를 수 없어요</div>
+          <p>한 번에 두 곳까지만 골라주세요. 세 곳을 같이 바꾸면
+            어느 것 때문에 달라졌는지 알 수 없어요.</p>
+        </div>
+
+        <div class="fork">
+          <div class="fk pri"><span class="t">각각 따로 + 조합 3장</span>
+            <span class="d">조명만 · 각도만 · 둘 다 — 무엇 때문에 달라졌는지 알 수 있어요 · −120 T</span></div>
+          <div class="fk"><span class="t">둘 다 바꾼 결과만</span>
+            <span class="d">빠르지만 원인은 알 수 없어요 · −40 T</span></div>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>비어 있는 기준을 함께 보여준다.</b> 문항으로 물은 것 말고는 비어 있고,
+  사용자는 그걸 모른다. 「색·분위기가 비어 있어서 모델 기본값이 나오고 있다」는 <b>사실</b>이고,
+  이건 우리가 기준 상태를 구조화해 들고 있기 때문에 말할 수 있다. 범용 챗봇은 대화 글자만 알아서 못 한다.
+  <span class="q"><b>두 곳까지 허용하되 세 곳은 막는다.</b> 하나만 고치게 하면 사용자가 번거롭고
+  생성을 두 번 하게 되어 비용도 더 든다. 반대로 세 곳을 같이 바꾸면 <b>어느 조합이 효과였는지
+  알 수 없고</b> 만들어야 할 변형이 폭발한다(A/B/C/ABC 4장).
+  <br><br>근거를 정확히 읽으면 OpenAI 공식은 <b>"Create 3–5 variations, altering only one element"</b> —
+  「한 번에 한 곳만 고쳐라」가 아니라 <b>「변형을 여러 개 만들되 각 변형은 한 요소만 바꿔라」</b>다.
+  두 기준을 고르면 <b>조명만 / 각도만 / 둘 다</b> 세 장을 만드는 것이 이 지침의 원래 형태다.</span>
+  <b>3장이 기본 강조다.</b> 요청은 한 번인데 각 기준이 무슨 일을 했는지 따로 보인다.
+  다만 비용을 버튼에 적고(−120 T) <b>싼 길도 남긴다</b> — 원인을 몰라도 되는 사람은 조합만 40 T 로 받는다.
+  비어 있는 기준을 권하되 <b>강요하지 않는다</b> — 사용자가 「조명」을 고르면 조명으로 간다.
+  <br><br><b>「직접 적을게요」가 목록 안에 같은 무게로 있다.</b> 아쉬운 부분이 우리 기준에 없는 경우가
+  실제로 많다 — 재질·의상·구름·계절감은 기준에 없지만 문장으로 잘 고쳐진다.
+  기준은 <b>되묻기(F1)를 위한 구조</b>일 뿐이고, 수정 입력은 기준에 갇히지 않는다. 다음 화면 참조.</p>
+</div>
+
+
+<!-- ══════ G4-2 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G4-2</span><h3>직접 적으면 어떻게 되나</h3><span class="step">기본은 「일단 반영해본다」</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg me"><span class="who">나</span>
+      <div class="bub"><p style="color:var(--ink)">재질이 플라스틱 같아요</p></div></div>
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <p class="lead">이렇게 반영해볼게요</p>
+        <p>우리 항목에는 없는 내용이지만 <b style="color:var(--ink)">문장으로 고칠 수 있습니다.</b></p>
+        <div class="pmt" style="font:400 11.5px/1.7 var(--mono);background:var(--bg);
+          border:1px solid var(--line);border-radius:3px;padding:11px;margin-top:9px">재질이 플라스틱 같아요
+  →  <b style="color:var(--ink)">a matte ceramic surface, not glossy plastic</b></div>
+        <div class="acts">
+          <span class="btn pri">이걸로 다시 만들기</span>
+          <span class="btn">문장 직접 고치기</span>
+        </div>
+        <p class="hint">seed 41822 고정 · 이 내용만 바꿉니다</p>
+
+        <div class="divline">다른 두 경우</div>
+
+        <div class="inset hard">
+          <div class="q">"손가락이 이상해요"<em>알려진 한계 목록에 걸림</em></div>
+          <p>손 모양은 <b style="color:var(--ink)">문장으로 고치기 어려운 편</b>이에요.
+            시드를 바꿔 몇 번 더 뽑는 쪽이 빠릅니다.</p>
+          <div class="acts">
+            <span class="btn sm">같은 문장으로 2장 더</span>
+            <span class="btn sm">사람 멘토에게 물어보기</span>
+          </div>
+        </div>
+
+        <div class="inset">
+          <div class="q">"그냥 뭔가 아쉬워요"<em>어느 항목인지 판정 불가</em></div>
+          <p>무엇이 아쉬운지 저는 판단할 수 없어요. 이건 <b style="color:var(--ink)">사람이 더 잘 봅니다.</b></p>
+          <div class="acts"><span class="btn sm">사람 멘토에게 물어보기</span></div>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>「우리 기준에 없음」과 「못 고침」은 완전히 다른 판정이다.</b> 기준에 없어도 문장으로 잘 고쳐지는 것이
+  훨씬 많다 — 재질·의상·구름·계절감이 그렇다. 그래서 <b>기본 동작은 「일단 반영해본다」</b>다.
+  <span class="q"><b>「고치기 어렵다」는 여집합이 아니라 명시 목록으로 판정한다.</b>
+  손·화면 속 글자·해부학·정확한 개수처럼 <b>미리 적어둔 항목에 걸릴 때만</b> 그 안내가 나온다.
+  「기준에 없으면 못 고친다」로 규칙을 짜면 고칠 수 있는 것까지 포기하게 만든다.</span>
+  <b>단정하지 않는다.</b> 손도 모델이 좋아지면서 많이 개선됐다. 「못 고친다」가 아니라
+  <b>「어려운 편이고, 이 방법이 더 빠르다」</b>까지만 말한다. 단정하면 틀린다.
+  <br><br>판정 순서는 <b>① 알려진 한계 목록 → ② 우리 기준에 매핑 → ③ 그 외 전부(기본: 반영)</b> 다.
+  ③이 기본이고 ②가 특별대우, ①이 예외다.
+  <br><br><b>③으로 간 입력은 로그로 모은다.</b> 「재질」이 자주 올라오면 재질을 기준으로 추가한다 —
+  F2 의 미등록 표현 로그와 같은 구조다. 다만 기준 미배정이라 이력 라벨은
+  「조명만 바꿨어요」가 아니라 <b>「직접 적은 내용 반영」</b>으로 남는다.
+  「한 번에 하나만」 원칙은 그대로다 — 한 번에 하나만 입력받는다.</p>
+</div>
+
+
+<!-- ══════ G5 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G5</span><h3>더하지 말고 바꾼다</h3><span class="step">2단계 — 교체가 기본</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <p class="lead">조명을 무엇으로 바꿀까요?</p>
+        <p>지금은 <code>neon signage glow</code> 입니다. 다른 것으로 <b style="color:var(--ink)">교체</b>합니다.
+          <span class="seedtag">seed 41822 고정</span></p>
+        <div class="chips">
+          <span class="chip cur"><b>네온 · 간판빛</b><em>지금 값</em></span>
+          <span class="chip"><b>역광</b><em>backlit</em></span>
+          <span class="chip"><b>부드러운 확산광</b><em>soft diffused light</em></span>
+          <span class="chip"><b>극적인 명암</b><em>dramatic lighting</em></span>
+          <span class="chip"><b>빛줄기</b><em>volumetric light</em></span>
+          <span class="chip free">직접 적기</span>
+        </div>
+
+        <div class="fold"><span>＋ 바꾸는 대신 덧붙이기</span><span>▾</span></div>
+
+        <div class="block">
+          <div class="t">덧붙이기를 접어둔 이유</div>
+          <p>조명을 두 개 넣으면 서로 부딪혀서 어느 쪽도 제대로 안 나옵니다.
+            문장도 길어져 뒤쪽이 흐려집니다. 필요하면 펼쳐서 쓸 수 있지만 기본은 교체입니다.</p>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>초보는 지우지 않고 계속 더한다.</b> 마음에 안 들면 단어를 덧붙이고, 또 덧붙인다.
+  그러면 지시가 충돌하고 문장이 길어져 뒤쪽이 읽히지 않는다. 그래서 <b>기본 동작을 「교체」로 두고
+  「덧붙이기」를 접어둔다.</b> 못 하게 막는 게 아니라 <b>기본값을 바꾸는 것</b>이다.
+  <span class="q"><b>차단하는 두 가지도 여기서 처리한다.</b>
+  <br>· 같은 표현을 두 번 넣으려 하면 막는다 — 반복 강조는 효과가 일관되지 않고 의도와 반대로 작용하는 경우가 잦다
+  <br>· <code>no cars</code> 처럼 부정형을 적으면 <code>an empty, deserted street</code> 같은
+  긍정 표현으로 바꿔 제안한다 — 부정 서술은 모델별 지침이 정반대다</span>
+  「직접 적기」가 칩과 <b>같은 크기로</b> 있다. 선택지에 없는 걸 적을 수 있어야 하고,
+  그때도 사전 표현으로 맞춰준다.</p>
+</div>
+
+
+<!-- ══════ G6 ══════ -->
+<div class="screen">
+<div class="plate"><span class="rn">G6</span><h3>각각 따로, 그리고 둘 다</h3><span class="step">3·4단계 — 4장 비교</span></div>
+<div class="frame">
+  <div class="chrome"><i></i><i></i><i></i><u>acrew.io/studio</u></div>
+  <div class="view">
+    <div class="msg full"><span class="who">AI</span>
+      <div class="bub" style="flex:1">
+        <p class="lead">조명과 각도를 바꿔봤어요</p>
+        <p>조명 <code>neon signage glow</code> → <code>backlit</code> ·
+          각도 <code>low angle</code> → <code>ground level</code><br>
+          <span class="seedtag">seed 41822 고정</span> 나머지는 전부 그대로입니다</p>
+        <div class="quad">
+          <div><div class="lb base">기준</div>
+            <div class="shot"><span class="im" style="height:130px;background-image:var(--ia07)"></span>
+              <span class="ft">바꾸기 전</span></div></div>
+          <div><div class="lb">A · 조명만</div>
+            <div class="shot"><span class="im" style="height:130px;background-image:var(--ia03)"></span>
+              <span class="ft">backlit</span></div></div>
+          <div><div class="lb">B · 각도만</div>
+            <div class="shot"><span class="im" style="height:130px;background-image:var(--ic01)"></span>
+              <span class="ft">ground level</span></div></div>
+          <div><div class="lb want">C · 둘 다</div>
+            <div class="shot"><span class="im" style="height:130px;background-image:var(--ib03)"></span>
+              <span class="ft">backlit + ground level</span></div></div>
+        </div>
+        <p class="hint">A 와 B 를 보면 <b>각 기준이 무슨 일을 했는지</b> 알 수 있어요.
+          C 는 둘을 합친 결과입니다</p>
+        <div class="acts">
+          <span class="btn pri">C 로 유지</span>
+          <span class="btn">A 로 유지</span>
+          <span class="btn">되돌리기</span>
+          <span class="btn">다른 곳도 바꿔보기</span>
+        </div>
+
+        <div class="hist">
+          <div class="hrow"><span class="n">3</span>
+            <span class="im" style="background-image:var(--ib03)"></span>
+            <div class="bd"><div class="ch"><b>조명 + 각도</b> · A / B / C 3장</div>
+              <div class="rs">조명이 윤곽을, 각도가 규모감을 만들었습니다
+                <span class="keep">· C 유지</span></div></div></div>
+          <div class="hrow"><span class="n">2</span>
+            <span class="im" style="background-image:var(--ic01)"></span>
+            <div class="bd"><div class="ch"><b>구도</b> eye level → low angle</div>
+              <div class="rs">올려다본 각도가 됐습니다 <span class="keep">· 유지</span></div></div></div>
+          <div class="hrow"><span class="n">1</span>
+            <span class="im" style="background-image:var(--ib05)"></span>
+            <div class="bd"><div class="ch"><b>배경</b> city street → narrow alley + <span style="color:var(--accent)">조명 동시 변경</span></div>
+              <div class="rs">두 곳을 같이 바꿔서 원인을 못 짚었습니다 <span class="undo">· 되돌림</span></div></div></div>
+        </div>
+      </div></div>
+  </div>
+</div>
+<p class="cap"><b>기준 두 개를 고르면 세 장이 나온다.</b> 요청은 한 번인데
+  <b>A(조명만) · B(각도만) · C(둘 다)</b> 가 함께 오므로, 사용자는 편하고 인과는 그대로 남는다.
+  「한 번에 하나만」을 지키는 방식이 <b>수정 횟수를 줄이는 것이 아니라 변형을 나누는 것</b>이다.
+  <span class="q">기준 없이 A·B·C 만 보면 「바꾸기 전」과 비교할 수 없다. 그래서 <b>기준을 맨 왼쪽에 함께 둔다.</b>
+  네 장 모두 <code>seed 41822</code> 로 같고, 바꾼 것만 다르다.</span>
+  <b>「되돌리기」가 이 기능의 핵심 장치다.</b> 되돌릴 수 있으면 마음 놓고 바꿔보고,
+  없으면 바꾸기를 망설인다. 실험을 안전하게 만드는 것이 학습을 만든다.
+  <span class="q"><b>이력이 인과로 읽힌다.</b> 한 곳만 바꾸게 강제했기 때문에
+  「무엇을 바꿨더니 무엇이 달라졌다」가 한 줄씩 쌓인다. 두 곳을 같이 바꿨다면 그냥 시도 목록일 뿐이다.
+  <br><br>1회차를 일부러 남겨뒀다 — <b>두 곳을 같이 바꿔서 원인을 못 짚은 기록</b>이다.
+  실패 기록이 남아 있어야 「한 번에 하나」가 왜 규칙인지 사용자가 스스로 안다.</span>
+  <b>시드를 고정하지 않으면 이 비교가 성립하지 않는다.</b> 조명을 바꿨는데 나빠졌을 때
+  그게 조명 탓인지 시드 탓인지 알 수 없기 때문이다. 위 두 장은 <code>seed 41822</code> 로 같고
+  <b>조명만 다르다.</b> → 생성 모델이 시드 재현을 지원하지 않으면 이 통제가 불가능하므로,
+  모델 선정에서 <code>seed_reproducible</code> 항목의 무게가 올라간다.
+  <br><br>이력은 <b>세션 단위</b>로 남긴다. 한 의도로 여러 번 시도하는 것이 한 세션이고, 그 안에서 되돌리기가
+  의미를 갖는다. 나중에 사람 멘토에게 물을 때 이 이력을 그대로 첨부하면 <b>「이렇게 세 번 시도했는데
+  안 됩니다」</b>가 되어 멘토가 답하기 훨씬 쉬워진다.</p>
+</div>
+
+
+<div class="note" style="margin-top:56px">
+  <h4>정리 — 화면이 절차를 강제하는 방식</h4>
+  <p><b>0단계</b> 운인지 문장인지 가른다 → <b>동등한 갈림길 2개.</b> 2회차부터 축약<br>
+     <b>1단계</b> 바꿀 기준을 고른다 → <b>최대 2개.</b> 세 번째는 막힌다<br>
+     <b>2단계</b> 더하지 말고 바꾼다 → 기본이 「교체」, 「덧붙이기」는 접혀 있다. <b>시드 고정</b><br>
+     <b>3단계</b> 나란히 본다 → 1개면 2장, <b>2개면 기준 + A / B / C 네 장</b><br>
+     <b>4단계</b> 되돌린다 → 되돌리기가 항상 노출된다</p>
+  <p><b>직접 입력</b> — 아쉬운 부분이 우리 항목에 없어도 <b>기본은 「일단 반영해본다」</b>다.
+     「문장으로 고치기 어렵다」는 <b>미리 적어둔 목록</b>(손·글자·해부학·개수)에 걸릴 때만 말하고,
+     그때도 단정하지 않는다. 판정 불가면 사람 멘토링으로 넘긴다.</p>
+  <p><b>F1 쪽 변경</b> — 문항을 <b>8개까지 늘리되 3턴으로 묶는다.</b> 매 턴에 「이대로 만들기」가 있어
+     중간에 끝내는 것이 이탈이 아니라 완료가 된다. 주제 카테고리는 묻지 않고 첫 판정에서 자동으로 잡는다.
+     문항이 늘면 프롬프트가 길어지므로 <b>길이 검사의 중요도가 올라간다.</b></p>
+  <p>이미지를 판독하지 않으므로 <b>VLM 이 필요 없고</b>, 반영률 같은 데이터가 쌓일 필요도 없다.
+    생성 모델이 무엇으로 정해지든 <b>그대로 동작한다.</b></p>
+  <p>대신 <b>페인 3(썼는데 반영이 안 됨)의 「확인」은 이 기능이 담당하지 않는다.</b>
+    그건 생성 전 사전 점검(길이 초과·지시 충돌·주체 다수·막연한 표현)이 예방으로 맡고,
+    이미지를 보고 확인하는 기능은 판독 정확도를 실측한 뒤에 붙인다.</p>
+</div>
+
+<div class="foot">
+  <span>아크크 · F3 수정 가이드 시안 6화면 · 미확정</span>
+  <span>2026.09.10 · A302</span>
+</div>
+
+</div>

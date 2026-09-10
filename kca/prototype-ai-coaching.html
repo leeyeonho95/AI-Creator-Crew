@@ -1,0 +1,1629 @@
+<meta charset="utf-8">
+<title>AI 코칭 워크벤치</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 색은 01_Frontend/src/shared/styles/tokens.css 를 옮긴 것.
+   개발용 도구라 상단에 dev 띠를 둬서 제품 화면과 구분한다. */
+:root{
+  --creme:#EEE4DA; --sand:#D8C4AC; --rose:#C8A49F; --wine:#4D0E13;
+  --bg:var(--creme); --surface:#FAF6F1; --sunken:#E6DACB;
+  --line:#E2D6C8; --line2:var(--sand);
+  --ink:#2B1A1C; --ink2:#6B5A56; --mute:#8E7C74;
+  --accent:var(--wine); --accent-fg:#fff; --accent-soft:var(--rose);
+  --ok:#55663F; --ok-bg:#EDF1E6;
+  --dev:#221618; --dev-fg:#E8DDD4;
+  --sans:'Pretendard Variable',Pretendard,'Noto Sans KR',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+button{font-family:inherit;font-size:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:inherit;color:var(--ink)}
+.app{display:flex;flex-direction:column;height:100%;min-height:100vh}
+
+.dev{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--dev);color:var(--dev-fg);padding:9px 16px}
+.dev h1{font-size:13px;font-weight:700;margin:0;letter-spacing:-.01em}
+.dev .tag{font:400 10px/1 var(--mono);letter-spacing:.15em;text-transform:uppercase;
+  border:1px solid #4A3A3C;border-radius:99px;padding:5px 9px;color:#BFAEA6}
+.dev .sp{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dev label{font:400 10.5px/1 var(--mono);color:#BFAEA6}
+.dev select,.dev input{background:#312325;border:1px solid #4A3A3C;color:var(--dev-fg);
+  border-radius:3px;padding:5px 7px;font:400 11px var(--mono)}
+.dev input{width:170px}
+.pill{display:inline-flex;align-items:center;gap:6px;font:400 10.5px/1 var(--mono);border-radius:99px;padding:6px 10px}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.pill.idle{background:#312325;color:#BFAEA6}
+.pill.ok{background:#20301C;color:#A9C48F}
+.pill.err{background:#3A1B20;color:#E0A0A8}
+
+.body{flex:1;display:grid;grid-template-columns:266px minmax(0,1fr) 316px;min-height:0}
+.rail,.side{background:var(--surface);overflow-y:auto;padding:16px 14px}
+.rail{border-right:1px solid var(--line)}
+.side{border-left:1px solid var(--line)}
+.center{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+
+h3.sec{font:500 10px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--mute);
+  margin:22px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+h3.sec:first-child{margin-top:0}
+.grp{margin-bottom:13px}
+.grp>label{display:block;font-size:11px;color:var(--ink2);margin-bottom:5px}
+.grp select,.grp input[type=text],.grp input[type=number],.grp textarea{width:100%;
+  background:var(--surface);border:1px solid var(--line2);border-radius:3px;padding:7px 8px;font-size:11.5px}
+.grp textarea{font:400 10.5px/1.6 var(--mono);min-height:54px;resize:vertical}
+.row{display:flex;align-items:center;gap:8px}
+.row.sb{justify-content:space-between}
+.chk{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink2);margin-bottom:6px}
+.chk input{accent-color:var(--wine)}
+.note{font-size:10.5px;color:var(--mute);margin:6px 0 0;line-height:1.65}
+.note b{color:var(--ink)}
+.stat{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2);padding:4px 0}
+.stat b{font:500 11px var(--mono);color:var(--ink)}
+.btn{border:1px solid var(--line2);background:var(--surface);border-radius:3px;padding:7px 11px;font-size:11.5px;color:var(--ink)}
+.btn:hover{background:var(--sunken)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700}
+.btn.pri:hover{filter:brightness(1.15)}
+.btn.wide{display:block;width:100%;text-align:center}
+.btn.sm{padding:5px 9px;font-size:10.5px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.coachbar{display:flex;align-items:center;gap:10px;padding:9px 18px;background:#F6ECEC;
+  border-bottom:1px solid #E8D3D3;flex-wrap:wrap}
+.coachbar.off{background:var(--sunken);border-color:var(--line)}
+.coachbar .t{font-size:11.5px;font-weight:700;color:var(--accent)}
+.coachbar.off .t{color:var(--mute)}
+.coachbar .x{font:400 10.5px/1 var(--mono);color:var(--accent);opacity:.75}
+.coachbar.off .x{color:var(--mute)}
+.bars{display:flex;gap:4px;margin-left:auto}
+.bars i{width:18px;height:3px;border-radius:99px;background:#E0C9C9}
+.bars i.on{background:var(--accent)}
+
+.thread{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.empty{margin:auto;text-align:center;color:var(--mute);max-width:36ch}
+.empty b{display:block;color:var(--ink);font-size:14px;margin-bottom:6px}
+.msg{display:flex;gap:9px;max-width:min(90%,800px)}
+.msg.me{margin-left:auto;flex-direction:row-reverse}
+.msg.full{max-width:100%}
+.msg.sys .bub{background:transparent;border-style:dashed;font-size:11.5px;color:var(--ink2)}
+.who{width:24px;height:24px;border-radius:50%;flex:none;background:var(--accent);
+  color:var(--accent-fg);font:500 9px/24px var(--mono);text-align:center}
+.msg.me .who,.msg.sys .who{background:var(--sunken);color:var(--ink2)}
+.bub{background:var(--surface);border:1px solid var(--line);border-radius:3px 12px 12px 12px;padding:11px 13px;flex:1}
+.msg.me .bub{background:var(--sunken);border-color:var(--line2);border-radius:12px 3px 12px 12px;flex:initial}
+.bub .lead{font-weight:700;margin:0 0 4px;font-size:13px}
+.bub p{margin:0;color:var(--ink2)}
+.bub p+p{margin-top:6px}
+.bub .en{font:400 10px/1.4 var(--mono);color:var(--mute);margin-top:4px}
+code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-radius:2px;color:var(--ink)}
+
+.axg{padding:11px 0;border-top:1px solid var(--line)}
+.axg .hd{font-size:12.5px;font-weight:700}
+.axg .wy{font-weight:400;font-size:10.5px;color:var(--mute);margin-left:7px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:var(--surface);
+  border:1px solid var(--line2);border-radius:4px;padding:6px 9px;text-align:left;position:relative}
+.chip b{font-size:11.5px;font-weight:500}
+.chip em{font-style:normal;font:400 9px/1.3 var(--mono);color:var(--mute)}
+.chip:hover:not(:disabled){border-color:var(--accent);background:#FBF3F1}
+.chip.on{border-color:var(--accent);background:#FBF3F1}
+.chip.on b{color:var(--accent)}
+.chip.free{justify-content:center;color:var(--mute);border-style:dashed;font-size:11px;padding:8px 11px}
+.chip .sm{position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:2px;background:var(--ok);opacity:.6}
+/* 보기 이미지 — 「네온·간판빛」이 무슨 느낌인지는 글자로 배울 수 없다 (피드백 3번).
+   파일이 없으면 hasimg 가 벗겨져 원래의 좁은 칩으로 돌아간다. */
+.chip.hasimg{width:118px;padding:5px 5px 6px}
+.chip .sv{display:block;width:108px;height:70px;object-fit:cover;border-radius:3px;
+  background:var(--line);margin-bottom:4px}
+.chip.hasimg b,.chip.hasimg em{padding:0 3px}
+.chip.hasimg em{word-break:break-all}
+.chip.hasimg .sm{right:7px;top:7px;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+
+.fork{display:flex;flex-direction:column;gap:7px;margin-top:11px}
+.fk{display:flex;gap:11px;align-items:baseline;border:1px solid var(--line2);background:var(--surface);
+  border-radius:4px;padding:10px 12px;text-align:left}
+.fk .t{font-size:12px;font-weight:700;min-width:152px;flex:none}
+.fk .d{font-size:11px;color:var(--ink2)}
+.fk.pri{border-color:var(--accent);background:#FBF3F1}
+.fk.pri .t{color:var(--accent)}
+.fk:hover:not(:disabled){border-color:var(--accent)}
+
+.pmt{font:400 11.5px/1.8 var(--mono);background:var(--bg);border:1px solid var(--line);
+  border-radius:3px;padding:11px;white-space:pre-wrap;word-break:break-word}
+.map{margin-top:10px;border-top:1px dashed var(--line2)}
+.map .r{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px dashed var(--line)}
+.map .r:last-child{border-bottom:none}
+.map .k{font-size:11px;color:var(--ink2);width:28%;flex:none}
+.map .v{font:400 10.5px/1.5 var(--mono);color:var(--ink);flex:1;word-break:break-word}
+.s{font:400 9px/1 var(--mono);flex:none;border-radius:99px;padding:3px 7px;white-space:nowrap}
+.s.ok{background:var(--ok-bg);color:var(--ok)}
+.s.ai{background:#F6ECEC;color:var(--accent)}
+.s.set{background:var(--sunken);color:var(--ink2)}
+.acts{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
+
+.pre{margin-top:10px;background:#F6ECEC;border:1px solid #E8D3D3;border-radius:4px;padding:10px 12px}
+.pre .t{font-size:11.5px;font-weight:700;color:var(--accent);margin-bottom:3px}
+.pre p{margin:0;font-size:11px;color:var(--ink2)}
+.pre p+p{margin-top:5px}
+
+.shot{border:1px solid var(--line2);border-radius:3px;overflow:hidden;background:var(--sunken);position:relative}
+.shot img{display:block;width:100%;height:auto}
+.shot .ft{display:block;padding:6px 8px;background:var(--surface);font:400 9.5px/1.4 var(--mono);color:var(--mute)}
+.shot.pk{cursor:pointer}
+.shot.pk.on{box-shadow:0 0 0 2px var(--accent)}
+.shot.pk.on .ft{background:#FBF3F1;color:var(--accent);font-weight:500}
+.shot .mk{position:absolute;left:6px;top:6px;width:18px;height:18px;border-radius:50%;
+  background:var(--surface);border:1px solid var(--line2);font:700 10px/17px var(--sans);
+  text-align:center;color:transparent;font-style:normal}
+.shot.pk.on .mk{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:9px}
+.setrow{margin-top:10px}
+.setrow .lb{font:500 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--mute);margin-bottom:4px}
+.setrow .lb.want{color:var(--accent)}
+.quad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:9px}
+.quad .lb{font:500 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.quad .lb.want{color:var(--accent)}
+
+.skel{position:relative;overflow:hidden;width:100%;max-width:260px;aspect-ratio:1/1;
+  background:var(--sunken);border:1px solid var(--line2);border-radius:3px}
+.skel::after{content:'';position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.6) 50%,transparent 82%);
+  animation:sweep 1.5s ease-in-out infinite}
+.skel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@keyframes sweep{to{transform:translateX(100%)}}
+.prog{height:4px;max-width:260px;background:var(--sunken);border-radius:99px;overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .35s ease}
+.prog.ind i{width:34%;animation:slide 1.25s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-34%}100%{margin-left:100%}}
+.genmeta{display:flex;align-items:center;gap:11px;margin-top:7px;font:400 10.5px/1 var(--mono);color:var(--mute)}
+.dots::after{content:'';animation:dots 1.3s steps(4,end) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+@media(prefers-reduced-motion:reduce){
+  .skel::after{animation:none;opacity:.22;transform:none}
+  .prog.ind i{animation:none;width:100%;opacity:.4}
+  .dots::after{animation:none;content:'...'}
+}
+
+.axrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.axrow:last-child{border-bottom:none}
+.axrow .nm{font-size:11.5px;font-weight:500;min-width:72px}
+.axrow .vl{font:400 10px/1.4 var(--mono);color:var(--mute);flex:1;word-break:break-word}
+.tg{font:400 9px/1 var(--mono);border-radius:99px;padding:3px 7px;flex:none;white-space:nowrap}
+.tg.set{background:var(--sunken);color:var(--ink2)}
+.tg.empty{background:#F6ECEC;color:var(--accent)}
+.tg.skip{background:var(--sunken);color:var(--mute)}
+.seedtag{display:inline-flex;align-items:center;gap:5px;font:400 10px/1 var(--mono);
+  background:var(--ok-bg);color:var(--ok);border-radius:99px;padding:4px 8px}
+.hrow{display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line)}
+.hrow .n{font:400 9px/1 var(--mono);color:var(--mute);background:var(--sunken);
+  border-radius:99px;padding:3px 6px;flex:none;margin-top:2px}
+.hrow .bd{flex:1;font-size:10.5px;color:var(--ink2)}
+.hrow .bd b{font-size:11px;color:var(--ink)}
+.keep{color:var(--ok);font-weight:700}
+.undo{color:var(--mute)}
+
+.log{font:400 10px/1.65 var(--mono);color:var(--ink2);max-height:200px;overflow-y:auto;
+  background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:8px}
+.log div{padding:1px 0;word-break:break-all}
+.log .e{color:var(--accent)}
+.log .g{color:var(--ok)}
+
+.bar{border-top:1px solid var(--line);background:var(--surface);padding:11px 18px 13px}
+.bar textarea{width:100%;min-height:44px;resize:vertical;background:var(--surface);
+  border:1px solid var(--line2);border-radius:4px;padding:9px 10px;font-size:12.5px;line-height:1.6}
+.bar textarea::placeholder{color:var(--mute)}
+.tools{display:flex;align-items:center;gap:7px;margin-top:9px;flex-wrap:wrap}
+.tbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--surface);
+  border-radius:99px;padding:6px 11px;font-size:11.5px;color:var(--ink2)}
+.tbtn .dot{width:6px;height:6px;border-radius:50%;background:var(--line2)}
+.tbtn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700}
+.tbtn.on .dot{background:var(--accent-fg)}
+.send{margin-left:auto}
+
+@media(max-width:1180px){
+  .body{grid-template-columns:1fr;grid-template-rows:auto minmax(340px,1fr) auto}
+  .rail{border-right:none;border-bottom:1px solid var(--line)}
+  .side{border-left:none;border-top:1px solid var(--line)}
+  .quad{grid-template-columns:1fr 1fr}
+  .shots{grid-template-columns:1fr}
+}
+</style>
+
+<div class="app">
+
+<div class="dev">
+  <h1>AI 코칭 워크벤치</h1>
+  <span class="tag">prototype</span>
+  <div class="sp">
+    <label for="mode">LLM</label>
+    <select id="mode">
+      <option value="mock">mock (규칙)</option>
+      <option value="ollama">ollama</option>
+    </select>
+    <input id="base" type="text" value="http://localhost:11434">
+    <input id="tmodel" type="text" value="qwen2.5:7b">
+    <span id="status" class="pill idle"><i></i>mock</span>
+    <button class="btn" id="ping">연결 확인</button>
+  </div>
+</div>
+
+<div class="body">
+
+<aside class="rail">
+  <h3 class="sec">모델 프로파일</h3>
+  <div class="grp"><label for="pstyle">prompt_style</label>
+    <select id="pstyle">
+      <option value="narrative">narrative (서술문)</option>
+      <option value="keyword">keyword (콤마 나열)</option>
+    </select></div>
+  <div class="grp"><label for="qlimit">question_limit</label>
+    <input id="qlimit" type="number" min="1" max="10" value="8"></div>
+  <div class="grp"><label for="tlimit">token_limit (비우면 없음)</label>
+    <input id="tlimit" type="text" value="" placeholder="예: 512"></div>
+  <div class="grp"><label for="lkind">길이 제한 종류</label>
+    <select id="lkind">
+      <option value="none">none — 제한 없음</option>
+      <option value="hard">hard — 넘으면 거부</option>
+      <option value="silent">silent — 조용히 잘림</option>
+    </select></div>
+  <div class="grp">
+    <div class="chk"><input type="checkbox" id="autorw"><label for="autorw">auto_rewrite</label></div>
+    <div class="chk"><input type="checkbox" id="seedrep"><label for="seedrep">seed_reproducible</label></div>
+    <p class="note"><b>seed_reproducible</b>가 꺼지면 시드 고정이 불가능해
+      「한 곳만 바꿨다」는 비교가 느슨해진다. OpenAI 이미지 API 는 seed 를 받지 않으므로 꺼짐이 맞다.</p>
+  </div>
+
+  <h3 class="sec">스튜디오</h3>
+  <div class="grp"><label for="style">스타일 (화풍 — 묻지 않는 기준)</label>
+    <select id="style">
+      <option value="">기본 (지정 없음)</option>
+      <option value="photo" selected>사진</option>
+      <option value="illust">일러스트</option>
+      <option value="3d">3D</option>
+      <option value="anime">애니</option>
+    </select></div>
+
+  <h3 class="sec">이미지 생성기</h3>
+  <div class="grp"><label for="gmode">스택</label>
+    <select id="gmode">
+      <option value="demo" selected>데모 (설치 없이)</option>
+      <option value="gms">GMS / OpenAI 호환 API</option>
+      <option value="a1111">A1111 / Forge</option>
+      <option value="comfyui">ComfyUI</option>
+      <option value="none">없음</option>
+    </select></div>
+  <div id="gcfg"></div>
+  <div class="grp"><div class="row">
+    <div style="flex:1"><label for="gsteps">steps</label><input id="gsteps" type="number" value="20" min="1" max="60"></div>
+    <div style="flex:1"><label for="gsize">크기</label>
+      <select id="gsize">
+        <option value="1024">1024 x 1024</option>
+        <option value="512">512 x 512 (로컬 SD 용)</option>
+        <option value="768">768 x 768 (로컬 SD 용)</option>
+      </select></div>
+  </div></div>
+  <div class="grp"><label for="gseed">첫 생성 seed (비우면 무작위)</label>
+    <input id="gseed" type="text" value="" placeholder="예: 41822">
+    <p class="note">시드를 받는 생성기(로컬 SD)에서만 의미가 있다.
+      <b>OpenAI 이미지 API 에는 seed 파라미터가 없다</b> — 그때는 무시된다.</p></div>
+
+  <h3 class="sec">데이터</h3>
+  <div id="dstat"></div>
+
+  <h3 class="sec">초기화</h3>
+  <div class="grp"><button class="btn wide" id="reset">세션 초기화</button></div>
+</aside>
+
+<main class="center">
+  <div class="coachbar off" id="coachbar">
+    <span class="t">AI 코칭</span>
+    <span class="x" id="cbmsg">꺼져 있음 — 평소 스튜디오와 동일</span>
+    <span class="bars" id="bars"></span>
+  </div>
+  <div class="thread" id="thread">
+    <div class="empty"><b>코칭을 켜고 한국어로 적어보세요</b>
+      예: <code>비 오는 밤 도시 골목</code></div>
+  </div>
+  <div class="bar">
+    <textarea id="input" placeholder="어떤 이미지를 만들고 싶으신가요?"></textarea>
+    <div class="tools">
+      <button class="tbtn" id="coach"><i class="dot"></i>AI 코칭</button>
+      <span class="note" id="callnote" style="margin:0">LLM 호출 0건</span>
+      <button class="btn pri send" id="send">전송</button>
+    </div>
+  </div>
+</main>
+
+<aside class="side">
+  <h3 class="sec">세션 상태</h3>
+  <div id="sess"></div>
+  <h3 class="sec">수정 이력</h3>
+  <div id="hist"></div>
+  <h3 class="sec">호출 로그</h3>
+  <div class="log" id="log"></div>
+</aside>
+
+</div>
+</div>
+
+<script>
+'use strict';
+
+/* ══════════════════════════════════════════════════════════════
+   1. 정적 데이터
+   verified  우리가 근거를 갖고 검증한 표현
+   categories  있으면 그 카테고리에서만 보인다 (없으면 전체 공통)
+   sample      예시 이미지 — 있으면 「검증됨」의 신호
+   ══════════════════════════════════════════════════════════════ */
+
+const DICT = {
+  lighting: [
+    { ko:'네온 · 간판빛', term:'neon signage glow', clause:'lit by the glow of neon signage', verified:true },
+    { ko:'역광', term:'backlit', clause:'backlit so the subject is rimmed with light', verified:true },
+    { ko:'노을빛', term:'golden hour', clause:'bathed in golden hour light', verified:true },
+    { ko:'푸른 새벽', term:'blue hour', clause:'in the blue light before dawn', verified:true },
+    { ko:'부드러운 확산광', term:'soft diffused light', clause:'under soft diffused light', verified:true },
+    { ko:'극적인 명암', term:'dramatic lighting', clause:'under dramatic, high-contrast lighting', verified:true },
+    { ko:'빛줄기', term:'volumetric light', clause:'with visible shafts of light cutting through the air', verified:true },
+    { ko:'렘브란트 조명', term:'Rembrandt lighting', clause:'lit with Rembrandt lighting', verified:true, categories:['person'] },
+    { ko:'버터플라이 조명', term:'butterfly lighting', clause:'lit with butterfly lighting from above', verified:true, categories:['person'] },
+    { ko:'하이키', term:'high key', clause:'in high key lighting', verified:true, categories:['person'] },
+    { ko:'로우키', term:'low key', clause:'in low key lighting', verified:true, categories:['person'] },
+  ],
+  environment: [
+    { ko:'좁은 골목', term:'narrow alley', clause:'in a narrow alley', verified:true },
+    { ko:'도시 거리', term:'city street', clause:'on a city street', verified:true },
+    { ko:'숲', term:'forest', clause:'in a forest', verified:true },
+    { ko:'실내 창가', term:'sunlit room', clause:'in a sunlit room by the window', verified:true },
+    { ko:'배경 흐리게', term:'blurred background', clause:'against a blurred background', verified:true },
+    { ko:'단색 배경', term:'solid color backdrop', clause:'against a solid color backdrop', verified:true },
+  ],
+  composition_angle: [
+    { ko:'아래에서 올려다봄', term:'low angle', clause:'photographed from a low angle looking up', verified:true },
+    { ko:'지면에 붙여서', term:'ground level', clause:'photographed from ground level', verified:true },
+    { ko:'눈높이', term:'eye level', clause:'photographed at eye level', verified:true },
+    { ko:'위에서 내려다봄', term:'high angle', clause:'photographed from a high angle looking down', verified:true },
+    { ko:'기울여서', term:'dutch angle', clause:'photographed with a tilted dutch angle', verified:true },
+  ],
+  composition_shot: [
+    { ko:'아주 넓게', term:'extreme wide shot', clause:'framed as an extreme wide shot', verified:true },
+    { ko:'넓게', term:'wide shot', clause:'framed as a wide shot', verified:true },
+    { ko:'상반신', term:'medium shot', clause:'framed as a medium shot', verified:true },
+    { ko:'얼굴 클로즈업', term:'close-up', clause:'framed as a close-up', verified:true },
+    { ko:'접사', term:'macro', clause:'framed as a macro shot', verified:true },
+    { ko:'거대해 보이게', term:'towering', clause:'towering over the frame', verified:true },
+    { ko:'아주 작게', term:'tiny', clause:'tiny within a vast space', verified:true },
+  ],
+  mood: [
+    { ko:'차분한', term:'muted', clause:'in a muted palette', verified:true },
+    { ko:'쨍하고 선명한', term:'vibrant', clause:'in vibrant colors', verified:true },
+    { ko:'무겁고 음울한', term:'moody', clause:'with a moody atmosphere', verified:true },
+    { ko:'흑백', term:'black and white', clause:'in black and white', verified:true },
+    { ko:'향수 어린', term:'nostalgic', clause:'with a nostalgic feel', verified:true },
+  ],
+  time_of_day: [
+    { ko:'이른 아침', term:'early morning', clause:'in the early morning', verified:true, categories:['landscape','architecture'] },
+    { ko:'한낮', term:'midday', clause:'at midday', verified:true, categories:['landscape','architecture'] },
+    { ko:'해질 무렵', term:'dusk', clause:'at dusk', verified:true, categories:['landscape','architecture'] },
+    { ko:'한밤', term:'night', clause:'at night', verified:true, categories:['landscape','architecture'] },
+  ],
+};
+
+const QUESTIONS = {
+  lighting:          { priority:1, group:1, q0:'빛은 어떤 느낌인가요?',
+    q1:'빛을 더 구체적으로 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'공식 가이드 네 곳이 모두 조명을 별도 항목으로 둡니다' },
+  environment:       { priority:2, group:1, q0:'어디에서 본 장면인가요?',
+    q1:'배경을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'비워두면 모델이 임의로 채워서 산만해져요' },
+  composition_angle: { priority:3, group:2, q0:'어느 높이에서 본 장면인가요?',
+    q1:'각도를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'안 적으면 대체로 눈높이로 수렴합니다' },
+  composition_shot:  { priority:4, group:2, q0:'얼마나 가까이서 본 장면인가요?',
+    q1:'거리를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'피사체가 화면에서 차지하는 크기가 정해집니다' },
+  mood:              { priority:5, group:3, q0:'어떤 색감과 기분인가요?',
+    q1:'분위기를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'비워두면 모델 기본값이 나옵니다' },
+  time_of_day:       { priority:6, group:3, q0:'시간대는 언제인가요?',
+    q1:'시간대를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'풍경에서는 결과를 크게 바꿉니다' },
+};
+
+const CATEGORIES = { person:'인물', animal:'동물', object:'사물', landscape:'풍경', architecture:'건축' };
+
+/* 알려진 한계 — 「기준에 없음」의 여집합이 아니라 명시 목록 */
+const KNOWN_HARD = {
+  hands:   { ko:'손 · 손가락', hints:['손가락','손 모양','손모양','핸드'],
+    msg:'손 모양은 문장으로 고치기 어려운 편이에요. 시드를 바꿔 몇 번 더 뽑는 쪽이 빠릅니다.' },
+  text:    { ko:'화면 속 글자', hints:['글자','글씨','텍스트','철자'],
+    msg:'화면 속 글자는 철자가 깨지기 쉬워요. 글자가 중요하면 나중에 편집으로 넣는 쪽이 확실합니다.' },
+  anatomy: { ko:'해부학', hints:['팔이','다리가','관절','비율이 이상'],
+    msg:'팔다리·관절은 문장으로 고치기 어려운 편이에요. 구도를 바꿔 가리는 쪽이 빠릅니다.' },
+  counting:{ ko:'정확한 개수', hints:['개로','개씩','두 개','세 개','네 개','다섯','갯수','개수'],
+    msg:'정확한 개수는 맞추기 어려운 편이에요. 1~2개는 잘 나오지만 여러 개는 대략적으로 나옵니다.' },
+};
+
+const CONFLICTS = [
+  ['close-up','wide shot'], ['close-up','extreme wide shot'],
+  ['low angle','high angle'], ['low angle','eye level'],
+  ['high angle','ground level'], ['macro','extreme wide shot'],
+  ['high key','low key'], ['towering','tiny'],
+];
+const VAGUE_KO = ['예쁜','예쁘게','좋은','좋게','멋진','멋지게','고화질','퀄리티','분위기 있게'];
+
+const STYLES = {
+  photo:  { ko:'사진',     term:'photograph',         clause:'A photograph' },
+  illust: { ko:'일러스트', term:'illustration',       clause:'An illustration' },
+  '3d':   { ko:'3D',       term:'3D render',          clause:'A 3D render' },
+  anime:  { ko:'애니',     term:'anime illustration', clause:'An anime illustration' },
+};
+
+/* mock 힌트 */
+const MOCK_HINTS = {
+  lighting:['빛','조명','역광','노을','네온','간판','햇','그림자','어둡','밝','석양','불빛','새벽'],
+  environment:['골목','거리','도시','숲','바다','산','실내','방','카페','들판','배경','창가'],
+  composition_angle:['위에서','아래에서','올려다','내려다','눈높이','기울'],
+  composition_shot:['클로즈업','전신','상반신','접사','넓게','멀리','가까이','거대','작게'],
+  mood:['차분','쨍','파스텔','흑백','음울','따뜻','차가운','향수'],
+  time_of_day:['아침','낮','저녁','밤','새벽','해질'],
+};
+const MOCK_CAT = {
+  person:['사람','인물','소녀','소년','남자','여자','아이','얼굴'],
+  animal:['고양이','강아지','개','새','동물','말'],
+  object:['사과','컵','의자','자동차','책','꽃','시계'],
+  architecture:['건물','골목','도시','다리','성','교회'],
+  landscape:['풍경','바다','산','숲','들판','하늘','노을','거리'],
+};
+const MOCK_SUBJECT = {
+  '도시 골목':'a narrow city alley','골목':'an alley','도시':'a city','사과':'an apple',
+  '고양이':'a cat','강아지':'a dog','소녀':'a young girl','소년':'a young boy','바다':'the sea',
+  '숲':'a forest','산':'a mountain','카페':'a cafe','방':'a room','거리':'a street',
+  '꽃':'a flower','사람':'a person','건물':'a building',
+};
+/* mock 의 D 갈래 되묻기 — 실제로는 LLM 이 만든다 */
+const MOCK_ASKBACK = {
+  '재질': { label:'재질', question:'어떤 재질이면 좋을까요?', options:[
+    {ko:'무광 세라믹',en:'matte ceramic surface'},{ko:'브러시드 메탈',en:'brushed metal'},
+    {ko:'거친 나무',en:'rough weathered wood'},{ko:'직물',en:'woven fabric'}] },
+  '의상': { label:'의상', question:'어떤 옷이면 좋을까요?', options:[
+    {ko:'정장',en:'a tailored suit'},{ko:'니트',en:'a knit sweater'},
+    {ko:'코트',en:'a long coat'},{ko:'운동복',en:'athletic wear'}] },
+};
+
+const AXIS_KO = { subject:'주제', lighting:'조명', environment:'배경',
+  composition_angle:'구도 · 앵글', composition_shot:'구도 · 샷', mood:'색 · 분위기', time_of_day:'시간대' };
+const ORDER = ['subject','environment','lighting','time_of_day','composition_shot','composition_angle','mood'];
+
+/* ══════════════════════════════════════════════════════════════
+   2. 상태
+   ══════════════════════════════════════════════════════════════ */
+
+const S = { coachOn:false, llmCalls:0, inflight:0, cancel:false, uid:0, sess:null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function profile(){
+  const t = $('tlimit').value.trim();
+  return { prompt_style:$('pstyle').value,
+    question_limit: Math.max(1, Math.min(10, +$('qlimit').value || 8)),
+    token_limit: t === '' ? null : (+t || null),
+    limit_kind: $('lkind').value,
+    auto_rewrite: $('autorw').checked,
+    seed_reproducible: $('seedrep').checked };
+}
+const llm = () => ({ mode:$('mode').value, base:$('base').value.replace(/\/$/,''), model:$('tmodel').value.trim() });
+
+function log(msg, cls){
+  const el = document.createElement('div');
+  if (cls) el.className = cls;
+  el.textContent = new Date().toLocaleTimeString('ko-KR',{hour12:false}) + '  ' + msg;
+  $('log').prepend(el);
+}
+function bumpCall(){ S.llmCalls++; $('callnote').textContent = 'LLM 호출 ' + S.llmCalls + '건'; }
+
+/* ══════════════════════════════════════════════════════════════
+   3. LLM
+   ══════════════════════════════════════════════════════════════ */
+
+async function ollamaJson(sys, user){
+  const a = llm(); bumpCall();
+  const t0 = performance.now();
+  const res = await fetch(a.base + '/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ model:a.model, stream:false, format:'json', options:{temperature:0},
+      messages:[{role:'system',content:sys},{role:'user',content:user}] }) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const j = await res.json();
+  log('LLM ' + Math.round(performance.now()-t0) + 'ms', 'g');
+  try { return JSON.parse((j.message && j.message.content) || '{}'); }
+  catch(e){ throw new Error('JSON 파싱 실패'); }
+}
+
+/* 사전을 프롬프트에 넣는다. ko 를 함께 줘야 한국어 매칭이 된다.
+   clause 는 넣지 않는다 — 조립할 때 코드가 사전에서 꺼낸다. */
+function dictForPrompt(){
+  return Object.entries(DICT).map(([ax, es]) =>
+    ax + '\n' + es.map(e => '  ' + e.ko + ' -> ' + e.term).join('\n')).join('\n');
+}
+
+async function parseAxes(text){
+  if (llm().mode === 'mock') return mockParseAxes(text);
+  const out = await ollamaJson(
+    '이미지 프롬프트 분석기다. 사용자의 한국어 입력에서 각 기준이 채워졌는지 판정한다.\n' +
+    '기준: subject, ' + Object.keys(QUESTIONS).join(', ') + '\n' +
+    'level 은 0=언급 없음, 1=막연함, 2=구체적.\n' +
+    'subject 에만 value_en(영어 명사구)과 subject_count(주체 개수)를 채운다.\n' +
+    'category 는 person|animal|object|landscape|architecture 중 하나. 애매하면 null.\n' +
+    'JSON 만 출력한다.', text);
+  return normalizeParsed(out, text);
+}
+function mockParseAxes(text){
+  const axes = {};
+  for (const ax of Object.keys(QUESTIONS)){
+    const hit = (MOCK_HINTS[ax]||[]).find(h => text.includes(h));
+    const vague = VAGUE_KO.some(v => text.includes(v));
+    axes[ax] = hit ? { level: vague ? 1 : 2, value_ko:hit } : { level:0, value_ko:null };
+  }
+  let en = null, ko = text.trim();
+  for (const k of Object.keys(MOCK_SUBJECT).sort((a,b)=>b.length-a.length))
+    if (text.includes(k)) { en = MOCK_SUBJECT[k]; ko = k; break; }
+  const cnt = (text.match(/[와과]\s|그리고|,/g) || []).length + 1;
+  axes.subject = { level:2, value_ko:ko, value_en:en, subject_count:Math.min(cnt,4) };
+  let cat = null;
+  for (const [c, hints] of Object.entries(MOCK_CAT))
+    if (hints.some(h => text.includes(h))) { cat = c; break; }
+  log('mock 기준 판정' + (cat ? ' · ' + CATEGORIES[cat] : ''));
+  return { axes, category:cat };
+}
+function normalizeParsed(out, text){
+  const axes = {};
+  for (const ax of Object.keys(QUESTIONS)){
+    const v = out && out[ax];
+    const lv = v && [0,1,2].includes(+v.level) ? +v.level : 0;
+    axes[ax] = { level:lv, value_ko:(v && v.value_ko) || null };
+  }
+  const s = (out && out.subject) || {};
+  axes.subject = { level:2, value_ko:s.value_ko || text.trim(),
+    value_en: typeof s.value_en === 'string' && s.value_en.trim() ? s.value_en.trim() : null,
+    subject_count: Number.isInteger(s.subject_count) ? s.subject_count : 1 };
+  return { axes, category: CATEGORIES[out && out.category] ? out.category : null };
+}
+
+/* ── 네 갈래 판정 A/B/C/D ─────────────────────────────── */
+async function classify(text, askedAxis, allowAskback){
+  let out;
+  if (llm().mode === 'mock') out = mockClassify(text, askedAxis);
+  else out = await ollamaJson(
+    '아래는 검증된 표현 사전이다. 기준별로 「한국어 -> 영어」다.\n\n' + dictForPrompt() +
+    '\n\n알려진 한계 항목: ' + Object.keys(KNOWN_HARD).join(', ') +
+    '\n\n사용자의 한국어 표현을 받아서 판정한다.\n' +
+    '1) 알려진 한계에 해당하면 hard_limit 에 항목명을 넣고 나머지는 null\n' +
+    '2) 어느 기준인지 axis 에 넣는다 (없으면 null)\n' +
+    '3) 사전에서 의미가 맞는 term 을 고른다. 반드시 사전에 있는 값. 없으면 null\n' +
+    '4) 사전에 없지만 버리면 안 되는 정보는 extra(영어)로 뺀다\n' +
+    '5) 원하는 방향이 담겨 있으면 direction=true, 없으면 false\n' +
+    '6) direction=false 이고 되묻기가 허용되면 askback 을 만든다\n' +
+    '   (질문 1개, 선택지 3~6개, 각 선택지에 ko/en. 부정형 금지. 주체를 늘리지 말 것)\n' +
+    'JSON 만 출력한다.', text);
+
+  const r = { hard_limit:null, axis:null, entry:null, extra:'', direction:true, askback:null, original:text };
+  if (out && out.hard_limit && KNOWN_HARD[out.hard_limit]){ r.hard_limit = out.hard_limit; return r; }
+
+  const ax = DICT[out && out.axis] ? out.axis : (askedAxis || null);
+  r.axis = ax;
+  if (out && out.term && ax){
+    r.entry = (DICT[ax]||[]).find(e => e.term === out.term) || null;
+    if (!r.entry) log('검증: 사전 밖 term 폐기 -> ' + out.term, 'e');
+  }
+  let extra = (out && typeof out.extra === 'string') ? out.extra.trim() : '';
+  if (/[가-힣]/.test(extra)){ log('검증: extra 에 한국어 -> 폐기', 'e'); extra = ''; }
+  r.extra = extra;
+  r.direction = !(out && out.direction === false);
+
+  if (!r.direction && allowAskback && out && out.askback){
+    const ab = out.askback;
+    const opts = (Array.isArray(ab.options) ? ab.options : [])
+      .filter(o => o && o.ko && o.en && !/[가-힣]/.test(o.en) && !/\bno\b|without/i.test(o.en))
+      .slice(0,6);
+    if (ab.question && opts.length >= 3) r.askback = { label:ab.label||'', question:ab.question, options:opts };
+    else log('검증: askback 스키마 위반 -> 자유 입력만', 'e');
+  }
+  if (!r.hard_limit && !r.entry && r.direction) log('미등록 표현 로그: ' + text);
+  return r;
+}
+function mockClassify(text, askedAxis){
+  for (const [k,v] of Object.entries(KNOWN_HARD))
+    if (v.hints.some(h => text.includes(h))) return { hard_limit:k };
+  for (const [ax, es] of Object.entries(DICT))
+    for (const e of es){
+      const keys = e.ko.split(' · ').map(x=>x.trim()).filter(Boolean);
+      if (keys.some(k => text.includes(k)))
+        return { axis:ax, term:e.term, extra:'', direction:true, askback:null };
+    }
+  for (const [key, ab] of Object.entries(MOCK_ASKBACK))
+    if (text.includes(key)) return { axis:null, term:null, extra:'', direction:false, askback:ab };
+  return { axis:askedAxis || null, term:null,
+    extra:'(mock: ' + text + ' 미번역)', direction:true, askback:null };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   4. 이미지 생성
+   ══════════════════════════════════════════════════════════════ */
+
+const COMFY_ID = 'coach-' + Math.random().toString(36).slice(2,10);
+
+const GEN_CFG = {
+  demo: [], none: [],
+  gms: [['gBase','백엔드 프록시 주소','text','http://127.0.0.1:7860']],
+  a1111: [['gBase','주소','text','http://127.0.0.1:7860']],
+  comfyui: [['gBase','주소','text','http://127.0.0.1:8188'],
+            ['gCkpt','체크포인트','text','v1-5-pruned-emaonly.safetensors']],
+};
+function renderGenCfg(){
+  const m = $('gmode').value, rows = GEN_CFG[m] || [];
+  let html = rows.map(function(r){
+    const id = r[0], label = r[1], kind = r[2], def = r[3];
+    return '<div class="grp"><label for="' + id + '">' + esc(label) + '</label>' +
+      (kind === 'area' ? '<textarea id="' + id + '">' + esc(def) + '</textarea>'
+                       : '<input id="' + id + '" type="text" value="' + esc(def) + '">') + '</div>';
+  }).join('');
+  if (m === 'gms') html +=
+    '<div class="grp"><button class="btn wide" id="gcheck">프록시 확인</button>' +
+    '<div class="note" id="gcheckout">키는 <b>브라우저에 넣지 않는다.</b> ' +
+    '<code>kca/.env</code> 에 넣고 <code>sd-server.py</code> 의 <code>/gms/images</code> 프록시가 대신 부른다.</div></div>';
+  if (m === 'demo') html += '<p class="note"><b>데모는 가짜 그림</b>이다. 흐름 확인용이며 품질 판단에 쓰지 말 것.</p>';
+  $('gcfg').innerHTML = html;
+  const gc = $('gcheck');
+  if (gc) gc.onclick = async () => {
+    const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
+    const out = $('gcheckout');
+    out.textContent = '확인 중…';
+    try {
+      const r = await fetch(base + '/gms/config');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      out.innerHTML = j.configured
+        ? '<b style="color:var(--ok)">준비됨</b> · ' + esc(j.base) + ' · model ' + esc(j.model||'-') +
+          ' · key ' + esc(j.key) + ' · pick <code>' + esc(j.pick) + '</code>'
+        : '<b style="color:var(--accent)">미설정</b> — <code>kca/.env</code> 에 GMS_BASE 와 GMS_KEY 를 넣으세요';
+      log('프록시 확인: ' + (j.configured ? '준비됨' : '미설정'), j.configured ? 'g' : 'e');
+    } catch(e){
+      out.innerHTML = '<b style="color:var(--accent)">연결 실패</b> — ' + esc(e.message) +
+        '. 서버를 <code>--no-model</code> 로 띄웠는지 확인하세요';
+      log('프록시 확인 실패: ' + e.message, 'e');
+    }
+  };
+}
+const gv = (id, d) => ($(id) ? $(id).value.trim() : d);
+const generator = () => ({ mode:$('gmode').value, steps:+$('gsteps').value || 20, size:+$('gsize').value || 512 });
+
+function blobToDataUrl(b){
+  return new Promise((res,rej) => { const fr = new FileReader();
+    fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('읽기 실패')); fr.readAsDataURL(b); });
+}
+
+function demoScene(key, size){
+  let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const x = cv.getContext('2d'), hue = h % 360;
+  const bg = x.createLinearGradient(0,0,size,size);
+  bg.addColorStop(0, 'hsl(' + hue + ' 42% 20%)');
+  bg.addColorStop(1, 'hsl(' + ((hue+45)%360) + ' 55% 60%)');
+  x.fillStyle = bg; x.fillRect(0,0,size,size);
+  for (let i=0;i<6;i++){
+    const r = Math.max(2, (((h >>> (i*3)) % 38) + 18) / 100 * size);
+    const cx = ((h >>> (i*5)) % 100) / 100 * size, cy = ((h >>> (i*7)) % 100) / 100 * size;
+    const rg = x.createRadialGradient(cx,cy,0,cx,cy,r);
+    rg.addColorStop(0, 'hsla(' + ((hue+i*35)%360) + ' 72% 72% / .5)');
+    rg.addColorStop(1, 'hsla(0 0% 0% / 0)');
+    x.fillStyle = rg; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill();
+  }
+  return cv;
+}
+function noiseTile(n){
+  const c = document.createElement('canvas'); c.width = c.height = n;
+  const ctx = c.getContext('2d'), d = ctx.createImageData(n,n);
+  for (let i=0;i<d.data.length;i+=4){ const v = Math.random()*255|0;
+    d.data[i]=v; d.data[i+1]=v; d.data[i+2]=v; d.data[i+3]=255; }
+  ctx.putImageData(d,0,0); return c;
+}
+async function demoGenerate(prompt, seed, g, ctrl){
+  const size = g.size, scene = demoScene(prompt + '|' + seed, size);
+  const out = document.createElement('canvas'); out.width = out.height = size;
+  const ox = out.getContext('2d'), steps = Math.max(8, Math.min(g.steps, 24));
+  for (let i=1;i<=steps;i++){
+    if (S.cancel) throw new Error('중단했습니다');
+    await new Promise(r => setTimeout(r, 80));
+    const t = i/steps;
+    ox.clearRect(0,0,size,size); ox.drawImage(scene,0,0);
+    if (t < 1){ ox.globalAlpha = (1-t)*0.92; ox.drawImage(noiseTile(48),0,0,size,size); ox.globalAlpha = 1; }
+    if (ctrl){ ctrl.setPct(t); if (i%2===0 || i===steps) ctrl.setPreview(out.toDataURL('image/png').split(',')[1]); }
+  }
+  return { dataUrl: out.toDataURL('image/png'), seed: seed < 0 ? 0 : seed };
+}
+
+async function generateImage(prompt, seed, ctrl){
+  const g = generator(), t0 = performance.now();
+  let dataUrl = null, usedSeed = seed;
+
+  if (g.mode === 'demo') return await demoGenerate(prompt, seed, g, ctrl);
+
+  if (g.mode === 'gms'){
+    // 키를 브라우저에 두지 않는다. 백엔드 프록시(/gms/images)가 .env 의 키로 대신 부른다.
+    const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
+    const res = await fetch(base + '/gms/images', { method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prompt, size: g.size + 'x' + g.size, seed: seed < 0 ? 0 : seed }) });
+    const raw = await res.text();
+    let j = null;
+    try { j = JSON.parse(raw); } catch(e){}
+    if (!res.ok){
+      const m = (j && j.error) ? j.error : raw.slice(0,220);
+      if (res.status === 501) throw new Error('프록시 미설정 — kca/.env 에 GMS_BASE·GMS_KEY 를 넣으세요');
+      throw new Error('HTTP ' + res.status + ' ' + m);
+    }
+    if (!j) throw new Error('프록시 응답이 JSON 이 아닙니다');
+    if (j.response_keys) log('GMS 응답 키: ' + j.response_keys.join(', '));
+    if (j.image_url) dataUrl = j.image_url;
+    else if (j.images && j.images[0]) dataUrl = 'data:image/png;base64,' + j.images[0];
+    else throw new Error('프록시 응답에 이미지가 없습니다');
+
+  } else if (g.mode === 'a1111'){
+    const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
+    const res = await fetch(base + '/sdapi/v1/txt2img', { method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prompt, seed, steps:g.steps, width:g.size, height:g.size, cfg_scale:7 }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0,140));
+    const j = await res.json();
+    if (!j.images || !j.images[0]) throw new Error('응답에 images 가 없습니다');
+    dataUrl = 'data:image/png;base64,' + j.images[0];
+    try { const info = JSON.parse(j.info); if (info && info.seed !== undefined) usedSeed = info.seed; } catch(e){}
+
+  } else if (g.mode === 'comfyui'){
+    const base = gv('gBase','http://127.0.0.1:8188').replace(/\/$/,''), ckpt = gv('gCkpt','');
+    if (!ckpt) throw new Error('ComfyUI 는 체크포인트 이름이 필요합니다');
+    const rs = seed < 0 ? Math.floor(Math.random()*4294967294) : seed;
+    const wf = {
+      '3':{class_type:'KSampler',inputs:{seed:rs,steps:g.steps,cfg:7,sampler_name:'euler',
+        scheduler:'normal',denoise:1,model:['4',0],positive:['6',0],negative:['7',0],latent_image:['5',0]}},
+      '4':{class_type:'CheckpointLoaderSimple',inputs:{ckpt_name:ckpt}},
+      '5':{class_type:'EmptyLatentImage',inputs:{width:g.size,height:g.size,batch_size:1}},
+      '6':{class_type:'CLIPTextEncode',inputs:{text:prompt,clip:['4',1]}},
+      '7':{class_type:'CLIPTextEncode',inputs:{text:'',clip:['4',1]}},
+      '8':{class_type:'VAEDecode',inputs:{samples:['3',0],vae:['4',2]}},
+      '9':{class_type:'SaveImage',inputs:{filename_prefix:'coach',images:['8',0]}},
+    };
+    const r1 = await fetch(base + '/prompt', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prompt:wf, client_id:COMFY_ID }) });
+    if (!r1.ok) throw new Error('HTTP ' + r1.status + ' ' + (await r1.text()).slice(0,180));
+    const pid = (await r1.json()).prompt_id;
+    if (!pid) throw new Error('prompt_id 를 받지 못했습니다');
+    usedSeed = rs;
+    let out = null;
+    for (let i=0;i<240;i++){
+      await new Promise(r => setTimeout(r,1000));
+      const h = await fetch(base + '/history/' + pid); if (!h.ok) continue;
+      const e = (await h.json())[pid];
+      if (e && e.outputs) for (const nid of Object.keys(e.outputs)){
+        const imgs = e.outputs[nid].images; if (imgs && imgs.length){ out = imgs[0]; break; } }
+      if (out) break;
+    }
+    if (!out) throw new Error('생성 결과를 기다리다 시간이 초과됐습니다');
+    const q = new URLSearchParams({ filename:out.filename, subfolder:out.subfolder||'', type:out.type||'output' });
+    const b = await fetch(base + '/view?' + q);
+    if (!b.ok) throw new Error('이미지 내려받기 실패 HTTP ' + b.status);
+    dataUrl = await blobToDataUrl(await b.blob());
+  }
+  log('생성 ' + Math.round(performance.now()-t0) + 'ms · ' + g.mode + ' · seed ' + usedSeed, 'g');
+  return { dataUrl, seed:usedSeed };
+}
+
+function startGenProgress(g, uid){
+  const t0 = performance.now(), prog = $(uid + 'prog'), skel = $(uid + 'skel');
+  let stopped = false, ws = null, poll = null;
+  const tick = setInterval(() => { const el = $(uid + 'elapsed');
+    if (el) el.textContent = ((performance.now()-t0)/1000).toFixed(1) + 's'; }, 100);
+  function setPct(v, eta){
+    if (!prog || stopped) return;
+    prog.classList.remove('ind');
+    prog.firstElementChild.style.width = Math.max(2, Math.round(v*100)) + '%';
+    const p = $(uid + 'pct'); if (p) p.textContent = Math.round(v*100) + '%';
+    const e = $(uid + 'eta'); if (e && eta != null && eta > 0) e.textContent = '남은 ' + Math.round(eta) + 's';
+  }
+  function setPreview(b64){
+    if (!skel || stopped || !b64) return;
+    let img = skel.querySelector('img');
+    if (!img){ img = document.createElement('img'); img.alt = '생성 중'; skel.append(img); }
+    img.src = 'data:image/png;base64,' + b64;
+  }
+  if (g.mode === 'a1111'){
+    const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
+    poll = setInterval(async () => { if (stopped) return;
+      try { const r = await fetch(base + '/sdapi/v1/progress?skip_current_image=false');
+        if (!r.ok) return; const j = await r.json();
+        if (typeof j.progress === 'number' && j.progress > 0) setPct(j.progress, j.eta_relative);
+        if (j.current_image) setPreview(j.current_image); } catch(e){} }, 800);
+  } else if (g.mode === 'comfyui'){
+    try { ws = new WebSocket(gv('gBase','http://127.0.0.1:8188').replace(/^http/,'ws') + '/ws?clientId=' + COMFY_ID);
+      ws.onmessage = (ev) => { try { const m = JSON.parse(ev.data);
+        if (m.type === 'progress' && m.data && m.data.max) setPct(m.data.value/m.data.max); } catch(e){} };
+    } catch(e){}
+  }
+  return { setPct, setPreview, stop(){ stopped = true; clearInterval(tick);
+    if (poll) clearInterval(poll); if (ws){ try{ ws.close(); }catch(e){} } } };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. 화면 도우미
+   ══════════════════════════════════════════════════════════════ */
+
+function msg(who, html, cls){
+  const w = document.createElement('div');
+  w.className = 'msg ' + (cls || '');
+  w.innerHTML = '<span class="who">' + who + '</span><div class="bub">' + html + '</div>';
+  $('thread').append(w); $('thread').scrollTop = $('thread').scrollHeight; return w;
+}
+const card = (html) => msg('AI', html, 'full');
+const bubOf = (w) => w.querySelector('.bub');
+const lockAll = (w) => bubOf(w).querySelectorAll('button').forEach(b => b.disabled = true);
+
+function renderBars(){
+  const s = S.sess, cb = $('coachbar');
+  if (!S.coachOn){ cb.className = 'coachbar off';
+    $('cbmsg').textContent = '꺼져 있음 — 평소 스튜디오와 동일'; $('bars').innerHTML = ''; return; }
+  cb.className = 'coachbar';
+  if (!s || !s.groups || !s.groups.length){ $('cbmsg').textContent = '켜짐'; $('bars').innerHTML = ''; return; }
+  const total = s.groups.length, done = Math.min(s.gi, total);
+  $('cbmsg').textContent = s.qcount + '문항 · ' + total + '턴 · 언제든 건너뛸 수 있어요';
+  $('bars').innerHTML = s.groups.map((_,i) => '<i class="' + (i<done?'on':'') + '"></i>').join('');
+}
+
+function renderSess(){
+  const s = S.sess;
+  if (!s){ $('sess').innerHTML = '<p class="note">코칭을 켜고 입력하면 기준 상태가 여기 표시됩니다.</p>';
+    $('hist').innerHTML = '<p class="note">아직 없습니다.</p>'; return; }
+  const catHtml = s.category
+    ? '<div class="row sb" style="margin-bottom:9px"><span style="font-size:11.5px"><b>' +
+      CATEGORIES[s.category] + '</b> 으로 보고 진행</span><button class="btn sm" id="catfix">바꾸기</button></div>'
+    : '<div class="row sb" style="margin-bottom:9px"><span class="note" style="margin:0">카테고리 미판정</span>' +
+      '<button class="btn sm" id="catfix">지정</button></div>';
+  const rows = ['subject'].concat(Object.keys(QUESTIONS)).map(function(ax){
+    const a = s.axes[ax]; if (!a) return '';
+    const asked = s.qaxes && s.qaxes.indexOf(ax) >= 0;
+    let tg = '<span class="tg empty">비어 있음</span>', vl = '아직 정하지 않음';
+    if (a.skipped){ tg = '<span class="tg skip">건너뜀</span>'; vl = '—'; }
+    else if (ax === 'subject'){ tg = '<span class="tg set">입력</span>'; vl = a.value_en || ('<' + a.value_ko + '>'); }
+    else if (a.entry || a.extra){
+      tg = '<span class="tg set">' + (a.source === 'option' ? '선택지' : '직접') + '</span>';
+      vl = [(a.entry && a.entry.term) || '', a.extra || ''].filter(Boolean).join(' + ');
+    } else if (!asked) tg = '<span class="tg skip">안 물음</span>';
+    return '<div class="axrow"><span class="nm">' + (AXIS_KO[ax]||ax) + '</span><span class="vl">' +
+      esc(vl) + '</span>' + tg + '</div>';
+  }).join('');
+  const seedHtml = s.baseSet.length
+    ? '<div style="margin-top:10px"><span class="' + (profile().seed_reproducible ? 'seedtag' : 's ai') + '">' +
+      '기준 세트 ' + s.baseSet.length + '장' +
+      (profile().seed_reproducible ? ' · 시드 고정' : ' · 시드 고정 불가') + '</span></div>' : '';
+  $('sess').innerHTML = catHtml + rows + seedHtml;
+  const cf = $('catfix'); if (cf) cf.onclick = askCategory;
+
+  $('hist').innerHTML = (s.hist && s.hist.length)
+    ? s.hist.slice().reverse().map(function(h,i){
+        return '<div class="hrow"><span class="n">' + (s.hist.length - i) + '</span><div class="bd"><b>' +
+          esc(h.what) + '</b><br>' + esc(h.detail) +
+          (h.kept ? '<span class="keep"> · 유지</span>' : '<span class="undo"> · 되돌림</span>') + '</div></div>';
+      }).join('')
+    : '<p class="note">아직 없습니다.</p>';
+}
+
+function renderDataStat(){
+  const all = Object.values(DICT).reduce((a,b) => a.concat(b), []);
+  $('dstat').innerHTML =
+    '<div class="stat"><span>사전 엔트리</span><b>' + all.length + '</b></div>' +
+    '<div class="stat"><span>보기 이미지 있음</span><b>' + all.filter(e=>e.sample).length +
+      ' / ' + all.length + '</b></div>' +
+    '<div class="stat"><span>카테고리 전용</span><b>' + all.filter(e=>e.categories).length + '</b></div>' +
+    '<div class="stat"><span>되묻는 기준</span><b>' + Object.keys(QUESTIONS).length + '</b></div>' +
+    '<div class="stat"><span>알려진 한계</span><b>' + Object.keys(KNOWN_HARD).length + '</b></div>' +
+    '<div class="stat"><span>충돌 쌍</span><b>' + CONFLICTS.length + '</b></div>';
+}
+function setStatus(cls, t){ $('status').className = 'pill ' + cls; $('status').innerHTML = '<i></i>' + t; }
+
+/* 카테고리에 맞는 선택지만 걸러 보여준다 — 피드백 1·5 */
+/* term -> 파일명. build-samples.py 의 slug() 와 규칙이 같아야 한다 */
+function slug(t){ return t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); }
+
+/* 선택지 보기 이미지. kca/samples/<기준>/<slug>.jpg 를 상대 경로로 참조한다.
+   파일이 없으면 아래 error 리스너가 img 와 hasimg 를 걷어낸다 —
+   그래서 배치를 안 돌려도 화면이 깨지지 않는다. */
+function sampleImg(ax, term){
+  return '<img class="sv" alt="" loading="lazy" src="samples/' + ax + '/' + slug(term) + '.jpg">';
+}
+/* error 는 버블링하지 않으므로 캡처 단계에서 받는다 */
+document.addEventListener('error', function(ev){
+  const t = ev.target;
+  if (!t || t.tagName !== 'IMG' || !t.classList.contains('sv')) return;
+  const c = t.closest('.chip'); if (c) c.classList.remove('hasimg');
+  t.remove();
+}, true);
+
+function optionsFor(ax, cat){
+  return (DICT[ax] || []).filter(e => !e.categories || (cat && e.categories.indexOf(cat) >= 0));
+}
+
+/* ══════════════════════════════════════════════════════════════
+   6. F1 — 되묻기
+   ══════════════════════════════════════════════════════════════ */
+
+function newSess(text){
+  return { axes:{ subject:{ level:2, value_ko:text, value_en:null, subject_count:1 } },
+    category:null, groups:[], gi:0, qaxes:[], qcount:0,
+    prompt:text, parts:{}, baseSet:[], gens:[], hist:[],
+    pendingAxis:null, pendingFree:false, pendingFreeAxis:null, seenStage0:false };
+}
+
+async function onSend(){
+  const text = $('input').value.trim(); if (!text) return;
+  $('input').value = '';
+  if (document.querySelector('.empty')) $('thread').innerHTML = '';
+  msg('나', '<p style="color:var(--ink)">' + esc(text) + '</p>', 'me');
+
+  if (!S.coachOn){
+    S.sess = newSess(text);
+    const w = card('<div class="lead">코칭이 꺼져 있습니다</div>' +
+      '<p>되묻기도 변환도 하지 않고 입력을 그대로 보냅니다. 추가 호출 0건입니다.</p>' +
+      '<div class="pmt">' + esc(text) + '</div>' +
+      '<div class="acts"><button class="btn pri" id="gen1">이 프롬프트로 생성</button></div>');
+    $('gen1').onclick = () => { lockAll(w); firstGenerate(); };
+    renderSess(); return;
+  }
+
+  let parsed;
+  try { parsed = await parseAxes(text); }
+  catch(e){
+    log('기준 판정 실패: ' + e.message, 'e');
+    msg('AI', '<p>지금은 되묻기를 못 했어요. 적어주신 내용으로 그대로 진행합니다.</p>', 'sys');
+    S.sess = newSess(text); buildPrompt(); return;
+  }
+
+  const p = profile();
+  const cand = Object.keys(QUESTIONS)
+    .filter(ax => {
+      const a = parsed.axes[ax];
+      if (!(a.level === 0 || a.level === 1)) return false;
+      return optionsFor(ax, parsed.category).length > 0;
+    })
+    .sort((a,b) => QUESTIONS[a].priority - QUESTIONS[b].priority)
+    .slice(0, p.question_limit);
+
+  const groups = [];
+  for (const ax of cand){
+    const g = QUESTIONS[ax].group;
+    let slot = null;
+    for (const x of groups) if (x.g === g) slot = x;
+    if (!slot){ slot = { g, axes:[] }; groups.push(slot); }
+    slot.axes.push(ax);
+  }
+
+  S.sess = newSess(text);
+  S.sess.axes = parsed.axes; S.sess.category = parsed.category;
+  S.sess.groups = groups; S.sess.qaxes = cand; S.sess.qcount = cand.length;
+
+  msg('AI', parsed.category
+    ? '<p><b>' + CATEGORIES[parsed.category] + '</b> 으로 보고 진행할게요. 다르면 오른쪽에서 바꿔주세요.</p>'
+    : '<p>무엇을 중심으로 만들지 판정하지 못했어요. 오른쪽에서 지정하면 관련 항목을 더 물어볼 수 있어요.</p>', 'sys');
+
+  renderBars(); renderSess();
+  if (!groups.length){ msg('AI','<p>이미 충분히 적어주셨어요. 바로 정리할게요.</p>'); buildPrompt(); return; }
+  askGroup();
+}
+
+function askGroup(){
+  const s = S.sess, grp = s.groups[s.gi];
+  if (!grp){ buildPrompt(); return; }
+  const blocks = grp.axes.map(function(ax){
+    const q = QUESTIONS[ax], a = s.axes[ax];
+    const text = (a.level === 1) ? q.q1.replace('{value}', '<code>' + esc(a.value_ko||'') + '</code>') : q.q0;
+    const opts = optionsFor(ax, s.category).slice(0,6);
+    const chips = opts.map(function(e){
+      // 점 표시는 없앴다. 원래는 「예시 이미지 있음」 신호였는데 이제 그림이 직접 보이고,
+      // verified 로 바꿔봤더니 38개가 전부 true 라 모든 칩에 찍혀 정보가 0 이었다.
+      return '<button class="chip hasimg" data-ax="' + ax + '" data-i="' + DICT[ax].indexOf(e) + '">' +
+        sampleImg(ax, e.term) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>';
+    }).join('')
+      + '<button class="chip free" data-ax="' + ax + '" data-free="1">직접 적기</button>'
+      + '<button class="chip free" data-ax="' + ax + '" data-skip="1">건너뛰기</button>';
+    return '<div class="axg"><div class="hd">' + text + '<span class="wy">' + esc(q.why) + '</span></div>' +
+      '<div class="chips">' + chips + '</div></div>';
+  }).join('');
+  const w = card('<div class="lead">턴 ' + (s.gi+1) + ' / ' + s.groups.length + '</div>' + blocks +
+    '<div class="acts"><button class="btn pri" id="gnext">다음</button>' +
+    '<button class="btn" id="gdone">이대로 만들기</button></div>');
+  $('gnext').onclick = () => { lockAll(w); S.sess.gi++; renderBars(); askGroup(); };
+  $('gdone').onclick = () => { lockAll(w); S.sess.gi = S.sess.groups.length; renderBars(); buildPrompt(); };
+  renderBars();
+}
+
+$('thread').addEventListener('click', function(ev){
+  const b = ev.target.closest('.chip'); if (!b || !S.sess) return;
+  if (!b.dataset.ax) return;
+  const ax = b.dataset.ax, grp = b.closest('.axg');
+  if (b.dataset.skip){
+    S.sess.axes[ax].skipped = true;
+    grp.querySelectorAll('.chip').forEach(c => c.disabled = true);
+    b.classList.add('on'); renderSess(); return;
+  }
+  if (b.dataset.free){
+    S.sess.pendingAxis = ax;
+    $('input').placeholder = (AXIS_KO[ax] || ax) + ' 를 직접 적어주세요';
+    $('input').focus(); return;
+  }
+  const e = DICT[ax][+b.dataset.i];
+  S.sess.axes[ax] = { level:2, value_ko:e.ko, entry:e, extra:'', source:'option' };
+  grp.querySelectorAll('.chip').forEach(c => c.disabled = true);
+  b.classList.add('on'); renderSess();
+});
+
+/* F1 중 자유 입력 — 네 갈래. D(되묻기 생성)는 F1 에서 끈다 */
+async function onFreeInput(text){
+  const s = S.sess, ax = s.pendingAxis; s.pendingAxis = null;
+  $('input').placeholder = '어떤 이미지를 만들고 싶으신가요?';
+  msg('나', '<p style="color:var(--ink)">' + esc(text) + '</p>', 'me');
+  let r;
+  try { r = await classify(text, ax, false); }
+  catch(e){ log('판정 실패: ' + e.message, 'e');
+    msg('AI','<p>이 표현은 옮기지 못했어요. 이 항목은 비우고 넘어갑니다.</p>','sys');
+    s.axes[ax].skipped = true; renderSess(); return; }
+
+  if (r.hard_limit){
+    const k = KNOWN_HARD[r.hard_limit];
+    msg('AI', '<p class="lead">' + esc(k.ko) + '</p><p>' + esc(k.msg) + '</p>', 'sys');
+    renderSess(); return;
+  }
+  if (!r.direction){
+    msg('AI','<p>원하는 방향을 알 수 없어서 이 항목은 비워둘게요. 더 구체적으로 적어주시면 반영합니다.</p>','sys');
+    s.axes[ax].skipped = true; renderSess(); return;
+  }
+  const tgt = r.axis || ax;
+  s.axes[tgt] = { level:2, value_ko:text, entry:r.entry, extra:r.extra, source:'free_input' };
+  const en = [(r.entry && r.entry.term) || '', r.extra].filter(Boolean).join(' + ') || '(옮기지 못함)';
+  const tag = r.entry ? '<span class="s ok">검증됨</span>' : '<span class="s ai">AI 제안</span>';
+  const note = (tgt !== ax)
+    ? '<p><b>' + AXIS_KO[tgt] + '</b> 으로 넣었어요. ' + AXIS_KO[ax] + ' 는 비어 있습니다.</p>' : '';
+  msg('AI', '<p>이렇게 옮겼어요 ' + tag + '</p><div class="en">' + esc(en) + '</div>' + note, 'sys');
+  renderSess();
+}
+
+function askCategory(){
+  const opts = Object.keys(CATEGORIES).map(k =>
+    '<button class="chip" data-cat="' + k + '"><b>' + CATEGORIES[k] + '</b></button>').join('');
+  const w = card('<div class="lead">무엇을 중심으로 두는 이미지인가요?</div>' +
+    '<p>카테고리에 따라 물어볼 항목과 선택지가 달라집니다.</p>' +
+    '<div class="chips">' + opts + '</div>');
+  bubOf(w).addEventListener('click', function(ev){
+    const b = ev.target.closest('[data-cat]'); if (!b) return;
+    S.sess.category = b.dataset.cat; lockAll(w); b.classList.add('on');
+    msg('AI', '<p><b>' + CATEGORIES[b.dataset.cat] + '</b> 으로 진행합니다.</p>', 'sys');
+    renderSess();
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   7. F2 — 조립 + 사전 점검
+   ══════════════════════════════════════════════════════════════ */
+
+function assemble(axes){
+  const p = profile(), style = STYLES[$('style').value] || null, parts = {};
+  for (const ax of ORDER){
+    const a = axes[ax]; if (!a || a.skipped) continue;
+    if (ax === 'subject'){ const en = a.value_en || ('<' + a.value_ko + '>');
+      parts[ax] = { term:en, clause:en, extra:'' }; continue; }
+    if (!a.entry && !a.extra) continue;
+    parts[ax] = { term:(a.entry && a.entry.term) || '', clause:(a.entry && a.entry.clause) || '', extra:a.extra || '' };
+  }
+  let prompt;
+  if (p.prompt_style === 'narrative'){
+    const j = (ax) => { const v = parts[ax]; if (!v) return null; return v.clause + (v.extra ? ' ' + v.extra : ''); };
+    const head = (style ? style.clause + ' of ' : '') + (parts.subject ? parts.subject.clause : 'an image');
+    const s1 = [head, j('environment'), j('lighting'), j('time_of_day')].filter(Boolean).join(', ') + '.';
+    const s2 = [j('composition_shot'), j('composition_angle')].filter(Boolean).join(', ');
+    const s3 = j('mood');
+    prompt = [s1, s2 ? s2 + '.' : null, s3 ? s3 + '.' : null].filter(Boolean).join(' ');
+  } else {
+    const items = []; if (style) items.push(style.term);
+    for (const ax of ORDER){ const v = parts[ax]; if (!v) continue;
+      if (v.term) items.push(v.term); if (v.extra) items.push(v.extra); }
+    prompt = items.join(', ');
+  }
+  return { prompt, parts, style };
+}
+
+function buildPrompt(){
+  const s = S.sess, p = profile();
+  const a = assemble(s.axes);
+  s.prompt = a.prompt; s.parts = a.parts;
+
+  const rows = [];
+  if (a.style) rows.push(['화풍 (설정)', a.style.term, a.style.clause, 'set', '설정', '']);
+  for (const ax of ORDER){
+    const v = s.axes[ax]; if (!v || v.skipped) continue;
+    if (ax === 'subject'){
+      const en = v.value_en || ('<' + v.value_ko + '>');
+      rows.push([AXIS_KO[ax], en, en, v.value_en ? 'ok' : 'ai', '내 입력', '']); continue;
+    }
+    if (!v.entry && !v.extra) continue;
+    rows.push([AXIS_KO[ax], (v.entry && v.entry.term) || '', (v.entry && v.entry.clause) || '',
+      v.entry ? 'ok' : 'ai', v.source === 'option' ? '선택지' : '직접 적음', v.extra || '']);
+  }
+  const mapHtml = rows.map(function(r){
+    const shown = (p.prompt_style === 'narrative') ? (r[2] || r[1]) : r[1];
+    const label = r[3] === 'ok' ? '검증됨' : (r[3] === 'ai' ? 'AI 제안' : r[4]);
+    return '<div class="r"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(shown) +
+      (r[5] ? ' <span style="color:var(--mute)">+ ' + esc(r[5]) + '</span>' : '') +
+      '</span><span class="s ' + r[3] + '">' + esc(label) + '</span></div>';
+  }).join('');
+
+  const pre = preflight(s.prompt, p);
+  const w = card('<div class="lead">이렇게 영어로 옮겼어요ㅤ' +
+      '<span style="font:400 9.5px var(--mono);color:var(--mute)">' + p.prompt_style + '</span></div>' +
+    '<div class="pmt">' + esc(s.prompt) + '</div><div class="map">' + mapHtml + '</div>' + pre.html +
+    '<div class="acts"><button class="btn pri" id="gen2"' + (pre.block ? ' disabled' : '') + '>이 프롬프트로 생성</button>' +
+    '<span class="note" style="margin:0;align-self:center">' + costNote() + '</span></div>');
+  $('gen2').onclick = () => { lockAll(w); firstGenerate(); };
+  renderBars(); renderSess();
+}
+
+/* 실측 — gpt-image-1-mini 1024px, quality=low : 1장 약 11.5초 · 약 22.5 크레딧
+   (quality 를 auto 로 두면 약 35초 · 약 333 크레딧으로 15배가 된다) */
+function costNote(){
+  const m = $('gmode').value, k = shots();
+  if (m === 'gms') return k + '장 병렬 · 약 ' + (22.5*k).toFixed(0) + ' 크레딧 · 약 12초';
+  if (m === 'demo') return '데모 · 비용 없음';
+  return '';
+}
+
+/* F3a 사전 점검 — 생성 전에 잡는다 */
+function preflight(prompt, p){
+  const s = S.sess, out = [];
+  let block = false;
+
+  const cnt = (s.axes.subject && s.axes.subject.subject_count) || 1;
+  if (cnt >= 2) out.push(['주체가 여러 개',
+    '주체가 ' + cnt + '개로 보입니다. 하나가 아예 누락되거나 속성이 뒤바뀔 수 있어요.']);
+
+  const terms = Object.keys(s.parts || {}).map(k => s.parts[k].term).filter(Boolean);
+  for (const pair of CONFLICTS)
+    if (terms.indexOf(pair[0]) >= 0 && terms.indexOf(pair[1]) >= 0)
+      out.push(['지시가 충돌', pair[0] + ' 와 ' + pair[1] + ' 가 부딪힙니다. 하나만 남기세요.']);
+
+  // 같은 기준에 지시 2개 이상 — 상충 목록과 무관하게 작동
+  for (const ax of Object.keys(QUESTIONS)){
+    const a = s.axes[ax];
+    if (a && a.entry && a.extra && a.extra.length > 3)
+      out.push([AXIS_KO[ax] + ' 지시가 여러 개', '같은 항목에 지시가 두 개입니다. 하나만 두는 쪽이 안전해요.']);
+  }
+
+  for (const ax of Object.keys(s.axes)){
+    const a = s.axes[ax];
+    if (a && a.value_ko && !a.entry && VAGUE_KO.some(v => String(a.value_ko).indexOf(v) >= 0))
+      out.push([(AXIS_KO[ax] || ax) + ' 가 막연함', '구체적으로 정하면 결과가 달라집니다.']);
+  }
+
+  if (p.token_limit && p.limit_kind !== 'none'){
+    const approx = Math.ceil(prompt.split(/\s+/).length * 1.3);
+    if (approx > p.token_limit){
+      if (p.limit_kind === 'hard'){
+        out.push(['길이 초과 — 거부될 수 있음',
+          approx + ' / ' + p.token_limit + ' 토큰. 이 모델은 넘으면 요청을 거부합니다.']);
+        block = true;
+      } else {
+        out.push(['길이 초과 — 뒤가 잘림',
+          approx + ' / ' + p.token_limit + ' 토큰. 넘은 부분은 모델이 읽지 못합니다.']);
+      }
+    }
+  }
+  if (!out.length) return { html:'', block:false };
+  return { block, html:'<div class="pre"><div class="t">만들기 전에 확인하세요</div>' +
+    out.map(o => '<p><b>' + esc(o[0]) + '</b> — ' + esc(o[1]) + '</p>').join('') + '</div>' };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   8. 생성 + F3b 수정 가이드
+   ══════════════════════════════════════════════════════════════ */
+
+async function runGen(prompt, seed, label){
+  const g = generator();
+  if (g.mode === 'none'){ card('<div class="lead">생성기를 쓰지 않는 설정입니다</div>'); return null; }
+  S.cancel = false;
+  S.inflight = (S.inflight || 0) + 1;
+
+  const uid = 'g' + (S.uid = (S.uid || 0) + 1);
+  const w = card('<div class="lead">이미지를 만들고 있어요<span class="dots"></span></div>' +
+    '<div class="skel" id="' + uid + 'skel"></div>' +
+    '<div class="prog ind" id="' + uid + 'prog"><i></i></div>' +
+    '<div class="genmeta"><span id="' + uid + 'elapsed">0.0s</span>' +
+    '<span id="' + uid + 'pct"></span><span id="' + uid + 'eta"></span>' +
+    '<button class="btn sm" id="' + uid + 'stop" style="margin-left:auto">중단</button></div>' +
+    '<p class="note">' + esc(g.mode) + (label ? ' · ' + esc(label) : '') + '</p>');
+  const box = bubOf(w), ctrl = startGenProgress(g, uid);
+  const sb = $(uid + 'stop'); if (sb) sb.onclick = () => { sb.disabled = true; S.cancel = true; };
+
+  let r = null;
+  try {
+    r = await generateImage(prompt, seed, ctrl);
+    ctrl.stop();
+    box.innerHTML = '<div class="lead">생성 완료' + (label ? ' · ' + esc(label) : '') + '</div>' +
+      '<div class="shot" style="max-width:280px"><img src="' + r.dataUrl + '" alt="생성 결과">' +
+      '<span class="ft">seed ' + esc(String(r.seed)) + ' · ' + esc(g.mode) + '</span></div>';
+  } catch(e){
+    ctrl.stop(); log('생성 실패: ' + e.message, 'e');
+    box.innerHTML = '<div class="lead" style="color:var(--accent)">생성 실패</div><p>' + esc(e.message) + '</p>' +
+      '<p class="note">토큰은 차감되지 않습니다. 주소 · 인증 · CORS · 응답 경로를 확인하세요.</p>';
+  }
+  S.inflight--;
+  return r;
+}
+
+async function firstGenerate(){
+  const p = profile(), s = S.sess;
+  if (p.auto_rewrite)
+    msg('AI','<p><b>auto_rewrite 가 켜져 있습니다.</b> 우리 문장이 그대로 쓰이지 않을 수 있어 ' +
+      '「무엇만 바꿨다」는 설명이 성립하지 않습니다.</p>','sys');
+  const fixed = $('gseed').value.trim();
+  const seed = fixed !== '' ? (+fixed || 0) : Math.floor(Math.random()*4294967294);
+  const r = await runGen(s.prompt, seed, null);
+  if (!r) return;
+  s.gens = [{ img:r.dataUrl, seed:r.seed, prompt:s.prompt }];
+  s.baseSet = s.gens.slice();
+  renderSess();
+  const w = card('<div class="acts"><button class="btn pri" id="keep1">이 이미지 고르기</button>' +
+    '<button class="btn" id="want1">고치고 싶어요</button></div>');
+  $('keep1').onclick = () => { lockAll(w); msg('AI','<p>작품으로 저장했다고 가정합니다.</p>','sys'); };
+  $('want1').onclick = () => { lockAll(w); stage0(); };
+}
+
+/* 0단계 — 운인가 문장인가 */
+function stage0(){
+  const s = S.sess;
+  if (s.seenStage0){ askWhich(); return; }
+  const w = card('<div class="lead">두 가지 길이 있어요</div>' +
+    '<p>같은 문장으로도 결과는 매번 달라집니다. <b>문장을 고치는 것</b>과 <b>운을 확인하는 것</b>이 다른 일이에요.</p>' +
+    '<div class="fork">' +
+    '<button class="fk pri" id="f0a"><span class="t">같은 문장으로 2장 더</span>' +
+    '<span class="d">문장은 그대로. 셋이 비슷하게 아쉬우면 문장 문제, 제각각이면 운이었던 거예요</span></button>' +
+    '<button class="fk" id="f0b"><span class="t">문장 고치기</span>' +
+    '<span class="d">어디를 바꿀지 고릅니다. 한 번에 두 곳까지</span></button></div>');
+  $('f0a').onclick = async () => {
+    lockAll(w); s.seenStage0 = true;
+    // 순차로 돌리면 35초 x 2 = 70초. 병렬로 묶는다
+    const rs = await Promise.all([1,2].map(i =>
+      runGen(s.prompt, Math.floor(Math.random()*4294967294), '추가 ' + i)));
+    for (const r of rs) if (r) s.gens.push({ img:r.dataUrl, seed:r.seed, prompt:s.prompt });
+    pickBase();
+  };
+  $('f0b').onclick = () => {
+    lockAll(w); s.seenStage0 = true;
+    s.baseSet = s.gens.slice(0,1);
+    renderSess(); askWhich();
+  };
+}
+
+/* 3장 중 한 장 선택 → 기준 시드 확정 */
+function pickBase(){
+  const s = S.sess;
+  const cards = s.gens.map(function(g,i){
+    return '<div class="shot pk' + (i===0?' on':'') + '" data-i="' + i + '"><i class="mk">✓</i>' +
+      '<img src="' + g.img + '" alt="후보 ' + (i+1) + '"><span class="ft">seed ' + esc(String(g.seed)) + '</span></div>';
+  }).join('');
+  const w = card('<div class="lead">같은 문장, 다른 시드예요</div>' +
+    '<p>셋 다 아쉬워도 <b>그중 제일 나은 것</b>을 고르세요. 그 장이 기준이 됩니다.</p>' +
+    '<div class="shots">' + cards + '</div>' +
+    '<div class="acts"><button class="btn pri" id="pkeep">이걸로 저장</button>' +
+    '<button class="btn" id="pfix">이걸 기준으로 고치기</button></div>');
+  let sel = 0;
+  bubOf(w).addEventListener('click', function(ev){
+    const c = ev.target.closest('.shot.pk'); if (!c) return;
+    sel = +c.dataset.i;
+    bubOf(w).querySelectorAll('.shot.pk').forEach(x => x.classList.toggle('on', +x.dataset.i === sel));
+  });
+  $('pkeep').onclick = () => { lockAll(w); msg('AI','<p>고른 이미지를 작품으로 저장했다고 가정합니다.</p>','sys'); };
+  $('pfix').onclick = () => {
+    lockAll(w);
+    // 고른 장을 맨 앞으로 두고 세트 전체를 비교 기준으로 삼는다.
+    // 시드를 고정할 수 없으니 「한 장」이 아니라 「세트」가 기준이 된다.
+    s.baseSet = [s.gens[sel]].concat(s.gens.filter((_,i) => i !== sel));
+    msg('AI','<p>이 세 장을 기준으로 삼았어요. 항목을 바꾸면 <b>새로 ' + shots() +
+      '장</b>을 뽑아 나란히 비교합니다.</p>','sys');
+    renderSess(); askWhich();
+  };
+}
+
+/* 1단계 — 바꿀 기준 최대 2개 */
+function askWhich(){
+  const s = S.sess;
+  if (!s.baseSet.length && s.gens.length){ s.baseSet = s.gens.slice(0,1); renderSess(); }
+  const rows = Object.keys(QUESTIONS).filter(ax => optionsFor(ax, s.category).length)
+    .map(function(ax){
+      const a = s.axes[ax] || {}, has = !!(a.entry || a.extra);
+      const vl = has ? [(a.entry && a.entry.term) || '', a.extra || ''].filter(Boolean).join(' + ')
+                     : '아직 정하지 않음 — 지금은 모델 기본값이 나와요';
+      return '<button class="chip" data-pick="' + ax + '" style="flex-direction:row;align-items:center;gap:8px;width:100%">' +
+        '<b style="min-width:84px">' + AXIS_KO[ax] + '</b><em style="flex:1">' + esc(vl) + '</em>' +
+        '<span class="s ' + (has?'set':'ai') + '">' + (has?'정해둠':'비어 있음') + '</span></button>';
+    }).join('');
+  const w = card('<div class="lead">어디를 바꿔볼까요?</div><p><b>한 번에 두 곳까지</b> 고를 수 있어요.</p>' +
+    '<div class="chips" style="flex-direction:column">' + rows +
+    '<button class="chip free" data-pick="__free" style="width:100%">직접 적을게요</button></div>' +
+    '<div class="acts"><button class="btn pri" id="wgo" disabled>선택한 곳 바꾸기</button>' +
+    '<span class="note" id="wnote" style="margin:0;align-self:center">0 / 2 선택</span></div>');
+  const sel = [];
+  bubOf(w).addEventListener('click', function(ev){
+    const b = ev.target.closest('[data-pick]'); if (!b || b.disabled) return;
+    const ax = b.dataset.pick;
+    if (ax === '__free'){
+      lockAll(w); s.pendingFree = true; s.pendingFreeAxis = null;
+      $('input').placeholder = '어디가 아쉬운지 적어주세요'; $('input').focus(); return;
+    }
+    const at = sel.indexOf(ax);
+    if (at >= 0){ sel.splice(at,1); b.classList.remove('on'); }
+    else if (sel.length >= 2){
+      msg('AI','<p>한 번에 두 곳까지만 골라주세요. 세 곳을 같이 바꾸면 어느 것 때문에 달라졌는지 알 수 없어요.</p>','sys');
+      return;
+    } else { sel.push(ax); b.classList.add('on'); }
+    $('wnote').textContent = sel.length + ' / 2 선택';
+    $('wgo').disabled = sel.length === 0;
+  });
+  $('wgo').onclick = () => {
+    lockAll(w);
+    if (sel.length === 1) askReplace(sel[0]);
+    else askReplaceTwo(sel);
+  };
+}
+
+/* 2단계 — 교체 (1기준) */
+function askReplace(ax){
+  const s = S.sess, a = s.axes[ax] || {};
+  const cur = (a.entry && a.entry.term) || '(없음)';
+  const opts = optionsFor(ax, s.category).filter(e => !a.entry || e.term !== a.entry.term).slice(0,6);
+  const chips = opts.map(e => '<button class="chip hasimg" data-t="' + esc(e.term) + '">' +
+      sampleImg(ax, e.term) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>').join('') +
+    '<button class="chip free" data-free2="1">직접 적기</button>';
+  const w = card('<div class="lead">' + AXIS_KO[ax] + ' 를 무엇으로 바꿀까요?</div>' +
+    '<p>지금은 <code>' + esc(cur) + '</code> 입니다. 다른 것으로 <b>교체</b>합니다.' + seedNote() + '</p>' +
+    '<div class="chips">' + chips + '</div>' +
+    '<div class="pre" style="background:var(--surface);border-color:var(--line)">' +
+    '<div class="t" style="color:var(--ink)">＋ 지금 것을 두고 하나 더 넣기</div>' +
+    '<p>교체하지 않고 함께 쓰면 <code>' + esc(cur) + '</code> + 새 표현이 되어 <b>' + AXIS_KO[ax] +
+    ' 지시가 2개</b>가 됩니다. 서로 부딪힐 수 있어 기본은 교체입니다.</p></div>');
+  bubOf(w).addEventListener('click', async function(ev){
+    const b = ev.target.closest('[data-t],[data-free2]'); if (!b || b.disabled) return;
+    lockAll(w);
+    if (b.dataset.free2){
+      s.pendingFree = true; s.pendingFreeAxis = ax;
+      $('input').placeholder = AXIS_KO[ax] + ' 를 직접 적어주세요'; $('input').focus(); return;
+    }
+    const e = DICT[ax].filter(x => x.term === b.dataset.t)[0];
+    await applyChange([{ ax, entry:e, extra:'' }]);
+  });
+}
+
+/* 2단계 — 교체 (2기준 → A/B/C) */
+function askReplaceTwo(axes){
+  const s = S.sess;
+  const pickers = axes.map(function(ax){
+    const a = s.axes[ax] || {}, cur = (a.entry && a.entry.term) || '(없음)';
+    const opts = optionsFor(ax, s.category).filter(e => !a.entry || e.term !== a.entry.term).slice(0,6);
+    return '<div class="axg"><div class="hd">' + AXIS_KO[ax] + '<span class="wy">지금 ' + esc(cur) + '</span></div>' +
+      '<div class="chips">' + opts.map(e => '<button class="chip hasimg" data-ax="' + ax + '" data-t="' + esc(e.term) +
+      '">' + sampleImg(ax, e.term) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) +
+      '</em></button>').join('') + '</div></div>';
+  }).join('');
+  const w = card('<div class="lead">두 곳을 바꿉니다</div>' +
+    '<p>각각 무엇으로 바꿀지 고르세요.' + seedNote() + '</p>' + pickers +
+    '<div class="pre"><div class="t">두 곳을 같이 바꾸면</div>' +
+    '<p>결과가 달라졌을 때 <b>어느 쪽 때문인지 알 수 없습니다.</b> ' +
+    '원인을 알고 싶으면 한 곳씩 바꾸세요.</p></div>' +
+    '<div class="acts"><button class="btn pri" id="t1" disabled>두 곳 바꿔서 만들기</button></div>');
+  const chosen = {};
+  bubOf(w).addEventListener('click', function(ev){
+    const b = ev.target.closest('[data-t]'); if (!b || b.disabled) return;
+    const ax = b.dataset.ax;
+    chosen[ax] = DICT[ax].filter(x => x.term === b.dataset.t)[0];
+    b.closest('.axg').querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+    b.classList.add('on');
+    $('t1').disabled = !axes.every(a => chosen[a]);
+  });
+  $('t1').onclick = async () => { lockAll(w);
+    await applyChange(axes.map(ax => ({ ax, entry:chosen[ax], extra:'' }))); };
+}
+
+/* 시드 재현이 되는 모델에서만 「고정」이라고 말한다.
+   GMS 의 5개 모델은 전부 재현이 안 되므로(실측) 보통 아래쪽 문구가 나온다. */
+function seedNote(){
+  if (profile().seed_reproducible) return 'ㅤ<span class="seedtag">시드 고정</span>';
+  return 'ㅤ<span class="s ai">시드 고정 불가 — 여러 장으로 편차를 상쇄합니다</span>';
+}
+/* 비교용으로 몇 장을 뽑을지. 시드를 고정할 수 없으면 표본으로 상쇄한다 */
+function shots(){ return profile().seed_reproducible ? 1 : 3; }
+
+/* 상태를 건드리지 않고 조립만 한다 */
+function promptWith(changes){
+  const s = S.sess, copy = {};
+  for (const k of Object.keys(s.axes)) copy[k] = s.axes[k];
+  for (const c of changes)
+    copy[c.ax] = { level:2, value_ko:(c.entry && c.entry.ko) || c.extra,
+      entry:c.entry, extra:c.extra || '', source:'option' };
+  return assemble(copy).prompt;
+}
+
+/* 수정 반영 — 시드를 고정할 수 없으므로 여러 장을 뽑아 세트로 비교한다 */
+async function applyChange(changes){
+  const s = S.sess, k = shots();
+  const newPrompt = promptWith(changes);
+  const what = changes.map(c => AXIS_KO[c.ax] || c.ax).join(' + ');
+  const detail = changes.map(c => '-> ' + ((c.entry && c.entry.term) || c.extra)).join(' · ');
+
+  // 순차로 돌리면 k x 12초. 병렬로 묶는다
+  const rs = (await Promise.all(
+    Array.from({ length:k }, (_, i) => runGen(newPrompt, -1, what + ' 교체 ' + (i+1) + '/' + k))
+  )).filter(Boolean);
+  if (!rs.length) return;
+
+  const cell = (g, i, cls) => '<div class="shot' + (cls || '') + '" data-new="' + i + '">' +
+    (cls ? '<i class="mk">✓</i>' : '') + '<img src="' + g.dataUrl + '" alt="새 결과">' +
+    '<span class="ft">' + (i+1) + ' / ' + rs.length + '</span></div>';
+
+  const before = s.baseSet.map(g =>
+    '<div class="shot"><img src="' + g.img + '" alt="이전"></div>').join('');
+  const after = rs.map((g,i) => cell(g, i, i === 0 ? ' pk on' : ' pk')).join('');
+
+  const w = card('<div class="lead">' + esc(what) + ' 만 바꿨어요</div>' +
+    '<p>' + seedNote() + '</p>' +
+    '<div class="setrow"><div class="lb">이전 · ' + s.baseSet.length + '장</div>' +
+    '<div class="shots">' + before + '</div></div>' +
+    '<div class="setrow"><div class="lb want">지금 · ' + rs.length + '장</div>' +
+    '<div class="shots">' + after + '</div></div>' +
+    '<p class="note">시드를 고정할 수 없어 한 장만 보면 편차와 구분이 안 됩니다. ' +
+    '<b>세트 전체의 경향</b>으로 판단하세요. 유지할 대표 한 장을 고르세요</p>' +
+    '<div class="pmt" style="margin-top:9px">' + esc(newPrompt) + '</div>' +
+    '<div class="acts"><button class="btn pri" id="ck">고른 장으로 유지</button>' +
+    '<button class="btn" id="cu">되돌리기</button>' +
+    '<button class="btn" id="cm">다른 곳도 바꿔보기</button></div>');
+
+  let sel = 0;
+  bubOf(w).addEventListener('click', function(ev){
+    const c = ev.target.closest('[data-new]'); if (!c) return;
+    sel = +c.dataset.new;
+    bubOf(w).querySelectorAll('[data-new]').forEach(x =>
+      x.classList.toggle('on', +x.dataset.new === sel));
+  });
+  $('ck').onclick = () => {
+    for (const c of changes)
+      s.axes[c.ax] = { level:2, value_ko:(c.entry && c.entry.ko) || c.extra,
+        entry:c.entry, extra:c.extra || '', source:'option' };
+    s.prompt = newPrompt;
+    s.baseSet = [rs[sel]].concat(rs.filter((_,i) => i !== sel))
+      .map(g => ({ img:g.dataUrl, seed:g.seed, prompt:newPrompt }));
+    s.hist.push({ what, detail:detail + ' (' + rs.length + '장 중 ' + (sel+1) + '번 유지)', kept:true });
+    lockAll(w); msg('AI','<p>유지했습니다. 이 세트가 새 기준이 됩니다.</p>','sys'); renderSess();
+  };
+  $('cu').onclick = () => {
+    s.hist.push({ what, detail, kept:false });
+    lockAll(w); msg('AI','<p>되돌렸습니다. 문장과 기준 세트가 그대로입니다.</p>','sys'); renderSess();
+  };
+  $('cm').onclick = () => { lockAll(w); askWhich(); };
+}
+
+/* F3 에서 「직접 적을게요」 — 네 갈래 전부 (D 포함) */
+async function onFreeFix(text){
+  const s = S.sess; s.pendingFree = false;
+  const ax = s.pendingFreeAxis; s.pendingFreeAxis = null;
+  $('input').placeholder = '어떤 이미지를 만들고 싶으신가요?';
+  msg('나', '<p style="color:var(--ink)">' + esc(text) + '</p>', 'me');
+
+  let r;
+  try { r = await classify(text, ax, true); }
+  catch(e){ log('판정 실패: ' + e.message, 'e');
+    msg('AI','<p>지금은 판정을 못 했어요. 다시 적어주세요.</p>','sys'); return; }
+
+  if (r.hard_limit){
+    const k = KNOWN_HARD[r.hard_limit];
+    const w = card('<div class="lead">' + esc(k.ko) + '</div><p>' + esc(k.msg) + '</p>' +
+      '<div class="acts"><button class="btn" id="hh1">같은 문장으로 2장 더</button>' +
+      '<button class="btn" id="hh2">사람 멘토에게 물어보기</button></div>');
+    $('hh1').onclick = async () => {
+      lockAll(w);
+      const rs = await Promise.all([1,2].map(i =>
+        runGen(s.prompt, Math.floor(Math.random()*4294967294), '추가 ' + i)));
+      for (const g of rs) if (g) s.gens.push({ img:g.dataUrl, seed:g.seed, prompt:s.prompt });
+      pickBase();
+    };
+    $('hh2').onclick = () => { lockAll(w);
+      msg('AI','<p>대화 이력을 첨부해 멘토링 요청으로 넘어갑니다(가정).</p>','sys'); };
+    return;
+  }
+
+  if (!r.direction && r.askback){
+    const chips = r.askback.options.map(o =>
+      '<button class="chip" data-ko="' + esc(o.ko) + '" data-en="' + esc(o.en) + '"><b>' +
+      esc(o.ko) + '</b><em>' + esc(o.en) + '</em></button>').join('');
+    const w = card('<div class="lead">' + esc(r.askback.question) + '</div>' +
+      '<p>원하는 방향을 알 수 없어서 되묻습니다.ㅤ<span class="s ai">AI 제안 · 미검증</span></p>' +
+      '<div class="chips">' + chips + '</div>');
+    bubOf(w).addEventListener('click', async function(ev){
+      const b = ev.target.closest('[data-en]'); if (!b || b.disabled) return;
+      lockAll(w);
+      await applyChange([{ ax: r.axis || 'mood', entry:null, extra:b.dataset.en }]);
+    });
+    return;
+  }
+
+  if (!r.direction){
+    msg('AI','<p>원하는 방향을 알 수 없어요. 무엇으로 바꾸고 싶은지 조금 더 적어주세요.</p>','sys'); return;
+  }
+
+  const tag = r.entry ? '<span class="s ok">검증됨</span>' : '<span class="s ai">AI 제안</span>';
+  const en = [(r.entry && r.entry.term) || '', r.extra].filter(Boolean).join(' + ');
+  const w = card('<div class="lead">이렇게 반영해볼게요ㅤ' + tag + '</div>' +
+    '<div class="pmt">' + esc(text) + '\n  →  ' + esc(en || '(옮기지 못함)') + '</div>' +
+    '<div class="acts"><button class="btn pri" id="ff1"' + (en ? '' : ' disabled') + '>이걸로 다시 만들기</button></div>' +
+    '<p class="note">이 내용만 바꿉니다 · ' + shots() + '장을 뽑아 세트로 비교합니다</p>');
+  $('ff1').onclick = async () => { lockAll(w);
+    await applyChange([{ ax: r.axis || 'mood', entry:r.entry, extra:r.extra }]); };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. 배선
+   ══════════════════════════════════════════════════════════════ */
+
+$('coach').onclick = () => {
+  S.coachOn = !S.coachOn;
+  $('coach').classList.toggle('on', S.coachOn);
+  renderBars(); log('코칭 ' + (S.coachOn ? 'ON' : 'OFF'));
+};
+$('send').onclick = () => {
+  const t = $('input').value.trim(); if (!t) return;
+  const s = S.sess;
+  if (s && s.pendingFree){ $('input').value = ''; return onFreeFix(t); }
+  if (s && s.pendingAxis){ $('input').value = ''; return onFreeInput(t); }
+  onSend();
+};
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); $('send').click(); }
+});
+$('mode').onchange = () => { setStatus('idle', $('mode').value); log('LLM → ' + $('mode').value); };
+$('gmode').onchange = () => { renderGenCfg(); log('생성기 → ' + $('gmode').value); };
+['pstyle','qlimit','tlimit','lkind','autorw','seedrep','style'].forEach(id =>
+  $(id).addEventListener('change', () => log('프로파일 변경: ' + id)));
+$('ping').onclick = async () => {
+  const a = llm();
+  if (a.mode === 'mock'){ setStatus('idle','mock — 모델 없이 동작'); return; }
+  setStatus('idle','확인 중…');
+  try {
+    const r = await fetch(a.base + '/api/tags');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const names = (j.models || []).map(m => m.name);
+    setStatus('ok', '연결됨 · 모델 ' + names.length + '개');
+    log('연결됨: ' + names.slice(0,8).join(', '), 'g');
+  } catch(e){
+    setStatus('err','연결 실패');
+    log('연결 실패: ' + e.message + ' — OLLAMA_ORIGINS 확인', 'e');
+  }
+};
+$('reset').onclick = () => {
+  S.sess = null; S.llmCalls = 0; S.inflight = 0; S.cancel = false;
+  $('thread').innerHTML = '<div class="empty"><b>코칭을 켜고 한국어로 적어보세요</b>' +
+    '예: <code>비 오는 밤 도시 골목</code></div>';
+  $('callnote').textContent = 'LLM 호출 0건';
+  renderBars(); renderSess();
+};
+
+renderGenCfg(); renderDataStat(); renderSess(); renderBars();
+setStatus('idle','mock');
+log('워크벤치 준비됨 — LLM mock · 생성기 데모');
+</script>
