@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
@@ -188,8 +188,11 @@ describe('SC-15 내 작품', () => {
     // 목에 실제로 그런 작품이 있어야 아래 검사가 의미를 갖는다
     expect(myWorks().some((w) => w.matchCount < MEASURING_THRESHOLD)).toBe(true)
 
-    renderWithProviders(<MyWorksPage />, { route: '/me/works' })
-    const measuring = await screen.findAllByText(/측정 중/, {}, { timeout: 4000 })
+    // 필터 칩에도 「측정 중」이 있으므로 목록 안에서만 찾는다.
+    // 10개씩 끊기므로 필터를 걸어야 첫 쪽에 나온다
+    renderWithProviders(<MyWorksPage />, { route: '/me/works?filter=measuring' })
+    const list = await screen.findByRole('list', {}, { timeout: 4000 })
+    const measuring = within(list).getAllByText(/측정 중/)
     expect(measuring.length).toBeGreaterThan(0)
 
     // 「3전 3패」 대신 얼마나 남았는지를 말한다
@@ -197,21 +200,37 @@ describe('SC-15 내 작품', () => {
   })
 
   it('측정 중인 작품에는 성적 리포트를 안 건다 — 분석할 표본이 없다', async () => {
-    renderWithProviders(<MyWorksPage />, { route: '/me/works' })
-    const measuring = await screen.findAllByText(/측정 중/, {}, { timeout: 4000 })
-    const row = measuring[0]!.closest('li')!
+    renderWithProviders(<MyWorksPage />, { route: '/me/works?filter=measuring' })
+    const list = await screen.findByRole('list', {}, { timeout: 4000 })
+    const row = within(list)
+      .getAllByText(/측정 중/)[0]!
+      .closest('li')!
 
     expect(within(row).queryByRole('link', { name: '성적' })).toBeNull()
     // 숨기기는 언제나 된다
     expect(within(row).getByRole('button', { name: '숨기기' })).toBeInTheDocument()
   })
 
-  it('보관함이 비면 스튜디오로 안내한다', async () => {
+  it('보관함에는 출품하지 않은 작품이 담긴다 — 경기도 레이팅도 없다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<MyWorksPage />, { route: '/me/works' })
+    await screen.findByRole('list', {}, { timeout: 4000 })
 
-    await user.click(await screen.findByRole('button', { name: '보관함' }))
-    expect(await screen.findByText('보관함이 비어 있습니다')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '스튜디오로' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '보관함' }))
+
+    // 새 탭 데이터가 올 때까지 이전 목록이 남아 있다. 내용이 바뀔 때까지 기다린다
+    await waitFor(async () => {
+      const rows = within(await screen.findByRole('list')).getAllByRole('listitem')
+      expect(rows.length).toBeGreaterThan(0)
+      // 리그에 올라간 적이 없다. 「측정 중」이 아니라 아직 안 낸 것이고,
+      // 볼 성적도 숨길 것도 없다. 할 수 있는 일은 출품뿐이다
+      for (const row of rows) {
+        expect(within(row).getByText(/아직 출품하지 않았습니다/)).toBeInTheDocument()
+        expect(within(row).queryByText(/측정 중/)).toBeNull()
+        expect(within(row).queryByRole('link', { name: '성적' })).toBeNull()
+        expect(within(row).queryByRole('button', { name: '숨기기' })).toBeNull()
+        expect(within(row).getByRole('button', { name: '출품하기' })).toBeInTheDocument()
+      }
+    })
   })
 })

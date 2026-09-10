@@ -1,5 +1,6 @@
 import type { Style, WorkCard, WorkDetail } from '@/shared/api/schema'
-import { RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
+import { MEASURING_THRESHOLD, RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
+import { clearlyAbove, clearlyBelow } from '@/shared/lib/wilson'
 
 /* 목 데이터.
  *
@@ -97,6 +98,20 @@ function placeholder(seed: number, w: number, h: number): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
+/** 작품 i 의 k 번째 해시태그.
+ *
+ *  **`(i * 5 + k * 7) % 15` 로 뽑으면 안 된다.** 태그가 i mod 15 로 결정돼서
+ *  조합이 15가지뿐이고, 한 태그는 늘 같은 두 태그와만 붙어 다닌다.
+ *  그러면 성적 리포트의 리프트(§6.7.5)가 세 태그 모두 같은 값으로 나와서
+ *  약점 목록이 똑같은 줄 세 개가 된다.
+ *
+ *  주기가 긴 해시로 흩어서 태그끼리 독립적으로 붙게 한다. */
+function tagAt(i: number, k: number): string {
+  let h = ((i + 1) * 2654435761 + k * 40503) >>> 0
+  h = (h ^ (h >>> 13)) >>> 0
+  return TAG_POOL[h % TAG_POOL.length]!
+}
+
 /** 결정적으로 생성한다. 새로고침마다 목록이 바뀌면 확인이 안 된다. */
 function makeWorks(count: number) {
   const works: Array<WorkCard & { tags: string[]; rating: number; matchCount: number }> = []
@@ -107,7 +122,7 @@ function makeWorks(count: number) {
 
     const tags: string[] = []
     for (let k = 0; k < 3; k++) {
-      const t = TAG_POOL[(i * 5 + k * 7) % TAG_POOL.length]!
+      const t = tagAt(i, k)
       if (!tags.includes(t)) tags.push(t)
     }
 
@@ -587,4 +602,250 @@ export const MY_HANDLE = 'creator5'
 
 export function myWorks() {
   return WORKS.filter((w) => workDetail(w.workId)!.creator.handle === MY_HANDLE)
+}
+
+/* 보관함에 몇 장 넣어둔다.
+ *
+ * `studioCreations` 는 스튜디오에서 만들 때 채워지는 런타임 배열이라 처음에는
+ * 비어 있다. 그러면 보관함 탭이 언제나 빈 화면이라 **거기 무엇이 어떻게 보이는지
+ * 확인할 수가 없다.** 만들어보고 출품은 안 한 상태를 목에서도 만들어둔다.
+ *
+ * 이 작품들은 출품 목록에서는 빠진다. 아직 리그에 올리지 않았으니 맞다. */
+for (const w of myWorks().slice(-4)) {
+  studioCreations.push({
+    workId: w.workId,
+    mediumUrl: w.thumbUrl,
+    width: w.width,
+    height: w.height,
+    prompt: '늦은 오후의 골목, 젖은 바닥에 비친 간판',
+    modelName: 'FLUX.1 dev',
+    createdAt: new Date(Date.UTC(2026, 8, 1 + (Number(w.workId) % 8), 5, 0, 0)).toISOString(),
+    submitted: false,
+  })
+}
+
+/* ── 작품 성적 리포트 ─────────────────────────────────────────
+ *
+ * **경기 로그를 지어낸 다음 거기서 집계한다.** 천적·리프트·접전 패배를
+ * 손으로 박아 넣으면 화면은 그럴듯해도 규칙이 도는지 알 수 없다.
+ * §6.7 의 정의를 그대로 계산해야 조건(3회 이상, 5회 이상, 리프트 1.3)이
+ * 실제로 걸리는지 눈으로 확인된다.
+ */
+
+interface Bout {
+  opp: (typeof WORKS)[number]
+  myThen: number
+  oppThen: number
+  iWon: boolean
+}
+
+/** 태그가 나를 상대로 갖는 유불리.
+ *
+ *  **이게 없으면 리프트가 전부 1.0 이 된다.** 승패가 태그와 무관하면
+ *  「진 상대 중 T 비율」과 「전체 상대 중 T 비율」이 같아지기 때문이다.
+ *  약점 패턴이란 이 숨은 항을 리포트가 찾아내는 것이므로, 목에도 실제로
+ *  넣어둬야 §6.7.5 가 도는지 확인할 수 있다. */
+function tagBias(meId: number, tag: string): number {
+  let h = meId
+  for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) % 1009
+  return ((h % 7) - 3) * 25
+}
+
+/** 한 작품의 경기 기록. 결정적으로 만든다 — 새로고침마다 분석이 바뀌면 확인이 안 된다 */
+function matchLog(me: (typeof WORKS)[number]): Bout[] {
+  // 투표는 같은 스타일 안에서만 짝을 짓는다. 상대 풀이 곧 그 스타일이다
+  const pool = WORKS.filter((w) => w.styleId === me.styleId && w.workId !== me.workId)
+  if (pool.length === 0) return []
+
+  const seed = Number(me.workId)
+  const out: Bout[] = []
+
+  for (let i = 0; i < me.matchCount; i++) {
+    const opp = pool[(i * 7 + seed) % pool.length]!
+
+    // 낮은 데서 시작해 지금 값으로 오르되 잔물결을 준다.
+    // `(i * 53) % 120` 같은 나머지 연산은 톱니를 그린다 — 끝에서 수직으로
+    // 떨어져서 추이 그래프가 고장난 것처럼 보인다.
+    // 1000 에서 선형으로 끌어올리는 것도 안 된다. 초반 경기가 전부 패배로
+    // 찍혀 승률이 실제보다 훨씬 나빠진다
+    const t = me.matchCount > 1 ? i / (me.matchCount - 1) : 1
+    const myThen = Math.round(me.rating - 90 + 90 * t + Math.sin(i / 2.7) * 22)
+
+    // 상대의 태그가 나에게 유리하게 작용한다. 레이팅에 안 드러나는 항이다
+    const bias = opp.tags.reduce((sum, t) => sum + tagBias(seed, t), 0)
+
+    // 잡음이 좁으면 레이팅 낮은 상대에게 지는 경기가 아예 안 나온다.
+    // 그러면 §6.7.4 의 「나보다 200 낮은 상대에게 패배」 구간이 늘 0 이다
+    const noise = ((i * 37 + Number(opp.workId) * 11) % 600) - 300
+
+    out.push({
+      opp,
+      myThen,
+      oppThen: opp.rating,
+      iWon: myThen - (opp.rating + bias) + noise > 0,
+    })
+  }
+  return out
+}
+
+/** 상대 작품을 화면에 실을 모양으로. 숨긴 작품은 썸네일을 빼고 전적만 남긴다 */
+function asOpponent(w: (typeof WORKS)[number]) {
+  const d = workDetail(w.workId)!
+  const hidden = (Number(w.workId) - 1000) % 23 === 11
+  return {
+    workId: w.workId,
+    thumbUrl: hidden ? null : w.thumbUrl,
+    creatorHandle: d.creator.handle,
+    creatorNickname: d.creator.nickname,
+  }
+}
+
+/** 해시태그별 강약. §6.7.5
+ *
+ *  **리프트 임계값(1.3 / 0.7)으로 자르면 안 된다.** 30경기에서 16패면
+ *  리프트가 1.4 로 나오지만 신뢰구간이 [36%, 70%] 라 동전 던지기와 구분이
+ *  안 된다. 그런 값을 소수점까지 찍으면 정밀해 보여서 더 나쁘다.
+ *
+ *  그래서 **전체 패율을 기준선으로 두고 신뢰구간이 그 위/아래에 통째로
+ *  있는 것만** 남긴다. 표본이 작으면 구간이 넓어져 저절로 걸러진다.
+ *
+ *  리프트는 판정이 아니라 **크기를 말하는 용도로만** 남긴다.
+ *
+ *  🟡 해시태그는 상대가 직접 입력한 라벨이라 이미지의 실제 특성이 아니다.
+ *     밝기·대비·채도 같은 이미지 통계로 바꾸는 것이 맞다 — 후속 개발 참조. */
+function patterns(bouts: Bout[]) {
+  const losses = bouts.filter((b) => !b.iWon).length
+  if (losses === 0 || bouts.length === 0) return { weak: [], strong: [] }
+
+  // 이 작품의 평균 패율. 태그별 패율을 여기에 견준다
+  const baseline = losses / bouts.length
+
+  const stat = new Map<string, { met: number; lost: number }>()
+  for (const b of bouts) {
+    for (const tag of b.opp.tags) {
+      const cur = stat.get(tag) ?? { met: 0, lost: 0 }
+      cur.met++
+      if (!b.iWon) cur.lost++
+      stat.set(tag, cur)
+    }
+  }
+
+  const weak = []
+  const strong = []
+  for (const [tag, t] of stat) {
+    const lift = t.lost / losses / (t.met / bouts.length)
+    const row = {
+      tag,
+      lift: Math.round(lift * 100) / 100,
+      wins: t.met - t.lost,
+      losses: t.lost,
+    }
+    if (clearlyAbove(t.lost, t.met, baseline)) weak.push(row)
+    else if (clearlyBelow(t.lost, t.met, baseline)) strong.push(row)
+  }
+
+  return {
+    weak: weak.sort((a, b) => b.lift - a.lift),
+    strong: strong.sort((a, b) => a.lift - b.lift),
+  }
+}
+
+export function workReport(workId: string) {
+  const me = WORKS.find((w) => w.workId === workId)
+  if (!me) return null
+
+  const bouts = matchLog(me)
+  const wins = bouts.filter((b) => b.iWon).length
+  const losses = bouts.length - wins
+  const analyzed = me.matchCount >= RANKING_THRESHOLD
+
+  // 레이팅 추이는 12점이면 충분하다. 경기마다 찍으면 선이 아니라 얼룩이 된다
+  const step = Math.max(1, Math.floor(bouts.length / 12))
+  const trend = bouts
+    .filter((_, i) => i % step === 0)
+    .map((b, i) => ({ at: i * step, rating: b.myThen }))
+
+  const lost = bouts.filter((b) => !b.iWon)
+
+  // 레이팅이 비슷한데 졌다는 건 실력 차가 아니라 그 한 장에서 갈렸다는 뜻이다
+  const close = lost.filter((b) => Math.abs(b.myThen - b.oppThen) <= 50)
+
+  const perOpp = new Map<string, { w: (typeof WORKS)[number]; met: number; lost: number }>()
+  for (const b of bouts) {
+    const cur = perOpp.get(b.opp.workId) ?? { w: b.opp, met: 0, lost: 0 }
+    cur.met++
+    if (!b.iWon) cur.lost++
+    perOpp.set(b.opp.workId, cur)
+  }
+
+  const { weak, strong } = patterns(bouts)
+
+  return {
+    workId: me.workId,
+    thumbUrl: me.thumbUrl,
+    styleId: me.styleId,
+    rating: me.matchCount < MEASURING_THRESHOLD ? null : me.rating,
+    matchCount: me.matchCount,
+
+    analyzed,
+    matchesNeeded: Math.max(0, RANKING_THRESHOLD - me.matchCount),
+    // 20경기로 단정적인 문구를 쓰면 과신이다
+    lowSample: analyzed && me.matchCount < 50,
+
+    wins,
+    losses,
+    trend: analyzed ? trend : [],
+
+    // **분석 전에는 전부 비운다.** 화면이 안 쓰더라도 내려주면
+    // 「분석하지 않는다」(§6.7.1)를 어기는 응답이 된다
+    closeLosses: analyzed
+      ? {
+          count: close.length,
+          // 한 상대가 여러 번 나오지 않게 접는다
+          opponents: [...new Map(close.map((b) => [b.opp.workId, b.opp])).values()]
+            .slice(0, 6)
+            .map(asOpponent),
+        }
+      : { count: 0, opponents: [] },
+
+    weaknesses: analyzed ? weak : [],
+    strengths: analyzed ? strong : [],
+
+    /* 숫자로 못 하는 말을 이미지가 한다.
+     *
+     * 태그 리프트는 대부분 표본이 모자라 아무 말도 못 한다. 그때도 창작자는
+     * 「내가 어떤 그림에 지고 어떤 그림에 이겼나」를 알고 싶다. 그건 계산이
+     * 필요 없고, 그림 보는 사람에게는 숫자보다 빠르다. */
+    beat: analyzed
+      ? [...new Map(bouts.filter((b) => b.iWon).map((b) => [b.opp.workId, b.opp])).values()]
+          .slice(-4)
+          .map(asOpponent)
+      : [],
+    lostTo: analyzed
+      ? [...new Map(lost.map((b) => [b.opp.workId, b.opp])).values()].slice(-4).map(asOpponent)
+      : [],
+
+    // 한 번 지고 천적이라 부를 수 없다
+    nemeses: analyzed
+      ? [...perOpp.values()]
+          .filter((o) => o.met >= 3 && o.lost > 0)
+          .sort((a, b) => b.lost - a.lost || b.lost / b.met - a.lost / a.met)
+          .slice(0, 5)
+          .map((o) => ({ ...asOpponent(o.w), met: o.met, lost: o.lost }))
+      : [],
+
+    bands: analyzed
+      ? {
+          below: lost.filter((b) => b.oppThen <= b.myThen - 200).length,
+          near: lost.filter((b) => Math.abs(b.oppThen - b.myThen) < 200).length,
+          above: lost.filter((b) => b.oppThen >= b.myThen + 200).length,
+        }
+      : { below: 0, near: 0, above: 0 },
+
+    head2head: analyzed
+      ? [...perOpp.values()]
+          .sort((a, b) => b.met - a.met)
+          .map((o) => ({ ...asOpponent(o.w), won: o.met - o.lost, lost: o.lost }))
+      : [],
+  }
 }

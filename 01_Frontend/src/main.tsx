@@ -21,14 +21,25 @@ const queryClient = new QueryClient({
  *  정적 import 로 두면 startMocks() 가 프로덕션에서 아무것도 안 해도
  *  msw 패키지 전체가 번들에 들어간다. 실제로 그렇게 만들었다가 잡았다.
  *  import.meta.env.DEV 는 빌드 시 false 로 치환되므로 이 블록째로 사라진다. */
+/** 목이 안 떠도 앱은 뜬다. **던지는 경우와 안 끝나는 경우를 둘 다 막는다.**
+ *
+ *  MSW 는 서비스 워커라 `start()` 가 워커 준비를 기다린다. 등록이 사라졌는데
+ *  `navigator.serviceWorker.controller` 만 남은 상태(포트를 바꿔 띄우거나
+ *  워커를 수동으로 해제한 뒤에 생긴다)에서는 이 약속이 영영 안 풀린다.
+ *  그러면 예외가 없으니 catch 에도 안 걸리고 화면만 백지로 남는다. */
+const MOCK_BOOT_TIMEOUT_MS = 3000
+
 async function prepare() {
   if (!import.meta.env.DEV) return
   try {
     const { startMocks } = await import('./mocks/browser')
-    await startMocks()
+    await Promise.race([
+      startMocks(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('시간 초과')), MOCK_BOOT_TIMEOUT_MS),
+      ),
+    ])
   } catch (e) {
-    // 목 서버가 안 떠도 앱은 떠야 한다.
-    // 여기서 던지면 아래 render 가 실행되지 않아 화면이 통째로 비어버린다.
     console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
   }
 }
