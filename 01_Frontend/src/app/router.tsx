@@ -20,7 +20,6 @@ import StudioUploadPage from '@/pages/StudioUploadPage'
 import StudioReviewPage from '@/pages/StudioReviewPage'
 import RankWorksPage from '@/pages/RankWorksPage'
 import RankUsersPage from '@/pages/RankUsersPage'
-import RankAllroundPage from '@/pages/RankAllroundPage'
 import MentorFindPage from '@/pages/MentorFindPage'
 import MentorAskPage from '@/pages/MentorAskPage'
 import MentorInboxPage from '@/pages/MentorInboxPage'
@@ -71,7 +70,6 @@ export const router = createBrowserRouter(
 
         { path: PATH.RANK, element: <RankWorksPage /> },
         { path: PATH.RANK_USERS, element: <RankUsersPage /> },
-        { path: PATH.RANK_ALLROUND, element: <RankAllroundPage /> },
 
         // 정적 경로가 :userId 보다 먼저 잡혀야 한다.
         // React Router 는 구체적인 쪽을 자동으로 우선하지만, 읽는 사람을 위해 순서도 맞춰둔다.

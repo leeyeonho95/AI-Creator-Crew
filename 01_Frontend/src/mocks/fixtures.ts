@@ -1,4 +1,5 @@
 import type { Style, WorkCard, WorkDetail } from '@/shared/api/schema'
+import { RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
 
 /* 목 데이터.
  *
@@ -117,12 +118,56 @@ function makeWorks(count: number) {
       height: h,
       styleId,
       tags,
-      rating: 900 + ((i * 137) % 800),
-      // 앞쪽 몇 개는 일부러 경기 수를 낮춰 「측정 중」을 확인할 수 있게 둔다
-      matchCount: i < 4 ? i * 2 : 12 + ((i * 31) % 180),
+      rating: 820 + ((i * 137) % 560) + SKILL[creatorAt(i) - 1]!,
+      // 일부러 경기 수가 낮은 작품을 흩뿌린다. 「측정 중」과 「순위 대기」가
+      // 어느 창작자에게나 나와야 초보 배려 표시(§7.4)가 화면에서 확인된다
+      matchCount:
+        i < 4 || i % 17 === 3 ? i % 9 : i % 11 === 4 ? 10 + (i % 9) : 12 + ((i * 31) % 180),
     })
   }
   return works
+}
+
+/* 창작자 배정.
+ *
+ * **균등하게 나누면 랭킹 화면이 규칙을 못 보여준다.** 7명에게 240장을 고르게
+ * 주면 전원이 모든 스타일에서 다이아가 되고, 창작자 랭킹과 올라운더가 같은
+ * 목록이 된다. 「상위 3개 평균」도 「작품 3장 이상」도 아무것도 안 걸린다.
+ *
+ * 그래서 소수의 다작 창작자와 다수의 소작 창작자로 기울여 둔다.
+ * 실제 서비스의 분포도 이쪽에 가깝다.
+ */
+const CREATORS = [
+  '도시산책',
+  '밤의결',
+  '오후네시',
+  '무명',
+  '레인',
+  '초록빛',
+  '한겨울',
+  '물비늘',
+  '해질녘',
+  '모래알',
+  '먼지구름',
+  '새벽두시',
+  '흰여울',
+  '바람길',
+] as const
+
+/** 앞쪽 창작자일수록 많이 가져간다. 합이 240 을 넘게 두고 나머지 연산으로 감는다 */
+const SHARE = [34, 30, 26, 22, 19, 17, 15, 13, 12, 11, 10, 9, 8, 7]
+
+/** 창작자마다 실력이 다르다. 이게 없으면 상위 3개 평균이 전부 비슷해져서
+ *  티어가 하나로 뭉치고, 티어 배지도 올라운더 조건도 화면에서 확인이 안 된다 */
+const SKILL = [260, 210, 170, 130, 90, 50, 20, -10, -40, -70, -110, -150, -200, -260]
+
+function creatorAt(i: number): number {
+  let at = i % SHARE.reduce((a, b) => a + b, 0)
+  for (let c = 0; c < SHARE.length; c++) {
+    if (at < SHARE[c]!) return c + 1
+    at -= SHARE[c]!
+  }
+  return SHARE.length
 }
 
 export const WORKS = makeWorks(240)
@@ -141,8 +186,8 @@ export function workDetail(id: string): WorkDetail | null {
     width: w.width,
     height: w.height,
     creator: {
-      handle: `creator${(i % 7) + 1}`,
-      nickname: ['도시산책', '밤의결', '오후네시', '무명', '레인', '초록빛', '한겨울'][i % 7]!,
+      handle: `creator${creatorAt(i)}`,
+      nickname: CREATORS[creatorAt(i) - 1]!,
       profileImage: null,
       tier: measuring ? null : (['SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'] as const)[i % 4]!,
       isMentor: i % 5 === 0,
@@ -434,4 +479,112 @@ export function classify(workId: string) {
     },
     styleChangeLeft: 1,
   }
+}
+
+/* ── 랭킹 ─────────────────────────────────────────────────────
+ *
+ * 값을 손으로 박지 않고 WORKS 에서 실제로 집계한다. 규칙이 화면과 맞물려
+ * 도는지 보려면 계산이 실제로 일어나야 한다 — 상위 3개 평균, 20경기 미만
+ * 제외, 작품 3장 미만 제외가 전부 여기서 걸린다. §6.4 · §6.6
+ */
+
+/** 작품 하나가 랭킹에 오를 자격. 경기가 모자라면 아직 안 센다 */
+const ranked = (w: (typeof WORKS)[number]) => w.matchCount >= RANKING_THRESHOLD
+
+/** 창작자별로 묶는다. workDetail 이 handle 을 만들어주므로 그걸 따른다 */
+function byCreator(styleId: string | null) {
+  const map = new Map<string, { nickname: string; works: typeof WORKS }>()
+
+  for (const w of WORKS) {
+    if (!ranked(w)) continue
+    if (styleId && w.styleId !== styleId) continue
+    const d = workDetail(w.workId)!
+    const cur = map.get(d.creator.handle) ?? { nickname: d.creator.nickname, works: [] }
+    cur.works.push(w)
+    map.set(d.creator.handle, cur)
+  }
+  return map
+}
+
+/** 상위 3개 작품 레이팅의 평균. 3장이 안 되면 자격 없음 */
+function topThreeAverage(works: typeof WORKS): number | null {
+  if (works.length < 3) return null
+  const top = [...works].sort((a, b) => b.rating - a.rating).slice(0, 3)
+  return Math.round(top.reduce((s, w) => s + w.rating, 0) / top.length)
+}
+
+export function rankWorks(styleId: string | null) {
+  let rows = WORKS.filter(ranked)
+  if (styleId) rows = rows.filter((w) => w.styleId === styleId)
+  return [...rows].sort((a, b) => b.rating - a.rating)
+}
+
+export function rankCreators(styleId: string | null) {
+  const out = []
+  for (const [handle, { nickname, works }] of byCreator(styleId)) {
+    const score = topThreeAverage(works)
+    if (score === null) continue
+    const top = [...works].sort((a, b) => b.rating - a.rating)[0]!
+    out.push({
+      handle,
+      nickname,
+      score,
+      tier: tierOf(score),
+      countedWorks: works.length,
+      topWorkId: top.workId,
+      topThumbUrl: top.thumbUrl,
+    })
+  }
+  return out.sort((a, b) => b.score - a.score)
+}
+
+/** 골드 이상 티어를 가진 스타일 개수로 센다. 동점이면 점수 합이 큰 쪽.
+ *
+ *  올라운더 **탭은 없앴고** 나중에 칭호 뱃지로 붙인다. 규칙이 명세 §6.6 이고
+ *  테스트가 이 함수를 지키고 있으므로 계산은 남겨둔다. */
+export function rankAllround() {
+  const perCreator = new Map<
+    string,
+    { nickname: string; gold: string[]; diamond: number; sum: number }
+  >()
+
+  for (const s of STYLES) {
+    for (const c of rankCreators(s.id)) {
+      const cur = perCreator.get(c.handle) ?? { nickname: c.nickname, gold: [], diamond: 0, sum: 0 }
+      if (c.tier === 'GOLD' || c.tier === 'PLATINUM' || c.tier === 'DIAMOND') {
+        cur.gold.push(s.id)
+        cur.sum += c.score
+      }
+      if (c.tier === 'DIAMOND') cur.diamond++
+      perCreator.set(c.handle, cur)
+    }
+  }
+
+  const out = []
+  for (const [handle, v] of perCreator) {
+    if (v.gold.length === 0) continue
+    const titles: Array<'SPECIALIST' | 'ALLROUNDER'> = []
+    if (v.diamond > 0) titles.push('SPECIALIST')
+    if (v.gold.length >= 3) titles.push('ALLROUNDER')
+    out.push({
+      handle,
+      nickname: v.nickname,
+      goldStyles: v.gold.length,
+      totalScore: v.sum,
+      titles,
+      styleIds: v.gold,
+    })
+  }
+  return out.sort((a, b) => b.goldStyles - a.goldStyles || b.totalScore - a.totalScore)
+}
+
+/** 내 작품.
+ *
+ *  목에서는 `creator5`(레인) 를 나로 본다. 1등도 꼴찌도 아닌 중간이라야
+ *  「측정 중」과 순위가 한 화면에 같이 나온다 — 다작 1위를 나로 잡으면
+ *  전부 랭킹에 올라 있어서 대기 상태를 확인할 수 없다. */
+export const MY_HANDLE = 'creator5'
+
+export function myWorks() {
+  return WORKS.filter((w) => workDetail(w.workId)!.creator.handle === MY_HANDLE)
 }

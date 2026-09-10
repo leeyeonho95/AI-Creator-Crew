@@ -232,23 +232,6 @@ export type AuthResult = z.infer<typeof AuthResultSchema>
 export const OAuthProviderSchema = z.enum(['google', 'kakao'])
 export type OAuthProvider = z.infer<typeof OAuthProviderSchema>
 
-/* ── 랭킹 (미리보기용 최소 형태) ─────────────────────────────
- * 188 에서 확장한다. 랜딩이 상위 5작을 보여줘야 해서 먼저 만든다. */
-
-export const RankRowSchema = z.object({
-  rank: z.number(),
-  workId: z.string(),
-  thumbUrl: z.string(),
-  width: z.number(),
-  height: z.number(),
-  rating: z.number(),
-  matchCount: z.number(),
-  creatorNickname: z.string(),
-  tier: TierSchema,
-})
-export const RankPageSchema = pageOf(RankRowSchema)
-export type RankRow = z.infer<typeof RankRowSchema>
-
 /* ── 스튜디오 ─────────────────────────────────────────────────
  *
  * 작품이 들어오는 유일한 입구다. 만들기와 올리기가 분류 확인에서 합류한다. §8.5
@@ -389,3 +372,116 @@ export const UploadAckSchema = z.object({
   width: z.number(),
   height: z.number(),
 })
+
+/* ── 랭킹 · 내 작품 ───────────────────────────────────────────
+ *
+ * **기본 단위는 작품이다.** 레이팅이 작품마다 쌓이므로 순위도 작품으로 나오는
+ * 게 맞다. 창작자 순위는 그것을 집계한 파생 지표라 탭으로 분리한다. SC-17
+ */
+
+/** 작품 랭킹 한 줄. 랜딩의 상위 5작도 이걸 쓴다.
+ *
+ *  **승률은 정렬 기준이 아니다.** 3전 3승이 100% 로 1등이 되면 안 된다.
+ *  참고용으로만 보여준다. SC-17 */
+export const RankRowSchema = z.object({
+  rank: z.number(),
+  workId: z.string(),
+  thumbUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+  rating: z.number(),
+  matchCount: z.number(),
+  winRate: z.number().nullable(),
+  creatorHandle: z.string(),
+  creatorNickname: z.string(),
+  tier: TierSchema,
+})
+export const RankPageSchema = pageOf(RankRowSchema)
+export type RankRow = z.infer<typeof RankRowSchema>
+
+/** 창작자 랭킹.
+ *
+ *  점수는 **상위 3개 작품 레이팅의 평균**이다. §6.4
+ *  전체 평균이면 실험작을 올릴 때마다 깎여서 아무도 안 올린다.
+ *  최고 1개면 운으로 하나 잘 나온 사람이 위로 온다. */
+export const CreatorRankRowSchema = z.object({
+  rank: z.number(),
+  handle: z.string(),
+  nickname: z.string(),
+  /** 상위 3개 평균 */
+  score: z.number(),
+  tier: TierSchema,
+  /** 집계에 들어간 작품 수 (20경기 이상인 것만) */
+  countedWorks: z.number(),
+  /** 대표작 썸네일 */
+  topWorkId: z.string(),
+  topThumbUrl: z.string(),
+})
+export const CreatorRankPageSchema = pageOf(CreatorRankRowSchema)
+export type CreatorRankRow = z.infer<typeof CreatorRankRowSchema>
+
+/** 올라운더. §6.6
+ *
+ *  **탭은 없앴다.** 순위를 하나 더 만드는 것보다 프로필과 창작자 목록에
+ *  칭호 뱃지로 붙이는 게 낫다고 판단했다. 규칙과 타입은 그대로 둔다 —
+ *  뱃지를 붙일 때 계산이 그대로 필요하다.
+ *
+ *  점수 = 골드 이상 티어를 보유한 스타일 개수, 동점이면 그 스타일들의 점수 합. */
+export const AllroundRowSchema = z.object({
+  rank: z.number(),
+  handle: z.string(),
+  nickname: z.string(),
+  /** 골드 이상인 스타일 수 */
+  goldStyles: z.number(),
+  /** 동점 가름용 합계 */
+  totalScore: z.number(),
+  /** 스페셜리스트 = 한 스타일 다이아 · 올라운더 = 세 스타일 이상 골드 */
+  titles: z.array(z.enum(['SPECIALIST', 'ALLROUNDER'])),
+  /** 어느 스타일에서 골드 이상인지 */
+  styleIds: z.array(z.string()),
+})
+export type AllroundRow = z.infer<typeof AllroundRowSchema>
+
+/** GET /api/rank/me?style=…
+ *
+ *  **절대 순위보다 변화량을 앞에 둔다.** 「전체 84등」이 아니라
+ *  「지난주 대비 +23」이다. 명세 §7.4 초보 배려 */
+export const MyRankSchema = z.object({
+  /** 랭킹에 오른 작품이 하나도 없으면 null */
+  best: z
+    .object({
+      workId: z.string(),
+      thumbUrl: z.string(),
+      rank: z.number(),
+      total: z.number(),
+      rating: z.number(),
+      /** 지난주 대비. 처음이면 null */
+      delta: z.number().nullable(),
+    })
+    .nullable(),
+  /** 아직 랭킹 조건을 못 채운 작품 수와 필요한 경기 수 */
+  pending: z.object({ works: z.number(), matchesNeeded: z.number() }),
+})
+export type MyRank = z.infer<typeof MyRankSchema>
+
+/** 작품 상태. 블록체인 스펙 v8 의 4-status 를 그대로 쓴다 */
+export const WorkStatusSchema = z.enum(['analyzing', 'review', 'approved', 'blocked'])
+export type WorkStatus = z.infer<typeof WorkStatusSchema>
+
+/** GET /api/me/works?tab=submitted|archive — SC-15 */
+export const MyWorkRowSchema = z.object({
+  workId: z.string(),
+  thumbUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+  styleId: z.string(),
+  status: WorkStatusSchema,
+  /** 경기 10회 미만이면 null. 서버가 안 내려준다 */
+  rating: z.number().nullable(),
+  matchCount: z.number(),
+  styleRank: z.number().nullable(),
+  isHidden: z.boolean(),
+  createdAt: z.string(),
+})
+export const MyWorkPageSchema = pageOf(MyWorkRowSchema)
+export type MyWorkRow = z.infer<typeof MyWorkRowSchema>

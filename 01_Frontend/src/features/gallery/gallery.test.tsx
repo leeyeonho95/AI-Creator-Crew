@@ -114,7 +114,7 @@ describe('SC-04 갤러리', () => {
 describe('SC-05 작품 상세', () => {
   it('갤러리에서 뺐던 정보가 여기서 나온다', async () => {
     renderWithProviders(<WorkDetailPage />, { route: '/works/1005', path: '/works/:id' })
-    expect(await screen.findByText('@creator6', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByText(/^@creator\d+$/, {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByText('성적')).toBeInTheDocument()
   })
 

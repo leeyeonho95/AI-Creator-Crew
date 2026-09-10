@@ -195,6 +195,12 @@ describe('SC-07 — 실제로 돌려보고 잡은 버그', () => {
     renderWithProviders(<PlayRunPage />)
     await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
 
+    // **선반입이 끝나기 전에 누르기 시작하면 기계 속도 경주가 된다.**
+    // 큐가 5장일 때 6번을 누르면 보충이 제때 도착해야만 통과하는데,
+    // 그건 CI 부하에 따라 갈린다. 확인하려던 것은 「충분히 채워진 큐가
+    // 연타로 바닥나는가」이므로 채워진 뒤에 시작한다.
+    await waitFor(() => expect(usePlayStore.getState().queue.length).toBeGreaterThan(6))
+
     // 30ms 간격 연타에 큐가 0 이 되어 선택이 통째로 사라지던 조건이다
     const seen: number[] = []
     for (let i = 0; i < 6; i++) {
