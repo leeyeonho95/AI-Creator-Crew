@@ -13,7 +13,7 @@ const SEASON_ABI = require("./abi/SeasonRegistry.json");
 function createChain(config) {
   const provider = new ethers.JsonRpcProvider(config.chain.rpcUrl, {
     chainId: config.chain.chainId,
-    name: "sepolia",
+    name: "ssafy",
   });
 
   // 읽기 전용 인스턴스와 서명 가능한 인스턴스를 분리한다.

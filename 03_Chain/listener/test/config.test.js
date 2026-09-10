@@ -18,7 +18,7 @@ function baseEnv(extra = {}) {
 test("최소 환경변수로 로드된다", () => {
   const c = load(baseEnv());
   assert.equal(c.port, 3000);
-  assert.equal(c.chain.chainId, 11155111);
+  assert.equal(c.chain.chainId, 31221);
   assert.equal(c.backend.baseUrl, "http://backend:8080");
 });
 

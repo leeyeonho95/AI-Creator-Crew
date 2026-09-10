@@ -46,9 +46,9 @@ function load(env = process.env) {
       nodeEnv: optional("NODE_ENV", "development"),
 
       chain: {
-        rpcUrl: optional("CHAIN_RPC_URL", "https://ethereum-sepolia-rpc.publicnode.com"),
+        rpcUrl: optional("CHAIN_RPC_URL", "https://rpc.ssafy-blockchain.com"),
         rpcWs: optional("CHAIN_RPC_WS", null),
-        chainId: Number(optional("CHAIN_ID", "11155111")),
+        chainId: Number(optional("CHAIN_ID", "31221")),
       },
 
       relayerKey: privateKey("ADMIN_PRIVATE_KEY"),
