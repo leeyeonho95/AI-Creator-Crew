@@ -16,6 +16,8 @@
 
 JWT 발급·검증과 인증 Cookie 기반 갱신·로그아웃은 `S15P21A302-175`에서 구현했다. 실제 SSAFY 로그인 endpoint는 외부 인증 명세 확정 후 연결한다.
 
+외부 인증 어댑터는 인증 성공 후 표준화한 `AuthenticatedExternalIdentity`를 `ExternalLoginService`에 전달한다. 이 서비스가 사용자 조회·최초 생성과 JWT·Redis Refresh Session 발급을 하나의 로그인 유스케이스로 연결한다. SSAFY URL, 자격증명 DTO와 외부 오류 매핑은 실제 명세가 확정되기 전까지 구현하지 않는다.
+
 ### 인증 Cookie
 
 - Access Cookie: `AICC_ACCESS_TOKEN`, Path `/`, HttpOnly, SameSite `Lax`
