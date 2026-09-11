@@ -18,8 +18,8 @@ React (MetaMask)  ──▶  Nginx  ──▶  Spring Boot  ──▶  chain-lis
 | --- | --- | --- | --- |
 | 1 | 머클루트 빌더 (`src/merkle.js`) | -208 | ✅ 계산부 · ⛔ 데이터 수급 |
 | 1 | 시즌 봉인 스케줄러 | -208 · -159 | 미착수 (위에 의존) |
-| 2 | 이벤트 구독 → Spring 콜백 (컨펌 대기 + backfill) | -154 | 미착수 |
-| 3 | 트랜잭션 실패 시 DB 레코드 `voided` 처리 | -154 | 미착수 |
+| 2 | 이벤트 구독 → Spring 콜백 (컨펌 대기 + backfill) | -154 | ✅ 완료(2026-09-11) |
+| 3 | 트랜잭션 실패 시 DB 레코드 `voided` 처리 | -154 | ✅ 완료(2026-09-11) |
 | — | 스캐폴딩 + 공개 조회 API | -153 | ✅ |
 | ~~가스 대납 (EIP-712 릴레이)~~ | ~~-155~~ | **제거됨** (아래) |
 
@@ -115,7 +115,7 @@ cd 03_Chain/listener
 npm install
 cp .env.example .env      # 값을 채운다
 npm run dev               # --watch
-npm test                  # node:test, 9건
+npm test                  # node:test
 ```
 
 **개인키는 `.env` 에만 둔다.** `.gitignore` 에 들어가 있고, 커밋하면 즉시 폐기하고 새로 만들어야 한다.
@@ -128,7 +128,7 @@ Nginx location 분리 기준과 이름을 맞췄다 (기술 스펙 6-2).
 
 | 구분 | Express 마운트 | 외부 경로 | 인증 |
 | --- | --- | --- | --- |
-| 공개 조회 | `/chain/read/` | Nginx 경유 `/chain/read/` | 없음 (IP 레이트리밋) |
+| ~~공개 조회~~ | `/chain/read/` | **폐쇄 (2026-09-11 확정).** Nginx에 `/chain` location 자체를 만들지 않는다 | 해당 없음 |
 | **내부 전용** | **`/ops/`** | **외부 노출 없음** | 내부망 + `X-Internal-Api-Key` |
 
 > **★ 2026-09-11 — ops 마운트가 `/chain/ops` → `/ops` 로 바뀌었다.** Spring 은 Nginx 를 거치지
@@ -136,10 +136,16 @@ Nginx location 분리 기준과 이름을 맞췄다 (기술 스펙 6-2).
 > **Nginx 차단 규칙의 이름**이었을 뿐 Express 라우트가 아니었고, 그대로 뒀으면 Spring 호출이
 > 전부 404 였다.
 >
-> **🔴 read 와 ops 의 접두사가 비대칭이다.** `/chain/read` 는 Nginx 가 경로를 그대로 넘긴다는
-> 전제인데 **현재 `06_Infra/nginx/conf.d/app.conf` 에 `/chain/` location 이 아예 없다**
-> (`/api/` → Spring, `/` → React 뿐). 공개 조회를 실제로 열 때 **Nginx 가 접두사를 유지할지
-> 벗길지**를 먼저 정하고, 벗긴다면 read 도 `/read` 로 내려야 한다.
+> **✅ 해결 (2026-09-11, 이연호 확인).** 위 비대칭 문제는 `/chain/read` 를 통째로 폐쇄하는 것으로
+> 결론났다. 제가 여기 적어뒀던 "Nginx·Spring 이 컨테이너 이름으로 붙는다"는 설명도 절반은 틀렸었습니다 —
+> **Spring 은** Docker 내부망에서 컨테이너 이름(`chain-listener`)으로 붙지만, **Nginx 는** 컨테이너가
+> 아니라 호스트에 직접 설치된 프로세스라(`06_Infra/nginx/conf.d/app.conf` 헤더 주석 참고) 애초에
+> 컨테이너 이름으로 붙을 방법이 없었습니다. 이제는 그것도 상관없는 이야기가 됐습니다 —
+> `season`/`checkpoint`/`tx` 는 프론트가 공개 RPC 를 직접 호출하고(CORS 동작 실측 완료 — `OPTIONS` 204,
+> `POST` 200 으로 `SeasonRegistry.today()` 실값 수신 확인), `balance` 는 지갑 연결 여부에 따라 정답의
+> 출처가 갈리는 값이라 애초에 단순 체인 조회가 아니었습니다 — Spring 이 신규로 `GET /api/me/balance`
+> 를 냅니다(지갑 연결 시 `balanceOf`, 미연결 시 `token_ledger` 누적치). **`app.conf` 에 `/chain/`
+> location 이 지금 없는 상태가 곧 최종 상태입니다** — 추가 Nginx 변경은 필요 없습니다.
 
 > `/chain/tx/` 계층은 **없앴다.** 가스 대납을 위한 통로였는데, 사용자가 컨트랙트를
 > 직접 호출하게 되면서 서버를 경유할 이유가 사라졌다.
@@ -153,9 +159,6 @@ Nginx location 분리 기준과 이름을 맞췄다 (기술 스펙 6-2).
 ### 동작하는 것
 
 ```
-GET  /chain/read/season/{styleId}/{seasonNo}      시즌 봉인값 (표시용)
-GET  /chain/read/checkpoint/{styleId}/{dayDate}   일 체크포인트
-GET  /chain/read/tx/{txHash}                      트랜잭션 상태
 GET  /ops/health                                  릴레이어 nonce·블록
 POST /ops/season/seal                             시즌 봉인      (-154)
 POST /ops/checkpoint/seal                         일 체크포인트  (-154)
@@ -163,7 +166,12 @@ POST /ops/reward/session-claim                    투표 세션 완주 보상 (-
 POST /ops/reward/game                             안목 게임 세트 보상 (-161)
 POST /ops/reward/accrued                          지갑 연결 시 적립분 일괄 mint (-161)
 POST /ops/work/register                           작품 지문 등록 (-157)
+GET  /ops/tx/:txHash                              내부 전용 tx 상태 조회 (-154, 아래 참고)
 ```
+
+> **★ 2026-09-11 — `/chain/read/*` 세 개(`season`/`checkpoint`/`tx`) 폐쇄.** Nginx에 `/chain` location이
+> 없어 외부에서 도달할 수 없다(위 "API" 절 참고). 코드(`src/routes/read.js`)는 지금 당장은 그대로 둔다 —
+> 실제로 삭제할지, dead code로 남겨둘지는 별도 판단이 필요해서 아직 손대지 않았다.
 
 > **★ 2026-09-11 — `/work/register` 연결.** `WorkRegistry` 컨트랙트가 SSAFY 체인에 배포되면서
 > listener 라우트를 붙였다. `register(styleId, contentHash, metadataHash, origin,
@@ -185,6 +193,31 @@ POST /ops/work/register                           작품 지문 등록 (-157)
 > 문자열**로 받는다(예: `"15"`, `"220.5"`) — Spring이 BigInteger 없이 다룰 수 있게, 그리고
 > 온체인 raw 값을 그대로 노출하지 않게 하기 위해서다. 서버가 `ethers.parseUnits(amount, 18)`
 > 로 변환해 컨트랙트에 넘긴다.
+
+> **★ 2026-09-11 — 트랜잭션 상태 추적(`src/txStore.js` + `src/confirmWatcher.js`) 완료
+> (Jira -154, 담당 범위 2·3번).** 위 모든 write 엔드포인트는 브로드캐스트에 성공하면
+> `txStore`에 `SUBMITTED`로 기록한다. 백그라운드 워커(`confirmWatcher`)가 5초마다(설정
+> `CHAIN_POLL_INTERVAL_MS`) 영수증을 폴링해 컨펌 수가 기준(`CHAIN_CONFIRMATIONS`, 기본
+> 3)에 도달하면 `CONFIRMED`로, mined됐지만 revert됐으면 `VOIDED`로 갱신한다 — §7 상태
+> 머신 그대로다. `VOIDED`는 실패한 블록 직전 상태에서 `eth_call`을 재현해 커스텀 에러
+> 이름을 최선을 다해 복원한다(완벽하진 않다 — 같은 블록의 앞선 tx 효과까지는 못
+> 되돌린다).
+>
+> **season/checkpoint 봉인만** CONFIRMED가 되는 순간 Spring에 `POST
+> /internal/chain/confirmed`를 1회성으로 호출한다(Chain_API_명세_v2.md §4 "예외" —
+> 운영 알림). reward/work 계열은 Spring이 이미 자기 트리거로 202를 받아갔으므로 별도
+> 알림이 필요 없다 — 그 결과는 Spring/프론트가 각자 공개 RPC로 직접 확인한다(§1).
+>
+> 저장소는 **메모리뿐이다.** Redis/Postgres를 새로 놓지 않았다 — 데모 규모에서 그럴
+> 필요가 없다고 판단했다. 재시작하면 비므로, 시작 시 `watcher.backfill()`이 최근 500
+> 블록(`CHAIN_BACKFILL_BLOCKS`)에서 릴레이어가 보낸 트랜잭션을 다시 찾아 채운다 — 이때
+> 복구된 항목은 어떤 엔드포인트가 보냈는지 알 수 없어 `kind: "unknown"`으로 남고,
+> Spring 알림 대상에서 자동으로 빠진다(모르는 걸 season/checkpoint로 잘못 알리는 것보다
+> 안전).
+>
+> `GET /ops/tx/:txHash`는 이 상태를 내부에서 들여다보는 디버깅용이다 — `/chain/read/tx`
+> 폐쇄(§1)의 대체가 아니다. Spring/프론트에게 열어주는 API가 아니라 우리끼리 운영 중
+> 확인용으로만 쓴다.
 
 **쓰기 두 건은 dry-run 먼저 한다.** `staticCall` 로 시뮬레이션해서 revert 하면 트랜잭션을
 아예 만들지 않고, `SeasonRegistry` 커스텀 에러(`AlreadySealed`·`InvalidPeriod` 등)를
@@ -289,7 +322,9 @@ ABI 는 `src/abi/` 에 커밋해 둔다. `03_Chain/contracts/artifacts/` 는 git
 ```
 docker-compose.yml   chain-listener
   build context      ../03_Chain/listener
-  호스트 포트         열지 않는다 (Nginx·Spring 이 컨테이너 이름으로 붙는다)
+  호스트 포트         열지 않는다 — Spring 은 Docker 내부망에서 컨테이너 이름(`chain-listener`)으로
+                     붙지만, Nginx 는 컨테이너가 아니라 호스트 설치라 애초에 컨테이너 이름을 못 쓴다.
+                     `/chain/read` 폐쇄로 Nginx 가 이 서비스에 붙을 일 자체가 없다(위 "API" 절 참고).
   이미지 태그         LISTENER_TAG
 ```
 
