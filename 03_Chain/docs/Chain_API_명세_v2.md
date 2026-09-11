@@ -8,12 +8,16 @@
 > `claimAccruedReward`, 금액 상한 `MAX_ACCRUED_SETTLE` 포함)까지 listener 연결·테스트 완료. `WorkRegistry`도
 > `POST /ops/work/register` listener 연결 완료. `MentoringEscrow`(-207) 미착수. `/chain/tx/*`는 컨트랙트가
 > 나오기 전까지 요청/응답 포맷 합의용 초안이며, **§8에 정리된 항목은 서동호님(Spring)과 별도로 맞춰야 한다.**
+>
+> **`/chain/read/*` 폐쇄 확정(2026-09-11, 이연호 확인)** — Nginx에 `/chain` location을 만들지 않는 것으로
+> 최종 결론났다. `season`/`checkpoint`/`tx`는 프론트가 공개 RPC를 직접 호출하고, `balance`는 Spring 신규
+> 엔드포인트(`GET /api/me/balance`)로 이관한다. 상세는 §1 참고.
 
 ## 0. 라우팅 3분류 (스펙 §6-2)
 
 | 접두사 | 성격 | 외부 노출 | 인증 |
 | --- | --- | --- | --- |
-| `/chain/read/` | 조회 전용 | 공개 | 없음 |
+| `/chain/read/` | 조회 전용 | **폐쇄(2026-09-11 확정).** Nginx에 `/chain` location을 만들지 않는다 — §1 참고 | 해당 없음 (라우트 자체가 외부에 없음) |
 | `/chain/tx/` | 사용자 본인 자산 이동 서명 제출 | 공개 | **JWT** (v2에서 확정 — §5, 적용 범위는 §3 참고) |
 | `/chain/ops/` | 지급·봉인·정산 | **차단됨.** Nginx에서 절대 프록시하지 않는다 | 내부 API 키 |
 
@@ -22,59 +26,50 @@
 > Docker 내부망을 통해 Nginx를 거치지 않고 직접 도달한다(스펙 §6-2 원문). 이 문서의 `/chain/ops/*` 표기는 "Nginx 라우팅
 > 분류상 성격"을 나타내는 것이지 실제 호출 URL이 아니다 — 아래 각 엔드포인트의 실제 호출 주소는 `http://node:3000/ops/...` 형태다.
 >
-> **🔴 미결 (2026-09-11, 이연호 확인)** — `/chain/read/`도 같은 종류의 문제가 남아 있다. `06_Infra/nginx/conf.d/app.conf`에는
-> 현재 `/chain/` location 자체가 없다(`/api/` → Spring, `/` → React뿐). 공개 조회를 실제로 열 때 **Nginx가 `/chain` 접두사를
-> 유지한 채 넘길지, 벗기고 넘길지**를 먼저 정해야 한다. 벗기는 쪽으로 정하면 아래 §1의 경로도 전부 `/read/...`로 내려야
-> 한다 — `/ops` 마운트를 `/chain/ops`에서 고친 것과 같은 종류의 버그가 되므로, 공개 조회 착수 전에 반드시 확인할 것
-> (상세: `03_Chain/listener/README.md` "API" 절).
+> **✅ 해결 (2026-09-11, 이연호 확인)** — 위 미결 항목은 `/chain/read/`를 통째로 닫는 것으로 결론났다. CORS를
+> 실측한 결과(`OPTIONS` → 204, `access-control-allow-origin` 에코, `allow-headers: *`; `POST` → 200으로
+> `SeasonRegistry.today()`의 실제 값 수신 확인) 브라우저가 공개 RPC를 직접 호출할 수 있음이 확인됐다. 그 결과
+> `season`/`checkpoint`/`tx` 세 엔드포인트는 프론트 직접 조회로 대체 가능하고, `balance`는 애초에 단순 온체인
+> 조회가 아니라 Spring `token_ledger`와의 조합이 필요해 Spring 쪽 신규 엔드포인트로 옮긴다(상세: §1).
+> **`06_Infra/nginx/conf.d/app.conf`에 `/chain` location이 지금 없는 상태가 곧 최종 상태다** — 인프라에 추가로
+> 요청할 것이 없다(김성현님께는 이연호님이 "Nginx에 `/chain` location을 만들지 않는다"로 전달 예정).
 
-## 1. `/chain/read/` — 조회
+## 1. `/chain/read/` — 폐쇄 (2026-09-11 최종 결정)
 
-### GET `/chain/read/season/:styleId/:seasonNo`
+> **v2 최종 수정.** 아래 네 엔드포인트는 전부 폐쇄한다. Nginx에 `/chain` location을 만들지 않으므로 외부에서는
+> 애초에 도달할 수 없다(§0 참고). 근거: CORS 실측 결과 브라우저가 공개 RPC를 직접 호출할 수 있음이 확인됐고
+> (`OPTIONS` 204, `POST` 200으로 `SeasonRegistry.today()` 실값 수신), "검증 화면이 이 서버를 신뢰 소스로 쓰면
+> 안 된다"는 기존 원칙(`03_Chain/listener/README.md` "검증 화면" 절)을 조회 전체로 확장하는 편이 일관적이다.
+> 코드(`src/routes/read.js`)는 당장 지우지 않고 남겨둔다 — 삭제는 별도 판단.
 
-(v1과 동일) `SeasonRegistry.getSeason()`/`isSealed()` 래핑.
+### GET `/chain/read/season/:styleId/:seasonNo` → 폐쇄
 
-```json
-// 200
-{ "sealed": true, "seasonKey": "0x...", "styleId": 3, "seasonNo": 2,
-  "startsAt": 1798000000, "endsAt": 1798600000, "matchCount": 48204, "workCount": 248,
-  "datasetRoot": "0x...", "eloParamsHash": "0x...", "rankingHash": "0x...",
-  "voterAuditRoot": "0x00...0", "sealedAt": 1798600100 }
-```
-**404** `SEASON_NOT_SEALED`
+대체: 프론트가 공개 RPC로 `SeasonRegistry.getSeason()`/`isSealed()`를 직접 호출한다. 화면 표시용으로만
+필요하면 Spring의 기존 `GET /api/seasons/{id}`(요구사항 §2에 이미 있음)를 쓴다 — Node/listener 쪽 신규
+작업은 없다.
 
-### GET `/chain/read/checkpoint/:styleId/:dayDate`
+### GET `/chain/read/checkpoint/:styleId/:dayDate` → 폐쇄
 
-`dayDate`는 **KST 에폭 일수**(`today()`와 같은 정수, 예: 20705) — YYYYMMDD 아님.
+대체: 프론트가 공개 RPC로 `SeasonRegistry.dailyCheckpointOf()`를 직접 호출한다. `dayDate`는 **KST 에폭
+일수**(`today()`와 같은 정수, 예: 20705) — YYYYMMDD 아님. 이 변환 규칙 자체는 그대로 유효하다(계산 주체만
+Node에서 프론트로 바뀐다).
 
-```json
-// 200 — v2: sealed 필드 명시 추가 (zero-hash로 유추하게 하지 않음)
-{ "dayDate": 20705, "sealed": false, "dailyRoot": "0x00...0" }
-```
-> **v2 수정.** 상태코드는 v1과 동일하게 200 유지(하루의 대부분은 "아직 안 봉인됨"이 정상 상태이므로 404로 처리하면 매일 반복되는 정상적인 조회가 계속 에러로 보임 — season의 404와는 성격이 다르다는 판단, §3-9 참고). 다만 클라이언트가 zero-hash를 보고 추론하지 않도록 `sealed` 불리언을 추가했다.
+### GET `/chain/read/tx/:txHash` → 폐쇄
 
-### GET `/chain/read/balance/:address`
+대체: 프론트가 지갑 provider로 직접 `getTransactionReceipt`/`getTransaction`을 호출한다. MetaMask가 이미
+그 트랜잭션의 provider 연결을 갖고 있어 Node가 대신 조회해 줄 이유가 없다. 상태 전이 규칙(§7)은 프론트
+쪽 상태 매핑에 참고용으로 남긴다.
 
-(v1과 동일, CrewToken 확정 후 상세화 — §8-1 참고)
+### GET `/chain/read/balance/:address` → 폐쇄, Spring으로 이관
 
-### GET `/chain/read/tx/:txHash` — v2 수정
+가장 예외적인 케이스다. 단순 온체인 조회가 아니라 **지갑 연결 여부에 따라 정답의 출처가 갈린다**:
+- 지갑이 연결된 유저 → `CrewToken.balanceOf()`가 실제 잔액이다.
+- 지갑을 아직 연결하지 않은 유저 → 온체인에는 아무 기록이 없다. 실제 잔액은 Spring `token_ledger`의
+  누적치뿐이다(지갑 연결 시 `POST /ops/reward/accrued`로 한 번에 mint되는 바로 그 값, §2 참고).
 
-트랜잭션 상태 조회. **상태 통지 방식은 §4, 상태 전이 규칙은 §7 참고** (v1의 "아래 2절" 오기 수정).
-
-```json
-// 200 — 진행 중 (SUBMITTED 또는 CONFIRMING, §7)
-{ "txHash": "0x9f2c...", "status": "pending", "confirmations": 0 }
-
-// 200 — 확정 (§7 CONFIRMED 이상)
-{ "txHash": "0x9f2c...", "status": "confirmed", "confirmations": 5, "blockNumber": 7345210 }
-
-// 200 — 온체인 revert (mined 됐지만 실패 — §7 VOIDED)
-{ "txHash": "0x9f2c...", "status": "voided", "blockNumber": 7345209,
-  "revertReason": { "errorName": "AlreadySealed", "args": { "seasonKey": "0x..." } } }
-
-// 404 — 이 서비스가 발급한 적 없는 txHash
-{ "code": "TX_NOT_FOUND" }
-```
+이 분기는 Node가 알 수 없는 정보(지갑 연결 여부, 유저 세션)에 의존하므로 애초에 Node가 답할 수 있는 질문이
+아니었다. **`GET /api/me/balance`를 Spring이 신규로 제공한다** — 이연호님이 서동호님께 직접 요청 예정
+(§8 항목 7 참고, 구현 여부는 아직 미확인).
 
 ## 2. `/chain/ops/` — 내부 전용 (지급·봉인)
 
@@ -84,7 +79,8 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 1. Node는 브로드캐스트 전에 반드시 `eth_call`(dry-run)로 먼저 검증한다.
 2. dry-run에서 revert가 나면 **트랜잭션을 만들지 않고** 동기 4xx로 즉시 응답한다 (아래 각 엔드포인트의 4xx 예시가 전부 이 경로).
 3. dry-run을 통과한 것만 실제 브로드캐스트하고 `202 {txHash, status:"pending"}`을 반환한다.
-4. 이후 성패는 `GET /chain/read/tx/:txHash` 폴링으로 확인한다(§4).
+4. 이후 성패는 호출 주체(Spring 또는 프론트)가 공개 RPC로 직접 `getTransactionReceipt`를 폴링해 확인한다
+   (§1/§4 참고 — `/chain/read/tx`는 폐쇄됐다).
 
 ### POST `/ops/season/seal`
 
@@ -244,8 +240,9 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 > 그래서 Node가 대신 서명해 줄 이유(=대납)가 애초에 사라졌다. Redis/`token_ledger` holdId 이중화 설계도 함께
 > 폐기한다 — Node가 관여하지 않으므로 Node 쪽에 잡아둘 상태가 없다.
 >
-> Spring/프론트은 유저가 `spend(amount, reason)`을 직접 호출한 뒤의 **결과만** `GET /chain/read/tx/:txHash`로
-> 조회하면 된다. §3(`/chain/tx/`)에 이미 있는 "사용자 본인 자산 이동" 성격과 동일하며, 별도 내부 API가 필요 없다.
+> Spring/프론트은 유저가 `spend(amount, reason)`을 직접 호출한 뒤의 **결과만** 공개 RPC로 직접
+> `getTransactionReceipt`를 호출해 조회하면 된다(§1 참고, `/chain/read/tx`는 폐쇄됐다). §3(`/chain/tx/`)에
+> 이미 있는 "사용자 본인 자산 이동" 성격과 동일하며, 별도 내부 API가 필요 없다.
 
 ## 3. `/chain/tx/` — 공개, 본인 자산 이동
 
@@ -261,7 +258,7 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 >   `msg.sender`가 곧 구매자다 — `CrewToken.spend()`와 완전히 같은 패턴(§2 "`spend()`는 ops 엔드포인트가
 >   아니다" 참고)으로, 유저가 MetaMask로 직접 `purchase()`를 호출한다. Node/Spring이 대신 호출해줄 이유가
 >   없으므로 `POST /chain/tx/unlock/purchase`라는 서버 엔드포인트는 만들 필요가 없다 — 프론트가 컨트랙트를
->   직접 호출하고, 결과는 `GET /chain/read/tx/:txHash`로 조회한다.
+>   직접 호출하고, 결과도 프론트가 공개 RPC로 직접 조회한다(§1 참고, `/chain/read/tx`는 폐쇄됐다).
 > - **`mentoring/request`는 아직 미확정.** `MentoringEscrow`(-207)는 컨트랙트 자체가 착수 전이라 `request()`가
 >   `purchase()`/`spend()`처럼 유저 직접 호출 패턴일지, 아니면 실제로 Node/Spring이 관여해야 하는 설계(예:
 >   에스크로 매칭에 서버 검증이 필요한 경우)일지 아직 정해지지 않았다. **이 자리의 표기는 착수 전 임시
@@ -285,7 +282,14 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 - **예외**: 운영 알림(스펙 §6-3-1 4c, 재시도 소진 등 사람에게 알려야 하는 이벤트)은 Node가 Spring 내부 API를 1회성으로
   호출하는 콜백을 쓴다. 이건 tx 상태 동기화가 아니라 "사람 알림"이라 위 규칙과 별개다.
 
-Spring↔Node 시퀀스는 §9 참고.
+> **v2 추가 수정 (2026-09-11, 이연호 확인).** 위 "Spring(또는 프론트)은 ... `GET /chain/read/tx/:txHash`를
+> 호출" 부분은 §1 결정으로 더 이상 유효하지 않다 — 이 엔드포인트 자체가 폐쇄됐다. Spring/프론트은 이제 각자
+> 공개 RPC로 직접 `getTransactionReceipt`를 폴링한다(Node의 내부 저장소를 거치지 않는다). Node가 자기
+> 저장소에 상태를 유지하는 것 자체는 그대로 유효하다 — 재시도·백필 등 Node 내부 로직에 필요하기 때문이다.
+> 다만 그 저장소를 외부에 읽기 API로 노출하지는 않는다. 사람에게 알려야 하는 예외(운영 알림, `POST
+> /internal/chain/confirmed`)는 이 변경과 무관하게 그대로 유지된다.
+
+Spring↔Node 시퀀스는 §9 참고(단, 아래 다이어그램의 "GET /read/tx" 폴링 부분은 위 수정으로 대체됐다).
 
 ## 5. 인증 — v2 수정, 2026-09-11 헤더명 확정
 
@@ -366,8 +370,8 @@ confirmations = latestBlock - receipt.blockNumber + 1 (영수증 있을 때만 �
 ## 8. Spring과 확정해야 하는 항목 — v2 신설 (§9에서 상세)
 
 1. ~~토큰 금액 타입/decimals 정책~~ — **확정(2026-09-11)**: `/ops/reward/*` 요청 바디는 10진 문자열(18 decimals,
-   `ethers.parseUnits`로 변환), 응답은 txHash/status뿐이라 별도 금액 필드 없음. `GET /chain/read/balance/:address`
-   응답 포맷은 아직 미확정 — 배포 후 별도 확인 필요.
+   `ethers.parseUnits`로 변환), 응답은 txHash/status뿐이라 별도 금액 필드 없음. balance 조회는 §1 결정에 따라
+   `/chain/read/balance`가 아니라 Spring 신규 엔드포인트로 이관됐다 — 아래 7번 참고.
 2. JWT 발급·클레임 스키마
 3. ~~holdId 발급 주체와 Redis/DB 스키마~~ — **폐기(2026-09-11)**: `spend()`는 유저가 직접 호출해 Node가
    관여하지 않는다(§2 "`spend()`는 ops 엔드포인트가 아니다" 참고). Spring이 자체 `token_ledger`에 잔액을
@@ -375,7 +379,10 @@ confirmations = latestBlock - receipt.blockNumber + 1 (영수증 있을 때만 �
 4. `ALREADY_REWARDED`/멱등 replay 응답을 Spring이 어떻게 처리할지
 5. mock API 기간 동안의 응답 고정값
 6. **`/ops/reward/accrued` 정산 실패 시 재시도 정책** — Spring `token_ledger`를 언제 비울지(202 받은 직후 vs
-   `GET /chain/read/tx/:txHash`로 confirmed 확인 후)가 아직 팀 확정 사항이 아니다(2026-09-11 신규).
+   프론트가 직접 `getTransactionReceipt`로 confirmed 확인 후)가 아직 팀 확정 사항이 아니다(2026-09-11 신규).
+7. **`GET /api/me/balance` 신규 구현 필요 (2026-09-11 신규)** — §1 결정에 따라 balance 조회는 Node/chain
+   몫이 아니라 Spring 몫이 됐다. 지갑 연결 시 `CrewToken.balanceOf()`, 미연결 시 `token_ledger` 누적치를
+   반환해야 한다. 이연호님이 서동호님께 요청 예정 — 실제 구현 확인 전까지 열어둔다.
 
 > 상세 논의 안건은 별도 문서 `Chain_API_v2_Spring_논의사항.md` 참고.
 
@@ -400,9 +407,13 @@ Spring                Node                        Ethereum RPC
   |                     |-- eth_blockNumber (컨펌 수 계산) ->|
   |                     |-- 저장소 갱신: status=CONFIRMED (Spring에는 아무것도 push 안 함)
   |                     |
-  |-- (필요할 때만) GET /read/tx/:txHash --->|
+  |-- (필요할 때만, 폐쇄 전 구도) GET /read/tx/:txHash --->|
   |<-- 200 {status:"confirmed", confirmations:5} --|
 ```
+
+> **위 마지막 두 줄은 폐쇄 전(v2 초안) 구도다.** §1/§4 수정에 따라 Spring은 이제 이 조회를 Node에 하지 않고
+> 공개 RPC에 직접 `getTransactionReceipt`를 호출한다. Node→Ethereum RPC 구간(브로드캐스트, dry-run, 백그라운드
+> 폴링)은 그대로 유효하다 — 바뀐 것은 Spring이 결과를 "어디서" 확인하느냐뿐이다.
 
 ## 10. 남은 것 (다음 스텝)
 
@@ -410,5 +421,8 @@ Spring                Node                        Ethereum RPC
 2. ~~`CrewToken`(-156)·`WorkRegistry`(-157) 실배포~~ — **완료(2026-09-11)**. `deployments/ssafy.json` 주소를
    `06_Infra/.env`에 반영하는 작업만 남음 — 로컬엔 `06_Infra/.env` 실체가 없어 인프라 담당자 확인 필요.
 3. `MentoringEscrow`(-207) 착수 시 `/chain/tx/*` 상세 확정.
-4. **§0의 `/chain/read` Nginx 접두사 유지/제거 결정** — 공개 조회 착수 전 필수(2026-09-11 신규).
+4. ~~§0의 `/chain/read` Nginx 접두사 유지/제거 결정~~ — **완료(2026-09-11, 이연호 확인)**. `/chain/read/`
+   통째로 폐쇄, `/chain` Nginx location을 만들지 않는 것이 최종 상태(§0/§1 참고). balance는 Spring 신규
+   엔드포인트(`GET /api/me/balance`)로 이관 — 구현 여부는 §8 항목 7에서 추적.
 5. ~~`POST /ops/work/register` listener 연결~~ — **완료(2026-09-11)**, §2 참고.
+6. **`GET /api/me/balance` Spring 구현 확인** — 이연호님이 서동호님께 요청 예정(2026-09-11 신규, §1/§8 참고).
