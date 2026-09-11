@@ -16,13 +16,15 @@ import jakarta.persistence.Version;
 @Table(name = "users")
 public class User {
 
-	private static final int MAX_NICKNAME_LENGTH = 50;
+	private static final int MIN_NICKNAME_LENGTH = 2;
+	private static final int MAX_NICKNAME_LENGTH = 12;
+	private static final int NICKNAME_COLUMN_LENGTH = 50;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(nullable = false, length = MAX_NICKNAME_LENGTH)
+	@Column(nullable = false, length = NICKNAME_COLUMN_LENGTH)
 	private String nickname;
 
 	@Enumerated(EnumType.STRING)
@@ -89,14 +91,29 @@ public class User {
 		return version;
 	}
 
+	public void changeNickname(String nickname, Instant now) {
+		if (now == null) {
+			throw new IllegalArgumentException("now must not be null");
+		}
+		this.nickname = requireNickname(nickname);
+		this.updatedAt = now;
+	}
+
+	public static String normalizeNickname(String nickname) {
+		return requireNickname(nickname);
+	}
+
 	private static String requireNickname(String nickname) {
 		if (nickname == null || nickname.isBlank()) {
 			throw new IllegalArgumentException("nickname must not be blank");
 		}
 
 		String normalized = nickname.trim();
+		if (normalized.length() < MIN_NICKNAME_LENGTH) {
+			throw new IllegalArgumentException("nickname must contain at least 2 characters");
+		}
 		if (normalized.length() > MAX_NICKNAME_LENGTH) {
-			throw new IllegalArgumentException("nickname must not exceed 50 characters");
+			throw new IllegalArgumentException("nickname must not exceed 12 characters");
 		}
 		return normalized;
 	}

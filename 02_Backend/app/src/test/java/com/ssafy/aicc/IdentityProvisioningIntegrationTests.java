@@ -1,6 +1,7 @@
 package com.ssafy.aicc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -20,6 +21,8 @@ import com.ssafy.aicc.identity.application.IdentityProvisioningResult;
 import com.ssafy.aicc.identity.application.IdentityProvisioningService;
 import com.ssafy.aicc.identity.domain.AuthIdentity;
 import com.ssafy.aicc.identity.domain.AuthProvider;
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.identity.error.IdentityErrorCode;
 import com.ssafy.aicc.identity.repository.AuthIdentityRepository;
 import com.ssafy.aicc.identity.repository.UserRepository;
 
@@ -90,6 +93,16 @@ class IdentityProvisioningIntegrationTests {
 			executor.shutdown();
 			assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
 		}
+	}
+
+	@Test
+	void reportsNicknameConflictForDifferentExternalIdentity() {
+		provisioningService.findOrCreate(ssafyIdentity("first-ssafy-user"), "같은닉네임");
+
+		assertThatThrownBy(() -> provisioningService.findOrCreate(
+				ssafyIdentity("second-ssafy-user"), "같은닉네임"))
+				.isInstanceOfSatisfying(BusinessException.class, exception ->
+						assertThat(exception.errorCode()).isEqualTo(IdentityErrorCode.NICKNAME_ALREADY_EXISTS));
 	}
 
 	private AuthenticatedExternalIdentity ssafyIdentity(String providerUserId) {

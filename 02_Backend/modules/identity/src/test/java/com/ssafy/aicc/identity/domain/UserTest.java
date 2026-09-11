@@ -28,4 +28,23 @@ class UserTest {
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("nickname");
 	}
+
+	@Test
+	void changesNicknameAndUpdatedAt() {
+		User user = User.create("기존닉네임", NOW);
+		Instant changedAt = NOW.plusSeconds(10);
+
+		user.changeNickname(" 새닉네임 ", changedAt);
+
+		assertThat(user.getNickname()).isEqualTo("새닉네임");
+		assertThat(user.getUpdatedAt()).isEqualTo(changedAt);
+	}
+
+	@Test
+	void rejectsNicknameOutsideTwoToTwelveCharacters() {
+		assertThatThrownBy(() -> User.create("한", NOW))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> User.create("1234567890123", NOW))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
 }

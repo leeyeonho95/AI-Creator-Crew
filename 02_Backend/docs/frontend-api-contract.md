@@ -169,6 +169,7 @@ Frontend의 임시 Error Code를 Backend 공통 명칭에 맞춘다.
 | 401 | `UNAUTHENTICATED` | 로그인 정보 없음 또는 만료 |
 | 403 | `FORBIDDEN` | 인증됐지만 권한 부족 |
 | 404 | `RESOURCE_NOT_FOUND` | 공통 리소스 없음 |
+| 409 | `NICKNAME_ALREADY_EXISTS` | 대소문자를 무시해 이미 사용 중인 닉네임 |
 | 409 | `VOTE_SESSION_COMPLETED` | 완료 Session에 새 Pair 또는 Vote 요청 |
 | 409 | `NOT_ENOUGH_ARTWORKS` | 평가 가능한 Artwork 부족 |
 | 409 | `PAIR_ALREADY_ANSWERED` | 이미 처리한 Pair에 다른 선택 제출 |
@@ -349,6 +350,19 @@ Style은 Backend에서 `tags.category = 'STYLE'`인 Tag로 저장하지만 Front
 ```
 
 Frontend는 JWT를 저장하거나 해석하지 않고 이 응답을 로그인·권한 표시의 기준으로 사용한다. V1 DB에 아직 없는 `tokenBalance`, `profileImage`, `walletAddress`는 임시 값으로 반환하지 않으며 관련 DB와 기능이 구현될 때 계약을 확장한다. Frontend의 기존 `/api/me` mock과 `MeSchema`는 이 경로와 현재 필드에 맞춰야 한다.
+
+닉네임은 앞뒤 공백을 제거한 2~12자이며 대소문자를 구분하지 않고 중복을 금지한다. `Artist`와 `artist`는 같은 닉네임으로 취급한다.
+
+```text
+GET /api/auth/check-nickname?value={nickname}
+  → {"data":{"available":true,"reason":null}}
+
+PATCH /api/users/me
+  body: {"nickname":"새닉네임"}
+  → 변경된 사용자 정보
+```
+
+중복 확인 결과는 입력 편의를 위한 사전 안내이며 예약 기능이 아니다. 동시에 같은 닉네임을 선택하면 DB unique 제약에 따라 한 요청만 성공하고 나머지는 `409 NICKNAME_ALREADY_EXISTS`를 받는다. 외부 인증 최초 로그인에서도 닉네임이 중복되면 같은 오류를 반환하며 Frontend는 사용 가능한 AICC 닉네임을 다시 입력받는다.
 
 관리자 API는 인증 정보가 없으면 `401 UNAUTHENTICATED`, 인증된 일반 사용자가 요청하면 `403 FORBIDDEN`을 반환한다. 관리자 경로의 존재를 숨기기 위한 일괄 404 처리는 사용하지 않는다.
 

@@ -5,6 +5,9 @@ import java.time.Instant;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.identity.error.IdentityErrorCode;
+
 @Service
 public class IdentityProvisioningService {
 
@@ -27,7 +30,7 @@ public class IdentityProvisioningService {
 			return provisioningTransaction.provision(externalIdentity, initialNickname, authenticatedAt);
 		} catch (DataIntegrityViolationException creationConflict) {
 			return provisioningTransaction.recordExistingLogin(externalIdentity, authenticatedAt)
-					.orElseThrow(() -> creationConflict);
+					.orElseThrow(() -> new BusinessException(IdentityErrorCode.NICKNAME_ALREADY_EXISTS));
 		}
 	}
 }

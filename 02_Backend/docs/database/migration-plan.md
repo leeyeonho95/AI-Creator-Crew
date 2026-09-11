@@ -23,6 +23,7 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | 순서 | Flyway 파일 제안 | 생성 대상 | 선행 결정 |
 | --- | --- | --- | --- |
 | V1 | `V1__create_users_and_auth_identities.sql` | users, auth_identities | 로그인 provider와 계정 정책 |
+| V1.1 | `V1_1__enforce_unique_user_nickname.sql` | users nickname 길이·대소문자 무시 유일성 | AICC 닉네임 정책 |
 | V2 | `V2__create_topics.sql` | topics | Topic 생성 주체와 기간 정책 |
 | V3 | `V3__create_artworks.sql` | artworks, artwork_generation_metadata | Storage, 파일 제한, 작품 수정과 Prompt 공개 정책 |
 
