@@ -27,7 +27,11 @@ function createApp(config, chain) {
   app.use(express.json({ limit: "256kb" }));
 
   app.use("/chain/read", readRoutes(chain));
-  app.use("/chain/ops", opsRoutes(chain, config));
+  // ★ Spring은 Docker 내부망으로 http://node:3000/ops/... 를 직접 호출한다 — `/chain` 접두사
+  //   없음. `/chain/ops`는 Nginx 차단 규칙 이름일 뿐 실제 라우트가 아니다
+  //   (Chain_API_명세_v2.md §0). 예전에 `/chain/ops`로 마운트돼 있었던 건 버그였다
+  //   (2026-09-11 발견·수정).
+  app.use("/ops", opsRoutes(chain, config));
 
   // 존재하지 않는 경로는 404. 경로 표면을 드러내지 않는다.
   app.use((req, res) => res.status(404).end());
