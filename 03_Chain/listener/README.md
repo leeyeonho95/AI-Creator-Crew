@@ -16,7 +16,8 @@ React (MetaMask)  ──▶  Nginx  ──▶  Spring Boot  ──▶  chain-lis
 
 | # | 항목 | 지라 | 상태 |
 | --- | --- | --- | --- |
-| 1 | 머클루트 빌더 + 시즌 봉인 스케줄러 | -208 · -159 | 미착수 |
+| 1 | 머클루트 빌더 (`src/merkle.js`) | -208 | ✅ 계산부 · ⛔ 데이터 수급 |
+| 1 | 시즌 봉인 스케줄러 | -208 · -159 | 미착수 (위에 의존) |
 | 2 | 이벤트 구독 → Spring 콜백 (컨펌 대기 + backfill) | -154 | 미착수 |
 | 3 | 트랜잭션 실패 시 DB 레코드 `voided` 처리 | -154 | 미착수 |
 | — | 스캐폴딩 + 공개 조회 API | -153 | ✅ |
@@ -37,6 +38,73 @@ SSAFY 체인은 `gasPrice` 가 0 이라 **잔액이 없어도 트랜잭션이 �
 **릴레이어 키는 여전히 필요하다.** 우리가 실행하는 트랜잭션이 남아 있기 때문이다 —
 시즌 봉인(`SEALER_ROLE`), 활동 보상 지급·작품 지문 등록(`ORACLE_ROLE`).
 사용자 대신 서명하는 경로는 처음부터 없었고 앞으로도 만들지 않는다.
+
+---
+
+## 머클루트 빌더 (`src/merkle.js`)
+
+시즌 봉인에 올라가는 `datasetRoot` 를 만든다. **순수 계산 모듈**이라 DB·체인·네트워크를
+건드리지 않는다 — 검증 화면(`-162`)이 브라우저에서 같은 로직을 돌려야 하기 때문이다.
+
+```js
+const { buildFromMatches, proofFor, verifyProof } = require("./merkle");
+
+const { root, levels, leaves } = buildFromMatches(matches);  // 정규화·정렬까지 한다
+const proof = proofFor(levels, 0);
+verifyProof(leaves[0], proof, root);   // → true
+```
+
+규칙은 기술 스펙 2-1 · 4-3 이다.
+
+```
+리프    keccak256(keccak256(abi.encode(uint64,uint64,uint64,uint8,uint64)))
+내부    keccak256(sorted(left, right))
+정렬    matchId 오름차순
+홀수    다음 레벨로 승격 — 복제하지 않는다
+정규화  workA < workB 로 재배치하고 choice 를 함께 뒤집는다
+```
+
+**`choice` 를 같이 안 뒤집으면 절반 가까운 경기의 승자가 반대로 기록된다.** 좌우 배치를
+무작위로 하기 때문에(위치 편향 방지) DB 의 `choice` 는 "화면에 보인 순서" 기준이다.
+
+**홀수 노드를 복제하면 서로 다른 경기 집합이 같은 루트를 낼 수 있다.** `merkletreejs` 를
+옵션 없이 쓰면 여기서 갈린다 — 3건·5건 케이스만 다른 루트가 나온다.
+
+### ⛔ 아직 실제로 돌릴 수 없다
+
+계산부는 끝났지만 **경기 로그를 가져올 방법이 없다.**
+
+```
+listener 는 DB 에 직접 붙지 않는다 (CLAUDE.md 1항)
+  → Spring 이 경기 로그를 내줘야 한다
+  → 02_Backend 에 해당 엔드포인트가 아직 없다
+  → BACKEND_BASE_URL 설정만 있고 호출하는 코드가 0줄이다
+```
+
+CSV 정규화를 Spring 이 할지 여기서 할지도 미정이다(`백엔드_API명세_블록체인요구사항.md`).
+**지금은 이미 정규화된 입력이든 아니든 `buildFromMatches` 가 알아서 정규화한다** —
+어느 쪽으로 정해져도 동작한다.
+
+### 테스트 픽스처가 두 벌인 이유
+
+```
+03_Chain/contracts/merkle/fixtures/merkle-vector.json   정본
+03_Chain/listener/test/fixtures/merkle-vector.json      복사본
+```
+
+`06_Infra/scripts/test.sh:90` 이 서비스 디렉터리만 컨테이너에 마운트해서
+(`-v "${REPO_ROOT}/${dir}:/app"`) 여기 테스트가 `../contracts` 를 읽을 수 없다.
+`src/abi/` 에 ABI 를 복사해 둔 것과 같은 제약이다.
+
+**손으로 복사하지 않는다.** 생성기가 두 곳에 직접 쓴다.
+
+```bash
+cd 03_Chain/contracts && node merkle/scripts/gen-merkle-vector.js
+```
+
+1000건 케이스는 입력(`elo-golden.json`, 128KB)을 복사하지 않아 루트 대조를 여기서 하지
+않는다. 규칙 커버리지는 1·2·3·5·8 로 충분하고 — 홀수 승격이 레벨 0(3건)과 레벨 1(5건)
+양쪽에서 걸린다 — 1000건 대조는 contracts 쪽 생성기가 담당한다.
 
 ---
 
