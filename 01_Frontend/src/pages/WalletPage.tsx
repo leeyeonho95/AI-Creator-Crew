@@ -1,5 +1,204 @@
-import { ScreenStub } from '@/shared/ui/ScreenStub'
+import { useSearchParams } from 'react-router'
+import { Button } from '@/shared/ui/Button'
+import { Chip } from '@/shared/ui/Chip'
+import { EmptyState } from '@/shared/ui/EmptyState'
+import { Pagination } from '@/shared/ui/Pagination'
+import { WALLET_SIZE, useWallet } from '@/features/account/api/queries'
+import { LedgerReasonSchema, type LedgerReason, type LedgerRow } from '@/shared/api/schema'
+
+/* SC-26 토큰 내역.
+ *
+ * 잔액, 획득과 사용 내역, 사유별 필터.
+ *
+ * **사유를 코드가 아니라 한 일로 적는다.** `VOTE_SESSION` 이 아니라
+ * 「투표 완주」다. 코드는 서버와 프론트가 맞추는 값이지 사용자에게 보일
+ * 말이 아니다.
+ *
+ * **체인 기록이 있으면 링크를 건다.** 지갑 연결 전 적립분은 오프체인 원장에만
+ * 있어서 해시가 없다 — 그때는 「적립」이라고만 적는다. 블록체인 협의 B-2
+ */
+
+const REASON: Record<LedgerReason, { label: string; group: 'earn' | 'spend' }> = {
+  SIGNUP: { label: '가입 보상', group: 'earn' },
+  VOTE_SESSION: { label: '투표 완주', group: 'earn' },
+  GAME: { label: '안목 게임', group: 'earn' },
+  STUDIO_GENERATE: { label: '작품 생성', group: 'spend' },
+  MENTORING_PAY: { label: '멘토링 요청', group: 'spend' },
+  MENTORING_EARN: { label: '멘토링 답변', group: 'earn' },
+  PROMPT_BUY: { label: '프롬프트 구매', group: 'spend' },
+  PROMPT_SELL: { label: '프롬프트 판매', group: 'earn' },
+}
+
+const FILTERS = LedgerReasonSchema.options
+
+/* **싸피 체인에는 블록 탐색기가 없다.** 허가형 Besu 라 Etherscan 같은 게 없어서
+ * 「체인에서 보기」 링크를 걸 곳이 없다. 03_Chain/README
+ *
+ * 대신 해시를 그대로 보여주고 복사하게 둔다. RPC 로 직접 조회할 수 있는 값이고,
+ * 검증 화면이 그 경로를 쓴다. 죽은 링크를 거는 것보다 낫다. */
 
 export default function WalletPage() {
-  return <ScreenStub sc="SC-26" title="토큰 내역" path="/me/wallet" />
+  const [params, setParams] = useSearchParams()
+
+  const reason = LedgerReasonSchema.safeParse(params.get('reason')).data ?? null
+  const page = Math.max(1, Number(params.get('page') ?? 1) || 1)
+  const wallet = useWallet(page, reason)
+
+  const setReason = (next: LedgerReason | null) => {
+    const p = new URLSearchParams(params)
+    if (next === null) p.delete('reason')
+    else p.set('reason', next)
+    // 거른 결과가 한 쪽뿐일 수 있다. 3쪽에 남아 있으면 빈 화면이 된다
+    p.delete('page')
+    setParams(p, { replace: true })
+  }
+
+  const setPage = (n: number) => {
+    const p = new URLSearchParams(params)
+    if (n <= 1) p.delete('page')
+    else p.set('page', String(n))
+    setParams(p, { replace: true })
+  }
+
+  if (wallet.isPending) return <Skeleton />
+  if (wallet.isError || !wallet.data) {
+    return (
+      <Shell>
+        <p className="text-ink-2">토큰 내역을 불러오지 못했습니다</p>
+        <Button variant="ghost" size="sm" onClick={() => void wallet.refetch()}>
+          다시 불러오기
+        </Button>
+      </Shell>
+    )
+  }
+
+  const w = wallet.data
+
+  return (
+    <Shell>
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-2 rounded-sm border border-line-2 bg-surface px-4 py-3">
+        <div>
+          <p className="font-mono text-[11px] tracking-widest text-mute">잔액</p>
+          <p className="font-mono text-2xl tabular-nums text-ink">
+            {w.balance.toLocaleString()} <span className="text-base text-ink-2">T</span>
+          </p>
+        </div>
+        <p className="font-mono text-xs tabular-nums text-ok">
+          받은 것 +{w.earned.toLocaleString()}
+        </p>
+        <p className="font-mono text-xs tabular-nums text-accent">
+          쓴 것 −{w.spent.toLocaleString()}
+        </p>
+
+        {w.walletAddress && (
+          <p
+            className="ml-auto min-w-0 truncate font-mono text-xs text-mute"
+            title={w.walletAddress}
+          >
+            {w.walletAddress.slice(0, 6)}…{w.walletAddress.slice(-4)}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Chip selected={reason === null} onClick={() => setReason(null)}>
+          전체
+        </Chip>
+        {FILTERS.map((r) => (
+          <Chip key={r} selected={reason === r} onClick={() => setReason(r)}>
+            {REASON[r].label}
+          </Chip>
+        ))}
+      </div>
+
+      {w.items.length === 0 ? (
+        <EmptyState
+          title="해당하는 내역이 없습니다"
+          hint="필터를 풀면 전체 내역이 나옵니다"
+          action={
+            <Button size="sm" variant="ghost" onClick={() => setReason(null)}>
+              필터 풀기
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <p className="font-mono text-xs text-mute">{w.total}건</p>
+
+          <ul
+            aria-busy={wallet.isPlaceholderData}
+            className={`divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface transition-opacity ${
+              wallet.isPlaceholderData ? 'opacity-50' : ''
+            }`}
+          >
+            {w.items.map((row) => (
+              <Row key={row.id} row={row} />
+            ))}
+          </ul>
+
+          <Pagination page={w.page} total={w.total} size={WALLET_SIZE} onChange={setPage} />
+        </>
+      )}
+    </Shell>
+  )
+}
+
+function Row({ row }: { row: LedgerRow }) {
+  const meta = REASON[row.reason]
+  const plus = row.amount > 0
+
+  return (
+    <li className="flex items-center gap-3 px-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-ink">{meta.label}</p>
+        <p className="font-mono text-xs text-mute">
+          {new Date(row.at).toLocaleString('ko-KR', {
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+          {/* 체인에 올라간 것만 해시가 있다. 없으면 지갑 연결 전 오프체인 적립이다 */}
+          {row.txHash ? (
+            <>
+              {' · '}
+              <button
+                type="button"
+                title={row.txHash}
+                onClick={() => void navigator.clipboard?.writeText(row.txHash!).catch(() => {})}
+                className="font-mono underline-offset-2 hover:text-ink-2 hover:underline"
+              >
+                체인 기록 {row.txHash.slice(0, 10)}…
+              </button>
+            </>
+          ) : (
+            ' · 적립'
+          )}
+        </p>
+      </div>
+
+      <span
+        className={`shrink-0 font-mono text-sm tabular-nums ${plus ? 'text-ok' : 'text-accent'}`}
+      >
+        {plus ? '+' : '−'}
+        {Math.abs(row.amount).toLocaleString()}
+      </span>
+      <span className="w-20 shrink-0 text-right font-mono text-xs tabular-nums text-mute">
+        {row.balanceAfter.toLocaleString()}
+      </span>
+    </li>
+  )
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto max-w-2xl space-y-4">{children}</div>
+}
+
+function Skeleton() {
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <div className="h-20 animate-pulse rounded-sm bg-sunken" />
+      <div className="h-96 animate-pulse rounded-sm bg-sunken" />
+    </div>
+  )
 }
