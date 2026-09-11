@@ -58,15 +58,25 @@ npm test                  # node:test, 9건
 
 Nginx location 분리 기준과 이름을 맞췄다 (기술 스펙 6-2).
 
-| 구분 | base path | 노출 | 인증 |
+| 구분 | Express 마운트 | 외부 경로 | 인증 |
 | --- | --- | --- | --- |
-| 공개 조회 | `/chain/read/` | Nginx 경유, 완전 공개 | 없음 (IP 레이트리밋) |
-| **내부 전용** | `/chain/ops/` | **Nginx 에서 `return 404`** | 내부망 + `X-Internal-Api-Key` |
+| 공개 조회 | `/chain/read/` | Nginx 경유 `/chain/read/` | 없음 (IP 레이트리밋) |
+| **내부 전용** | **`/ops/`** | **외부 노출 없음** | 내부망 + `X-Internal-Api-Key` |
+
+> **★ 2026-09-11 — ops 마운트가 `/chain/ops` → `/ops` 로 바뀌었다.** Spring 은 Nginx 를 거치지
+> 않고 Docker 내부망에서 `http://chain-listener:3000/ops/...` 를 직접 부른다. `/chain/ops/` 는
+> **Nginx 차단 규칙의 이름**이었을 뿐 Express 라우트가 아니었고, 그대로 뒀으면 Spring 호출이
+> 전부 404 였다.
+>
+> **🔴 read 와 ops 의 접두사가 비대칭이다.** `/chain/read` 는 Nginx 가 경로를 그대로 넘긴다는
+> 전제인데 **현재 `06_Infra/nginx/conf.d/app.conf` 에 `/chain/` location 이 아예 없다**
+> (`/api/` → Spring, `/` → React 뿐). 공개 조회를 실제로 열 때 **Nginx 가 접두사를 유지할지
+> 벗길지**를 먼저 정하고, 벗긴다면 read 도 `/read` 로 내려야 한다.
 
 > `/chain/tx/` 계층은 **없앴다.** 가스 대납을 위한 통로였는데, 사용자가 컨트랙트를
 > 직접 호출하게 되면서 서버를 경유할 이유가 사라졌다.
 
-> **`/chain/ops/` 를 외부에 열면 보상 위조가 가능해진다.** `claimSessionReward` 가 외부에서
+> **`/ops/` 를 외부에 열면 보상 위조가 가능해진다.** `claimSessionReward` 가 외부에서
 > 호출되면 아무나 `sessionId` 를 만들어 토큰을 발행시킬 수 있다 — Node 는 세션 완주 사실을
 > 모르고, 그 근거는 Spring 의 `vote_sessions` 에만 있다.
 >
@@ -75,11 +85,20 @@ Nginx location 분리 기준과 이름을 맞췄다 (기술 스펙 6-2).
 ### 동작하는 것
 
 ```
-GET /chain/read/season/{styleId}/{seasonNo}      시즌 봉인값 (표시용)
-GET /chain/read/checkpoint/{styleId}/{dayDate}   일 체크포인트
-GET /chain/read/tx/{txHash}                      트랜잭션 상태
-GET /chain/ops/health                            릴레이어 잔액·nonce·블록
+GET  /chain/read/season/{styleId}/{seasonNo}      시즌 봉인값 (표시용)
+GET  /chain/read/checkpoint/{styleId}/{dayDate}   일 체크포인트
+GET  /chain/read/tx/{txHash}                      트랜잭션 상태
+GET  /ops/health                                  릴레이어 nonce·블록
+POST /ops/season/seal                             시즌 봉인      (-154)
+POST /ops/checkpoint/seal                         일 체크포인트  (-154)
 ```
+
+**쓰기 두 건은 dry-run 먼저 한다.** `staticCall` 로 시뮬레이션해서 revert 하면 트랜잭션을
+아예 만들지 않고, `SeasonRegistry` 커스텀 에러(`AlreadySealed`·`InvalidPeriod` 등)를
+디코드해 409/400 으로 내린다. 성공하면 브로드캐스트하고 `202 { txHash, status: "pending" }`.
+
+`/ops/checkpoint/seal` 은 `dayDate` 를 받지 않는다. 브로드캐스트 직전 온체인 `today()` 를
+읽어 `today - 1` 로 계산한다 — 호출자와 체인의 날짜 경계가 어긋나는 것을 막는다.
 
 **미봉인 시즌은 404 `SEASON_NOT_SEALED`** 를 반환한다. 컨트랙트는 revert 하지 않고
 `sealedAt == 0` 인 빈 구조체를 주므로 여기서 변환한다.
@@ -90,14 +109,12 @@ GET /chain/ops/health                            릴레이어 잔액·nonce·블
 그 상태로 통합 테스트가 통과해버린다.
 
 ```
-POST /chain/ops/season/seal            -208
-POST /chain/ops/season/checkpoint      -208
-POST /chain/ops/reward/signup          -156
-POST /chain/ops/reward/session-claim   -156
-POST /chain/ops/reward/game            -156
-POST /chain/ops/reward-eligibility     -156
-POST /chain/ops/work/register          -157
-POST /chain/ops/mentoring/release      -207
+POST /ops/reward/signup          -156   CrewToken ABI 병합 후
+POST /ops/reward/session-claim   -156   CrewToken ABI 병합 후
+POST /ops/reward/game            -156   CrewToken ABI 병합 후
+POST /ops/reward-eligibility     -156   CrewToken 에 대응 함수 없음 — 설계 필요
+POST /ops/work/register          -157   WorkRegistry 착수 후
+POST /ops/mentoring/release      -207   MentoringEscrow 착수 후
 ```
 
 ---
