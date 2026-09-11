@@ -1,12 +1,15 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
+import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { Pagination } from '@/shared/ui/Pagination'
 import { PATH, to } from '@/shared/config/routes'
 import { MEASURING_THRESHOLD } from '@/shared/lib/rating'
 import { useStyles } from '@/features/gallery/api/queries'
-import { useMyWorks, useToggleHidden, type MyWorksTab } from '@/features/me/api/queries'
-import type { MyWorkRow, WorkStatus } from '@/shared/api/schema'
+import { MY_WORKS_SIZE, useMyWorks, useToggleHidden } from '@/features/me/api/queries'
+import { useSubmitWork } from '@/features/studio/api/mutations'
+import { useMyWorksFilter } from '@/features/me/model/useMyWorksFilter'
+import type { MyWorkFilter, MyWorkRow, WorkStatus } from '@/shared/api/schema'
 
 /* SC-15 내 작품.
  *
@@ -16,11 +19,21 @@ import type { MyWorkRow, WorkStatus } from '@/shared/api/schema'
  *
  * **경기가 모자라면 레이팅 대신 「측정 중」이다.** 첫인상이 「3전 3패」면
  * 그날로 떠난다. 명세 §7.4
+ *
+ * 목록이 길어지므로 상태·스타일로 거르고 번호 쪽으로 넘긴다.
  */
 
-const TABS: Array<{ key: MyWorksTab; label: string }> = [
+const TABS: Array<{ key: 'submitted' | 'archive'; label: string }> = [
   { key: 'submitted', label: '출품한 작품' },
   { key: 'archive', label: '보관함' },
+]
+
+const FILTERS: Array<{ key: MyWorkFilter; label: string }> = [
+  { key: 'all', label: '전체' },
+  { key: 'ranked', label: '랭킹 등재' },
+  { key: 'measuring', label: '측정 중' },
+  { key: 'review', label: '검수 중' },
+  { key: 'hidden', label: '숨김' },
 ]
 
 const STATUS: Record<WorkStatus, { label: string; tone: string } | null> = {
@@ -32,13 +45,17 @@ const STATUS: Record<WorkStatus, { label: string; tone: string } | null> = {
 }
 
 export default function MyWorksPage() {
-  const [tab, setTab] = useState<MyWorksTab>('submitted')
-  const works = useMyWorks(tab)
+  const f = useMyWorksFilter()
+  const works = useMyWorks({ tab: f.tab, page: f.page, filter: f.filter, styleId: f.styleId })
   const styles = useStyles()
   const hide = useToggleHidden()
+  const submit = useSubmitWork()
 
-  const rows = works.data?.pages.flatMap((p) => p.items) ?? []
+  const rows = works.data?.items ?? []
+  const total = works.data?.total ?? 0
   const nameOf = (id: string) => styles.data?.find((s) => s.id === id)?.name ?? id
+  // 보관함에는 필터가 없다. 거기서 「필터를 푸세요」라고 하면 풀 게 없다
+  const filtered = f.tab === 'submitted' && (f.filter !== 'all' || f.styleId !== null)
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -47,11 +64,11 @@ export default function MyWorksPage() {
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
-            aria-pressed={tab === t.key}
+            onClick={() => f.setTab(t.key)}
+            aria-pressed={f.tab === t.key}
             className={[
               '-mb-px border-b-2 px-1 pb-3 text-sm transition',
-              tab === t.key
+              f.tab === t.key
                 ? 'border-accent text-ink'
                 : 'border-transparent text-ink-2 hover:text-ink',
             ].join(' ')}
@@ -61,6 +78,33 @@ export default function MyWorksPage() {
         ))}
       </div>
 
+      {/* 보관함은 아직 출품하지 않은 것이라 상태가 하나뿐이다. 거를 게 없다 */}
+      {f.tab === 'submitted' && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {FILTERS.map((x) => (
+              <Chip key={x.key} selected={f.filter === x.key} onClick={() => f.setFilter(x.key)}>
+                {x.label}
+              </Chip>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Chip selected={f.styleId === null} onClick={() => f.setStyle(null)}>
+              모든 스타일
+            </Chip>
+            {styles.data?.map((s) => (
+              <Chip
+                key={s.id}
+                selected={f.styleId === s.id}
+                onClick={() => f.setStyle(f.styleId === s.id ? null : s.id)}
+              >
+                {s.name}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      )}
+
       {works.isPending ? (
         <div className="space-y-2">
           {[0, 1, 2, 3].map((i) => (
@@ -68,60 +112,99 @@ export default function MyWorksPage() {
           ))}
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState
-          title={tab === 'submitted' ? '아직 출품한 작품이 없습니다' : '보관함이 비어 있습니다'}
-          hint={
-            tab === 'submitted'
-              ? '스튜디오에서 만들거나 올린 뒤 출품하면 여기 쌓입니다'
-              : '만들고 출품하지 않은 작품이 여기 남습니다'
-          }
-          action={
-            <Link to={PATH.STUDIO}>
-              <Button size="sm">스튜디오로</Button>
-            </Link>
-          }
-        />
+        <Empty tab={f.tab} filtered={filtered} onReset={() => f.setFilter('all')} />
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
-          {rows.map((w) => (
-            <Row
-              key={w.workId}
-              work={w}
-              styleName={nameOf(w.styleId)}
-              busy={hide.isPending}
-              onToggleHidden={() => hide.mutate({ workId: w.workId, isHidden: !w.isHidden })}
-            />
-          ))}
-        </ul>
-      )}
+        <>
+          <p className="font-mono text-xs text-mute">{total}작</p>
 
-      {works.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void works.fetchNextPage()}
-          disabled={works.isFetchingNextPage}
-          className="w-full rounded-sm border border-line-2 bg-surface py-2.5 text-sm text-ink-2 transition hover:border-ink-2 hover:text-ink disabled:opacity-50"
-        >
-          {works.isFetchingNextPage ? '불러오는 중' : '더 보기'}
-        </button>
+          {/* 이전 쪽을 남겨둔 채 새 쪽을 가져오는 중이다. 그대로 두면 쪽 번호는
+              바뀌었는데 내용은 그대로라 눌린 게 안 먹은 것처럼 보인다 */}
+          <ul
+            aria-busy={works.isPlaceholderData}
+            className={`divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface transition-opacity ${
+              works.isPlaceholderData ? 'opacity-50' : ''
+            }`}
+          >
+            {rows.map((w) => (
+              <Row
+                key={w.workId}
+                work={w}
+                tab={f.tab}
+                styleName={nameOf(w.styleId)}
+                busy={hide.isPending || submit.isPending}
+                onToggleHidden={() => hide.mutate({ workId: w.workId, isHidden: !w.isHidden })}
+                onSubmit={() => submit.mutate(w.workId)}
+              />
+            ))}
+          </ul>
+
+          <Pagination page={f.page} total={total} size={MY_WORKS_SIZE} onChange={f.setPage} />
+        </>
       )}
     </div>
   )
 }
 
+/** 빈 상태는 세 가지다 — 아직 없는 것과, 걸러서 없는 것은 할 말이 다르다 */
+function Empty({
+  tab,
+  filtered,
+  onReset,
+}: {
+  tab: 'submitted' | 'archive'
+  filtered: boolean
+  onReset: () => void
+}) {
+  if (filtered) {
+    return (
+      <EmptyState
+        title="조건에 맞는 작품이 없습니다"
+        hint="필터를 풀면 전체 목록이 나옵니다"
+        action={
+          <Button size="sm" variant="ghost" onClick={onReset}>
+            필터 풀기
+          </Button>
+        }
+      />
+    )
+  }
+
+  return (
+    <EmptyState
+      title={tab === 'submitted' ? '아직 출품한 작품이 없습니다' : '보관함이 비어 있습니다'}
+      hint={
+        tab === 'submitted'
+          ? '스튜디오에서 만들거나 올린 뒤 출품하면 여기 쌓입니다'
+          : '만들고 출품하지 않은 작품이 여기 남습니다'
+      }
+      action={
+        <Link to={PATH.STUDIO}>
+          <Button size="sm">스튜디오로</Button>
+        </Link>
+      }
+    />
+  )
+}
+
 function Row({
   work,
+  tab,
   styleName,
   busy,
   onToggleHidden,
+  onSubmit,
 }: {
   work: MyWorkRow
+  tab: 'submitted' | 'archive'
   styleName: string
   busy: boolean
   onToggleHidden: () => void
+  onSubmit: () => void
 }) {
   const badge = STATUS[work.status]
-  const measuring = work.rating === null
+  // 보관함 작품은 리그에 올라간 적이 없다. 「측정 중」이 아니라 아직 안 낸 것이다
+  const kept = tab === 'archive'
+  const measuring = !kept && work.rating === null
 
   return (
     <li className="flex items-center gap-3 px-4 py-3">
@@ -148,7 +231,11 @@ function Row({
         </div>
 
         {/* 경기가 모자라면 숫자 대신 얼마나 남았는지를 말한다 */}
-        {measuring ? (
+        {kept ? (
+          <p className="mt-0.5 text-xs text-mute">
+            아직 출품하지 않았습니다 · 출품해야 경기가 시작됩니다
+          </p>
+        ) : measuring ? (
           <p className="mt-0.5 font-mono text-xs text-mute">
             측정 중 · {MEASURING_THRESHOLD}경기 중 {work.matchCount}경기
           </p>
@@ -159,20 +246,46 @@ function Row({
             {work.styleRank !== null && <span className="text-mute">{work.styleRank}위</span>}
           </p>
         )}
+
+        {/* 숨김이 무엇을 멈추는지 적어둔다. 「숨기기」만 두면 갤러리에서만
+            감춘다고 오해한다. 실제로는 리그 참여도 멈춘다 §9 작품 상태 */}
+        {work.isHidden && (
+          <p className="mt-0.5 text-[11px] text-mute">남에게 안 보이고 투표에도 안 나옵니다</p>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {/* 리포트는 분석할 표본이 있어야 의미가 있다 */}
-        {!measuring && (
-          <Link to={to.workReport(work.workId)}>
-            <Button variant="ghost" size="sm">
-              성적
+        {/* 보관함에서 할 수 있는 일은 출품뿐이다. 이미 비공개라 숨길 것도,
+            경기가 없으니 볼 성적도 없다 */}
+        {kept ? (
+          <Button size="sm" onClick={onSubmit} disabled={busy}>
+            출품하기
+          </Button>
+        ) : (
+          <>
+            {/* 리포트는 분석할 표본이 있어야 의미가 있다 */}
+            {!measuring && (
+              <Link to={to.workReport(work.workId)}>
+                <Button variant="ghost" size="sm">
+                  성적
+                </Button>
+              </Link>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onToggleHidden}
+              disabled={busy}
+              title={
+                work.isHidden
+                  ? '다시 공개하고 투표에 내보냅니다'
+                  : '남에게 안 보이고 투표에도 안 나옵니다. 기록과 레이팅은 남습니다'
+              }
+            >
+              {work.isHidden ? '다시 보이기' : '숨기기'}
             </Button>
-          </Link>
+          </>
         )}
-        <Button variant="ghost" size="sm" onClick={onToggleHidden} disabled={busy}>
-          {work.isHidden ? '다시 보이기' : '숨기기'}
-        </Button>
       </div>
     </li>
   )

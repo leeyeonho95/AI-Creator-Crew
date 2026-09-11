@@ -483,5 +483,113 @@ export const MyWorkRowSchema = z.object({
   isHidden: z.boolean(),
   createdAt: z.string(),
 })
-export const MyWorkPageSchema = pageOf(MyWorkRowSchema)
 export type MyWorkRow = z.infer<typeof MyWorkRowSchema>
+
+/** 내 작품 목록에서 거를 수 있는 상태. §8.5 SC-15 「상태별 필터」 */
+export const MyWorkFilterSchema = z.enum(['all', 'ranked', 'measuring', 'review', 'hidden'])
+export type MyWorkFilter = z.infer<typeof MyWorkFilterSchema>
+
+/** 내 작품만 **번호 페이지**다.
+ *
+ *  갤러리와 랭킹은 커서를 쓴다 — 상시 업로드라 목록이 밀리기 때문이다.
+ *  내 작품은 내가 올린 것만 있어서 남이 끼어들 일이 없고, 그래서 offset 이
+ *  안전하다. 커서로는 「5페이지로 건너뛰기」를 만들 수 없다. */
+export const MyWorkListSchema = z.object({
+  items: z.array(MyWorkRowSchema),
+  total: z.number(),
+  /** 1 부터 센다 */
+  page: z.number(),
+  size: z.number(),
+})
+export type MyWorkList = z.infer<typeof MyWorkListSchema>
+
+/* GET /api/me/works/:id/report — SC-16 작품 성적 리포트.
+ *
+ * **서버가 다 계산해서 내려준다.** 프론트가 경기 로그를 받아 집계하지 않는다.
+ * 리프트도 천적도 §6.7 의 정의가 있고, 그 정의는 BE 와 한 벌이어야 한다.
+ * 두 곳에서 각자 계산하면 반드시 갈라진다.
+ */
+
+/** 상대 작품 한 장. 숨김 처리된 상대는 썸네일이 없다 — 전적은 남긴다 */
+export const OpponentSchema = z.object({
+  workId: z.string(),
+  thumbUrl: z.string().nullable(),
+  creatorHandle: z.string(),
+  creatorNickname: z.string(),
+})
+
+/** 해시태그 특성별 강약. §6.7.5
+ *
+ *  스타일은 특성이 될 수 없다 — 투표가 같은 스타일 안에서만 이뤄져서
+ *  상대가 전부 나와 같은 스타일이라 리프트가 항상 1.0 이다.
+ *
+ *  **판정은 리프트가 아니라 신뢰구간으로 한다.** 리프트는 크기를 말하는
+ *  용도로만 쓴다 — 자세한 이유는 shared/lib/wilson.ts 참조. */
+export const PatternSchema = z.object({
+  tag: z.string(),
+  /** (진 상대 중 이 태그 비율) ÷ (전체 상대 중 이 태그 비율) */
+  lift: z.number(),
+  wins: z.number(),
+  losses: z.number(),
+})
+
+export const WorkReportSchema = z.object({
+  workId: z.string(),
+  thumbUrl: z.string(),
+  styleId: z.string(),
+  rating: z.number().nullable(),
+  matchCount: z.number(),
+
+  /** 20경기를 채웠는가. false 면 아래 분석 항목이 전부 비어 있다 */
+  analyzed: z.boolean(),
+  /** 분석까지 남은 경기 수 */
+  matchesNeeded: z.number(),
+  /** 20~49경기. 「표본이 적어 참고용」을 붙인다 */
+  lowSample: z.boolean(),
+
+  wins: z.number(),
+  losses: z.number(),
+  /** 레이팅 추이. 경기 순서대로 */
+  trend: z.array(z.object({ at: z.number(), rating: z.number() })),
+
+  /** 접전 패배 — 레이팅 차 50 이내로 진 경기. §6.7.3 */
+  closeLosses: z.object({
+    count: z.number(),
+    opponents: z.array(OpponentSchema),
+  }),
+
+  /** 패율의 신뢰구간이 평균보다 확실히 위인 태그 */
+  weaknesses: z.array(PatternSchema),
+  /** 확실히 아래인 태그. **패배만 나열하지 않는다** §6.7.6 */
+  strengths: z.array(PatternSchema),
+
+  /** 이긴 상대 · 진 상대 표본.
+   *
+   *  **태그 통계가 아무 말도 못 할 때가 대부분이다.** 그때도 창작자는 자기가
+   *  어떤 그림에 지고 이겼는지 보고 싶다. 계산이 없어 거짓말할 여지가 없고,
+   *  그림 보는 사람에게는 숫자보다 빠르다. */
+  beat: z.array(OpponentSchema),
+  lostTo: z.array(OpponentSchema),
+
+  /** 3회 이상 붙어서 많이 진 상대. §6.7.2 */
+  nemeses: z.array(
+    OpponentSchema.extend({
+      met: z.number(),
+      lost: z.number(),
+    }),
+  ),
+
+  /** 패배를 상대 레이팅 구간으로 나눈 것. §6.7.4 */
+  bands: z.object({
+    /** 나보다 200 이상 낮은 상대에게 진 것 — 많으면 인상이 일관되지 않다는 신호 */
+    below: z.number(),
+    near: z.number(),
+    above: z.number(),
+  }),
+
+  /** 붙어본 작품별 전적 */
+  head2head: z.array(OpponentSchema.extend({ won: z.number(), lost: z.number() })),
+})
+export type WorkReport = z.infer<typeof WorkReportSchema>
+export type Opponent = z.infer<typeof OpponentSchema>
+export type Pattern = z.infer<typeof PatternSchema>
