@@ -335,7 +335,20 @@ Style은 Backend에서 `tags.category = 'STYLE'`인 Tag로 저장하지만 Front
 
 ### 사용자 정보와 관리자 권한
 
-내 사용자 정보 조회 경로는 `GET /api/users/me`를 사용하고 `role`을 응답에 포함한다. Frontend는 JWT를 저장하거나 해석하지 않고 이 응답을 로그인·권한 표시의 기준으로 사용한다. `tokenBalance`의 포함 시점과 타입은 Token·인증 API 계약에서 확정한다.
+내 사용자 정보 조회 경로는 `GET /api/users/me`를 사용하고 다음 응답을 반환한다.
+
+```json
+{
+  "data": {
+    "id": "1",
+    "nickname": "도시산책",
+    "role": "USER",
+    "status": "ACTIVE"
+  }
+}
+```
+
+Frontend는 JWT를 저장하거나 해석하지 않고 이 응답을 로그인·권한 표시의 기준으로 사용한다. V1 DB에 아직 없는 `tokenBalance`, `profileImage`, `walletAddress`는 임시 값으로 반환하지 않으며 관련 DB와 기능이 구현될 때 계약을 확장한다. Frontend의 기존 `/api/me` mock과 `MeSchema`는 이 경로와 현재 필드에 맞춰야 한다.
 
 관리자 API는 인증 정보가 없으면 `401 UNAUTHENTICATED`, 인증된 일반 사용자가 요청하면 `403 FORBIDDEN`을 반환한다. 관리자 경로의 존재를 숨기기 위한 일괄 404 처리는 사용하지 않는다.
 
