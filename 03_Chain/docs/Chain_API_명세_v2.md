@@ -394,9 +394,18 @@ confirmations = latestBlock - receipt.blockNumber + 1 (영수증 있을 때만 �
 7. **`GET /api/me/balance` 신규 구현 필요 (2026-09-11 신규)** — §1 결정에 따라 balance 조회는 Node/chain
    몫이 아니라 Spring 몫이 됐다. 지갑 연결 시 `CrewToken.balanceOf()`, 미연결 시 `token_ledger` 누적치를
    반환해야 한다. 이연호님이 서동호님께 요청 예정 — 실제 구현 확인 전까지 열어둔다.
-8. **`POST /internal/chain/confirmed` 수신 핸들러 확인 필요 (2026-09-11 신규, -154)** — Node는 이제 이
-   콜백을 실제로 호출한다(§4 참고). Spring 쪽에 이걸 받는 핸들러가 이미 있는지 확인이 안 됐다 —
-   없으면 Node가 보내는 알림이 그냥 유실된다(재시도 없음, §4 "1회성").
+8. **`POST /internal/chain/confirmed` 수신 핸들러 — 미구현 확인됨 (2026-09-11, -154).** Node는 이제
+   이 콜백을 실제로 호출한다(§4 참고). `02_Backend` 로컬 코드를 직접 확인한 결과:
+   - `modules/blockchain`을 포함한 모든 도메인 모듈이 아직 Gradle 스캐폴딩뿐 — `src` 자체가 없다.
+   - `docs/common-api.md`(-174 구현 현황 정본)에 "`/internal/**`는 내부 인증이 구현될 때까지
+     차단한다"고 명시돼 있다 — 즉 `/internal/` 경로 전체가 지금은 다 막혀 있다.
+   - `docs/integration-design.md`(오래된 초안으로 보임 — 다른 문서들보다 수정 시각이 훨씬 이르다)에는
+     이것과 다른 방식(Spring이 `POST /internal/v1/vote-batches`를 호출하고 `GET
+     /internal/v1/operations/{operationId}`로 직접 폴링)이 적혀 있다 — 지금 chain-listener가 실제로
+     쓰는 `/ops/season/seal` 등과 경로명부터 다르다. 초안이 갱신 안 된 것으로 보인다.
+   - 결론: 서동호님께 "확인"이 아니라 **"미구현 확정, 신규 구현 필요 + 오래된 integration-design.md
+     초안을 실제 체인 API에 맞게 갱신 필요"**로 전달해야 한다. 그 전까지 Node의 알림은 유실된다
+     (재시도 없음, §4 "1회성").
 
 > 상세 논의 안건은 별도 문서 `Chain_API_v2_Spring_논의사항.md` 참고.
 
