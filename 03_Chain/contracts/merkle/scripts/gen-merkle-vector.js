@@ -78,7 +78,22 @@ const out = {
   cases,
 };
 
-const outPath = path.join(__dirname, '..', 'fixtures', 'merkle-vector.json');
-fs.writeFileSync(outPath, JSON.stringify(out, null, 2) + '\n');
-console.log('생성:', outPath);
+// 두 곳에 쓴다.
+//   contracts/merkle/fixtures/   정본
+//   listener/test/fixtures/      복사본
+//
+// 복사본이 필요한 이유: 06_Infra/scripts/test.sh:90 이 서비스 디렉터리만 컨테이너에
+// 마운트해서 listener 테스트가 ../contracts 를 못 읽는다. listener/src/abi/ 에 ABI 를
+// 복사해 둔 것과 같은 제약이다. 손으로 복사하면 반드시 갈라지므로 생성기가 직접 쓴다.
+const targets = [
+  path.join(__dirname, '..', 'fixtures', 'merkle-vector.json'),
+  path.join(__dirname, '..', '..', '..', 'listener', 'test', 'fixtures', 'merkle-vector.json'),
+];
+
+const json = JSON.stringify(out, null, 2) + '\n';
+for (const outPath of targets) {
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, json);
+  console.log('생성:', path.relative(process.cwd(), outPath));
+}
 for (const c of cases) console.log(`  ${c.name.padStart(6)}  ${c.root}`);
