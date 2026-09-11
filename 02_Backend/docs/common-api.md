@@ -14,7 +14,19 @@
 - 외부·내부 API별 OpenAPI 문서와 Swagger UI
 - Controller → Service → Repository → PostgreSQL smoke 흐름
 
-JWT 발급·검증, 로그인·갱신·로그아웃과 인증 Cookie의 이름·수명은 `S15P21A302-175`에서 구현한다. 현재 Security 설정은 그 전제만 제공한다.
+JWT 발급·검증과 인증 Cookie 기반 갱신·로그아웃은 `S15P21A302-175`에서 구현했다. 실제 SSAFY 로그인 endpoint는 외부 인증 명세 확정 후 연결한다.
+
+### 인증 Cookie
+
+- Access Cookie: `AICC_ACCESS_TOKEN`, Path `/`, HttpOnly, SameSite `Lax`
+- Refresh Cookie: `AICC_REFRESH_TOKEN`, Path `/api/auth`, HttpOnly, SameSite `Lax`
+- local에서는 `Secure=false`, prod에서는 `Secure=true`를 기본값으로 사용한다.
+- Access Token 기본 수명은 15분이다.
+- Refresh Token 기본 수명은 1일이며 로그인 유지 선택 시 14일이다.
+- `POST /api/auth/refresh`는 Refresh Token을 회전하고 새 Cookie를 발급한다.
+- `POST /api/auth/logout`은 Refresh Session을 폐기하고 두 인증 Cookie를 만료시킨다.
+- 두 endpoint 모두 Cookie를 사용하는 상태 변경 요청이므로 CSRF Header가 필요하다.
+- Frontend는 JWT를 저장하거나 해석하지 않고 요청에 Cookie가 포함되도록 `credentials: 'include'`를 사용한다.
 
 ## HTTP 경로
 

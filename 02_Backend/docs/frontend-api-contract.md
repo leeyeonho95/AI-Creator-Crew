@@ -339,12 +339,27 @@ Style은 Backend에서 `tags.category = 'STYLE'`인 Tag로 저장하지만 Front
 
 관리자 API는 인증 정보가 없으면 `401 UNAUTHENTICATED`, 인증된 일반 사용자가 요청하면 `403 FORBIDDEN`을 반환한다. 관리자 경로의 존재를 숨기기 위한 일괄 404 처리는 사용하지 않는다.
 
-## 8. 아직 별도로 확정할 계약
+## 8. 인증 Cookie 계약
 
-다음 항목은 이 응답 형식 결정에 포함하지 않는다.
+인증 Token은 응답 JSON에 포함하거나 Frontend 저장소에서 관리하지 않는다. Backend가 다음 HttpOnly Cookie로 발급한다.
 
-- Access/refresh token 수명과 갱신 정책
-- JWT Cookie 이름, Path, SameSite 정책
-- Cursor payload와 정렬 snapshot의 세부 구현
+| 용도 | Cookie 이름 | Path | 기본 수명 |
+| --- | --- | --- | --- |
+| Access Token | `AICC_ACCESS_TOKEN` | `/` | 15분 |
+| Refresh Token | `AICC_REFRESH_TOKEN` | `/api/auth` | 1일, 로그인 유지 시 14일 |
 
-이 항목들이 확정되기 전에도 성공·오류 응답 형식 변경은 진행할 수 있다.
+두 Cookie 모두 `HttpOnly`, `SameSite=Lax`이며 prod에서는 `Secure=true`다. Frontend 요청은 `credentials: 'include'`를 사용한다. 상태 변경 요청인 갱신과 로그아웃에는 `AICC_XSRF_TOKEN` Cookie 값을 `X-XSRF-TOKEN` Header로 전달한다.
+
+```text
+POST /api/auth/refresh
+  → Refresh Token 회전, 새 Access/Refresh Cookie 발급
+  → {"data":{"accessExpiresAt":"ISO-8601 UTC"}}
+
+POST /api/auth/logout
+  → Refresh Session 폐기, 인증 Cookie 만료
+  → 204 No Content
+```
+
+Refresh Token이 없거나 만료·폐기·재사용된 경우 `401 UNAUTHENTICATED`를 반환한다. 로그아웃은 이미 만료되거나 폐기된 상태에서도 `204`를 반환하는 멱등 동작이다.
+
+Cursor payload와 정렬 snapshot의 세부 구현은 목록 기능별 계약에서 확정한다.

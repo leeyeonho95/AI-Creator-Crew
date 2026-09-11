@@ -86,7 +86,9 @@ public class JwtAuthTokenService {
 	}
 
 	public TokenSubject parseAccessToken(String accessToken) {
-		return subject(decode(accessToken, ACCESS));
+		TokenSubject subject = subject(decode(accessToken, ACCESS));
+		requireActive(subject);
+		return subject;
 	}
 
 	public void revoke(String refreshToken) {
