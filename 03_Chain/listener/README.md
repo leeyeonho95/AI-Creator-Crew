@@ -162,7 +162,16 @@ POST /ops/checkpoint/seal                         일 체크포인트  (-154)
 POST /ops/reward/session-claim                    투표 세션 완주 보상 (-161)
 POST /ops/reward/game                             안목 게임 세트 보상 (-161)
 POST /ops/reward/accrued                          지갑 연결 시 적립분 일괄 mint (-161)
+POST /ops/work/register                           작품 지문 등록 (-157)
 ```
+
+> **★ 2026-09-11 — `/work/register` 연결.** `WorkRegistry` 컨트랙트가 SSAFY 체인에 배포되면서
+> listener 라우트를 붙였다. `register(styleId, contentHash, metadataHash, origin,
+> creatorAddress, metadataURI)`를 그대로 감싼다 — `origin`은 온체인 enum 정수(0/1)를 그대로
+> 받지 않고 `"generated"`/`"uploaded"` 문자열로 받아 서버가 변환한다(토큰 금액을 wei로 안 받는
+> 것과 같은 이유). 동일한 `contentHash`로 두 번째 등록을 시도하면 409 `DUPLICATE_CONTENT`
+> (`existingWorkId` 포함)로 막힌다 — "이 창작자가 이미 등록했는지"가 아니라 "이 파일이 이미
+> 등록됐는지"를 보는 가드다.
 
 > **★ 2026-09-11 — `/reward/signup` 스텁을 `/reward/accrued`로 바꿨다.** CrewToken이
 > 브랜치에 합쳐지면서 실제 필요가 분명해졌다: "가입 시점의 즉시 지급"이 아니라 "지갑이
@@ -194,7 +203,6 @@ POST /ops/reward/accrued                          지갑 연결 시 적립분 �
 
 ```
 POST /ops/reward-eligibility     -161   온체인 자격 판정 없음 — Spring 설계 필요
-POST /ops/work/register          -157   WorkRegistry 컨트랙트는 준비됨 — listener 연결 대기
 POST /ops/mentoring/release      -207   MentoringEscrow 착수 후
 ```
 
@@ -261,9 +269,10 @@ POST /ops/mentoring/release      -207   MentoringEscrow 착수 후
 
 ```
 SeasonRegistry   0x2364449C3B15644e1196e63e6D563999fD077104
-CrewToken        미배포 (-156)
+CrewToken        0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e   (2026-09-11 배포)
+PaidUnlock       0xf900e5BCA291637c31CC9D28C8AA93ff4de4fc61   (2026-09-11 배포, CONTRACT_TOKEN_ADDRESS와 무관 — 별도 프런트 연동)
 MentoringEscrow  미배포 (-207)
-WorkRegistry     미배포 (-157)
+WorkRegistry     0xDFad8934269Db69f2736cf3eD9993bE723BB71E1   (2026-09-11 배포)
 ```
 
 **재배포하면 주소가 바뀐다.** 컨트랙트는 수정이 안 되므로 버그를 고치면 새 주소에

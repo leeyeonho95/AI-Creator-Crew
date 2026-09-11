@@ -42,6 +42,11 @@ function isAddress(v) {
   return typeof v === "string" && ADDRESS_RE.test(v);
 }
 
+// WorkRegistry.Origin enum (WorkRegistry.sol) — 문자열로 받아 컨트랙트가 기대하는
+// uint8로 변환한다. 스타일 트랜잭션 노출 필드(amount 등)와 같은 이유로, 온체인 raw
+// 정수(0/1)를 그대로 요청 바디에 노출하지 않는다.
+const ORIGIN_MAP = { generated: 0, uploaded: 1 };
+
 // 토큰 금액은 v2 스펙대로 "사람이 읽는 단위" 10진 문자열로 받는다(예: "20", "15.5").
 // wei(18자리 정수)로 직접 받지 않는 이유: Spring 쪽에서 BigInteger 없이 다루기 쉽고,
 // season/checkpoint의 hex 필드처럼 온체인 raw 값을 그대로 노출하지 않는 편이 실수를 줄인다.
@@ -274,18 +279,57 @@ function opsRoutes(chain, config) {
     }
   });
 
+  // ── POST /ops/work/register ──────────────────────────────
+  // 작품 지문 등록 (Jira -157, WRK-03). register()는 ORACLE_ROLE(릴레이어)만 호출한다 —
+  // "이 창작자가 이 작품을 만들었다"는 판정은 오프체인 검수(moderation_logs)에서 이미
+  // 끝나 있고, 여기서는 그 결과를 사후 수정 불가능하게 온체인에 봉인만 한다. 동일
+  // contentHash 재등록은 DuplicateContent로 막힌다(WRK-03) — 파일 자체의 재등록 방지이지
+  // "이 창작자가 다시 등록"을 막는 게 아니다(컨트랙트는 creatorAddress별로 구분하지 않음).
+  router.post("/work/register", async (req, res, next) => {
+    try {
+      if (!chain.has("work")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "WorkRegistry 미배포" } });
+      }
+      const b = req.body || {};
+      const { styleId, contentHash, metadataHash, origin, creatorAddress, metadataURI } = b;
+
+      if (!Number.isInteger(styleId) || styleId < 0 || styleId > 255) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "styleId는 0~255 정수여야 한다" } });
+      }
+      if (!isHex32(contentHash) || !isHex32(metadataHash)) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "contentHash/metadataHash는 32바이트 hex여야 한다" } });
+      }
+      if (typeof origin !== "string" || !Object.prototype.hasOwnProperty.call(ORIGIN_MAP, origin)) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: 'origin은 "generated" 또는 "uploaded"여야 한다' } });
+      }
+      if (!isAddress(creatorAddress)) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "creatorAddress는 0x 주소여야 한다" } });
+      }
+      if (typeof metadataURI !== "string" || metadataURI.length === 0) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "metadataURI는 빈 문자열일 수 없다" } });
+      }
+
+      const contract = chain.workSigned();
+      const tx = await dryRunThenSend(contract, "register", [
+        styleId, contentHash, metadataHash, ORIGIN_MAP[origin], creatorAddress, metadataURI,
+      ]);
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleWorkRevert(e, res);
+      next(e);
+    }
+  });
+
   // ── 아래는 착수 예정 (구현 안 됨) ─────────────────────────
   //
   // POST /reward-eligibility     봇 판정 반영    — CrewToken에 대응 함수 없음(온체인 자격
   //                               판정은 -161 스펙상 도입하지 않는다). Spring/오프체인 설계 필요
-  // POST /work/register          작품 지문 등록  — WorkRegistry(-157) 컨트랙트는 준비됨,
-  //                               listener 라우트 연결은 별도 작업으로 남긴다
   // POST /mentoring/release      멘토링 지급     — MentoringEscrow(-207) 필요
   //
   // 스텁을 200 으로 두면 Spring 이 성공으로 오인한다. 501 로 명시한다.
   const pending = {
     "/reward-eligibility": "봇 판정 반영 — 온체인 자격 판정 없음, Spring 설계 필요",
-    "/work/register": "작품 지문 등록 — WorkRegistry(-157) 컨트랙트 준비됨, listener 연결 대기",
     "/mentoring/release": "멘토링 지급 — MentoringEscrow(-207) 착수 후",
   };
 
@@ -333,6 +377,25 @@ function handleRewardRevert(e, res) {
       return res.status(400).json({ code: "INVALID_AMOUNT" });
     case "AccruedTooLarge":
       return res.status(400).json({ code: "ACCRUED_TOO_LARGE" });
+    default:
+      return res.status(400).json({ code: "VALIDATION_ERROR", message: e.errorName });
+  }
+}
+
+function handleWorkRevert(e, res) {
+  switch (e.errorName) {
+    case "DuplicateContent":
+      return res.status(409).json({
+        code: "DUPLICATE_CONTENT",
+        contentHash: e.errorArgs[0],
+        existingWorkId: Number(e.errorArgs[1]),
+      });
+    case "EmptyContentHash":
+      return res.status(400).json({ code: "EMPTY_CONTENT_HASH" });
+    case "EmptyMetadataHash":
+      return res.status(400).json({ code: "EMPTY_METADATA_HASH" });
+    case "InvalidCreatorAddress":
+      return res.status(400).json({ code: "INVALID_CREATOR_ADDRESS" });
     default:
       return res.status(400).json({ code: "VALIDATION_ERROR", message: e.errorName });
   }
