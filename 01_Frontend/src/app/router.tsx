@@ -23,7 +23,6 @@ import RankUsersPage from '@/pages/RankUsersPage'
 import MentorFindPage from '@/pages/MentorFindPage'
 import MentorAskPage from '@/pages/MentorAskPage'
 import MentorInboxPage from '@/pages/MentorInboxPage'
-import MentorAiPage from '@/pages/MentorAiPage'
 import MentorThreadPage from '@/pages/MentorThreadPage'
 import MentorProfilePage from '@/pages/MentorProfilePage'
 import MyProfilePage from '@/pages/MyProfilePage'
@@ -76,7 +75,6 @@ export const router = createBrowserRouter(
         { path: PATH.MENTOR, element: <MentorFindPage /> },
         { path: PATH.MENTOR_ASK, element: <MentorAskPage /> },
         { path: PATH.MENTOR_INBOX, element: <MentorInboxPage /> },
-        { path: PATH.MENTOR_AI, element: <MentorAiPage /> },
         { path: PATH.MENTOR_THREAD, element: <MentorThreadPage /> },
         { path: PATH.MENTOR_PROFILE, element: <MentorProfilePage /> },
 

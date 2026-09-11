@@ -12,6 +12,7 @@ import {
   GameTabs,
   GameProgress,
   GameSkeleton,
+  GameStart,
 } from '@/features/game/ui/GameShell'
 import {
   RatingAnswerSchema,
@@ -46,6 +47,23 @@ export default function GameRatingPage() {
     answerSchema: RatingAnswerSchema,
   })
 
+  if (game.stage === 'ready') {
+    return (
+      <Shell>
+        <GameStart
+          title="어느 쪽이 레이팅이 높을까"
+          lead="두 작품 중 블라인드 평가에서 더 높은 쪽을 고릅니다. 작품이 없어도 보는 눈으로 토큰을 법니다."
+          rules={[
+            ['문제', '7문제'],
+            ['보상', '레이팅 차가 작을수록 많이 — 2 · 5 · 9 T'],
+            ['출제', '경기 20회를 채워 레이팅이 확정된 작품만'],
+            ['한도', '일일 보상은 투표와 합산합니다'],
+          ]}
+          onBegin={game.begin}
+        />
+      </Shell>
+    )
+  }
   if (game.stage === 'error')
     return (
       <Shell>
@@ -207,6 +225,8 @@ function Reveal({
           <Link
             key={w.workId}
             to={to.work(w.workId)}
+            target="_blank"
+            rel="noreferrer"
             className="text-ink-2 underline-offset-2 hover:text-ink hover:underline"
           >
             작품 {w.workId} 보기

@@ -105,6 +105,43 @@ export function GameDone({
   )
 }
 
+/** 시작 화면.
+ *
+ *  **들어오자마자 판을 열지 않는다.** 몇 문제이고 얼마를 버는지 보고 누르는
+ *  게 순서다 — 투표(`/play`)도 그렇게 되어 있다. 그리고 판을 열면 서버에
+ *  게임이 하나 만들어지므로, 지나가다 들른 사람 몫까지 만들 이유가 없다. */
+export function GameStart({
+  title,
+  lead,
+  rules,
+  onBegin,
+}: {
+  title: string
+  lead: string
+  rules: Array<[string, string]>
+  onBegin: () => void
+}) {
+  return (
+    <div className="space-y-5 rounded-sm border border-line-2 bg-surface px-6 py-6">
+      <div className="space-y-1.5">
+        <h1 className="text-lg text-ink">{title}</h1>
+        <p className="text-sm text-ink-2">{lead}</p>
+      </div>
+
+      <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {rules.map(([k, v]) => (
+          <div key={k} className="flex gap-3">
+            <dt className="w-20 shrink-0 font-mono text-[11px] tracking-widest text-mute">{k}</dt>
+            <dd className="text-sm text-ink-2">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <Button onClick={onBegin}>시작하기</Button>
+    </div>
+  )
+}
+
 /** 낼 문제가 없다. 빈 화면으로 끝내지 않고 **다른 게임으로 보낸다** —
  *  여기서 막히면 게임 자체를 접는다 */
 export function GameEmpty({ hint, other = PATH.GAME_RATING }: { hint: string; other?: string }) {

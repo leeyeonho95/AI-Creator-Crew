@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupServer } from 'msw/node'
@@ -31,10 +31,17 @@ import { PromptAnswerSchema, RatingAnswerSchema } from '@/shared/api/schema'
 const server = setupServer(...handlers)
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+/** 게임은 보던 판을 세션 저장소에 남긴다. 안 비우면 앞 테스트 판을 이어받는다 */
+beforeEach(() => sessionStorage.clear())
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 const byId = (id: string) => WORKS.find((w) => w.workId === id)!
+
+/** 들어오자마자 판이 열리지 않는다. 「시작하기」를 눌러야 한다 */
+async function begin(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: '시작하기' }, { timeout: 4000 }))
+}
 
 describe('SC-09 출제 규칙', () => {
   it('경기를 채운 작품만 낸다 — 측정 중인 작품은 정답이 나중에 바뀐다', () => {
@@ -215,10 +222,47 @@ describe('채점 응답 계약', () => {
   })
 })
 
+describe('시작 화면', () => {
+  it('들어오자마자 판이 열리지 않는다 — 지나가다 들른 사람 몫까지 만들 이유가 없다', async () => {
+    const seen: string[] = []
+    const watch = ({ request }: { request: Request }) => {
+      if (request.url.includes('/start')) seen.push(request.url)
+    }
+    server.events.on('request:start', watch)
+
+    try {
+      renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+      expect(
+        await screen.findByRole('button', { name: '시작하기' }, { timeout: 4000 }),
+      ).toBeInTheDocument()
+
+      // 몇 문제이고 얼마를 버는지 보고 누르는 게 순서다
+      expect(screen.getByText('7문제')).toBeInTheDocument()
+      await waitFor(() => expect(seen).toHaveLength(0))
+    } finally {
+      server.events.removeListener('request:start', watch)
+    }
+  })
+
+  it('보던 판이 있으면 묻지 않고 이어간다 — 작품 보러 나갔다 오면 처음부터였다', async () => {
+    const user = userEvent.setup()
+    const first = renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
+    await screen.findByText(/1번째/, {}, { timeout: 4000 })
+    first.unmount()
+
+    // 같은 탭에서 다시 들어온다
+    renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '시작하기' })).toBeNull()
+  })
+})
+
 describe('SC-09 화면', () => {
   it('답을 고르면 결과를 보여주고 멈춘다 — 자동으로 넘어가지 않는다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     const choices = screen.getAllByRole('button', { name: /고르기/ })
@@ -233,6 +277,7 @@ describe('SC-09 화면', () => {
   it('결과를 본 뒤에는 다시 못 고른다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
@@ -244,6 +289,7 @@ describe('SC-09 화면', () => {
   it('다음 문제를 누르면 2번째로 간다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
@@ -267,6 +313,7 @@ describe('SC-09 화면', () => {
 
     try {
       renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+      await begin(user)
 
       await screen.findByText(/1번째/, {}, { timeout: 4000 })
       await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
@@ -289,7 +336,9 @@ describe('SC-09 화면', () => {
   })
 
   it('난이도와 보상을 미리 말한다 — 걸린 것을 알고 골라야 한다', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
     expect(
       await screen.findByText(/(쉬움|보통|어려움) · 맞히면 \d+ T/, {}, { timeout: 4000 }),
     ).toBeInTheDocument()
@@ -300,6 +349,7 @@ describe('SC-10 화면', () => {
   it('채점하면 프롬프트 안에서 단서를 짚는다', async () => {
     const user = userEvent.setup()
     const { container } = renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+    await begin(user)
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
@@ -314,6 +364,7 @@ describe('SC-10 화면', () => {
   it('끝까지 풀면 성적과 번 토큰을 보여주고 한 판 더를 준다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+    await begin(user)
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
 

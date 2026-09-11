@@ -40,10 +40,6 @@ export function MentorTabs() {
           </span>
         )}
       </NavLink>
-
-      <NavLink to={PATH.MENTOR_AI} className={tab}>
-        AI 멘토링
-      </NavLink>
     </nav>
   )
 }

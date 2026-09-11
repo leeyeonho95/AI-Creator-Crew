@@ -22,7 +22,10 @@ import { meQueryKey } from '@/features/account/model/session'
 
 const StartSchema = z.object({ gameId: z.string(), total: z.number() })
 
-export type Stage = 'loading' | 'asking' | 'revealed' | 'done' | 'empty' | 'error'
+export type Stage =
+  /** 아직 판을 안 열었다. **들어오자마자 시작하지 않는다** — 몇 문제인지
+   *  얼마를 버는지 보고 누르는 게 순서다. 투표(`/play`)와 같다 */
+  'ready' | 'loading' | 'asking' | 'revealed' | 'done' | 'empty' | 'error'
 
 export interface QuizGame<Q, A extends GameTally> {
   stage: Stage
@@ -32,6 +35,8 @@ export interface QuizGame<Q, A extends GameTally> {
   correctCount: number
   earned: number
   total: number
+  /** 판을 연다. `ready` 에서만 뜻이 있다 */
+  begin: () => void
   /** 다음 문제를 받아오는 중. **이때 「다음 문제」를 또 누를 수 있으면 안 된다** */
   busy: boolean
   pick: (choiceId: string) => void
@@ -60,6 +65,42 @@ const ONCE = {
   refetchOnReconnect: false,
 } as const
 
+/* 보던 판을 기억한다.
+ *
+ * **작품을 보러 나갔다 돌아오면 처음부터 다시 시작하던 문제.** 게임이 탐색으로
+ * 이어지길 바라면서 정작 나갔다 오면 판이 날아가면 아무도 안 누른다.
+ *
+ * 문제 번호는 안 들고 있어도 된다 — **커서는 서버가 쥐고 있다.** 판 번호만
+ * 있으면 다음 `GET /quiz` 가 알아서 이어서 준다. */
+interface Saved {
+  gameId: string
+  total: number
+}
+
+const savedKey = (kind: string) => `game:${kind}`
+
+function readSaved(kind: string): Saved | null {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(savedKey(kind))
+    if (!raw) return null
+    const v = JSON.parse(raw) as Partial<Saved>
+    return typeof v.gameId === 'string' && typeof v.total === 'number'
+      ? { gameId: v.gameId, total: v.total }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function writeSaved(kind: string, v: Saved | null) {
+  try {
+    if (v) globalThis.sessionStorage?.setItem(savedKey(kind), JSON.stringify(v))
+    else globalThis.sessionStorage?.removeItem(savedKey(kind))
+  } catch {
+    // 저장소가 막힌 환경이면 이어하기만 안 된다. 게임은 돈다
+  }
+}
+
 export function useQuizGame<Q, A extends GameTally>({
   kind,
   quizSchema,
@@ -77,10 +118,21 @@ export function useQuizGame<Q, A extends GameTally>({
   /** 맞힌 수·번 토큰은 판 전체 누계다. 문제가 바뀌어도 남는다 */
   const [tally, setTally] = useState<GameTally | null>(null)
   const [finished, setFinished] = useState(false)
+  /** 보던 판이 있으면 묻지 않고 이어간다 */
+  const [started, setStarted] = useState(() => readSaved(kind) !== null)
 
   const game = useQuery({
     queryKey: ['game', kind, round],
-    queryFn: () => request(`/game/${kind}/start`, StartSchema, { method: 'POST' }),
+    queryFn: async () => {
+      // 이어할 판이 있으면 새로 만들지 않는다. 「한 판 더」는 round 를 올려서 온다
+      const keep = round === 0 ? readSaved(kind) : null
+      if (keep) return keep
+
+      const started = await request(`/game/${kind}/start`, StartSchema, { method: 'POST' })
+      writeSaved(kind, started)
+      return started
+    },
+    enabled: started,
     ...ONCE,
   })
 
@@ -123,23 +175,25 @@ export function useQuizGame<Q, A extends GameTally>({
   /** 지금 화면에 있는 문제의 결과만 보여준다. 다음 문제가 오면 null 이 된다 */
   const answer = graded && graded.quizId === quizId ? graded.data : null
 
-  const stage: Stage = finished
-    ? 'done'
-    : game.isError || grade.isError
-      ? 'error'
-      : game.isPending
-        ? 'loading'
-        : // 낼 문제가 없는 경우가 있다 — 공개된 프롬프트가 모자라면 그렇다
-          total === 0
-          ? 'empty'
-          : answer
-            ? 'revealed'
-            : // 서버가 「끝난 게임입니다」로 닫았다
-              quiz.isError
-              ? 'done'
-              : quiz.data
-                ? 'asking'
-                : 'loading'
+  const stage: Stage = !started
+    ? 'ready'
+    : finished
+      ? 'done'
+      : game.isError || grade.isError
+        ? 'error'
+        : game.isPending
+          ? 'loading'
+          : // 낼 문제가 없는 경우가 있다 — 공개된 프롬프트가 모자라면 그렇다
+            total === 0
+            ? 'empty'
+            : answer
+              ? 'revealed'
+              : // 서버가 「끝난 게임입니다」로 닫았다
+                quiz.isError
+                ? 'done'
+                : quiz.data
+                  ? 'asking'
+                  : 'loading'
 
   /* 화면의 버튼이 열려 있는 조건과 **똑같이** 막는다. 여기서만 따로
      판단하면 버튼은 눌리는데 아무 일도 안 일어나는 상태가 생긴다 */
@@ -159,19 +213,23 @@ export function useQuizGame<Q, A extends GameTally>({
   const next = useCallback(() => {
     if (busy) return
     if (tally?.done) {
+      // 끝난 판을 기억하고 있으면 다음에 들어왔을 때 404 를 받는다
+      writeSaved(kind, null)
       setFinished(true)
       return
     }
     setStep((s) => s + 1)
-  }, [busy, tally])
+  }, [busy, tally, kind])
 
   const restart = useCallback(() => {
+    writeSaved(kind, null)
+    setStarted(true)
     setGraded(null)
     setTally(null)
     setStep(0)
     setFinished(false)
     setRound((r) => r + 1)
-  }, [])
+  }, [kind])
 
   return {
     stage,
@@ -180,6 +238,7 @@ export function useQuizGame<Q, A extends GameTally>({
     correctCount: tally?.correctCount ?? 0,
     earned: tally?.totalEarned ?? 0,
     total,
+    begin: () => setStarted(true),
     busy,
     pick,
     next,

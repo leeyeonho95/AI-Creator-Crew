@@ -10,6 +10,7 @@ import {
   GameTabs,
   GameProgress,
   GameSkeleton,
+  GameStart,
 } from '@/features/game/ui/GameShell'
 import {
   PromptAnswerSchema,
@@ -37,6 +38,23 @@ export default function GamePromptPage() {
     answerSchema: PromptAnswerSchema,
   })
 
+  if (game.stage === 'ready') {
+    return (
+      <Shell>
+        <GameStart
+          title="이 프롬프트의 결과는"
+          lead="프롬프트를 읽고 그 결과물을 네 장 중에서 고릅니다. 프롬프트와 그림의 대응 감각이 붙습니다."
+          rules={[
+            ['문제', '5문제'],
+            ['보상', '맞히면 5 T'],
+            ['보기', '정답 1장 + 같은 스타일 3장'],
+            ['출제', '프롬프트를 공개한 작품만'],
+          ]}
+          onBegin={game.begin}
+        />
+      </Shell>
+    )
+  }
   if (game.stage === 'error')
     return (
       <Shell>
@@ -171,6 +189,8 @@ function Reveal({
         </p>
         <Link
           to={to.work(answer.answerId)}
+          target="_blank"
+          rel="noreferrer"
           className="text-xs text-ink-2 underline-offset-2 hover:text-ink hover:underline"
         >
           정답 작품 보기

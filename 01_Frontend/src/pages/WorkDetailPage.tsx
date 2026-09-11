@@ -125,7 +125,7 @@ export default function WorkDetailPage() {
           <PromptBlock prompt={w.prompt} />
 
           {w.creator.isMentor && (
-            <Link to={PATH.MENTOR_ASK} className="block">
+            <Link to={to.mentorAsk(w.creator.handle)} className="block">
               <Button variant="ghost" block>
                 이 창작자에게 멘토링 요청
               </Button>
