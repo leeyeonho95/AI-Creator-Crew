@@ -3,8 +3,8 @@ import { request } from '@/shared/api/client'
 import {
   GenerateAckSchema,
   GenerateJobSchema,
-  RelayAckSchema,
-  SignPayloadSchema,
+  TxRequestSchema,
+  TxConfirmSchema,
   StudioCreationListSchema,
   ClassificationSchema,
   UploadAckSchema,
@@ -30,14 +30,16 @@ export function useClassification(workId: string | null) {
   })
 }
 
-export function fetchSignPayload(action: ChainAction, amount: number) {
-  return request('/chain/sign-payload', SignPayloadSchema, { query: { action, amount } })
+/** 유저가 직접 보낼 호출 데이터를 받는다. 인코딩은 서버 몫이다 */
+export function fetchTxRequest(action: ChainAction, amount: number) {
+  return request('/chain/tx', TxRequestSchema, { query: { action, amount } })
 }
 
-export function relay(action: ChainAction, payload: unknown, signature: string) {
-  return request('/chain/relay', RelayAckSchema, {
+/** 보낸 거래를 서버에 알린다. 서버가 체인에서 직접 확인한다 */
+export function confirmTx(action: ChainAction, txHash: string) {
+  return request('/chain/confirm', TxConfirmSchema, {
     method: 'POST',
-    body: { action, payload, signature },
+    body: { action, txHash },
   })
 }
 
