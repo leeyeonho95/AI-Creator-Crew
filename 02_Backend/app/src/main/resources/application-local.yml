@@ -31,3 +31,8 @@ aicc:
       refresh-path: /api/auth
       secure: ${AUTH_COOKIE_SECURE:false}
       same-site: Lax
+    local-auth:
+      key: ${LOCAL_AUTH_KEY:}
+      provider-user-id: ${LOCAL_AUTH_PROVIDER_USER_ID:local-developer}
+      email: ${LOCAL_AUTH_EMAIL:}
+      nickname: ${LOCAL_AUTH_NICKNAME:로컬 개발자}
