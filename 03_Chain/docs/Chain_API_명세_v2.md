@@ -12,6 +12,11 @@
 > **`/chain/read/*` 폐쇄 확정(2026-09-11, 이연호 확인)** — Nginx에 `/chain` location을 만들지 않는 것으로
 > 최종 결론났다. `season`/`checkpoint`/`tx`는 프론트가 공개 RPC를 직접 호출하고, `balance`는 Spring 신규
 > 엔드포인트(`GET /api/me/balance`)로 이관한다. 상세는 §1 참고.
+>
+> **트랜잭션 상태 추적 구현 완료(2026-09-11, -154)** — Node가 자기 트랜잭션의
+> `SUBMITTED→CONFIRMED/VOIDED`를 자체 저장소(메모리)로 추적하고, season/checkpoint 봉인이
+> confirm되면 Spring에 `POST /internal/chain/confirmed`를 1회성으로 호출한다(§4 "예외" 참고,
+> 구현 상세는 `03_Chain/listener/README.md` "동작하는 것" 절).
 
 ## 0. 라우팅 3분류 (스펙 §6-2)
 
@@ -288,6 +293,12 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 > 저장소에 상태를 유지하는 것 자체는 그대로 유효하다 — 재시도·백필 등 Node 내부 로직에 필요하기 때문이다.
 > 다만 그 저장소를 외부에 읽기 API로 노출하지는 않는다. 사람에게 알려야 하는 예외(운영 알림, `POST
 > /internal/chain/confirmed`)는 이 변경과 무관하게 그대로 유지된다.
+>
+> **구현 완료(2026-09-11)** — 위 저장소·폴링·콜백을 `03_Chain/listener/src/txStore.js` +
+> `src/confirmWatcher.js`로 실제로 붙였다. Spring은 `POST /internal/chain/confirmed`를 season/
+> checkpoint 봉인 confirm 시점에 받게 된다(페이로드: `{txHash, kind, blockNumber, styleId,
+> seasonNo}` 또는 `{..., dayDate}`) — 아직 이 콜백을 실제로 받는 핸들러가 Spring 쪽에 있는지는
+> 미확인이다(§8 참고).
 
 Spring↔Node 시퀀스는 §9 참고(단, 아래 다이어그램의 "GET /read/tx" 폴링 부분은 위 수정으로 대체됐다).
 
@@ -383,6 +394,9 @@ confirmations = latestBlock - receipt.blockNumber + 1 (영수증 있을 때만 �
 7. **`GET /api/me/balance` 신규 구현 필요 (2026-09-11 신규)** — §1 결정에 따라 balance 조회는 Node/chain
    몫이 아니라 Spring 몫이 됐다. 지갑 연결 시 `CrewToken.balanceOf()`, 미연결 시 `token_ledger` 누적치를
    반환해야 한다. 이연호님이 서동호님께 요청 예정 — 실제 구현 확인 전까지 열어둔다.
+8. **`POST /internal/chain/confirmed` 수신 핸들러 확인 필요 (2026-09-11 신규, -154)** — Node는 이제 이
+   콜백을 실제로 호출한다(§4 참고). Spring 쪽에 이걸 받는 핸들러가 이미 있는지 확인이 안 됐다 —
+   없으면 Node가 보내는 알림이 그냥 유실된다(재시도 없음, §4 "1회성").
 
 > 상세 논의 안건은 별도 문서 `Chain_API_v2_Spring_논의사항.md` 참고.
 
@@ -426,3 +440,6 @@ Spring                Node                        Ethereum RPC
    엔드포인트(`GET /api/me/balance`)로 이관 — 구현 여부는 §8 항목 7에서 추적.
 5. ~~`POST /ops/work/register` listener 연결~~ — **완료(2026-09-11)**, §2 참고.
 6. **`GET /api/me/balance` Spring 구현 확인** — 이연호님이 서동호님께 요청 예정(2026-09-11 신규, §1/§8 참고).
+7. ~~트랜잭션 상태 추적 (SUBMITTED→CONFIRMED/VOIDED, backfill)~~ — **완료(2026-09-11, -154)**. §4/§8
+   항목 8 참고.
+8. **`POST /internal/chain/confirmed` 수신 핸들러가 Spring에 있는지 확인** — 2026-09-11 신규, §8 항목 8.

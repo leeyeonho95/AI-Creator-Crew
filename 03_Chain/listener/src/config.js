@@ -49,6 +49,12 @@ function load(env = process.env) {
         rpcUrl: optional("CHAIN_RPC_URL", "https://rpc.ssafy-blockchain.com"),
         rpcWs: optional("CHAIN_RPC_WS", null),
         chainId: Number(optional("CHAIN_ID", "31221")),
+        // confirmWatcher(-154) 설정. 스펙 §7 예시값을 기본값으로 둔다 — 데모 체인은
+        // 블록이 빨라서 5초 폴링·3컨펌이면 충분하다.
+        confirmations: Number(optional("CHAIN_CONFIRMATIONS", "3")),
+        pollIntervalMs: Number(optional("CHAIN_POLL_INTERVAL_MS", "5000")),
+        // 재시작 직후 backfill()이 relayer 트랜잭션을 다시 찾아볼 범위(블록 수).
+        backfillBlocks: Number(optional("CHAIN_BACKFILL_BLOCKS", "500")),
       },
 
       relayerKey: privateKey("ADMIN_PRIVATE_KEY"),

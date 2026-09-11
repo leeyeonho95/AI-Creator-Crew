@@ -6,6 +6,7 @@ const http = require("node:http");
 const express = require("express");
 
 const { opsRoutes } = require("../src/routes/ops");
+const { createTxStore } = require("../src/txStore");
 
 const INTERNAL_KEY = "test-internal-key";
 
@@ -26,9 +27,9 @@ function revertError(name, args = []) {
   return e;
 }
 
-async function startApp(chain, config = baseConfig()) {
+async function startApp(chain, config = baseConfig(), store = createTxStore()) {
   const app = express();
-  app.use("/ops", opsRoutes(chain, config));
+  app.use("/ops", opsRoutes(chain, config, store));
   app.use((err, req, res, _next) => {
     res.status(500).json({ error: { code: "INTERNAL_ERROR", message: err.message } });
   });
@@ -37,6 +38,7 @@ async function startApp(chain, config = baseConfig()) {
   const port = server.address().port;
   return {
     base: `http://127.0.0.1:${port}/ops`,
+    store,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
@@ -661,4 +663,117 @@ test("POST /work/register: EmptyContentHash/EmptyMetadataHash/InvalidCreatorAddr
     assert.equal(res.status, 400, `${errorName} → 400`);
     assert.equal(res.body.code, code);
   }
+});
+
+// ── store 연동 (Jira -154) ─────────────────────────────────
+// 브로드캐스트가 성공하면 각 라우트가 store에 올바른 kind/meta로 기록해야
+// confirmWatcher가 나중에 season/checkpoint만 골라 Spring에 알릴 수 있다.
+
+test("POST /season/seal 성공 시 store에 kind: season-seal로 기록된다", async (t) => {
+  const chain = {
+    has: () => true,
+    seasonSigned: () => ({
+      sealSeason: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async () => ({ hash: "0xseal1" }),
+      }),
+    }),
+  };
+  const { base, store, close } = await startApp(chain);
+  t.after(close);
+
+  await post(base, "/season/seal", validSealBody, AUTH);
+
+  const r = store.get("0xseal1");
+  assert.ok(r, "store에 기록돼야 한다");
+  assert.equal(r.status, "SUBMITTED");
+  assert.equal(r.kind, "season-seal");
+  assert.deepEqual(r.meta, { styleId: validSealBody.styleId, seasonNo: validSealBody.seasonNo });
+});
+
+test("POST /checkpoint/seal 성공 시 store에 kind: checkpoint-seal, 계산된 dayDate로 기록된다", async (t) => {
+  const chain = {
+    has: () => true,
+    season: () => ({ today: async () => 20705n }),
+    seasonSigned: () => ({
+      sealDailyCheckpoint: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async () => ({ hash: "0xcp1" }),
+      }),
+    }),
+  };
+  const { base, store, close } = await startApp(chain);
+  t.after(close);
+
+  await post(base, "/checkpoint/seal", { styleId: 2, dailyRoot: "0x" + "33".repeat(32) }, AUTH);
+
+  const r = store.get("0xcp1");
+  assert.equal(r.kind, "checkpoint-seal");
+  assert.deepEqual(r.meta, { styleId: 2, dayDate: 20704 });
+});
+
+test("POST /reward/session-claim, /reward/game, /reward/accrued, /work/register 성공 시 각각의 kind로 기록된다", async (t) => {
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimSessionReward: mockMethod({ staticCallImpl: async () => {}, sendImpl: async () => ({ hash: "0xr1" }) }),
+      claimGameReward: mockMethod({ staticCallImpl: async () => {}, sendImpl: async () => ({ hash: "0xr2" }) }),
+      claimAccruedReward: mockMethod({ staticCallImpl: async () => {}, sendImpl: async () => ({ hash: "0xr3" }) }),
+    }),
+    workSigned: () => ({
+      register: mockMethod({ staticCallImpl: async () => {}, sendImpl: async () => ({ hash: "0xr4" }) }),
+    }),
+  };
+  const { base, store, close } = await startApp(chain);
+  t.after(close);
+
+  await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 1, pairCount: 10 }, AUTH);
+  await post(base, "/reward/game", { playerAddress: PLAYER, setId: 1, amount: "1" }, AUTH);
+  await post(base, "/reward/accrued", { address: VOTER, amount: "1" }, AUTH);
+  await post(base, "/work/register", validWorkBody, AUTH);
+
+  assert.equal(store.get("0xr1").kind, "reward-session-claim");
+  assert.equal(store.get("0xr2").kind, "reward-game");
+  assert.equal(store.get("0xr3").kind, "reward-accrued");
+  assert.equal(store.get("0xr4").kind, "work-register");
+});
+
+test("dry-run에서 revert되면 store에 아무 것도 기록되지 않는다(브로드캐스트를 안 했으므로)", async (t) => {
+  const chain = {
+    has: () => true,
+    seasonSigned: () => ({
+      sealSeason: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError("AlreadySealed", ["0x" + "aa".repeat(32)]);
+        },
+        sendImpl: async () => ({ hash: "0xshouldnothappen" }),
+      }),
+    }),
+  };
+  const { base, store, close } = await startApp(chain);
+  t.after(close);
+
+  await post(base, "/season/seal", validSealBody, AUTH);
+
+  assert.equal(store.size(), 0);
+});
+
+test("GET /tx/:txHash: 내부 인증 필요, 있으면 레코드를 그대로 반환하고 없으면 404", async (t) => {
+  const chain = { has: () => false };
+  const store = createTxStore();
+  store.record("0xabc", { kind: "work-register", meta: { creatorAddress: CREATOR } });
+  const { base, close } = await startApp(chain, baseConfig(), store);
+  t.after(close);
+
+  const noAuth = await get(base, "/tx/0xabc");
+  assert.equal(noAuth.status, 404, "내부 키 없이는 존재 자체를 노출하지 않는다");
+
+  const found = await get(base, "/tx/0xabc", AUTH);
+  assert.equal(found.status, 200);
+  assert.equal(found.body.txHash, "0xabc");
+  assert.equal(found.body.kind, "work-register");
+
+  const notFound = await get(base, "/tx/0xdoesnotexist", AUTH);
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.body.error.code, "TX_NOT_FOUND");
 });

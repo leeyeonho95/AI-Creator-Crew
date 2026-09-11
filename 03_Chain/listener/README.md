@@ -18,8 +18,8 @@ React (MetaMask)  ──▶  Nginx  ──▶  Spring Boot  ──▶  chain-lis
 | --- | --- | --- | --- |
 | 1 | 머클루트 빌더 (`src/merkle.js`) | -208 | ✅ 계산부 · ⛔ 데이터 수급 |
 | 1 | 시즌 봉인 스케줄러 | -208 · -159 | 미착수 (위에 의존) |
-| 2 | 이벤트 구독 → Spring 콜백 (컨펌 대기 + backfill) | -154 | 미착수 |
-| 3 | 트랜잭션 실패 시 DB 레코드 `voided` 처리 | -154 | 미착수 |
+| 2 | 이벤트 구독 → Spring 콜백 (컨펌 대기 + backfill) | -154 | ✅ 완료(2026-09-11) |
+| 3 | 트랜잭션 실패 시 DB 레코드 `voided` 처리 | -154 | ✅ 완료(2026-09-11) |
 | — | 스캐폴딩 + 공개 조회 API | -153 | ✅ |
 | ~~가스 대납 (EIP-712 릴레이)~~ | ~~-155~~ | **제거됨** (아래) |
 
@@ -115,7 +115,7 @@ cd 03_Chain/listener
 npm install
 cp .env.example .env      # 값을 채운다
 npm run dev               # --watch
-npm test                  # node:test, 9건
+npm test                  # node:test
 ```
 
 **개인키는 `.env` 에만 둔다.** `.gitignore` 에 들어가 있고, 커밋하면 즉시 폐기하고 새로 만들어야 한다.
@@ -166,6 +166,7 @@ POST /ops/reward/session-claim                    투표 세션 완주 보상 (-
 POST /ops/reward/game                             안목 게임 세트 보상 (-161)
 POST /ops/reward/accrued                          지갑 연결 시 적립분 일괄 mint (-161)
 POST /ops/work/register                           작품 지문 등록 (-157)
+GET  /ops/tx/:txHash                              내부 전용 tx 상태 조회 (-154, 아래 참고)
 ```
 
 > **★ 2026-09-11 — `/chain/read/*` 세 개(`season`/`checkpoint`/`tx`) 폐쇄.** Nginx에 `/chain` location이
@@ -192,6 +193,31 @@ POST /ops/work/register                           작품 지문 등록 (-157)
 > 문자열**로 받는다(예: `"15"`, `"220.5"`) — Spring이 BigInteger 없이 다룰 수 있게, 그리고
 > 온체인 raw 값을 그대로 노출하지 않게 하기 위해서다. 서버가 `ethers.parseUnits(amount, 18)`
 > 로 변환해 컨트랙트에 넘긴다.
+
+> **★ 2026-09-11 — 트랜잭션 상태 추적(`src/txStore.js` + `src/confirmWatcher.js`) 완료
+> (Jira -154, 담당 범위 2·3번).** 위 모든 write 엔드포인트는 브로드캐스트에 성공하면
+> `txStore`에 `SUBMITTED`로 기록한다. 백그라운드 워커(`confirmWatcher`)가 5초마다(설정
+> `CHAIN_POLL_INTERVAL_MS`) 영수증을 폴링해 컨펌 수가 기준(`CHAIN_CONFIRMATIONS`, 기본
+> 3)에 도달하면 `CONFIRMED`로, mined됐지만 revert됐으면 `VOIDED`로 갱신한다 — §7 상태
+> 머신 그대로다. `VOIDED`는 실패한 블록 직전 상태에서 `eth_call`을 재현해 커스텀 에러
+> 이름을 최선을 다해 복원한다(완벽하진 않다 — 같은 블록의 앞선 tx 효과까지는 못
+> 되돌린다).
+>
+> **season/checkpoint 봉인만** CONFIRMED가 되는 순간 Spring에 `POST
+> /internal/chain/confirmed`를 1회성으로 호출한다(Chain_API_명세_v2.md §4 "예외" —
+> 운영 알림). reward/work 계열은 Spring이 이미 자기 트리거로 202를 받아갔으므로 별도
+> 알림이 필요 없다 — 그 결과는 Spring/프론트가 각자 공개 RPC로 직접 확인한다(§1).
+>
+> 저장소는 **메모리뿐이다.** Redis/Postgres를 새로 놓지 않았다 — 데모 규모에서 그럴
+> 필요가 없다고 판단했다. 재시작하면 비므로, 시작 시 `watcher.backfill()`이 최근 500
+> 블록(`CHAIN_BACKFILL_BLOCKS`)에서 릴레이어가 보낸 트랜잭션을 다시 찾아 채운다 — 이때
+> 복구된 항목은 어떤 엔드포인트가 보냈는지 알 수 없어 `kind: "unknown"`으로 남고,
+> Spring 알림 대상에서 자동으로 빠진다(모르는 걸 season/checkpoint로 잘못 알리는 것보다
+> 안전).
+>
+> `GET /ops/tx/:txHash`는 이 상태를 내부에서 들여다보는 디버깅용이다 — `/chain/read/tx`
+> 폐쇄(§1)의 대체가 아니다. Spring/프론트에게 열어주는 API가 아니라 우리끼리 운영 중
+> 확인용으로만 쓴다.
 
 **쓰기 두 건은 dry-run 먼저 한다.** `staticCall` 로 시뮬레이션해서 revert 하면 트랜잭션을
 아예 만들지 않고, `SeasonRegistry` 커스텀 에러(`AlreadySealed`·`InvalidPeriod` 등)를

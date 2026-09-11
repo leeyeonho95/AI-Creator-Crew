@@ -15,6 +15,7 @@
 
 const express = require("express");
 const { ethers } = require("ethers");
+const { createTxStore } = require("../txStore");
 
 // 내부망 + 헤더 키. 컨테이너 내부에서만 붙는 것을 전제한다.
 function internalAuth(config) {
@@ -86,7 +87,10 @@ async function dryRunThenSend(signedContract, method, args) {
   return signedContract[method](...args);
 }
 
-function opsRoutes(chain, config) {
+// store는 기본값을 둔다 — 기존 테스트/호출부가 store 없이 opsRoutes(chain, config)를
+// 그대로 불러도 깨지지 않게 하기 위해서다. 실제 서버(index.js)는 index.js에서 만든
+// 하나의 store를 confirmWatcher와 공유해서 넘긴다.
+function opsRoutes(chain, config, store = createTxStore()) {
   const router = express.Router();
   router.use(internalAuth(config));
   router.use(express.json({ limit: "64kb" }));
@@ -145,6 +149,10 @@ function opsRoutes(chain, config) {
         datasetRoot, eloParamsHash, ranking, voterAudit,
       ]);
 
+      // kind: "season-seal" — confirmWatcher가 CONFIRMED 확인 시 Spring에
+      // POST /internal/chain/confirmed 로 1회 알린다(§4 "예외", Jira -154).
+      store.record(tx.hash, { kind: "season-seal", meta: { styleId, seasonNo } });
+
       res.status(202).json({ txHash: tx.hash, status: "pending" });
     } catch (e) {
       if (e.isRevert) return handleSealRevert(e, res);
@@ -177,6 +185,8 @@ function opsRoutes(chain, config) {
       const contract = chain.seasonSigned();
       const tx = await dryRunThenSend(contract, "sealDailyCheckpoint", [styleId, dayDate, dailyRoot]);
 
+      store.record(tx.hash, { kind: "checkpoint-seal", meta: { styleId, dayDate } });
+
       res.status(202).json({ txHash: tx.hash, status: "pending", dayDate });
     } catch (e) {
       if (e.isRevert) return handleCheckpointRevert(e, res, req.body?.styleId);
@@ -208,6 +218,10 @@ function opsRoutes(chain, config) {
       const contract = chain.tokenSigned();
       const tx = await dryRunThenSend(contract, "claimSessionReward", [voterAddress, sessionId, pairCount]);
 
+      // reward/work 계열은 Spring 알림 대상이 아니다(§4) — 이미 Spring이 자기 트리거로
+      // 호출해 202를 받아갔다. 그래도 Node 내부 재시도 판단을 위해 상태는 추적해 둔다.
+      store.record(tx.hash, { kind: "reward-session-claim", meta: { voterAddress, sessionId } });
+
       res.status(202).json({ txHash: tx.hash, status: "pending" });
     } catch (e) {
       if (e.isRevert) return handleRewardRevert(e, res);
@@ -238,6 +252,8 @@ function opsRoutes(chain, config) {
 
       const contract = chain.tokenSigned();
       const tx = await dryRunThenSend(contract, "claimGameReward", [playerAddress, setId, wei]);
+
+      store.record(tx.hash, { kind: "reward-game", meta: { playerAddress, setId } });
 
       res.status(202).json({ txHash: tx.hash, status: "pending" });
     } catch (e) {
@@ -271,6 +287,8 @@ function opsRoutes(chain, config) {
 
       const contract = chain.tokenSigned();
       const tx = await dryRunThenSend(contract, "claimAccruedReward", [address, wei]);
+
+      store.record(tx.hash, { kind: "reward-accrued", meta: { address } });
 
       res.status(202).json({ txHash: tx.hash, status: "pending" });
     } catch (e) {
@@ -314,11 +332,24 @@ function opsRoutes(chain, config) {
         styleId, contentHash, metadataHash, ORIGIN_MAP[origin], creatorAddress, metadataURI,
       ]);
 
+      store.record(tx.hash, { kind: "work-register", meta: { contentHash, creatorAddress } });
+
       res.status(202).json({ txHash: tx.hash, status: "pending" });
     } catch (e) {
       if (e.isRevert) return handleWorkRevert(e, res);
       next(e);
     }
+  });
+
+  // ── GET /tx/:txHash — 내부 전용 상태 조회 (Jira -154) ─────
+  // `/chain/read/tx`는 폐쇄됐다(Chain_API_명세_v2.md §1) — 이건 그 대체가 아니라
+  // 내부 디버깅/운영용이다. Spring/프론트는 여전히 공개 RPC로 직접 확인해야 한다.
+  router.get("/tx/:txHash", (req, res) => {
+    const record = store.get(req.params.txHash);
+    if (!record) {
+      return res.status(404).json({ error: { code: "TX_NOT_FOUND" } });
+    }
+    res.json(record);
   });
 
   // ── 아래는 착수 예정 (구현 안 됨) ─────────────────────────
@@ -418,4 +449,4 @@ function handleCheckpointRevert(e, res, styleId) {
   }
 }
 
-module.exports = { opsRoutes, internalAuth, dryRunThenSend };
+module.exports = { opsRoutes, internalAuth, dryRunThenSend, ORIGIN_MAP };

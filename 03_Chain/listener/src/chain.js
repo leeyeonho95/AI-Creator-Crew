@@ -13,6 +13,25 @@ const SEASON_ABI = require("./abi/SeasonRegistry.json");
 const TOKEN_ABI = require("./abi/CrewToken.json");
 const WORK_ABI = require("./abi/WorkRegistry.json");
 
+// 트랜잭션이 mined는 됐지만 revert된 경우(§7 VOIDED) 커스텀 에러 이름을 복원하는 데 쓴다.
+// confirmWatcher는 범용 폴러라 tx별로 "어느 컨트랙트를 대상으로 했는지" 따로 기억해두지
+// 않으므로, 세 컨트랙트의 에러를 모두 아는 인터페이스를 만들어 순서대로 시도한다.
+const ALL_INTERFACES = [SEASON_ABI, TOKEN_ABI, WORK_ABI].map((abi) => new ethers.Interface(abi));
+
+/** revert 데이터(hex)에서 커스텀 에러 이름·인자를 복원한다. 못 알아보면 null. */
+function decodeRevertData(data) {
+  if (!data) return null;
+  for (const iface of ALL_INTERFACES) {
+    try {
+      const parsed = iface.parseError(data);
+      if (parsed) return { errorName: parsed.name, args: Array.from(parsed.args) };
+    } catch {
+      // 이 인터페이스가 아는 에러가 아니다 — 다음 걸 시도한다.
+    }
+  }
+  return null;
+}
+
 function createChain(config) {
   const provider = new ethers.JsonRpcProvider(config.chain.rpcUrl, {
     chainId: config.chain.chainId,
@@ -55,6 +74,8 @@ function createChain(config) {
 
     has: (name) => isDeployed(config, name),
 
+    decodeRevertData,
+
     async status() {
       const [balance, blockNumber, nonce] = await Promise.all([
         provider.getBalance(relayer.address),
@@ -71,4 +92,4 @@ function createChain(config) {
   };
 }
 
-module.exports = { createChain, SEASON_ABI, TOKEN_ABI, WORK_ABI };
+module.exports = { createChain, SEASON_ABI, TOKEN_ABI, WORK_ABI, decodeRevertData };
