@@ -3,11 +3,11 @@
 > v1 → v2: 독립 기술 검토(`Chain_API_명세_v1_기술검토.md`) 반영판. 바뀐 것만 표시했고, 나머지는 v1과 동일.
 > 대상: `블록체인_기술_스펙.md` §6-1~6-8을 154번 1차 하위작업 기준으로 엔드포인트 단위로 재구성한 문서. 스펙 본문과 갈리면 스펙 §6이 원본.
 >
-> 컨트랙트 구현 상태(2026-09-11): `SeasonRegistry`는 SSAFY 체인에 배포·검증 완료(-159 완료). `CrewToken`(-156)은
-> 컨트랙트 코드·테스트 완료, 활동 보상 지급 로직(-161, `claimSessionReward`/`claimGameReward`/`claimAccruedReward`)까지
-> 구현·테스트·listener 연결 완료, 실배포 대기. `WorkRegistry`(-157)는 컨트랙트 코드·테스트·배포 스크립트 완료,
-> 실배포 대기. `MentoringEscrow`(-207) 미착수. `/chain/tx/*`는 컨트랙트가 나오기 전까지 요청/응답 포맷 합의용
-> 초안이며, **§8에 정리된 항목은 서동호님(Spring)과 별도로 맞춰야 한다.**
+> 컨트랙트 구현 상태(2026-09-11): `SeasonRegistry`·`CrewToken`(-156, `PaidUnlock` 포함)·`WorkRegistry`(-157)
+> 모두 SSAFY 체인에 배포 완료. `CrewToken`은 활동 보상 지급 로직(-161, `claimSessionReward`/`claimGameReward`/
+> `claimAccruedReward`, 금액 상한 `MAX_ACCRUED_SETTLE` 포함)까지 listener 연결·테스트 완료. `WorkRegistry`도
+> `POST /ops/work/register` listener 연결 완료. `MentoringEscrow`(-207) 미착수. `/chain/tx/*`는 컨트랙트가
+> 나오기 전까지 요청/응답 포맷 합의용 초안이며, **§8에 정리된 항목은 서동호님(Spring)과 별도로 맞춰야 한다.**
 
 ## 0. 라우팅 3분류 (스펙 §6-2)
 
@@ -203,6 +203,38 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 > 적립분이 10,000 T를 넘을 일은 없으므로(가입 100 T + 세션 다수를 합쳐도 이 자릿수는 아님), 그 이상이 들어오면
 > Spring 계산 오류로 보고 온체인에서 막는다.
 
+### POST `/ops/work/register` — v2 신설 (2026-09-11, -157 실구현 반영)
+
+> `WorkRegistry`(-157) 컨트랙트가 SSAFY 체인에 배포되면서 listener 라우트를 연결했다.
+> `register(styleId, contentHash, metadataHash, origin, creatorAddress, metadataURI)`를
+> 그대로 감싼다. `register()`는 `ORACLE_ROLE`(Node 릴레이어)만 호출 가능 — 유저가 직접
+> 호출하는 함수가 아니다. "이 창작자가 실제로 이 작품을 만들었다"는 판정은 오프체인 검수
+> (`moderation_logs`)에서 이미 끝나 있고, 이 엔드포인트는 그 결과를 사후 수정 불가능하게
+> 온체인에 봉인하는 역할만 한다(SeasonRegistry와 같은 신뢰 구조).
+
+```json
+// 요청 — origin은 온체인 enum 정수(0/1)가 아니라 문자열로 받는다("generated" | "uploaded")
+{ "styleId": 3, "contentHash": "0x...", "metadataHash": "0x...",
+  "origin": "generated", "creatorAddress": "0x...", "metadataURI": "ipfs://bafy.../work.json" }
+
+// 202
+{ "txHash": "0x...", "status": "pending" }
+
+// 409 — dry-run 단계에서 감지, 브로드캐스트 안 함 (동일 contentHash 재등록)
+{ "code": "DUPLICATE_CONTENT", "contentHash": "0x...", "existingWorkId": 7 }
+
+// 400
+{ "code": "EMPTY_CONTENT_HASH" }
+{ "code": "EMPTY_METADATA_HASH" }
+{ "code": "INVALID_CREATOR_ADDRESS" }
+{ "code": "VALIDATION_ERROR" }   // styleId/hash 형식/origin 문자열/creatorAddress/metadataURI 검증 실패
+```
+> `DUPLICATE_CONTENT`는 "이 창작자가 이미 등록했는지"가 아니라 **"이 파일(contentHash)이
+> 이미 등록됐는지"**를 보는 가드다(WRK-03, 동일 파일 재등록 방지) — 컨트랙트는 창작자별로
+> 등록 이력을 구분하지 않는다. `origin`을 문자열로 받는 이유는 토큰 금액을 wei가 아니라
+> 10진 문자열로 받는 것과 같다 — 온체인 raw 값(enum 정수)을 요청 바디에 그대로 노출하지
+> 않기 위해서다.
+
 #### `spend()`는 ops 엔드포인트가 아니다 — 2026-09-10 가스 대납 제거 결정 반영
 
 > **문서 정정 (2026-09-11)**: 위 초안에 있던 `/ops/token/spend`(holdId 기반)는 폐기한다. `CrewToken.spend()`는
@@ -375,7 +407,8 @@ Spring                Node                        Ethereum RPC
 ## 10. 남은 것 (다음 스텝)
 
 1. §8/`Chain_API_v2_Spring_논의사항.md`를 서동호님과 맞추기 — Day 7~9 실제 구현 전 필수.
-2. `CrewToken`(-156)·`WorkRegistry`(-157) 실배포 후 `deployments/ssafy.json` 주소를 `06_Infra/.env`에 반영.
+2. ~~`CrewToken`(-156)·`WorkRegistry`(-157) 실배포~~ — **완료(2026-09-11)**. `deployments/ssafy.json` 주소를
+   `06_Infra/.env`에 반영하는 작업만 남음 — 로컬엔 `06_Infra/.env` 실체가 없어 인프라 담당자 확인 필요.
 3. `MentoringEscrow`(-207) 착수 시 `/chain/tx/*` 상세 확정.
 4. **§0의 `/chain/read` Nginx 접두사 유지/제거 결정** — 공개 조회 착수 전 필수(2026-09-11 신규).
-5. `POST /ops/work/register` listener 연결 — `WorkRegistry`(-157) 컨트랙트는 준비됐고 라우트 연결만 남음.
+5. ~~`POST /ops/work/register` listener 연결~~ — **완료(2026-09-11)**, §2 참고.

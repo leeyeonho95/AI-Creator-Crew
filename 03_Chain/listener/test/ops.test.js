@@ -282,7 +282,7 @@ test("미구현 스텁은 501을 반환한다", async (t) => {
   const { base, close } = await startApp(chain);
   t.after(close);
 
-  for (const path of ["/reward-eligibility", "/work/register", "/mentoring/release"]) {
+  for (const path of ["/reward-eligibility", "/mentoring/release"]) {
     const res = await post(base, path, {}, AUTH);
     assert.equal(res.status, 501, `${path} 는 501이어야 한다`);
     assert.equal(res.body.error.code, "NOT_IMPLEMENTED");
@@ -291,6 +291,7 @@ test("미구현 스텁은 501을 반환한다", async (t) => {
 
 const VOTER = "0x" + "aa".repeat(20);
 const PLAYER = "0x" + "bb".repeat(20);
+const CREATOR = "0x" + "cc".repeat(20);
 
 test("POST /reward/session-claim: 미배포면 503", async (t) => {
   const chain = { has: () => false };
@@ -510,4 +511,154 @@ test("POST /reward/accrued: 미배포면 503", async (t) => {
   const res = await post(base, "/reward/accrued", { address: VOTER, amount: "100" }, AUTH);
   assert.equal(res.status, 503);
   assert.equal(res.body.error.code, "NOT_DEPLOYED");
+});
+
+const validWorkBody = {
+  styleId: 3,
+  contentHash: "0x" + "44".repeat(32),
+  metadataHash: "0x" + "55".repeat(32),
+  origin: "generated",
+  creatorAddress: CREATOR,
+  metadataURI: "ipfs://bafy.../work.json",
+};
+
+test("POST /work/register: 미배포면 503", async (t) => {
+  const chain = { has: () => false };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/work/register", validWorkBody, AUTH);
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error.code, "NOT_DEPLOYED");
+});
+
+test("POST /work/register: styleId/hash/origin/creatorAddress/metadataURI 검증", async (t) => {
+  const chain = { has: () => true };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const badStyle = await post(base, "/work/register", { ...validWorkBody, styleId: 256 }, AUTH);
+  assert.equal(badStyle.status, 400);
+
+  const badContentHash = await post(base, "/work/register", { ...validWorkBody, contentHash: "0x1234" }, AUTH);
+  assert.equal(badContentHash.status, 400);
+
+  const badMetadataHash = await post(base, "/work/register", { ...validWorkBody, metadataHash: "not-a-hash" }, AUTH);
+  assert.equal(badMetadataHash.status, 400);
+
+  const badOrigin = await post(base, "/work/register", { ...validWorkBody, origin: "scanned" }, AUTH);
+  assert.equal(badOrigin.status, 400);
+
+  const badCreator = await post(base, "/work/register", { ...validWorkBody, creatorAddress: "not-an-address" }, AUTH);
+  assert.equal(badCreator.status, 400);
+
+  const badUri = await post(base, "/work/register", { ...validWorkBody, metadataURI: "" }, AUTH);
+  assert.equal(badUri.status, 400);
+});
+
+test("POST /work/register: 성공하면 register를 호출하고 202를 반환한다 (origin을 enum 정수로 변환)", async (t) => {
+  let sentArgs = null;
+  const chain = {
+    has: () => true,
+    workSigned: () => ({
+      register: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async (...args) => {
+          sentArgs = args;
+          return { hash: "0xwork1" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/work/register", validWorkBody, AUTH);
+  assert.equal(res.status, 202);
+  assert.equal(res.body.txHash, "0xwork1");
+  assert.deepEqual(sentArgs, [
+    3,
+    validWorkBody.contentHash,
+    validWorkBody.metadataHash,
+    0, // generated → 0
+    CREATOR,
+    validWorkBody.metadataURI,
+  ]);
+});
+
+test("POST /work/register: origin \"uploaded\"는 enum 1로 변환한다", async (t) => {
+  let sentArgs = null;
+  const chain = {
+    has: () => true,
+    workSigned: () => ({
+      register: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async (...args) => {
+          sentArgs = args;
+          return { hash: "0xwork2" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/work/register", { ...validWorkBody, origin: "uploaded" }, AUTH);
+  assert.equal(res.status, 202);
+  assert.equal(sentArgs[3], 1);
+});
+
+test("POST /work/register: dry-run에서 DuplicateContent 나면 브로드캐스트 없이 409", async (t) => {
+  let sendCalled = false;
+  const chain = {
+    has: () => true,
+    workSigned: () => ({
+      register: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError("DuplicateContent", [validWorkBody.contentHash, 7n]);
+        },
+        sendImpl: async () => {
+          sendCalled = true;
+          return { hash: "0xshouldnothappen" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/work/register", validWorkBody, AUTH);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "DUPLICATE_CONTENT");
+  assert.equal(res.body.contentHash, validWorkBody.contentHash);
+  assert.equal(res.body.existingWorkId, 7);
+  assert.equal(sendCalled, false, "revert 시 실제 트랜잭션을 보내면 안 된다");
+});
+
+test("POST /work/register: EmptyContentHash/EmptyMetadataHash/InvalidCreatorAddress → 400", async (t) => {
+  const makeChain = (errorName, args = []) => ({
+    has: () => true,
+    workSigned: () => ({
+      register: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError(errorName, args);
+        },
+        sendImpl: async () => ({ hash: "0x0" }),
+      }),
+    }),
+  });
+
+  const cases = [
+    ["EmptyContentHash", "EMPTY_CONTENT_HASH"],
+    ["EmptyMetadataHash", "EMPTY_METADATA_HASH"],
+    ["InvalidCreatorAddress", "INVALID_CREATOR_ADDRESS"],
+  ];
+
+  for (const [errorName, code] of cases) {
+    const { base, close } = await startApp(makeChain(errorName));
+    const res = await post(base, "/work/register", validWorkBody, AUTH);
+    await close();
+    assert.equal(res.status, 400, `${errorName} → 400`);
+    assert.equal(res.body.code, code);
+  }
 });
