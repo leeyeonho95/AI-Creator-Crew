@@ -52,8 +52,15 @@ contract CrewToken is ERC20, AccessControl {
     ///      KST 00~09시 사이 이중 지급 버그가 나지 않는다(기술 스펙 §2-7 v7 수정 ③).
     mapping(address => mapping(uint32 => uint256)) public dailyRewarded;
 
+    /// @dev 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 100 T 포함)을
+    ///      지갑 연결 시점에 한 번에 mint할 때 쓰는 중복 방지 가드. sessionId/setId 공간과
+    ///      분리한다 — 이건 세션 단위 사건이 아니라 주소당 1회뿐인 사건이다
+    ///      (Jira -161 "★ 추가 요구사항 — 지갑 미연결 유저의 적립").
+    mapping(address => bool) public accruedSettled;
+
     event RewardGranted(address indexed to, uint256 indexed id, uint256 amount, bytes32 indexed kind);
     event Spent(address indexed from, uint256 amount, bytes32 indexed reason);
+    event AccruedSettled(address indexed to, uint256 amount);
 
     /// @dev 같은 sessionId/setId로 두 번째 지급을 시도했을 때.
     error AlreadyRewarded(uint256 id);
@@ -63,6 +70,9 @@ contract CrewToken is ERC20, AccessControl {
 
     /// @dev 이 발행을 반영하면 totalSupply가 MAX_SUPPLY를 넘을 때.
     error SupplyCapExceeded(uint256 attempted, uint256 cap);
+
+    /// @dev 이미 정산된 주소에 claimAccruedReward를 다시 시도했을 때.
+    error AlreadySettled(address to);
 
     /// @dev spend()에 AI_STUDIO_GENERATE 이외의 reason이 들어왔을 때 — 잘못된 소비 경로를
     ///      막아 오프체인 집계(어디에 얼마나 쓰였는지)가 항상 알려진 reason만 보도록 한다.
@@ -106,6 +116,35 @@ contract CrewToken is ERC20, AccessControl {
         onlyRole(REWARD_MINTER_ROLE)
     {
         _claimReward(player, setId, amount, keccak256("GAME"));
+    }
+
+    /// @notice 지갑 연결 전 쌓인 오프체인 적립분(가입 보상 100 T 포함)을 지갑 연결 시점에
+    ///         한 번에 mint한다. 지갑이 없던 동안에는 백엔드 token_ledger에만 적립하고,
+    ///         유저가 처음 지갑을 연결하는 순간 이 함수로 누적분을 한 번에 반영한다.
+    ///         이후에는 평소대로 claimSessionReward/claimGameReward가 세션마다 mint한다
+    ///         (Jira -161 "★ 추가 요구사항").
+    ///
+    ///         DAILY_REWARD_CAP을 적용하지 않는다 — 이 mint는 "오늘 새로 버는" 행위가
+    ///         아니라 여러 날에 걸쳐 이미 확정된 적립분을 늦게 반영하는 것이라, 하루 한도로
+    ///         쪼개어 볼 이유가 없다(하루 한도의 목적은 스튜디오 생성 원가 방어선이지 이
+    ///         정산 자체를 막으려는 게 아니다). 총량 상한(MAX_SUPPLY)은 _grantCapped로
+    ///         그대로 적용된다.
+    ///
+    ///         주소당 1회만 허용한다 — accruedSettled로 재호출을 막아 이중 mint를
+    ///         구조적으로 차단한다(멱등 보장).
+    /// @param to 지갑을 막 연결한 유저 주소.
+    /// @param amount 그때까지 오프체인 원장에 쌓인 누적 적립분.
+    function claimAccruedReward(address to, uint256 amount)
+        external
+        onlyRole(REWARD_MINTER_ROLE)
+    {
+        if (amount == 0) revert InvalidAmount();
+        if (accruedSettled[to]) revert AlreadySettled(to);
+
+        accruedSettled[to] = true;
+        _grantCapped(to, amount);
+
+        emit AccruedSettled(to, amount);
     }
 
     /// @notice 플랫폼 소비(스튜디오 이미지 생성) — 소각한다. 다른 유저에게 흘러가는 이전이

@@ -91,7 +91,23 @@ GET  /chain/read/tx/{txHash}                      트랜잭션 상태
 GET  /ops/health                                  릴레이어 nonce·블록
 POST /ops/season/seal                             시즌 봉인      (-154)
 POST /ops/checkpoint/seal                         일 체크포인트  (-154)
+POST /ops/reward/session-claim                    투표 세션 완주 보상 (-161)
+POST /ops/reward/game                             안목 게임 세트 보상 (-161)
+POST /ops/reward/accrued                          지갑 연결 시 적립분 일괄 mint (-161)
 ```
+
+> **★ 2026-09-11 — `/reward/signup` 스텁을 `/reward/accrued`로 바꿨다.** CrewToken이
+> 브랜치에 합쳐지면서 실제 필요가 분명해졌다: "가입 시점의 즉시 지급"이 아니라 "지갑이
+> 생기는 시점의 일괄 정산"이 필요한 함수였다(Jira -161 "★ 추가 요구사항"). 지갑이 없던
+> 동안 쌓인 적립분(가입 보상 100 T 포함)을 지갑 연결 시점에 한 번에 mint한다 — 데모처럼
+> 가입과 동시에 지갑이 있는 경우도 이 경로로 100 T만 담아 1회 호출하면 된다. 컨트랙트의
+> `claimAccruedReward(address to, uint256 amount)`를 그대로 연결한다. 주소당 1회만
+> 허용되고(`accruedSettled`), 재호출은 409 `ALREADY_SETTLED`로 막힌다.
+>
+> 세 엔드포인트 모두 body의 토큰 금액(`amount`)은 wei가 아니라 **사람이 읽는 10진
+> 문자열**로 받는다(예: `"15"`, `"220.5"`) — Spring이 BigInteger 없이 다룰 수 있게, 그리고
+> 온체인 raw 값을 그대로 노출하지 않게 하기 위해서다. 서버가 `ethers.parseUnits(amount, 18)`
+> 로 변환해 컨트랙트에 넘긴다.
 
 **쓰기 두 건은 dry-run 먼저 한다.** `staticCall` 로 시뮬레이션해서 revert 하면 트랜잭션을
 아예 만들지 않고, `SeasonRegistry` 커스텀 에러(`AlreadySealed`·`InvalidPeriod` 등)를
@@ -109,11 +125,8 @@ POST /ops/checkpoint/seal                         일 체크포인트  (-154)
 그 상태로 통합 테스트가 통과해버린다.
 
 ```
-POST /ops/reward/signup          -156   CrewToken ABI 병합 후
-POST /ops/reward/session-claim   -156   CrewToken ABI 병합 후
-POST /ops/reward/game            -156   CrewToken ABI 병합 후
-POST /ops/reward-eligibility     -156   CrewToken 에 대응 함수 없음 — 설계 필요
-POST /ops/work/register          -157   WorkRegistry 착수 후
+POST /ops/reward-eligibility     -161   온체인 자격 판정 없음 — Spring 설계 필요
+POST /ops/work/register          -157   WorkRegistry 컨트랙트는 준비됨 — listener 연결 대기
 POST /ops/mentoring/release      -207   MentoringEscrow 착수 후
 ```
 

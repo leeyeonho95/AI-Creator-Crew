@@ -14,6 +14,7 @@
 "use strict";
 
 const express = require("express");
+const { ethers } = require("ethers");
 
 // 내부망 + 헤더 키. 컨테이너 내부에서만 붙는 것을 전제한다.
 function internalAuth(config) {
@@ -32,6 +33,26 @@ const ZERO_HASH = "0x" + "0".repeat(64);
 
 function isHex32(v) {
   return typeof v === "string" && HEX32.test(v);
+}
+
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const DECIMAL_RE = /^\d+(\.\d+)?$/;
+
+function isAddress(v) {
+  return typeof v === "string" && ADDRESS_RE.test(v);
+}
+
+// 토큰 금액은 v2 스펙대로 "사람이 읽는 단위" 10진 문자열로 받는다(예: "20", "15.5").
+// wei(18자리 정수)로 직접 받지 않는 이유: Spring 쪽에서 BigInteger 없이 다루기 쉽고,
+// season/checkpoint의 hex 필드처럼 온체인 raw 값을 그대로 노출하지 않는 편이 실수를 줄인다.
+// 소수점 18자리를 넘는 값은 parseUnits가 던지므로 여기서 그대로 400으로 변환한다.
+function parseTokenAmount(v) {
+  if (typeof v !== "string" || !DECIMAL_RE.test(v)) return null;
+  try {
+    return ethers.parseUnits(v, 18);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -158,22 +179,113 @@ function opsRoutes(chain, config) {
     }
   });
 
+  // ── POST /ops/reward/session-claim ───────────────────────
+  // 세션 완주 보상 (Jira -161). Spring이 vote_sessions에서 완주·자격을 확인한 뒤 호출한다 —
+  // 여기서는 sessionId 재사용만 막고(rewardedSessions), 자격 판정은 하지 않는다.
+  router.post("/reward/session-claim", async (req, res, next) => {
+    try {
+      if (!chain.has("token")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "CrewToken 미배포" } });
+      }
+      const b = req.body || {};
+      const { voterAddress, sessionId, pairCount } = b;
+
+      if (!isAddress(voterAddress)) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "voterAddress는 0x 주소여야 한다" } });
+      }
+      if (!Number.isInteger(sessionId) || sessionId < 0) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "sessionId는 0 이상 정수여야 한다" } });
+      }
+      if (!Number.isInteger(pairCount) || pairCount < 0 || pairCount > 65535) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "pairCount는 0~65535 정수여야 한다" } });
+      }
+
+      const contract = chain.tokenSigned();
+      const tx = await dryRunThenSend(contract, "claimSessionReward", [voterAddress, sessionId, pairCount]);
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleRewardRevert(e, res);
+      next(e);
+    }
+  });
+
+  // ── POST /ops/reward/game ────────────────────────────────
+  // 안목 게임 세트 보상 (Jira -161). 세트당 단가는 오프체인에서 계산해 amount로 넘긴다.
+  router.post("/reward/game", async (req, res, next) => {
+    try {
+      if (!chain.has("token")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "CrewToken 미배포" } });
+      }
+      const b = req.body || {};
+      const { playerAddress, setId, amount } = b;
+
+      if (!isAddress(playerAddress)) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "playerAddress는 0x 주소여야 한다" } });
+      }
+      if (!Number.isInteger(setId) || setId < 0) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "setId는 0 이상 정수여야 한다" } });
+      }
+      const wei = parseTokenAmount(amount);
+      if (wei === null) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "amount는 10진 토큰 수량 문자열이어야 한다(예: \"15\")" } });
+      }
+
+      const contract = chain.tokenSigned();
+      const tx = await dryRunThenSend(contract, "claimGameReward", [playerAddress, setId, wei]);
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleRewardRevert(e, res);
+      next(e);
+    }
+  });
+
+  // ── POST /ops/reward/accrued ─────────────────────────────
+  // 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 100 T 포함)을 지갑
+  // 연결 시점에 한 번에 mint한다(Jira -161 "★ 추가 요구사항"). 원래 "/reward/signup"으로
+  // 스텁돼 있었지만, 실제 필요는 "가입 시점의 즉시 지급"이 아니라 "지갑이 생기는 시점의
+  // 일괄 정산"이라 이름을 바꿨다 — 데모처럼 가입과 동시에 지갑이 있는 경우도 이 경로를
+  // 그대로 쓴다(가입 보상만 담아 1회 호출). 주소당 1회만 허용되고(accruedSettled),
+  // 두 번째 호출은 409 ALREADY_SETTLED로 막힌다.
+  router.post("/reward/accrued", async (req, res, next) => {
+    try {
+      if (!chain.has("token")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "CrewToken 미배포" } });
+      }
+      const b = req.body || {};
+      const { address, amount } = b;
+
+      if (!isAddress(address)) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "address는 0x 주소여야 한다" } });
+      }
+      const wei = parseTokenAmount(amount);
+      if (wei === null) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "amount는 10진 토큰 수량 문자열이어야 한다(예: \"100\")" } });
+      }
+
+      const contract = chain.tokenSigned();
+      const tx = await dryRunThenSend(contract, "claimAccruedReward", [address, wei]);
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleRewardRevert(e, res);
+      next(e);
+    }
+  });
+
   // ── 아래는 착수 예정 (구현 안 됨) ─────────────────────────
   //
-  // POST /reward/signup          가입 보상      — CrewToken(-156) 배포 후 (ABI 아직 이 브랜치에 없음)
-  // POST /reward/session-claim   세션 완주 보상  — 같음, claimSessionReward()로 연결 예정
-  // POST /reward/game            안목 게임 보상  — 같음, claimGameReward()로 연결 예정
-  // POST /reward-eligibility     봇 판정 반영    — CrewToken에 대응 함수 없음, 설계 필요
-  // POST /work/register          작품 지문 등록  — WorkRegistry(-157) 필요
+  // POST /reward-eligibility     봇 판정 반영    — CrewToken에 대응 함수 없음(온체인 자격
+  //                               판정은 -161 스펙상 도입하지 않는다). Spring/오프체인 설계 필요
+  // POST /work/register          작품 지문 등록  — WorkRegistry(-157) 컨트랙트는 준비됨,
+  //                               listener 라우트 연결은 별도 작업으로 남긴다
   // POST /mentoring/release      멘토링 지급     — MentoringEscrow(-207) 필요
   //
   // 스텁을 200 으로 두면 Spring 이 성공으로 오인한다. 501 로 명시한다.
   const pending = {
-    "/reward/signup": "가입 보상 — CrewToken(-156) ABI 병합 후",
-    "/reward/session-claim": "세션 완주 보상 — CrewToken(-156) ABI 병합 후",
-    "/reward/game": "안목 게임 보상 — CrewToken(-156) ABI 병합 후",
-    "/reward-eligibility": "봇 판정 반영 — CrewToken에 대응 함수 없음, 설계 필요",
-    "/work/register": "작품 지문 등록 — WorkRegistry(-157) 착수 후",
+    "/reward-eligibility": "봇 판정 반영 — 온체인 자격 판정 없음, Spring 설계 필요",
+    "/work/register": "작품 지문 등록 — WorkRegistry(-157) 컨트랙트 준비됨, listener 연결 대기",
     "/mentoring/release": "멘토링 지급 — MentoringEscrow(-207) 착수 후",
   };
 
@@ -198,6 +310,27 @@ function handleSealRevert(e, res) {
       return res.status(400).json({ code: "EMPTY_ROOT" });
     case "EmptyDataset":
       return res.status(400).json({ code: "EMPTY_DATASET" });
+    default:
+      return res.status(400).json({ code: "VALIDATION_ERROR", message: e.errorName });
+  }
+}
+
+function handleRewardRevert(e, res) {
+  switch (e.errorName) {
+    case "AlreadyRewarded":
+      return res.status(409).json({ code: "ALREADY_REWARDED", id: e.errorArgs[0]?.toString?.() });
+    case "AlreadySettled":
+      return res.status(409).json({ code: "ALREADY_SETTLED", address: e.errorArgs[0] });
+    case "DailyCapExceeded":
+      return res.status(409).json({
+        code: "DAILY_CAP_EXCEEDED",
+        address: e.errorArgs[0],
+        day: Number(e.errorArgs[1]),
+      });
+    case "SupplyCapExceeded":
+      return res.status(409).json({ code: "SUPPLY_CAP_EXCEEDED" });
+    case "InvalidAmount":
+      return res.status(400).json({ code: "INVALID_AMOUNT" });
     default:
       return res.status(400).json({ code: "VALIDATION_ERROR", message: e.errorName });
   }

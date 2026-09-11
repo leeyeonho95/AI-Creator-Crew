@@ -10,6 +10,7 @@ const { ethers } = require("ethers");
 const { isDeployed, requireContract } = require("./config");
 
 const SEASON_ABI = require("./abi/SeasonRegistry.json");
+const TOKEN_ABI = require("./abi/CrewToken.json");
 
 function createChain(config) {
   const provider = new ethers.JsonRpcProvider(config.chain.rpcUrl, {
@@ -41,6 +42,11 @@ function createChain(config) {
     /** 봉인용 SeasonRegistry — SEALER_ROLE 필요 */
     seasonSigned: () => contract("season", SEASON_ABI, { signed: true }),
 
+    /** 읽기 전용 CrewToken */
+    token: () => contract("token", TOKEN_ABI),
+    /** 보상 지급용 CrewToken — REWARD_MINTER_ROLE 필요 (배포 시 릴레이어 주소에 부여) */
+    tokenSigned: () => contract("token", TOKEN_ABI, { signed: true }),
+
     has: (name) => isDeployed(config, name),
 
     async status() {
@@ -59,4 +65,4 @@ function createChain(config) {
   };
 }
 
-module.exports = { createChain, SEASON_ABI };
+module.exports = { createChain, SEASON_ABI, TOKEN_ABI };

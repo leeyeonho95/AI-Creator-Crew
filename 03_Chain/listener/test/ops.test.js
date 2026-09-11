@@ -282,16 +282,207 @@ test("미구현 스텁은 501을 반환한다", async (t) => {
   const { base, close } = await startApp(chain);
   t.after(close);
 
-  for (const path of [
-    "/reward/signup",
-    "/reward/session-claim",
-    "/reward/game",
-    "/reward-eligibility",
-    "/work/register",
-    "/mentoring/release",
-  ]) {
+  for (const path of ["/reward-eligibility", "/work/register", "/mentoring/release"]) {
     const res = await post(base, path, {}, AUTH);
     assert.equal(res.status, 501, `${path} 는 501이어야 한다`);
     assert.equal(res.body.error.code, "NOT_IMPLEMENTED");
   }
+});
+
+const VOTER = "0x" + "aa".repeat(20);
+const PLAYER = "0x" + "bb".repeat(20);
+
+test("POST /reward/session-claim: 미배포면 503", async (t) => {
+  const chain = { has: () => false };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 1, pairCount: 10 }, AUTH);
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error.code, "NOT_DEPLOYED");
+});
+
+test("POST /reward/session-claim: voterAddress/sessionId/pairCount 검증", async (t) => {
+  const chain = { has: () => true };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const bad1 = await post(base, "/reward/session-claim", { voterAddress: "not-an-address", sessionId: 1, pairCount: 10 }, AUTH);
+  assert.equal(bad1.status, 400);
+
+  const bad2 = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: -1, pairCount: 10 }, AUTH);
+  assert.equal(bad2.status, 400);
+
+  const bad3 = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 1, pairCount: 70000 }, AUTH);
+  assert.equal(bad3.status, 400);
+});
+
+test("POST /reward/session-claim: 성공하면 claimSessionReward를 호출하고 202를 반환한다", async (t) => {
+  let sentArgs = null;
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimSessionReward: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async (...args) => {
+          sentArgs = args;
+          return { hash: "0xreward1" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 42, pairCount: 10 }, AUTH);
+  assert.equal(res.status, 202);
+  assert.equal(res.body.txHash, "0xreward1");
+  assert.deepEqual(sentArgs, [VOTER, 42, 10]);
+});
+
+test("POST /reward/session-claim: dry-run에서 AlreadyRewarded 나면 브로드캐스트 없이 409", async (t) => {
+  let sendCalled = false;
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimSessionReward: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError("AlreadyRewarded", [42n]);
+        },
+        sendImpl: async () => {
+          sendCalled = true;
+          return { hash: "0xshouldnothappen" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 42, pairCount: 10 }, AUTH);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "ALREADY_REWARDED");
+  assert.equal(sendCalled, false, "revert 시 실제 트랜잭션을 보내면 안 된다");
+});
+
+test("POST /reward/session-claim: DailyCapExceeded → 409", async (t) => {
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimSessionReward: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError("DailyCapExceeded", [VOTER, 20705, 0n, 0n]);
+        },
+        sendImpl: async () => ({ hash: "0x0" }),
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 1, pairCount: 10 }, AUTH);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "DAILY_CAP_EXCEEDED");
+});
+
+test("POST /reward/game: amount는 10진 토큰 수량 문자열로 받아 wei로 변환해 넘긴다", async (t) => {
+  let sentArgs = null;
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimGameReward: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async (...args) => {
+          sentArgs = args;
+          return { hash: "0xgame1" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/game", { playerAddress: PLAYER, setId: 7, amount: "15" }, AUTH);
+  assert.equal(res.status, 202);
+  assert.equal(sentArgs[0], PLAYER);
+  assert.equal(sentArgs[1], 7);
+  assert.equal(sentArgs[2], 15000000000000000000n);
+});
+
+test("POST /reward/game: amount 형식이 틀리면 400", async (t) => {
+  const chain = { has: () => true };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/game", { playerAddress: PLAYER, setId: 7, amount: "not-a-number" }, AUTH);
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+});
+
+test("POST /reward/accrued: 성공하면 claimAccruedReward를 호출하고 202를 반환한다", async (t) => {
+  let sentArgs = null;
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimAccruedReward: mockMethod({
+        staticCallImpl: async () => {},
+        sendImpl: async (...args) => {
+          sentArgs = args;
+          return { hash: "0xaccrued1" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/accrued", { address: VOTER, amount: "220.5" }, AUTH);
+  assert.equal(res.status, 202);
+  assert.equal(sentArgs[0], VOTER);
+  assert.equal(sentArgs[1], 220500000000000000000n);
+});
+
+test("POST /reward/accrued: 두 번째 호출은 AlreadySettled → 409", async (t) => {
+  let sendCalled = false;
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimAccruedReward: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError("AlreadySettled", [VOTER]);
+        },
+        sendImpl: async () => {
+          sendCalled = true;
+          return { hash: "0xshouldnothappen" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/accrued", { address: VOTER, amount: "100" }, AUTH);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "ALREADY_SETTLED");
+  assert.equal(sendCalled, false, "revert 시 실제 트랜잭션을 보내면 안 된다");
+});
+
+test("POST /reward/accrued: address 형식이 틀리면 400", async (t) => {
+  const chain = { has: () => true };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/accrued", { address: "not-an-address", amount: "100" }, AUTH);
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+});
+
+test("POST /reward/accrued: 미배포면 503", async (t) => {
+  const chain = { has: () => false };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/accrued", { address: VOTER, amount: "100" }, AUTH);
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error.code, "NOT_DEPLOYED");
 });

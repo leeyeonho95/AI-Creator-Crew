@@ -4,9 +4,10 @@
 > 대상: `블록체인_기술_스펙.md` §6-1~6-8을 154번 1차 하위작업 기준으로 엔드포인트 단위로 재구성한 문서. 스펙 본문과 갈리면 스펙 §6이 원본.
 >
 > 컨트랙트 구현 상태(2026-09-11): `SeasonRegistry`는 SSAFY 체인에 배포·검증 완료(-159 완료). `CrewToken`(-156)은
-> 컨트랙트 코드·테스트 완료, 실배포 대기. `WorkRegistry`(-157)는 컨트랙트 코드·테스트·배포 스크립트 완료, 실배포 대기.
-> `MentoringEscrow`(-207) 미착수. `/chain/ops/token/*`·`/chain/tx/*`는 컨트랙트가 나오기 전까지 요청/응답 포맷
-> 합의용 초안이며, **§8에 정리된 항목은 서동호님(Spring)과 별도로 맞춰야 한다.**
+> 컨트랙트 코드·테스트 완료, 활동 보상 지급 로직(-161, `claimSessionReward`/`claimGameReward`/`claimAccruedReward`)까지
+> 구현·테스트·listener 연결 완료, 실배포 대기. `WorkRegistry`(-157)는 컨트랙트 코드·테스트·배포 스크립트 완료,
+> 실배포 대기. `MentoringEscrow`(-207) 미착수. `/chain/tx/*`는 컨트랙트가 나오기 전까지 요청/응답 포맷 합의용
+> 초안이며, **§8에 정리된 항목은 서동호님(Spring)과 별도로 맞춰야 한다.**
 
 ## 0. 라우팅 3분류 (스펙 §6-2)
 
@@ -126,43 +127,82 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 { "code": "ALREADY_CHECKPOINTED", "styleId": 3, "dayDate": 20704 }
 ```
 
-### POST `/ops/token/earn`
+### POST `/ops/reward/session-claim`, `/ops/reward/game`, `/ops/reward/accrued` — v2 수정 (2026-09-11, -161 실구현 반영)
+
+> 아래 세 엔드포인트는 위 초안(`/ops/token/earn`)을 대체한다. `CrewToken`(-156) 컨트랙트 코드·테스트가 나오면서
+> 실제 함수 시그니처가 확정됐고(`claimSessionReward`/`claimGameReward`/`claimAccruedReward`, 모두
+> `REWARD_MINTER_ROLE`만 호출 가능), listener(`03_Chain/listener/src/routes/ops.js`)에도 이미 연결·테스트 완료됐다.
+> 실배포(주소 채우기)만 남았다. **토큰 금액은 wei가 아니라 사람이 읽는 10진 문자열로 주고받는다**(예: `"15"`,
+> `"220.5"`) — Node가 `ethers.parseUnits(amount, 18)`로 변환한다.
+
+#### POST `/ops/reward/session-claim` — 투표 세션 완주 보상
 
 ```json
-// 요청 — sessionId가 자연 멱등키 (스펙 §6-7 ALREADY_REWARDED와 동일 원칙)
-{ "voter": "0x...", "sessionId": 123, "pairCount": 10 }
+// 요청 — sessionId가 자연 멱등키(rewardedSessions, ALREADY_REWARDED와 동일 원칙)
+{ "voterAddress": "0x...", "sessionId": 123, "pairCount": 10 }
 
 // 202
 { "txHash": "0x...", "status": "pending" }
 
-// 200 — v2: 같은 sessionId 재청구는 새 트랜잭션을 만들지 않고 원래 결과를 그대로 반환 (기존 v1은 409였음)
-{ "txHash": "0x...(원래 tx)", "status": "confirmed", "code": "ALREADY_REWARDED" }
+// 409 — dry-run 단계에서 감지, 브로드캐스트 안 함
+{ "code": "ALREADY_REWARDED", "id": "123" }
+{ "code": "DAILY_CAP_EXCEEDED", "address": "0x...", "day": 20705 }
 
-// 403
-{ "code": "DAILY_CAP_REACHED" }   // 또는 REWARD_NOT_ELIGIBLE
+// 400
+{ "code": "INVALID_AMOUNT" }   // pairCount가 0
 ```
-> 금액/함수 시그니처는 `CrewToken`(-156) 실배포 후 확정. §8-1 참고.
+> `pairCount`만 넘기면 Node가 `PAIR_REWARD_RATE`(2 T/쌍)를 곱해 mint한다. **rewardEligible 사전 검사(QLT-04/05)는
+> Node/컨트랙트가 하지 않는다** — Spring이 호출 전에 자격을 판정해 자격 없는 유저는 애초에 이 엔드포인트를 부르지
+> 않는 것이 신뢰 경계다(기술 스펙 6-8 신뢰 가정과 동일 원칙).
 
-### POST `/ops/token/spend` — v2 수정 (금액 타입, holdId 규칙)
+#### POST `/ops/reward/game` — 안목 게임 세트 보상
 
 ```json
-// 요청 — 금액 타입은 §8-1에서 팀 결정 필요. 아래는 18-decimals 채택 시 예시
-{ "user": "0x...", "amountBaseUnits": "25000000000000000000", "reason": "AI_STUDIO_GENERATE", "holdId": "b3f1..." }
+// 요청 — setId는 sessionId와 같은 키 공간(둘이 겹치면 안 됨). amount는 세트당 단가를 오프체인에서 계산해 넘긴다
+{ "playerAddress": "0x...", "setId": 456, "amount": "15" }
 
 // 202
 { "txHash": "0x...", "status": "pending" }
 
-// 200 — 같은 holdId + 동일 파라미터 재시도 (멱등 replay, 새 트랜잭션 안 만듦)
-{ "txHash": "0x...(원래 tx)", "status": "confirmed" }
-
-// 409 — v2 신설: 같은 holdId인데 amount/reason/user가 다름 (클라이언트 버그로 간주, 절대 새 값으로 덮어쓰지 않음)
-{ "code": "HOLD_PARAM_MISMATCH" }
-
-// 402/403
-{ "code": "INSUFFICIENT_BALANCE" }
+// 409
+{ "code": "ALREADY_REWARDED", "id": "456" }
+{ "code": "DAILY_CAP_EXCEEDED", "address": "0x...", "day": 20705 }
 ```
-> **v2 신설 — holdId 저장.** Redis(짧은 TTL, 빠른 실패 판단) + Postgres `token_ledger`(권위 있는 최종 기록, 스펙 §6-4와
-> 같은 계층 원칙: 온체인 > DB > 캐시) 이중화. Node 메모리에만 두지 않는다 — 재시작 시 중복 차감 가능.
+
+#### POST `/ops/reward/accrued` — 지갑 연결 시 적립분 일괄 mint (구 `/ops/reward/signup`)
+
+> **명칭 변경 (2026-09-11)**: 초안 단계의 `/ops/reward/signup`을 `/ops/reward/accrued`로 바꿨다. Jira -161
+> "★ 추가 요구사항"이 확정한 실제 필요는 "가입 시점의 즉시 지급"이 아니라 **"지갑이 생기는 시점의 일괄 정산"**
+> 이었다 — 지갑 연결 전에는 가입 보상(100 T)과 그 사이 세션 보상이 Spring `token_ledger`에만 적립되고, 지갑을
+> 연결하는 순간 이 엔드포인트로 누적분을 한 번에 mint한다. 데모처럼 가입과 동시에 지갑이 있는 경우도 이 경로로
+> 100 T만 담아 1회 호출하면 된다.
+
+```json
+// 요청 — amount는 그때까지 Spring token_ledger에 쌓인 누적 적립분 전체
+{ "address": "0x...", "amount": "220.5" }
+
+// 202
+{ "txHash": "0x...", "status": "pending" }
+
+// 409 — 이 주소로 이미 한 번 정산했음 (멱등 가드, accruedSettled)
+{ "code": "ALREADY_SETTLED", "address": "0x..." }
+```
+> **주소당 딱 1회만 호출 가능하다.** Spring은 이 호출이 성공(202)한 뒤에만 `token_ledger`의 미정산 적립분을
+> 0으로 비워야 한다 — 실패했는데 먼저 비우면 그 적립분은 영구히 사라진다. **`DAILY_REWARD_CAP`(하루 100 T)이
+> 적용되지 않는다** — 여러 날에 걸쳐 쌓인 금액을 한 번에 반영하는 것이라 하루 한도로 쪼갤 이유가 없다(총량
+> 상한 `MAX_SUPPLY`는 그대로 적용).
+
+#### `spend()`는 ops 엔드포인트가 아니다 — 2026-09-10 가스 대납 제거 결정 반영
+
+> **문서 정정 (2026-09-11)**: 위 초안에 있던 `/ops/token/spend`(holdId 기반)는 폐기한다. `CrewToken.spend()`는
+> `onlyRole` 제한이 없고 `msg.sender`가 곧 소각 대상이다 — **유저가 자기 지갑(MetaMask)으로 직접 호출**하는
+> 함수이지 Node가 대신 호출해주는 경로가 아니다. `03_Chain/listener/README.md`의 "가스 대납이 없어진 이유"
+> (2026-09-10)와 같은 결정이다: SSAFY 체인은 `gasPrice`가 0이라 유저가 직접 트랜잭션을 보내는 데 비용이 없고,
+> 그래서 Node가 대신 서명해 줄 이유(=대납)가 애초에 사라졌다. Redis/`token_ledger` holdId 이중화 설계도 함께
+> 폐기한다 — Node가 관여하지 않으므로 Node 쪽에 잡아둘 상태가 없다.
+>
+> Spring/프론트은 유저가 `spend(amount, reason)`을 직접 호출한 뒤의 **결과만** `GET /chain/read/tx/:txHash`로
+> 조회하면 된다. §3(`/chain/tx/`)에 이미 있는 "사용자 본인 자산 이동" 성격과 동일하며, 별도 내부 API가 필요 없다.
 
 ## 3. `/chain/tx/` — 공개, 본인 자산 이동
 
@@ -264,21 +304,27 @@ confirmations = latestBlock - receipt.blockNumber + 1 (영수증 있을 때만 �
 
 ## 8. Spring과 확정해야 하는 항목 — v2 신설 (§9에서 상세)
 
-1. 토큰 금액 타입/decimals 정책
+1. ~~토큰 금액 타입/decimals 정책~~ — **확정(2026-09-11)**: `/ops/reward/*` 요청 바디는 10진 문자열(18 decimals,
+   `ethers.parseUnits`로 변환), 응답은 txHash/status뿐이라 별도 금액 필드 없음. `GET /chain/read/balance/:address`
+   응답 포맷은 아직 미확정 — 배포 후 별도 확인 필요.
 2. JWT 발급·클레임 스키마
-3. holdId 발급 주체와 Redis/DB 스키마
+3. ~~holdId 발급 주체와 Redis/DB 스키마~~ — **폐기(2026-09-11)**: `spend()`는 유저가 직접 호출해 Node가
+   관여하지 않는다(§2 "`spend()`는 ops 엔드포인트가 아니다" 참고). Spring이 자체 `token_ledger`에 잔액을
+   추적한다면 그 스키마는 Spring 내부 결정이고 이 문서 범위 밖이다.
 4. `ALREADY_REWARDED`/멱등 replay 응답을 Spring이 어떻게 처리할지
 5. mock API 기간 동안의 응답 고정값
+6. **`/ops/reward/accrued` 정산 실패 시 재시도 정책** — Spring `token_ledger`를 언제 비울지(202 받은 직후 vs
+   `GET /chain/read/tx/:txHash`로 confirmed 확인 후)가 아직 팀 확정 사항이 아니다(2026-09-11 신규).
 
 > 상세 논의 안건은 별도 문서 `Chain_API_v2_Spring_논의사항.md` 참고.
 
-## 9. Spring ↔ Node 시퀀스 (write tx 1건 예시, `/ops/token/earn`)
+## 9. Spring ↔ Node 시퀀스 (write tx 1건 예시, `/ops/reward/session-claim`)
 
 ```text
 Spring                Node                        Ethereum RPC
   |                     |                                |
-  |-- POST /ops/token/earn ------------->|                |
-  |   {voter, sessionId, pairCount}      |                |
+  |-- POST /ops/reward/session-claim --->|                |
+  |   {voterAddress, sessionId, pairCount}|                |
   |                     |-- eth_call (dry-run) ---------->|
   |                     |<-- OK (revert 없음) -------------|
   |                     |   [revert면: 여기서 즉시 409/403/400 반환, 아래로 진행 안 함]
@@ -300,6 +346,7 @@ Spring                Node                        Ethereum RPC
 ## 10. 남은 것 (다음 스텝)
 
 1. §8/`Chain_API_v2_Spring_논의사항.md`를 서동호님과 맞추기 — Day 7~9 실제 구현 전 필수.
-2. `CrewToken`(-156) 실배포 후 `/ops/token/*` 함수 시그니처를 실제 컨트랙트에 맞춰 갱신.
+2. `CrewToken`(-156)·`WorkRegistry`(-157) 실배포 후 `deployments/ssafy.json` 주소를 `06_Infra/.env`에 반영.
 3. `MentoringEscrow`(-207) 착수 시 `/chain/tx/*` 상세 확정.
 4. **§0의 `/chain/read` Nginx 접두사 유지/제거 결정** — 공개 조회 착수 전 필수(2026-09-11 신규).
+5. `POST /ops/work/register` listener 연결 — `WorkRegistry`(-157) 컨트랙트는 준비됐고 라우트 연결만 남음.

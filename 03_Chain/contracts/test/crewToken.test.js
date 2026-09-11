@@ -183,6 +183,70 @@ describe("CrewToken — 활동 보상 mint + 소비 (#156)", function () {
     });
   });
 
+  describe("claimAccruedReward — 지갑 연결 시 적립분 일괄 mint (-161 ★ 추가 요구사항)", function () {
+    it("REWARD_MINTER_ROLE이 호출하면 amount만큼 mint되고 AccruedSettled 이벤트가 난다", async function () {
+      const amount = ethers.parseUnits("120", 18); // 가입 100 T + 그 사이 쌓인 세션분 예시. 하루 한도(100 T)를 넘는 값.
+      await expect(token.connect(rewardMinter).claimAccruedReward(voter.address, amount))
+        .to.emit(token, "AccruedSettled")
+        .withArgs(voter.address, amount);
+
+      expect(await token.balanceOf(voter.address)).to.equal(amount);
+    });
+
+    it("DAILY_REWARD_CAP을 넘는 금액도 한 번에 정산된다 — 하루 한도가 적용되지 않는다", async function () {
+      const overDailyCap = DAILY_CAP + ethers.parseUnits("50", 18); // 150 T > 100 T 일일 한도
+      await expect(
+        token.connect(rewardMinter).claimAccruedReward(voter.address, overDailyCap)
+      ).to.not.be.reverted;
+      expect(await token.balanceOf(voter.address)).to.equal(overDailyCap);
+    });
+
+    it("정산 후 같은 날 claimSessionReward를 호출해도 일일 한도는 별도로 그대로 적용된다", async function () {
+      // 정산(적립분 catch-up)과 그날의 신규 지급 한도는 별개 회계다 — 정산이 크게 들어와도
+      // 정산 이후의 "그날 새로 버는" 100 T 한도는 그대로 유지되어야 한다.
+      await token.connect(rewardMinter).claimAccruedReward(voter.address, DAILY_CAP); // 100 T 정산
+      await expect(token.connect(rewardMinter).claimSessionReward(voter.address, 1, 50)).to.not.be.reverted; // +100 T 신규
+      expect(await token.balanceOf(voter.address)).to.equal(DAILY_CAP * 2n);
+    });
+
+    it("같은 주소로 두 번째 호출하면 AlreadySettled로 revert한다 (멱등 보장)", async function () {
+      const amount = ethers.parseUnits("100", 18);
+      await token.connect(rewardMinter).claimAccruedReward(voter.address, amount);
+      await expect(
+        token.connect(rewardMinter).claimAccruedReward(voter.address, ethers.parseUnits("1", 18))
+      )
+        .to.be.revertedWithCustomError(token, "AlreadySettled")
+        .withArgs(voter.address);
+    });
+
+    it("amount가 0이면 InvalidAmount로 revert한다", async function () {
+      await expect(
+        token.connect(rewardMinter).claimAccruedReward(voter.address, 0)
+      ).to.be.revertedWithCustomError(token, "InvalidAmount");
+    });
+
+    it("REWARD_MINTER_ROLE이 아니면 revert한다 (AccessControl)", async function () {
+      await expect(
+        token.connect(other).claimAccruedReward(voter.address, ethers.parseUnits("10", 18))
+      )
+        .to.be.revertedWithCustomError(token, "AccessControlUnauthorizedAccount")
+        .withArgs(other.address, REWARD_MINTER_ROLE);
+    });
+
+    it("MAX_SUPPLY를 넘기는 정산은 SupplyCapExceeded로 revert한다 — 총량 상한은 그대로 적용된다", async function () {
+      const overSupply = MAX_SUPPLY + 1n;
+      await expect(
+        token.connect(rewardMinter).claimAccruedReward(voter.address, overSupply)
+      ).to.be.revertedWithCustomError(token, "SupplyCapExceeded");
+    });
+
+    it("서로 다른 주소는 각자 1회씩 정산할 수 있다", async function () {
+      const amount = ethers.parseUnits("100", 18);
+      await token.connect(rewardMinter).claimAccruedReward(voter.address, amount);
+      await expect(token.connect(rewardMinter).claimAccruedReward(player.address, amount)).to.not.be.reverted;
+    });
+  });
+
   describe("spend — 스튜디오 생성 소비 (소각)", function () {
     beforeEach(async function () {
       await token.connect(rewardMinter).claimSessionReward(voter.address, 1, 50); // 100 T 보유
