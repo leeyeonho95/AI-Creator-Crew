@@ -25,7 +25,9 @@ function fallbackFor(pathname: string): string {
   return PATH.HOME
 }
 
-export function BackButton() {
+/** 머리말과 같은 줄에 놓을 때는 아래 여백을 뺀다.
+ *  화면을 한 눈에 담아야 하는 곳에서 줄 하나가 통째로 아깝다 */
+export function BackButton({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
@@ -39,7 +41,7 @@ export function BackButton() {
     <button
       onClick={goBack}
       aria-label="뒤로"
-      className="mb-5 inline-flex size-8 items-center justify-center rounded-full border border-line-2 bg-surface text-ink-2 transition hover:border-ink-2 hover:text-ink"
+      className={`${inline ? '' : 'mb-5'} inline-flex size-8 items-center justify-center rounded-full border border-line-2 bg-surface text-ink-2 transition hover:border-ink-2 hover:text-ink`}
     >
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path
