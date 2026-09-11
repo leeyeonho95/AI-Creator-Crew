@@ -43,6 +43,16 @@ contract CrewToken is ERC20, AccessControl {
     ///         운영 배포 스크립트는 10_000_000e18을 넘긴다 — 결정 3 문서 그대로.
     uint256 public immutable MAX_SUPPLY;
 
+    /// @notice claimAccruedReward 1회 호출당 상한. DAILY_REWARD_CAP을 의도적으로 안 걸었기
+    ///         때문에(정산은 여러 날 누적분을 한 번에 반영하는 것이라 하루 한도로 쪼갤 이유가
+    ///         없음) amount의 유일한 온체인 방어선이 MAX_SUPPLY(전체 발행량 상한) 하나뿐이었다.
+    ///         이 amount는 전적으로 Spring token_ledger 값을 신뢰하는 구조라, 값 하나가
+    ///         잘못 넘어와도 온체인에서 걸러줄 장치가 사실상 없었던 셈이다(코드 리뷰 반영,
+    ///         2026-09-11). 데모 규모(100명 미만)에서 한 사람의 지갑 미연결 적립분이
+    ///         10,000 T를 넘을 일은 없다(가입 100 T + 세션 다수를 합쳐도 이 자릿수는 아니다) —
+    ///         그 이상이 들어오면 Spring 계산 오류일 가능성이 높다고 보고 여기서 막는다.
+    uint256 public constant MAX_ACCRUED_SETTLE = 10_000e18;
+
     /// @dev sessionId(투표)와 setId(안목 게임)가 같은 키 공간을 쓴다 — 세션당/세트당 1회 지급만
     ///      허용한다. 오프체인에서 두 id가 겹치지 않도록 발급해야 한다(기술 스펙 §2-7 v8 확정).
     mapping(uint256 => bool) public rewardedSessions;
@@ -73,6 +83,9 @@ contract CrewToken is ERC20, AccessControl {
 
     /// @dev 이미 정산된 주소에 claimAccruedReward를 다시 시도했을 때.
     error AlreadySettled(address to);
+
+    /// @dev claimAccruedReward의 amount가 MAX_ACCRUED_SETTLE을 넘을 때.
+    error AccruedTooLarge(uint256 amount);
 
     /// @dev spend()에 AI_STUDIO_GENERATE 이외의 reason이 들어왔을 때 — 잘못된 소비 경로를
     ///      막아 오프체인 집계(어디에 얼마나 쓰였는지)가 항상 알려진 reason만 보도록 한다.
@@ -132,6 +145,11 @@ contract CrewToken is ERC20, AccessControl {
     ///
     ///         주소당 1회만 허용한다 — accruedSettled로 재호출을 막아 이중 mint를
     ///         구조적으로 차단한다(멱등 보장).
+    ///
+    ///         amount는 전적으로 Spring token_ledger 값을 그대로 신뢰한다 — 온체인에서는
+    ///         그 값이 "맞는" 적립분인지 재계산할 방법이 없다. 대신 MAX_ACCRUED_SETTLE로
+    ///         1회 호출당 상한을 둬서, 값 하나가 잘못 넘어와도 피해 범위를 그 상한 안으로
+    ///         제한한다(코드 리뷰 반영, 2026-09-11).
     /// @param to 지갑을 막 연결한 유저 주소.
     /// @param amount 그때까지 오프체인 원장에 쌓인 누적 적립분.
     function claimAccruedReward(address to, uint256 amount)
@@ -139,6 +157,7 @@ contract CrewToken is ERC20, AccessControl {
         onlyRole(REWARD_MINTER_ROLE)
     {
         if (amount == 0) revert InvalidAmount();
+        if (amount > MAX_ACCRUED_SETTLE) revert AccruedTooLarge(amount);
         if (accruedSettled[to]) revert AlreadySettled(to);
 
         accruedSettled[to] = true;

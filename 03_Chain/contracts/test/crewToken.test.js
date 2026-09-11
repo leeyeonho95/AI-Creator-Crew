@@ -245,6 +245,36 @@ describe("CrewToken — 활동 보상 mint + 소비 (#156)", function () {
       await token.connect(rewardMinter).claimAccruedReward(voter.address, amount);
       await expect(token.connect(rewardMinter).claimAccruedReward(player.address, amount)).to.not.be.reverted;
     });
+
+    it("MAX_ACCRUED_SETTLE(10,000 T)을 넘는 amount는 AccruedTooLarge로 revert한다 (코드 리뷰 반영)", async function () {
+      const tooLarge = ethers.parseUnits("10001", 18);
+      await expect(
+        token.connect(rewardMinter).claimAccruedReward(voter.address, tooLarge)
+      )
+        .to.be.revertedWithCustomError(token, "AccruedTooLarge")
+        .withArgs(tooLarge);
+    });
+
+    it("MAX_ACCRUED_SETTLE 값 자체는 컨트랙트 상수로 10,000 T다", async function () {
+      expect(await token.MAX_ACCRUED_SETTLE()).to.equal(ethers.parseUnits("10000", 18));
+    });
+
+    it("정확히 MAX_ACCRUED_SETTLE 만큼은 성공한다 (경계값, 총량 상한이 넉넉한 배포에서)", async function () {
+      // 이 describe의 공용 token은 테스트용으로 MAX_SUPPLY를 1000 T로 작게 잡아뒀다(위 참고) —
+      // 10,000 T 정산 자체를 경계값으로 확인하려면 총량 상한이 그보다 넉넉한 별도 배포가 필요하다.
+      const factory = await ethers.getContractFactory("CrewToken");
+      const bigSupplyToken = await factory.deploy(
+        admin.address,
+        rewardMinter.address,
+        ethers.parseUnits("20000", 18)
+      );
+      await bigSupplyToken.waitForDeployment();
+
+      const atCap = ethers.parseUnits("10000", 18);
+      await expect(bigSupplyToken.connect(rewardMinter).claimAccruedReward(voter.address, atCap)).to.not.be
+        .reverted;
+      expect(await bigSupplyToken.balanceOf(voter.address)).to.equal(atCap);
+    });
   });
 
   describe("spend — 스튜디오 생성 소비 (소각)", function () {

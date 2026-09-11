@@ -331,6 +331,8 @@ function handleRewardRevert(e, res) {
       return res.status(409).json({ code: "SUPPLY_CAP_EXCEEDED" });
     case "InvalidAmount":
       return res.status(400).json({ code: "INVALID_AMOUNT" });
+    case "AccruedTooLarge":
+      return res.status(400).json({ code: "ACCRUED_TOO_LARGE" });
     default:
       return res.status(400).json({ code: "VALIDATION_ERROR", message: e.errorName });
   }

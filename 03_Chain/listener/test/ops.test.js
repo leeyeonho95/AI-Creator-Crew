@@ -467,6 +467,31 @@ test("POST /reward/accrued: 두 번째 호출은 AlreadySettled → 409", async 
   assert.equal(sendCalled, false, "revert 시 실제 트랜잭션을 보내면 안 된다");
 });
 
+test("POST /reward/accrued: AccruedTooLarge → 400", async (t) => {
+  let sendCalled = false;
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimAccruedReward: mockMethod({
+        staticCallImpl: async () => {
+          throw revertError("AccruedTooLarge", [10001000000000000000000n]);
+        },
+        sendImpl: async () => {
+          sendCalled = true;
+          return { hash: "0xshouldnothappen" };
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/accrued", { address: VOTER, amount: "10001" }, AUTH);
+  assert.equal(res.status, 400);
+  assert.equal(res.body.code, "ACCRUED_TOO_LARGE");
+  assert.equal(sendCalled, false, "revert 시 실제 트랜잭션을 보내면 안 된다");
+});
+
 test("POST /reward/accrued: address 형식이 틀리면 400", async (t) => {
   const chain = { has: () => true };
   const { base, close } = await startApp(chain);
