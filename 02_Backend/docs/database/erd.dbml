@@ -148,6 +148,7 @@ Table tags {
   category varchar(50) [not null]
   code varchar(100) [not null]
   display_name varchar(100) [not null]
+  sort_order int
   active boolean [not null, default: true]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]

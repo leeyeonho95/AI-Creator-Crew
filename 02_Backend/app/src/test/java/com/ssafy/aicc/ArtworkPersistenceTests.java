@@ -52,13 +52,13 @@ class ArtworkPersistenceTests {
 		List<String> versions = jdbcClient.sql("""
 				SELECT version
 				FROM flyway_schema_history
-				WHERE version IN ('2', '3') AND success
+				WHERE version IN ('2', '3', '4') AND success
 				ORDER BY installed_rank
 				""")
 				.query(String.class)
 				.list();
 
-		assertThat(versions).containsExactly("2", "3");
+		assertThat(versions).containsExactly("2", "3", "4");
 	}
 
 	@Test
@@ -74,7 +74,7 @@ class ArtworkPersistenceTests {
 				null
 		));
 
-		Tag style = tagRepository.saveAndFlush(Tag.create(TagCategory.STYLE, "digital-art", "디지털 아트"));
+		Tag style = tagRepository.saveAndFlush(Tag.createStyle("digital-art", "디지털 아트", 100));
 		Tag hashtag = tagRepository.saveAndFlush(Tag.create(TagCategory.HASHTAG, "night-city", "야경"));
 		artworkTagRepository.saveAllAndFlush(List.of(
 				ArtworkTag.assign(artwork, style, true, TagSource.AI, new BigDecimal("0.9321")),
@@ -95,8 +95,8 @@ class ArtworkPersistenceTests {
 	void rejectsMoreThanOnePrimaryStyle() {
 		Long creatorId = createUser("primary-style-creator");
 		Artwork artwork = artworkRepository.saveAndFlush(pendingArtwork(creatorId, "works/primary/original.png"));
-		Tag firstStyle = tagRepository.saveAndFlush(Tag.create(TagCategory.STYLE, "photo", "실사"));
-		Tag secondStyle = tagRepository.saveAndFlush(Tag.create(TagCategory.STYLE, "anime", "애니메이션"));
+		Tag firstStyle = tagRepository.saveAndFlush(Tag.createStyle("photo", "실사", 100));
+		Tag secondStyle = tagRepository.saveAndFlush(Tag.createStyle("anime", "애니메이션", 101));
 
 		artworkTagRepository.saveAndFlush(
 				ArtworkTag.assign(artwork, firstStyle, true, TagSource.AI, new BigDecimal("0.8000"))

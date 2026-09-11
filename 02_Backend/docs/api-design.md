@@ -45,16 +45,19 @@ JSON 성공 응답은 `{"data": ...}` envelope로 통일한다. 단건은 `{"dat
 | POST /api/auth/local/login | local 전용 | 개발 계정 키 → 서비스 토큰; 운영 라우트 미등록 |
 | GET /api/users/me | USER | 내 프로필 |
 | PATCH /api/users/me | USER | nickname 등 allowlist; role/userId 변경 금지 |
+| GET /api/styles | 공개 | 고정 Style 목록·표시 순서·공개 작품 수 |
+| GET /api/tags/suggest | 공개 | 선택 Hashtag와 함께 쓰인 Hashtag 최대 5개 |
+| GET /api/works | 공개 | style, tags, sort, cursor → Topic 없는 공개 작품 요약 |
 | GET /api/topics | 공개 | status, keyword, page, size → 목록·작품 수 |
 | GET /api/topics/{topicId} | 공개 | 목적·규칙·기간·canSubmit/canVote |
-| GET /api/topics/{topicId}/artworks | 공개 | tag, sort, page, size → 공개 작품 요약 |
-| POST /api/artworks | USER | 일반 작품·파일 정보 → `UPLOAD_PENDING` Artwork, Presigned URL과 필수 Header |
-| POST /api/topics/{topicId}/artworks | USER | `topic_id`가 설정된 `UPLOAD_PENDING` Artwork와 Presigned URL |
-| POST /api/artworks/{artworkId}/upload-complete | 소유자 | S3 객체 존재·크기·MIME 확인 → `ACTIVE` |
-| GET /api/artworks/{artworkId} | 공개/소유자 | 공개 메타데이터·이미지·태그; 원문 Prompt 제외 |
-| GET /api/users/me/artworks | USER | 본인 작품·분석 상태 |
-| GET /api/artworks/{artworkId}/prompt | 소유자/열람권 | 비공개 원문; 첫 Sprint는 소유자만 |
-| GET /api/artworks/{artworkId}/analysis | 소유자 | Stretch: Job 상태/태그/재시도 가능 여부 |
+| GET /api/topics/{topicId}/works | 공개 | tag, sort, page, size → 공개 작품 요약 |
+| POST /api/works | USER | 일반 작품·파일 정보 → `UPLOAD_PENDING` Artwork, Presigned URL과 필수 Header |
+| POST /api/topics/{topicId}/works | USER | `topic_id`가 설정된 `UPLOAD_PENDING` Artwork와 Presigned URL |
+| POST /api/works/{artworkId}/upload-complete | 소유자 | S3 객체 존재·크기·MIME 확인 → `ACTIVE` |
+| GET /api/works/{artworkId} | 공개/소유자 | 공개 메타데이터·이미지·태그; 원문 Prompt 제외 |
+| GET /api/users/me/works | USER | 본인 작품·분석 상태 |
+| GET /api/works/{artworkId}/prompt | 소유자/열람권 | 비공개 원문; 첫 Sprint는 소유자만 |
+| GET /api/works/{artworkId}/analysis | 소유자 | Stretch: Job 상태/태그/재시도 가능 여부 |
 
 본문의 사용자·가격·상태·`topic_id`는 신뢰하지 않는다. 일반 API는 `topic_id = null`, Topic 경로 API는 경로의 Topic ID를 서버가 설정한다. 기존 일반 작품을 Topic에 참가시키거나 생성 후 Topic을 바꾸는 API는 없다. Artwork 생성만으로 공개·투표 가능한 작품이 되지 않으며 완료 API에서 S3 객체를 확인한 뒤 `ACTIVE`로 전환한다.
 
@@ -81,10 +84,10 @@ JSON에서 bigint ID는 문자열로 표현하는 안이다. Token 금액도 최
 | 평가 | POST /api/play/{sessionId}/pick | pairId, winnerId, elapsedMs; Pair 검증·1회 소비 후 Vote 즉시 저장 |
 | 평가 | POST /api/play/{sessionId}/finish | 완료 조건 확인·결과 반환·멱등 보상 요청 |
 | 보상 | GET /api/users/me/missions/daily | 행이 없으면 진행도 0을 계산해 반환하며 조회만으로 DB 행을 만들지 않음 |
-| 평가 | GET /api/artworks/{id}/rating | 현재 Rating·비교 수·알고리즘 버전 |
+| 평가 | GET /api/works/{id}/rating | 현재 Rating·비교 수·알고리즘 버전 |
 | 평가 | GET /api/topics/{id}/rankings | 잠정/최종 구분, 자격 미달 표시 |
 | Token | GET /api/tokens/balance, GET /api/tokens/transactions | 내 잔액·Provider·기준 시각·거래 상태 |
-| 학습 | POST /api/artworks/{id}/prompt-purchases | 서버 가격 확정, 멱등 구매; 진행 중은 202 |
+| 학습 | POST /api/works/{id}/prompt-purchases | 서버 가격 확정, 멱등 구매; 진행 중은 202 |
 | 학습 | POST /api/mentoring/questions | 본인 자료·공개 범위 |
 | 학습 | POST /api/mentoring/questions/{id}/answers | 유효 Mentor 자격 |
 | 학습 | POST /api/mentoring/questions/{id}/adoption | 질문 소유자, answerId가 같은 질문에 속함 |

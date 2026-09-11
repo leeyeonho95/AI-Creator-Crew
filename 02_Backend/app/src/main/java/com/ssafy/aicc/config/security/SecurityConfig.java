@@ -62,8 +62,8 @@ public class SecurityConfig {
 								"/api/styles",
 								"/api/tags/**",
 								"/api/topics/**",
-								"/api/artworks",
-								"/api/artworks/*",
+								"/api/works",
+								"/api/works/*",
 								"/api/rankings/**",
 								"/api/play/demo",
 								"/api/seasons/**"

@@ -25,12 +25,13 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | V1 | `V1__create_users_and_auth_identities.sql` | users, auth_identities | 로그인 provider와 계정 정책 |
 | V2 | `V2__create_artworks.sql` | artworks, artwork_generation_metadata | Storage, 파일 제한, 작품 상태와 Prompt 공개 정책 |
 | V3 | `V3__create_tags_and_artwork_tags.sql` | tags, artwork_tags | Style 8종 taxonomy와 Hashtag 정규화 정책 |
+| V4 | `V4__add_style_catalog_fields.sql` | tags 확장 및 기본 STYLE data | Style 표시 순서, 한국어 Hashtag code, 고정 Style 8종 |
 
 별도 `styles`, `upload_assets`, `topic_entries` 테이블은 만들지 않는다. Style은 `tags.category = 'STYLE'`, 일반 Hashtag는 `tags.category = 'HASHTAG'`로 관리한다. `artworks`에는 `topic_id`를 두지 않는다.
 
 완료 조건:
 
-- 빈 PostgreSQL에 V1~V3가 순서대로 적용된다.
+- 빈 PostgreSQL에 V1~V4가 순서대로 적용된다.
 - 같은 migration을 다시 확인해도 이미 성공한 버전은 건너뛴다.
 - JPA `ddl-auto=validate`가 통과한다.
 - 사용자·Artwork, Artwork·Metadata, Artwork·Tag 관계가 FK로 보호된다.
@@ -109,7 +110,7 @@ Topic, Round, Season, Mentoring, Creator Portfolio, 안목 Game, AI Mentoring, A
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. V1~V3는 현재 적용 순서이며 V4 이후 번호는 후속 기능 착수 시 최신 상태를 다시 확인한다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. V1~V4는 현재 적용 순서이며 V5 이후 번호는 후속 기능 착수 시 최신 상태를 다시 확인한다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.
 - 테이블 생성 SQL에는 PK, FK, Unique, CHECK와 필수 인덱스를 함께 넣는다.
 - 데이터가 있는 테이블에 NOT NULL 컬럼을 추가할 때는 nullable 추가 → backfill → 검증 → NOT NULL 순서로 나눈다.

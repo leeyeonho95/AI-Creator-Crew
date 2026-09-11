@@ -33,6 +33,9 @@ public class Tag {
 	@Column(name = "display_name", nullable = false, length = 100)
 	private String displayName;
 
+	@Column(name = "sort_order")
+	private Integer sortOrder;
+
 	@Column(nullable = false)
 	private boolean active;
 
@@ -62,6 +65,12 @@ public class Tag {
 		return new Tag(category, code, displayName);
 	}
 
+	public static Tag createStyle(String code, String displayName, int sortOrder) {
+		Tag tag = new Tag(TagCategory.STYLE, code, displayName);
+		tag.sortOrder = sortOrder;
+		return tag;
+	}
+
 	public Long getId() {
 		return id;
 	}
@@ -78,8 +87,11 @@ public class Tag {
 		return displayName;
 	}
 
+	public Integer getSortOrder() {
+		return sortOrder;
+	}
+
 	public boolean isActive() {
 		return active;
 	}
 }
-
