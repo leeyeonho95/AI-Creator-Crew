@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
 import { AuthResultSchema, AvailabilityCheckSchema } from '@/shared/api/schema'
+import type { OAuthProvider } from '@/shared/api/schema'
 import { meQueryKey } from '../model/session'
 
 /** 아이디·닉네임 중복 확인. 입력 중에 부르므로 디바운스는 부르는 쪽에서 한다 */
@@ -31,6 +32,21 @@ export function useLogin() {
   return useMutation({
     mutationFn: (body: { handle: string; password: string; remember: boolean }) =>
       request('/auth/login', AuthResultSchema, { method: 'POST', body }),
+    onSuccess: (r) => qc.setQueryData(meQueryKey, r.me),
+  })
+}
+
+/** 구글·카카오로 계속하기.
+ *
+ *  **실서버에서는 이 자리가 리다이렉트다.** 브라우저를 제공자에게 보내고
+ *  콜백에서 코드를 받아 서버가 세션을 만든다. 여기서 토큰을 받아 들고 있으면
+ *  안 된다 — 프론트가 access token 을 만지는 순간 XSS 한 방에 계정이 넘어간다.
+ *  BE 가 붙기 전까지는 목이 곧바로 로그인 상태를 내려준다. */
+export function useOAuth() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (provider: OAuthProvider) =>
+      request(`/auth/oauth/${provider}`, AuthResultSchema, { method: 'POST' }),
     onSuccess: (r) => qc.setQueryData(meQueryKey, r.me),
   })
 }

@@ -1,0 +1,236 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setupServer } from 'msw/node'
+import { handlers } from '@/mocks/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import RankWorksPage from '@/pages/RankWorksPage'
+import RankUsersPage from '@/pages/RankUsersPage'
+import MyWorksPage from '@/pages/MyWorksPage'
+import { myWorks, rankAllround, rankCreators, rankWorks, workDetail } from '@/mocks/fixtures'
+import { MEASURING_THRESHOLD, RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
+
+/* 랭킹 · 내 작품 통합 테스트.
+ *
+ * 배치보다 **규칙**을 본다. 여기서 지키려는 것은 다섯 가지다 —
+ * 20경기 미만 제외, 상위 3개 평균, 승률로 정렬하지 않기, 스타일을 항상 하나
+ * 고른 상태로 두기, 경기가 모자라면 「측정 중」.
+ * 전부 화면을 조금만 손대면 조용히 깨지는 것들이다.
+ *
+ * 올라운더는 탭을 없앴지만 **집계 규칙은 남겨서 계속 검사한다.** 나중에 칭호
+ * 뱃지로 되살릴 때 그대로 쓴다. §6.6
+ */
+
+const server = setupServer(...handlers)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+describe('§6.4 · §6.6 집계 규칙', () => {
+  it('20경기 미만 작품은 랭킹에 없다', () => {
+    const rows = rankWorks(null)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const w of rows) expect(w.matchCount).toBeGreaterThanOrEqual(RANKING_THRESHOLD)
+  })
+
+  it('창작자 점수는 상위 3개의 평균이다 — 전체 평균이 아니다', () => {
+    const ranked = rankWorks(null)
+    const rows = rankCreators(null)
+    expect(rows.length).toBeGreaterThan(0)
+
+    // 전체 평균으로 바꿔도 통과하는 테스트면 의미가 없다.
+    // 둘이 실제로 갈리는 창작자가 있는지 같이 확인한다
+    let differs = false
+
+    for (const c of rows) {
+      const mine = ranked.filter((w) => workDetail(w.workId)!.creator.handle === c.handle)
+      expect(mine).toHaveLength(c.countedWorks)
+      expect(c.countedWorks).toBeGreaterThanOrEqual(3)
+
+      const top3 = [...mine].sort((a, b) => b.rating - a.rating).slice(0, 3)
+      const expected = Math.round(top3.reduce((s, w) => s + w.rating, 0) / 3)
+      expect(c.score).toBe(expected)
+      expect(c.tier).toBe(tierOf(expected))
+
+      const overall = Math.round(mine.reduce((s, w) => s + w.rating, 0) / mine.length)
+      if (overall !== expected) differs = true
+    }
+
+    expect(differs).toBe(true)
+  })
+
+  it('창작자 랭킹은 점수 내림차순이다', () => {
+    const rows = rankCreators(null)
+    for (let i = 1; i < rows.length; i++) {
+      expect(rows[i - 1]!.score).toBeGreaterThanOrEqual(rows[i]!.score)
+    }
+  })
+
+  it('올라운더는 골드 이상 스타일 수로 센다 — 하나도 없으면 목록에 없다', () => {
+    const rows = rankAllround()
+    expect(rows.length).toBeGreaterThan(0)
+
+    for (const r of rows) {
+      expect(r.goldStyles).toBeGreaterThan(0)
+      expect(r.styleIds).toHaveLength(r.goldStyles)
+      // 골드로 센 스타일은 실제로 그 스타일에서 골드 이상이어야 한다
+      for (const id of r.styleIds) {
+        const at = rankCreators(id).find((c) => c.handle === r.handle)!
+        expect(['GOLD', 'PLATINUM', 'DIAMOND']).toContain(at.tier)
+      }
+      if (r.titles.includes('ALLROUNDER')) expect(r.goldStyles).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('올라운더는 스타일 수 내림차순, 동점이면 점수 합', () => {
+    const rows = rankAllround()
+    for (let i = 1; i < rows.length; i++) {
+      const a = rows[i - 1]!
+      const b = rows[i]!
+      expect(a.goldStyles).toBeGreaterThanOrEqual(b.goldStyles)
+      if (a.goldStyles === b.goldStyles) {
+        expect(a.totalScore).toBeGreaterThanOrEqual(b.totalScore)
+      }
+    }
+  })
+})
+
+describe('SC-17 랭킹 화면', () => {
+  it('상위 3작만 액자, 나머지는 표', async () => {
+    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    await screen.findByRole('table', {}, { timeout: 4000 })
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getAllByRole('row').length).toBeGreaterThan(3)
+  })
+
+  it('승률 열은 있지만 정렬은 레이팅으로 한다', async () => {
+    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    const table = await screen.findByRole('table', {}, { timeout: 4000 })
+    expect(within(table).getByText('승률')).toBeInTheDocument()
+
+    const ratings = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((tr) => Number(within(tr).getAllByRole('cell')[3]!.textContent!.replace(/,/g, '')))
+
+    expect(ratings.length).toBeGreaterThan(5)
+    for (let i = 1; i < ratings.length; i++) {
+      expect(ratings[i - 1]!).toBeGreaterThanOrEqual(ratings[i]!)
+    }
+  })
+
+  it('「전체」가 없다 — 스타일이 항상 하나 골라져 있다', async () => {
+    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    await screen.findByRole('table', {}, { timeout: 4000 })
+
+    expect(screen.queryByRole('button', { name: '전체' })).toBeNull()
+    // 주소에 아무것도 없이 들어와도 첫 스타일이 눌려 있다
+    expect(screen.getByRole('button', { name: '사실적' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('스타일을 고르면 주소에 남는다 — 링크로 넘길 수 있어야 한다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    await screen.findByRole('table', {}, { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: '사이버·SF' }))
+    expect(router.state.location.search).toBe('?style=7')
+  })
+
+  it('고른 스타일을 다시 눌러도 해제되지 않는다 — 빈 상태가 없는 필터다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank?style=3' })
+    await screen.findByRole('table', {}, { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: '애니메이션풍' }))
+    expect(router.state.location.search).toBe('?style=3')
+  })
+
+  it('주소에 없는 스타일 id 가 박혀 있어도 첫 스타일로 흘려보낸다', async () => {
+    renderWithProviders(<RankWorksPage />, { route: '/rank?style=999' })
+    await screen.findByRole('table', {}, { timeout: 4000 })
+
+    expect(screen.getByRole('button', { name: '사실적' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('내 위치는 변화량을 등수보다 앞에 둔다', async () => {
+    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    const label = await screen.findByText('내 작품 중 최고', {}, { timeout: 4000 })
+
+    const line = label.closest('div.sticky')!.textContent ?? ''
+    expect(line).toMatch(/\d+위/)
+    expect(line).toContain('지난주 대비')
+    expect(line.indexOf('지난주 대비')).toBeLessThan(line.indexOf('위'))
+  })
+
+  it('창작자 랭킹은 집계 규칙을 화면에 적어둔다', async () => {
+    renderWithProviders(<RankUsersPage />, { route: '/rank/users' })
+    expect(
+      await screen.findByText(/상위 3개 작품 레이팅의 평균/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+
+    // 몇 장이 집계됐는지 — 3장 규칙이 눈에 보여야 한다
+    const list = await screen.findByRole('list', {}, { timeout: 4000 })
+    expect(within(list).getAllByText(/^\d+장$/).length).toBeGreaterThan(0)
+  })
+})
+
+describe('SC-15 내 작품', () => {
+  it('탭 두 개 — 출품한 작품과 보관함', async () => {
+    renderWithProviders(<MyWorksPage />, { route: '/me/works' })
+    expect(await screen.findByRole('button', { name: '출품한 작품' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '보관함' })).toBeInTheDocument()
+  })
+
+  it('경기가 모자란 작품은 레이팅 대신 「측정 중」이다', async () => {
+    // 목에 실제로 그런 작품이 있어야 아래 검사가 의미를 갖는다
+    expect(myWorks().some((w) => w.matchCount < MEASURING_THRESHOLD)).toBe(true)
+
+    // 필터 칩에도 「측정 중」이 있으므로 목록 안에서만 찾는다.
+    // 10개씩 끊기므로 필터를 걸어야 첫 쪽에 나온다
+    renderWithProviders(<MyWorksPage />, { route: '/me/works?filter=measuring' })
+    const list = await screen.findByRole('list', {}, { timeout: 4000 })
+    const measuring = within(list).getAllByText(/측정 중/)
+    expect(measuring.length).toBeGreaterThan(0)
+
+    // 「3전 3패」 대신 얼마나 남았는지를 말한다
+    expect(measuring[0]!.textContent).toMatch(new RegExp(`${MEASURING_THRESHOLD}경기 중 \\d+경기`))
+  })
+
+  it('측정 중인 작품에는 성적 리포트를 안 건다 — 분석할 표본이 없다', async () => {
+    renderWithProviders(<MyWorksPage />, { route: '/me/works?filter=measuring' })
+    const list = await screen.findByRole('list', {}, { timeout: 4000 })
+    const row = within(list)
+      .getAllByText(/측정 중/)[0]!
+      .closest('li')!
+
+    expect(within(row).queryByRole('link', { name: '성적' })).toBeNull()
+    // 숨기기는 언제나 된다
+    expect(within(row).getByRole('button', { name: '숨기기' })).toBeInTheDocument()
+  })
+
+  it('보관함에는 출품하지 않은 작품이 담긴다 — 경기도 레이팅도 없다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MyWorksPage />, { route: '/me/works' })
+    await screen.findByRole('list', {}, { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: '보관함' }))
+
+    // 새 탭 데이터가 올 때까지 이전 목록이 남아 있다. 내용이 바뀔 때까지 기다린다
+    await waitFor(async () => {
+      const rows = within(await screen.findByRole('list')).getAllByRole('listitem')
+      expect(rows.length).toBeGreaterThan(0)
+      // 리그에 올라간 적이 없다. 「측정 중」이 아니라 아직 안 낸 것이고,
+      // 볼 성적도 숨길 것도 없다. 할 수 있는 일은 출품뿐이다
+      for (const row of rows) {
+        expect(within(row).getByText(/아직 출품하지 않았습니다/)).toBeInTheDocument()
+        expect(within(row).queryByText(/측정 중/)).toBeNull()
+        expect(within(row).queryByRole('link', { name: '성적' })).toBeNull()
+        expect(within(row).queryByRole('button', { name: '숨기기' })).toBeNull()
+        expect(within(row).getByRole('button', { name: '출품하기' })).toBeInTheDocument()
+      }
+    })
+  })
+})

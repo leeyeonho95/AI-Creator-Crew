@@ -62,7 +62,22 @@ cd 02_Backend
 
 ```text
 http://localhost:8080/actuator/health
+http://localhost:8080/api/system/status
+http://localhost:8080/swagger-ui.html
 ```
+
+`/actuator/health`는 운영 상태 확인, `/api/system/status`는 Controller → Service → Repository → PostgreSQL 연결 확인에 사용한다. Swagger UI에서는 현재 구현된 외부·내부 API 문서를 선택해 볼 수 있다.
+
+## 자동 테스트와 로컬 컨테이너 구분
+
+`.\gradlew.bat test`는 별도의 Testcontainers PostgreSQL을 임시로 생성한다. 테스트 ApplicationContext만 이 DB에 연결하며 테스트 종료 후 임시 컨테이너도 제거된다. `bootRun`은 `local` profile 설정에 따라 Docker Compose로 계속 실행 중인 로컬 개발용 PostgreSQL에 연결한다.
+
+```text
+bootRun → 로컬 개발용 PostgreSQL
+test    → Testcontainers 임시 PostgreSQL
+```
+
+테스트 종료 후에도 로컬 개발용 PostgreSQL·Redis·MinIO가 Docker Desktop에 보이는 것은 정상이다.
 
 ### 3. pgAdmin 4 접속
 

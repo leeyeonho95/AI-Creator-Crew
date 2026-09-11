@@ -29,6 +29,7 @@ spring:
 
 server:
   shutdown: graceful
+  forward-headers-strategy: framework
 
 management:
   endpoints:
@@ -40,3 +41,9 @@ management:
       probes:
         enabled: true
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    display-request-duration: true
+    doc-expansion: none

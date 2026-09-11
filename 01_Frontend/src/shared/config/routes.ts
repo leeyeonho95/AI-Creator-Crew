@@ -26,7 +26,6 @@ export const PATH = {
 
   RANK: '/rank',
   RANK_USERS: '/rank/users',
-  RANK_ALLROUND: '/rank/allround',
 
   MENTOR: '/mentor',
   MENTOR_ASK: '/mentor/ask',
@@ -60,6 +59,8 @@ export const to = {
   mentorProfile: (userId: string) => `/mentor/${userId}`,
   mentorThread: (id: string) => `/mentor/thread/${id}`,
   workReport: (id: string) => `/me/works/${id}/report`,
+  /** 상대를 지정해 멘토링을 요청한다. 성적 리포트의 천적에서 바로 넘어온다 */
+  mentorAsk: (handle: string) => `/mentor/ask?to=${encodeURIComponent(handle)}`,
   publicProfile: (handle: string) => `/u/${handle}`,
   verifySeason: (styleSlug: string, seasonNo: number | string) =>
     `/verify/${styleSlug}/${seasonNo}`,

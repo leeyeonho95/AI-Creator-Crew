@@ -4,7 +4,8 @@ import { useForm } from 'react-hook-form'
 import { Field } from '@/shared/ui/Field'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
-import { useLogin } from '@/features/account/api/auth'
+import { useLogin, useOAuth } from '@/features/account/api/auth'
+import { SocialAuth } from '@/features/account/ui/SocialAuth'
 
 /* SC-03 로그인.
  *
@@ -27,6 +28,7 @@ interface Form {
 export default function LoginPage() {
   const navigate = useNavigate()
   const login = useLogin()
+  const oauth = useOAuth()
   const { register, handleSubmit } = useForm<Form>({ defaultValues: { remember: true } })
 
   const [failed, setFailed] = useState(false)
@@ -95,6 +97,16 @@ export default function LoginPage() {
           {login.isPending ? '확인 중' : '로그인'}
         </Button>
       </form>
+
+      <div className="mt-6">
+        <SocialAuth
+          onPick={(p) =>
+            oauth.mutate(p, { onSuccess: () => navigate(PATH.HOME, { replace: true }) })
+          }
+          disabled={login.isPending || locked}
+          pending={oauth.isPending ? oauth.variables : null}
+        />
+      </div>
 
       <p className="mt-6 text-center text-sm text-mute">
         계정이 없나요?{' '}

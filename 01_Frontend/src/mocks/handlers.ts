@@ -1,5 +1,6 @@
 import { http, HttpResponse, delay } from 'msw'
 import type { Me } from '@/shared/api/schema'
+import { RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
 import {
   createSession,
   drawPairs,
@@ -7,6 +8,16 @@ import {
   getSession,
   DAILY_REWARD_CAP,
   MIN_WORKS_TO_PLAY,
+  STUDIO_MODELS,
+  classify,
+  createJob,
+  jobStatus,
+  maxPairsFor,
+  myWorks,
+  workReport,
+  rankCreators,
+  rankWorks,
+  studioCreations,
   STYLES,
   WORKS,
   workDetail,
@@ -26,6 +37,10 @@ const BASE = import.meta.env.VITE_API_BASE ?? '/api'
 const url = (path: string) => `${BASE}${path}`
 
 const PAGE_SIZE = 24
+
+/** 목 안에서만 움직이는 값. 홀드가 잔액에 반영되는 걸 보려면 어딘가 들고 있어야 한다 */
+let mockBalance = 1240
+let mockNonce = 7
 
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
@@ -50,7 +65,7 @@ export const handlers = [
         { status: 401 },
       )
     }
-    return HttpResponse.json(MOCK_ME)
+    return HttpResponse.json({ ...MOCK_ME, tokenBalance: mockBalance })
   }),
 
   http.get(url('/styles'), () => HttpResponse.json(STYLES)),
@@ -134,6 +149,7 @@ export const handlers = [
         return {
           styleId: s.id,
           workCount: n,
+          maxPairs: maxPairsFor(s.id),
           playable: n >= MIN_WORKS_TO_PLAY,
           reason: n >= MIN_WORKS_TO_PLAY ? null : `작품 ${MIN_WORKS_TO_PLAY - n}장이 더 필요합니다`,
         }
@@ -200,6 +216,117 @@ export const handlers = [
     return HttpResponse.json({ donePairs: s.picks.length })
   }),
 
+  /* ── 스튜디오 ─────────────────────────────────────────── */
+
+  http.get(url('/studio/models'), () =>
+    HttpResponse.json([...STUDIO_MODELS].sort((a, b) => a.sortOrder - b.sortOrder)),
+  ),
+
+  /** 서버가 완성된 EIP-712 payload 를 내려준다. 프론트는 조립하지 않는다.
+   *  블록체인 2차 회신 B-1·B-3 */
+  http.get(url('/chain/sign-payload'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const action = q.get('action') ?? 'STUDIO_GENERATE'
+    const amount = Number(q.get('amount') ?? 0)
+    await delay(200)
+
+    return HttpResponse.json({
+      domain: {
+        name: 'ARKK',
+        version: '1',
+        chainId: 11155111,
+        verifyingContract: '0x0000000000000000000000000000000000000001',
+      },
+      types: {
+        Spend: [
+          { name: 'action', type: 'string' },
+          { name: 'amount', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+        ],
+      },
+      primaryType: 'Spend',
+      message: {
+        action,
+        amount,
+        nonce: mockNonce++,
+        deadline: Math.floor(Date.now() / 1000) + 600,
+      },
+    })
+  }),
+
+  /** 항상 Spring 으로 온다. Node 는 컨테이너 안에서만 붙는다 */
+  http.post(url('/chain/relay'), async () => {
+    await delay(400)
+    // 즉시 확정이 아니다. 화면은 낙관적으로 반영하고 나중에 정정한다
+    return HttpResponse.json({ status: 'TX_PENDING', txHash: `0x${'ab'.repeat(32)}` })
+  }),
+
+  http.post(url('/studio/generate'), async ({ request }) => {
+    const b = (await request.json()) as { modelId: string; prompt: string }
+    const model = STUDIO_MODELS.find((m) => m.id === b.modelId)
+    if (!model) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: '없는 모델입니다' },
+        { status: 400 },
+      )
+    }
+    if (model.priceToken > mockBalance) {
+      return HttpResponse.json(
+        {
+          code: 'INSUFFICIENT_TOKEN',
+          message: '토큰이 부족합니다',
+          detail: { required: model.priceToken, balance: mockBalance },
+        },
+        { status: 409 },
+      )
+    }
+
+    // 오프체인 홀드. 잔액에서 뺀 것처럼 보인다
+    mockBalance -= model.priceToken
+    const job = createJob(model.priceToken, b.prompt, model.name)
+    await delay(300)
+
+    return HttpResponse.json(
+      { jobId: job.jobId, holdAmount: model.priceToken, balanceAfterHold: mockBalance },
+      { status: 202 },
+    )
+  }),
+
+  http.get(url('/studio/jobs/:id'), ({ params }) => {
+    const s = jobStatus(String(params['id']))
+    if (!s) {
+      return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작업입니다' }, { status: 404 })
+    }
+    return HttpResponse.json(s)
+  }),
+
+  http.get(url('/studio/creations'), () => HttpResponse.json(studioCreations)),
+
+  http.post(url('/studio/upload'), async () => {
+    await delay(700)
+    // 업로드한 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다
+    const w = WORKS[(studioCreations.length * 7 + 3) % WORKS.length]!
+    return HttpResponse.json({
+      workId: w.workId,
+      mediumUrl: w.thumbUrl,
+      width: w.width,
+      height: w.height,
+    })
+  }),
+
+  http.get(url('/studio/works/:id/classification'), async ({ params }) => {
+    await delay(900)
+    return HttpResponse.json(classify(String(params['id'])))
+  }),
+
+  http.post(url('/studio/works/:id/submit'), async ({ params }) => {
+    const found = studioCreations.find((c) => c.workId === String(params['id']))
+    if (found) found.submitted = true
+    await delay(400)
+    return HttpResponse.json({ workId: String(params['id']), submitted: true })
+  }),
+
   http.post(url('/play/:sid/finish'), async ({ params }) => {
     const s = getSession(String(params['sid']))
     if (!s) {
@@ -230,6 +357,29 @@ export const handlers = [
     return HttpResponse.json({
       available: !taken,
       reason: taken ? '이미 쓰는 닉네임입니다' : null,
+    })
+  }),
+
+  /** 소셜 로그인.
+   *
+   *  실서버에서는 제공자로 리다이렉트하고 콜백에서 세션이 만들어진다.
+   *  목에서는 화면 흐름만 볼 수 있으면 되므로 바로 로그인 상태를 준다.
+   *  BE-협의사항 참고 — 토큰은 프론트로 내려오지 않고 httpOnly 쿠키여야 한다. */
+  http.post(url('/auth/oauth/:provider'), async ({ params }) => {
+    const provider = String(params['provider'])
+    await delay(500)
+    return HttpResponse.json({
+      me: {
+        id: '98',
+        handle: `${provider}_user`,
+        nickname: provider === 'kakao' ? '카카오사용자' : '구글사용자',
+        role: 'USER',
+        tokenBalance: 100,
+        profileImage: null,
+        walletAddress: null,
+      },
+      grantedTokens: 100,
+      isNewAccount: true,
     })
   }),
 
@@ -280,31 +430,178 @@ export const handlers = [
     return HttpResponse.json({ pairs })
   }),
 
-  /* ── 랭킹 (미리보기) ───────────────────────────────────── */
+  /* ── 랭킹 ─────────────────────────────────────────────── */
 
-  http.get(url('/rank/works'), ({ request }) => {
+  http.get(url('/rank/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const style = q.get('style')
-    const limit = Number(q.get('limit') ?? 20)
+    const limit = Number(q.get('limit') ?? PAGE_SIZE)
+    const cursor = Number(q.get('cursor') ?? 0)
 
-    let rows = WORKS.filter((w) => w.matchCount >= 20)
-    if (style) rows = rows.filter((w) => w.styleId === style)
-    rows = [...rows].sort((a, b) => b.rating - a.rating)
+    const rows = rankWorks(style)
+    const slice = rows.slice(cursor, cursor + limit)
+    const next = cursor + limit
+    await delay(150)
 
-    const items = rows.slice(0, limit).map((w, i) => {
-      const d = workDetail(w.workId)!
-      return {
-        rank: i + 1,
-        workId: w.workId,
-        thumbUrl: w.thumbUrl,
-        width: w.width,
-        height: w.height,
-        rating: w.rating,
-        matchCount: w.matchCount,
-        creatorNickname: d.creator.nickname,
-        tier: d.creator.tier ?? 'SILVER',
-      }
+    return HttpResponse.json({
+      items: slice.map((w, i) => {
+        const d = workDetail(w.workId)!
+        return {
+          rank: cursor + i + 1,
+          workId: w.workId,
+          thumbUrl: w.thumbUrl,
+          width: w.width,
+          height: w.height,
+          rating: w.rating,
+          matchCount: w.matchCount,
+          winRate: d.winRate,
+          creatorHandle: d.creator.handle,
+          creatorNickname: d.creator.nickname,
+          tier: tierOf(w.rating),
+        }
+      }),
+      nextCursor: next < rows.length ? String(next) : null,
+      hasNext: next < rows.length,
+      total: rows.length,
     })
-    return HttpResponse.json({ items, nextCursor: null, hasNext: false, total: rows.length })
+  }),
+
+  http.get(url('/rank/users'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const rows = rankCreators(q.get('style'))
+    const cursor = Number(q.get('cursor') ?? 0)
+    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
+    await delay(150)
+
+    return HttpResponse.json({
+      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
+      hasNext: cursor + PAGE_SIZE < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  /** 내 위치. **절대 순위보다 변화량을 앞에 둔다.** §7.4 */
+  http.get(url('/rank/me'), async ({ request }) => {
+    const style = new URL(request.url).searchParams.get('style')
+    const rows = rankWorks(style)
+    const mine = myWorks().filter((w) => !style || w.styleId === style)
+
+    let best: unknown = null
+    for (const w of mine) {
+      const at = rows.findIndex((r) => r.workId === w.workId)
+      if (at < 0) continue
+      const cur = best as { rank: number } | null
+      if (!cur || at + 1 < cur.rank) {
+        best = {
+          workId: w.workId,
+          thumbUrl: w.thumbUrl,
+          rank: at + 1,
+          total: rows.length,
+          rating: w.rating,
+          // 지난주 대비. 목이라 작품 번호로 만들어낸다
+          delta: (Number(w.workId) % 3) - 1 === 0 ? null : ((Number(w.workId) * 7) % 41) - 20,
+        }
+      }
+    }
+
+    const waiting = mine.filter((w) => w.matchCount < RANKING_THRESHOLD)
+    await delay(150)
+
+    return HttpResponse.json({
+      best,
+      pending: {
+        works: waiting.length,
+        matchesNeeded: waiting.reduce((s, w) => s + (RANKING_THRESHOLD - w.matchCount), 0),
+      },
+    })
+  }),
+
+  /* ── 내 작품 ──────────────────────────────────────────── */
+
+  /* 내 작품. **여기만 번호 페이지다** — 남이 끼어들지 않는 목록이라 offset 이 안전하다.
+   * 상태와 스타일로 거를 수 있다. §8.5 SC-15 */
+  http.get(url('/me/works'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const tab = q.get('tab') === 'archive' ? 'archive' : 'submitted'
+    // 보관함은 아직 출품 전이라 상태가 하나뿐이다. 걸러봐야 의미가 없고,
+    // 다른 탭에서 걸어둔 필터가 주소에 남아 따라오면 빈 화면만 나온다
+    const filter = tab === 'archive' ? 'all' : (q.get('filter') ?? 'all')
+    const style = tab === 'archive' ? null : q.get('style')
+    const size = Math.min(Number(q.get('size') ?? 10), 50)
+    const page = Math.max(1, Number(q.get('page') ?? 1))
+
+    // 보관함은 스튜디오에서 만들고 아직 출품하지 않은 것
+    const archived = new Set(studioCreations.filter((c) => !c.submitted).map((c) => c.workId))
+
+    const rows = myWorks()
+      .filter((w) => (tab === 'archive' ? archived.has(w.workId) : !archived.has(w.workId)))
+      .map((w) => {
+        const d = workDetail(w.workId)!
+        const i = Number(w.workId) - 1000
+        // 보관함 작품은 리그에 올라간 적이 없다. 레이팅도 경기도 없어야 한다
+        const kept = tab === 'archive'
+        return {
+          workId: w.workId,
+          thumbUrl: w.thumbUrl,
+          width: w.width,
+          height: w.height,
+          styleId: w.styleId,
+          // 상태 네 가지가 다 화면에 나오게 갈라둔다
+          status: kept
+            ? 'approved'
+            : i % 19 === 5
+              ? 'review'
+              : i % 31 === 7
+                ? 'analyzing'
+                : 'approved',
+          rating: kept ? null : d.rating,
+          matchCount: kept ? 0 : w.matchCount,
+          styleRank: kept ? null : d.styleRank,
+          isHidden: kept ? false : i % 23 === 11,
+          createdAt: d.createdAt,
+        }
+      })
+      .filter((r) => !style || r.styleId === style)
+      .filter((r) => {
+        switch (filter) {
+          case 'ranked':
+            return r.matchCount >= RANKING_THRESHOLD && !r.isHidden && r.status === 'approved'
+          case 'measuring':
+            return r.rating === null
+          case 'review':
+            return r.status !== 'approved'
+          case 'hidden':
+            return r.isHidden
+          default:
+            return true
+        }
+      })
+
+    // 걸러낸 뒤 페이지가 범위를 벗어나면 마지막 페이지로 당긴다.
+    // 3페이지를 보다가 필터를 걸면 빈 화면이 나오는 걸 막는다
+    const last = Math.max(1, Math.ceil(rows.length / size))
+    const at = Math.min(page, last)
+
+    await delay(200)
+    return HttpResponse.json({
+      items: rows.slice((at - 1) * size, at * size),
+      total: rows.length,
+      page: at,
+      size,
+    })
+  }),
+
+  /** SC-16 성적 리포트. 계산은 전부 서버 몫이다 — 프론트가 경기 로그를 집계하지 않는다 */
+  http.get(url('/me/works/:id/report'), async ({ params }) => {
+    const r = workReport(String(params['id']))
+    await delay(250)
+    return r ? HttpResponse.json(r) : notFound()
+  }),
+
+  http.post(url('/me/works/:id/hidden'), async ({ request }) => {
+    const b = (await request.json()) as { isHidden: boolean }
+    await delay(250)
+    return HttpResponse.json({ isHidden: b.isHidden })
   }),
 ]
