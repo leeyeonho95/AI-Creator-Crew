@@ -19,6 +19,15 @@
 - 적용: Java 기본 패키지는 `com.ssafy.aicc`, Gradle 프로젝트와 애플리케이션 이름은 `aicc-backend`, 로컬 PostgreSQL database/user 예시는 `aicc`로 사용한다.
 - 예외: `arkk_latest_project_context.md`, `ai_love_it_springboot_backend_plan.md`는 제공받은 원본 자료의 실제 파일명이므로 출처 식별을 위해 변경하지 않는다.
 
+## 2026-09-09: 공통 API 계약과 Style 표현
+
+- 상태: 사용자 결정
+- 외부 업무 API는 별도 버전 segment 없이 `/api` prefix를 사용한다. `/internal`, `/actuator`, OpenAPI 문서 경로는 이 prefix와 분리한다.
+- JSON 성공 응답은 `{"data": ...}` envelope를 사용하고 오류는 `{"code", "message", "traceId", "fields", "details"}` 형태로 중첩 없이 반환한다.
+- Frontend는 Error Code로 사용자 문구를 선택하고 Backend message는 안전한 fallback으로만 사용한다.
+- CORS는 profile별 origin allowlist로 제한하고 credential 허용 시 wildcard origin을 사용하지 않는다.
+- Style은 별도 테이블이 아니라 `tags.category = 'STYLE'`인 Tag로 관리한다.
+
 **확정 방향**은 첨부에서 명시된 기획, **유지**는 기존 기술 결정, **설계 제안**은 이번에 보완한 검토안, **미정**은 담당자 합의가 필요한 값이다. 제안된 Enum·API·제약도 구현 완료나 팀 승인으로 해석하지 않는다.
 
 ## 2026-09-07: 공모전에서 Creator 성장 플랫폼으로 전환
@@ -38,7 +47,7 @@
 
 ## 유지하는 기술 결정
 
-PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Compose 로컬 DB, pgAdmin 4, DBML, snake_case, bigint identity PK를 유지한다. 실제 버전과 실행 파일은 아직 없다. JSONB는 외부 결과 등 유동적인 구조에만 쓰고 핵심 관계는 FK로 표현한다.
+PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Compose 로컬 DB, pgAdmin 4, DBML, snake_case, bigint identity PK를 유지한다. Java 21, Spring Boot 4.1.1과 Gradle Wrapper 9.7.1을 사용한다. JSONB는 외부 결과 등 유동적인 구조에만 쓰고 핵심 관계는 FK로 표현한다.
 
 외부 로그인 식별자와 User는 분리하고 서비스 JWT를 발급한다. 기존 정책인 제공자별 별도 계정과 이메일 자동 병합 금지를 유지한다. 우선 제공자와 JWT 갱신/로그아웃 정책은 정해야 한다. 개발 로그인은 local 전용이며 운영에서 비활성화한다.
 
@@ -103,9 +112,9 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 ## 2026-09-08: 자유 투표와 Redis Pair
 
 - 상태: 사용자 결정
-- 결정: `vote_sessions`와 영구 `vote_pairs` 테이블을 두지 않는다. 투표 화면의 미완료 Pair는 사용자·범위별 Redis 키에 TTL과 함께 저장하고, 실제 제출된 결과만 `votes`에 저장한다.
+- 결정: `vote_sessions`와 영구 `vote_pairs` 테이블을 두지 않는다. 논리적 Vote Session과 투표 화면의 미완료 Pair는 Redis TTL로 관리하고, 실제 제출된 결과만 `votes`에 저장한다. Session은 여러 선발급 Pair와 진행 수를 묶는 임시 상태일 뿐 영구 투표 원장이 아니다.
 - 이유: 사용자는 정해진 횟수의 Session에 들어가는 것이 아니라 원하는 만큼 연속 투표한다. 화면 진입·새로고침만으로 DB 행이 쌓이는 것도 방지해야 한다.
-- 영향: 새로고침에는 같은 Pair를 반환한다. 제출 시 서명된 Pair token/hash로 후보·소유자·만료를 검증하고 한 번만 소비한다. Redis 유실 시 미완료 Pair만 사라지며 영구 투표 기록은 손상되지 않는다.
+- 영향: 새로고침에는 같은 Pair를 반환한다. 제출 시 Pair token/hash로 후보·소유자·만료를 검증하고 실제 Vote를 DB에 즉시 저장한 뒤 한 번만 소비한다. Session 완료는 멱등 처리해 보상을 중복 지급하지 않는다. Redis 유실 시 미완료 Session/Pair만 사라지며 영구 투표 기록은 손상되지 않는다.
 
 ## 2026-09-08: Mission 진행도 지연 생성
 

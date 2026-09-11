@@ -42,6 +42,21 @@ export default function PlayStartPage() {
   const chosen = styleId ? availOf(styleId) : null
   const canStart = !!styleId && chosen?.playable === true && !start.isPending
 
+  // 한 작품은 세션에 한 번만 나온다. 10쌍이면 20장이 필요하다.
+  // 그래서 스타일이 정해져야 고를 수 있는 횟수도 정해진다
+  const tooMany = (v: number | null) => !!chosen && v !== null && v > chosen.maxPairs
+
+  function chooseStyle(id: string) {
+    setStyleId(id)
+    // 20쌍을 고른 채 작은 스타일로 옮기면 조용히 15쌍으로 끝난다.
+    // 속은 기분이 드니까 그 자리에서 가능한 최대로 내린다
+    const max = availOf(id)?.maxPairs
+    if (max !== undefined && target !== null && target > max) {
+      const fit = COUNTS.filter((c) => c.value !== null && c.value <= max).pop()
+      setTarget(fit ? fit.value : null)
+    }
+  }
+
   async function begin() {
     if (!styleId) return
     const session = await start.mutateAsync({ styleId, mode, targetPairs: target })
@@ -68,7 +83,7 @@ export default function PlayStartPage() {
                 selected={styleId === s.id}
                 count={a?.workCount ?? s.workCount}
                 disabled={a ? !a.playable : false}
-                onClick={() => setStyleId(s.id)}
+                onClick={() => chooseStyle(s.id)}
               >
                 {s.name}
               </Chip>
@@ -101,11 +116,23 @@ export default function PlayStartPage() {
       <Field label="횟수">
         <div className="flex gap-2">
           {COUNTS.map((c) => (
-            <Chip key={c.label} selected={target === c.value} onClick={() => setTarget(c.value)}>
+            <Chip
+              key={c.label}
+              selected={target === c.value}
+              disabled={tooMany(c.value)}
+              onClick={() => setTarget(c.value)}
+            >
               {c.label}
             </Chip>
           ))}
         </div>
+        {/* 한 작품은 세션에 한 번만 나온다. 왜 못 고르는지 말해준다 */}
+        {chosen && chosen.playable && (
+          <p className="mt-2 text-xs text-mute">
+            {chosen.workCount}장이 있어서 최대 {chosen.maxPairs}쌍까지 됩니다 · 같은 작품은 한
+            세션에 한 번만 나옵니다
+          </p>
+        )}
       </Field>
 
       <div>

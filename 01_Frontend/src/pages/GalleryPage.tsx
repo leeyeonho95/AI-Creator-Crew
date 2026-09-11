@@ -130,15 +130,29 @@ function EmptyResult({ hasFilter }: { hasFilter: boolean }) {
   )
 }
 
-/** 로딩 중에도 격자 모양을 유지한다. 빈 화면이 번쩍이면 배치가 흔들려 보인다 */
+/** 로딩 중에도 격자 모양을 유지한다. 빈 화면이 번쩍이면 배치가 흔들려 보인다.
+ *  넓은 칸을 섞어두는 것도 진짜 격자와 같은 이유다 */
 function GridSkeleton() {
-  const heights = [220, 300, 180, 260, 340, 200, 280, 240, 190, 320, 210, 270]
+  const cells: Array<[number, number]> = [
+    [220, 1],
+    [300, 1],
+    [180, 2],
+    [260, 1],
+    [340, 1],
+    [200, 1],
+    [280, 2],
+    [240, 1],
+    [190, 1],
+    [320, 1],
+    [210, 1],
+    [270, 1],
+  ]
   return (
-    <div className="columns-2 gap-[13px] sm:columns-3 lg:columns-4">
-      {heights.map((h, i) => (
+    <div className="grid grid-cols-2 gap-[13px] sm:grid-cols-3 lg:grid-cols-4">
+      {cells.map(([h, span], i) => (
         <div
           key={i}
-          className="mb-[13px] animate-pulse rounded-sm bg-sunken"
+          className={`animate-pulse rounded-sm bg-sunken ${span === 2 ? 'sm:col-span-2' : ''}`}
           style={{ height: h }}
         />
       ))}

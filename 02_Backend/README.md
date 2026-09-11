@@ -8,9 +8,13 @@ AICC는 AI Creator Crew의 약자다. AI 이미지를 등록하고 A/B 비교로
 - PostgreSQL 17, Redis 8, MinIO 로컬 Docker Compose 환경
 - `local`, `prod` Spring Profile과 환경변수 기반 연결 설정
 - Flyway V1: `users`, `auth_identities`
+- 공통 응답·오류·Validation·Trace ID 처리
+- Spring Security, CORS, CSRF 기본 정책
+- Swagger/OpenAPI 문서
+- `GET /api/system/status` Controller → Service → Repository → DB smoke 흐름
 - Testcontainers 기반 Spring Context 및 DB 제약조건 테스트
 
-목표 ERD의 나머지 테이블은 기능 개발 단계에 맞춰 새 Flyway migration으로 추가한다. JPA Entity와 실제 API는 아직 구현하지 않았다.
+목표 ERD의 나머지 테이블은 기능 개발 단계에 맞춰 새 Flyway migration으로 추가한다. 인증, Topic, Artwork 등 실제 업무 API와 JPA Entity는 아직 구현하지 않았다.
 
 ## 담당 범위
 
@@ -25,10 +29,11 @@ Spring Boot는 User/Auth, Topic, Artwork, Vote/Session, Rating/Ranking, Token �
 3. [상태 머신](docs/state-machine.md)
 4. [현재 ERD와 DB 제약](docs/database/README.md)
 5. [단계별 DB 확장 및 Flyway 계획](docs/database/migration-plan.md)
-6. [애플리케이션 구조와 API 초안](docs/api-design.md)
-7. [AI·Blockchain·Token 연동 계약](docs/integration-design.md)
-8. [Spring Boot Story 및 완료 조건](docs/sprint-plan.md)
-9. [로컬 환경 준비](docs/local-setup.md)
+6. [공통 API 기반 구현 현황](docs/common-api.md)
+7. [애플리케이션 구조와 API 초안](docs/api-design.md)
+8. [AI·Blockchain·Token 연동 계약](docs/integration-design.md)
+9. [Spring Boot Story 및 완료 조건](docs/sprint-plan.md)
+10. [로컬 환경 준비](docs/local-setup.md)
 
 ## 빠른 로컬 실행
 
@@ -49,10 +54,11 @@ cd 02_Backend
 ```
 
 애플리케이션 상태는 `http://localhost:8080/actuator/health`에서 확인한다.
+Swagger UI는 `http://localhost:8080/swagger-ui.html`, DB 수직 흐름은 `http://localhost:8080/api/system/status`에서 확인한다.
 
 ## 테스트
 
-Docker Desktop을 실행한 상태에서 다음 명령을 사용한다. 테스트는 Testcontainers로 별도의 PostgreSQL과 Redis를 생성하고 종료 시 자동 정리한다.
+Docker Desktop을 실행한 상태에서 다음 명령을 사용한다. 테스트는 Testcontainers로 별도의 PostgreSQL을 생성하고 종료 시 자동 정리한다. 로컬 개발용 PostgreSQL·Redis·MinIO와는 별개다.
 
 ```powershell
 cd 02_Backend
@@ -62,5 +68,3 @@ cd 02_Backend
 ```
 
 `BUILD SUCCESSFUL`이 출력되면 정상이다. 환경변수, DB 확인 및 종료 방법은 [로컬 환경 준비](docs/local-setup.md)를 참고한다.
-
-이전 편집 내용을 포함한 문서는 [변경 전 이력](docs/history/2026-09-07-before-topic-redesign/README.md)에 보존했다. 과거 문서는 현재 구현 기준이 아니다.

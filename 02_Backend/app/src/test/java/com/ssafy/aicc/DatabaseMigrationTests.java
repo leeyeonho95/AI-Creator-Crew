@@ -20,6 +20,19 @@ class DatabaseMigrationTests {
 	private JdbcClient jdbcClient;
 
 	@Test
+	void appliesEachMigrationOnce() {
+		Integer appliedCount = jdbcClient.sql("""
+				SELECT count(*)
+				FROM flyway_schema_history
+				WHERE version = '1' AND success
+				""")
+				.query(Integer.class)
+				.single();
+
+		assertThat(appliedCount).isOne();
+	}
+
+	@Test
 	void createsUserWithDatabaseDefaults() {
 		Long userId = createUser("aicc-user");
 

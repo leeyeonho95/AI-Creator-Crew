@@ -34,6 +34,9 @@ services:
       LOGGING_LEVEL_ROOT: INFO
       # 패키지는 com.ssafy.aicc 다. com.a302 로 적혀 있어 아무 효과가 없었다.
       LOGGING_LEVEL_COM_SSAFY_AICC: DEBUG
+      # prod와 같은 host의 /dev 경로를 사용하므로 CSRF cookie 이름·범위를 분리한다.
+      CSRF_COOKIE_NAME: AICC_DEV_XSRF_TOKEN
+      CSRF_COOKIE_PATH: /dev
     deploy:
       resources:
         limits: { memory: 1G }

@@ -1,0 +1,100 @@
+package com.ssafy.aicc.config.security;
+
+import java.util.List;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.ssafy.aicc.common.trace.TraceIdFilter;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties({CorsProperties.class, CsrfProperties.class})
+public class SecurityConfig {
+
+	@Bean
+	SecurityFilterChain securityFilterChain(
+			HttpSecurity http,
+			RestAuthenticationEntryPoint authenticationEntryPoint,
+			RestAccessDeniedHandler accessDeniedHandler,
+			CsrfProperties csrfProperties
+	) throws Exception {
+		CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		csrfTokenRepository.setCookieName(csrfProperties.cookieName());
+		csrfTokenRepository.setHeaderName("X-XSRF-TOKEN");
+		csrfTokenRepository.setCookieCustomizer(cookie -> cookie
+				.path(csrfProperties.cookiePath())
+				.secure(csrfProperties.secure())
+				.sameSite("Lax"));
+
+		http
+				.cors(Customizer.withDefaults())
+				.csrf(csrf -> csrf
+						.csrfTokenRepository(csrfTokenRepository)
+						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+				.sessionManagement(session -> session
+						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.requestCache(cache -> cache.disable())
+				.formLogin(form -> form.disable())
+				.httpBasic(basic -> basic.disable())
+				.logout(logout -> logout.disable())
+				.exceptionHandling(exceptions -> exceptions
+						.authenticationEntryPoint(authenticationEntryPoint)
+						.accessDeniedHandler(accessDeniedHandler))
+				.authorizeHttpRequests(authorize -> authorize
+						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+						.requestMatchers("/internal/**").denyAll()
+						.requestMatchers("/api/admin/**").hasRole("ADMIN")
+						.requestMatchers("/api/auth/**").permitAll()
+						.requestMatchers(HttpMethod.GET,
+								"/api/system/status",
+								"/api/styles",
+								"/api/tags/**",
+								"/api/topics/**",
+								"/api/artworks",
+								"/api/artworks/*",
+								"/api/rankings/**",
+								"/api/play/demo",
+								"/api/seasons/**"
+						).permitAll()
+						.requestMatchers("/api/**").authenticated()
+						.anyRequest().denyAll());
+
+		return http.build();
+	}
+
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+		CorsConfiguration configuration = new CorsConfiguration();
+		configuration.setAllowedOrigins(properties.allowedOrigins());
+		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+		configuration.setAllowedHeaders(List.of(
+				HttpHeaders.ACCEPT,
+				HttpHeaders.CONTENT_TYPE,
+				"X-XSRF-TOKEN",
+				TraceIdFilter.TRACE_ID_HEADER
+		));
+		configuration.setExposedHeaders(List.of(
+				TraceIdFilter.TRACE_ID_HEADER,
+				HttpHeaders.LOCATION,
+				HttpHeaders.RETRY_AFTER
+		));
+		configuration.setAllowCredentials(true);
+		configuration.setMaxAge(3600L);
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/**", configuration);
+		return source;
+	}
+}
