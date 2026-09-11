@@ -1,13 +1,12 @@
 // SmokeTest 를 배포하고 쓰기 트랜잭션까지 한 번 보내본다.
 // 목적은 컴파일 → 배포 → 호출 → 이벤트 → 산출물 기록 경로가 뚫려 있는지 확인하는 것이다.
-//   npx hardhat run scripts/deploy-smoke.js --network sepolia
+//   npx hardhat run scripts/deploy-smoke.js --network ssafy
 const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
 
-const EXPLORER = {
-  sepolia: "https://sepolia.etherscan.io",
-};
+// SSAFY 네트워크에는 블록 탐색기가 없다.
+const RPC_URL = process.env.CHAIN_RPC_URL || "https://rpc.ssafy-blockchain.com";
 
 async function main() {
   const [deployer] = await ethers.getSigners();
@@ -74,11 +73,10 @@ async function main() {
   fs.writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
   console.log("산출물 기록 :", path.relative(process.cwd(), file));
 
-  const base = EXPLORER[network.name];
-  if (base) {
-    console.log("\nEtherscan   :", `${base}/address/${address}`);
-    console.log("배포 tx     :", `${base}/tx/${deployTx.hash}`);
-  }
+  // 탐색기가 없으므로 누구나 재현할 수 있는 조회 명령을 남긴다.
+  console.log("\n확인 방법 (블록 탐색기 없음 — RPC 직접 조회)");
+  console.log(`  curl -s -X POST ${RPC_URL} -H "Content-Type: application/json" \\`);
+  console.log(`    -d '{"jsonrpc":"2.0","id":1,"method":"eth_getCode","params":["${address}","latest"]}'`);
 }
 
 main().catch((e) => {

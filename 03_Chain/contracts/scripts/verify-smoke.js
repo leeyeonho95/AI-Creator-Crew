@@ -1,5 +1,5 @@
 // 배포된 SmokeTest 의 상태와 이벤트를 온체인에서 다시 읽어 확인한다.
-//   npx hardhat run scripts/verify-smoke.js --network sepolia
+//   npx hardhat run scripts/verify-smoke.js --network ssafy
 const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
