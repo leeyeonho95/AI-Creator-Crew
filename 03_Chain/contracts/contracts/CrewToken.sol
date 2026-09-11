@@ -62,7 +62,7 @@ contract CrewToken is ERC20, AccessControl {
     ///      KST 00~09시 사이 이중 지급 버그가 나지 않는다(기술 스펙 §2-7 v7 수정 ③).
     mapping(address => mapping(uint32 => uint256)) public dailyRewarded;
 
-    /// @dev 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 100 T 포함)을
+    /// @dev 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 40 T 포함)을
     ///      지갑 연결 시점에 한 번에 mint할 때 쓰는 중복 방지 가드. sessionId/setId 공간과
     ///      분리한다 — 이건 세션 단위 사건이 아니라 주소당 1회뿐인 사건이다
     ///      (Jira -161 "★ 추가 요구사항 — 지갑 미연결 유저의 적립").
@@ -131,7 +131,7 @@ contract CrewToken is ERC20, AccessControl {
         _claimReward(player, setId, amount, keccak256("GAME"));
     }
 
-    /// @notice 지갑 연결 전 쌓인 오프체인 적립분(가입 보상 100 T 포함)을 지갑 연결 시점에
+    /// @notice 지갑 연결 전 쌓인 오프체인 적립분(가입 보상 40 T 포함)을 지갑 연결 시점에
     ///         한 번에 mint한다. 지갑이 없던 동안에는 백엔드 token_ledger에만 적립하고,
     ///         유저가 처음 지갑을 연결하는 순간 이 함수로 누적분을 한 번에 반영한다.
     ///         이후에는 평소대로 claimSessionReward/claimGameReward가 세션마다 mint한다

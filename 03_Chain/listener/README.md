@@ -176,7 +176,7 @@ POST /ops/work/register                           작품 지문 등록 (-157)
 > **★ 2026-09-11 — `/reward/signup` 스텁을 `/reward/accrued`로 바꿨다.** CrewToken이
 > 브랜치에 합쳐지면서 실제 필요가 분명해졌다: "가입 시점의 즉시 지급"이 아니라 "지갑이
 > 생기는 시점의 일괄 정산"이 필요한 함수였다(Jira -161 "★ 추가 요구사항"). 지갑이 없던
-> 동안 쌓인 적립분(가입 보상 100 T 포함)을 지갑 연결 시점에 한 번에 mint한다 — 데모처럼
+> 동안 쌓인 적립분(가입 보상 40 T 포함)을 지갑 연결 시점에 한 번에 mint한다 — 데모처럼
 > 가입과 동시에 지갑이 있는 경우도 이 경로로 100 T만 담아 1회 호출하면 된다. 컨트랙트의
 > `claimAccruedReward(address to, uint256 amount)`를 그대로 연결한다. 주소당 1회만
 > 허용되고(`accruedSettled`), 재호출은 409 `ALREADY_SETTLED`로 막힌다.
