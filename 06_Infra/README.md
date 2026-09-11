@@ -218,6 +218,34 @@ Jenkins 이미지를 파이프라인이 다시 만들면 배포 중 자기 자�
 `jenkins/Dockerfile` 은 **재시작이 아니라 재빌드**여야 한다.
 `DOCKER_GID` 같은 값은 build arg 라 컨테이너를 다시 띄우는 것만으로는 바뀌지 않는다.
 
+### 체인 설정이 바뀌었을 때
+
+`03_Chain` 이 배포 네트워크를 옮기거나 컨트랙트를 새로 배포하면
+`/srv/a302/{dev,prod}/.env` 를 **사람이 직접** 고쳐야 한다. 파이프라인은 `.env` 를 건드리지 않는다.
+
+```bash
+nano /srv/a302/dev/.env
+nano /srv/a302/prod/.env
+```
+
+| 키 | 값 | 비고 |
+| --- | --- | --- |
+| `CHAIN_RPC_URL` | `https://rpc.ssafy-blockchain.com` | 조회·재동기화·트랜잭션 전송 |
+| `CHAIN_RPC_WS` | `wss://ws.ssafy-blockchain.com` | **호스트가 `ws.` 다.** `rpc.` 는 201 만 돌려준다 |
+| `CHAIN_ID` | `31221` | 리스너가 `eth_chainId` 와 대조 |
+| `VITE_CHAIN_ID` | `31221` | `CHAIN_ID` 와 같아야 한다 |
+| `CONTRACT_*_ADDRESS` | `03_Chain/contracts/deployments/ssafy.json` 참조 | |
+
+반영 방법이 키마다 다르다.
+
+| 키 | 반영 |
+| --- | --- |
+| `CHAIN_RPC_*`, `CHAIN_ID`, `CONTRACT_*` (backend·chain-listener) | 런타임 환경변수. **컨테이너 재생성으로 충분** |
+| `VITE_*` (frontend) | **빌드 인자.** 이미지를 다시 구워야 반영된다 |
+
+프론트는 `FORCE_ALL` 을 켜고 빌드하거나 `01_Frontend/**` 를 건드려야 재빌드된다.
+`.env` 만 고치고 재배포하면 프론트는 **옛 값을 그대로 쓴 이미지가 계속 돈다.**
+
 ### 수동 클론 맞추기
 
 `~/S15P21A302` 는 `deploy.sh --base` 나 `backup.sh` 를 손으로 돌릴 때 쓴다.
