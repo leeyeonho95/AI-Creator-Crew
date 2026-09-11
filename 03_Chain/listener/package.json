@@ -2,7 +2,7 @@
   "name": "a302-chain-listener",
   "version": "0.1.0",
   "private": true,
-  "description": "블록체인 연동 서비스 — 이벤트 구독, 가스 대납 릴레이, 시즌 봉인 스케줄러",
+  "description": "블록체인 연동 서비스 — 이벤트 구독, 머클루트 빌더, 시즌 봉인 스케줄러",
   "type": "commonjs",
   "main": "src/index.js",
   "engines": {
