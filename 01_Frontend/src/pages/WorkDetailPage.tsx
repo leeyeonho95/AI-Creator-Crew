@@ -44,7 +44,7 @@ export default function WorkDetailPage() {
         <div className="space-y-7">
           <div className="flex items-center gap-3">
             <Link to={to.publicProfile(w.creator.handle)} className="flex items-center gap-3">
-              <span className="size-9 shrink-0 rounded-full bg-sand" />
+              <span className="size-9 shrink-0 rounded-full bg-sunken" />
               <span>
                 <span className="block text-ink">{w.creator.nickname}</span>
                 <span className="block font-mono text-xs text-mute">@{w.creator.handle}</span>

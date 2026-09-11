@@ -102,6 +102,9 @@ function storedRole(): Me['role'] {
 
 let mockRole: Me['role'] = storedRole()
 
+/** 로그아웃하면 켜진다. 로그인·가입이 다시 끈다 */
+let loggedOut = false
+
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
   id: '1',
@@ -126,7 +129,7 @@ function adminNotFound() {
 
 export const handlers = [
   http.get(url('/me'), () => {
-    if (!MOCK_ME) {
+    if (!MOCK_ME || loggedOut) {
       return HttpResponse.json(
         { code: 'UNAUTHORIZED', message: '로그인이 필요합니다' },
         { status: 401 },
@@ -461,7 +464,18 @@ export const handlers = [
         { status: 401 },
       )
     }
+    loggedOut = false
     return HttpResponse.json({ me: { ...MOCK_ME, handle: b.handle }, grantedTokens: null })
+  }),
+
+  /* 로그아웃.
+   *
+   * **실서버에서는 서버가 세션 쿠키를 지운다.** 프론트가 토큰을 들고
+   * 있지 않으므로 지울 것도 프론트에는 없다. 목은 로그인 상태만 끈다 */
+  http.post(url('/auth/logout'), async () => {
+    loggedOut = true
+    await delay(150)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   /* ── 체험 투표 ─────────────────────────────────────────

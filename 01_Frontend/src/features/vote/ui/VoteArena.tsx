@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MIN_RATIO, commonArea, fitToArea } from '@/shared/lib/fitArea'
+import { Frame } from '@/shared/ui/Frame'
 import type { Pair } from '@/shared/api/schema'
 
 /* 두 장을 나란히 놓는다.
@@ -10,6 +11,10 @@ import type { Pair } from '@/shared/api/schema'
  *
  * 화면에 두 장과 진행률 말고는 아무것도 두지 않는다.
  * 받을 토큰·지금까지 고른 것·남은 시간을 전부 뺀다. SC-07
+ *
+ * **액자 바깥 치수를 맞춘다.** 면적만 맞추면 공정하긴 한데 세로 한 장과
+ * 가로 한 장이 나란히 안 보인다 — 「양쪽이 안 맞는다」가 그 얘기였다.
+ * 미술관처럼 액자를 같게 걸고 안쪽 매트가 모양 차이를 먹는다.
  */
 
 /** 선택 버튼 규격. 이미지 폭에 맞추면 쌍마다 버튼 크기가 달라진다 */
@@ -65,6 +70,8 @@ export function VoteArena({ pair, onPick, disabled }: VoteArenaProps) {
             label="왼쪽"
             work={pair.a}
             fit={fitA}
+            box={box}
+            hovered={hover === 'a'}
             dimmed={hover === 'b'}
             onEnter={() => setHover('a')}
             onLeave={() => setHover(null)}
@@ -78,6 +85,8 @@ export function VoteArena({ pair, onPick, disabled }: VoteArenaProps) {
             label="오른쪽"
             work={pair.b}
             fit={fitB}
+            box={box}
+            hovered={hover === 'b'}
             dimmed={hover === 'a'}
             onEnter={() => setHover('b')}
             onLeave={() => setHover(null)}
@@ -137,6 +146,9 @@ interface SideProps {
   label: string
   work: Pair['a']
   fit: { width: number; height: number }
+  /** 액자 바깥 치수. 양쪽이 같다 */
+  box: { width: number; height: number }
+  hovered: boolean
   dimmed: boolean
   onEnter: () => void
   onLeave: () => void
@@ -144,7 +156,18 @@ interface SideProps {
   disabled?: boolean
 }
 
-function Side({ label, work, fit, dimmed, onEnter, onLeave, onPick, disabled }: SideProps) {
+function Side({
+  label,
+  work,
+  fit,
+  box,
+  hovered,
+  dimmed,
+  onEnter,
+  onLeave,
+  onPick,
+  disabled,
+}: SideProps) {
   return (
     <button
       onClick={() => !disabled && onPick(work.workId)}
@@ -154,17 +177,26 @@ function Side({ label, work, fit, dimmed, onEnter, onLeave, onPick, disabled }: 
       onBlur={onLeave}
       disabled={disabled}
       aria-label={`${label} 작품 고르기`}
-      style={{ width: fit.width, height: fit.height }}
       className={[
-        'block shrink-0 overflow-hidden rounded-sm bg-surface outline-none',
-        'transition-[transform,box-shadow,opacity] duration-150',
-        'hover:-translate-y-1 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-accent',
-        dimmed ? 'opacity-55' : 'opacity-100',
+        'block shrink-0 rounded-sm outline-none',
+        'transition-transform duration-200 ease-out',
+        // 걸린 그림 앞으로 한 걸음 다가서는 느낌
+        !disabled && !dimmed ? 'hover:-translate-y-1.5' : '',
+        'focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2',
         disabled ? 'cursor-not-allowed' : 'cursor-pointer',
       ].join(' ')}
     >
-      {/* 잘라내지 않는다. 비율이 표시 범위를 벗어나면 여백이 생긴다 */}
-      <img src={work.mediumUrl} alt="" className="size-full object-contain" draggable={false} />
+      {/* 액자 바깥 치수는 양쪽이 같다. 안쪽 작품만 면적을 맞춰 놓인다 */}
+      <Frame size="wall" width={box.width} height={box.height} lit={hovered} dimmed={dimmed}>
+        {/* 잘라내지 않는다. 비율이 표시 범위를 벗어나면 매트가 넓어질 뿐이다 */}
+        <img
+          src={work.mediumUrl}
+          alt=""
+          draggable={false}
+          style={{ width: fit.width, height: fit.height }}
+          className="object-contain"
+        />
+      </Frame>
     </button>
   )
 }

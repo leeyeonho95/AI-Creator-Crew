@@ -14,9 +14,28 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 포커스 링은 크림 배경에서 유일하게 대비가 나오는 색으로 고정한다.
+/* 포커스 링은 회벽에서 대비가 가장 큰 색으로 고정한다.
  * 브라우저 기본값은 팔레트와 안 맞아서 눈에 안 띈다. */
 :focus-visible {
-  outline: 2px solid var(--color-wine);
+  outline: 2px solid var(--color-oak);
   outline-offset: 2px;
+}
+
+/* 제목은 명조로. 미술관 벽 라벨의 글씨다 */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* 움직임을 끈 사람에게는 끈 대로 보여준다 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

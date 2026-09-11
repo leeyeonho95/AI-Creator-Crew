@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
 import { request } from '@/shared/api/client'
 import { AuthResultSchema, AvailabilityCheckSchema } from '@/shared/api/schema'
 import type { OAuthProvider } from '@/shared/api/schema'
@@ -48,5 +49,21 @@ export function useOAuth() {
     mutationFn: (provider: OAuthProvider) =>
       request(`/auth/oauth/${provider}`, AuthResultSchema, { method: 'POST' }),
     onSuccess: (r) => qc.setQueryData(meQueryKey, r.me),
+  })
+}
+
+/** 로그아웃.
+ *
+ *  **캐시를 통째로 비운다.** `me` 만 지우면 내 작품·지갑·받은 요청함이
+ *  캐시에 남아서, 다음 사람이 같은 브라우저로 들어오면 남의 것이 한 번
+ *  스쳐 보인다. 공용 PC 에서 실제로 일어난다. */
+export function useLogout() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => request('/auth/logout', z.void(), { method: 'POST' }),
+    onSuccess: () => {
+      qc.setQueryData(meQueryKey, null)
+      qc.clear()
+    },
   })
 }

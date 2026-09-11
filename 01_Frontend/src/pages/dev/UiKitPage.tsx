@@ -68,10 +68,10 @@ export default function UiKitPage() {
       <Section title="색 토큰">
         <div className="flex flex-wrap gap-3">
           {[
-            ['creme', 'bg-creme'],
-            ['sand', 'bg-sand'],
+            ['oak', 'bg-oak'],
+            ['light', 'bg-light'],
             ['rose', 'bg-rose'],
-            ['wine', 'bg-wine'],
+            ['sage', 'bg-sage'],
             ['surface', 'bg-surface'],
             ['sunken', 'bg-sunken'],
             ['ok', 'bg-ok'],

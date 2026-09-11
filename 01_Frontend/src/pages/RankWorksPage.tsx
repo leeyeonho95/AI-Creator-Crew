@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { Frame } from '@/shared/ui/Frame'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { to } from '@/shared/config/routes'
 import { RANKING_THRESHOLD } from '@/shared/lib/rating'
@@ -41,19 +42,20 @@ export default function RankWorksPage() {
             {podium.map((r) => (
               <li key={r.workId}>
                 <Link to={to.work(r.workId)} className="group block">
-                  <div className="relative overflow-hidden rounded-sm bg-sunken">
+                  {/* 액자 바깥은 셋이 같고 안쪽 작품은 제 비율을 지킨다.
+                      전에는 1:1 로 잘라서 순위표가 작품을 훼손하고 있었다 */}
+                  <Frame size="exhibit" className="aspect-square w-full">
                     <img
                       src={r.thumbUrl}
                       alt={`${r.rank}위 작품`}
                       width={r.width}
                       height={r.height}
-                      style={{ aspectRatio: '1 / 1' }}
-                      className="w-full object-cover transition group-hover:opacity-90"
+                      className="size-full object-contain transition duration-200 group-hover:scale-[1.03]"
                     />
-                    <span className="absolute left-2 top-2 rounded-sm bg-ink/80 px-1.5 py-0.5 font-mono text-xs text-white">
+                    <span className="absolute left-2 top-2 rounded-sm bg-ink/80 px-2 py-0.5 font-mono text-xs text-white">
                       {r.rank}
                     </span>
-                  </div>
+                  </Frame>
                   <div className="mt-2 flex items-baseline gap-2">
                     <span className="truncate text-sm text-ink-2">{r.creatorNickname}</span>
                     <span className="ml-auto font-mono text-sm tabular-nums text-ink">
@@ -107,7 +109,7 @@ function Table({ rows }: { rows: RankRow[] }) {
                   <img
                     src={r.thumbUrl}
                     alt=""
-                    className="size-10 rounded-sm bg-sunken object-cover"
+                    className="size-[--size-plate] shrink-0 rounded-sm bg-sunken object-cover"
                     loading="lazy"
                   />
                 </Link>
