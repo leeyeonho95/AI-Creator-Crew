@@ -26,7 +26,8 @@ function opsRoutes(chain, config) {
   const router = express.Router();
   router.use(internalAuth(config));
 
-  // 운영 모니터링. 릴레이어 잔액이 떨어지면 모든 대납이 멈춘다.
+  // 운영 모니터링. gasPrice 가 0 이라 잔액은 막히는 원인이 아니지만, nonce 와
+  // 블록 높이는 릴레이어가 살아 있는지 보는 지표다.
   router.get("/health", async (req, res, next) => {
     try {
       const status = await chain.status();

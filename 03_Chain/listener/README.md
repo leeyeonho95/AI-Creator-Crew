@@ -3,7 +3,7 @@
 블록체인 연동 서비스. **이 프로젝트에서 유일하게 프라이빗 키를 들고 있는 컴포넌트다.**
 
 ```
-React (MetaMask)  ──▶  Nginx  ──▶  Spring Boot  ──▶  chain-listener  ──▶  Sepolia
+React (MetaMask)  ──▶  Nginx  ──▶  Spring Boot  ──▶  chain-listener  ──▶  SSAFY 체인
                                         ◀── 이벤트 콜백 ──┘
 ```
 
