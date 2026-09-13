@@ -18,13 +18,15 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.ssafy.aicc.common.trace.TraceIdFilter;
+import com.ssafy.aicc.identity.ssafy.SsafyOAuthProperties;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({
 		CorsProperties.class,
 		CsrfProperties.class,
 		AuthCookieProperties.class,
-		LocalAuthProperties.class
+		LocalAuthProperties.class,
+		SsafyOAuthProperties.class
 })
 public class SecurityConfig {
 

@@ -5,11 +5,17 @@ import com.ssafy.aicc.identity.domain.AuthProvider;
 public record AuthenticatedExternalIdentity(
 		AuthProvider provider,
 		String providerUserId,
-		String providerEmail
+		String providerEmail,
+		String providerDisplayName
 ) {
 
 	private static final int MAX_PROVIDER_USER_ID_LENGTH = 255;
 	private static final int MAX_EMAIL_LENGTH = 255;
+	private static final int MAX_DISPLAY_NAME_LENGTH = 255;
+
+	public AuthenticatedExternalIdentity(AuthProvider provider, String providerUserId, String providerEmail) {
+		this(provider, providerUserId, providerEmail, null);
+	}
 
 	public AuthenticatedExternalIdentity {
 		if (provider == null) {
@@ -17,6 +23,7 @@ public record AuthenticatedExternalIdentity(
 		}
 		providerUserId = normalizeRequired(providerUserId, "providerUserId", MAX_PROVIDER_USER_ID_LENGTH);
 		providerEmail = normalizeOptional(providerEmail, "providerEmail", MAX_EMAIL_LENGTH);
+		providerDisplayName = normalizeOptional(providerDisplayName, "providerDisplayName", MAX_DISPLAY_NAME_LENGTH);
 	}
 
 	private static String normalizeRequired(String value, String fieldName, int maxLength) {

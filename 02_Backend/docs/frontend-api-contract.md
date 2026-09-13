@@ -353,6 +353,16 @@ Frontend는 JWT를 저장하거나 해석하지 않고 이 응답을 로그인·
 
 닉네임은 앞뒤 공백을 제거한 2~12자이며 대소문자를 구분하지 않고 중복을 금지한다. `Artist`와 `artist`는 같은 닉네임으로 취급한다.
 
+SSAFY 로그인은 브라우저를 다음 Backend endpoint로 이동해 시작한다.
+
+```text
+GET /api/auth/ssafy/login?nickname={최초 가입 닉네임}&rememberMe=false
+```
+
+Backend가 SSAFY 로그인 화면으로 302 응답하며, SSAFY는 등록된 `/api/auth/ssafy/callback`으로 돌아온다. Callback 성공 시 AICC Access/Refresh HttpOnly Cookie가 설정된다. 기존 사용자는 `nickname`을 생략할 수 있고, 최초 사용자가 생략하면 SSAFY 이름 또는 비식별 기본 닉네임을 사용한다. 중복이면 `409 NICKNAME_ALREADY_EXISTS`이므로 사용 가능한 닉네임으로 로그인 흐름을 다시 시작한다.
+
+현재 Callback 성공 응답은 공통 `LoginResponse` JSON이다. 실제 Frontend 화면으로 다시 보내는 성공 Redirect 경로는 Frontend routing 경로가 확정된 뒤 추가한다. Frontend는 SSAFY 인가 코드나 SSAFY Token을 직접 저장하거나 처리하지 않는다.
+
 ```text
 GET /api/auth/check-nickname?value={nickname}
   → {"data":{"available":true,"reason":null}}
