@@ -11,5 +11,8 @@ CLAUDE.md
 **/node_modules/
 # 인프라 시크릿 — 서버에만 둔다
 **/.env
+# .env 파생본(.bak, .save, .old ...)도 전부. 템플릿인 .example 만 예외
+**/.env.*
+!**/.env.example
 *.pem
 *.key
