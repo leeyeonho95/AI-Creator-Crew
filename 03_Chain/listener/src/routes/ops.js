@@ -70,6 +70,21 @@ function parseTokenAmount(v) {
  * ethers v6는 컨트랙트 ABI에 정의된 커스텀 에러를 static call 실패 시 자동으로
  * 디코드해서 err.revert = { name, args } 형태로 붙여준다. 그걸 그대로 쓴다.
  */
+/** 같은 요청이 확정 전에 또 들어온 경우를 가려낸다.
+ *
+ *  dry-run 은 아직 체인 상태가 안 바뀌어 통과하고, nonce 와 calldata 가 같아
+ *  **바이트까지 동일한 트랜잭션**이 만들어진다. 노드는 그걸 "이미 아는 트랜잭션"
+ *  으로 거절한다. 장애가 아니라 중복이므로 그렇게 알려야 한다 — 500 으로 내보내면
+ *  Spring 이 실패로 보고 재시도해서 상황을 더 악화시킨다. 실제로 첫 호출은 성공해
+ *  있으므로 재시도가 아니라 폴링이 맞다. */
+function isDuplicateSubmission(e) {
+  const msg = [e?.shortMessage, e?.message, e?.error?.message, e?.info?.error?.message]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return /known transaction|already known|nonce too low|replacement transaction underpriced/.test(msg);
+}
+
 async function dryRunThenSend(signedContract, method, args) {
   try {
     await signedContract[method].staticCall(...args);
@@ -84,7 +99,17 @@ async function dryRunThenSend(signedContract, method, args) {
     // 디코드 안 되는 에러(RPC 장애 등)는 그대로 위로 — 공통 에러 핸들러가 처리한다.
     throw e;
   }
-  return signedContract[method](...args);
+
+  try {
+    return await signedContract[method](...args);
+  } catch (e) {
+    if (isDuplicateSubmission(e)) {
+      const err = new Error("같은 요청이 이미 전송돼 확정을 기다리는 중이다");
+      err.isDuplicate = true;
+      throw err;
+    }
+    throw e;
+  }
 }
 
 // store는 기본값을 둔다 — 기존 테스트/호출부가 store 없이 opsRoutes(chain, config)를
@@ -507,4 +532,4 @@ function handleCheckpointRevert(e, res, styleId) {
   }
 }
 
-module.exports = { opsRoutes, internalAuth, dryRunThenSend, ORIGIN_MAP };
+module.exports = { opsRoutes, internalAuth, dryRunThenSend, isDuplicateSubmission, ORIGIN_MAP };

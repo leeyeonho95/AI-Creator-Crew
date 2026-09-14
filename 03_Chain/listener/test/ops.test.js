@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const express = require("express");
 
-const { opsRoutes } = require("../src/routes/ops");
+const { opsRoutes, isDuplicateSubmission } = require("../src/routes/ops");
 const { createTxStore } = require("../src/txStore");
 
 const INTERNAL_KEY = "test-internal-key";
@@ -30,7 +30,12 @@ function revertError(name, args = []) {
 async function startApp(chain, config = baseConfig(), store = createTxStore()) {
   const app = express();
   app.use("/ops", opsRoutes(chain, config, store));
+  // index.js 의 핸들러와 같은 분기를 둔다. 여기가 다르면 프로덕션에서만 나는
+  // 응답 코드를 테스트가 못 잡는다 — DUPLICATE_IN_FLIGHT 가 실제로 그랬다.
   app.use((err, req, res, _next) => {
+    if (err.isDuplicate) {
+      return res.status(409).json({ code: "DUPLICATE_IN_FLIGHT", message: err.message });
+    }
     res.status(500).json({ error: { code: "INTERNAL_ERROR", message: err.message } });
   });
   const server = http.createServer(app);
@@ -937,4 +942,48 @@ test("POST /mentoring/release: 내부 키 없으면 404", async (t) => {
 
   const res = await post(base, "/mentoring/release", { requestId: 1 });
   assert.equal(res.status, 404);
+});
+
+/* 확정 전에 같은 요청이 또 들어오는 경우 — 실체인 검증에서 발견(2026-09-14).
+ *
+ * dry-run 은 아직 상태가 안 바뀌어 통과하고, nonce·calldata 가 같아 바이트까지
+ * 동일한 트랜잭션이 만들어진다. 노드가 "Known transaction" 으로 거절하는데 그게
+ * 500 INTERNAL_ERROR 로 나가고 있었다. Spring 이 실패로 보고 재시도하면 상황이
+ * 더 나빠진다 — 첫 호출은 이미 성공해 있으므로 폴링이 맞다. */
+test("isDuplicateSubmission: 노드가 중복 전송을 거절하는 메시지들을 알아본다", () => {
+  assert.equal(isDuplicateSubmission({ error: { message: "Known transaction" } }), true);
+  assert.equal(isDuplicateSubmission({ message: "already known" }), true);
+  assert.equal(isDuplicateSubmission({ shortMessage: "nonce too low" }), true);
+  assert.equal(
+    isDuplicateSubmission({ info: { error: { message: "replacement transaction underpriced" } } }),
+    true,
+  );
+  // 진짜 장애는 중복으로 오인하면 안 된다 — 그러면 Spring 이 폴링만 하다 영영 못 받는다.
+  assert.equal(isDuplicateSubmission({ message: "insufficient funds" }), false);
+  assert.equal(isDuplicateSubmission({ message: "network timeout" }), false);
+  assert.equal(isDuplicateSubmission({}), false);
+});
+
+test("확정 전 중복 호출은 500 이 아니라 409 DUPLICATE_IN_FLIGHT 로 답한다", async (t) => {
+  const dup = new Error("could not coalesce error");
+  dup.error = { code: -32000, message: "Known transaction" };
+
+  const chain = {
+    has: () => true,
+    tokenSigned: () => ({
+      claimSessionReward: mockMethod({
+        // dry-run 은 통과한다 — 첫 트랜잭션이 아직 안 실렸으니 상태가 그대로다.
+        staticCallImpl: async () => {},
+        sendImpl: async () => {
+          throw dup;
+        },
+      }),
+    }),
+  };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/reward/session-claim", { voterAddress: VOTER, sessionId: 42, pairCount: 10 }, AUTH);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "DUPLICATE_IN_FLIGHT");
 });

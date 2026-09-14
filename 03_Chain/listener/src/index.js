@@ -47,6 +47,14 @@ function createApp(config, chain, store) {
 
   // 에러 응답 포맷을 API 명세서와 맞춘다.
   app.use((err, req, res, _next) => {
+    // 확정 전 중복 호출. 장애가 아니라 "이미 보냈다"이므로 409 로 알린다.
+    // 라우트마다 붙이면 새 엔드포인트에서 또 빠지므로 여기 한 곳에서 처리한다.
+    if (err.isDuplicate) {
+      return res.status(409).json({
+        code: "DUPLICATE_IN_FLIGHT",
+        message: "같은 요청이 이미 전송돼 확정을 기다리는 중이다. 재시도하지 말고 폴링할 것",
+      });
+    }
     const isRpc = /network|timeout|SERVER_ERROR|ECONN/i.test(err.message || "");
     const code = isRpc ? "RPC_ERROR" : "INTERNAL_ERROR";
     // 스택은 서버 로그에만. 응답에는 넣지 않는다.
