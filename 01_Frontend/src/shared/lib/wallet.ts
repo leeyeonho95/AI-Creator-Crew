@@ -195,7 +195,10 @@ export async function getCurrentChainId(): Promise<number | null> {
 export function subscribeToAccountsChanged(
   callback: (address: Address | null) => void,
 ): () => void {
-  const provider = getProvider()
+  // 지갑이 없으면 구독할 대상이 없을 뿐 오류가 아니다. 던지면 설치 안내 화면조차
+  // 못 그린다 — 미설치 방문자가 에러를 보게 된다.
+  const provider = findProvider()
+  if (!provider) return () => {}
   const handler = (...args: unknown[]) => {
     const accounts = args[0] as Address[] | undefined
     callback(accounts?.[0] ?? null)
@@ -245,7 +248,9 @@ export async function switchToSsafyChain(rpcUrl: string): Promise<void> {
  * 예: '0x79f5')를 받는다. 반환값을 호출하면 구독을 해제한다(컴포넌트 언마운트 시 정리용).
  */
 export function subscribeToChainChanged(callback: (chainId: Hex) => void): () => void {
-  const provider = getProvider()
+  // subscribeToAccountsChanged 와 같은 이유로 던지지 않는다.
+  const provider = findProvider()
+  if (!provider) return () => {}
   const handler = (...args: unknown[]) => callback(args[0] as Hex)
   provider.on('chainChanged', handler)
   return () => provider.removeListener('chainChanged', handler)

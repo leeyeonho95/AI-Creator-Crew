@@ -162,10 +162,17 @@ describe('addSsafyChain / watchCrewAsset / switchToSsafyChain / subscribeToChain
     expect(removeListenerMock).toHaveBeenCalledWith('chainChanged', handler)
   })
 
-  it('window.ethereum이 없으면 switchToSsafyChain/subscribeToChainChanged도 WalletNotFoundError를 던진다', async () => {
+  /* 구독은 예외로 다루지 않는다. 지갑이 없으면 구독할 대상이 없을 뿐이고,
+     여기서 던지면 미설치 방문자가 설치 안내 화면조차 못 본다. */
+  it('window.ethereum이 없으면 구독 함수는 던지지 않고 해제 함수만 돌려준다', () => {
+    delete (window as unknown as { ethereum?: unknown }).ethereum
+    expect(() => subscribeToChainChanged(vi.fn())()).not.toThrow()
+    expect(() => subscribeToAccountsChanged(vi.fn())()).not.toThrow()
+  })
+
+  it('window.ethereum이 없으면 switchToSsafyChain은 WalletNotFoundError를 던진다', async () => {
     delete (window as unknown as { ethereum?: unknown }).ethereum
     await expect(switchToSsafyChain(RPC_URL)).rejects.toThrow(WalletNotFoundError)
-    expect(() => subscribeToChainChanged(vi.fn())).toThrow(WalletNotFoundError)
   })
 })
 

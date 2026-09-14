@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { WalletRequired } from './ui/WalletRequired'
 
 /* 가입·로그인 지갑 게이트 (B안, 2026-09-14 팀 결정).
@@ -7,9 +8,33 @@ import { WalletRequired } from './ui/WalletRequired'
  * 배포 환경에서 실제로 문제가 되는 건 "설치했는데 안내가 뜬다"와 "폰에서 영영 못 뚫는다"
  * 두 가지다. 둘 다 여기서 잡는다. */
 
+/** 설치만 된 상태 — 아직 승인한 계정이 없다(eth_accounts 가 빈 배열). */
 function installWallet() {
-  ;(window as unknown as { ethereum: unknown }).ethereum = { request: vi.fn() }
+  ;(window as unknown as { ethereum: unknown }).ethereum = {
+    request: vi.fn().mockImplementation(({ method }: { method: string }) => {
+      if (method === 'eth_accounts') return Promise.resolve([])
+      if (method === 'eth_chainId') return Promise.resolve('0x79f5')
+      return Promise.resolve(null)
+    }),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  }
 }
+
+/** 설치 + 이미 승인된 계정이 있는 상태. 새로고침 후 복원되는 경로다. */
+function installConnectedWallet() {
+  ;(window as unknown as { ethereum: unknown }).ethereum = {
+    request: vi.fn().mockImplementation(({ method }: { method: string }) => {
+      if (method === 'eth_accounts') return Promise.resolve([TEST_ADDRESS])
+      if (method === 'eth_chainId') return Promise.resolve('0x79f5')
+      return Promise.resolve(null)
+    }),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  }
+}
+
+const TEST_ADDRESS = '0xAbC0000000000000000000000000000000000001'
 
 function uninstallWallet() {
   delete (window as unknown as { ethereum?: unknown }).ethereum
@@ -25,14 +50,28 @@ describe('WalletRequired', () => {
     uninstallWallet()
   })
 
-  it('지갑이 있으면 원래 화면을 그대로 보여준다', () => {
+  it('이미 연결된 지갑이 있으면 원래 화면을 그대로 보여준다', async () => {
+    installConnectedWallet()
+    render(
+      <WalletRequired>
+        <p>계정 만들기</p>
+      </WalletRequired>,
+    )
+    expect(await screen.findByText('계정 만들기')).toBeInTheDocument()
+  })
+
+  /* 설치는 했지만 아직 계정을 승인하지 않은 상태. 여기서 통과시키면 주소 없이
+     계정이 만들어져 B안이 무너진다. */
+  it('설치만 되고 연결이 안 됐으면 연결 안내에서 막는다', async () => {
     installWallet()
     render(
       <WalletRequired>
         <p>계정 만들기</p>
       </WalletRequired>,
     )
-    expect(screen.getByText('계정 만들기')).toBeInTheDocument()
+    expect(await screen.findByText('지갑을 연결해주세요')).toBeInTheDocument()
+    expect(screen.queryByText('계정 만들기')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '지갑 연결하기' })).toBeInTheDocument()
   })
 
   it('지갑이 없으면 원래 화면을 막고 설치 안내를 보여준다', () => {
@@ -60,7 +99,7 @@ describe('WalletRequired', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('주입이 늦어도 ethereum#initialized가 오면 통과시킨다', () => {
+  it('주입이 늦어도 ethereum#initialized가 오면 통과시킨다', async () => {
     uninstallWallet()
     render(
       <WalletRequired>
@@ -69,18 +108,18 @@ describe('WalletRequired', () => {
     )
 
     act(() => {
-      installWallet()
+      installConnectedWallet()
       window.dispatchEvent(new Event('ethereum#initialized'))
     })
 
-    expect(screen.getByText('계정 만들기')).toBeInTheDocument()
+    expect(await screen.findByText('계정 만들기')).toBeInTheDocument()
     expect(screen.queryByText('MetaMask가 필요합니다')).not.toBeInTheDocument()
   })
 
   /* 유예를 넘겨 "없음"으로 확정한 뒤에 주입되는 경우. 구독을 끊어버리면 유저가
      직접 새로고침을 누르는 수밖에 없다 — 안내에 새로고침 버튼을 둔 이유이기도 하지만,
      자동으로 풀리는 쪽이 맞다. */
-  it('미설치로 확정한 뒤에 주입돼도 자동으로 통과시킨다', () => {
+  it('미설치로 확정한 뒤에 주입돼도 자동으로 통과시킨다', async () => {
     uninstallWallet()
     render(
       <WalletRequired>
@@ -91,11 +130,11 @@ describe('WalletRequired', () => {
     expect(screen.getByText('MetaMask가 필요합니다')).toBeInTheDocument()
 
     act(() => {
-      installWallet()
+      installConnectedWallet()
       window.dispatchEvent(new Event('ethereum#initialized'))
     })
 
-    expect(screen.getByText('계정 만들기')).toBeInTheDocument()
+    expect(await screen.findByText('계정 만들기')).toBeInTheDocument()
   })
 
   it('데스크톱에는 설치 링크와 새로고침 버튼을 준다', () => {
@@ -113,5 +152,73 @@ describe('WalletRequired', () => {
     )
     // 설치해도 열려 있던 탭에는 주입되지 않는다. 새로고침 경로가 없으면 막힌 채로 끝난다.
     expect(screen.getByRole('button', { name: /새로고침/ })).toBeInTheDocument()
+  })
+})
+
+/* 연결 버튼을 눌렀을 때 실제로 무엇을 부르는지. 순서가 틀리면 다른 체인에서
+   서명하거나, 토큰이 지갑에 안 보이거나, 취소를 오류로 표시하게 된다. */
+describe('WalletRequired — 연결 동작', () => {
+  function installWithCalls(overrides: Record<string, unknown> = {}) {
+    const calls: string[] = []
+    let approved = false
+    ;(window as unknown as { ethereum: unknown }).ethereum = {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        calls.push(method)
+        if (method in overrides) {
+          const v = overrides[method]
+          if (v instanceof Error) throw v
+          return v
+        }
+        if (method === 'eth_requestAccounts') {
+          approved = true
+          return [TEST_ADDRESS]
+        }
+        if (method === 'eth_accounts') return approved ? [TEST_ADDRESS] : []
+        if (method === 'eth_chainId') return '0x79f5'
+        return null
+      }),
+      on: vi.fn(),
+      removeListener: vi.fn(),
+    }
+    return calls
+  }
+
+  afterEach(() => {
+    delete (window as unknown as { ethereum?: unknown }).ethereum
+  })
+
+  it('연결하면 계정 승인 → 싸피 체인 전환 순서로 부르고 본문을 연다', async () => {
+    const user = userEvent.setup()
+    const calls = installWithCalls()
+    render(
+      <WalletRequired>
+        <p>계정 만들기</p>
+      </WalletRequired>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: '지갑 연결하기' }))
+
+    expect(await screen.findByText('계정 만들기')).toBeInTheDocument()
+    // 체인 전환이 계정 승인보다 먼저 가면 지갑이 아직 잠겨 있어 실패한다.
+    expect(calls.indexOf('eth_requestAccounts')).toBeLessThan(
+      calls.indexOf('wallet_switchEthereumChain'),
+    )
+  })
+
+  /* 유저가 팝업에서 취소한 것은 장애가 아니다. 사과문 대신 다시 시도할 수 있게 둔다. */
+  it('지갑에서 취소하면(4001) 안내만 띄우고 본문은 열지 않는다', async () => {
+    const user = userEvent.setup()
+    installWithCalls({ eth_requestAccounts: Object.assign(new Error('rejected'), { code: 4001 }) })
+    render(
+      <WalletRequired>
+        <p>계정 만들기</p>
+      </WalletRequired>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: '지갑 연결하기' }))
+
+    expect(await screen.findByText(/취소했습니다/)).toBeInTheDocument()
+    expect(screen.queryByText('계정 만들기')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '지갑 연결하기' })).toBeEnabled()
   })
 })
