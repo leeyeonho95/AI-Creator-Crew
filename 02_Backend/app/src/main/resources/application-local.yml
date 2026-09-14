@@ -17,6 +17,11 @@ logging:
     org.hibernate.SQL: debug
 
 aicc:
+  storage:
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ACCESS_KEY:aicc}
+    secret-key: ${MINIO_SECRET_KEY:aicc-local-password}
+    bucket: ${MINIO_BUCKET:aicc-artworks}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

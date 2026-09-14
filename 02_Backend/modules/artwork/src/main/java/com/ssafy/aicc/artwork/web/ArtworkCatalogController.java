@@ -11,6 +11,8 @@ import com.ssafy.aicc.artwork.service.ArtworkCatalogService;
 import com.ssafy.aicc.artwork.web.dto.StyleResponse;
 import com.ssafy.aicc.artwork.web.dto.TagSuggestionResponse;
 import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.common.api.CursorPageResponse;
+import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
 
 @RestController
 @RequestMapping("/api")
@@ -32,5 +34,16 @@ public class ArtworkCatalogController {
 			@RequestParam(name = "with", required = false) String withTags
 	) {
 		return ApiResponse.of(artworkCatalogService.suggestTags(withTags));
+	}
+
+	@GetMapping("/works")
+	public ApiResponse<CursorPageResponse<GalleryWorkResponse>> getWorks(
+			@RequestParam(name = "style", required = false) Long style,
+			@RequestParam(name = "tags", required = false) String tags,
+			@RequestParam(name = "sort", required = false) String sort,
+			@RequestParam(name = "cursor", required = false) String cursor,
+			@RequestParam(name = "limit", required = false) Integer limit
+	) {
+		return ApiResponse.of(artworkCatalogService.getWorks(style, tags, sort, cursor, limit));
 	}
 }

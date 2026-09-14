@@ -86,6 +86,50 @@ class ArtworkCatalogApiTests {
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
+	@Test
+	void returnsOnlyPublicWorksMatchingStyleAndEveryHashtag() throws Exception {
+		long styleId = tagId("style-1");
+		long night = insertHashtag("night");
+		long city = insertHashtag("city");
+
+		long matching = insertArtwork("ACTIVE", false);
+		assignTag(matching, styleId, true);
+		assignTag(matching, night, false);
+		assignTag(matching, city, false);
+
+		long missingTag = insertArtwork("ACTIVE", false);
+		assignTag(missingTag, styleId, true);
+		assignTag(missingTag, night, false);
+
+		long hidden = insertArtwork("ACTIVE", true);
+		assignTag(hidden, styleId, true);
+		assignTag(hidden, night, false);
+		assignTag(hidden, city, false);
+
+		mockMvc.perform(get("/api/works")
+					.param("style", String.valueOf(styleId))
+					.param("tags", "night,city")
+					.param("limit", "20"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items", hasSize(1)))
+				.andExpect(jsonPath("$.data.items[0].workId").value(String.valueOf(matching)))
+				.andExpect(jsonPath("$.data.items[0].thumbUrl").isString())
+				.andExpect(jsonPath("$.data.items[0].thumbUrl").value(org.hamcrest.Matchers.containsString("X-Amz-Signature")))
+				.andExpect(jsonPath("$.data.items[0].styleId").value(String.valueOf(styleId)))
+				.andExpect(jsonPath("$.data.total").value(1))
+				.andExpect(jsonPath("$.data.hasNext").value(false));
+	}
+
+	@Test
+	void rejectsUnsupportedSortAndMalformedCursor() throws Exception {
+		mockMvc.perform(get("/api/works").param("sort", "rating"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		mockMvc.perform(get("/api/works").param("cursor", "not-a-cursor"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
 	private long tagId(String code) {
 		return jdbcClient.sql("SELECT id FROM tags WHERE category = 'STYLE' AND code = :code")
 				.param("code", code)
