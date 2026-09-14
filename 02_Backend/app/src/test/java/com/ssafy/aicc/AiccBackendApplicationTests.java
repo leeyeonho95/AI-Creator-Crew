@@ -32,7 +32,8 @@ class AiccBackendApplicationTests {
 				.andExpect(jsonPath("$.openapi").isNotEmpty())
 				.andExpect(jsonPath("$.info.title").value("AICC API"))
 				.andExpect(jsonPath("$.info.version").value("1.0.0"))
-				.andExpect(jsonPath("$.paths['/api/system/status'].get").exists());
+				.andExpect(jsonPath("$.paths['/api/system/status'].get").exists())
+				.andExpect(jsonPath("$.paths['/api/users/me'].get").exists());
 	}
 
 	@Test

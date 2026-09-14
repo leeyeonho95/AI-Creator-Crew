@@ -47,3 +47,21 @@ springdoc:
     disable-swagger-default-url: true
     display-request-duration: true
     doc-expansion: none
+
+aicc:
+  auth:
+    ssafy:
+      client-id: ${SSAFY_CLIENT_ID:}
+      client-secret: ${SSAFY_CLIENT_SECRET:}
+      redirect-uri: ${SSAFY_REDIRECT_URI:http://localhost:8080/api/auth/ssafy/callback}
+      authorization-uri: https://project.ssafy.com/oauth/sso-check
+      token-uri: https://project.ssafy.com/ssafy/oauth2/token
+      user-info-uri: https://project.ssafy.com/ssafy/resources/userInfo
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
+      remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
+      secret-base64: ${JWT_SECRET_BASE64:}

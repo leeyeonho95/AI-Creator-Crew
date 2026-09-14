@@ -14,7 +14,27 @@
 - 외부·내부 API별 OpenAPI 문서와 Swagger UI
 - Controller → Service → Repository → PostgreSQL smoke 흐름
 
-JWT 발급·검증, 로그인·갱신·로그아웃과 인증 Cookie의 이름·수명은 `S15P21A302-175`에서 구현한다. 현재 Security 설정은 그 전제만 제공한다.
+JWT 발급·검증과 인증 Cookie 기반 갱신·로그아웃은 `S15P21A302-175`에서 구현했다. SSAFY 로그인은 `GET /api/auth/ssafy/login`에서 시작하고 SSAFY에 등록한 `GET /api/auth/ssafy/callback`으로 인가 코드를 받는다.
+
+SSAFY 어댑터는 인가 코드를 form-urlencoded 토큰 요청으로 교환하고 Bearer Access Token으로 `/ssafy/resources/userInfo`를 조회한다. SSAFY Access/Refresh Token은 AICC DB나 Redis에 저장하지 않는다. 표준화한 `AuthenticatedExternalIdentity`만 `ExternalLoginService`에 전달해 사용자 조회·최초 생성과 AICC JWT·Redis Refresh Session 발급을 연결한다.
+
+로그인 시작 시 256-bit `state`를 생성해 5분 TTL로 Redis에 보관하고 HttpOnly Cookie에도 바인딩한다. Callback의 query `state`, Cookie, Redis 값을 모두 검증하고 한 번 사용한 상태는 삭제한다. SSAFY가 실제 Callback에서 `state`를 반환하지 않는다면 보안을 낮춰 우회하지 않고 공급자 지원 여부를 확인해야 한다.
+
+SSAFY 설정은 `SSAFY_CLIENT_ID`, `SSAFY_CLIENT_SECRET`, `SSAFY_REDIRECT_URI` 환경변수로 주입한다. Secret은 설정 파일과 Git에 저장하지 않는다. 기본 Redirect URI는 `http://localhost:8080/api/auth/ssafy/callback`이다.
+
+`local` profile에서는 개발 환경 검증을 위해 `POST /api/auth/local/login`을 제공한다. `LOCAL_AUTH_KEY`가 비어 있으면 모든 로그인을 거부하며 키 값은 설정 파일이나 Git에 저장하지 않는다. 이 Controller와 Service는 `prod` profile에서 bean으로 등록되지 않는다.
+
+### 인증 Cookie
+
+- Access Cookie: `AICC_ACCESS_TOKEN`, Path `/`, HttpOnly, SameSite `Lax`
+- Refresh Cookie: `AICC_REFRESH_TOKEN`, Path `/api/auth`, HttpOnly, SameSite `Lax`
+- local에서는 `Secure=false`, prod에서는 `Secure=true`를 기본값으로 사용한다.
+- Access Token 기본 수명은 15분이다.
+- Refresh Token 기본 수명은 1일이며 로그인 유지 선택 시 14일이다.
+- `POST /api/auth/refresh`는 Refresh Token을 회전하고 새 Cookie를 발급한다.
+- `POST /api/auth/logout`은 Refresh Session을 폐기하고 두 인증 Cookie를 만료시킨다.
+- 두 endpoint 모두 Cookie를 사용하는 상태 변경 요청이므로 CSRF Header가 필요하다.
+- Frontend는 JWT를 저장하거나 해석하지 않고 요청에 Cookie가 포함되도록 `credentials: 'include'`를 사용한다.
 
 ## HTTP 경로
 

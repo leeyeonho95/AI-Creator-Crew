@@ -25,3 +25,10 @@ aicc:
       cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
       cookie-path: ${CSRF_COOKIE_PATH:/}
       secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
+      refresh-name: ${AUTH_REFRESH_COOKIE_NAME:AICC_REFRESH_TOKEN}
+      access-path: /
+      refresh-path: /api/auth
+      secure: ${AUTH_COOKIE_SECURE:true}
+      same-site: Lax

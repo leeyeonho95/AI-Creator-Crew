@@ -169,6 +169,7 @@ Frontend의 임시 Error Code를 Backend 공통 명칭에 맞춘다.
 | 401 | `UNAUTHENTICATED` | 로그인 정보 없음 또는 만료 |
 | 403 | `FORBIDDEN` | 인증됐지만 권한 부족 |
 | 404 | `RESOURCE_NOT_FOUND` | 공통 리소스 없음 |
+| 409 | `NICKNAME_ALREADY_EXISTS` | 대소문자를 무시해 이미 사용 중인 닉네임 |
 | 409 | `VOTE_SESSION_COMPLETED` | 완료 Session에 새 Pair 또는 Vote 요청 |
 | 409 | `NOT_ENOUGH_ARTWORKS` | 평가 가능한 Artwork 부족 |
 | 409 | `PAIR_ALREADY_ANSWERED` | 이미 처리한 Pair에 다른 선택 제출 |
@@ -335,16 +336,67 @@ Style은 Backend에서 `tags.category = 'STYLE'`인 Tag로 저장하지만 Front
 
 ### 사용자 정보와 관리자 권한
 
-내 사용자 정보 조회 경로는 `GET /api/users/me`를 사용하고 `role`을 응답에 포함한다. Frontend는 JWT를 저장하거나 해석하지 않고 이 응답을 로그인·권한 표시의 기준으로 사용한다. `tokenBalance`의 포함 시점과 타입은 Token·인증 API 계약에서 확정한다.
+내 사용자 정보 조회 경로는 `GET /api/users/me`를 사용하고 다음 응답을 반환한다.
+
+```json
+{
+  "data": {
+    "id": "1",
+    "nickname": "도시산책",
+    "role": "USER",
+    "status": "ACTIVE"
+  }
+}
+```
+
+Frontend는 JWT를 저장하거나 해석하지 않고 이 응답을 로그인·권한 표시의 기준으로 사용한다. V1 DB에 아직 없는 `tokenBalance`, `profileImage`, `walletAddress`는 임시 값으로 반환하지 않으며 관련 DB와 기능이 구현될 때 계약을 확장한다. Frontend의 기존 `/api/me` mock과 `MeSchema`는 이 경로와 현재 필드에 맞춰야 한다.
+
+닉네임은 앞뒤 공백을 제거한 2~12자이며 대소문자를 구분하지 않고 중복을 금지한다. `Artist`와 `artist`는 같은 닉네임으로 취급한다.
+
+SSAFY 로그인은 브라우저를 다음 Backend endpoint로 이동해 시작한다.
+
+```text
+GET /api/auth/ssafy/login?nickname={최초 가입 닉네임}&rememberMe=false
+```
+
+Backend가 SSAFY 로그인 화면으로 302 응답하며, SSAFY는 등록된 `/api/auth/ssafy/callback`으로 돌아온다. Callback 성공 시 AICC Access/Refresh HttpOnly Cookie가 설정된다. 기존 사용자는 `nickname`을 생략할 수 있고, 최초 사용자가 생략하면 SSAFY 이름 또는 비식별 기본 닉네임을 사용한다. 중복이면 `409 NICKNAME_ALREADY_EXISTS`이므로 사용 가능한 닉네임으로 로그인 흐름을 다시 시작한다.
+
+현재 Callback 성공 응답은 공통 `LoginResponse` JSON이다. 실제 Frontend 화면으로 다시 보내는 성공 Redirect 경로는 Frontend routing 경로가 확정된 뒤 추가한다. Frontend는 SSAFY 인가 코드나 SSAFY Token을 직접 저장하거나 처리하지 않는다.
+
+```text
+GET /api/auth/check-nickname?value={nickname}
+  → {"data":{"available":true,"reason":null}}
+
+PATCH /api/users/me
+  body: {"nickname":"새닉네임"}
+  → 변경된 사용자 정보
+```
+
+중복 확인 결과는 입력 편의를 위한 사전 안내이며 예약 기능이 아니다. 동시에 같은 닉네임을 선택하면 DB unique 제약에 따라 한 요청만 성공하고 나머지는 `409 NICKNAME_ALREADY_EXISTS`를 받는다. 외부 인증 최초 로그인에서도 닉네임이 중복되면 같은 오류를 반환하며 Frontend는 사용 가능한 AICC 닉네임을 다시 입력받는다.
 
 관리자 API는 인증 정보가 없으면 `401 UNAUTHENTICATED`, 인증된 일반 사용자가 요청하면 `403 FORBIDDEN`을 반환한다. 관리자 경로의 존재를 숨기기 위한 일괄 404 처리는 사용하지 않는다.
 
-## 8. 아직 별도로 확정할 계약
+## 8. 인증 Cookie 계약
 
-다음 항목은 이 응답 형식 결정에 포함하지 않는다.
+인증 Token은 응답 JSON에 포함하거나 Frontend 저장소에서 관리하지 않는다. Backend가 다음 HttpOnly Cookie로 발급한다.
 
-- Access/refresh token 수명과 갱신 정책
-- JWT Cookie 이름, Path, SameSite 정책
-- Cursor payload와 정렬 snapshot의 세부 구현
+| 용도 | Cookie 이름 | Path | 기본 수명 |
+| --- | --- | --- | --- |
+| Access Token | `AICC_ACCESS_TOKEN` | `/` | 15분 |
+| Refresh Token | `AICC_REFRESH_TOKEN` | `/api/auth` | 1일, 로그인 유지 시 14일 |
 
-이 항목들이 확정되기 전에도 성공·오류 응답 형식 변경은 진행할 수 있다.
+두 Cookie 모두 `HttpOnly`, `SameSite=Lax`이며 prod에서는 `Secure=true`다. Frontend 요청은 `credentials: 'include'`를 사용한다. 상태 변경 요청인 갱신과 로그아웃에는 `AICC_XSRF_TOKEN` Cookie 값을 `X-XSRF-TOKEN` Header로 전달한다.
+
+```text
+POST /api/auth/refresh
+  → Refresh Token 회전, 새 Access/Refresh Cookie 발급
+  → {"data":{"accessExpiresAt":"ISO-8601 UTC"}}
+
+POST /api/auth/logout
+  → Refresh Session 폐기, 인증 Cookie 만료
+  → 204 No Content
+```
+
+Refresh Token이 없거나 만료·폐기·재사용된 경우 `401 UNAUTHENTICATED`를 반환한다. 로그아웃은 이미 만료되거나 폐기된 상태에서도 `204`를 반환하는 멱등 동작이다.
+
+Cursor payload와 정렬 snapshot의 세부 구현은 목록 기능별 계약에서 확정한다.

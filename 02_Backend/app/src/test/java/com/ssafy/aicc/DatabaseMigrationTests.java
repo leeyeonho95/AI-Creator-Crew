@@ -30,6 +30,15 @@ class DatabaseMigrationTests {
 				.single();
 
 		assertThat(appliedCount).isOne();
+
+		Integer nicknameMigrationCount = jdbcClient.sql("""
+				SELECT count(*)
+				FROM flyway_schema_history
+				WHERE version = '1.1' AND success
+				""")
+				.query(Integer.class)
+				.single();
+		assertThat(nicknameMigrationCount).isOne();
 	}
 
 	@Test
@@ -62,7 +71,7 @@ class DatabaseMigrationTests {
 
 	@Test
 	void rejectsMoreThanOneIdentityForUser() {
-		Long userId = createUser("single-identity-user");
+		Long userId = createUser("single-user");
 		createIdentity(userId, "KAKAO", "kakao-user");
 
 		assertThatThrownBy(() -> createIdentity(userId, "GOOGLE", "google-user"))
@@ -75,9 +84,29 @@ class DatabaseMigrationTests {
 				INSERT INTO users (nickname, status)
 				VALUES (:nickname, :status)
 				""")
-				.param("nickname", "invalid-status-user")
+				.param("nickname", "bad-status")
 				.param("status", "DELETED")
 				.update())
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void rejectsCaseInsensitiveDuplicateNickname() {
+		createUser("Artist");
+
+		assertThatThrownBy(() -> createUser("artist"))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void rejectsNicknameShorterThanServicePolicy() {
+		assertThatThrownBy(() -> createUser("한"))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void rejectsNicknameLongerThanServicePolicy() {
+		assertThatThrownBy(() -> createUser("1234567890123"))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
