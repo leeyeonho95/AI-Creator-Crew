@@ -46,7 +46,7 @@ public class ArtworkCatalogService {
 		this.artworkImageUrlResolver = artworkImageUrlResolver;
 	}
 
-	public WorkDetailResponse getWork(long artworkId) {
+	public WorkDetailResponse getWork(long artworkId, Long viewerId) {
 		var row = artworkDetailRepository.findPublicById(artworkId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 		var creator = new WorkDetailResponse.CreatorResponse(
@@ -74,7 +74,7 @@ public class ArtworkCatalogService {
 				prompt,
 				"approved",
 				false,
-				false,
+				viewerId != null && viewerId.equals(row.creatorId()),
 				row.createdAt()
 		);
 	}

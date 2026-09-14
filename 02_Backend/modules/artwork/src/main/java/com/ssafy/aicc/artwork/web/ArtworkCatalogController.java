@@ -2,18 +2,21 @@ package com.ssafy.aicc.artwork.web;
 
 import java.util.List;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.artwork.service.ArtworkCatalogService;
+import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
 import com.ssafy.aicc.artwork.web.dto.StyleResponse;
 import com.ssafy.aicc.artwork.web.dto.TagSuggestionResponse;
+import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.api.CursorPageResponse;
-import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
-import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
+import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
 
 @RestController
 @RequestMapping("/api")
@@ -50,8 +53,10 @@ public class ArtworkCatalogController {
 
 	@GetMapping("/works/{workId}")
 	public ApiResponse<WorkDetailResponse> getWork(
-			org.springframework.web.bind.annotation.PathVariable("workId") long workId
+			@PathVariable("workId") long workId,
+			@AuthenticationPrincipal AuthenticatedPrincipal principal
 	) {
-		return ApiResponse.of(artworkCatalogService.getWork(workId));
+		Long viewerId = principal == null ? null : principal.userId();
+		return ApiResponse.of(artworkCatalogService.getWork(workId, viewerId));
 	}
 }
