@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Authentication Local Test</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, Pretendard, system-ui, sans-serif; background: #eef1f5; color: #172033; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { max-width: 1040px; margin: 0 auto; padding: 48px 20px 72px; }
+    h1, h2, p { margin-top: 0; }
+    h1 { margin-bottom: 8px; font-size: 30px; }
+    h2 { margin-bottom: 8px; font-size: 21px; }
+    .subtitle { color: #667085; margin-bottom: 28px; }
+    .panel { background: #fff; border: 1px solid #dfe4eb; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(23,32,51,.06); margin-bottom: 18px; }
+    .login-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .login-card { border: 1px solid #e0e5ec; border-radius: 14px; padding: 24px; }
+    .login-card p { min-height: 44px; color: #667085; line-height: 1.5; }
+    .field { display: grid; gap: 7px; margin: 16px 0; }
+    label { color: #475467; font-size: 14px; font-weight: 600; }
+    input { width: 100%; border: 1px solid #cbd3df; border-radius: 9px; padding: 11px 12px; background: #fff; color: #172033; font-size: 14px; }
+    input:focus { outline: 3px solid rgba(79,92,229,.15); border-color: #4f5ce5; }
+    button, a.button { display: inline-flex; justify-content: center; align-items: center; border: 0; border-radius: 9px; padding: 11px 16px; background: #4f5ce5; color: white; cursor: pointer; text-decoration: none; font-weight: 700; font-size: 14px; }
+    button:hover, a.button:hover { filter: brightness(.96); }
+    button.secondary { background: #eef1f5; color: #344054; }
+    button.danger { background: #d6455d; }
+    .wide { width: 100%; }
+    .ssafy { background: #1769e0 !important; }
+    .feedback { min-height: 20px; margin: 10px 0 0 !important; color: #c43245 !important; font-size: 13px; }
+    .status-card { display: flex; align-items: center; gap: 18px; }
+    .avatar { display: grid; place-items: center; width: 58px; height: 58px; flex: 0 0 58px; border-radius: 50%; background: #e8ebff; color: #4250d8; font-size: 24px; font-weight: 800; }
+    .status-copy { flex: 1; }
+    .status-copy h2 { margin-bottom: 5px; }
+    .status-copy p { margin: 0; color: #667085; }
+    .badge { display: inline-flex; align-items: center; gap: 7px; color: #16794a; font-size: 13px; font-weight: 700; margin-bottom: 9px; }
+    .badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #20b26b; }
+    .result-banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-weight: 650; }
+    .result-banner.ok { color: #126b40; background: #e9f8f0; border: 1px solid #bde7ce; }
+    .result-banner.fail { color: #a62d3f; background: #fff0f2; border: 1px solid #f3c4cb; }
+    .tools { display: flex; gap: 9px; align-items: end; flex-wrap: wrap; }
+    .tools .field { margin: 0; flex: 1 1 230px; }
+    .tool-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 14px; }
+    .logs { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    pre { min-height: 92px; margin: 10px 0 0; padding: 14px; border-radius: 9px; background: #111827; color: #d7e0ec; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .log-head strong { font-size: 15px; }
+    @media (max-width: 760px) { .login-grid, .logs { grid-template-columns: 1fr; } .status-card { align-items: flex-start; flex-wrap: wrap; } }
+  </style>
+</head>
+<body>
+  <h1>인증 로컬 검증</h1>
+  <p class="subtitle">SSAFY OAuth와 local 개발 로그인의 실제 쿠키 인증 상태를 확인합니다.</p>
+  <div id="oauth-banner" class="result-banner" hidden></div>
+  <section id="auth-loading" class="panel">현재 로그인 상태를 확인하는 중입니다.</section>
+  <section id="logged-out" class="panel" hidden>
+    <div class="login-grid">
+      <div class="login-card">
+        <h2>SSAFY 로그인</h2>
+        <p>실제 SSAFY 계정과 OAuth callback 왕복을 검증합니다.</p>
+        <a class="button ssafy wide" id="ssafy-login" href="/api/auth/ssafy/login">SSAFY 계정으로 로그인</a>
+      </div>
+      <div class="login-card">
+        <h2>Google 로그인</h2>
+        <p>Google OpenID Connect와 사용자 정보 조회를 검증합니다.</p>
+        <a class="button wide" id="google-login" href="/api/auth/google/login">Google 계정으로 로그인</a>
+      </div>
+      <div class="login-card">
+        <h2>Kakao 로그인</h2>
+        <p>Kakao OAuth와 사용자 정보 조회를 검증합니다.</p>
+        <a class="button wide" id="kakao-login" href="/api/auth/kakao/login" style="background:#fee500;color:#191919">Kakao 계정으로 로그인</a>
+      </div>
+      <div class="login-card">
+        <h2>Local 로그인</h2>
+        <p>SSAFY를 거치지 않고 local 프로필의 인증 흐름을 검증합니다.</p>
+        <div class="field">
+          <label for="local-key">LOCAL_AUTH_KEY</label>
+          <input id="local-key" type="password" autocomplete="off" placeholder=".env에 설정한 키 입력">
+        </div>
+        <button class="wide" id="local-login">Local 계정으로 로그인</button>
+        <p id="login-feedback" class="feedback"></p>
+      </div>
+    </div>
+  </section>
+  <section id="logged-in" class="panel" hidden>
+    <div class="status-card">
+      <div id="user-avatar" class="avatar">U</div>
+      <div class="status-copy">
+        <div id="auth-provider" class="badge">로그인됨</div>
+        <h2 id="user-name">사용자</h2>
+        <p id="user-details"></p>
+      </div>
+      <button class="danger" id="logout">로그아웃</button>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>사용자 API 테스트</h2>
+    <div class="tools">
+      <div class="field">
+        <label for="nickname">닉네임</label>
+        <input id="nickname" maxlength="12" placeholder="2~12자 닉네임">
+      </div>
+      <button class="secondary" id="check-nickname">중복 확인</button>
+      <button class="secondary" id="update-nickname">내 닉네임 수정</button>
+    </div>
+    <div class="tool-actions">
+      <button class="secondary" id="check-me">현재 사용자 조회</button>
+      <button class="secondary" id="refresh">토큰 갱신</button>
+    </div>
+  </section>
+  <section class="logs">
+    <div class="panel">
+      <div class="log-head"><strong>마지막 API 응답</strong></div>
+      <pre id="api-result">아직 호출하지 않음</pre>
+    </div>
+    <div class="panel">
+      <div class="log-head">
+        <strong>복사용 진단 로그</strong>
+        <button class="secondary" id="copy-log">로그 복사</button>
+      </div>
+      <pre id="diagnostics"></pre>
+    </div>
+  </section>
+  <script>
+    const diagnostics = [];
+    const params = new URLSearchParams(location.search);
+    const oauthResult = params.get('result');
+    const oauthReason = params.get('reason');
+    const callbackProvider = params.get('provider');
+    const providerStorageKey = 'aicc-auth-test-provider';
+
+    function record(event, data = {}) {
+      const entry = { at: new Date().toISOString(), event, ...data };
+      diagnostics.push(entry);
+      document.querySelector('#diagnostics').textContent = diagnostics.map(item => JSON.stringify(item)).join('\n');
+      console.log('[SSAFY OAuth Test]', entry);
+    }
+
+    function cookie(name) {
+      const prefix = `${encodeURIComponent(name)}=`;
+      const item = document.cookie.split('; ').find(value => value.startsWith(prefix));
+      return item ? decodeURIComponent(item.substring(prefix.length)) : null;
+    }
+
+    function showLoggedOut() {
+      document.querySelector('#auth-loading').hidden = true;
+      document.querySelector('#logged-in').hidden = true;
+      document.querySelector('#logged-out').hidden = false;
+    }
+
+    function showLoggedIn(user) {
+      document.querySelector('#auth-loading').hidden = true;
+      document.querySelector('#logged-out').hidden = true;
+      document.querySelector('#logged-in').hidden = false;
+      const provider = sessionStorage.getItem(providerStorageKey);
+      document.querySelector('#auth-provider').textContent = provider ? `${provider} 로그인됨` : '로그인됨';
+      document.querySelector('#user-avatar').textContent = (user.nickname || 'U').charAt(0).toUpperCase();
+      document.querySelector('#user-name').textContent = user.nickname || '사용자';
+      document.querySelector('#user-details').textContent = `ID ${user.id} · ${user.role} · ${user.status}`;
+      document.querySelector('#nickname').value = user.nickname || '';
+    }
+
+    function showApiResult(output, ok) {
+      const element = document.querySelector('#api-result');
+      element.textContent = JSON.stringify(output, null, 2);
+      element.style.color = ok ? '#b9f6d1' : '#ffb7c1';
+    }
+
+    async function callApi(event, url, options = {}) {
+      const started = performance.now();
+      const method = options.method ?? 'GET';
+      const headers = new Headers(options.headers ?? {});
+      if (!['GET', 'HEAD'].includes(method)) {
+        const csrf = cookie('AICC_XSRF_TOKEN');
+        if (csrf) headers.set('X-XSRF-TOKEN', csrf);
+      }
+      try {
+        const response = await fetch(url, { ...options, method, headers, credentials: 'include', cache: 'no-store' });
+        const text = await response.text();
+        let body = null;
+        if (text) {
+          try { body = JSON.parse(text); } catch { body = text; }
+        }
+        const output = { method, url, status: response.status, traceId: response.headers.get('X-Trace-Id'), elapsedMs: Math.round(performance.now() - started), body };
+        showApiResult(output, response.ok);
+        record(event, output);
+        return { ok: response.ok, ...output };
+      } catch (error) {
+        const output = { method, url, message: error.message, elapsedMs: Math.round(performance.now() - started) };
+        showApiResult(output, false);
+        record(`${event}-network-error`, output);
+        return { ok: false, ...output };
+      }
+    }
+
+    async function checkMe() {
+      const result = await callApi('current-user-response', '/api/users/me');
+      if (result.ok && result.body?.data) showLoggedIn(result.body.data);
+      else showLoggedOut();
+      return result;
+    }
+
+    if (oauthResult) {
+      const banner = document.querySelector('#oauth-banner');
+      banner.hidden = false;
+      banner.classList.add(oauthResult === 'success' ? 'ok' : 'fail');
+      banner.textContent = oauthResult === 'success'
+        ? 'SSAFY 로그인이 완료되었습니다. 인증 쿠키와 현재 사용자를 확인합니다.'
+        : `SSAFY 로그인에 실패했습니다. (${oauthReason || '원인 없음'})`;
+      if (oauthResult === 'success' && callbackProvider) {
+        const providerNames = { ssafy: 'SSAFY', google: 'Google', kakao: 'Kakao' };
+        sessionStorage.setItem(providerStorageKey, providerNames[callbackProvider] || callbackProvider);
+      }
+    }
+
+    record('page-loaded', { result: oauthResult ?? 'none', reason: oauthReason ?? null, provider: callbackProvider ?? null, finalPath: location.pathname });
+    checkMe();
+
+    document.querySelector('#check-me').addEventListener('click', checkMe);
+    document.querySelector('#ssafy-login').addEventListener('click', () => sessionStorage.setItem(providerStorageKey, 'SSAFY'));
+    document.querySelector('#google-login').addEventListener('click', () => sessionStorage.setItem(providerStorageKey, 'Google'));
+    document.querySelector('#kakao-login').addEventListener('click', () => sessionStorage.setItem(providerStorageKey, 'Kakao'));
+    document.querySelector('#refresh').addEventListener('click', async () => {
+      const result = await callApi('token-refresh-response', '/api/auth/refresh', { method: 'POST' });
+      if (result.ok) await checkMe();
+    });
+    document.querySelector('#logout').addEventListener('click', async () => {
+      await callApi('logout-response', '/api/auth/logout', { method: 'POST' });
+      sessionStorage.removeItem(providerStorageKey);
+      document.querySelector('#oauth-banner').hidden = true;
+      await checkMe();
+    });
+    document.querySelector('#check-nickname').addEventListener('click', () => {
+      const value = document.querySelector('#nickname').value;
+      return callApi('nickname-check-response', `/api/auth/check-nickname?value=${encodeURIComponent(value)}`);
+    });
+    document.querySelector('#update-nickname').addEventListener('click', async () => {
+      const nickname = document.querySelector('#nickname').value;
+      const result = await callApi('nickname-update-response', '/api/users/me', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname })
+      });
+      if (result.ok) await checkMe();
+    });
+    document.querySelector('#local-login').addEventListener('click', async () => {
+      const keyInput = document.querySelector('#local-key');
+      const feedback = document.querySelector('#login-feedback');
+      const key = keyInput.value;
+      if (!key) {
+        feedback.textContent = 'LOCAL_AUTH_KEY를 입력하세요.';
+        return;
+      }
+      feedback.textContent = '로그인 중...';
+      const result = await callApi('local-login-response', '/api/auth/local/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, rememberMe: false })
+      });
+      if (result.ok) {
+        sessionStorage.setItem(providerStorageKey, 'Local');
+        keyInput.value = '';
+        feedback.textContent = '';
+        await checkMe();
+      } else {
+        feedback.textContent = result.body?.message || 'Local 로그인에 실패했습니다.';
+      }
+    });
+    document.querySelector('#copy-log').addEventListener('click', async () => {
+      const content = document.querySelector('#diagnostics').textContent;
+      await navigator.clipboard.writeText(content);
+      record('diagnostics-copied');
+    });
+  </script>
+</body>
+</html>

@@ -32,6 +32,7 @@ class SsafyAuthenticationProviderTests {
 		server = MockRestServiceServer.bindTo(builder).build();
 		provider = new SsafyAuthenticationProvider(builder, new SsafyOAuthProperties(
 				"client-id", "client-secret", "http://localhost/callback",
+				"http://localhost/success", "http://localhost/failure",
 				"https://ssafy.test/authorize", TOKEN_URI, USER_URI));
 	}
 

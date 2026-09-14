@@ -1,5 +1,6 @@
 spring:
   config:
+    import: "optional:file:.env[.properties],optional:file:../.env[.properties]"
     activate:
       on-profile: local
   datasource:
@@ -15,6 +16,10 @@ spring:
 logging:
   level:
     org.hibernate.SQL: debug
+    com.ssafy.aicc.identity.ssafy: debug
+    com.ssafy.aicc.identity.google: debug
+    com.ssafy.aicc.identity.kakao: debug
+    com.ssafy.aicc.identity.oauth: debug
 
 aicc:
   security:
