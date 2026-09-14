@@ -1,0 +1,22 @@
+package com.ssafy.aicc.identity.dto;
+
+import com.ssafy.aicc.identity.application.CurrentUserResult;
+import com.ssafy.aicc.identity.domain.UserRole;
+import com.ssafy.aicc.identity.domain.UserStatus;
+
+public record CurrentUserResponse(
+		String id,
+		String nickname,
+		UserRole role,
+		UserStatus status
+) {
+
+	public static CurrentUserResponse from(CurrentUserResult result) {
+		return new CurrentUserResponse(
+				result.userId().toString(),
+				result.nickname(),
+				result.role(),
+				result.status()
+		);
+	}
+}

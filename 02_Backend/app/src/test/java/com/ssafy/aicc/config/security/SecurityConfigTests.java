@@ -1,6 +1,8 @@
 package com.ssafy.aicc.config.security;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -19,6 +22,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,6 +50,18 @@ class SecurityConfigTests {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@MockitoBean
+	private JwtCookieAuthenticationFilter jwtCookieAuthenticationFilter;
+
+	@BeforeEach
+	void continueThroughMockedJwtFilter() throws Exception {
+		doAnswer(invocation -> {
+			invocation.<jakarta.servlet.FilterChain>getArgument(2).doFilter(
+					invocation.getArgument(0), invocation.getArgument(1));
+			return null;
+		}).when(jwtCookieAuthenticationFilter).doFilter(any(), any(), any());
+	}
 
 	@Test
 	void allowsPublicReadApiAndIssuesCsrfCookie() throws Exception {
