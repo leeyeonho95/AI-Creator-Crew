@@ -73,6 +73,12 @@ JSON 성공 응답은 `{"data": ...}` envelope로 통일한다. 단건은 `{"dat
 {"data":{"workId":"201","status":"UPLOAD_PENDING","upload":{"method":"PUT","url":"https://s3.example/presigned","expiresAt":"2026-09-07T15:30:00Z","requiredHeaders":{"Content-Type":"image/png"}}}}
 ```
 
+완료 API는 사전 선언과 실제 객체의 MIME·크기가 같은지 확인하고, 실제 이미지의 짧은 변 1024px·최대 10MB·PNG/JPEG/WebP 형식을 재검증한다. 성공하면 SHA-256과 해상도를 저장하고 `ACTIVE`로 전환한다.
+
+```json
+{"data":{"workId":"201","status":"ACTIVE","mediumUrl":"https://s3.example/presigned-get","width":1024,"height":1200}}
+```
+
 JSON에서 bigint ID는 문자열로 표현하는 안이다. Token 금액도 최소 단위의 정수 문자열을 사용한다.
 
 ## 다음 Sprint 및 후속 API

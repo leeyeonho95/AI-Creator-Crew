@@ -122,6 +122,43 @@ public class Artwork {
 		);
 	}
 
+	public static Artwork createPending(
+			Long creatorId,
+			String title,
+			String intentionDescription,
+			String imageObjectKey,
+			String imageOriginalFilename,
+			String declaredContentType,
+			Long declaredSizeBytes,
+			OffsetDateTime uploadExpiresAt
+	) {
+		Artwork artwork = createPending(
+				creatorId, title, intentionDescription, imageObjectKey, imageOriginalFilename, uploadExpiresAt);
+		artwork.imageContentType = declaredContentType;
+		artwork.imageSizeBytes = declaredSizeBytes;
+		return artwork;
+	}
+
+	public void completeUpload(
+			String contentType,
+			long sizeBytes,
+			int width,
+			int height,
+			String sha256,
+			OffsetDateTime completedAt
+	) {
+		if (status != ArtworkStatus.UPLOAD_PENDING) {
+			throw new IllegalStateException("only pending artwork can complete upload");
+		}
+		this.imageContentType = contentType;
+		this.imageSizeBytes = sizeBytes;
+		this.imageWidth = width;
+		this.imageHeight = height;
+		this.imageSha256Hash = sha256;
+		this.uploadCompletedAt = completedAt;
+		this.status = ArtworkStatus.ACTIVE;
+	}
+
 	public Long getId() {
 		return id;
 	}
@@ -152,6 +189,26 @@ public class Artwork {
 
 	public String getImageOriginalFilename() {
 		return imageOriginalFilename;
+	}
+
+	public String getImageContentType() {
+		return imageContentType;
+	}
+
+	public Long getImageSizeBytes() {
+		return imageSizeBytes;
+	}
+
+	public Integer getImageWidth() {
+		return imageWidth;
+	}
+
+	public Integer getImageHeight() {
+		return imageHeight;
+	}
+
+	public String getImageSha256Hash() {
+		return imageSha256Hash;
 	}
 
 	public OffsetDateTime getUploadExpiresAt() {

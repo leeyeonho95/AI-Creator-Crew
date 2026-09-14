@@ -326,6 +326,20 @@ Frontend가 Backend에 이미지 binary를 multipart로 보내지 않는다.
 
 Frontend는 `requiredHeaders`의 key/value를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. `Content-Type` 외에 서명 조건에 따른 `x-amz-*` Header가 포함될 수 있다.
 
+업로드 완료 성공 응답은 실제 Storage 객체에서 검증한 크기를 사용한다.
+
+```json
+{
+  "data": {
+    "workId": "201",
+    "status": "ACTIVE",
+    "mediumUrl": "https://storage.example/presigned-get",
+    "width": 1024,
+    "height": 1200
+  }
+}
+```
+
 ### 배열·202·204 응답
 
 - `GET /api/styles`: `data`가 Style 배열
