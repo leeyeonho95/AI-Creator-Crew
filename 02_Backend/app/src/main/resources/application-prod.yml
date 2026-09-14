@@ -18,6 +18,16 @@ management:
       show-details: never
 
 aicc:
+  auth:
+    ssafy:
+      login-success-uri: ${SSAFY_LOGIN_SUCCESS_URI}
+      login-failure-uri: ${SSAFY_LOGIN_FAILURE_URI}
+    google:
+      login-success-uri: ${GOOGLE_LOGIN_SUCCESS_URI}
+      login-failure-uri: ${GOOGLE_LOGIN_FAILURE_URI}
+    kakao:
+      login-success-uri: ${KAKAO_LOGIN_SUCCESS_URI}
+      login-failure-uri: ${KAKAO_LOGIN_FAILURE_URI}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:https://j15a302.p.ssafy.io}

@@ -7,6 +7,8 @@ public record SsafyOAuthProperties(
 		String clientId,
 		String clientSecret,
 		String redirectUri,
+		String loginSuccessUri,
+		String loginFailureUri,
 		String authorizationUri,
 		String tokenUri,
 		String userInfoUri

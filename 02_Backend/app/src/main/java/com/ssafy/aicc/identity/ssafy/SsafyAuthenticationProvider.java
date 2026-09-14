@@ -1,6 +1,7 @@
 package com.ssafy.aicc.identity.ssafy;
 
 import org.springframework.http.MediaType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -21,7 +22,12 @@ public class SsafyAuthenticationProvider implements ExternalAuthenticationProvid
 	private final RestClient restClient;
 	private final SsafyOAuthProperties properties;
 
-	public SsafyAuthenticationProvider(RestClient.Builder builder, SsafyOAuthProperties properties) {
+	@Autowired
+	public SsafyAuthenticationProvider(SsafyOAuthProperties properties) {
+		this(RestClient.builder(), properties);
+	}
+
+	SsafyAuthenticationProvider(RestClient.Builder builder, SsafyOAuthProperties properties) {
 		this.restClient = builder.build();
 		this.properties = properties;
 	}

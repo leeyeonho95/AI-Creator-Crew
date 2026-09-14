@@ -18,6 +18,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.ssafy.aicc.common.trace.TraceIdFilter;
+import com.ssafy.aicc.identity.google.GoogleOAuthProperties;
+import com.ssafy.aicc.identity.kakao.KakaoOAuthProperties;
 import com.ssafy.aicc.identity.ssafy.SsafyOAuthProperties;
 
 @Configuration(proxyBeanMethods = false)
@@ -26,7 +28,9 @@ import com.ssafy.aicc.identity.ssafy.SsafyOAuthProperties;
 		CsrfProperties.class,
 		AuthCookieProperties.class,
 		LocalAuthProperties.class,
-		SsafyOAuthProperties.class
+		SsafyOAuthProperties.class,
+		GoogleOAuthProperties.class,
+		KakaoOAuthProperties.class
 })
 public class SecurityConfig {
 
@@ -63,6 +67,7 @@ public class SecurityConfig {
 				.addFilterBefore(jwtCookieAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+						.requestMatchers("/dev/auth-test").permitAll()
 						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
