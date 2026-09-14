@@ -295,13 +295,13 @@ POST /api/play/{sessionId}/finish
 Frontend가 Backend에 이미지 binary를 multipart로 보내지 않는다.
 
 ```text
-1. POST /api/artworks
+1. POST /api/works
    → UPLOAD_PENDING Artwork와 Presigned URL 발급
 
 2. PUT <presigned URL>
    → 브라우저가 MinIO/S3에 직접 upload
 
-3. POST /api/artworks/{artworkId}/upload-complete
+3. POST /api/works/{workId}/upload-complete
    → Backend가 객체 존재·크기·MIME을 확인하고 ACTIVE로 전환
 ```
 

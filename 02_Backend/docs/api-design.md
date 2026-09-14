@@ -64,13 +64,13 @@ JSON 성공 응답은 `{"data": ...}` envelope로 통일한다. 단건은 `{"dat
 등록 예시:
 
 ```json
-{"title":"여름밤 도시","prompt":"사용자 입력 원문","model":"사용한 모델","seed":"42","description":"빛의 대비를 표현","file":{"filename":"city.png","contentType":"image/png","sizeBytes":2450123}}
+{"title":"여름밤 도시","prompt":"사용자 입력 원문","model":"사용한 모델","seed":"42","description":"빛의 대비를 표현","promptVisibility":"PRIVATE","primaryStyleId":"1","subStyleIds":["2"],"hashtags":["야경","도시"],"file":{"filename":"city.png","contentType":"image/png","sizeBytes":2450123}}
 ```
 
 응답 예시:
 
 ```json
-{"data":{"artworkId":"201","status":"UPLOAD_PENDING","upload":{"method":"PUT","url":"https://s3.example/presigned","expiresAt":"2026-09-07T15:30:00Z","requiredHeaders":{"Content-Type":"image/png"}}}}
+{"data":{"workId":"201","status":"UPLOAD_PENDING","upload":{"method":"PUT","url":"https://s3.example/presigned","expiresAt":"2026-09-07T15:30:00Z","requiredHeaders":{"Content-Type":"image/png"}}}}
 ```
 
 JSON에서 bigint ID는 문자열로 표현하는 안이다. Token 금액도 최소 단위의 정수 문자열을 사용한다.
