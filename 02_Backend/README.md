@@ -1,70 +1,74 @@
-# AICC — Spring Boot 백엔드
+# AICC Backend
 
-AICC는 AI Creator Crew의 약자다. AI 이미지를 등록하고 A/B 비교로 평가받으며, Token으로 Prompt와 노하우를 배우는 Creator 성장 플랫폼이다.
+AICC는 AI 이미지를 등록하고 A/B 비교로 평가받으며, Token으로 Prompt와 노하우를 배우는 Creator 성장 플랫폼이다.
 
 ## 현재 구현 상태
 
-- Java 21, Spring Boot 4.1.1, Gradle 멀티 모듈 프로젝트
-- PostgreSQL 17, Redis 8, MinIO 로컬 Docker Compose 환경
-- `local`, `prod` Spring Profile과 환경변수 기반 연결 설정
-- Flyway V1: `users`, `auth_identities`
-- 공통 응답·오류·Validation·Trace ID 처리
-- Spring Security, CORS, CSRF 기본 정책
-- Swagger/OpenAPI 문서
-- `GET /api/system/status` Controller → Service → Repository → DB smoke 흐름
-- Testcontainers 기반 Spring Context 및 DB 제약조건 테스트
+- Java 21, Spring Boot 4.1.1, Gradle 멀티 모듈
+- PostgreSQL 17, Redis 8, MinIO 로컬 Docker Compose
+- 공통 성공·오류 응답, Validation, Trace ID, Swagger/OpenAPI
+- Spring Security, CORS, CSRF, JWT Access/Refresh Token
+- HttpOnly 인증 Cookie와 Redis Refresh Session
+- User/AuthIdentity 최초 로그인 처리와 닉네임 조회·수정
+- local 개발 로그인과 인증 진단 화면
+- SSAFY, Google, Kakao OAuth 로그인 및 Frontend redirect
+- Flyway V1 계열의 `users`, `auth_identities`
+- `GET /api/system/status` DB smoke 흐름
 
-목표 ERD의 나머지 테이블은 기능 개발 단계에 맞춰 새 Flyway migration으로 추가한다. 인증, Topic, Artwork 등 실제 업무 API와 JPA Entity는 아직 구현하지 않았다.
+Topic, Artwork, Vote, Rating, Token, Mentoring, AI Studio와 Blockchain 업무 API는 설계 단계이며 기능 개발에 맞춰 새 Flyway migration으로 추가한다.
 
-## 담당 범위
+## 문서 안내
 
-Spring Boot는 User/Auth, Topic, Artwork, Vote/Session, Rating/Ranking, Token 업무 이력, Prompt 열람, Mentoring, Profile/Portfolio를 소유한다. 이미지 저장소·FastAPI·Blockchain Service를 연동하며 Smart Contract와 AI 모델 내부 구현은 각 담당자가 맡는다.
+처음 참여한 개발자는 다음 순서로 읽는다.
 
-첫 Sprint 필수 완료선은 **로그인 → Topic 조회 → 이미지 업로드 및 Artwork 등록/조회**이다. AI Tagging은 Stretch이고 Vote는 다음 Sprint다. 전체 서비스 P0와 첫 Sprint 범위를 혼동하지 않는다.
+1. [로컬 개발환경](docs/local-setup.md) — Docker, `.env`, Backend 실행
+2. [전체 API 명세](docs/api-specification.md) — 구현 API와 예정 API의 정본
+3. [Frontend 연동 안내](docs/frontend-api-contract.md) — Cookie, CSRF, redirect, 오류 처리
+4. [애플리케이션 구조](docs/api-design.md) — 모듈 경계와 구현 원칙
+5. [도메인 정책](docs/domain-policy.md)과 [상태 머신](docs/state-machine.md)
+6. [DB 설계](docs/database/README.md)와 [Flyway 확장 계획](docs/database/migration-plan.md)
+7. [외부 서비스 연동 설계](docs/integration-design.md)
+8. [설계 결정 기록](docs/decisions.md)과 [Sprint 계획](docs/sprint-plan.md)
+9. [Jira 이슈별 검증 기록](docs/verification/README.md)
 
-## 문서 읽는 순서
+| 문서 | 역할 |
+|---|---|
+| `api-specification.md` | API 경로, 인증, 요청·응답, 상태의 단일 정본 |
+| `frontend-api-contract.md` | Frontend 구현에 필요한 호출 규칙 |
+| `common-api.md` | 공통 Backend 기반의 구조와 운영 endpoint |
+| `api-design.md` | API 구현 구조와 설계 원칙 |
+| `domain-policy.md`, `state-machine.md` | 업무 규칙과 상태 전이 |
+| `database/*` | 목표 schema와 단계별 migration 계획 |
+| `verification/*` | 완료된 Jira 작업의 검증 증거 |
 
-1. [변경 근거와 결정 목록](docs/decisions.md)
-2. [도메인 정책](docs/domain-policy.md)
-3. [상태 머신](docs/state-machine.md)
-4. [현재 ERD와 DB 제약](docs/database/README.md)
-5. [단계별 DB 확장 및 Flyway 계획](docs/database/migration-plan.md)
-6. [공통 API 기반 구현 현황](docs/common-api.md)
-7. [애플리케이션 구조와 API 초안](docs/api-design.md)
-8. [AI·Blockchain·Token 연동 계약](docs/integration-design.md)
-9. [Spring Boot Story 및 완료 조건](docs/sprint-plan.md)
-10. [로컬 환경 준비](docs/local-setup.md)
+API 경로나 JSON 계약이 다른 문서와 충돌하면 [전체 API 명세](docs/api-specification.md)와 실행 중인 OpenAPI를 우선한다. 구현 여부는 API 명세의 `구현`, `로컬 전용`, `구현 예정` 표시로 판단한다.
 
 ## 빠른 로컬 실행
-
-Docker Desktop을 실행하고 로컬 인프라를 시작한다.
 
 ```powershell
 cd 02_Backend\infra
 Copy-Item .env.example .env
 docker compose up -d
-docker compose ps
-```
 
-다른 PowerShell에서 Spring Boot를 실행한다.
-
-```powershell
-cd 02_Backend
+cd ..
+# 최초 실행이면 이 위치에 Git에서 제외되는 .env를 만들고 JWT/OAuth 값을 설정한다.
 .\gradlew.bat :app:bootRun
 ```
 
-애플리케이션 상태는 `http://localhost:8080/actuator/health`에서 확인한다.
-Swagger UI는 `http://localhost:8080/swagger-ui.html`, DB 수직 흐름은 `http://localhost:8080/api/system/status`에서 확인한다.
+Backend용 환경변수와 OAuth 설정은 [로컬 개발환경](docs/local-setup.md)을 따른다.
 
-## 테스트
+- Health: `http://localhost:8080/actuator/health`
+- DB smoke: `http://localhost:8080/api/system/status`
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
+- local 인증 화면: `http://localhost:8080/dev/auth-test`
 
-Docker Desktop을 실행한 상태에서 다음 명령을 사용한다. 테스트는 Testcontainers로 별도의 PostgreSQL을 생성하고 종료 시 자동 정리한다. 로컬 개발용 PostgreSQL·Redis·MinIO와는 별개다.
+## 검증 명령
+
+변경 범위에 맞는 가장 작은 검증부터 실행한다.
 
 ```powershell
-cd 02_Backend
-.\gradlew.bat compileJava
-.\gradlew.bat compileTestJava
-.\gradlew.bat test
+.\gradlew.bat :app:compileJava
+.\gradlew.bat :app:test --tests "관련테스트클래스"
 ```
 
-`BUILD SUCCESSFUL`이 출력되면 정상이다. 환경변수, DB 확인 및 종료 방법은 [로컬 환경 준비](docs/local-setup.md)를 참고한다.
+전체 회귀 검증이 필요할 때만 `.\gradlew.bat test`를 실행한다. 테스트용 PostgreSQL은 Testcontainers가 별도로 생성하며 로컬 Docker Compose 데이터와 분리된다.

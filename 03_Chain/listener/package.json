@@ -1,0 +1,21 @@
+{
+  "name": "a302-chain-listener",
+  "version": "0.1.0",
+  "private": true,
+  "description": "블록체인 연동 서비스 — 이벤트 구독, 머클루트 빌더, 시즌 봉인 스케줄러",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "ethers": "^6.13.4",
+    "express": "^4.21.2"
+  }
+}
