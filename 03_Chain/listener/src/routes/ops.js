@@ -341,6 +341,40 @@ function opsRoutes(chain, config, store = createTxStore()) {
     }
   });
 
+  // ── POST /ops/mentoring/release ──────────────────────────
+  // 멘토가 답변을 올리고 Spring 이 그걸 확정했을 때, 예치된 토큰을 멘토에게 넘긴다
+  // (Jira -207, 기술 스펙 2-3). 예치(request)·거절(decline)과 달리 이것만 릴레이어가
+  // 서명하는 이유는, "답변이 실제로 등록됐는가"가 오프체인 사실이라 온체인에서 증명할
+  // 방법이 없기 때문이다 — ORACLE_ROLE 이 그 판정을 대신한다.
+  //
+  // requestId 는 컨트랙트가 발급한다(nextRequestId). Spring 은 사용자의 request() 트랜잭션이
+  // 낸 Requested 이벤트에서 id 를 받아 저장해 두고 여기에 넘긴다. 우리가 id 를 만들지 않는
+  // 이유는 MentoringEscrow.sol 주석에 있다 — 같은 id 로 두 번 부르면 앞선 예치금이 영구히
+  // 잠긴다.
+  router.post("/mentoring/release", async (req, res, next) => {
+    try {
+      if (!chain.has("escrow")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "MentoringEscrow 미배포" } });
+      }
+      const b = req.body || {};
+      const { requestId } = b;
+
+      if (!Number.isInteger(requestId) || requestId < 1) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "requestId는 1 이상 정수여야 한다" } });
+      }
+
+      const contract = chain.escrowSigned();
+      const tx = await dryRunThenSend(contract, "release", [requestId]);
+
+      store.record(tx.hash, { kind: "mentoring-release", meta: { requestId } });
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleMentoringRevert(e, res);
+      next(e);
+    }
+  });
+
   // ── GET /tx/:txHash — 내부 전용 상태 조회 (Jira -154) ─────
   // `/chain/read/tx`는 폐쇄됐다(Chain_API_명세_v2.md §1) — 이건 그 대체가 아니라
   // 내부 디버깅/운영용이다. Spring/프론트는 여전히 공개 RPC로 직접 확인해야 한다.
@@ -356,12 +390,10 @@ function opsRoutes(chain, config, store = createTxStore()) {
   //
   // POST /reward-eligibility     봇 판정 반영    — CrewToken에 대응 함수 없음(온체인 자격
   //                               판정은 -161 스펙상 도입하지 않는다). Spring/오프체인 설계 필요
-  // POST /mentoring/release      멘토링 지급     — MentoringEscrow(-207) 필요
   //
   // 스텁을 200 으로 두면 Spring 이 성공으로 오인한다. 501 로 명시한다.
   const pending = {
     "/reward-eligibility": "봇 판정 반영 — 온체인 자격 판정 없음, Spring 설계 필요",
-    "/mentoring/release": "멘토링 지급 — MentoringEscrow(-207) 착수 후",
   };
 
   for (const [path, reason] of Object.entries(pending)) {
@@ -410,6 +442,32 @@ function handleRewardRevert(e, res) {
       return res.status(400).json({ code: "ACCRUED_TOO_LARGE" });
     default:
       return res.status(400).json({ code: "VALIDATION_ERROR", message: e.errorName });
+  }
+}
+
+// MentoringEscrow 의 Status enum. revert 인자로 돌아오는 숫자를 Spring 이 읽을 수 있는
+// 이름으로 바꾼다(MentoringEscrow.sol 의 enum 순서와 같아야 한다).
+const ESCROW_STATUS = ["None", "Requested", "Released", "Declined", "Refunded"];
+
+function handleMentoringRevert(e, res) {
+  switch (e.errorName) {
+    case "RequestNotPending": {
+      const id = e.errorArgs[0]?.toString?.();
+      const status = ESCROW_STATUS[Number(e.errorArgs[1])] ?? String(e.errorArgs[1]);
+      // status가 None이면 그 id로 예치된 적이 없다 — 잘못된 id다. 나머지는 이미 종료된
+      // 건이라 재시도해도 결과가 같다. Spring이 재시도할지 말지를 이 둘로 구분한다.
+      if (status === "None") {
+        return res.status(404).json({ error: { code: "REQUEST_NOT_FOUND", requestId: id } });
+      }
+      return res.status(409).json({ error: { code: "REQUEST_NOT_PENDING", requestId: id, status } });
+    }
+    case "TransferFailed":
+      return res.status(502).json({ error: { code: "TRANSFER_FAILED" } });
+    case "AccessControlUnauthorizedAccount":
+      // 릴레이어에 ORACLE_ROLE 이 없다. 설정 문제라 재시도로 풀리지 않는다.
+      return res.status(500).json({ error: { code: "MISSING_ORACLE_ROLE", account: e.errorArgs[0] } });
+    default:
+      return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: e.errorName } });
   }
 }
 

@@ -284,7 +284,7 @@ test("미구현 스텁은 501을 반환한다", async (t) => {
   const { base, close } = await startApp(chain);
   t.after(close);
 
-  for (const path of ["/reward-eligibility", "/mentoring/release"]) {
+  for (const path of ["/reward-eligibility"]) {
     const res = await post(base, path, {}, AUTH);
     assert.equal(res.status, 501, `${path} 는 501이어야 한다`);
     assert.equal(res.body.error.code, "NOT_IMPLEMENTED");
@@ -776,4 +776,165 @@ test("GET /tx/:txHash: 내부 인증 필요, 있으면 레코드를 그대로 �
   const notFound = await get(base, "/tx/0xdoesnotexist", AUTH);
   assert.equal(notFound.status, 404);
   assert.equal(notFound.body.error.code, "TX_NOT_FOUND");
+});
+
+// ── POST /ops/mentoring/release (Jira -207) ────────────────
+
+function escrowChain(releaseImpl) {
+  return { has: () => true, escrowSigned: () => ({ release: releaseImpl }) };
+}
+
+test("POST /mentoring/release: 미배포면 503", async (t) => {
+  const chain = { has: () => false };
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/mentoring/release", { requestId: 1 }, AUTH);
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error.code, "NOT_DEPLOYED");
+});
+
+test("POST /mentoring/release: 정상이면 202 + txHash, store에 기록된다", async (t) => {
+  let sent = null;
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => undefined,
+    sendImpl: async (id) => {
+      sent = id;
+      return { hash: "0xrelease" };
+    },
+  }));
+  const { base, store, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/mentoring/release", { requestId: 7 }, AUTH);
+  assert.equal(res.status, 202);
+  assert.equal(res.body.txHash, "0xrelease");
+  assert.equal(res.body.status, "pending");
+  assert.equal(sent, 7, "컨트랙트에 requestId 가 그대로 전달돼야 한다");
+
+  const record = store.get("0xrelease");
+  assert.equal(record.kind, "mentoring-release");
+  assert.equal(record.meta.requestId, 7);
+});
+
+test("POST /mentoring/release: requestId 가 없거나 0 이하거나 정수가 아니면 400", async (t) => {
+  // id 는 컨트랙트가 1부터 발급한다. 0 은 "발급된 적 없음"이라 여기서 막는다.
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => assert.fail("검증 전에 체인을 부르면 안 된다"),
+    sendImpl: async () => assert.fail("검증 전에 체인을 부르면 안 된다"),
+  }));
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  for (const requestId of [undefined, 0, -1, 1.5, "1", null]) {
+    const res = await post(base, "/mentoring/release", { requestId }, AUTH);
+    assert.equal(res.status, 400, `requestId=${String(requestId)} 는 400이어야 한다`);
+    assert.equal(res.body.error.code, "VALIDATION_ERROR");
+  }
+});
+
+test("POST /mentoring/release: 없는 id(None)면 404 — 재시도해도 소용없다", async (t) => {
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => {
+      throw revertError("RequestNotPending", [99n, 0]);
+    },
+    sendImpl: async () => assert.fail("dry-run 이 실패하면 전송하면 안 된다"),
+  }));
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/mentoring/release", { requestId: 99 }, AUTH);
+  assert.equal(res.status, 404);
+  assert.equal(res.body.error.code, "REQUEST_NOT_FOUND");
+  assert.equal(res.body.error.requestId, "99");
+});
+
+test("POST /mentoring/release: 이미 종료된 건은 409 + 현재 상태 이름", async (t) => {
+  // Released(2) / Declined(3) / Refunded(4) — 어느 쪽이든 이미 정산이 끝났다.
+  // Spring 이 원인을 구분할 수 있게 숫자가 아니라 이름으로 내려준다.
+  for (const [code, name] of [[2, "Released"], [3, "Declined"], [4, "Refunded"]]) {
+    const chain = escrowChain(mockMethod({
+      staticCallImpl: async () => {
+        throw revertError("RequestNotPending", [5n, code]);
+      },
+      sendImpl: async () => assert.fail("전송하면 안 된다"),
+    }));
+    const { base, close } = await startApp(chain);
+
+    const res = await post(base, "/mentoring/release", { requestId: 5 }, AUTH);
+    assert.equal(res.status, 409, `status=${name} 는 409여야 한다`);
+    assert.equal(res.body.error.code, "REQUEST_NOT_PENDING");
+    assert.equal(res.body.error.status, name);
+    assert.equal(res.body.error.requestId, "5");
+
+    await close();
+  }
+});
+
+test("POST /mentoring/release: 두 번 부르면 두 번째는 409 — 중복 지급이 막힌다", async (t) => {
+  // ★ 같은 예치 건을 두 번 풀면 다른 사람 예치금이 나간다. 컨트랙트가 상태로 막고
+  //    여기서는 그게 409로 올라오는지 확인한다.
+  let released = false;
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => {
+      if (released) throw revertError("RequestNotPending", [3n, 2]);
+    },
+    sendImpl: async () => {
+      released = true;
+      return { hash: "0xonce" };
+    },
+  }));
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const first = await post(base, "/mentoring/release", { requestId: 3 }, AUTH);
+  assert.equal(first.status, 202);
+
+  const second = await post(base, "/mentoring/release", { requestId: 3 }, AUTH);
+  assert.equal(second.status, 409);
+  assert.equal(second.body.error.status, "Released");
+});
+
+test("POST /mentoring/release: 릴레이어에 ORACLE_ROLE 이 없으면 500", async (t) => {
+  const relayer = "0x" + "dd".repeat(20);
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => {
+      throw revertError("AccessControlUnauthorizedAccount", [relayer, "0x" + "00".repeat(32)]);
+    },
+    sendImpl: async () => assert.fail("전송하면 안 된다"),
+  }));
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/mentoring/release", { requestId: 1 }, AUTH);
+  assert.equal(res.status, 500);
+  assert.equal(res.body.error.code, "MISSING_ORACLE_ROLE");
+  assert.equal(res.body.error.account, relayer);
+});
+
+test("POST /mentoring/release: TransferFailed 는 502", async (t) => {
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => {
+      throw revertError("TransferFailed", []);
+    },
+    sendImpl: async () => assert.fail("전송하면 안 된다"),
+  }));
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/mentoring/release", { requestId: 1 }, AUTH);
+  assert.equal(res.status, 502);
+  assert.equal(res.body.error.code, "TRANSFER_FAILED");
+});
+
+test("POST /mentoring/release: 내부 키 없으면 404", async (t) => {
+  const chain = escrowChain(mockMethod({
+    staticCallImpl: async () => assert.fail("인증 전에 체인을 부르면 안 된다"),
+    sendImpl: async () => assert.fail("인증 전에 체인을 부르면 안 된다"),
+  }));
+  const { base, close } = await startApp(chain);
+  t.after(close);
+
+  const res = await post(base, "/mentoring/release", { requestId: 1 });
+  assert.equal(res.status, 404);
 });

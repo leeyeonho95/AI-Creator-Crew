@@ -75,7 +75,7 @@ verifyProof(leaves[0], proof, root);   // → true
 계산부는 끝났지만 **경기 로그를 가져올 방법이 없다.**
 
 ```
-listener 는 DB 에 직접 붙지 않는다 (CLAUDE.md 1항)
+listener 는 DB 에 직접 붙지 않는다 (아키텍처 절대 규칙 1 — 서비스 경계)
   → Spring 이 경기 로그를 내줘야 한다
   → 02_Backend 에 해당 엔드포인트가 아직 없다
   → BACKEND_BASE_URL 설정만 있고 호출하는 코드가 0줄이다
@@ -166,6 +166,7 @@ POST /ops/reward/session-claim                    투표 세션 완주 보상 (-
 POST /ops/reward/game                             안목 게임 세트 보상 (-161)
 POST /ops/reward/accrued                          지갑 연결 시 적립분 일괄 mint (-161)
 POST /ops/work/register                           작품 지문 등록 (-157)
+POST /ops/mentoring/release                       멘토링 예치금 지급 (-207)
 GET  /ops/tx/:txHash                              내부 전용 tx 상태 조회 (-154, 아래 참고)
 ```
 
@@ -219,7 +220,7 @@ GET  /ops/tx/:txHash                              내부 전용 tx 상태 조회
 > 폐쇄(§1)의 대체가 아니다. Spring/프론트에게 열어주는 API가 아니라 우리끼리 운영 중
 > 확인용으로만 쓴다.
 
-**쓰기 두 건은 dry-run 먼저 한다.** `staticCall` 로 시뮬레이션해서 revert 하면 트랜잭션을
+**쓰기 엔드포인트는 모두 dry-run 먼저 한다.** `staticCall` 로 시뮬레이션해서 revert 하면 트랜잭션을
 아예 만들지 않고, `SeasonRegistry` 커스텀 에러(`AlreadySealed`·`InvalidPeriod` 등)를
 디코드해 409/400 으로 내린다. 성공하면 브로드캐스트하고 `202 { txHash, status: "pending" }`.
 
@@ -236,7 +237,6 @@ GET  /ops/tx/:txHash                              내부 전용 tx 상태 조회
 
 ```
 POST /ops/reward-eligibility     -161   온체인 자격 판정 없음 — Spring 설계 필요
-POST /ops/mentoring/release      -207   MentoringEscrow 착수 후
 ```
 
 ---
@@ -292,7 +292,8 @@ POST /ops/mentoring/release      -207   MentoringEscrow 착수 후
 
 ### DB 에 직접 붙지 않는다
 
-`CLAUDE.md` 규칙 1. 도메인 데이터는 Spring 을 경유한다.
+아키텍처 절대 규칙 1(다른 서비스의 테이블은 SELECT 도 금지). 도메인 데이터는 Spring 을
+경유한다. CLAUDE.md 의 규칙 번호와는 무관하다 — 그쪽 1항은 Morning Routine 이다.
 
 ---
 
