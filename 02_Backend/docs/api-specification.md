@@ -122,7 +122,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/auth/google/callback` | 공개 + state | Google OIDC callback |
 | 구현 | GET | `/api/auth/kakao/login` | 공개 | Kakao OAuth 시작 |
 | 구현 | GET | `/api/auth/kakao/callback` | 공개 + state | Kakao OAuth callback |
-| 로컬 전용 | GET | `/dev/auth-test` | 공개 | OAuth·Cookie 진단용 Mock Frontend |
+| 로컬 전용 | GET | `/dev/auth-test` | 공개 | 인증과 작품 업로드·조회 확인 화면 |
 | 구현 | GET | `/api/styles` | 공개 | Style 목록과 공개 작품 수 |
 | 구현 | GET | `/api/tags/suggest` | 공개 | Hashtag 추천 |
 | 구현 | GET | `/api/works` | 공개 | 최신순 공개 작품 목록 |
@@ -309,7 +309,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/auth-test`
 
-`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃과 진단 로그 복사를 지원한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
+`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신과 로그아웃을 지원한다. 로그인 후에는 Style 조회, 작품 등록 준비, MinIO Presigned PUT, 업로드 완료, 작품 상세·갤러리 재조회와 반환 이미지 표시를 한 화면에서 수행한다. 각 단계의 HTTP 상태와 응답을 진단 로그로 보여주며 운영 profile에는 경로가 등록되지 않는다.
 
 ### 2.9 Style과 Hashtag
 
