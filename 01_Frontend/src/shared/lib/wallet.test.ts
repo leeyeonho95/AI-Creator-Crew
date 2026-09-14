@@ -10,7 +10,14 @@ import {
   watchCrewAsset,
   switchToSsafyChain,
   subscribeToChainChanged,
+  subscribeToAccountsChanged,
+  isWalletInstalled,
+  requestAccounts,
+  getConnectedAddress,
+  getCurrentChainId,
+  METAMASK_DOWNLOAD_URL,
   WalletNotFoundError,
+  WalletRejectedError,
 } from './wallet'
 
 const RPC_URL = 'https://rpc.ssafy-blockchain.com'
@@ -141,14 +148,14 @@ describe('addSsafyChain / watchCrewAsset / switchToSsafyChain / subscribeToChain
     subscribeToChainChanged(callback)
 
     expect(onMock).toHaveBeenCalledWith('chainChanged', expect.any(Function))
-    const handler = onMock.mock.calls[0][1]
+    const handler = onMock.mock.calls[0]![1]
     handler('0x79f5')
     expect(callback).toHaveBeenCalledWith('0x79f5')
   })
 
   it('subscribeToChainChanged가 돌려준 함수를 호출하면 구독을 해제한다', () => {
     const unsubscribe = subscribeToChainChanged(vi.fn())
-    const handler = onMock.mock.calls[0][1]
+    const handler = onMock.mock.calls[0]![1]
 
     unsubscribe()
 
@@ -159,5 +166,110 @@ describe('addSsafyChain / watchCrewAsset / switchToSsafyChain / subscribeToChain
     delete (window as unknown as { ethereum?: unknown }).ethereum
     await expect(switchToSsafyChain(RPC_URL)).rejects.toThrow(WalletNotFoundError)
     expect(() => subscribeToChainChanged(vi.fn())).toThrow(WalletNotFoundError)
+  })
+})
+
+/* 가입·로그인 게이트(B안, 2026-09-14 팀 결정)가 쓰는 것들.
+ * 지갑이 없으면 가입을 진행시키지 않으므로, "없음" 판정이 던지지 않고 false 로 나와야 한다. */
+describe('설치 감지와 계정 연결', () => {
+  let requestMock: ReturnType<typeof vi.fn>
+  let onMock: ReturnType<typeof vi.fn>
+  let removeListenerMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    requestMock = vi.fn()
+    onMock = vi.fn()
+    removeListenerMock = vi.fn()
+    ;(window as unknown as { ethereum: unknown }).ethereum = {
+      request: requestMock,
+      on: onMock,
+      removeListener: removeListenerMock,
+    }
+  })
+
+  afterEach(() => {
+    delete (window as unknown as { ethereum?: unknown }).ethereum
+  })
+
+  it('isWalletInstalled는 window.ethereum 유무를 boolean으로 돌려준다 — 던지지 않는다', () => {
+    expect(isWalletInstalled()).toBe(true)
+    delete (window as unknown as { ethereum?: unknown }).ethereum
+    expect(isWalletInstalled()).toBe(false)
+  })
+
+  it('METAMASK_DOWNLOAD_URL은 공식 배포 주소다', () => {
+    expect(METAMASK_DOWNLOAD_URL).toBe('https://metamask.io/download/')
+  })
+
+  it('requestAccounts는 eth_requestAccounts를 부르고 첫 주소를 돌려준다', async () => {
+    requestMock.mockResolvedValue(['0xAbC0000000000000000000000000000000000001'])
+    const address = await requestAccounts()
+    expect(requestMock).toHaveBeenCalledWith({ method: 'eth_requestAccounts' })
+    expect(address).toBe('0xAbC0000000000000000000000000000000000001')
+  })
+
+  it('유저가 팝업에서 취소하면(4001) WalletRejectedError로 바꿔 던진다', async () => {
+    requestMock.mockRejectedValue({ code: 4001, message: 'User rejected the request.' })
+    await expect(requestAccounts()).rejects.toThrow(WalletRejectedError)
+  })
+
+  it('빈 배열이 와도 WalletRejectedError다 — 승인된 계정이 없다는 뜻이다', async () => {
+    requestMock.mockResolvedValue([])
+    await expect(requestAccounts()).rejects.toThrow(WalletRejectedError)
+  })
+
+  it('4001이 아닌 에러는 그대로 던진다 — 취소와 실패를 뭉개지 않는다', async () => {
+    requestMock.mockRejectedValue({ code: -32002, message: 'Already processing' })
+    await expect(requestAccounts()).rejects.toMatchObject({ code: -32002 })
+  })
+
+  it('getConnectedAddress는 팝업 없는 eth_accounts를 쓴다', async () => {
+    requestMock.mockResolvedValue(['0xAbC0000000000000000000000000000000000001'])
+    const address = await getConnectedAddress()
+    expect(requestMock).toHaveBeenCalledWith({ method: 'eth_accounts' })
+    expect(address).toBe('0xAbC0000000000000000000000000000000000001')
+  })
+
+  it('연결된 계정이 없으면 getConnectedAddress는 null이다', async () => {
+    requestMock.mockResolvedValue([])
+    await expect(getConnectedAddress()).resolves.toBeNull()
+  })
+
+  it('지갑이 없으면 getConnectedAddress/getCurrentChainId는 던지지 않고 null이다', async () => {
+    delete (window as unknown as { ethereum?: unknown }).ethereum
+    await expect(getConnectedAddress()).resolves.toBeNull()
+    await expect(getCurrentChainId()).resolves.toBeNull()
+  })
+
+  it('getCurrentChainId는 16진 문자열을 10진수로 바꿔 돌려준다', async () => {
+    requestMock.mockResolvedValue('0x79f5')
+    await expect(getCurrentChainId()).resolves.toBe(SSAFY_CHAIN_ID_DECIMAL)
+  })
+
+  it('subscribeToAccountsChanged는 계정 배열의 첫 주소를 콜백에 넘긴다', () => {
+    const callback = vi.fn()
+    subscribeToAccountsChanged(callback)
+
+    expect(onMock).toHaveBeenCalledWith('accountsChanged', expect.any(Function))
+    const handler = onMock.mock.calls[0]![1]
+    handler(['0xAbC0000000000000000000000000000000000001'])
+    expect(callback).toHaveBeenCalledWith('0xAbC0000000000000000000000000000000000001')
+  })
+
+  it('연결이 끊기면(빈 배열) 콜백은 null을 받는다 — 화면이 옛 주소를 들고 있으면 안 된다', () => {
+    const callback = vi.fn()
+    subscribeToAccountsChanged(callback)
+    const handler = onMock.mock.calls[0]![1]
+    handler([])
+    expect(callback).toHaveBeenCalledWith(null)
+  })
+
+  it('subscribeToAccountsChanged가 돌려준 함수를 호출하면 구독을 해제한다', () => {
+    const unsubscribe = subscribeToAccountsChanged(vi.fn())
+    const handler = onMock.mock.calls[0]![1]
+
+    unsubscribe()
+
+    expect(removeListenerMock).toHaveBeenCalledWith('accountsChanged', handler)
   })
 })

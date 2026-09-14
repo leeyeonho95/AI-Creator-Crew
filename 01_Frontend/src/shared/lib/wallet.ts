@@ -77,6 +77,20 @@ export class WalletNotFoundError extends Error {
   }
 }
 
+/** 설치 안내에 쓰는 공식 배포 주소. 화면마다 문자열을 베끼면 한 곳만 고쳐지고 끝난다. */
+export const METAMASK_DOWNLOAD_URL = 'https://metamask.io/download/'
+
+/** EIP-1193 규정 코드. 유저가 지갑 팝업에서 취소를 눌렀을 때 온다. */
+const USER_REJECTED_ERROR_CODE = 4001
+
+/** 유저가 취소한 것과 진짜 실패는 다르게 다뤄야 한다 — 취소에 오류 메시지를 띄우면 안 된다. */
+export class WalletRejectedError extends Error {
+  constructor() {
+    super('지갑에서 취소했습니다.')
+    this.name = 'WalletRejectedError'
+  }
+}
+
 /** EIP-3085/3326 규정 에러코드. 지갑에 그 체인이 아직 추가되지 않았을 때 지갑이 돌려준다. */
 const CHAIN_NOT_ADDED_ERROR_CODE = 4902
 
@@ -116,6 +130,78 @@ function getProvider(): Eip1193Provider {
   const eth = (window as unknown as { ethereum?: Eip1193Provider }).ethereum
   if (!eth) throw new WalletNotFoundError()
   return eth
+}
+
+/** 있으면 돌려주고 없으면 null. getProvider 와 달리 던지지 않는다 —
+ *  "설치돼 있나?" 는 정상 분기지 예외가 아니다. */
+function findProvider(): Eip1193Provider | null {
+  return (window as unknown as { ethereum?: Eip1193Provider }).ethereum ?? null
+}
+
+function isUserRejectedError(error: unknown): error is ProviderRpcError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as ProviderRpcError).code === USER_REJECTED_ERROR_CODE
+  )
+}
+
+/** MetaMask 설치 여부. 가입·로그인 게이트가 가장 먼저 보는 값이다 (S15P21A302-155). */
+export function isWalletInstalled(): boolean {
+  return findProvider() !== null
+}
+
+/**
+ * 지갑 연결을 요청한다 — **팝업이 뜬다.** 유저의 명시적 행동(버튼 클릭)에만 불러야 한다.
+ * 페이지 진입만으로 부르면 MetaMask 가 스팸으로 취급해 이후 요청을 무시한다.
+ */
+export async function requestAccounts(): Promise<Address> {
+  const provider = getProvider()
+  try {
+    const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as Address[]
+    const first = accounts?.[0]
+    if (!first) throw new WalletRejectedError()
+    return first
+  } catch (error) {
+    if (isUserRejectedError(error)) throw new WalletRejectedError()
+    throw error
+  }
+}
+
+/**
+ * 이미 연결돼 있으면 주소를, 아니면 null 을 돌려준다. **팝업을 띄우지 않는다** —
+ * eth_accounts 는 이미 승인된 계정만 조용히 알려준다. 새로고침 후 상태 복원용.
+ */
+export async function getConnectedAddress(): Promise<Address | null> {
+  const provider = findProvider()
+  if (!provider) return null
+  const accounts = (await provider.request({ method: 'eth_accounts' })) as Address[]
+  return accounts?.[0] ?? null
+}
+
+/** 지금 지갑이 붙어 있는 체인. 10진수로 돌려준다 — 지갑은 16진 문자열로 준다. */
+export async function getCurrentChainId(): Promise<number | null> {
+  const provider = findProvider()
+  if (!provider) return null
+  const hex = (await provider.request({ method: 'eth_chainId' })) as Hex
+  return Number.parseInt(hex, 16)
+}
+
+/**
+ * 유저가 지갑에서 계정을 바꾸거나 연결을 끊는 경우를 감지한다. 콜백은 새 주소(없으면 null)를
+ * 받는다. 구독하지 않으면 화면이 옛 주소를 들고 있게 된다. 반환값을 부르면 해제한다.
+ */
+export function subscribeToAccountsChanged(
+  callback: (address: Address | null) => void,
+): () => void {
+  const provider = getProvider()
+  const handler = (...args: unknown[]) => {
+    const accounts = args[0] as Address[] | undefined
+    callback(accounts?.[0] ?? null)
+  }
+  provider.on('accountsChanged', handler)
+  return () => provider.removeListener('accountsChanged', handler)
 }
 
 /** 싸피 체인을 지갑에 추가한다. 이미 추가돼 있으면 MetaMask가 스위치만 한다. */

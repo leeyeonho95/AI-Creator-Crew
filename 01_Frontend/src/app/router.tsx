@@ -4,6 +4,7 @@ import { ServiceLayout } from './layouts/ServiceLayout'
 import { AdminLayout } from './layouts/AdminLayout'
 import { AdminOnly } from './guards/AdminOnly'
 import { HomeRoute } from './guards/HomeRoute'
+import { WalletRequired } from '@/features/wallet/ui/WalletRequired'
 
 import NotFoundPage from '@/pages/NotFoundPage'
 import LoginPage from '@/pages/LoginPage'
@@ -51,8 +52,24 @@ export const router = createBrowserRouter(
       element: <ServiceLayout />,
       children: [
         { path: PATH.HOME, element: <HomeRoute /> },
-        { path: PATH.LOGIN, element: <LoginPage /> },
-        { path: PATH.SIGNUP, element: <SignupPage /> },
+        // 지갑이 없으면 계정을 만들지도 로그인하지도 못한다 (B안, 2026-09-14 팀 결정).
+        // 둘러보기·투표는 아래 경로들이 그대로 열려 있어 지갑 없이 된다.
+        {
+          path: PATH.LOGIN,
+          element: (
+            <WalletRequired>
+              <LoginPage />
+            </WalletRequired>
+          ),
+        },
+        {
+          path: PATH.SIGNUP,
+          element: (
+            <WalletRequired>
+              <SignupPage />
+            </WalletRequired>
+          ),
+        },
 
         { path: PATH.WORK_DETAIL, element: <WorkDetailPage /> },
 

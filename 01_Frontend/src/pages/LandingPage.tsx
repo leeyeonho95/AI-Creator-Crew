@@ -103,7 +103,7 @@ export default function LandingPage() {
       <section className="rounded-sm bg-sunken px-6 py-14 text-center">
         <h2 className="text-2xl text-ink">계정을 만들면 레이팅이 쌓입니다</h2>
         <p className="mx-auto mt-3 max-w-md text-sm text-ink-2">
-          가입하면 토큰 100개를 드립니다. 지갑 연결은 나중에, 토큰을 실제로 쓸 때 하면 됩니다
+          가입하면 토큰 40개를 드립니다. 계정을 만들려면 MetaMask 지갑이 필요합니다
         </p>
         <div className="mt-7 flex justify-center gap-3">
           <Link to={PATH.SIGNUP}>
