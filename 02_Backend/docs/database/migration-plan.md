@@ -23,6 +23,7 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | 순서 | Flyway 파일 제안 | 생성 대상 | 선행 결정 |
 | --- | --- | --- | --- |
 | V1 | `V1__create_users_and_auth_identities.sql` | users, auth_identities | 로그인 provider와 계정 정책 |
+| V1.1 | `V1_1__enforce_unique_user_nickname.sql` | users nickname 길이·대소문자 무시 유일성 | AICC 닉네임 정책 |
 | V2 | `V2__create_artworks.sql` | artworks, artwork_generation_metadata | Storage, 파일 제한, 작품 상태와 Prompt 공개 정책 |
 | V3 | `V3__create_tags_and_artwork_tags.sql` | tags, artwork_tags | Style 8종 taxonomy와 Hashtag 정규화 정책 |
 | V4 | `V4__add_style_catalog_fields.sql` | tags 확장 및 기본 STYLE data | Style 표시 순서, 한국어 Hashtag code, 고정 Style 8종 |

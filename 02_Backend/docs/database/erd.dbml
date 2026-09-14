@@ -76,7 +76,7 @@ Enum blockchain_attempt_status {
 
 Table users {
   id bigint [pk, increment]
-  nickname varchar(50) [not null]
+  nickname varchar(50) [not null, note: 'trim 기준 2~12자, lower(trim(nickname)) unique index로 대소문자 무시 중복 금지']
   is_mentor boolean [not null, default: false]
   role user_role [not null, default: 'USER']
   status user_status [not null, default: 'ACTIVE']

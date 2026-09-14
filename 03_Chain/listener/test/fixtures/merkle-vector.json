@@ -1,0 +1,254 @@
+{
+  "note": "머클 트리 규칙 확인용 테스트 벡터. 같은 입력에 같은 root 가 나와야 한다.",
+  "rules": {
+    "leaf": "keccak256(keccak256(abi.encode(uint64 matchId, uint64 workA, uint64 workB, uint8 choice, uint64 votedAt)))",
+    "node": "keccak256(sorted(left, right))  // 32바이트 값을 오름차순 정렬 후 연결",
+    "leafOrder": "matchId 오름차순",
+    "oddNode": "다음 레벨로 승격 (복제 금지)",
+    "normalization": "workA < workB 가 되도록 재배치하고 choice 를 함께 뒤집는다"
+  },
+  "source": "elo-golden.json 의 matches 를 정규화·정렬해 사용",
+  "cases": [
+    {
+      "name": "1건",
+      "matchCount": 1,
+      "matches": [
+        {
+          "matchId": 1,
+          "workA": 9,
+          "workB": 28,
+          "choice": 0,
+          "votedAt": 1788800007
+        }
+      ],
+      "leaves": [
+        "0x054a0088a4e6c78141e4f1e6e72f1dd7d8f75029d2dba778c4f2b93b8c23715a"
+      ],
+      "levelSizes": [
+        1
+      ],
+      "root": "0x054a0088a4e6c78141e4f1e6e72f1dd7d8f75029d2dba778c4f2b93b8c23715a"
+    },
+    {
+      "name": "2건",
+      "matchCount": 2,
+      "matches": [
+        {
+          "matchId": 1,
+          "workA": 9,
+          "workB": 28,
+          "choice": 0,
+          "votedAt": 1788800007
+        },
+        {
+          "matchId": 2,
+          "workA": 21,
+          "workB": 49,
+          "choice": 1,
+          "votedAt": 1788800023
+        }
+      ],
+      "leaves": [
+        "0x054a0088a4e6c78141e4f1e6e72f1dd7d8f75029d2dba778c4f2b93b8c23715a",
+        "0x95823ba55a7186778d75a28bd5566bfe30ccf9d64eaca17e9929fbbe9e7e8121"
+      ],
+      "levelSizes": [
+        2,
+        1
+      ],
+      "root": "0x67340461e6f0e1ddb8f1a3f7da42cbb3243342176a6511ad4deeff6e858a8ec3"
+    },
+    {
+      "name": "3건",
+      "matchCount": 3,
+      "note": "홀수 — 승격 규칙이 걸린다",
+      "matches": [
+        {
+          "matchId": 1,
+          "workA": 9,
+          "workB": 28,
+          "choice": 0,
+          "votedAt": 1788800007
+        },
+        {
+          "matchId": 2,
+          "workA": 21,
+          "workB": 49,
+          "choice": 1,
+          "votedAt": 1788800023
+        },
+        {
+          "matchId": 3,
+          "workA": 28,
+          "workB": 56,
+          "choice": 0,
+          "votedAt": 1788800033
+        }
+      ],
+      "leaves": [
+        "0x054a0088a4e6c78141e4f1e6e72f1dd7d8f75029d2dba778c4f2b93b8c23715a",
+        "0x95823ba55a7186778d75a28bd5566bfe30ccf9d64eaca17e9929fbbe9e7e8121",
+        "0x2906e7adfccc1a0befeb90d428df9b501599bd133be4e27953318a65f53df626"
+      ],
+      "levelSizes": [
+        3,
+        2,
+        1
+      ],
+      "root": "0xe0f7d33f0868c4d57a617cb5802613518418ee33d6605773b9338256c0e2552b"
+    },
+    {
+      "name": "5건",
+      "matchCount": 5,
+      "note": "홀수 — 승격 규칙이 걸린다",
+      "matches": [
+        {
+          "matchId": 1,
+          "workA": 9,
+          "workB": 28,
+          "choice": 0,
+          "votedAt": 1788800007
+        },
+        {
+          "matchId": 2,
+          "workA": 21,
+          "workB": 49,
+          "choice": 1,
+          "votedAt": 1788800023
+        },
+        {
+          "matchId": 3,
+          "workA": 28,
+          "workB": 56,
+          "choice": 0,
+          "votedAt": 1788800033
+        },
+        {
+          "matchId": 4,
+          "workA": 11,
+          "workB": 57,
+          "choice": 0,
+          "votedAt": 1788800042
+        },
+        {
+          "matchId": 5,
+          "workA": 2,
+          "workB": 55,
+          "choice": 0,
+          "votedAt": 1788800047
+        }
+      ],
+      "leaves": [
+        "0x054a0088a4e6c78141e4f1e6e72f1dd7d8f75029d2dba778c4f2b93b8c23715a",
+        "0x95823ba55a7186778d75a28bd5566bfe30ccf9d64eaca17e9929fbbe9e7e8121",
+        "0x2906e7adfccc1a0befeb90d428df9b501599bd133be4e27953318a65f53df626",
+        "0x4a74baa502e676d7747c9de1e5e1b8b926afa2005508d35f03f528122c9712b1",
+        "0x4d9ef7820e131c61fee1b283fdb3eb10538cb2454e6e4188605a552e9591e086"
+      ],
+      "levelSizes": [
+        5,
+        3,
+        2,
+        1
+      ],
+      "root": "0xba08864393e906f16b7a6506348bfa27d726b704a29627138ecafdc7de875f68"
+    },
+    {
+      "name": "8건",
+      "matchCount": 8,
+      "matches": [
+        {
+          "matchId": 1,
+          "workA": 9,
+          "workB": 28,
+          "choice": 0,
+          "votedAt": 1788800007
+        },
+        {
+          "matchId": 2,
+          "workA": 21,
+          "workB": 49,
+          "choice": 1,
+          "votedAt": 1788800023
+        },
+        {
+          "matchId": 3,
+          "workA": 28,
+          "workB": 56,
+          "choice": 0,
+          "votedAt": 1788800033
+        },
+        {
+          "matchId": 4,
+          "workA": 11,
+          "workB": 57,
+          "choice": 0,
+          "votedAt": 1788800042
+        },
+        {
+          "matchId": 5,
+          "workA": 2,
+          "workB": 55,
+          "choice": 0,
+          "votedAt": 1788800047
+        },
+        {
+          "matchId": 6,
+          "workA": 5,
+          "workB": 35,
+          "choice": 1,
+          "votedAt": 1788800061
+        },
+        {
+          "matchId": 7,
+          "workA": 0,
+          "workB": 40,
+          "choice": 0,
+          "votedAt": 1788800070
+        },
+        {
+          "matchId": 8,
+          "workA": 13,
+          "workB": 32,
+          "choice": 0,
+          "votedAt": 1788800096
+        }
+      ],
+      "leaves": [
+        "0x054a0088a4e6c78141e4f1e6e72f1dd7d8f75029d2dba778c4f2b93b8c23715a",
+        "0x95823ba55a7186778d75a28bd5566bfe30ccf9d64eaca17e9929fbbe9e7e8121",
+        "0x2906e7adfccc1a0befeb90d428df9b501599bd133be4e27953318a65f53df626",
+        "0x4a74baa502e676d7747c9de1e5e1b8b926afa2005508d35f03f528122c9712b1",
+        "0x4d9ef7820e131c61fee1b283fdb3eb10538cb2454e6e4188605a552e9591e086",
+        "0xab7c9e4ef8ae3240cc618a7a27b10094eaf8dd1bd737e9608482c8e5b704312d",
+        "0xa65729aef0a0dd481ec2f66aeef892432eb127bebb4f2658f6ff09a5a89bff7d",
+        "0x31b7170ad2a5d08a0ccc1019c0b3868d7f482fc4658333bc7608318af1ba73ae"
+      ],
+      "levelSizes": [
+        8,
+        4,
+        2,
+        1
+      ],
+      "root": "0x384c5141d0cad9c4becbc4a0d72c4e1a64311864ca9f48e01d6c945da61c6634"
+    },
+    {
+      "name": "1000건",
+      "matchCount": 1000,
+      "levelSizes": [
+        1000,
+        500,
+        250,
+        125,
+        63,
+        32,
+        16,
+        8,
+        4,
+        2,
+        1
+      ],
+      "root": "0xe20cb4c2689e835a00593d39c7ae9014095648caf20d35f1d3d73e99b70da136"
+    }
+  ]
+}

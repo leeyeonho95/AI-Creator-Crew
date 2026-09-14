@@ -14,6 +14,7 @@ import {
   jobStatus,
   maxPairsFor,
   myWorks,
+  workReport,
   rankCreators,
   rankWorks,
   studioCreations,
@@ -518,24 +519,28 @@ export const handlers = [
 
   /* ── 내 작품 ──────────────────────────────────────────── */
 
+  /* 내 작품. **여기만 번호 페이지다** — 남이 끼어들지 않는 목록이라 offset 이 안전하다.
+   * 상태와 스타일로 거를 수 있다. §8.5 SC-15 */
   http.get(url('/me/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const tab = q.get('tab') === 'archive' ? 'archive' : 'submitted'
-    const cursor = Number(q.get('cursor') ?? 0)
+    // 보관함은 아직 출품 전이라 상태가 하나뿐이다. 걸러봐야 의미가 없고,
+    // 다른 탭에서 걸어둔 필터가 주소에 남아 따라오면 빈 화면만 나온다
+    const filter = tab === 'archive' ? 'all' : (q.get('filter') ?? 'all')
+    const style = tab === 'archive' ? null : q.get('style')
+    const size = Math.min(Number(q.get('size') ?? 10), 50)
+    const page = Math.max(1, Number(q.get('page') ?? 1))
 
     // 보관함은 스튜디오에서 만들고 아직 출품하지 않은 것
     const archived = new Set(studioCreations.filter((c) => !c.submitted).map((c) => c.workId))
-    const rows = myWorks().filter((w) =>
-      tab === 'archive' ? archived.has(w.workId) : !archived.has(w.workId),
-    )
 
-    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
-    await delay(200)
-
-    return HttpResponse.json({
-      items: slice.map((w) => {
+    const rows = myWorks()
+      .filter((w) => (tab === 'archive' ? archived.has(w.workId) : !archived.has(w.workId)))
+      .map((w) => {
         const d = workDetail(w.workId)!
         const i = Number(w.workId) - 1000
+        // 보관함 작품은 리그에 올라간 적이 없다. 레이팅도 경기도 없어야 한다
+        const kept = tab === 'archive'
         return {
           workId: w.workId,
           thumbUrl: w.thumbUrl,
@@ -543,18 +548,55 @@ export const handlers = [
           height: w.height,
           styleId: w.styleId,
           // 상태 네 가지가 다 화면에 나오게 갈라둔다
-          status: i % 19 === 5 ? 'review' : i % 31 === 7 ? 'analyzing' : 'approved',
-          rating: d.rating,
-          matchCount: w.matchCount,
-          styleRank: d.styleRank,
-          isHidden: i % 23 === 11,
+          status: kept
+            ? 'approved'
+            : i % 19 === 5
+              ? 'review'
+              : i % 31 === 7
+                ? 'analyzing'
+                : 'approved',
+          rating: kept ? null : d.rating,
+          matchCount: kept ? 0 : w.matchCount,
+          styleRank: kept ? null : d.styleRank,
+          isHidden: kept ? false : i % 23 === 11,
           createdAt: d.createdAt,
         }
-      }),
-      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
-      hasNext: cursor + PAGE_SIZE < rows.length,
+      })
+      .filter((r) => !style || r.styleId === style)
+      .filter((r) => {
+        switch (filter) {
+          case 'ranked':
+            return r.matchCount >= RANKING_THRESHOLD && !r.isHidden && r.status === 'approved'
+          case 'measuring':
+            return r.rating === null
+          case 'review':
+            return r.status !== 'approved'
+          case 'hidden':
+            return r.isHidden
+          default:
+            return true
+        }
+      })
+
+    // 걸러낸 뒤 페이지가 범위를 벗어나면 마지막 페이지로 당긴다.
+    // 3페이지를 보다가 필터를 걸면 빈 화면이 나오는 걸 막는다
+    const last = Math.max(1, Math.ceil(rows.length / size))
+    const at = Math.min(page, last)
+
+    await delay(200)
+    return HttpResponse.json({
+      items: rows.slice((at - 1) * size, at * size),
       total: rows.length,
+      page: at,
+      size,
     })
+  }),
+
+  /** SC-16 성적 리포트. 계산은 전부 서버 몫이다 — 프론트가 경기 로그를 집계하지 않는다 */
+  http.get(url('/me/works/:id/report'), async ({ params }) => {
+    const r = workReport(String(params['id']))
+    await delay(250)
+    return r ? HttpResponse.json(r) : notFound()
   }),
 
   http.post(url('/me/works/:id/hidden'), async ({ request }) => {
