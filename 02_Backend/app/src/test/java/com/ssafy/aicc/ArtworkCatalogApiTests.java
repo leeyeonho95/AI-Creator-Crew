@@ -130,6 +130,45 @@ class ArtworkCatalogApiTests {
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
+	@Test
+	void returnsPublicWorkDetailWithoutLeakingPrivatePrompt() throws Exception {
+		long primaryStyle = tagId("style-1");
+		long secondaryStyle = tagId("style-2");
+		long hashtag = insertHashtag("야경");
+		long artworkId = insertArtwork("ACTIVE", false);
+		assignTag(artworkId, primaryStyle, true);
+		assignTag(artworkId, secondaryStyle, false);
+		assignTag(artworkId, hashtag, false);
+		markCreatorAsMentor(artworkId);
+		insertMetadata(artworkId, "PRIVATE");
+
+		mockMvc.perform(get("/api/works/{workId}", artworkId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.workId").value(String.valueOf(artworkId)))
+				.andExpect(jsonPath("$.data.creator.userId").isString())
+				.andExpect(jsonPath("$.data.creator.isMentor").value(true))
+				.andExpect(jsonPath("$.data.styleId").value(String.valueOf(primaryStyle)))
+				.andExpect(jsonPath("$.data.subStyleIds[0]").value(String.valueOf(secondaryStyle)))
+				.andExpect(jsonPath("$.data.hashtags[0]").value("야경"))
+				.andExpect(jsonPath("$.data.rating").value(org.hamcrest.Matchers.nullValue()))
+				.andExpect(jsonPath("$.data.matchCount").value(0))
+				.andExpect(jsonPath("$.data.prompt.visibility").value("private"))
+				.andExpect(jsonPath("$.data.prompt.text").doesNotExist())
+				.andExpect(jsonPath("$.data.status").value("approved"))
+				.andExpect(jsonPath("$.data.isMine").value(false));
+	}
+
+	@Test
+	void hidesNonPublicWorkDetail() throws Exception {
+		long styleId = tagId("style-1");
+		long hiddenArtworkId = insertArtwork("ACTIVE", true);
+		assignTag(hiddenArtworkId, styleId, true);
+
+		mockMvc.perform(get("/api/works/{workId}", hiddenArtworkId))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+	}
+
 	private long tagId(String code) {
 		return jdbcClient.sql("SELECT id FROM tags WHERE category = 'STYLE' AND code = :code")
 				.param("code", code)
@@ -200,6 +239,31 @@ class ArtworkCatalogApiTests {
 				.param("artworkId", artworkId)
 				.param("tagId", tagId)
 				.param("primaryStyle", primaryStyle)
+				.update();
+	}
+
+	private void markCreatorAsMentor(long artworkId) {
+		jdbcClient.sql("""
+				UPDATE users
+				SET is_mentor = true
+				WHERE id = (SELECT creator_id FROM artworks WHERE id = :artworkId)
+				""")
+				.param("artworkId", artworkId)
+				.update();
+	}
+
+	private void insertMetadata(long artworkId, String visibility) {
+		jdbcClient.sql("""
+				INSERT INTO artwork_generation_metadata (
+				    artwork_id, prompt, model_name, prompt_visibility, prompt_price_raw
+				)
+				VALUES (
+				    :artworkId, 'secret prompt', 'test-model', :visibility,
+				    CASE WHEN :visibility = 'FOR_SALE' THEN 100 ELSE NULL END
+				)
+				""")
+				.param("artworkId", artworkId)
+				.param("visibility", visibility)
 				.update();
 	}
 }

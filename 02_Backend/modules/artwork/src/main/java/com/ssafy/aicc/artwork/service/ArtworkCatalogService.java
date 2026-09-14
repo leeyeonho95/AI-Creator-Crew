@@ -14,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.repository.TagRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkGalleryRepository;
+import com.ssafy.aicc.artwork.repository.ArtworkDetailRepository;
 import com.ssafy.aicc.common.api.CursorPageResponse;
 import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
+import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
 import com.ssafy.aicc.artwork.web.dto.StyleResponse;
 import com.ssafy.aicc.artwork.web.dto.TagSuggestionResponse;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -32,13 +34,49 @@ public class ArtworkCatalogService {
 
 	private final TagRepository tagRepository;
 	private final ArtworkGalleryRepository artworkGalleryRepository;
+	private final ArtworkDetailRepository artworkDetailRepository;
 	private final ArtworkImageUrlResolver artworkImageUrlResolver;
 
 	public ArtworkCatalogService(TagRepository tagRepository, ArtworkGalleryRepository artworkGalleryRepository,
+			ArtworkDetailRepository artworkDetailRepository,
 			ArtworkImageUrlResolver artworkImageUrlResolver) {
 		this.tagRepository = tagRepository;
 		this.artworkGalleryRepository = artworkGalleryRepository;
+		this.artworkDetailRepository = artworkDetailRepository;
 		this.artworkImageUrlResolver = artworkImageUrlResolver;
+	}
+
+	public WorkDetailResponse getWork(long artworkId) {
+		var row = artworkDetailRepository.findPublicById(artworkId)
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		var creator = new WorkDetailResponse.CreatorResponse(
+				String.valueOf(row.creatorId()), row.creatorNickname(), null, row.creatorMentor());
+		var prompt = switch (row.promptVisibility() == null ? "PRIVATE" : row.promptVisibility()) {
+			case "PUBLIC" -> WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName());
+			case "FOR_SALE" -> WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
+			default -> WorkDetailResponse.PromptResponse.privatePrompt();
+		};
+		return new WorkDetailResponse(
+				String.valueOf(row.id()),
+				artworkImageUrlResolver.resolve(row.imageObjectKey()),
+				null,
+				row.width(),
+				row.height(),
+				creator,
+				String.valueOf(row.primaryStyleId()),
+				row.subStyleIds(),
+				row.hashtags(),
+				row.description(),
+				null,
+				0,
+				null,
+				null,
+				prompt,
+				"approved",
+				false,
+				false,
+				row.createdAt()
+		);
 	}
 
 	public CursorPageResponse<GalleryWorkResponse> getWorks(Long styleId, String tags, String sort, String cursor, Integer limit) {

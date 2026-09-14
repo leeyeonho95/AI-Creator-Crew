@@ -13,6 +13,7 @@ import com.ssafy.aicc.artwork.web.dto.TagSuggestionResponse;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.api.CursorPageResponse;
 import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
+import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
 
 @RestController
 @RequestMapping("/api")
@@ -45,5 +46,12 @@ public class ArtworkCatalogController {
 			@RequestParam(name = "limit", required = false) Integer limit
 	) {
 		return ApiResponse.of(artworkCatalogService.getWorks(style, tags, sort, cursor, limit));
+	}
+
+	@GetMapping("/works/{workId}")
+	public ApiResponse<WorkDetailResponse> getWork(
+			org.springframework.web.bind.annotation.PathVariable("workId") long workId
+	) {
+		return ApiResponse.of(artworkCatalogService.getWork(workId));
 	}
 }

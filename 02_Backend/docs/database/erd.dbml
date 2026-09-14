@@ -77,6 +77,7 @@ Enum blockchain_attempt_status {
 Table users {
   id bigint [pk, increment]
   nickname varchar(50) [not null]
+  is_mentor boolean [not null, default: false]
   role user_role [not null, default: 'USER']
   status user_status [not null, default: 'ACTIVE']
   created_at timestamptz [not null]
@@ -84,6 +85,7 @@ Table users {
   version bigint [not null, default: 0]
   indexes {
     status
+    id [name: 'idx_users_mentor', note: 'partial: is_mentor = true']
   }
 }
 

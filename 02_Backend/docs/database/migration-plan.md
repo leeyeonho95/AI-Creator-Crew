@@ -26,6 +26,7 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | V2 | `V2__create_artworks.sql` | artworks, artwork_generation_metadata | Storage, 파일 제한, 작품 상태와 Prompt 공개 정책 |
 | V3 | `V3__create_tags_and_artwork_tags.sql` | tags, artwork_tags | Style 8종 taxonomy와 Hashtag 정규화 정책 |
 | V4 | `V4__add_style_catalog_fields.sql` | tags 확장 및 기본 STYLE data | Style 표시 순서, 한국어 Hashtag code, 고정 Style 8종 |
+| V5 | `V5__add_user_mentor_flag.sql` | users 확장 | 공개 작품 상세의 Mentor 표시 여부 |
 
 별도 `styles`, `upload_assets`, `topic_entries` 테이블은 만들지 않는다. Style은 `tags.category = 'STYLE'`, 일반 Hashtag는 `tags.category = 'HASHTAG'`로 관리한다. `artworks`에는 `topic_id`를 두지 않는다.
 
@@ -55,7 +56,7 @@ AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관�
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V5__create_votes.sql` | votes |
+| `V6__create_votes.sql` | votes |
 
 `vote_sessions`와 영구 `vote_pairs`는 만들지 않는다. 미완료 Pair는 Redis에 사용자·범위별 TTL로 저장하고 새로고침에는 같은 Pair를 돌려준다. 제출 시 token을 검증·원자적으로 소비하고 실제 결과만 `votes`에 저장한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token은 DB에 저장하지 않는다.
 
@@ -65,8 +66,8 @@ AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관�
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V6__create_artwork_ratings.sql` | artwork_ratings |
-| `V7__create_rating_history.sql` | rating_history |
+| `V7__create_artwork_ratings.sql` | artwork_ratings |
+| `V8__create_rating_history.sql` | rating_history |
 
 모든 일반 작품은 대표 STYLE 범위에서 같은 초기 Rating으로 시작한다. 현재값은 고빈도 갱신 대상인 `artwork_ratings`, Vote별 적용 결과는 `rating_history`에 분리한다. 실시간 Ranking 테이블은 만들지 않고 현재 Rating 정렬로 조회한다.
 
@@ -74,7 +75,7 @@ AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관�
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V8__create_user_mission_progress.sql` | user_mission_progress |
+| `V9__create_user_mission_progress.sql` | user_mission_progress |
 
 행은 매일 전체 사용자에게 생성하지 않는다. 사용자의 해당 날짜 첫 유효 투표에서 지연 생성하고 `(user_id, mission_code, period_date)`로 중복을 방지한다. 목표 달성 후에도 자유 투표는 계속 허용하며 보상은 한 번만 지급한다.
 
@@ -84,8 +85,8 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V9__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
-| `V10__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V10__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V11__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | `V11__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. Blockchain Request는 논리적 봉인 의도와 최종 상태, Attempt는 실제 전송 이력을 나타낸다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.

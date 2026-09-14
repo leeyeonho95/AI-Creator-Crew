@@ -2,7 +2,7 @@
 
 [erd.dbml](erd.dbml)은 **핵심 기능 완료 시점의 목표 누적 스키마**다. 실제 DB는 [단계별 DB 확장 및 Flyway 계획](migration-plan.md)에 따라 기능 개발 순서로 확장한다. ERD에 보인다는 이유만으로 모든 테이블을 첫 migration에서 한꺼번에 생성하지 않는다.
 
-DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V4는 인증, 일반 작품, 생성 Metadata, Tag 관계와 Style catalog를 순서대로 구성한다. Topic, Round, Season은 후순위 특수 기능이며 현재 migration set에 포함하지 않는다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
+DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V5는 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog와 Mentor 표시 여부를 순서대로 구성한다. Topic, Round, Season은 후순위 특수 기능이며 현재 migration set에 포함하지 않는다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
 
 ## 핵심 테이블과 책임
 
@@ -43,6 +43,7 @@ V1__create_users_and_auth_identities.sql
 V2__create_artworks.sql
 V3__create_tags_and_artwork_tags.sql
 V4__add_style_catalog_fields.sql
+V5__add_user_mentor_flag.sql
 ```
 
 DBML 파일 하나와 SQL 파일 하나가 대응하지 않는다. ERD는 핵심 기능 완료 시점의 목표 모습이고, 각 SQL은 그 구조까지 순차 확장하는 기능 단위 변경 이력이다. V1은 변경하지 않으며 V2는 작품·생성 Metadata, V3는 STYLE·HASHTAG와 작품 연결을 추가한다.

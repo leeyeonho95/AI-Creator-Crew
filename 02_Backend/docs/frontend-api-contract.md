@@ -45,6 +45,10 @@ Cursor 목록 예시:
 
 `data` 값은 객체로 제한하지 않는다. endpoint에 따라 객체, 배열, 문자열, 숫자 또는 `null`이 될 수 있다.
 
+### 공개 작품 상세
+
+`GET /api/works/{workId}`의 창작자는 내부 관계에 사용하는 `userId`와 표시용 `nickname`을 제공한다. Mentor 여부는 `isMentor`로 표시하며 `handle`과 `tier`는 현재 계약에 포함하지 않는다. Rating 서비스 연결 전에는 `rating`, `winRate`, `styleRank`는 `null`, `matchCount`는 `0`을 반환한다. 인증 연동 전 익명 요청의 `isMine`은 `false`다.
+
 ## 2. 성공 envelope 예외
 
 다음 응답에는 `{"data": ...}`를 적용하지 않는다.
