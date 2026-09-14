@@ -1,6 +1,6 @@
 # AICC 전체 API 명세
 
-작성 기준일: 2026-09-14  
+작성 기준일: 2026-09-14
 업무 API Base URL: `http://localhost:8080` (local), 배포 환경은 동일한 `/api` 경로 사용
 
 이 문서는 현재 Backend 코드와 프로젝트 설계 문서를 합친 전체 API 목록이다. 상태가 **구현**인 항목만 지금 호출할 수 있다. **로컬 전용**은 `local` profile에서만 제공하며, **구현 예정** 항목의 경로와 필드는 구현 과정에서 변경될 수 있다.
@@ -75,7 +75,20 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 
 현재 인증 도메인 오류는 `NICKNAME_ALREADY_EXISTS`(409), `INVALID_OAUTH_STATE`(400), `SSAFY_AUTHENTICATION_FAILED`(401), `GOOGLE_AUTHENTICATION_FAILED`(401), `KAKAO_AUTHENTICATION_FAILED`(401)이다.
 
-예정 도메인 오류는 `INVALID_PAIR_SELECTION`, `VOTE_SESSION_COMPLETED`, `NOT_ENOUGH_ARTWORKS`, `PAIR_ALREADY_ANSWERED`, `VOTE_SESSION_EXPIRED`, `PAIR_EXPIRED`, `FILE_TOO_LARGE`, `DAILY_CAP_REACHED`, `INSUFFICIENT_BALANCE`, `DUPLICATE_CONTENT`이다. HTTP 상태와 `details` 구조는 구현 전에 별도 확정한다.
+현재 작품 도메인 오류는 다음과 같다.
+
+| HTTP | code | 의미 |
+|---:|---|---|
+| 400 | `INVALID_IMAGE` | 이미지 형식이 올바르지 않음 |
+| 400 | `IMAGE_TOO_SMALL` | 이미지의 짧은 변이 1024px 미만 |
+| 409 | `UPLOAD_OBJECT_NOT_FOUND` | 업로드 완료 시 Storage 객체가 없음 |
+| 409 | `UPLOAD_DECLARATION_MISMATCH` | 사전 선언한 MIME·크기와 실제 객체가 다름 |
+| 409 | `DUPLICATE_CONTENT` | 같은 사용자가 동일한 이미지 콘텐츠를 이미 등록함 |
+| 410 | `UPLOAD_EXPIRED` | 15분의 업로드 가능 시간이 만료됨 |
+| 413 | `FILE_TOO_LARGE` | 이미지가 10MB를 초과함 |
+| 415 | `UNSUPPORTED_IMAGE_TYPE` | PNG, JPEG, WebP가 아닌 이미지 |
+
+예정 도메인 오류는 `INVALID_PAIR_SELECTION`, `VOTE_SESSION_COMPLETED`, `NOT_ENOUGH_ARTWORKS`, `PAIR_ALREADY_ANSWERED`, `VOTE_SESSION_EXPIRED`, `PAIR_EXPIRED`, `DAILY_CAP_REACHED`, `INSUFFICIENT_BALANCE`이다. HTTP 상태와 `details` 구조는 구현 전에 별도 확정한다.
 
 ### 1.4 인증, Cookie, CSRF
 
@@ -110,6 +123,12 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/auth/kakao/login` | 공개 | Kakao OAuth 시작 |
 | 구현 | GET | `/api/auth/kakao/callback` | 공개 + state | Kakao OAuth callback |
 | 로컬 전용 | GET | `/dev/auth-test` | 공개 | OAuth·Cookie 진단용 Mock Frontend |
+| 구현 | GET | `/api/styles` | 공개 | Style 목록과 공개 작품 수 |
+| 구현 | GET | `/api/tags/suggest` | 공개 | Hashtag 추천 |
+| 구현 | GET | `/api/works` | 공개 | 최신순 공개 작품 목록 |
+| 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부 |
+| 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
 
 ### 2.2 시스템 상태
 
@@ -292,6 +311,202 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 `local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃과 진단 로그 복사를 지원한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
 
+### 2.9 Style과 Hashtag
+
+#### `GET /api/styles`
+
+활성·비활성 Style 전체를 표시 순서로 반환한다. `workCount`는 `ACTIVE`이면서 숨김 처리되지 않은 공개 작품 수다.
+
+**200**
+
+```json
+{
+  "data": [{
+    "id": "1",
+    "name": "사실적",
+    "slug": "style-1",
+    "sortOrder": 0,
+    "isActive": true,
+    "workCount": 42
+  }]
+}
+```
+
+#### `GET /api/tags/suggest?with=야경,도시`
+
+`with`는 쉼표로 구분한 Hashtag code이며 선택 항목은 최대 10개다. 값이 없으면 공개 작품에서 많이 사용된 Hashtag를, 값이 있으면 선택한 모든 Hashtag와 함께 사용된 항목을 최대 5개 반환한다.
+
+**200**
+
+```json
+{
+  "data": [
+    {"tag": "네온", "count": 12}
+  ]
+}
+```
+
+### 2.10 공개 작품 목록
+
+#### `GET /api/works`
+
+`ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. 이미지 URL은 private Storage 객체에 대한 짧은 수명의 Presigned GET URL이다. 현재 `thumbUrl`은 별도 축소 이미지가 아니라 업로드된 이미지 객체를 가리킨다.
+
+| Query | 필수 | 기본값 | 설명 |
+|---|---|---|---|
+| `style` | 아니오 | 전체 | 대표 Style ID |
+| `tags` | 아니오 | 전체 | 쉼표로 구분한 Hashtag code. 최대 10개, AND 조건 |
+| `sort` | 아니오 | `recent` | 현재 `recent`만 지원. 다른 값은 `400 INVALID_REQUEST` |
+| `cursor` | 아니오 | 첫 페이지 | 이전 응답의 불투명 cursor |
+| `limit` | 아니오 | `20` | 1~100 |
+
+정렬은 `(created_at DESC, id DESC)`다.
+
+**200**
+
+```json
+{
+  "data": {
+    "items": [{
+      "workId": "101",
+      "thumbUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
+      "width": 1024,
+      "height": 1200,
+      "styleId": "1"
+    }],
+    "nextCursor": null,
+    "hasNext": false,
+    "total": 1
+  }
+}
+```
+
+### 2.11 공개 작품 상세
+
+#### `GET /api/works/{workId}`
+
+공개 작품의 이미지·창작자·분류·Prompt 공개 상태를 반환한다. Cookie가 유효하고 현재 사용자가 창작자이면 `isMine=true`다. 비로그인 또는 다른 사용자는 `false`다. 공개 대상이 아니거나 존재하지 않으면 `404 RESOURCE_NOT_FOUND`다.
+
+Rating 서비스가 연결되기 전에는 `rating`, `winRate`, `styleRank`가 `null`이고 `matchCount`가 `0`이다. `status`는 현재 공개 검수 상태를 나타내는 `approved`, `isHidden`은 공개 조회 특성상 `false`다.
+
+**200**
+
+```json
+{
+  "data": {
+    "workId": "101",
+    "mediumUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
+    "originalUrl": null,
+    "width": 1024,
+    "height": 1200,
+    "creator": {
+      "userId": "1",
+      "nickname": "도시산책",
+      "profileImage": null,
+      "isMentor": false
+    },
+    "styleId": "1",
+    "subStyleIds": ["2"],
+    "hashtags": ["야경", "도시"],
+    "description": "빛의 대비를 표현",
+    "rating": null,
+    "matchCount": 0,
+    "winRate": null,
+    "styleRank": null,
+    "prompt": {"visibility": "private"},
+    "status": "approved",
+    "isHidden": false,
+    "isMine": true,
+    "createdAt": "2026-09-14T02:25:19.949Z"
+  }
+}
+```
+
+Prompt 응답은 공개 정책에 따라 달라진다.
+
+- `PUBLIC`: `visibility=public`, `text`, `model` 제공
+- `FOR_SALE`: `visibility=for_sale`, 정수형 `price` 제공
+- `PRIVATE`: `visibility=private`만 제공
+
+### 2.12 작품 업로드
+
+업로드는 작품 등록 준비 → Object Storage 직접 PUT → 업로드 완료의 3단계다. 두 Backend POST 요청에는 로그인 Cookie와 CSRF header가 필요하다.
+
+#### 1단계: `POST /api/works`
+
+```json
+{
+  "title": "여름밤 도시",
+  "description": "빛의 대비를 표현",
+  "prompt": "사용자 입력 원문",
+  "model": "사용한 모델",
+  "seed": "42",
+  "promptVisibility": "PRIVATE",
+  "promptPriceRaw": null,
+  "primaryStyleId": 1,
+  "subStyleIds": [2],
+  "hashtags": ["야경", "도시"],
+  "file": {
+    "filename": "city.png",
+    "contentType": "image/png",
+    "sizeBytes": 2450123
+  }
+}
+```
+
+입력 규칙:
+
+- `title`: 필수, 최대 150자
+- `description`: 선택, 최대 500자
+- `prompt`: 필수
+- `model`: 필수, 최대 150자
+- `seed`: 선택, 최대 100자
+- `promptVisibility`: `PUBLIC`, `FOR_SALE`, `PRIVATE`
+- `promptPriceRaw`: `FOR_SALE`일 때만 양의 정수 문자열로 지정
+- `primaryStyleId`: 필수인 활성 Style ID
+- `subStyleIds`: 선택, 대표 Style과 중복 없이 최대 2개
+- `hashtags`: 선택, 중복 없이 최대 10개
+- 파일: PNG/JPEG/WebP, 선언 크기 최대 10MB
+
+**200**
+
+```json
+{
+  "data": {
+    "workId": "201",
+    "status": "UPLOAD_PENDING",
+    "upload": {
+      "method": "PUT",
+      "url": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
+      "expiresAt": "2026-09-14T02:40:19.949Z",
+      "requiredHeaders": {"Content-Type": "image/png"}
+    }
+  }
+}
+```
+
+#### 2단계: Presigned URL PUT
+
+`upload.url`로 파일 본문을 직접 전송한다. `requiredHeaders`를 그대로 적용해야 하며 이 요청에는 AICC JSON envelope를 사용하지 않는다.
+
+#### 3단계: `POST /api/works/{workId}/upload-complete`
+
+요청 본문은 없다. 작품 소유자만 완료할 수 있다. Backend는 Storage 객체의 존재, 선언한 MIME·크기, 실제 이미지 형식, 최대 10MB, 짧은 변 1024px 이상을 확인하고 SHA-256과 해상도를 저장한 뒤 작품을 `ACTIVE`로 전환한다. 같은 완료 요청을 다시 보내면 기존 완료 결과를 반환한다.
+
+**200**
+
+```json
+{
+  "data": {
+    "workId": "201",
+    "status": "ACTIVE",
+    "mediumUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
+    "width": 1024,
+    "height": 1200
+  }
+}
+```
+
 ## 3. 운영·문서 Endpoint
 
 | 상태 | Method | Path | 설명 |
@@ -318,48 +533,25 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 일반 ID/Password 인증 도입 여부 자체가 아직 확정되지 않았다. 소셜 로그인은 이미 구현된 `GET /api/auth/{provider}/login` 흐름을 사용한다.
 
-### 4.2 주제, 스타일, 태그, 갤러리
+### 4.2 Topic 조회와 출품
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
 | GET | `/api/topics` | 공개 | `status`, `keyword`, `cursor`, `size` → 주제 목록과 작품 수 |
 | GET | `/api/topics/{topicId}` | 공개 | 목적, 규칙, 기간, `canSubmit`, `canVote` |
-| GET | `/api/topics/{topicId}/artworks` | 공개 | `tag`, `sort`, `cursor`, `size` → 공개 작품 목록 |
-| GET | `/api/styles` | 공개 | 스타일 목록 |
-| GET | `/api/tags/suggest?with=밤,도시` | 공개 | 함께 사용된 태그를 빈도순 반환 |
-| GET | `/api/artworks` | 공개 | `style`, `tags`, `sort`, `cursor` → 작품 목록 |
-| GET | `/api/artworks/{artworkId}` | 공개/소유자 | 공개 메타데이터, 이미지, 태그; 권한 없는 원문 prompt 제외 |
+| GET | `/api/topics/{topicId}/works` | 공개 | `tag`, `sort`, `cursor`, `size` → Topic 공개 작품 목록 |
+| POST | `/api/topics/{topicId}/works` | USER + CSRF | Topic 출품용 `UPLOAD_PENDING` 작품 생성 |
 
-스타일 응답 초안:
+Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 구현 API를 사용한다.
 
-```json
-{
-  "data": [{
-    "id": "style-1",
-    "name": "시네마틱",
-    "slug": "cinematic",
-    "sortOrder": 1,
-    "isActive": true,
-    "workCount": 42
-  }]
-}
-```
-
-작품 카드 초안은 `workId`, `thumbUrl`, `width`, `height`, `styleId`다. 작품 상세는 creator, 대표·보조 스타일, hashtag, description, rating, matchCount, winRate, styleRank, prompt 공개 상태, 검수 상태, 숨김 여부, 소유 여부, 생성 시각을 포함한다.
-
-### 4.3 작품 업로드와 내 작품
+### 4.3 내 작품과 작품 후속 기능
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| POST | `/api/artworks` | USER + CSRF | 파일 정보와 작품 정보 → `UPLOAD_PENDING`, Presigned PUT URL·필수 header |
-| POST | `/api/topics/{topicId}/artworks` | USER + CSRF | Topic 출품용 `UPLOAD_PENDING` 작품 생성 |
-| POST | `/api/artworks/{artworkId}/upload-complete` | 소유자 + CSRF | S3 객체 크기·MIME 확인 후 `ACTIVE` 전이 |
-| GET | `/api/users/me/artworks` | USER | 본인 작품과 분석 상태 |
-| GET | `/api/artworks/{artworkId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
-| GET | `/api/artworks/{artworkId}/analysis` | 소유자 | 분석 job 상태, 태그, 재시도 가능 여부 |
-| POST | `/api/users/me/artworks/{artworkId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
-
-업로드는 Backend에 파일 본문을 보내는 방식이 아니라 생성 API → Object Storage 직접 PUT → 완료 API의 3단계로 설계한다.
+| GET | `/api/users/me/works` | USER | 본인 작품과 분석 상태 |
+| GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
+| GET | `/api/works/{workId}/analysis` | 소유자 | 분석 job 상태, 태그, 재시도 가능 여부 |
+| POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
 
 ### 4.4 AI Studio
 
@@ -387,7 +579,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | `{pairId,winnerId,elapsedMs}` → `{donePairs}` |
 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 완료 조건 검증, 결과와 멱등 보상 |
 | GET | `/api/users/me/missions/daily` | USER | 일일 미션 진행도; 조회만으로 DB 행을 만들지 않음 |
-| GET | `/api/artworks/{artworkId}/rating` | 공개 | Rating, 비교 수, 알고리즘 버전 |
+| GET | `/api/works/{workId}/rating` | 공개 | Rating, 비교 수, 알고리즘 버전 |
 
 `next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다.
 
@@ -396,7 +588,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
 | GET | `/api/topics/{topicId}/rankings` | 공개 | Topic별 잠정/최종 순위와 자격 미달 표시 |
-| GET | `/api/rankings/artworks` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹 |
+| GET | `/api/rankings/works` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹 |
 | GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹 |
 | GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 이전 기간 대비 변화 |
 | GET | `/api/seasons` | 공개 | 시즌 목록과 현재 시즌 |
@@ -410,7 +602,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 |---|---|---|---|
 | GET | `/api/tokens/balance` | USER | 잔액, provider, 기준 시각 |
 | GET | `/api/tokens/transactions` | USER | `cursor`, `size`, 상태 filter → 거래 내역 |
-| POST | `/api/artworks/{artworkId}/prompt-purchases` | USER + CSRF | 서버 가격 기준 멱등 구매. 처리 중이면 `202` |
+| POST | `/api/works/{workId}/prompt-purchases` | USER + CSRF | 서버 가격 기준 멱등 구매. 처리 중이면 `202` |
 
 잔액 부족 시 `INSUFFICIENT_BALANCE`와 `{required,balance}` details를 반환하는 계약을 제안한다.
 
@@ -445,27 +637,27 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 
 범용 상태 변경 endpoint보다 `publish`처럼 의미가 드러나는 행동 endpoint를 사용한다.
 
-## 5. 경로 확정이 필요한 항목
+## 5. 경로 기준과 남은 결정
 
-Backend 설계와 Frontend 초안 사이에 다음 차이가 있다. 구현 전에 한 경로로 통일하고 나머지는 제거해야 한다.
+현재 구현된 경로는 다음 기준으로 확정한다. Frontend mock과 후속 API도 이 기준에 맞춘다.
 
-| 기능 | Backend 설계 | Frontend 초안 | 권장 기준 |
-|---|---|---|---|
-| 내 정보 | `/api/users/me` | `/api/me` | 이미 구현된 `/api/users/me` |
-| 작품 | `/api/artworks` | `/api/works` | 도메인 명칭인 `/api/artworks` |
-| 내 작품 | `/api/users/me/artworks` | `/api/me/works` | `/api/users/me/artworks` |
-| 작품 랭킹 | `/api/topics/{id}/rankings` | `/api/rank/works` | 전체/Topic 범위를 분리해 최종 결정 |
-| 창작자 랭킹 | 미정 | `/api/rank/users` | `/api/rankings/creators` 제안 |
-| 내 랭킹 | 미정 | `/api/rank/me` | `/api/rankings/me` 제안 |
-| OAuth | `/api/auth/{provider}/login` GET | `/api/auth/oauth/{provider}` POST | 이미 구현된 GET redirect 흐름 |
+| 기능 | 사용 경로 | 비고 |
+|---|---|---|
+| 내 정보 | `/api/users/me` | `/api/me` 사용 안 함 |
+| 작품 | `/api/works` | Java·DB 내부 명칭은 Artwork/artworks |
+| 내 작품 | `/api/users/me/works` | 후속 구현 시 사용 |
+| 작품 랭킹 | 미정 | 전체/Topic 범위를 분리해 결정 |
+| 창작자 랭킹 | `/api/rankings/creators` 제안 | Rating 구현 전에 확정 |
+| 내 랭킹 | `/api/rankings/me` 제안 | Rating 구현 전에 확정 |
+| OAuth | `GET /api/auth/{provider}/login` | 브라우저 redirect 방식 |
 
-이 문서의 구현 예정 표는 일관성을 위해 `users`, `artworks`, `rankings` 복수 명사 경로를 우선 사용했다.
+Ranking의 전체·Topic 범위와 최종 경로는 Rating 구현 전에 결정한다.
 
 ## 6. 구현 순서
 
-1. 인증 API와 Frontend의 `/api/me`, OAuth mock 경로를 현재 구현 계약에 맞춘다.
-2. Topic·Style·Artwork 조회와 Presigned upload를 구현한다.
-3. 평가 session, Pair 소비, rating, 일일 보상을 구현한다.
+1. 기존 로컬 인증 확인 화면에 작품 업로드·조회 흐름을 연결한다.
+2. Topic 조회와 Topic 작품 출품 계약을 확정한다.
+3. 평가 session, Pair 소비, Rating과 일일 보상을 구현한다.
 4. 랭킹·시즌과 token 원장을 구현한다.
 5. Prompt 구매, 멘토링, Portfolio를 구현한다.
 6. Snapshot과 Vote proof 등 블록체인 검증 API를 구현한다.
