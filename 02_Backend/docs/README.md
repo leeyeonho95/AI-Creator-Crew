@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | Identity — 사용자, JWT, OAuth 로그인 | [features/identity/](features/identity/README.md) | 구현 완료 (S15P21A302-175) |
 | Artwork — 작품 업로드, 갤러리, Style·Tag | [features/artwork/](features/artwork/README.md) | `feat/BE/artwork-gallery`에서 진행 중 |
-| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | 설계 완료, 구현 예정 |
+| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | Rating 계산기 구현 완료, Redis 세션 계획 수립, 나머지 구현 예정 |
 
 각 기능 디렉터리는 다음 파일을 갖는다.
 
@@ -32,6 +32,7 @@
 | --- | --- |
 | `README.md` | 범위, 정책, 데이터 모델, 모듈 구조, 구현 순서, 미결 항목 |
 | `api.md` | endpoint별 요청·처리·응답·오류 상세 |
+| 그 외 `<주제>.md` | 커밋 단위 구현 계획처럼 범위가 큰 주제의 상세. `README.md`에서 링크한다 |
 
 ## 문서를 고칠 때
 

@@ -122,6 +122,8 @@
 
 ## 4. Redis 설계
 
+구현 수준의 키 필드, Lua 연산, 추첨 절차, 테스트와 검증 페이지 계획은 [Redis Play Session·Pair 저장소 구현 계획](play-session.md)에 있다. 이 절은 요약이다.
+
 기존 identity 모듈과 같이 `StringRedisTemplate`을 직접 쓰고 원자 연산은 Lua로 처리한다. 키 접두어는 `aicc:play:`로 통일한다.
 
 | 키 | 타입 | 내용 | TTL |
@@ -438,7 +440,7 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | --- | --- | --- | --- | --- |
 | 1 | 📝 Evaluation 설계 문서 | 이 문서, decisions, api-specification, sprint-plan | 링크 검사 | — |
 | 2 | ✨ Rating 정수 Elo 계산기 | `rating/*`, 룩업테이블 CSV, `EvaluationErrorCode`, `RatingConfiguration` 빈, local 전용 검증 페이지 `/dev/rating-test` | 단위: 체인 스펙 실측 예시(신규 1000 vs 강자 1600 → +31019 / −15509), 절단 방향, clamp, 티어 경계. 골든 픽스처 1,000건 | — |
-| 3 | ✨ Redis Play Session·Pair 저장소 | `session/*`, Lua 소비 스크립트, `PairCandidateSource` 포트, `PairDrawer` | 통합(Testcontainers Redis): 재발급 시 같은 Pair, 소비 1회, 세션 불일치 거부, TTL. 단위: 가중 추첨 분포, 격차 분포, 본인·중복 제외 | — |
+| 3 | ✨ Redis Play Session·Pair 저장소 | `pairing/*`, `session/*`, Lua 3개, `EvaluationProperties`, local 전용 검증 페이지 `/dev/play-test`. 세부는 [play-session.md](play-session.md) | 통합(Testcontainers Redis): 재발급 시 같은 Pair, 소비 1회, 세션 불일치 거부, TTL. 단위: 가중 추첨 분포, 격차 분포, 본인·중복 제외 | — |
 | 4 | ✨ 평가 DB 기반 | V6·V7 SQL, Entity, Repository, ERD·migration-plan 반영 | `DatabaseMigrationTests` 확장: FK·CHECK·unique 위반 거부, 빈 DB에서 V1→V7 적용 | gallery 머지 |
 | 5 | ✨ 투표 제출과 Rating 갱신 | `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
 | 6 | ✨ 투표 세션 API | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, Security 목록 | MockMvc: 쿠키 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details | 5 |
