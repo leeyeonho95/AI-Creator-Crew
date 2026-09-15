@@ -3,9 +3,11 @@ import type { Address } from 'viem'
 import {
   SSAFY_CHAIN_ID_DECIMAL,
   SSAFY_CHAIN_ID_HEX,
+  SPEND_REASON,
   buildAddSsafyChainParams,
   buildWatchCrewAssetParams,
   buildSwitchSsafyChainParams,
+  buildSpendTransaction,
   addSsafyChain,
   watchCrewAsset,
   switchToSsafyChain,
@@ -39,6 +41,49 @@ describe('buildAddSsafyChainParams', () => {
   it('블록 탐색기가 없다 — blockExplorerUrls는 빈 배열이다 (결정 1)', () => {
     const params = buildAddSsafyChainParams(RPC_URL)
     expect(params.blockExplorerUrls).toEqual([])
+  })
+})
+
+describe('buildSpendTransaction', () => {
+  const FROM = '0xe03bE19371afD140FAF246f8E4E16D898965cA73' as Address
+
+  it('CrewToken.spend 셀렉터로 시작한다', () => {
+    // 0xc1955e62 = keccak256("spend(uint256,bytes32)")[0:4].
+    // 온체인 실측으로 확인한 값이다(2026-09-15 소각 2건)
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx.data.slice(0, 10)).toBe('0xc1955e62')
+  })
+
+  it('reason 은 AI_STUDIO_GENERATE 하나로 고정된다', () => {
+    // 컨트랙트가 받는 유일한 값. 다른 값이면 InvalidSpendReason 으로 revert 한다
+    expect(SPEND_REASON).toBe('0xa6684b9296befc89dc8f19f5068b8b62918ae71f385c8e3414500f0a357961de')
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx.data.endsWith(SPEND_REASON.slice(2))).toBe(true)
+  })
+
+  it('사람이 읽는 수량을 18자리 wei 로 바꾼다', () => {
+    // 25 CREW = 25e18. 소수점을 잘못 다루면 엉뚱한 금액이 영구히 태워진다
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    const amountWord = tx.data.slice(10, 10 + 64)
+    expect(BigInt('0x' + amountWord)).toBe(25_000_000_000_000_000_000n)
+  })
+
+  it('소수점이 있는 수량도 정확히 실린다', () => {
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 0.5)
+    const amountWord = tx.data.slice(10, 10 + 64)
+    expect(BigInt('0x' + amountWord)).toBe(500_000_000_000_000_000n)
+  })
+
+  it('토큰 컨트랙트로 보내고 from 은 보유자다', () => {
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx.to).toBe(TOKEN_ADDRESS)
+    expect(tx.from).toBe(FROM)
+  })
+
+  it('gasPrice 를 싣지 않는다 — 이 체인은 0 을 요구하고 값을 넣으면 거부한다', () => {
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx).not.toHaveProperty('gasPrice')
+    expect(tx).not.toHaveProperty('maxFeePerGas')
   })
 })
 

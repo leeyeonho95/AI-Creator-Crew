@@ -1,4 +1,4 @@
-import type { Address, Hex } from 'viem'
+import { encodeFunctionData, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem'
 
 /* 지갑 연결 — 싸피 체인 자동 추가/전환 + CREW 토큰 자동 등록. 기능명세서 §6-8, S15P21A302-155
  *
@@ -70,6 +70,55 @@ export function buildWatchCrewAssetParams(tokenAddress: Address): WatchAssetPara
   }
 }
 
+/** CREW 소수점. 컨트랙트 `decimals()` 와 같아야 한다 */
+export const CREW_DECIMALS = 18
+
+/** `CrewToken.spend()` 가 받는 유일한 reason. 다른 값을 넣으면 컨트랙트가
+ *  `InvalidSpendReason` 으로 거부한다. 열람·멘토링은 각자의 컨트랙트를 쓴다 */
+export const SPEND_REASON: Hex = keccak256(toHex('AI_STUDIO_GENERATE'))
+
+const SPEND_ABI = [
+  {
+    type: 'function',
+    name: 'spend',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'amount', type: 'uint256' },
+      { name: 'reason', type: 'bytes32' },
+    ],
+    outputs: [],
+  },
+] as const
+
+export interface SpendTransaction {
+  from: Address
+  to: Address
+  data: Hex
+}
+
+/** 스튜디오 생성 대금을 태우는 트랜잭션을 조립한다.
+ *
+ *  **소각이다.** 운영자에게 가는 게 아니라 총발행량에서 빠진다 — 스튜디오 생성은
+ *  받는 사람이 없는 소비라서 그렇다(기술 스펙 2-4).
+ *
+ *  gasPrice 를 싣지 않는다. 이 체인은 0 을 요구하고 값을 넣으면 거부한다.
+ *  amount 는 사람이 읽는 단위(25) 로 받아 여기서 wei 로 바꾼다. */
+export function buildSpendTransaction(
+  tokenAddress: Address,
+  from: Address,
+  amount: number,
+): SpendTransaction {
+  return {
+    from,
+    to: tokenAddress,
+    data: encodeFunctionData({
+      abi: SPEND_ABI,
+      functionName: 'spend',
+      args: [parseUnits(String(amount), CREW_DECIMALS), SPEND_REASON],
+    }),
+  }
+}
+
 export class WalletNotFoundError extends Error {
   constructor() {
     super('MetaMask가 설치되어 있지 않습니다.')
@@ -134,11 +183,11 @@ function getProvider(): Eip1193Provider {
 
 /** 있으면 돌려주고 없으면 null. getProvider 와 달리 던지지 않는다 —
  *  "설치돼 있나?" 는 정상 분기지 예외가 아니다. */
-function findProvider(): Eip1193Provider | null {
+export function findProvider(): Eip1193Provider | null {
   return (window as unknown as { ethereum?: Eip1193Provider }).ethereum ?? null
 }
 
-function isUserRejectedError(error: unknown): error is ProviderRpcError {
+export function isUserRejectedError(error: unknown): error is ProviderRpcError {
   return (
     typeof error === 'object' &&
     error !== null &&

@@ -203,7 +203,7 @@ export default function StudioCreatePage() {
             onChange={setPrompt}
             onSubmit={() => {
               if (!model) return
-              void gen.run({ modelId: model.id, prompt, negative, aspect, resolution }, price)
+              void gen.run({ modelId: model.id, prompt, negative, aspect, resolution })
             }}
           />
 

@@ -309,6 +309,15 @@ export const GenerateAckSchema = z.object({
   balanceAfterHold: z.number(),
 })
 
+/** POST /api/studio/jobs/:id/settle — 소각 트랜잭션 보고 후의 확정 결과.
+ *
+ *  **즉시 확정이 아닐 수 있다.** 서버가 영수증을 기다리는 동안 `PENDING` 이 온다.
+ *  화면은 낙관적으로 넘어가고 잔액은 서버 값으로 정정한다. */
+export const SettleAckSchema = z.object({
+  status: z.enum(['CONFIRMED', 'PENDING']),
+  balanceAfterSpend: z.number().nullable(),
+})
+
 /** GET /api/studio/jobs/:id — 2초 간격 폴링, 120초 상한. BE 협의 2-12 */
 export const GenerateJobSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('running'), progress: z.number(), etaSec: z.number().nullable() }),
