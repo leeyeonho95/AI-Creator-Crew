@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import './shared/styles/tokens.css';
+/* 시안. tokens.css 를 덮어쓰므로 반드시 뒤에 온다 */
+@import './shared/styles/themes.css';
 
 html,
 body,
@@ -11,6 +13,14 @@ body {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  /* **가볍게 간다.** 세리프를 400 으로 깔면 지면이 무거워져서 인쇄물이 아니라
+     문서가 된다. 라틴은 300 을 받고, 한글은 없는 굵기라 400 으로 떨어진다 */
+  font-weight: 300;
+  /* **자간은 건드리지 않는다.** 참조한 브랜드 사이트는 −0.02em 을 쓰지만
+     그건 라틴 전용 값이다. 한글은 글자 자체가 정사각에 꽉 차 있어서
+     좁히면 「사이버·SF」가 「사이버SF」로 붙어버린다. 넓히는 것도 안 된다 —
+     자간을 넓힌 한글은 표지판처럼 읽힌다. 기본값이 맞다 */
+  letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -21,12 +31,21 @@ body {
   outline-offset: 2px;
 }
 
-/* 제목은 명조로. 미술관 벽 라벨의 글씨다 */
+/* 제목도 같은 세리프다. 본문과 한 벌이라 따로 지정할 것이 굵기뿐이다 */
 h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  letter-spacing: normal;
+}
+
+/* 숫자와 해시는 모노로 남는다. 자리를 세는 글자라 자간을 좁히지 않는다 */
+.font-mono,
+code,
+kbd,
+samp {
+  letter-spacing: 0;
 }
 
 /* 움직임을 끈 사람에게는 끈 대로 보여준다 */
