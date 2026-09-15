@@ -51,6 +51,17 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 
 외부 로그인 식별자와 User는 분리하고 AICC JWT를 발급한다. SSAFY, Google, Kakao를 지원하며 제공자별 계정을 이메일로 자동 병합하지 않는다. Access Token은 15분, Refresh Token은 기본 1일·로그인 유지 시 14일이고 회전 방식으로 갱신한다. 로그아웃은 AICC Refresh Session과 인증 Cookie를 폐기하며 외부 제공자 세션은 종료하지 않는다. 개발 로그인은 local 전용이며 운영에서 비활성화한다.
 
+## 2026-09-15: 현재 Backend는 모듈러 모놀리스로 운영
+
+- 상태: 현재 구현 기준
+- 결정: `identity`, `artwork`, `evaluation`, `blockchain`을 Gradle 모듈로 분리하되 `app` 하나가 모든 모듈을 조립해 하나의 Spring Boot 프로세스와 Backend 컨테이너로 실행한다. 현재는 하나의 PostgreSQL을 사용하고 Flyway migration도 `app`에서 함께 적용한다.
+- 이유: 아직 팀과 기능 규모가 서비스별 독립 배포, 장애 격리와 개별 확장을 요구하지 않는다. 도메인 경계는 코드로 유지하면서 인증, 트랜잭션, 로컬 실행과 배포 복잡도를 낮출 수 있다.
+- 고려한 대안:
+  - 서비스별 Spring Boot와 DB를 즉시 분리하는 MSA: 독립 배포와 확장에는 유리하지만 서비스 간 인증, API·이벤트 계약, 분산 트랜잭션, 관측성과 운영 부담이 추가된다.
+  - 패키지 구분만 있는 단일 Gradle 프로젝트: 가장 단순하지만 모듈 의존 방향과 도메인 경계를 강제하기 어렵다.
+- 영향: 현재 시스템 아키텍처 그림의 여러 Spring Boot와 서비스별 DB는 현행 배포도가 아니라 목표 구조로 해석해야 한다. Gradle module은 독립 실행 서비스가 아니다.
+- 재검토: 특정 도메인의 부하·배포 주기·장애 경계가 실제로 달라질 때 해당 모듈을 별도 애플리케이션으로 추출한다. 이때 DB 소유권, 내부 인증, 동기 API와 Kafka 이벤트 계약을 먼저 확정한다.
+
 ## 2026-09-07: 개발 단계에 맞춰 DB를 점진 확장
 
 - 상태: 사용자 결정 — 2026-09-08 목표 ERD 표현 방식 보완
@@ -66,6 +77,60 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 - 이유: 현재는 작품당 이미지 한 장이고 업로드가 Artwork 등록에만 사용되므로 별도 범용 업로드 테이블의 상태와 API가 불필요한 복잡도를 만든다.
 - 영향: 이미지 객체 키·MIME·크기·해상도·hash·만료·완료 시각을 Artwork가 가진다. 만료된 미완성 Artwork와 S3 객체를 정리해야 한다.
 - 재검토: 작품당 여러 이미지, 원본/썸네일 별도 관리, Mentoring 첨부 등 공용 파일 기능이 필요해지면 `artwork_assets` 또는 범용 Asset 모델을 새 migration으로 분리한다.
+
+## 2026-09-15: private MinIO와 Presigned URL 사용
+
+- 상태: 구현 완료
+- 결정: Artwork bucket은 private으로 유지한다. Backend가 인증·공개 상태·소유권을 판단한 뒤 업로드에는 Presigned PUT, 화면 표시와 다운로드에는 Presigned GET URL을 발급한다. 브라우저는 이미지 byte를 Backend가 아니라 MinIO와 직접 주고받는다.
+- 이유: bucket을 public으로 만들면 object key를 아는 사용자가 접근 정책을 우회할 수 있다. 반대로 Backend가 모든 이미지 byte를 proxy하면 애플리케이션 서버의 네트워크와 메모리 부하가 커진다. 만료되는 Presigned URL은 접근 정책과 직접 전송을 함께 만족한다.
+- 고려한 대안:
+  - public bucket 또는 public CDN URL: 조회가 단순하지만 원본 공개 범위 제어와 비공개 전환이 어렵다.
+  - Backend media proxy: 세밀한 접근 제어가 가능하지만 이미지 트래픽이 Backend를 통과한다.
+  - CDN + signed URL/cookie: 운영 트래픽에는 유리하지만 현재 로컬 MVP에 별도 CDN 운영 복잡도를 추가한다.
+- 영향: API 응답 URL은 영구 식별자가 아니며 만료 후 다시 조회해야 한다. 내부 object key는 공개 DTO로 반환하지 않는다. MinIO에는 원본을 저장하고 DB에는 소유권·상태·메타데이터와 object key를 저장한다.
+- 재검토: 이미지 트래픽 증가, 전 세계 배포 또는 캐시 적중률 요구가 생기면 CDN signed URL을 도입한다.
+
+## 2026-09-15: 현재 `thumbUrl`은 원본 객체를 가리킨다
+
+- 상태: MVP 구현 결정
+- 결정: 갤러리 계약에는 `thumbUrl`을 제공하지만 현재는 별도 thumbnail 파일을 만들지 않고 업로드 원본 객체의 Presigned GET URL을 반환한다.
+- 이유: thumbnail 생성에는 resize worker, object variant 규칙, 재처리와 실패 상태가 필요하다. 우선 갤러리·상세·업로드의 사용자 흐름을 완성하고 실제 성능 요구를 확인한다.
+- 고려한 대안:
+  - 업로드 완료 요청 안에서 동기 resize: 단순하지만 완료 응답이 느려지고 큰 이미지 처리 실패가 업로드 전체를 막는다.
+  - 비동기 worker 또는 Storage event resize: 확장성이 좋지만 Queue와 작업 상태 관리가 필요하다.
+  - 브라우저 CSS 축소: 현재 방식과 같으며 전송 byte를 줄이지 못한다.
+- 영향: 고해상도 이미지가 많아지면 갤러리 로딩 시간과 네트워크 사용량이 증가한다.
+- 재검토: 실제 갤러리 성능 측정 후 thumbnail·medium variant를 비동기로 생성하고, 준비 전 fallback 정책을 정의한다.
+
+## 2026-09-15: 원본 다운로드는 Backend redirect로 제공
+
+- 상태: 구현 완료
+- 결정: `GET /api/works/{workId}/download`에서 공개 가능 여부를 확인하고, 원본 파일명과 `Content-Disposition: attachment`가 포함된 Presigned GET URL로 `302` redirect한다.
+- 이유: Frontend가 Storage object key를 알 필요가 없고 Backend가 다운로드 정책을 판단할 수 있으며, 파일 byte는 MinIO가 직접 전송한다.
+- 고려한 대안:
+  - API JSON으로 URL 반환: Frontend 처리는 명시적이지만 URL을 다시 열어야 하고 일반 링크 다운로드가 복잡해진다.
+  - Backend streaming: 응답 제어는 쉽지만 큰 파일 트래픽이 Backend를 통과한다.
+- 영향: 브라우저의 일반 링크 이동으로 동작하므로 로컬 확인 화면의 `fetch` 진단 로그에는 자동으로 남지 않는다. 실제 파일 저장 또는 Network 탭에서 확인한다.
+
+## 2026-09-15: 작품 목록에는 표시용 요약 정보를 포함
+
+- 상태: 사용자 결정·구현 완료
+- 결정: `GalleryWorkResponse`에 `title`과 창작자의 `userId`, `nickname`을 포함한다. 상세 응답은 창작자의 `profileImage`, `isMentor`까지 포함한다. 별도 상세 호출 없이 갤러리 카드를 그릴 수 있게 한다.
+- 이유: 목록 카드마다 상세 API를 추가 호출하면 N+1 HTTP 요청이 발생하고 초기 화면 표시가 늦어진다.
+- 고려한 대안:
+  - 목록에는 ID와 이미지만 반환하고 카드별 상세 호출: 목록 응답은 작지만 요청 수가 작품 수만큼 증가한다.
+  - 창작자 전체 프로필 포함: 추가 요청은 줄지만 목록에 필요 없는 정보와 변경 가능성이 큰 계약이 섞인다.
+- 영향: 목록은 화면에 필요한 최소 요약만 제공하며 Prompt, 내부 object key, Rating 이력 같은 상세·내부 정보는 제외한다.
+
+## 2026-09-15: Rating 미구현 값을 최신순으로 위장하지 않는다
+
+- 상태: 후속 연동 결정
+- 결정: Vote/Evaluation/Rating 구현 전에는 `rating`, `winRate`, `styleRank`를 `null`, `matchCount`를 `0`으로 반환한다. `sort=rating`을 최신순 결과로 조용히 대체하지 않는다.
+- 이유: 존재하지 않는 평가 데이터를 임의 값으로 채우거나 다른 정렬로 대체하면 Frontend와 사용자에게 잘못된 의미를 전달한다.
+- 고려한 대안:
+  - 초기 Rating 상수를 Artwork 생성과 동시에 저장: Rating 도메인 정책과 테이블 소유권이 확정되기 전에 데이터 의미가 굳는다.
+  - 최신순 fallback: API는 성공하지만 사용자가 요청한 순서와 실제 결과가 달라진다.
+- 영향: S15P21A302-176은 최신순 갤러리·상세 범위로 완료하고 Rating 관련 항목은 Evaluation/Rating 이슈 이후 연결한다.
 
 ## 구현 전 결정 목록
 

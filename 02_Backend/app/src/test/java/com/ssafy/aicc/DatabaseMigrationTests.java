@@ -46,7 +46,7 @@ class DatabaseMigrationTests {
 		Long userId = createUser("aicc-user");
 
 		UserDefaults defaults = jdbcClient.sql("""
-				SELECT role, status, version
+				SELECT role, status, is_mentor, version
 				FROM users
 				WHERE id = :userId
 				""")
@@ -56,6 +56,7 @@ class DatabaseMigrationTests {
 
 		assertThat(defaults.role()).isEqualTo("USER");
 		assertThat(defaults.status()).isEqualTo("ACTIVE");
+		assertThat(defaults.isMentor()).isFalse();
 		assertThat(defaults.version()).isZero();
 	}
 
@@ -132,6 +133,6 @@ class DatabaseMigrationTests {
 				.update();
 	}
 
-	private record UserDefaults(String role, String status, long version) {
+	private record UserDefaults(String role, String status, boolean isMentor, long version) {
 	}
 }
