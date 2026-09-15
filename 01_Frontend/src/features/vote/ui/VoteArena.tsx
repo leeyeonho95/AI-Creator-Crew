@@ -27,11 +27,14 @@ interface VoteArenaProps {
   pair: Pair
   onPick: (winnerId: string) => void
   disabled?: boolean
+  /** 화면 한복판이 아니라 긴 페이지 중간에 끼워 넣을 때 쓸 높이.
+   *  안 주면 「여기서 화면 아래까지」를 다 쓴다 — 투표 화면의 동작이다 */
+  maxHeight?: number
 }
 
-export function VoteArena({ pair, onPick, disabled }: VoteArenaProps) {
+export function VoteArena({ pair, onPick, disabled, maxHeight }: VoteArenaProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
-  const box = useArenaBox(wrapRef)
+  const box = useArenaBox(wrapRef, maxHeight)
   const [hover, setHover] = useState<'a' | 'b' | null>(null)
 
   // 두 작품이 같은 면적으로, 각자 비율을 지킨 채 상자에 들어가는 값
@@ -229,7 +232,7 @@ function PickButton({
       aria-hidden="true"
       style={{ width: BUTTON_WIDTH, height: BUTTON_HEIGHT }}
       className={[
-        'flex items-center justify-center rounded-full border text-xl',
+        'flex items-center justify-center border text-xl',
         'transition-colors duration-150',
         active
           ? 'border-accent bg-accent text-accent-fg'
@@ -251,7 +254,7 @@ function PickButton({
  *
  *  ResizeObserver 를 쓰는 이유는 observe() 하는 순간 한 번 발화해서
  *  마운트 직후 값을 확실히 잡아주기 때문이다. */
-function useArenaBox(ref: React.RefObject<HTMLDivElement | null>) {
+function useArenaBox(ref: React.RefObject<HTMLDivElement | null>, maxHeight?: number) {
   const [box, setBox] = useState({ width: 420, height: 480 })
 
   useLayoutEffect(() => {
@@ -263,8 +266,10 @@ function useArenaBox(ref: React.RefObject<HTMLDivElement | null>) {
       const gap = window.innerWidth < 640 ? 16 : 32
 
       const width = Math.max(120, (rect.width - gap) / 2)
-      // 버튼 줄과 아래 여백만 남기고 전부 이미지에 준다
-      const usable = window.innerHeight - rect.top - BUTTON_GAP - BUTTON_HEIGHT - 28
+      /* 버튼 줄과 아래 여백만 남기고 전부 이미지에 준다.
+         **화면 기준으로 재는 건 투표 화면에서만 맞다.** 긴 페이지 중간에 끼면
+         rect.top 이 커져서 usable 이 바닥값까지 주저앉고 이미지가 우표만 해진다 */
+      const usable = maxHeight ?? window.innerHeight - rect.top - BUTTON_GAP - BUTTON_HEIGHT - 28
       // 비율을 0.5 까지만 허용하므로 폭이 정해지면 이미지는 그 두 배보다 높아질 수 없다.
       // 남는 세로를 그대로 잡아두면 좁은 화면에서 이미지 위로 빈 공간만 길어진다.
       const height = Math.max(160, Math.min(usable, width / MIN_RATIO))
@@ -283,7 +288,7 @@ function useArenaBox(ref: React.RefObject<HTMLDivElement | null>) {
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [ref])
+  }, [ref, maxHeight])
 
   return box
 }
