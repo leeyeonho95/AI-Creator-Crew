@@ -117,7 +117,10 @@ for svc in $SERVICES; do
             # --network host 로 호스트 네트워크 네임스페이스에 넣으면
             # 평범한 호스트에서 돌리는 것과 똑같아진다. 우회 설정이 필요 없다.
             # docker.sock 도 넘겨야 Testcontainers 가 컨테이너를 만들 수 있다.
-            if [ -x 02_Backend/gradlew ]; then
+            # -x 가 아니라 -f 로 본다.
+            # gradlew 가 100644 로 커밋돼 있으면 -x 가 거짓이 되어
+            # 백엔드 테스트가 "없음"으로 조용히 건너뛰어진다. 실패보다 나쁘다.
+            if [ -f 02_Backend/gradlew ]; then
                 log '02_Backend — gradle test (eclipse-temurin:21-jdk-alpine, --network host)'
                 docker run --rm --network host \
                     -v /var/run/docker.sock:/var/run/docker.sock \
@@ -128,7 +131,7 @@ for svc in $SERVICES; do
                     -e HOME=/home/ci \
                     -e GRADLE_USER_HOME=/home/ci/.gradle \
                     eclipse-temurin:21-jdk-alpine \
-                    sh -euc './gradlew --no-daemon --console=plain test'
+                    sh -euc 'sh ./gradlew --no-daemon --console=plain test'
             else
                 warn '02_Backend/gradlew 없음 — 건너뜀'
             fi

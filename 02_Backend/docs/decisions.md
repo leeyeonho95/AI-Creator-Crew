@@ -49,7 +49,7 @@
 
 PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Compose 로컬 DB, pgAdmin 4, DBML, snake_case, bigint identity PK를 유지한다. Java 21, Spring Boot 4.1.1과 Gradle Wrapper 9.7.1을 사용한다. JSONB는 외부 결과 등 유동적인 구조에만 쓰고 핵심 관계는 FK로 표현한다.
 
-외부 로그인 식별자와 User는 분리하고 서비스 JWT를 발급한다. 기존 정책인 제공자별 별도 계정과 이메일 자동 병합 금지를 유지한다. 우선 제공자와 JWT 갱신/로그아웃 정책은 정해야 한다. 개발 로그인은 local 전용이며 운영에서 비활성화한다.
+외부 로그인 식별자와 User는 분리하고 AICC JWT를 발급한다. SSAFY, Google, Kakao를 지원하며 제공자별 계정을 이메일로 자동 병합하지 않는다. Access Token은 15분, Refresh Token은 기본 1일·로그인 유지 시 14일이고 회전 방식으로 갱신한다. 로그아웃은 AICC Refresh Session과 인증 Cookie를 폐기하며 외부 제공자 세션은 종료하지 않는다. 개발 로그인은 local 전용이며 운영에서 비활성화한다.
 
 ## 2026-09-07: 개발 단계에 맞춰 DB를 점진 확장
 
@@ -72,7 +72,8 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 | ID | 결정할 내용 | 담당 | 결정 시점 / 현재 제안 |
 | --- | --- | --- | --- |
 | D01 | Java, Spring Boot, DB 버전 | BE·Infra | 기반 생성 전 |
-| D02 | 소셜 제공자, JWT 수명·갱신·로그아웃, 관리자 부여 | BE·FE | 인증 구현 전 |
+| D02 | 소셜 제공자, JWT 수명·갱신·로그아웃 | BE·FE | 결정·구현 완료; 세부 계약은 `api-specification.md` |
+| D02-1 | 최초 관리자 부여와 운영 관리 방식 | BE·Infra | 관리자 기능 구현 전 |
 | D03 | Topic 생성 주체, 등록/투표 기간 겹침 | 기획·BE | Topic 구현 전; 관리자 생성, 독립 기간 제안 |
 | D04 | 파일 크기·형식·해상도, Storage, 썸네일 | BE·Infra·FE | 업로드 구현 전 |
 | D05 | Tag 스키마, 장애 시 투표 풀 진입 | AI·BE | Tagging 전; 성공한 작품만 진입 제안 |

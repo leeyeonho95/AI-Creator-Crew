@@ -1,80 +1,58 @@
-# 공통 API 기반 구현 현황
+# 공통 Backend 기반
 
-이 문서는 `S15P21A302-174`에서 실제 구현한 공통 API 기반을 설명한다. Frontend와 공유하는 상세 JSON 계약은 [Frontend API 응답 계약](frontend-api-contract.md)을 정본으로 사용하고 여기서 중복 정의하지 않는다.
+이 문서는 `S15P21A302-174`에서 시작해 현재까지 구현된 공통 기술 기반을 설명한다. API별 요청·응답은 [전체 API 명세](api-specification.md), Frontend 호출 방법은 [Frontend 연동 안내](frontend-api-contract.md)를 따른다.
 
 ## 구현 범위
 
-- 성공 응답 `{"data": ...}` envelope
-- 구조화된 오류 응답과 공통 Error Code
-- Bean Validation 오류의 필드별 변환
+- `ApiResponse<T>` 성공 envelope와 cursor 목록 응답
+- 구조화된 오류, Bean Validation 변환, 안정적인 Error Code
 - 요청 `X-Trace-Id` 전달 또는 UUID 생성
-- Spring Security 기본 접근 정책
-- profile별 credential CORS allowlist
-- Cookie 인증을 위한 SPA CSRF 기반
-- 외부·내부 API별 OpenAPI 문서와 Swagger UI
+- Stateless Spring Security와 JWT Cookie 인증
+- CSRF Double Submit Cookie, credential CORS allowlist
+- Redis Refresh Session과 Refresh Token 회전·폐기
+- 외부·내부 OpenAPI 그룹과 Swagger UI
 - Controller → Service → Repository → PostgreSQL smoke 흐름
 
-JWT 발급·검증, 로그인·갱신·로그아웃과 인증 Cookie의 이름·수명은 `S15P21A302-175`에서 구현한다. 현재 Security 설정은 그 전제만 제공한다.
+인증 도메인은 `modules/identity`, HTTP·보안 구성은 `app`, 공통 응답과 오류는 `shared/common`에 둔다. 외부 제공자 adapter는 제공자 응답을 공통 `AuthenticatedExternalIdentity`로 변환한 뒤 동일한 사용자 생성·token 발급 흐름을 호출한다.
 
-## HTTP 경로
+## HTTP 영역
 
-| 용도 | 경로 |
-| --- | --- |
-| 외부 업무 API | `/api/**` |
-| 내부 서비스 API | `/internal/**` |
-| Health Check | `/actuator/health` |
-| 외부 OpenAPI | `/v3/api-docs/external-api` |
-| 내부 OpenAPI | `/v3/api-docs/internal-api` |
-| Swagger UI | `/swagger-ui.html` |
+| 용도 | 경로 | 외부 접근 |
+|---|---|---|
+| 업무 API | `/api/**` | endpoint별 공개·USER·ADMIN 정책 |
+| 내부 서비스 API | `/internal/**` | 내부 인증 구현 전까지 차단 |
+| 운영 Health | `/actuator/health` | 공개 |
+| 외부 OpenAPI | `/v3/api-docs/external-api` | 공개 |
+| 내부 OpenAPI | `/v3/api-docs/internal-api` | 공개 문서, 내부 실행 경로는 차단 |
+| Swagger UI | `/swagger-ui.html` | 공개 |
 
-OpenAPI의 `/v3`는 OpenAPI Specification 3 계열을 의미하며 AICC 업무 API의 URL 버전이 아니다. AICC 업무 API는 `/api/v1`이 아닌 `/api`를 사용한다.
+OpenAPI의 `/v3`는 명세 버전이며 업무 API 버전이 아니다. 업무 API prefix는 `/api`다.
 
-## 보안과 CORS
+## 보안 구조
 
-- `OPTIONS /**`, Actuator Health와 OpenAPI 경로는 공개한다.
-- `/api/auth/**`는 이후 로그인 구현을 위해 공개한다.
-- 계약상 공개 조회 API만 GET allowlist로 허용한다.
+- `/api/auth/**`는 로그인과 갱신 흐름을 위해 공개한다.
 - `/api/admin/**`는 `ADMIN` 역할을 요구한다.
-- 나머지 `/api/**`는 인증을 요구한다.
-- `/internal/**`는 내부 인증이 구현될 때까지 차단한다.
-- 허용 Origin은 `CORS_ALLOWED_ORIGINS`로 주입하며 wildcard를 사용하지 않는다.
-- Cookie 전달을 위해 `Access-Control-Allow-Credentials: true`를 사용한다.
+- 공개 조회 allowlist를 제외한 `/api/**`는 인증을 요구한다.
+- 허용 origin은 `CORS_ALLOWED_ORIGINS`로 주입하고 credential 요청을 허용한다.
+- 상태 변경 요청은 CSRF Cookie와 `X-XSRF-TOKEN` header가 일치해야 한다.
+- Access/Refresh Token은 HttpOnly Cookie로만 전달한다.
+- local Cookie는 `Secure=false`, prod Cookie는 `Secure=true`, `SameSite=Lax`다.
 
-상태 변경 요청은 CSRF token을 요구한다. CSRF token Cookie는 브라우저 코드가 읽어 `X-XSRF-TOKEN` Header로 보내야 하므로 HttpOnly가 아니다. 이후 JWT 인증 Cookie는 별개이며 HttpOnly로 구성한다. local 기본 Cookie는 `Secure=false`, prod 기본 Cookie는 `Secure=true`, `SameSite=Lax`다.
+구체적인 Cookie 이름과 수명, 공개 endpoint 목록은 [전체 API 명세](api-specification.md)를 따른다.
 
-## DB 수직 흐름
-
-`GET /api/system/status`는 공통 기반의 smoke endpoint다.
+## DB smoke 흐름
 
 ```text
-SystemStatusController
+GET /api/system/status
+→ SystemStatusController
 → SystemStatusService
 → DatabaseProbeRepository
-→ JPA EntityManager
 → PostgreSQL SELECT 1
 ```
 
-DB 조회가 성공하면 다음 응답을 반환한다.
+운영 상태 판단의 정본은 `/actuator/health`다. `/api/system/status`는 애플리케이션 계층과 실제 DB 연결을 함께 확인하는 smoke API다.
 
-```json
-{
-  "data": {
-    "status": "UP"
-  }
-}
-```
+## 관련 검증
 
-운영 인프라 상태 판단의 정본은 `/actuator/health`다. `/api/system/status`는 AICC 계층 구조와 공통 응답을 실제 DB까지 검증하기 위한 smoke API다.
-
-## 로컬 확인
-
-```powershell
-cd 02_Backend
-.\gradlew.bat :app:bootRun
-```
-
-```powershell
-Invoke-RestMethod http://localhost:8080/api/system/status
-```
-
-브라우저에서 `http://localhost:8080/swagger-ui.html`을 열면 현재 구현된 API를 확인할 수 있다.
+- [S15P21A302-174 공통 구조 검증](verification/S15P21A302-174.md)
+- [S15P21A302-175 인증 및 OAuth 검증](verification/S15P21A302-175.md)

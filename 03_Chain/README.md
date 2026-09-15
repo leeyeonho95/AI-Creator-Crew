@@ -98,10 +98,16 @@ Sepolia 를 버린 이유는 **유저마다 faucet 을 통과해야 했기 때�
 
 ```
 SeasonRegistry  0x2364449C3B15644e1196e63e6D563999fD077104   블록 11235380
-CrewToken       미배포 (-156)      ※ 온체인 여부 미결
-MentoringEscrow 미배포 (-207)
-WorkRegistry    미배포 (-157)
+CrewToken       0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e   (-156)
+PaidUnlock      0xf900e5BCA291637c31CC9D28C8AA93ff4de4fc61
+WorkRegistry    0xDFad8934269Db69f2736cf3eD9993bE723BB71E1   (-157)
+MentoringEscrow 0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b   (-207)
 ```
+
+> **토큰 주소는 `0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e` 하나다.** 같은 체인에
+> 기호가 `CREW` 인 다른 ERC-20(`ARKK Crew Token`, `0x2562aE45...`)이 하나 더 올라가
+> 있다. 우리 것이 아니고 보상 상한 검증이 없는 컨트랙트다. 기호는 고유하지 않으므로
+> **주소로만 구분한다** (S15P21A302-224).
 
 > Sepolia 시절 `SmokeTest` 주소와 문자열이 같다. 같은 배포자가 nonce 0 에서 배포해
 > 주소 계산 결과가 겹친 것이고 **다른 체인의 다른 컨트랙트다.** chainId 로 구분한다.
@@ -110,13 +116,17 @@ WorkRegistry    미배포 (-157)
 
 | 인프라 환경변수 | 담을 값 | 상태 |
 | --- | --- | --- |
-| `CONTRACT_SEASON_ADDRESS` | SeasonRegistry | **이름 정리 필요** (현재 `CONTRACT_VOTE_ADDRESS`) |
-| `CONTRACT_TOKEN_ADDRESS` | CrewToken | 미배포 |
-| `CONTRACT_ESCROW_ADDRESS` | MentoringEscrow | 미배포 |
-| `CONTRACT_WORK_ADDRESS` | WorkRegistry | **추가 필요** |
-| `CHAIN_RPC_URL` | `https://rpc.ssafy-blockchain.com` | **네트워크 이전** |
-| `CHAIN_RPC_WS` | `wss://ws.ssafy-blockchain.com` | **네트워크 이전** — 호스트가 `ws.` 다 |
-| `VITE_CHAIN_ID` | `31221` | **네트워크 이전** (구 11155111) |
+| `CONTRACT_SEASON_ADDRESS` | SeasonRegistry | 반영됨 |
+| `CONTRACT_TOKEN_ADDRESS` | CrewToken | 반영됨 |
+| `CONTRACT_ESCROW_ADDRESS` | MentoringEscrow | 반영됨 |
+| `CONTRACT_WORK_ADDRESS` | WorkRegistry | 반영됨 |
+| `CHAIN_RPC_URL` | `https://rpc.ssafy-blockchain.com` | 반영됨 |
+| `CHAIN_RPC_WS` | `wss://ws.ssafy-blockchain.com` | 반영됨 — 호스트가 `ws.` 다 |
+| `VITE_CHAIN_ID` | `31221` | 반영됨 (구 11155111) |
+
+`06_Infra/.env.example` 과 `03_Chain/listener/.env.example` 양쪽에 위 값이 모두 채워져
+있다(2026-09-14 확인). `PaidUnlock` 은 환경변수가 없다 — 연동 코드 어디에서도 아직
+쓰지 않는다.
 
 1. `CONTRACT_VOTE_ADDRESS` 는 투표를 온체인에 건별로 기록하던 초기 설계에서 나온 이름이다.
    현재 설계는 배치 앵커링이라 컨트랙트가 `SeasonRegistry` 로 바뀌었다.
