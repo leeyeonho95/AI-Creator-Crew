@@ -17,12 +17,21 @@ const path = require("node:path");
 const { readSeason, DEFAULT_RPC } = require("./lib/season");
 const { parseMatchesCsv } = require("./lib/csv");
 const { recompute } = require("./lib/recompute");
+const prove = require("./commands/prove");
+const check = require("./commands/check");
 
 const DEPLOYMENTS = path.join(__dirname, "..", "contracts", "deployments", "ssafy.json");
 
+const COMMANDS = ["verify", "prove", "check"];
+
 function parseArgs(argv) {
-  const out = { rpc: DEFAULT_RPC };
-  for (let i = 2; i < argv.length; i++) {
+  const out = { rpc: DEFAULT_RPC, cmd: "verify" };
+  let start = 2;
+  if (COMMANDS.includes(argv[2])) {
+    out.cmd = argv[2];
+    start = 3;
+  }
+  for (let i = start; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
       const v = argv[++i];
@@ -36,6 +45,10 @@ function parseArgs(argv) {
       case "--rpc": out.rpc = next(); break;
       case "--address": out.address = next(); break;
       case "--json": out.json = true; break;
+      case "--work": out.work = Number(next()); break;
+      case "--out": out.out = next(); break;
+      case "--proof": out.proof = next(); break;
+      case "--list": out.list = true; break;
       case "--dry-run": out.dryRun = true; break;
       case "--show-ranking": out.showRanking = true; break;
       case "-h": case "--help": out.help = true; break;
@@ -46,27 +59,42 @@ function parseArgs(argv) {
 }
 
 const USAGE = `
-봉인된 시즌 검증 — 체인의 봉인값과 경기 로그 재계산 결과를 대조한다
+봉인된 시즌 검증 — 체인의 봉인값과 경기 로그를 대조한다
 
-  node verify.js --style <n> --season <n> --csv <경로> [옵션]
+  node verify.js         [옵션]     시즌 전체 대조
+  node verify.js prove   [옵션]     작품 하나의 경기 증명 묶음을 만든다
+  node verify.js check   [옵션]     증명 묶음을 대조한다 (경기 로그 불필요)
 
-필수
+전체 대조
   --csv <경로>      경기 로그 CSV (match_id,work_a,work_b,choice,voted_at)
   --style <n>       스타일 id        (--dry-run 이면 필요 없다)
   --season <n>      시즌 번호         (--dry-run 이면 필요 없다)
                     캘린더가 아니라 스타일별 순번이다
-
-옵션
-  --address <0x..>  SeasonRegistry 주소. 생략하면 deployments/ssafy.json 을 쓴다
-  --rpc <url>       기본값 ${DEFAULT_RPC}
   --dry-run         체인을 읽지 않고 CSV 로 계산한 값만 출력한다.
                     봉인 전에 "무엇을 봉인할지" 확인하는 용도다 — 이 값들이
                     그대로 sealSeason 의 인자가 된다
   --show-ranking    순위 해시의 원문을 함께 출력한다 (불일치 원인 추적용)
+
+prove — 증명 만들기 (전체 경기 로그가 있어야 한다)
+  --style --season --csv 에 더해
+  --work <n>        작품 id
+  --out <경로>      증명 묶음을 파일로 저장한다
+
+check — 증명 확인하기 (경기 로그가 필요 없다)
+  --proof <경로>    prove 로 만든 증명 묶음
+  --list            경기를 한 줄씩 펼쳐 보여준다
+
+공통
+  --address <0x..>  SeasonRegistry 주소. 생략하면 deployments/ssafy.json 을 쓴다
+  --rpc <url>       기본값 ${DEFAULT_RPC}
   --json            사람이 읽는 표 대신 JSON 으로 출력한다
 
 종료 코드
   0  전부 일치      1  불일치      2  실행 오류(파일 없음·미봉인 등)
+
+★ prove/check 가 증명하는 것은 포함이지 완전성이 아니다. "이 경기가 기록에
+  있다" 는 맞지만 "이 작품의 경기가 이게 전부다" 는 아니다 — 불리한 경기를
+  빼고 묶음을 만들어도 남은 것들은 전부 통과한다. 완전성은 전체 대조로만 본다.
 `;
 
 function registryAddress(explicit) {
@@ -146,6 +174,45 @@ async function main() {
   }
 
   if (opts.help) { console.log(USAGE); return; }
+
+  // ── prove / check 분기 ────────────────────────────────────
+  //
+  // 두 명령의 차이가 이 기능의 요점이다.
+  //   prove  전체 경기 로그가 있어야 한다 (트리를 세워야 형제 해시가 나온다)
+  //   check  경기 로그가 필요 없다 (증명 파일 + 공개 RPC 만)
+  if (opts.cmd === "prove") {
+    for (const [k, label] of [["style", "--style"], ["season", "--season"], ["csv", "--csv"], ["work", "--work"]]) {
+      if (opts[k] === undefined) {
+        console.error(`오류: prove 에는 ${label} 이 필요하다`);
+        process.exit(2);
+      }
+    }
+    if (!fs.existsSync(opts.csv)) {
+      console.error(`오류: CSV 를 찾을 수 없다 — ${path.resolve(opts.csv)}`);
+      process.exit(2);
+    }
+    try {
+      prove.run(opts, registryAddress(opts.address));
+    } catch (e) {
+      console.error(`오류: ${e.message}`);
+      process.exit(2);
+    }
+    return;
+  }
+
+  if (opts.cmd === "check") {
+    if (!opts.proof) {
+      console.error("오류: check 에는 --proof 가 필요하다");
+      process.exit(2);
+    }
+    if (!fs.existsSync(opts.proof)) {
+      console.error(`오류: 증명 파일을 찾을 수 없다 — ${path.resolve(opts.proof)}`);
+      process.exit(2);
+    }
+    await check.run(opts);
+    return;
+  }
+
 
   const required = opts.dryRun ? [["csv", "--csv"]] : [["style", "--style"], ["season", "--season"], ["csv", "--csv"]];
   for (const [k, label] of required) {
