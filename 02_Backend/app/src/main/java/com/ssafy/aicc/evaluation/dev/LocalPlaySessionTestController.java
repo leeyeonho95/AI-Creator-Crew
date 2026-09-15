@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -31,11 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.evaluation.application.ArtworkSummary;
+import com.ssafy.aicc.evaluation.application.ArtworkSummaryLookup;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 import com.ssafy.aicc.evaluation.pairing.DrawContext;
 import com.ssafy.aicc.evaluation.pairing.DrawnPair;
 import com.ssafy.aicc.evaluation.pairing.GapBand;
 import com.ssafy.aicc.evaluation.pairing.PairCandidate;
+import com.ssafy.aicc.evaluation.pairing.PairCandidateSource;
 import com.ssafy.aicc.evaluation.pairing.PairDrawer;
 import com.ssafy.aicc.evaluation.pairing.PlayMode;
 import com.ssafy.aicc.evaluation.session.IssuedPair;
@@ -56,8 +60,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 /**
- * local 프로필 전용 Play Session 검증 도구. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 쓰고 후보만 가짜다.
- * 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다(업무 API의 블라인드 규칙과 다르다).
+ * local 프로필 전용 Play Session 검증 도구. 실제 `RedisPlaySessionStore`, `PairDrawer`, 그리고 PostgreSQL의 공개 작품을
+ * 읽는 `PairCandidateSource`·`ArtworkSummaryLookup`을 쓴다. 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다
+ * (업무 API의 블라인드 규칙과 다르다).
  */
 @Profile("local")
 @Tag(name = "Local Play Session Test", description = "local 프로필 전용 투표 세션·Pair 저장소 검증 API")
@@ -66,7 +71,8 @@ class LocalPlaySessionTestController {
 
 	private final PlaySessionStore store;
 	private final PairDrawer drawer;
-	private final FakePairCandidateSource candidateSource;
+	private final PairCandidateSource candidateSource;
+	private final ArtworkSummaryLookup summaryLookup;
 	private final PlaySessionProperties properties;
 	private final StringRedisTemplate redis;
 	private final Clock clock;
@@ -74,7 +80,8 @@ class LocalPlaySessionTestController {
 	LocalPlaySessionTestController(
 			PlaySessionStore store,
 			PairDrawer drawer,
-			FakePairCandidateSource candidateSource,
+			PairCandidateSource candidateSource,
+			ArtworkSummaryLookup summaryLookup,
 			PlaySessionProperties properties,
 			StringRedisTemplate redis,
 			Clock clock
@@ -82,6 +89,7 @@ class LocalPlaySessionTestController {
 		this.store = store;
 		this.drawer = drawer;
 		this.candidateSource = candidateSource;
+		this.summaryLookup = summaryLookup;
 		this.properties = properties;
 		this.redis = redis;
 		this.clock = clock;
@@ -96,12 +104,14 @@ class LocalPlaySessionTestController {
 				.body(new ClassPathResource("play-test/index.html"));
 	}
 
-	@Operation(summary = "가짜 후보 목록")
+	@Operation(summary = "스타일의 실제 후보 작품 (ACTIVE, 비숨김, 대표 스타일 일치)")
 	@GetMapping("/dev/play/candidates")
-	ApiResponse<List<CandidateView>> candidates() {
-		List<CandidateView> views = new ArrayList<>();
-		for (PairCandidate candidate : candidateSource.candidates(0L)) {
-			views.add(CandidateView.of(candidate));
+	ApiResponse<List<CandidateView>> candidates(@RequestParam long styleTagId) {
+		List<PairCandidate> candidates = candidateSource.candidates(styleTagId);
+		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(ids(candidates));
+		List<CandidateView> views = new ArrayList<>(candidates.size());
+		for (PairCandidate candidate : candidates) {
+			views.add(CandidateView.of(candidate, summaries.get(candidate.artworkId())));
 		}
 		return ApiResponse.of(views);
 	}
@@ -139,6 +149,7 @@ class LocalPlaySessionTestController {
 			throw new BusinessException(EvaluationErrorCode.VOTE_SESSION_COMPLETED);
 		}
 
+		List<PairCandidate> candidates = candidateSource.candidates(state.styleTagId());
 		List<IssuedPair> reused = store.peek(sessionId, wanted);
 		List<IssuedPair> issued = List.of();
 		String issueStatus = "NOT_NEEDED";
@@ -147,19 +158,31 @@ class LocalPlaySessionTestController {
 			DrawContext context = new DrawContext(
 					sessionId, state.userId(), state.mode(), store.shownArtworkIds(sessionId),
 					state.issuedPairs(), clock.instant());
-			List<DrawnPair> drawn = drawer.draw(candidateSource.candidates(state.styleTagId()), context, missing);
+			List<DrawnPair> drawn = drawer.draw(candidates, context, missing);
 			IssueResult result = store.issue(sessionId, drawn);
 			issued = result.issued();
 			issueStatus = result.status().name();
 		}
 
-		Map<Long, PairCandidate> byId = index(state.styleTagId());
-		List<PairView> pairs = new ArrayList<>();
+		Map<Long, PairCandidate> byId = index(candidates);
+		Set<Long> artworkIds = new HashSet<>();
 		for (IssuedPair pair : reused) {
-			pairs.add(PairView.of(pair, true, byId));
+			artworkIds.add(pair.leftArtworkId());
+			artworkIds.add(pair.rightArtworkId());
 		}
 		for (IssuedPair pair : issued) {
-			pairs.add(PairView.of(pair, false, byId));
+			artworkIds.add(pair.leftArtworkId());
+			artworkIds.add(pair.rightArtworkId());
+		}
+		// Presigned URL은 짧게 살므로 응답을 만들 때마다 새로 조회한다.
+		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(artworkIds);
+
+		List<PairView> pairs = new ArrayList<>();
+		for (IssuedPair pair : reused) {
+			pairs.add(PairView.of(pair, true, byId, summaries));
+		}
+		for (IssuedPair pair : issued) {
+			pairs.add(PairView.of(pair, false, byId, summaries));
 		}
 		return ApiResponse.of(new NextResponse(pairs, reused.size(), issued.size(), issueStatus));
 	}
@@ -197,21 +220,19 @@ class LocalPlaySessionTestController {
 		return ApiResponse.of(views);
 	}
 
-	@Operation(summary = "추첨 분포 확인 (Redis 미사용)")
+	@Operation(summary = "추첨 분포 확인 (Redis 미사용, 실제 후보 사용)")
 	@PostMapping("/dev/play/distribution")
 	ApiResponse<DistributionResponse> distribution(@Valid @RequestBody DistributionRequest request) {
-		int sessions = request.sessions();
-		int perSession = request.pairsPerSession();
 		PairDrawer sampler = new PairDrawer(drawer.policy(), new Random(request.seed()));
-		List<PairCandidate> candidates = candidateSource.candidates(0L);
+		List<PairCandidate> candidates = candidateSource.candidates(request.styleTagId());
 		Map<GapBand, Integer> bands = new EnumMap<>(GapBand.class);
 		Map<Integer, Integer> goldPositions = new HashMap<>();
 		int total = 0;
 		int gold = 0;
-		for (int session = 0; session < sessions; session++) {
+		for (int session = 0; session < request.sessions(); session++) {
 			DrawContext context = new DrawContext(
 					UUID.randomUUID().toString(), 0L, PlayMode.RECOMMENDED, Set.of(), 0, clock.instant());
-			for (DrawnPair pair : sampler.draw(candidates, context, perSession)) {
+			for (DrawnPair pair : sampler.draw(candidates, context, request.pairsPerSession())) {
 				bands.merge(pair.band(), 1, Integer::sum);
 				total++;
 				if (pair.goldStandard()) {
@@ -220,7 +241,7 @@ class LocalPlaySessionTestController {
 				}
 			}
 		}
-		return ApiResponse.of(new DistributionResponse(total, bands, gold, goldPositions));
+		return ApiResponse.of(new DistributionResponse(candidates.size(), total, bands, gold, goldPositions));
 	}
 
 	private PlaySessionState requireSession(String sessionId) {
@@ -239,9 +260,17 @@ class LocalPlaySessionTestController {
 				queueLength == null ? 0 : queueLength, shownCount == null ? 0 : shownCount, ttl == null ? -2 : ttl);
 	}
 
-	private Map<Long, PairCandidate> index(long styleTagId) {
+	private static Set<Long> ids(List<PairCandidate> candidates) {
+		Set<Long> ids = new HashSet<>(candidates.size());
+		for (PairCandidate candidate : candidates) {
+			ids.add(candidate.artworkId());
+		}
+		return ids;
+	}
+
+	private static Map<Long, PairCandidate> index(List<PairCandidate> candidates) {
 		Map<Long, PairCandidate> byId = new HashMap<>();
-		for (PairCandidate candidate : candidateSource.candidates(styleTagId)) {
+		for (PairCandidate candidate : candidates) {
 			byId.put(candidate.artworkId(), candidate);
 		}
 		return byId;
@@ -288,23 +317,51 @@ class LocalPlaySessionTestController {
 	) {
 	}
 
-	record CandidateView(String workId, long creatorId, long ratingPoints, long matchCount, String createdAt) {
+	record CandidateView(
+			String workId,
+			long creatorId,
+			String creatorNickname,
+			long ratingPoints,
+			long matchCount,
+			String createdAt,
+			String mediumUrl
+	) {
 
-		static CandidateView of(PairCandidate candidate) {
-			return new CandidateView(Long.toString(candidate.artworkId()), candidate.creatorId(),
-					candidate.ratingMilli() / 1_000L, candidate.matchCount(), candidate.createdAt().toString());
+		static CandidateView of(PairCandidate candidate, ArtworkSummary summary) {
+			return new CandidateView(
+					Long.toString(candidate.artworkId()),
+					candidate.creatorId(),
+					summary == null ? null : summary.creatorNickname(),
+					candidate.ratingMilli() / 1_000L,
+					candidate.matchCount(),
+					candidate.createdAt().toString(),
+					summary == null ? null : summary.mediumUrl());
 		}
 	}
 
-	record PairSideView(String workId, long creatorId, long ratingPoints, long matchCount) {
+	record PairSideView(
+			String workId,
+			long creatorId,
+			String creatorNickname,
+			long ratingPoints,
+			long matchCount,
+			String mediumUrl,
+			Integer width,
+			Integer height
+	) {
 
-		static PairSideView of(long artworkId, Map<Long, PairCandidate> byId) {
+		static PairSideView of(long artworkId, Map<Long, PairCandidate> byId, Map<Long, ArtworkSummary> summaries) {
 			PairCandidate candidate = byId.get(artworkId);
-			if (candidate == null) {
-				return new PairSideView(Long.toString(artworkId), 0, 0, 0);
-			}
-			return new PairSideView(Long.toString(artworkId), candidate.creatorId(),
-					candidate.ratingMilli() / 1_000L, candidate.matchCount());
+			ArtworkSummary summary = summaries.get(artworkId);
+			return new PairSideView(
+					Long.toString(artworkId),
+					candidate == null ? 0 : candidate.creatorId(),
+					summary == null ? null : summary.creatorNickname(),
+					candidate == null ? 0 : candidate.ratingMilli() / 1_000L,
+					candidate == null ? 0 : candidate.matchCount(),
+					summary == null ? null : summary.mediumUrl(),
+					summary == null ? null : summary.width(),
+					summary == null ? null : summary.height());
 		}
 	}
 
@@ -319,9 +376,9 @@ class LocalPlaySessionTestController {
 			PairSideView b
 	) {
 
-		static PairView of(IssuedPair pair, boolean reused, Map<Long, PairCandidate> byId) {
-			PairSideView a = PairSideView.of(pair.leftArtworkId(), byId);
-			PairSideView b = PairSideView.of(pair.rightArtworkId(), byId);
+		static PairView of(IssuedPair pair, boolean reused, Map<Long, PairCandidate> byId, Map<Long, ArtworkSummary> summaries) {
+			PairSideView a = PairSideView.of(pair.leftArtworkId(), byId, summaries);
+			PairSideView b = PairSideView.of(pair.rightArtworkId(), byId, summaries);
 			return new PairView(pair.pairId(), pair.position(), pair.band(), pair.goldStandard(),
 					Math.abs(a.ratingPoints() - b.ratingPoints()), reused, a, b);
 		}
@@ -343,12 +400,19 @@ class LocalPlaySessionTestController {
 	}
 
 	record DistributionRequest(
+			@Min(1) long styleTagId,
 			@Min(1) @Max(500) int sessions,
 			@Min(1) @Max(20) int pairsPerSession,
 			long seed
 	) {
 	}
 
-	record DistributionResponse(int totalPairs, Map<GapBand, Integer> bands, int goldPairs, Map<Integer, Integer> goldPositionsInBlock) {
+	record DistributionResponse(
+			int candidateCount,
+			int totalPairs,
+			Map<GapBand, Integer> bands,
+			int goldPairs,
+			Map<Integer, Integer> goldPositionsInBlock
+	) {
 	}
 }

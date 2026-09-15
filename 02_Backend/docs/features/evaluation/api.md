@@ -211,7 +211,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 ## 3. Rating·랭킹
 
-### 3.1 `GET /api/artworks/{artworkId}/rating` — 공개
+### 3.1 `GET /api/works/{workId}/rating` — 공개
 
 처리: `artwork_ratings`를 조회한다. 행이 없으면 경기 0회로 취급한다. 작품이 없거나 `UPLOAD_PENDING`·`UPLOAD_EXPIRED`면 `RESOURCE_NOT_FOUND`.
 
@@ -228,7 +228,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | 10회 이상 20회 미만 | 값 | 값 | 값 | false | false |
 | 20회 이상 | 값 | 값 | 값 | false | true |
 
-### 3.2 `GET /api/rankings/artworks?style=3&cursor=&limit=20` — 공개
+### 3.2 `GET /api/rankings/works?style=3&cursor=&limit=20` — 공개
 
 스타일별 작품 랭킹이다. 경기 20회 이상, `ACTIVE`, `hidden = false`만 포함한다.
 
@@ -433,7 +433,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 | 경로 | 변경 |
 | --- | --- |
-| `GET /api/artworks/*/rating` | 공개 목록에 추가. 기존 `/api/artworks/*` 패턴은 두 segment를 매칭하지 않는다 |
+| `GET /api/works/*/rating` | 공개 목록에 추가. 기존 `/api/works/*` 패턴은 두 segment를 매칭하지 않는다 |
 | `GET /api/rankings/**`, `/api/seasons/**`, `/api/play/demo` | 이미 공개 목록에 있음 |
 | `/api/games/**`, 나머지 `/api/play/**` | 기본 규칙(인증 필수) |
 | `POST /api/admin/seasons/close` | 기존 `/api/admin/**` ADMIN 규칙 |
@@ -445,7 +445,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | `/api/play/availability`, `/today`, `/start`, `/{sid}/next`, `/demo` | `PlayController` | `PlayService` |
 | `/api/play/{sid}/pick` | `PlayController` | `VotePickService` → `VotePickTransaction` |
 | `/api/play/{sid}/finish` | `PlayController` | `PlayFinishService` |
-| `/api/artworks/{id}/rating` | `RatingController` | `RatingQueryService` |
+| `/api/works/{id}/rating` | `RatingController` | `RatingQueryService` |
 | `/api/rankings/*` | `RankingController` | `RankingQueryService` |
 | `/api/seasons/*`, `/api/admin/seasons/close` | `SeasonController`, `AdminSeasonController` | `SeasonQueryService`, `SeasonCloseService` |
 | `/api/games/*` | `GameController` | `GameService` → `GameSetTransaction` |
@@ -626,20 +626,21 @@ GET /dev/rating/expected?diffPoints=5000
 
 ## 12. 구현 완료 — local 전용 Play Session 검증 API
 
-커밋 계획 3번(Redis Play Session·Pair 저장소)과 함께 구현됐다. 실제 `RedisPlaySessionStore`, `PairDrawer`, `PlaySessionProperties`를 쓰고 후보만 `FakePairCandidateSource`(작품 40개, 창작자 1~8, Rating 800~1800점, 경기 0~60)가 만든다. `@Profile("local")`이라 prod에는 등록되지 않는다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다. 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다. 업무 API의 블라인드 규칙(1절)과 다르다.
+커밋 계획 3번(Redis Play Session·Pair 저장소)과 5-1(실제 후보 조회)로 구현됐다. `RedisPlaySessionStore`, `PairDrawer`, 그리고 PostgreSQL의 공개 작품(`ACTIVE`, 비숨김, 대표 스타일 일치)을 읽는 `JdbcPairCandidateSource`·`JdbcArtworkSummaryLookup`을 쓴다. 가짜 후보는 없다. 이미지 URL은 artwork 모듈의 Presigned GET URL(10분)이며 응답마다 새로 발급한다. `@Profile("local")`이라 prod에는 등록되지 않는다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다. 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다. 업무 API의 블라인드 규칙(1절)과 다르다.
 
-구현 위치: `app/.../evaluation/dev/LocalPlaySessionTestController`, `FakePairCandidateSource`, 저장소 `modules/evaluation/.../session/*`, 추첨기 `.../pairing/*`, Lua `modules/evaluation/src/main/resources/redis/play/*.lua`.
+구현 위치: `app/.../evaluation/dev/LocalPlaySessionTestController`, 어댑터 `app/.../evaluation/adapter/*`, 저장소 `modules/evaluation/.../session/*`, 추첨기 `.../pairing/*`, Lua `modules/evaluation/src/main/resources/redis/play/*.lua`.
 
 ### 12.1 `GET /dev/play-test` — 공개
 
 검증 페이지 HTML. 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
 
-### 12.2 `GET /dev/play/candidates` — 공개
+### 12.2 `GET /dev/play/candidates?styleTagId={tags.id}` — 공개
 
-가짜 후보 40개. 응답 `200`:
+스타일의 실제 후보. `artwork_ratings` 행이 없는 작품은 Rating 1000점·경기 0회다. 응답 `200`:
 
 ```json
-{"data": [{"workId": "1", "creatorId": 1, "ratingPoints": 800, "matchCount": 0, "createdAt": "2026-09-01T00:00:00Z"}]}
+{"data": [{"workId": "12", "creatorId": 4, "creatorNickname": "seed-3", "ratingPoints": 1000, "matchCount": 0,
+           "createdAt": "2026-09-15T05:10:00Z", "mediumUrl": "http://localhost:9000/aicc-artworks/works/…"}]}
 ```
 
 ### 12.3 `POST /dev/play/sessions` — CSRF
@@ -649,7 +650,7 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 | 필드 | 규칙 |
 | --- | --- |
 | `userId` | 1 이상. 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
-| `styleTagId` | 1 이상. 가짜 후보는 스타일을 구분하지 않는다 |
+| `styleTagId` | 1 이상. `tags.id`. 이 스타일의 공개 작품이 후보다 |
 | `mode` | `RECOMMENDED`, `RECENT`, `TOP` |
 | `targetPairs` | 양수 또는 `null`(계속) |
 
@@ -665,7 +666,7 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
   "queueLength": 0, "shownCount": 0, "ttlSeconds": 21600}}
 ```
 
-필터 후 후보가 `min-candidates`(8) 미만이면 `NOT_ENOUGH_ARTWORKS`(409)다.
+필터 후 후보가 `draw.min-candidates`(8) 미만이면 `NOT_ENOUGH_ARTWORKS`(409)다. 로컬 DB에 작품이 적으면 `/dev/auth-test`의 업로드로 채운다.
 
 ### 12.4 `GET /dev/play/sessions/{sid}` — 공개
 
@@ -682,8 +683,10 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 ```json
 {"data": {"pairs": [
   {"pairId": "Q3Zm…", "position": 0, "band": "NEAR", "goldStandard": false, "gapPoints": 42, "reused": false,
-   "a": {"workId": "12", "creatorId": 4, "ratingPoints": 1103, "matchCount": 17},
-   "b": {"workId": "31", "creatorId": 7, "ratingPoints": 1061, "matchCount": 30}}
+   "a": {"workId": "12", "creatorId": 4, "creatorNickname": "밤바다", "ratingPoints": 1103, "matchCount": 17,
+         "mediumUrl": "http://…", "width": 1024, "height": 1536},
+   "b": {"workId": "31", "creatorId": 7, "creatorNickname": "도시산책", "ratingPoints": 1061, "matchCount": 30,
+         "mediumUrl": "http://…", "width": 1024, "height": 1024}}
 ], "reusedCount": 0, "issuedCount": 3, "issueStatus": "ISSUED"}}
 ```
 
@@ -726,16 +729,16 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 
 ### 12.9 `POST /dev/play/distribution` — CSRF
 
-Redis를 쓰지 않고 추첨기만 돌려 구간 비율과 골드 스탠다드 위치를 집계한다.
+Redis를 쓰지 않고 스타일의 실제 후보로 추첨기만 돌려 구간 비율과 골드 스탠다드 위치를 집계한다.
 
 ```json
-{"sessions": 200, "pairsPerSession": 10, "seed": 2026}
+{"styleTagId": 1, "sessions": 200, "pairsPerSession": 10, "seed": 2026}
 ```
 
 응답 `200`. `goldPositionsInBlock`의 키는 블록 내 0 기반 위치이며 전부 2~8이어야 한다.
 
 ```json
-{"data": {"totalPairs": 2000, "bands": {"NEAR": 1412, "MID": 398, "FAR": 190}, "goldPairs": 190,
+{"data": {"candidateCount": 40, "totalPairs": 2000, "bands": {"NEAR": 1412, "MID": 398, "FAR": 190}, "goldPairs": 190,
   "goldPositionsInBlock": {"2": 31, "3": 27, "4": 25, "5": 29, "6": 24, "7": 28, "8": 26}}}
 ```
 
@@ -749,5 +752,5 @@ Redis를 쓰지 않고 추첨기만 돌려 구간 비율과 골드 스탠다드 
 | 소비 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
 | `targetPairs = 2`에서 `next?count=3` | `issuedCount = 2` |
 | `complete` 두 번 | `COMPLETED` 후 `ALREADY_COMPLETED`, 이후 `next`는 409, TTL ≤ 600 |
-| 분포 200세션 | NEAR 60~80%, MID 10~30%, FAR 5~15%, 골드 위치 전부 2~8 |
+| 분포 200세션 | NEAR 60~80%, MID 10~30%, FAR 5~15%, 골드 위치 전부 2~8 (후보가 적으면 구간이 넓혀져 비율이 어긋날 수 있다) |
 | 같은 작품 재노출 | 한 세션의 `next` 결과에 같은 `workId`가 두 번 나오지 않음 |

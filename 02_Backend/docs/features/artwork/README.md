@@ -1,6 +1,6 @@
 # Artwork — 작품 업로드, 갤러리, Style·Tag
 
-`feat/BE/artwork-gallery` 브랜치에서 진행 중인 기능이다. 이 브랜치가 dev에 머지되기 전까지 정본은 그 브랜치의 문서다. 이 파일은 다른 기능이 의존하는 사실만 기록한다.
+`feat/BE/artwork-gallery`에서 구현되어 2026-09-15 dev에 머지됐다(검증 기록 [176](../../verification/S15P21A302-176.md), [177](../../verification/S15P21A302-177.md)). 상세 API는 [전체 API 명세](../../api-specification.md) 2.1의 `/api/works`, `/api/styles`, `/api/tags` 항목이다. 이 파일은 다른 기능이 의존하는 사실만 기록한다.
 
 ## 다른 기능이 의존하는 것
 
@@ -12,11 +12,15 @@
 | `artworks.primary_style_override_count` | 대표 스타일 1회 변경 허용 | 첫 경기 후 변경 금지 요청(D19) |
 | `users.mentor` (V5) | 멘토 플래그 | 결과 화면 `creatorIsMentor` |
 
-## 머지 시 확인할 것
+## 머지 후 처리한 것
 
-- 그 브랜치는 `erd.dbml`에서 `topics`를 삭제했다. 2026-09-14 결정에 따라 정의를 복원하고 "후순위 확장, FK 없음" 주석을 붙인다.
-- `migration-plan.md`의 Stage 2 AI Jobs가 V4로 적혀 있는데 V4는 STYLE seed에 쓰였다. 번호를 정리한다.
-- Evaluation의 V6 이후 번호는 그 브랜치의 최신 번호 다음으로 맞춘다.
+- `erd.dbml`에 `topics` 정의를 복원하고 "후순위 확장, FK 없음" 주석을 붙였다.
+- `migration-plan.md`의 Stage 2 AI Jobs 번호 충돌(V4)을 정리하고 Evaluation을 V6부터 배정했다.
+- gallery 테스트가 V1_1 닉네임 제약 이전에 작성되어 머지 후 실패한 것을 고쳤다. 상세는 [artwork 연동 계획](../evaluation/artwork-integration.md) 6절.
+
+## 평가 기능과의 연동
+
+[artwork 연동 계획](../evaluation/artwork-integration.md)이 후보 조회 쿼리, 이미지 URL 수명, 창작자 DTO 형태, gallery에 요청할 항목(D19, Rating 필드 채우기)을 정리한다.
 
 ## 읽을 곳
 

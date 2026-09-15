@@ -195,7 +195,7 @@ class ArtworkCatalogApiTests {
 				VALUES (:nickname)
 				RETURNING id
 				""")
-				.param("nickname", "catalog-user-" + sequence)
+				.param("nickname", "cat-" + sequence)
 				.query(Long.class)
 				.single();
 

@@ -401,11 +401,11 @@ canonical_choice = (selected_artwork_id == canonical_a) ? 0 : 1
 | 영역 | Endpoint |
 | --- | --- |
 | 투표 세션 | `GET /api/play/availability`, `GET /api/play/today`, `POST /api/play/start`, `GET /api/play/{sid}/next`, `POST /api/play/{sid}/pick`, `POST /api/play/{sid}/finish`, `GET /api/play/demo` |
-| Rating·랭킹 | `GET /api/artworks/{id}/rating`, `GET /api/rankings/artworks`, `GET /api/rankings/creators`, `GET /api/rankings/me` |
+| Rating·랭킹 | `GET /api/works/{id}/rating`, `GET /api/rankings/works`, `GET /api/rankings/creators`, `GET /api/rankings/me` |
 | 시즌 | `GET /api/seasons`, `GET /api/seasons/{id}`, `GET /api/seasons/{id}/rankings`, `POST /api/admin/seasons/close` |
 | 안목 게임 | `POST /api/games/sets`, `GET /api/games/sets/{id}`, `POST /api/games/sets/{id}/answers`, `POST /api/games/sets/{id}/finish` |
 
-오류 코드 목록도 API 명세 6절에 있다. `SecurityConfig`에는 `GET /api/artworks/*/rating`을 공개 목록에 추가해야 한다(API 명세 8절).
+오류 코드 목록도 API 명세 6절에 있다. `SecurityConfig`에는 `GET /api/works/*/rating`을 공개 목록에 추가해야 한다(API 명세 8절).
 
 ## 8. 모듈 구조
 

@@ -1,6 +1,6 @@
 # Redis Play Session·Pair 저장소 구현 계획
 
-> 상태: 3-1(추첨기), 3-2(Redis 저장소), 3-3(검증 페이지) 구현 완료. 계획과 달라진 점은 11절에 있다.
+> 상태: 3-1(추첨기), 3-2(Redis 저장소), 3-3(검증 페이지) 구현 완료. gallery 머지 후 커밋 5-1로 후보 조회를 실제 DB(`JdbcPairCandidateSource`)로 바꿨고 가짜 후보는 제거했다. 계획과 달라진 점은 11절에 있다.
 
 [Evaluation 설계](README.md) 9절의 커밋 계획 3번이다. 투표 세션과 미발급·미소비 Pair를 Redis에 두는 저장소, 후보에서 Pair를 뽑는 추첨기, 그리고 둘을 눈으로 확인하는 local 전용 페이지를 만든다. Rating 계산기(커밋 2번)와 같은 방식으로 순수 로직 → 저장소 → 검증 도구 순서로 쌓고, 각 단계에 테스트를 둔다.
 
@@ -146,7 +146,8 @@ modules/evaluation/src/main/java/com/ssafy/aicc/evaluation/
 app/src/main/java/com/ssafy/aicc/evaluation/
   config/EvaluationConfiguration.java   PlaySessionProperties 바인딩, Random·PairDrawer 빈
   dev/LocalPlaySessionTestController.java   local 전용 검증 API (7절)
-  dev/FakePairCandidateSource.java          local 전용 가짜 후보 (7절)
+  adapter/JdbcPairCandidateSource.java      실제 후보 조회 (커밋 5-1에서 가짜 후보를 대체)
+  adapter/JdbcArtworkSummaryLookup.java     공개 작품 요약·이미지 URL
 app/src/main/resources/play-test/index.html
 ```
 
@@ -181,8 +182,8 @@ identity의 Redis 테스트가 `app`에 있는 것과 같은 이유로 여기 �
 | | `complete` 후 `issue`·`consume`이 −3, `queue` 비고 Pair Hash 삭제, TTL 10분 |
 | | 목표 10에서 발급 누계가 10을 넘지 않음(−4), 계속 모드는 큐 3개 상한 |
 | | 스레드 2개가 같은 `pairId`를 동시에 `consume`하면 정확히 하나만 1 |
-| `LocalPlaySessionTestIntegrationTests` | 검증 API가 가짜 후보로 start → next → consume → finish를 통과 |
-| `LocalPlaySessionTestProfileTests` | prod 프로필에 검증 컨트롤러·가짜 후보 빈이 없음 |
+| `LocalPlaySessionTestIntegrationTests` | 검증 API가 시드한 실제 작품으로 start → next → consume → finish를 통과 |
+| `LocalPlaySessionTestProfileTests` | prod 프로필에 검증 컨트롤러 빈이 없음 |
 
 ### 6.3 로컬 Redis 확인
 
@@ -196,7 +197,7 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 
 ## 7. local 전용 검증 페이지
 
-`/dev/rating-test`와 같은 목적이다. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 쓰고, 후보만 `FakePairCandidateSource`가 만든다. 가짜 후보는 작품 40개에 창작자 8명, Rating은 800~1800점 사이 고정 분포, 경기 수는 0~60이다. 요청자 ID는 임의 값이며 인증을 요구하지 않는다.
+`/dev/rating-test`와 같은 목적이다. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 쓰고, 후보는 커밋 5-1부터 PostgreSQL의 공개 작품을 `JdbcPairCandidateSource`로 읽는다(처음 계획은 가짜 후보 40개였다). 요청자 ID는 임의 값이며 인증을 요구하지 않는다.
 
 | Method | Path | 설명 |
 | --- | --- | --- |

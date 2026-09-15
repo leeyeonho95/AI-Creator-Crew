@@ -8,14 +8,13 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 class LocalPlaySessionTestProfileTests {
 
 	@Test
-	void doesNotRegisterPlaySessionTestComponentsInProdProfile() {
+	void doesNotRegisterPlaySessionTestControllerInProdProfile() {
 		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
 			context.getEnvironment().setActiveProfiles("prod");
-			context.register(LocalPlaySessionTestController.class, FakePairCandidateSource.class);
+			context.register(LocalPlaySessionTestController.class);
 			context.refresh();
 
 			assertThat(context.getBeansOfType(LocalPlaySessionTestController.class)).isEmpty();
-			assertThat(context.getBeansOfType(FakePairCandidateSource.class)).isEmpty();
 		}
 	}
 }
