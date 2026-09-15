@@ -2,7 +2,6 @@ package com.ssafy.aicc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -150,24 +149,6 @@ class RedisPlaySessionStoreIntegrationTests {
 			executor.shutdown();
 			assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
 		}
-	}
-
-	@Test
-	void touchExtendsAllKeysTogether() {
-		PlaySessionState state = start(10);
-		List<IssuedPair> issued = store.issue(state.sessionId(), pairs(0, 2)).issued();
-		String sessionKey = "aicc:play:session:" + state.sessionId();
-		redis.expire(sessionKey, Duration.ofSeconds(30));
-		redis.expire(sessionKey + ":queue", Duration.ofSeconds(30));
-		redis.expire("aicc:play:pair:" + issued.get(0).pairId(), Duration.ofSeconds(30));
-
-		store.touch(state.sessionId());
-
-		long floor = properties.sessionTtl().toSeconds() - 60;
-		assertThat(redis.getExpire(sessionKey, TimeUnit.SECONDS)).isGreaterThan(floor);
-		assertThat(redis.getExpire(sessionKey + ":queue", TimeUnit.SECONDS)).isGreaterThan(floor);
-		assertThat(redis.getExpire(sessionKey + ":shown", TimeUnit.SECONDS)).isGreaterThan(floor);
-		assertThat(redis.getExpire("aicc:play:pair:" + issued.get(0).pairId(), TimeUnit.SECONDS)).isGreaterThan(floor);
 	}
 
 	@Test

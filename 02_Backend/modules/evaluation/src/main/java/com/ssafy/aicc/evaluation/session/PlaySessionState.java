@@ -9,9 +9,9 @@ import com.ssafy.aicc.evaluation.pairing.PlayMode;
 
 /**
  * Redis 세션 Hash의 record 표현. 필드 이름은 Lua 스크립트가 읽는 Hash 필드와 같다.
+ * DB `play_sessions` 연결(첫 pick 시 생성되는 행의 ID)은 커밋 5번에서 필드로 추가한다.
  *
  * @param targetPairs null이면 "계속" 모드
- * @param dbSessionId 첫 pick에서 만든 play_sessions.id. 아직 없으면 null
  */
 public record PlaySessionState(
 		String sessionId,
@@ -22,8 +22,7 @@ public record PlaySessionState(
 		int donePairs,
 		int issuedPairs,
 		PlaySessionStatus status,
-		Instant startedAt,
-		Long dbSessionId
+		Instant startedAt
 ) {
 
 	static final String FIELD_USER_ID = "userId";
@@ -34,7 +33,6 @@ public record PlaySessionState(
 	static final String FIELD_ISSUED_PAIRS = "issuedPairs";
 	static final String FIELD_STATUS = "status";
 	static final String FIELD_STARTED_AT = "startedAt";
-	static final String FIELD_DB_SESSION_ID = "dbSessionId";
 
 	public PlaySessionState {
 		if (sessionId == null || sessionId.isBlank()) {
@@ -55,7 +53,7 @@ public record PlaySessionState(
 	public static PlaySessionState start(long userId, long styleTagId, PlayMode mode, Integer targetPairs, Instant now) {
 		return new PlaySessionState(
 				UUID.randomUUID().toString(), userId, styleTagId, mode, targetPairs,
-				0, 0, PlaySessionStatus.ACTIVE, now, null);
+				0, 0, PlaySessionStatus.ACTIVE, now);
 	}
 
 	public boolean isActive() {
@@ -81,13 +79,11 @@ public record PlaySessionState(
 		hash.put(FIELD_ISSUED_PAIRS, Integer.toString(issuedPairs));
 		hash.put(FIELD_STATUS, status.name());
 		hash.put(FIELD_STARTED_AT, Long.toString(startedAt.toEpochMilli()));
-		hash.put(FIELD_DB_SESSION_ID, dbSessionId == null ? "" : Long.toString(dbSessionId));
 		return hash;
 	}
 
 	static PlaySessionState fromHash(String sessionId, Map<String, String> hash) {
 		String target = hash.getOrDefault(FIELD_TARGET_PAIRS, "");
-		String dbId = hash.getOrDefault(FIELD_DB_SESSION_ID, "");
 		return new PlaySessionState(
 				sessionId,
 				Long.parseLong(required(hash, FIELD_USER_ID)),
@@ -97,8 +93,7 @@ public record PlaySessionState(
 				Integer.parseInt(hash.getOrDefault(FIELD_DONE_PAIRS, "0")),
 				Integer.parseInt(hash.getOrDefault(FIELD_ISSUED_PAIRS, "0")),
 				PlaySessionStatus.valueOf(required(hash, FIELD_STATUS)),
-				Instant.ofEpochMilli(Long.parseLong(required(hash, FIELD_STARTED_AT))),
-				dbId.isEmpty() ? null : Long.valueOf(dbId)
+				Instant.ofEpochMilli(Long.parseLong(required(hash, FIELD_STARTED_AT)))
 		);
 	}
 

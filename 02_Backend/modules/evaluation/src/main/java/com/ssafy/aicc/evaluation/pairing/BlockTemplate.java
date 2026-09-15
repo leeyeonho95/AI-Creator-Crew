@@ -1,8 +1,5 @@
 package com.ssafy.aicc.evaluation.pairing;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,7 +8,7 @@ import java.util.Random;
 /**
  * 10쌍 블록의 격차 구간 배열. NEAR 7, MID 2, FAR 1이며 FAR는 3~9번째(0 기반 2~8) 중 한 곳이다.
  *
- * <p>배열은 {@code (sessionId, blockIndex)}의 SHA-256을 시드로 셔플하므로 저장하지 않아도 같은 세션의
+ * <p>배열은 {@code (sessionId, blockIndex)}에서 만든 시드로 셔플하므로 저장하지 않아도 같은 세션의
  * 같은 위치는 항상 같은 구간이 나온다. 새로고침 복원 뒤에도 분포가 유지되고, 세션마다 배열이 달라
  * 골드 스탠다드 위치가 학습되지 않는다.
  */
@@ -85,17 +82,8 @@ public final class BlockTemplate {
 		return List.of(bands);
 	}
 
+	/** 보안 목적이 아닌 셔플 시드. 세션과 블록이 다르면 배열이 달라지기만 하면 된다. */
 	private static long seed(String sessionId, int blockIndex) {
-		try {
-			MessageDigest sha = MessageDigest.getInstance("SHA-256");
-			byte[] digest = sha.digest((sessionId + ":" + blockIndex).getBytes(StandardCharsets.UTF_8));
-			long seed = 0L;
-			for (int index = 0; index < Long.BYTES; index++) {
-				seed = (seed << 8) | (digest[index] & 0xFFL);
-			}
-			return seed;
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException("SHA-256 is not available", exception);
-		}
+		return sessionId.hashCode() * 31L + blockIndex;
 	}
 }

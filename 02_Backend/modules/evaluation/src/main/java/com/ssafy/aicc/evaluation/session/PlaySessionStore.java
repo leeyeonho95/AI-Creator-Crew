@@ -34,11 +34,8 @@ public interface PlaySessionStore {
 	/** Pair를 정확히 한 번 소비한다. */
 	ConsumeResult consume(String sessionId, String pairId);
 
-	/** 세션을 완료하고 미소비 Pair를 버린다. 멱등이다. */
+	/** 세션을 완료하고 미소비 Pair를 버린다. 멱등이다. TTL 연장은 issue·consume이 함께 처리한다. */
 	CompleteResult complete(String sessionId);
-
-	/** 활동이 있었음을 알려 TTL을 연장한다. */
-	void touch(String sessionId);
 
 	enum IssueStatus {
 		ISSUED, SESSION_NOT_FOUND, SESSION_COMPLETED, TARGET_REACHED, QUEUE_FULL;

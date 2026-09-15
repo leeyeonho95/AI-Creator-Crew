@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.ssafy.aicc.evaluation.pairing.PairDrawPolicy;
 import com.ssafy.aicc.evaluation.pairing.PairDrawer;
 import com.ssafy.aicc.evaluation.session.PlaySessionProperties;
 
@@ -26,12 +25,7 @@ public class EvaluationConfiguration {
 	}
 
 	@Bean
-	PairDrawPolicy pairDrawPolicy(PlaySessionProperties properties) {
-		return properties.toDrawPolicy();
-	}
-
-	@Bean
-	PairDrawer pairDrawer(PairDrawPolicy policy, Random pairDrawRandom) {
-		return new PairDrawer(policy, pairDrawRandom);
+	PairDrawer pairDrawer(PlaySessionProperties properties, Random pairDrawRandom) {
+		return new PairDrawer(properties.draw(), pairDrawRandom);
 	}
 }

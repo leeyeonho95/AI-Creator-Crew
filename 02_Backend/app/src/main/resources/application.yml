@@ -54,13 +54,14 @@ aicc:
       session-ttl: ${PLAY_SESSION_TTL:PT6H}
       completed-ttl: ${PLAY_COMPLETED_TTL:PT10M}
       max-prefetch: ${PLAY_MAX_PREFETCH:3}
-      min-candidates: ${PLAY_MIN_CANDIDATES:8}
-      weight-offset: ${PLAY_WEIGHT_OFFSET:10}
-      recent-window: ${PLAY_RECENT_WINDOW:P30D}
-      top-fraction: ${PLAY_TOP_FRACTION:0.3}
-      near-gap-points: ${PLAY_NEAR_GAP_POINTS:150}
-      far-gap-points: ${PLAY_FAR_GAP_POINTS:400}
-      gold-min-matches: ${PLAY_GOLD_MIN_MATCHES:20}
+      draw:
+        weight-offset: ${PLAY_WEIGHT_OFFSET:10}
+        recent-window: ${PLAY_RECENT_WINDOW:P30D}
+        top-fraction: ${PLAY_TOP_FRACTION:0.3}
+        near-gap-points: ${PLAY_NEAR_GAP_POINTS:150}
+        far-gap-points: ${PLAY_FAR_GAP_POINTS:400}
+        gold-min-matches: ${PLAY_GOLD_MIN_MATCHES:20}
+        min-candidates: ${PLAY_MIN_CANDIDATES:8}
   auth:
     ssafy:
       client-id: ${SSAFY_CLIENT_ID:}

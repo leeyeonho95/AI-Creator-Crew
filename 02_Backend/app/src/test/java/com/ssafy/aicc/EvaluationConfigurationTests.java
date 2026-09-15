@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 
+import com.ssafy.aicc.evaluation.pairing.PairDrawPolicy;
 import com.ssafy.aicc.evaluation.pairing.PairDrawer;
 import com.ssafy.aicc.evaluation.rating.RatingCalculator;
 import com.ssafy.aicc.evaluation.session.PlaySessionProperties;
@@ -34,18 +35,12 @@ class EvaluationConfigurationTests {
 		assertThat(properties.sessionTtl()).isEqualTo(Duration.ofHours(6));
 		assertThat(properties.completedTtl()).isEqualTo(Duration.ofMinutes(10));
 		assertThat(properties.maxPrefetch()).isEqualTo(3);
-		assertThat(properties.minCandidates()).isEqualTo(8);
-		assertThat(properties.weightOffset()).isEqualTo(10);
-		assertThat(properties.recentWindow()).isEqualTo(Duration.ofDays(30));
-		assertThat(properties.topFraction()).isEqualTo(0.3d);
-		assertThat(properties.nearGapPoints()).isEqualTo(150);
-		assertThat(properties.farGapPoints()).isEqualTo(400);
-		assertThat(properties.goldMinMatches()).isEqualTo(20L);
+		assertThat(properties.draw()).isEqualTo(PairDrawPolicy.DEFAULT);
 	}
 
 	@Test
 	void registersDrawerWithPolicyFromProperties() {
-		assertThat(pairDrawer.policy()).isEqualTo(properties.toDrawPolicy());
+		assertThat(pairDrawer.policy()).isEqualTo(properties.draw());
 		assertThat(ratingCalculator.algorithmVersion()).isEqualTo("elo-int-v1");
 	}
 }

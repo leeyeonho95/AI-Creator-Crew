@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisOperations;
@@ -44,18 +43,11 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 
 	private final StringRedisTemplate redis;
 	private final PlaySessionProperties properties;
-	private final PairIdGenerator pairIds;
 	private final Clock clock;
 
-	@Autowired
 	public RedisPlaySessionStore(StringRedisTemplate redis, PlaySessionProperties properties, Clock clock) {
-		this(redis, properties, new PairIdGenerator(), clock);
-	}
-
-	RedisPlaySessionStore(StringRedisTemplate redis, PlaySessionProperties properties, PairIdGenerator pairIds, Clock clock) {
 		this.redis = redis;
 		this.properties = properties;
-		this.pairIds = pairIds;
 		this.clock = clock;
 	}
 
@@ -104,7 +96,7 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 		args.add(Long.toString(now.toEpochMilli()));
 		args.add(sessionId);
 		for (DrawnPair drawn : pairs) {
-			IssuedPair pair = IssuedPair.of(pairIds.next(), drawn, now);
+			IssuedPair pair = IssuedPair.of(PairIdGenerator.next(), drawn, now);
 			candidates.add(pair);
 			keys.add(pairKey(pair.pairId()));
 			args.add(pair.pairId());
@@ -180,19 +172,6 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 				PAIR_PREFIX
 		);
 		return CompleteResult.fromCode(code == null ? -2 : code);
-	}
-
-	@Override
-	public void touch(String sessionId) {
-		redis.expire(sessionKey(sessionId), properties.sessionTtl());
-		redis.expire(queueKey(sessionId), properties.sessionTtl());
-		redis.expire(shownKey(sessionId), properties.sessionTtl());
-		List<String> queued = redis.opsForList().range(queueKey(sessionId), 0, -1);
-		if (queued != null) {
-			for (String pairId : queued) {
-				redis.expire(pairKey(pairId), properties.sessionTtl());
-			}
-		}
 	}
 
 	static String sessionKey(String sessionId) {

@@ -51,7 +51,6 @@
 | `issuedPairs` | int | 발급 누계. 다음 Pair의 `position`이 된다 |
 | `status` | `ACTIVE` / `COMPLETED` | |
 | `startedAt` | epoch millis | |
-| `dbSessionId` | long 또는 빈 문자열 | 첫 pick에서 `play_sessions` 생성 후 기록(커밋 5번) |
 
 TTL은 네 키를 항상 함께 갱신한다. 활동(`next`, `pick`)마다 세션 TTL(기본 6시간)로 연장하고, `finish` 후에는 10분으로 줄인다. 완료 세션을 바로 지우지 않는 이유는 `finish` 재요청과 결과 화면 재진입이 짧은 시간 안에 오기 때문이다.
 
@@ -62,7 +61,7 @@ TTL은 네 키를 항상 함께 갱신한다. 활동(`next`, `pick`)마다 세�
 
 ## 3. 연산과 원자성
 
-`PlaySessionStore` 포트가 다음 연산을 제공한다. 여러 키를 함께 바꾸는 연산은 Lua 스크립트 하나로 묶어 부분 실패를 없앤다. identity의 회전 스크립트와 같은 `DefaultRedisScript` 방식이다.
+`PlaySessionStore` 포트가 다음 연산을 제공한다. TTL 연장은 별도 연산 없이 `issue`·`consume` 스크립트가 함께 처리한다. 여러 키를 함께 바꾸는 연산은 Lua 스크립트 하나로 묶어 부분 실패를 없앤다. identity의 회전 스크립트와 같은 `DefaultRedisScript` 방식이다.
 
 | 연산 | 구현 | 반환 |
 | --- | --- | --- |
@@ -72,7 +71,6 @@ TTL은 네 키를 항상 함께 갱신한다. 활동(`next`, `pick`)마다 세�
 | `peek(sid, count)` | `LRANGE queue 0 count−1` 후 Pair Hash들을 pipeline으로 `HGETALL`. Hash가 사라진 `pairId`는 `LREM`으로 정리 | `List<IssuedPair>` |
 | `consume(sid, pairId)` | Lua `consume.lua`: Pair 존재, `pair.sid == sid`, 세션 `ACTIVE` 확인 → `DEL pair`, `LREM queue`, `HINCRBY donePairs 1`, `EXPIRE` 연장 | 1 성공. 0 Pair 없음, −1 세션 불일치, −2 세션 없음, −3 완료 |
 | `complete(sid)` | Lua `complete.lua`: `queue`의 모든 Pair Hash `DEL`, `queue` `DEL`, `status = COMPLETED`, 세션·`shown` TTL 10분 | 이전 상태(`ACTIVE`면 1, 이미 `COMPLETED`면 0, 없음 −2) |
-| `touch(sid)` | 네 키 `EXPIRE` | 없음 |
 
 `consume`이 정수 코드를 돌려주는 이유는 서비스가 코드별로 다른 오류(`PAIR_EXPIRED`, `INVALID_PAIR_SELECTION`, `VOTE_SESSION_EXPIRED`, `VOTE_SESSION_COMPLETED`)로 바꾸기 위해서다. 저장소는 예외를 던지지 않고 서비스가 해석한다.
 
@@ -107,20 +105,20 @@ record DrawContext(long voterId, long styleTagId, PlayMode mode, Set<Long> shown
 
 ### 4.3 수치 (D15 임시값)
 
-| 설정 키 (`aicc.evaluation.play.*`) | 기본값 | 의미 |
+| 설정 키 (`aicc.evaluation.play.*`, 추첨 수치는 `draw.*` 하위) | 기본값 | 의미 |
 | --- | --- | --- |
 | `session-ttl` | `PT6H` | 활동 시 연장되는 세션 TTL |
 | `completed-ttl` | `PT10M` | 완료 후 남기는 시간 |
 | `max-prefetch` | `3` | `next` 요청당 최대 발급·큐 상한 |
-| `min-candidates` | `8` | 시작 가능 최소 후보 수 |
-| `weight-offset` | `10` | `1 / (matchCount + offset)` |
-| `recent-window` | `P30D` | `RECENT` 모드 범위 |
-| `top-fraction` | `0.3` | `TOP` 모드 상위 비율 |
-| `near-gap-points` | `150` | `NEAR` 상한 |
-| `far-gap-points` | `400` | `FAR` 하한 |
-| `gold-min-matches` | `20` | 골드 스탠다드 양측 최소 경기 |
+| `draw.min-candidates` | `8` | 시작 가능 최소 후보 수 |
+| `draw.weight-offset` | `10` | `1 / (matchCount + offset)` |
+| `draw.recent-window` | `P30D` | `RECENT` 모드 범위 |
+| `draw.top-fraction` | `0.3` | `TOP` 모드 상위 비율 |
+| `draw.near-gap-points` | `150` | `NEAR` 상한 |
+| `draw.far-gap-points` | `400` | `FAR` 하한 |
+| `draw.gold-min-matches` | `20` | 골드 스탠다드 양측 최소 경기 |
 
-`EvaluationProperties` record로 바인딩하고 `app`의 `application.yml`에 기본값을 둔다. 확정되면 값만 바꾼다.
+`PlaySessionProperties` record가 바인딩하고 추첨 수치는 중첩된 `PairDrawPolicy`가 그대로 받는다. 기본값은 `app`의 `application.yml`에 있다. 확정되면 값만 바꾼다.
 
 ## 5. 모듈 구조
 
@@ -139,14 +137,14 @@ modules/evaluation/src/main/java/com/ssafy/aicc/evaluation/
     PlaySessionStore.java       포트
     PlaySessionState.java       세션 Hash의 record 표현
     IssuedPair.java             발급 Pair record (pairId, a, b, gold, band, position, issuedAt)
-    PairIdGenerator.java        SecureRandom base64url 43자
+    PairIdGenerator.java        정적 메서드. SecureRandom base64url 43자
     RedisPlaySessionStore.java  구현. StringRedisTemplate + DefaultRedisScript
-    PlaySessionProperties.java  TTL·prefetch 설정 (EvaluationProperties의 일부)
+    PlaySessionProperties.java  TTL·prefetch 설정 + 중첩 PairDrawPolicy
   resources/redis/play/
     issue.lua, consume.lua, complete.lua
 
 app/src/main/java/com/ssafy/aicc/evaluation/
-  config/EvaluationConfiguration.java   EvaluationProperties 바인딩, Clock, Random 빈
+  config/EvaluationConfiguration.java   PlaySessionProperties 바인딩, Random·PairDrawer 빈
   dev/LocalPlaySessionTestController.java   local 전용 검증 API (7절)
   dev/FakePairCandidateSource.java          local 전용 가짜 후보 (7절)
 app/src/main/resources/play-test/index.html
@@ -183,7 +181,6 @@ identity의 Redis 테스트가 `app`에 있는 것과 같은 이유로 여기 �
 | | `complete` 후 `issue`·`consume`이 −3, `queue` 비고 Pair Hash 삭제, TTL 10분 |
 | | 목표 10에서 발급 누계가 10을 넘지 않음(−4), 계속 모드는 큐 3개 상한 |
 | | 스레드 2개가 같은 `pairId`를 동시에 `consume`하면 정확히 하나만 1 |
-| | `touch`가 네 키 TTL을 함께 연장 |
 | `LocalPlaySessionTestIntegrationTests` | 검증 API가 가짜 후보로 start → next → consume → finish를 통과 |
 | `LocalPlaySessionTestProfileTests` | prod 프로필에 검증 컨트롤러·가짜 후보 빈이 없음 |
 
@@ -254,7 +251,11 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 | 발급 시각 | `Clock.instant()` | 밀리초로 절단 | Redis에 epoch millis로 저장하므로 `peek` 결과와 `equals`가 맞아야 한다 |
 | 검증 API | 6개 | `candidates`, `distribution` 추가로 8개 | 후보를 눈으로 보고 분포를 집계하는 데 필요했다 |
 | `complete.lua` | 큐의 Pair 키 삭제 | 접두어로 조합해 삭제 | 단일 노드 전제. 클러스터로 가면 Java 쪽으로 옮긴다 |
-| `RedisPlaySessionStore` 생성자 | 하나 | 두 개(`@Autowired` 지정) | 테스트가 `PairIdGenerator`를 주입할 수 있게 |
+| 설정 record | `PlaySessionProperties`와 `PairDrawPolicy`에 같은 필드 7개 | `PairDrawPolicy`를 `draw.*`로 중첩 바인딩 | 중복 검토(2026-09-15)에서 제거. 필드·검증 중복 해소 |
+| `touch(sid)` | 포트 연산 | 제거 | 사용처 없음. `issue`·`consume` Lua가 TTL을 연장한다 |
+| `PairIdGenerator` | 주입 가능한 인스턴스 | 정적 메서드 | 주입하는 테스트가 없어 저장소 생성자도 하나로 줄였다 |
+| `dbSessionId` 필드 | 세션 Hash에 미리 포함 | 제거 | 커밋 5번에서 필요할 때 추가 |
+| `BlockTemplate` 시드 | SHA-256 | `hashCode() * 31 + blockIndex` | 보안 목적이 아닌 셔플 시드 |
 
 검증 결과:
 

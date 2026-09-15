@@ -117,7 +117,7 @@ class LocalPlaySessionTestController {
 				request.userId(), request.styleTagId(), request.mode(), request.targetPairs(), clock.instant());
 		int eligible = drawer.eligible(candidateSource.candidates(request.styleTagId()),
 				new DrawContext(probe.sessionId(), request.userId(), request.mode(), Set.of(), 0, clock.instant())).size();
-		if (eligible < properties.minCandidates()) {
+		if (eligible < properties.draw().minCandidates()) {
 			throw new BusinessException(EvaluationErrorCode.NOT_ENOUGH_ARTWORKS);
 		}
 		store.create(probe);

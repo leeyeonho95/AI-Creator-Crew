@@ -19,15 +19,15 @@ class PlaySessionStateTest {
 	@Test
 	void roundTripsThroughHashIncludingNullableFields() {
 		PlaySessionState state = new PlaySessionState(
-				"sid-1", 7L, 3L, PlayMode.TOP, null, 2, 5, PlaySessionStatus.ACTIVE, NOW, null);
+				"sid-1", 7L, 3L, PlayMode.TOP, null, 2, 5, PlaySessionStatus.ACTIVE, NOW);
 
 		Map<String, String> hash = state.toHash();
-		assertThat(hash).containsEntry("targetPairs", "").containsEntry("dbSessionId", "");
+		assertThat(hash).containsEntry("targetPairs", "").doesNotContainKey("dbSessionId");
 
 		assertThat(PlaySessionState.fromHash("sid-1", hash)).isEqualTo(state);
 
 		PlaySessionState targeted = new PlaySessionState(
-				"sid-2", 7L, 3L, PlayMode.RECENT, 10, 0, 0, PlaySessionStatus.COMPLETED, NOW, 42L);
+				"sid-2", 7L, 3L, PlayMode.RECENT, 10, 0, 0, PlaySessionStatus.COMPLETED, NOW);
 		assertThat(PlaySessionState.fromHash("sid-2", targeted.toHash())).isEqualTo(targeted);
 	}
 
@@ -47,17 +47,17 @@ class PlaySessionStateTest {
 
 	@Test
 	void computesRemainingTarget() {
-		assertThat(new PlaySessionState("s", 1, 2, PlayMode.RECOMMENDED, 10, 0, 7, PlaySessionStatus.ACTIVE, NOW, null)
+		assertThat(new PlaySessionState("s", 1, 2, PlayMode.RECOMMENDED, 10, 0, 7, PlaySessionStatus.ACTIVE, NOW)
 				.remainingToIssue()).isEqualTo(3);
-		assertThat(new PlaySessionState("s", 1, 2, PlayMode.RECOMMENDED, null, 0, 70, PlaySessionStatus.ACTIVE, NOW, null)
+		assertThat(new PlaySessionState("s", 1, 2, PlayMode.RECOMMENDED, null, 0, 70, PlaySessionStatus.ACTIVE, NOW)
 				.remainingToIssue()).isEqualTo(Integer.MAX_VALUE);
 	}
 
 	@Test
 	void rejectsInvalidValues() {
-		assertThatThrownBy(() -> new PlaySessionState(" ", 1, 2, PlayMode.RECOMMENDED, 10, 0, 0, PlaySessionStatus.ACTIVE, NOW, null))
+		assertThatThrownBy(() -> new PlaySessionState(" ", 1, 2, PlayMode.RECOMMENDED, 10, 0, 0, PlaySessionStatus.ACTIVE, NOW))
 				.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new PlaySessionState("s", 1, 2, PlayMode.RECOMMENDED, 0, 0, 0, PlaySessionStatus.ACTIVE, NOW, null))
+		assertThatThrownBy(() -> new PlaySessionState("s", 1, 2, PlayMode.RECOMMENDED, 0, 0, 0, PlaySessionStatus.ACTIVE, NOW))
 				.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> PlaySessionState.fromHash("s", Map.of("userId", "1")))
 				.isInstanceOf(IllegalStateException.class);
@@ -65,10 +65,9 @@ class PlaySessionStateTest {
 
 	@Test
 	void pairIdsAreUrlSafeAndUnique() {
-		PairIdGenerator generator = new PairIdGenerator();
 		Set<String> ids = new HashSet<>();
 		for (int index = 0; index < 1_000; index++) {
-			String id = generator.next();
+			String id = PairIdGenerator.next();
 			assertThat(id).hasSize(PairIdGenerator.LENGTH).matches("[A-Za-z0-9_-]+");
 			ids.add(id);
 		}
