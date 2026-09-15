@@ -386,23 +386,27 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 | GET | `/api/play/{sessionId}/next?count=3` | USER | 미완료 Pair 재사용 또는 다음 블라인드 Pair 묶음 |
 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | `{pairId,winnerId,elapsedMs}` → `{donePairs}` |
 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 완료 조건 검증, 결과와 멱등 보상 |
-| GET | `/api/users/me/missions/daily` | USER | 일일 미션 진행도; 조회만으로 DB 행을 만들지 않음 |
 | GET | `/api/artworks/{artworkId}/rating` | 공개 | Rating, 비교 수, 알고리즘 버전 |
+| POST | `/api/games/sets` | USER + CSRF | `{gameType,styleId}` → 확정 Snapshot 기반 안목 게임 세트와 문항 |
+| POST | `/api/games/sets/{setId}/answers` | USER + CSRF | `{questionNo,answerWorkId}` → 정답 여부와 실제 Rating |
+| POST | `/api/games/sets/{setId}/finish` | USER + CSRF | 세트 완료, 정답 수, 멱등 보상 요청 |
 
-`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다.
+`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다. Token 연동 전까지 획득 토큰과 잔액은 0이고 보류 사유는 `REWARD_NOT_CONNECTED`다.
+
+`/api/users/me/missions/daily`는 기능목록의 TKN-02·TKN-03이 일일 미션 개념을 대체했으므로 제거했다. 요청·응답 JSON, 오류 코드, Redis·DB 모델은 [Evaluation 설계](evaluation-design.md) 7절을 따른다.
 
 ### 4.6 랭킹과 시즌
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/topics/{topicId}/rankings` | 공개 | Topic별 잠정/최종 순위와 자격 미달 표시 |
-| GET | `/api/rankings/artworks` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹 |
-| GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹 |
-| GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 이전 기간 대비 변화 |
-| GET | `/api/seasons` | 공개 | 시즌 목록과 현재 시즌 |
-| GET | `/api/seasons/{seasonId}` | 공개 | 시즌 기간, 상태, 봉인 정보 |
+| GET | `/api/rankings/artworks` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹. 경기 20회 이상만 |
+| GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹. 상위 3작 평균 |
+| GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 직전 Snapshot 대비 변화 |
+| GET | `/api/seasons` | 공개 | `style` → 스타일별 Snapshot 목록과 현재 진행 기간 |
+| GET | `/api/seasons/{seasonId}` | 공개 | 기간, 상태, payload hash, 봉인 정보 |
+| GET | `/api/seasons/{seasonId}/rankings` | 공개 | 확정 순위 entries |
 
-작품 랭킹은 작품 ID, thumbnail, rating, 경기 수, 승률, 창작자, tier를 반환한다. 창작자 랭킹 점수 초안은 자격을 갖춘 상위 3개 작품 rating의 평균이다.
+작품 랭킹은 작품 ID, thumbnail, rating, 경기 수, 승률, 창작자, tier를 반환한다. 창작자 랭킹 점수는 자격을 갖춘 상위 3개 작품 rating의 평균이며 작품 3장 미만은 제외한다. `rating`은 1/1000 정수 값을 점수 단위로 절단한 정수이고, 경기 10회 미만이면 null이다. `/api/topics/{topicId}/rankings`는 Topic 보류(2026-09-14 결정)로 함께 보류한다.
 
 ### 4.7 토큰과 Prompt 구매
 
@@ -454,7 +458,7 @@ Backend 설계와 Frontend 초안 사이에 다음 차이가 있다. 구현 전�
 | 내 정보 | `/api/users/me` | `/api/me` | 이미 구현된 `/api/users/me` |
 | 작품 | `/api/artworks` | `/api/works` | 도메인 명칭인 `/api/artworks` |
 | 내 작품 | `/api/users/me/artworks` | `/api/me/works` | `/api/users/me/artworks` |
-| 작품 랭킹 | `/api/topics/{id}/rankings` | `/api/rank/works` | 전체/Topic 범위를 분리해 최종 결정 |
+| 작품 랭킹 | `/api/rankings/artworks` | `/api/rank/works` | `/api/rankings/artworks`로 확정. Topic 범위 랭킹은 Topic 보류와 함께 보류 |
 | 창작자 랭킹 | 미정 | `/api/rank/users` | `/api/rankings/creators` 제안 |
 | 내 랭킹 | 미정 | `/api/rank/me` | `/api/rankings/me` 제안 |
 | OAuth | `/api/auth/{provider}/login` GET | `/api/auth/oauth/{provider}` POST | 이미 구현된 GET redirect 흐름 |
