@@ -66,9 +66,13 @@ export function ServiceLayout() {
 
           {me ? (
             <>
-              <span className="font-mono text-sm text-ink-2">
-                {me.tokenBalance.toLocaleString()} T
-              </span>
+              {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
+                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
+              {me.tokenBalance !== undefined && (
+                <span className="font-mono text-sm text-ink-2">
+                  {me.tokenBalance.toLocaleString()} T
+                </span>
+              )}
               <AccountMenu me={me} />
             </>
           ) : (

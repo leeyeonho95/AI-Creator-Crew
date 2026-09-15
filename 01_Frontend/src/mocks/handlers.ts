@@ -151,14 +151,30 @@ function adminNotFound() {
 }
 
 export const handlers = [
-  http.get(url('/me'), () => {
+  /* 로그인 상태의 기준. MR !23 계약대로 {data} 로 감싸고 코드도 서버 이름을 쓴다.
+     나머지 목은 아직 껍데기가 없는데, 클라이언트가 data 키가 있을 때만 벗기므로
+     둘 다 통과한다. 여기만 실제 모양으로 둬서 껍데기 경로를 실제로 태운다 */
+  http.get(url('/users/me'), () => {
     if (!MOCK_ME || loggedOut) {
       return HttpResponse.json(
-        { code: 'UNAUTHORIZED', message: '로그인이 필요합니다' },
+        { code: 'UNAUTHENTICATED', message: '로그인이 필요합니다', traceId: 'mock', fields: [] },
         { status: 401 },
       )
     }
-    return HttpResponse.json({ ...MOCK_ME, role: mockRole, tokenBalance: mockBalance })
+    return HttpResponse.json({
+      data: { ...MOCK_ME, role: mockRole, tokenBalance: mockBalance, status: 'ACTIVE' },
+    })
+  }),
+
+  /* 토큰 회전. 목에서는 로그인 상태면 성공, 아니면 실패로만 가른다 */
+  http.post(url('/auth/refresh'), () => {
+    if (loggedOut) {
+      return HttpResponse.json(
+        { code: 'UNAUTHENTICATED', message: '세션이 없습니다', traceId: 'mock', fields: [] },
+        { status: 401 },
+      )
+    }
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get(url('/styles'), () => HttpResponse.json(STYLES)),
@@ -448,27 +464,14 @@ export const handlers = [
    *  실서버에서는 제공자로 리다이렉트하고 콜백에서 세션이 만들어진다.
    *  목에서는 화면 흐름만 볼 수 있으면 되므로 바로 로그인 상태를 준다.
    *  BE-협의사항 참고 — 토큰은 프론트로 내려오지 않고 httpOnly 쿠키여야 한다. */
-  http.post(url('/auth/oauth/:provider'), async ({ params }) => {
+  /* OAuth 시작. 실서버는 제공자로 리다이렉트하고 콜백 뒤 우리 주소로 돌려보낸다.
+     목에는 제공자가 없으므로 곧바로 로그인 상태로 만들고 성공 쿼리를 붙여 되돌린다 */
+  http.get(url('/auth/:provider/login'), ({ params }) => {
     const provider = String(params['provider'])
-    await delay(500)
     setLoggedOut(false)
-    return HttpResponse.json({
-      me: {
-        id: '98',
-        handle: `${provider}_user`,
-        nickname:
-          provider === 'kakao'
-            ? '카카오사용자'
-            : provider === 'ssafy'
-              ? '싸피사용자'
-              : '구글사용자',
-        role: 'USER',
-        tokenBalance: 100,
-        profileImage: null,
-        walletAddress: null,
-      },
-      grantedTokens: 100,
-      isNewAccount: true,
+    return new HttpResponse(null, {
+      status: 302,
+      headers: { Location: `/login?result=success&provider=${provider}` },
     })
   }),
 

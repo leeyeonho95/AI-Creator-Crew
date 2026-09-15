@@ -83,7 +83,12 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
           </Group>
 
           <Group>
-            <Item to={PATH.ME_WALLET} trailing={`${me.tokenBalance.toLocaleString()} T`}>
+            <Item
+              to={PATH.ME_WALLET}
+              trailing={
+                me.tokenBalance === undefined ? undefined : `${me.tokenBalance.toLocaleString()} T`
+              }
+            >
               토큰 내역
             </Item>
             <Item to={PATH.ME_SETTINGS}>내 정보</Item>

@@ -13,15 +13,24 @@ export type Role = z.infer<typeof RoleSchema>
 
 export const TierSchema = z.enum(['BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'])
 
-/** GET /api/me */
+/** GET /api/users/me — 로그인 상태의 기준이다. 401 이면 비로그인.
+ *
+ *  **서버가 보장하는 건 위 넷뿐이다** (MR !23 계약). handle·tokenBalance·
+ *  profileImage·walletAddress 는 아직 백엔드 사용자 계약이 아니라서 선택으로 둔다.
+ *  없으면 화면이 그 부분만 접고 나머지는 그대로 돈다 — 필수로 두면 실서버에
+ *  붙는 순간 파싱이 통째로 깨진다.
+ *
+ *  ⚠ 서버가 필드를 채우기 시작하면 하나씩 필수로 되돌린다. 지갑은 BE -219. */
 export const MeSchema = z.object({
   id: z.string(),
-  handle: z.string(),
   nickname: z.string(),
   role: RoleSchema,
-  tokenBalance: z.number(),
-  profileImage: z.string().nullable(),
-  walletAddress: z.string().nullable(),
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'DELETED']).optional(),
+
+  handle: z.string().optional(),
+  tokenBalance: z.number().optional(),
+  profileImage: z.string().nullable().optional(),
+  walletAddress: z.string().nullable().optional(),
 })
 export type Me = z.infer<typeof MeSchema>
 
