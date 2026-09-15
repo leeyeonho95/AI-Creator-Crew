@@ -1,0 +1,96 @@
+package com.ssafy.aicc.blockchain.config;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(BlockchainProperties.class)
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
+public class BlockchainClientConfiguration {
+
+	public static final String LISTENER_REST_CLIENT = "blockchainListenerRestClient";
+	public static final String RPC_REST_CLIENT = "blockchainRpcRestClient";
+	private static final String INTERNAL_API_KEY_HEADER = "X-Internal-Api-Key";
+
+	@Bean(LISTENER_REST_CLIENT)
+	RestClient blockchainListenerRestClient(BlockchainProperties properties) {
+		BlockchainProperties.Listener listener = properties.listener();
+		validateListener(properties);
+
+		return RestClient.builder()
+				.baseUrl(listener.baseUrl().toString())
+				.defaultHeader(INTERNAL_API_KEY_HEADER, listener.internalApiKey())
+				.requestFactory(requestFactory(listener.connectTimeout(), listener.readTimeout()))
+				.build();
+	}
+
+	@Bean(RPC_REST_CLIENT)
+	RestClient blockchainRpcRestClient(BlockchainProperties properties) {
+		BlockchainProperties.Rpc rpc = properties.rpc();
+		validateRpc(properties);
+
+		return RestClient.builder()
+				.baseUrl(rpc.url().toString())
+				.requestFactory(requestFactory(rpc.connectTimeout(), rpc.readTimeout()))
+				.build();
+	}
+
+	private static JdkClientHttpRequestFactory requestFactory(Duration connectTimeout, Duration readTimeout) {
+		HttpClient httpClient = HttpClient.newBuilder()
+				.connectTimeout(connectTimeout)
+				.build();
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+		requestFactory.setReadTimeout(readTimeout);
+		return requestFactory;
+	}
+
+	private static void validateListener(BlockchainProperties properties) {
+		if (properties.chainId() <= 0) {
+			throw new IllegalStateException("CHAIN_ID must be greater than zero");
+		}
+		if (properties.confirmations() <= 0) {
+			throw new IllegalStateException("CHAIN_CONFIRMATIONS must be greater than zero");
+		}
+
+		BlockchainProperties.Listener listener = properties.listener();
+		if (listener == null) {
+			throw new IllegalStateException("Blockchain listener configuration is required");
+		}
+		validateHttpUri(listener.baseUrl(), "CHAIN_LISTENER_BASE_URL");
+		if (listener.internalApiKey() == null || listener.internalApiKey().isBlank()) {
+			throw new IllegalStateException("CHAIN_LISTENER_INTERNAL_API_KEY is required when blockchain integration is enabled");
+		}
+		validatePositiveDuration(listener.connectTimeout(), "CHAIN_LISTENER_CONNECT_TIMEOUT");
+		validatePositiveDuration(listener.readTimeout(), "CHAIN_LISTENER_READ_TIMEOUT");
+	}
+
+	private static void validateRpc(BlockchainProperties properties) {
+		BlockchainProperties.Rpc rpc = properties.rpc();
+		if (rpc == null) {
+			throw new IllegalStateException("Blockchain RPC configuration is required");
+		}
+		validateHttpUri(rpc.url(), "CHAIN_RPC_URL");
+		validatePositiveDuration(rpc.connectTimeout(), "CHAIN_RPC_CONNECT_TIMEOUT");
+		validatePositiveDuration(rpc.readTimeout(), "CHAIN_RPC_READ_TIMEOUT");
+	}
+
+	private static void validateHttpUri(URI uri, String propertyName) {
+		if (uri == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+			throw new IllegalStateException(propertyName + " must be an HTTP(S) URI");
+		}
+	}
+
+	private static void validatePositiveDuration(Duration duration, String propertyName) {
+		if (duration == null || duration.isZero() || duration.isNegative()) {
+			throw new IllegalStateException(propertyName + " must be greater than zero");
+		}
+	}
+}

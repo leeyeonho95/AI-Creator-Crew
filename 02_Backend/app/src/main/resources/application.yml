@@ -49,6 +49,19 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  blockchain:
+    enabled: ${BLOCKCHAIN_ENABLED:false}
+    chain-id: ${CHAIN_ID:31221}
+    confirmations: ${CHAIN_CONFIRMATIONS:3}
+    listener:
+      base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
+      internal-api-key: ${CHAIN_LISTENER_INTERNAL_API_KEY:}
+      connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
+      read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
+    rpc:
+      url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
+      connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
+      read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
   auth:
     ssafy:
       client-id: ${SSAFY_CLIENT_ID:}
