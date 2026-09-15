@@ -1,0 +1,739 @@
+{
+  "note": "선택지 보기 이미지 생성 계획. 기준마다 주제·시드를 고정하고 clause 만 바꿨다",
+  "created": "2026-09-11 15:08",
+  "steps": 20,
+  "size": 1024,
+  "cfg_scale": 7.0,
+  "thumb_px": 320,
+  "suffix": "photograph, sharp focus",
+  "items": [
+    {
+      "axis": "lighting",
+      "term": "neon signage glow",
+      "ko": "네온 · 간판빛",
+      "file": "lighting/neon-signage-glow.jpg",
+      "prompt": "a portrait of a young person standing on a city street, lit by the glow of neon signage, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "backlit",
+      "ko": "역광",
+      "file": "lighting/backlit.jpg",
+      "prompt": "a portrait of a young person standing on a city street, backlit so the subject is rimmed with light, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "golden hour",
+      "ko": "노을빛",
+      "file": "lighting/golden-hour.jpg",
+      "prompt": "a portrait of a young person standing on a city street, bathed in golden hour light, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "blue hour",
+      "ko": "푸른 새벽",
+      "file": "lighting/blue-hour.jpg",
+      "prompt": "a portrait of a young person standing on a city street, in the blue light before dawn, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "soft diffused light",
+      "ko": "부드러운 확산광",
+      "file": "lighting/soft-diffused-light.jpg",
+      "prompt": "a portrait of a young person standing on a city street, under soft diffused light, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "dramatic lighting",
+      "ko": "극적인 명암",
+      "file": "lighting/dramatic-lighting.jpg",
+      "prompt": "a portrait of a young person standing on a city street, under dramatic, high-contrast lighting, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "volumetric light",
+      "ko": "빛줄기",
+      "file": "lighting/volumetric-light.jpg",
+      "prompt": "a portrait of a young person standing on a city street, with visible shafts of light cutting through the air, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "Rembrandt lighting",
+      "ko": "렘브란트 조명",
+      "file": "lighting/rembrandt-lighting.jpg",
+      "prompt": "a portrait of a young person standing on a city street, lit with Rembrandt lighting, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "butterfly lighting",
+      "ko": "버터플라이 조명",
+      "file": "lighting/butterfly-lighting.jpg",
+      "prompt": "a portrait of a young person standing on a city street, lit with butterfly lighting from above, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "high key",
+      "ko": "하이키",
+      "file": "lighting/high-key.jpg",
+      "prompt": "a portrait of a young person standing on a city street, in high key lighting, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "lighting",
+      "term": "low key",
+      "ko": "로우키",
+      "file": "lighting/low-key.jpg",
+      "prompt": "a portrait of a young person standing on a city street, in low key lighting, photograph, sharp focus",
+      "seed": 41822
+    },
+    {
+      "axis": "environment",
+      "term": "narrow alley",
+      "ko": "좁은 골목",
+      "file": "environment/narrow-alley.jpg",
+      "prompt": "a lone figure in a narrow alley, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "city street",
+      "ko": "도시 거리",
+      "file": "environment/city-street.jpg",
+      "prompt": "a lone figure on a city street, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "forest",
+      "ko": "숲",
+      "file": "environment/forest.jpg",
+      "prompt": "a lone figure in a forest, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "open field",
+      "ko": "들판",
+      "file": "environment/open-field.jpg",
+      "prompt": "a lone figure in an open field, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "rocky coastline",
+      "ko": "해안",
+      "file": "environment/rocky-coastline.jpg",
+      "prompt": "a lone figure along a rocky coastline, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "sunlit room",
+      "ko": "실내 창가",
+      "file": "environment/sunlit-room.jpg",
+      "prompt": "a lone figure in a sunlit room by the window, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "on a wooden desk",
+      "ko": "책상 위",
+      "file": "environment/on-a-wooden-desk.jpg",
+      "prompt": "a lone figure resting on a wooden desk, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "blurred background",
+      "ko": "배경 흐리게",
+      "file": "environment/blurred-background.jpg",
+      "prompt": "a lone figure against a blurred background, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "environment",
+      "term": "solid color backdrop",
+      "ko": "단색 배경",
+      "file": "environment/solid-color-backdrop.jpg",
+      "prompt": "a lone figure against a solid color backdrop, photograph, sharp focus",
+      "seed": 90114
+    },
+    {
+      "axis": "composition_angle",
+      "term": "low angle",
+      "ko": "아래에서 올려다봄",
+      "file": "composition_angle/low-angle.jpg",
+      "prompt": "a lone figure standing on a city street, photographed from a low angle looking up, photograph, sharp focus",
+      "seed": 20573
+    },
+    {
+      "axis": "composition_angle",
+      "term": "ground level",
+      "ko": "지면에 붙여서",
+      "file": "composition_angle/ground-level.jpg",
+      "prompt": "a lone figure standing on a city street, photographed from ground level, photograph, sharp focus",
+      "seed": 20573
+    },
+    {
+      "axis": "composition_angle",
+      "term": "eye level",
+      "ko": "눈높이",
+      "file": "composition_angle/eye-level.jpg",
+      "prompt": "a lone figure standing on a city street, photographed at eye level, photograph, sharp focus",
+      "seed": 20573
+    },
+    {
+      "axis": "composition_angle",
+      "term": "high angle",
+      "ko": "위에서 내려다봄",
+      "file": "composition_angle/high-angle.jpg",
+      "prompt": "a lone figure standing on a city street, photographed from a high angle looking down, photograph, sharp focus",
+      "seed": 20573
+    },
+    {
+      "axis": "composition_angle",
+      "term": "dutch angle",
+      "ko": "기울여서",
+      "file": "composition_angle/dutch-angle.jpg",
+      "prompt": "a lone figure standing on a city street, photographed with a tilted dutch angle, photograph, sharp focus",
+      "seed": 20573
+    },
+    {
+      "axis": "composition_shot",
+      "term": "extreme wide shot",
+      "ko": "아주 넓게",
+      "file": "composition_shot/extreme-wide-shot.jpg",
+      "prompt": "a lone figure standing by a lake, framed as an extreme wide shot, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "composition_shot",
+      "term": "wide shot",
+      "ko": "넓게",
+      "file": "composition_shot/wide-shot.jpg",
+      "prompt": "a lone figure standing by a lake, framed as a wide shot, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "composition_shot",
+      "term": "medium shot",
+      "ko": "상반신",
+      "file": "composition_shot/medium-shot.jpg",
+      "prompt": "a lone figure standing by a lake, framed as a medium shot, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "composition_shot",
+      "term": "close-up",
+      "ko": "얼굴 클로즈업",
+      "file": "composition_shot/close-up.jpg",
+      "prompt": "a lone figure standing by a lake, framed as a close-up, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "composition_shot",
+      "term": "macro",
+      "ko": "접사",
+      "file": "composition_shot/macro.jpg",
+      "prompt": "a lone figure standing by a lake, framed as a macro shot, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "composition_shot",
+      "term": "towering",
+      "ko": "거대해 보이게",
+      "file": "composition_shot/towering.jpg",
+      "prompt": "a lone figure standing by a lake, towering over the frame, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "composition_shot",
+      "term": "tiny",
+      "ko": "아주 작게",
+      "file": "composition_shot/tiny.jpg",
+      "prompt": "a lone figure standing by a lake, tiny within a vast space, photograph, sharp focus",
+      "seed": 33107
+    },
+    {
+      "axis": "mood",
+      "term": "muted",
+      "ko": "차분한",
+      "file": "mood/muted.jpg",
+      "prompt": "a narrow city alley after rain, in a muted palette, photograph, sharp focus",
+      "seed": 57291
+    },
+    {
+      "axis": "mood",
+      "term": "vibrant",
+      "ko": "쨍하고 선명한",
+      "file": "mood/vibrant.jpg",
+      "prompt": "a narrow city alley after rain, in vibrant colors, photograph, sharp focus",
+      "seed": 57291
+    },
+    {
+      "axis": "mood",
+      "term": "moody",
+      "ko": "무겁고 음울한",
+      "file": "mood/moody.jpg",
+      "prompt": "a narrow city alley after rain, with a moody atmosphere, photograph, sharp focus",
+      "seed": 57291
+    },
+    {
+      "axis": "mood",
+      "term": "black and white",
+      "ko": "흑백",
+      "file": "mood/black-and-white.jpg",
+      "prompt": "a narrow city alley after rain, in black and white, photograph, sharp focus",
+      "seed": 57291
+    },
+    {
+      "axis": "mood",
+      "term": "nostalgic",
+      "ko": "향수 어린",
+      "file": "mood/nostalgic.jpg",
+      "prompt": "a narrow city alley after rain, with a nostalgic feel, photograph, sharp focus",
+      "seed": 57291
+    },
+    {
+      "axis": "expression",
+      "term": "smiling",
+      "ko": "웃는",
+      "file": "expression/smiling.jpg",
+      "prompt": "a close-up portrait of a young person, smiling, photograph, sharp focus",
+      "seed": 11204
+    },
+    {
+      "axis": "expression",
+      "term": "neutral expression",
+      "ko": "무표정",
+      "file": "expression/neutral-expression.jpg",
+      "prompt": "a close-up portrait of a young person, with a neutral expression, photograph, sharp focus",
+      "seed": 11204
+    },
+    {
+      "axis": "expression",
+      "term": "serious",
+      "ko": "진지한",
+      "file": "expression/serious.jpg",
+      "prompt": "a close-up portrait of a young person, with a serious look, photograph, sharp focus",
+      "seed": 11204
+    },
+    {
+      "axis": "expression",
+      "term": "surprised",
+      "ko": "놀란",
+      "file": "expression/surprised.jpg",
+      "prompt": "a close-up portrait of a young person, looking surprised, photograph, sharp focus",
+      "seed": 11204
+    },
+    {
+      "axis": "expression",
+      "term": "pensive",
+      "ko": "생각에 잠긴",
+      "file": "expression/pensive.jpg",
+      "prompt": "a close-up portrait of a young person, looking pensive, photograph, sharp focus",
+      "seed": 11204
+    },
+    {
+      "axis": "pose",
+      "term": "standing",
+      "ko": "서 있는",
+      "file": "pose/standing.jpg",
+      "prompt": "a full-body photograph of a young person standing, on a city street, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "sitting",
+      "ko": "앉은",
+      "file": "pose/sitting.jpg",
+      "prompt": "a full-body photograph of a young person sitting, on a city street, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "walking",
+      "ko": "걷는",
+      "file": "pose/walking.jpg",
+      "prompt": "a full-body photograph of a young person walking, on a city street, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "looking back over the shoulder",
+      "ko": "돌아보는",
+      "file": "pose/looking-back-over-the-shoulder.jpg",
+      "prompt": "a full-body photograph of a young person looking back over the shoulder, on a city street, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "leaning against a wall",
+      "ko": "기대선",
+      "file": "pose/leaning-against-a-wall.jpg",
+      "prompt": "a full-body photograph of a young person leaning against a wall, on a city street, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "curled up",
+      "ko": "웅크린",
+      "file": "pose/curled-up.jpg",
+      "prompt": "a photograph of a cat curled up, in a sunlit room, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "asleep",
+      "ko": "자는",
+      "file": "pose/asleep.jpg",
+      "prompt": "a photograph of a cat fast asleep, in a sunlit room, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "mid-leap",
+      "ko": "뛰는",
+      "file": "pose/mid-leap.jpg",
+      "prompt": "a photograph of a cat caught mid-leap, in a sunlit room, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "yawning",
+      "ko": "하품하는",
+      "file": "pose/yawning.jpg",
+      "prompt": "a photograph of a cat yawning, in a sunlit room, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "pose",
+      "term": "staring at the camera",
+      "ko": "가만히 응시하는",
+      "file": "pose/staring-at-the-camera.jpg",
+      "prompt": "a photograph of a cat staring straight at the camera, in a sunlit room, photograph, sharp focus",
+      "seed": 62815
+    },
+    {
+      "axis": "outfit",
+      "term": "casual clothes",
+      "ko": "캐주얼",
+      "file": "outfit/casual-clothes.jpg",
+      "prompt": "a full-body photograph of a young person in casual clothes, on a city street, photograph, sharp focus",
+      "seed": 47390
+    },
+    {
+      "axis": "outfit",
+      "term": "a tailored suit",
+      "ko": "정장",
+      "file": "outfit/a-tailored-suit.jpg",
+      "prompt": "a full-body photograph of a young person in a tailored suit, on a city street, photograph, sharp focus",
+      "seed": 47390
+    },
+    {
+      "axis": "outfit",
+      "term": "a long coat",
+      "ko": "코트",
+      "file": "outfit/a-long-coat.jpg",
+      "prompt": "a full-body photograph of a young person in a long coat, on a city street, photograph, sharp focus",
+      "seed": 47390
+    },
+    {
+      "axis": "outfit",
+      "term": "hanbok",
+      "ko": "한복",
+      "file": "outfit/hanbok.jpg",
+      "prompt": "a full-body photograph of a young person wearing hanbok, on a city street, photograph, sharp focus",
+      "seed": 47390
+    },
+    {
+      "axis": "outfit",
+      "term": "athletic wear",
+      "ko": "운동복",
+      "file": "outfit/athletic-wear.jpg",
+      "prompt": "a full-body photograph of a young person in athletic wear, on a city street, photograph, sharp focus",
+      "seed": 47390
+    },
+    {
+      "axis": "material",
+      "term": "matte ceramic",
+      "ko": "세라믹",
+      "file": "material/matte-ceramic.jpg",
+      "prompt": "a simple cup on a wooden table, made of matte ceramic, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "brushed metal",
+      "ko": "금속",
+      "file": "material/brushed-metal.jpg",
+      "prompt": "a simple cup on a wooden table, made of brushed metal, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "weathered wood",
+      "ko": "나무",
+      "file": "material/weathered-wood.jpg",
+      "prompt": "a simple cup on a wooden table, made of weathered wood, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "clear glass",
+      "ko": "유리",
+      "file": "material/clear-glass.jpg",
+      "prompt": "a simple cup on a wooden table, made of clear glass, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "glossy plastic",
+      "ko": "플라스틱",
+      "file": "material/glossy-plastic.jpg",
+      "prompt": "a simple cup on a wooden table, made of glossy plastic, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "woven fabric",
+      "ko": "천 · 직물",
+      "file": "material/woven-fabric.jpg",
+      "prompt": "a simple cup on a wooden table, made of woven fabric, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "soft fluffy fur",
+      "ko": "부드러운 털",
+      "file": "material/soft-fluffy-fur.jpg",
+      "prompt": "a close-up of a cat, with soft fluffy fur, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "short smooth fur",
+      "ko": "짧은 털",
+      "file": "material/short-smooth-fur.jpg",
+      "prompt": "a close-up of a cat, with short smooth fur, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "sleek feathers",
+      "ko": "깃털",
+      "file": "material/sleek-feathers.jpg",
+      "prompt": "a close-up of a cat, with sleek feathers, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "exposed concrete",
+      "ko": "콘크리트",
+      "file": "material/exposed-concrete.jpg",
+      "prompt": "a small museum building by a river, built of exposed concrete, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "red brick",
+      "ko": "벽돌",
+      "file": "material/red-brick.jpg",
+      "prompt": "a small museum building by a river, built of red brick, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "glass and steel",
+      "ko": "유리 · 강철",
+      "file": "material/glass-and-steel.jpg",
+      "prompt": "a small museum building by a river, built of glass and steel, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "material",
+      "term": "timber",
+      "ko": "목조",
+      "file": "material/timber.jpg",
+      "prompt": "a small museum building by a river, built of timber, photograph, sharp focus",
+      "seed": 75512
+    },
+    {
+      "axis": "count",
+      "term": "a single subject",
+      "ko": "하나",
+      "file": "count/a-single-subject.jpg",
+      "prompt": "coffee cups on a wooden table. There is just one of them in frame.",
+      "seed": 98077
+    },
+    {
+      "axis": "count",
+      "term": "two subjects",
+      "ko": "둘",
+      "file": "count/two-subjects.jpg",
+      "prompt": "coffee cups on a wooden table. There are two of them in frame.",
+      "seed": 98077
+    },
+    {
+      "axis": "count",
+      "term": "three subjects",
+      "ko": "셋",
+      "file": "count/three-subjects.jpg",
+      "prompt": "coffee cups on a wooden table. There are three of them in frame.",
+      "seed": 98077
+    },
+    {
+      "axis": "count",
+      "term": "several subjects",
+      "ko": "여럿 (대략)",
+      "file": "count/several-subjects.jpg",
+      "prompt": "coffee cups on a wooden table. There are several of them in frame.",
+      "seed": 98077
+    },
+    {
+      "axis": "weather",
+      "term": "clear sky",
+      "ko": "맑음",
+      "file": "weather/clear-sky.jpg",
+      "prompt": "a mountain valley with a winding river, under a clear sky, photograph, sharp focus",
+      "seed": 30649
+    },
+    {
+      "axis": "weather",
+      "term": "overcast",
+      "ko": "흐림",
+      "file": "weather/overcast.jpg",
+      "prompt": "a mountain valley with a winding river, on an overcast day, photograph, sharp focus",
+      "seed": 30649
+    },
+    {
+      "axis": "weather",
+      "term": "rain",
+      "ko": "비",
+      "file": "weather/rain.jpg",
+      "prompt": "a mountain valley with a winding river, in the rain, photograph, sharp focus",
+      "seed": 30649
+    },
+    {
+      "axis": "weather",
+      "term": "snowfall",
+      "ko": "눈",
+      "file": "weather/snowfall.jpg",
+      "prompt": "a mountain valley with a winding river, in falling snow, photograph, sharp focus",
+      "seed": 30649
+    },
+    {
+      "axis": "weather",
+      "term": "fog",
+      "ko": "안개",
+      "file": "weather/fog.jpg",
+      "prompt": "a mountain valley with a winding river, wrapped in fog, photograph, sharp focus",
+      "seed": 30649
+    },
+    {
+      "axis": "season",
+      "term": "spring",
+      "ko": "봄",
+      "file": "season/spring.jpg",
+      "prompt": "a mountain valley with a winding river, in spring with new green, photograph, sharp focus",
+      "seed": 84120
+    },
+    {
+      "axis": "season",
+      "term": "summer",
+      "ko": "여름",
+      "file": "season/summer.jpg",
+      "prompt": "a mountain valley with a winding river, in deep summer, photograph, sharp focus",
+      "seed": 84120
+    },
+    {
+      "axis": "season",
+      "term": "autumn",
+      "ko": "가을",
+      "file": "season/autumn.jpg",
+      "prompt": "a mountain valley with a winding river, in autumn with turning leaves, photograph, sharp focus",
+      "seed": 84120
+    },
+    {
+      "axis": "season",
+      "term": "winter",
+      "ko": "겨울",
+      "file": "season/winter.jpg",
+      "prompt": "a mountain valley with a winding river, in winter when everything is bare, photograph, sharp focus",
+      "seed": 84120
+    },
+    {
+      "axis": "arch_style",
+      "term": "contemporary architecture",
+      "ko": "현대적",
+      "file": "arch_style/contemporary-architecture.jpg",
+      "prompt": "a museum building by a river, in a contemporary style, photograph, sharp focus",
+      "seed": 25908
+    },
+    {
+      "axis": "arch_style",
+      "term": "classical architecture",
+      "ko": "고전적",
+      "file": "arch_style/classical-architecture.jpg",
+      "prompt": "a museum building by a river, in a classical style, photograph, sharp focus",
+      "seed": 25908
+    },
+    {
+      "axis": "arch_style",
+      "term": "industrial architecture",
+      "ko": "산업적",
+      "file": "arch_style/industrial-architecture.jpg",
+      "prompt": "a museum building by a river, in an industrial style, photograph, sharp focus",
+      "seed": 25908
+    },
+    {
+      "axis": "arch_style",
+      "term": "traditional Korean architecture",
+      "ko": "한국 전통",
+      "file": "arch_style/traditional-korean-architecture.jpg",
+      "prompt": "a museum building by a river, in traditional Korean style, photograph, sharp focus",
+      "seed": 25908
+    },
+    {
+      "axis": "time_of_day",
+      "term": "early morning",
+      "ko": "이른 아침",
+      "file": "time_of_day/early-morning.jpg",
+      "prompt": "a mountain valley with a winding river, in the early morning, photograph, sharp focus",
+      "seed": 68440
+    },
+    {
+      "axis": "time_of_day",
+      "term": "midday",
+      "ko": "한낮",
+      "file": "time_of_day/midday.jpg",
+      "prompt": "a mountain valley with a winding river, at midday, photograph, sharp focus",
+      "seed": 68440
+    },
+    {
+      "axis": "time_of_day",
+      "term": "dusk",
+      "ko": "해질 무렵",
+      "file": "time_of_day/dusk.jpg",
+      "prompt": "a mountain valley with a winding river, at dusk, photograph, sharp focus",
+      "seed": 68440
+    },
+    {
+      "axis": "time_of_day",
+      "term": "night",
+      "ko": "한밤",
+      "file": "time_of_day/night.jpg",
+      "prompt": "a mountain valley with a winding river, at night, photograph, sharp focus",
+      "seed": 68440
+    }
+  ]
+}

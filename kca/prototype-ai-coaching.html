@@ -78,6 +78,37 @@ h3.sec:first-child{margin-top:0}
 .coachbar.off .t{color:var(--mute)}
 .coachbar .x{font:400 10.5px/1 var(--mono);color:var(--accent);opacity:.75}
 .coachbar.off .x{color:var(--mute)}
+/* 켜짐 신호 — 지속 상태라서 「전환 순간」과 「켜져 있는 동안」을 나눠 만든다 */
+.coachbar{position:relative;overflow:hidden;transition:background .28s ease,border-color .28s ease}
+
+/* (1) 전환 순간 — 띠가 열리고 빛이 한 번 지나간다. 클래스는 끝나면 떼어낸다 */
+.coachbar.juston{animation:cbOpen .34s cubic-bezier(.2,.8,.2,1)}
+.coachbar.juston::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.75) 50%,transparent 80%);
+  animation:cbSweep .62s ease-out}
+@keyframes cbOpen{from{opacity:.4;transform:translateY(-5px)}to{opacity:1;transform:none}}
+@keyframes cbSweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* (2) 켜져 있는 동안 — 점 하나만 숨쉰다. 이것 말고는 움직이지 않는다 */
+.coachbar .live{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;
+  box-shadow:0 0 0 0 rgba(122,58,58,.5);animation:breathe 2.4s ease-in-out infinite}
+.coachbar.off .live{background:var(--line2);animation:none;box-shadow:none}
+@keyframes breathe{
+  0%,100%{box-shadow:0 0 0 0 rgba(122,58,58,.45);opacity:1}
+  50%{box-shadow:0 0 0 5px rgba(122,58,58,0);opacity:.55}}
+
+/* (3) 정적으로도 구분된다 — 입력창 테두리와 버튼 */
+.bar{transition:border-color .28s ease,box-shadow .28s ease}
+.bar.on{border-top-color:var(--accent);box-shadow:inset 0 2px 0 -1px var(--accent-soft)}
+.tbtn{transition:background .2s ease,border-color .2s ease,color .2s ease}
+.tbtn.on .dot{animation:breathe 2.4s ease-in-out infinite}
+
+/* 모션을 끈 사용자에게는 색·글자만 남긴다 — 신호가 사라지지 않게 (3)이 있어야 하는 이유다 */
+@media(prefers-reduced-motion:reduce){
+  .coachbar.juston,.coachbar.juston::after,.coachbar .live,.tbtn.on .dot{animation:none}
+  .coachbar .live{box-shadow:none}
+}
+
 .bars{display:flex;gap:4px;margin-left:auto}
 .bars i{width:18px;height:3px;border-radius:99px;background:#E0C9C9}
 .bars i.on{background:var(--accent)}
@@ -155,11 +186,26 @@ code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-r
 .shot.pk{cursor:pointer}
 .shot.pk.on{box-shadow:0 0 0 2px var(--accent)}
 .shot.pk.on .ft{background:#FBF3F1;color:var(--accent);font-weight:500}
+/* 저장 버튼 — 올리면 나타난다. 클릭(선택)을 방해하지 않게 코너에 둔다 */
+.shot .dl{position:absolute;right:6px;top:6px;z-index:2;border:1px solid var(--line2);
+  background:rgba(255,255,255,.92);color:var(--ink2);border-radius:4px;
+  padding:3px 7px;font-size:10.5px;line-height:1.3;cursor:pointer;
+  opacity:0;transition:opacity .15s ease}
+.shot:hover .dl,.shot .dl:focus{opacity:1}
+.shot .dl:hover{border-color:var(--accent);color:var(--accent)}
+@media(prefers-reduced-motion:reduce){ .shot .dl{transition:none} }
+
 .shot .mk{position:absolute;left:6px;top:6px;width:18px;height:18px;border-radius:50%;
   background:var(--surface);border:1px solid var(--line2);font:700 10px/17px var(--sans);
   text-align:center;color:transparent;font-style:normal}
 .shot.pk.on .mk{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:9px}
+table.tr{width:100%;border-collapse:collapse;font-size:10.5px;margin-bottom:6px}
+table.tr th{text-align:left;font:500 9px/1 var(--mono);letter-spacing:.06em;
+  text-transform:uppercase;color:var(--mute);padding:0 4px 4px 0;border-bottom:1px solid var(--line)}
+table.tr td{padding:3px 4px 3px 0;border-bottom:1px solid var(--line)}
+table.tr td.num{text-align:right;font:400 10px/1.3 var(--mono)}
+table.tr .bad,.stat b.bad{color:var(--accent)}
 .setrow{margin-top:10px}
 .setrow .lb{font:500 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;
   color:var(--mute);margin-bottom:4px}
@@ -261,7 +307,7 @@ code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-r
       <option value="keyword">keyword (콤마 나열)</option>
     </select></div>
   <div class="grp"><label for="qlimit">question_limit</label>
-    <input id="qlimit" type="number" min="1" max="10" value="8"></div>
+    <input id="qlimit" type="number" min="1" max="14" value="10"></div>
   <div class="grp"><label for="tlimit">token_limit (비우면 없음)</label>
     <input id="tlimit" type="text" value="" placeholder="예: 512"></div>
   <div class="grp"><label for="lkind">길이 제한 종류</label>
@@ -278,14 +324,8 @@ code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-r
   </div>
 
   <h3 class="sec">스튜디오</h3>
-  <div class="grp"><label for="style">스타일 (화풍 — 묻지 않는 기준)</label>
-    <select id="style">
-      <option value="">기본 (지정 없음)</option>
-      <option value="photo" selected>사진</option>
-      <option value="illust">일러스트</option>
-      <option value="3d">3D</option>
-      <option value="anime">애니</option>
-    </select></div>
+  <p class="note">화풍은 <b>되묻기에서 고릅니다.</b> 좌측 셀렉터를 두면 같은 것을
+    두 곳에서 정하게 되어 무엇이 반영됐는지 알 수 없습니다.</p>
 
   <h3 class="sec">이미지 생성기</h3>
   <div class="grp"><label for="gmode">스택</label>
@@ -320,7 +360,8 @@ code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-r
 
 <main class="center">
   <div class="coachbar off" id="coachbar">
-    <span class="t">AI 코칭</span>
+    <i class="live"></i>
+    <span class="t" id="cbt">AI 코칭</span>
     <span class="x" id="cbmsg">꺼져 있음 — 평소 스튜디오와 동일</span>
     <span class="bars" id="bars"></span>
   </div>
@@ -328,11 +369,12 @@ code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-r
     <div class="empty"><b>코칭을 켜고 한국어로 적어보세요</b>
       예: <code>비 오는 밤 도시 골목</code></div>
   </div>
-  <div class="bar">
-    <textarea id="input" placeholder="어떤 이미지를 만들고 싶으신가요?"></textarea>
+  <div class="bar" id="inbar">
+    <textarea id="input" placeholder="어떤 이미지를 만들고 싶으신가요?  (엔터 전송 · Shift+엔터 줄바꿈)"></textarea>
     <div class="tools">
       <button class="tbtn" id="coach"><i class="dot"></i>AI 코칭</button>
       <span class="note" id="callnote" style="margin:0">LLM 호출 0건</span>
+      <span class="note" id="vcnote" style="margin:0"></span>
       <button class="btn pri send" id="send">전송</button>
     </div>
   </div>
@@ -343,6 +385,8 @@ code{font:400 11px var(--mono);background:var(--sunken);padding:1px 5px;border-r
   <div id="sess"></div>
   <h3 class="sec">수정 이력</h3>
   <div id="hist"></div>
+  <h3 class="sec">호출 계측</h3>
+  <div id="trace"></div>
   <h3 class="sec">호출 로그</h3>
   <div class="log" id="log"></div>
 </aside>
@@ -374,27 +418,38 @@ const DICT = {
     { ko:'하이키', term:'high key', clause:'in high key lighting', verified:true, categories:['person'] },
     { ko:'로우키', term:'low key', clause:'in low key lighting', verified:true, categories:['person'] },
   ],
+  /* 배경 — 스튜디오 배경(흐리게 · 단색)과 실내는 풍경 · 건축 주제에 맞지 않는다.
+     태그가 없으면 「산 풍경 + 단색 배경」처럼 모순된 조합을 권하게 된다 */
   environment: [
     { ko:'좁은 골목', term:'narrow alley', clause:'in a narrow alley', verified:true },
     { ko:'도시 거리', term:'city street', clause:'on a city street', verified:true },
     { ko:'숲', term:'forest', clause:'in a forest', verified:true },
-    { ko:'실내 창가', term:'sunlit room', clause:'in a sunlit room by the window', verified:true },
-    { ko:'배경 흐리게', term:'blurred background', clause:'against a blurred background', verified:true },
-    { ko:'단색 배경', term:'solid color backdrop', clause:'against a solid color backdrop', verified:true },
+    { ko:'들판', term:'open field', clause:'in an open field', categories:['landscape','person','animal'] },
+    { ko:'해안', term:'rocky coastline', clause:'along a rocky coastline', categories:['landscape','architecture'] },
+    { ko:'실내 창가', term:'sunlit room', clause:'in a sunlit room by the window', verified:true,
+      categories:['person','animal','object'] },
+    { ko:'책상 위', term:'on a wooden desk', clause:'resting on a wooden desk',
+      categories:['object'] },
+    { ko:'배경 흐리게', term:'blurred background', clause:'against a blurred background', verified:true,
+      categories:['person','animal','object'] },
+    { ko:'단색 배경', term:'solid color backdrop', clause:'against a solid color backdrop', verified:true,
+      categories:['person','animal','object'] },
   ],
+  /* 어휘를 매체 중립으로 둔다. `photographed from…` 이라고 쓰면
+     수채화·애니를 요청해도 문장이 「사진」이라고 말해 화풍이 묻힌다 (2026-09-14 실측) */
   composition_angle: [
-    { ko:'아래에서 올려다봄', term:'low angle', clause:'photographed from a low angle looking up', verified:true },
-    { ko:'지면에 붙여서', term:'ground level', clause:'photographed from ground level', verified:true },
-    { ko:'눈높이', term:'eye level', clause:'photographed at eye level', verified:true },
-    { ko:'위에서 내려다봄', term:'high angle', clause:'photographed from a high angle looking down', verified:true },
-    { ko:'기울여서', term:'dutch angle', clause:'photographed with a tilted dutch angle', verified:true },
+    { ko:'아래에서 올려다봄', term:'low angle', clause:'seen from a low angle looking up', verified:true },
+    { ko:'지면에 붙여서', term:'ground level', clause:'seen from ground level', verified:true },
+    { ko:'눈높이', term:'eye level', clause:'seen at eye level', verified:true },
+    { ko:'위에서 내려다봄', term:'high angle', clause:'seen from a high angle looking down', verified:true },
+    { ko:'기울여서', term:'dutch angle', clause:'at a tilted dutch angle', verified:true },
   ],
   composition_shot: [
-    { ko:'아주 넓게', term:'extreme wide shot', clause:'framed as an extreme wide shot', verified:true },
-    { ko:'넓게', term:'wide shot', clause:'framed as a wide shot', verified:true },
-    { ko:'상반신', term:'medium shot', clause:'framed as a medium shot', verified:true },
-    { ko:'얼굴 클로즈업', term:'close-up', clause:'framed as a close-up', verified:true },
-    { ko:'접사', term:'macro', clause:'framed as a macro shot', verified:true },
+    { ko:'아주 넓게', term:'extreme wide shot', clause:'in an extreme wide shot', verified:true },
+    { ko:'넓게', term:'wide shot', clause:'in a wide shot', verified:true },
+    { ko:'상반신', term:'medium shot', clause:'in a medium shot', verified:true },
+    { ko:'얼굴 클로즈업', term:'close-up', clause:'in a close-up', verified:true },
+    { ko:'접사', term:'macro', clause:'in extreme macro detail', verified:true },
     { ko:'거대해 보이게', term:'towering', clause:'towering over the frame', verified:true },
     { ko:'아주 작게', term:'tiny', clause:'tiny within a vast space', verified:true },
   ],
@@ -405,15 +460,130 @@ const DICT = {
     { ko:'흑백', term:'black and white', clause:'in black and white', verified:true },
     { ko:'향수 어린', term:'nostalgic', clause:'with a nostalgic feel', verified:true },
   ],
+  /* 화풍 — 문장 머리에 들어간다. 「A photograph of …」 처럼.
+     매뉴얼 §1-2 ⑥ 의 「표현 범위」에 적어둔 목록을 선택지로 옮긴 것이다.
+     photorealistic 은 OpenAI 공식이 사실적 결과를 원하면 직접 쓰라고 명시했다(등급 A). */
+  style: [
+    { ko:'사진', term:'photograph', clause:'A photograph', verified:true },
+    { ko:'사실적인 사진', term:'photorealistic photograph', clause:'A photorealistic photograph', verified:true },
+    { ko:'영화 장면', term:'cinematic film still', clause:'A cinematic film still' },
+    { ko:'필름 사진', term:'35mm film photograph', clause:'A 35mm film photograph' },
+    { ko:'일러스트', term:'illustration', clause:'An illustration', verified:true },
+    { ko:'수채화', term:'watercolor painting', clause:'A watercolor painting' },
+    { ko:'유화', term:'oil painting', clause:'An oil painting' },
+    { ko:'연필 스케치', term:'pencil sketch', clause:'A pencil sketch' },
+    { ko:'펜 드로잉', term:'ink line drawing', clause:'An ink line drawing' },
+    { ko:'애니', term:'anime illustration', clause:'An anime illustration', verified:true },
+    { ko:'애니메이션 (2D)', term:'2D animation still', clause:'A still frame from a 2D animated film' },
+    { ko:'애니메이션 (3D)', term:'3D animated film still', clause:'A still frame from a 3D animated film' },
+    { ko:'만화', term:'comic book illustration', clause:'A comic book illustration' },
+    { ko:'콘셉트 아트', term:'concept art', clause:'A piece of concept art' },
+    { ko:'3D 렌더', term:'3D render', clause:'A 3D render', verified:true },
+    { ko:'벡터 · 플랫', term:'flat vector illustration', clause:'A flat vector illustration' },
+    { ko:'픽셀 아트', term:'pixel art', clause:'A pixel art image' },
+  ],
+
+  /* ── 아래는 팀 피드백 1·2 로 추가한 기준들 ──
+     영어 표현은 담당 판단(등급 D)이라 verified 를 붙이지 않는다 -> 화면에 「AI 제안」으로 나온다 */
+
+  // 인물 전용 — 표정은 인물 이미지에서 가장 크게 바뀌는 요소다
+  expression: [
+    { ko:'웃는', term:'smiling', clause:'smiling', categories:['person'] },
+    { ko:'무표정', term:'neutral expression', clause:'with a neutral expression', categories:['person'] },
+    { ko:'진지한', term:'serious', clause:'with a serious look', categories:['person'] },
+    { ko:'놀란', term:'surprised', clause:'looking surprised', categories:['person'] },
+    { ko:'생각에 잠긴', term:'pensive', clause:'looking pensive', categories:['person'] },
+  ],
+  // 자세·동작 — 인물과 동물이 선택지를 나눠 쓴다 (categories 로 갈린다)
+  pose: [
+    { ko:'서 있는', term:'standing', clause:'standing', categories:['person'] },
+    { ko:'앉은', term:'sitting', clause:'sitting', categories:['person'] },
+    { ko:'걷는', term:'walking', clause:'walking', categories:['person'] },
+    { ko:'돌아보는', term:'looking back over the shoulder', clause:'looking back over the shoulder', categories:['person'] },
+    { ko:'기대선', term:'leaning against a wall', clause:'leaning against a wall', categories:['person'] },
+    { ko:'웅크린', term:'curled up', clause:'curled up', categories:['animal'] },
+    { ko:'자는', term:'asleep', clause:'fast asleep', categories:['animal'] },
+    { ko:'뛰는', term:'mid-leap', clause:'caught mid-leap', categories:['animal'] },
+    { ko:'하품하는', term:'yawning', clause:'yawning', categories:['animal'] },
+    { ko:'가만히 응시하는', term:'staring at the camera', clause:'staring straight at the camera', categories:['animal'] },
+  ],
+  outfit: [
+    { ko:'캐주얼', term:'casual clothes', clause:'in casual clothes', categories:['person'] },
+    { ko:'정장', term:'a tailored suit', clause:'in a tailored suit', categories:['person'] },
+    { ko:'코트', term:'a long coat', clause:'in a long coat', categories:['person'] },
+    { ko:'한복', term:'hanbok', clause:'wearing hanbok', categories:['person'] },
+    { ko:'운동복', term:'athletic wear', clause:'in athletic wear', categories:['person'] },
+  ],
+  // 재질 — 사물 이미지를 지배하는 요소. 동물은 털, 건축은 건축재로 갈린다
+  material: [
+    { ko:'세라믹', term:'matte ceramic', clause:'made of matte ceramic', categories:['object'] },
+    { ko:'금속', term:'brushed metal', clause:'made of brushed metal', categories:['object'] },
+    { ko:'나무', term:'weathered wood', clause:'made of weathered wood', categories:['object'] },
+    { ko:'유리', term:'clear glass', clause:'made of clear glass', categories:['object'] },
+    { ko:'플라스틱', term:'glossy plastic', clause:'made of glossy plastic', categories:['object'] },
+    { ko:'천 · 직물', term:'woven fabric', clause:'made of woven fabric', categories:['object'] },
+    { ko:'부드러운 털', term:'soft fluffy fur', clause:'with soft fluffy fur', categories:['animal'] },
+    { ko:'짧은 털', term:'short smooth fur', clause:'with short smooth fur', categories:['animal'] },
+    { ko:'깃털', term:'sleek feathers', clause:'with sleek feathers', categories:['animal'] },
+    { ko:'콘크리트', term:'exposed concrete', clause:'built of exposed concrete', categories:['architecture'] },
+    { ko:'벽돌', term:'red brick', clause:'built of red brick', categories:['architecture'] },
+    { ko:'유리 · 강철', term:'glass and steel', clause:'built of glass and steel', categories:['architecture'] },
+    { ko:'목조', term:'timber', clause:'built of timber', categories:['architecture'] },
+  ],
+  /* 개수 — 「정확한 개수는 어렵다」(KNOWN_HARD.counting)와 모순되지 않게 **범위로** 묻는다.
+     셋 이상을 고르면 warn 을 띄워 한계를 그 자리에서 알린다.
+     근거도 「1~2개는 잘 나오지만 여러 개는 대략적」이라 일치한다 */
+  /* 개수는 **주어에 반영**한다 (`three dogs on a walk`). 그래서 clause 가 비어 있다.
+     별도 문장으로 두면 「a dog … There are three of them」 처럼 모순이 되고
+     모델은 주어를 따른다 (2026-09-14 실측). 키워드 스타일에서는 term 이 쓰인다. */
+  count: [
+    { ko:'하나', term:'a single subject', clause:'',
+      categories:['person','animal','object'] },
+    { ko:'둘', term:'two subjects', clause:'',
+      categories:['person','animal','object'] },
+    { ko:'셋', term:'three subjects', clause:'',
+      categories:['person','animal','object'],
+      warn:'셋부터는 정확한 수가 안 맞고, 털·색 같은 묘사가 일부에만 붙을 수 있어요' },
+    { ko:'여럿 (대략)', term:'several subjects', clause:'',
+      categories:['person','animal','object'],
+      warn:'여러 개는 수를 맞추기 어렵고 묘사가 뒤섞이기 쉬워요. 「많다」는 느낌까지만 전달됩니다' },
+  ],
+  weather: [
+    { ko:'맑음', term:'clear sky', clause:'under a clear sky', categories:['landscape','architecture'] },
+    { ko:'흐림', term:'overcast', clause:'on an overcast day', categories:['landscape','architecture'] },
+    { ko:'비', term:'rain', clause:'in the rain', categories:['landscape','architecture'] },
+    { ko:'눈', term:'snowfall', clause:'in falling snow', categories:['landscape','architecture'] },
+    { ko:'안개', term:'fog', clause:'wrapped in fog', categories:['landscape','architecture'] },
+  ],
+  season: [
+    { ko:'봄', term:'spring', clause:'in spring with new green', categories:['landscape'] },
+    { ko:'여름', term:'summer', clause:'in deep summer', categories:['landscape'] },
+    { ko:'가을', term:'autumn', clause:'in autumn with turning leaves', categories:['landscape'] },
+    { ko:'겨울', term:'winter', clause:'in winter when everything is bare', categories:['landscape'] },
+  ],
+  arch_style: [
+    { ko:'현대적', term:'contemporary architecture', clause:'in a contemporary style', categories:['architecture'] },
+    { ko:'고전적', term:'classical architecture', clause:'in a classical style', categories:['architecture'] },
+    { ko:'산업적', term:'industrial architecture', clause:'in an industrial style', categories:['architecture'] },
+    { ko:'한국 전통', term:'traditional Korean architecture', clause:'in traditional Korean style', categories:['architecture'] },
+  ],
+
   time_of_day: [
-    { ko:'이른 아침', term:'early morning', clause:'in the early morning', verified:true, categories:['landscape','architecture'] },
-    { ko:'한낮', term:'midday', clause:'at midday', verified:true, categories:['landscape','architecture'] },
-    { ko:'해질 무렵', term:'dusk', clause:'at dusk', verified:true, categories:['landscape','architecture'] },
-    { ko:'한밤', term:'night', clause:'at night', verified:true, categories:['landscape','architecture'] },
+    { ko:'이른 아침', term:'early morning', clause:'in the early morning', verified:true },
+    { ko:'한낮', term:'midday', clause:'at midday', verified:true },
+    { ko:'해질 무렵', term:'dusk', clause:'at dusk', verified:true },
+    { ko:'한밤', term:'night', clause:'at night', verified:true },
   ],
 };
 
 const QUESTIONS = {
+  /* 화풍이 1순위다 — 사진이냐 유화냐가 정해지면 **나머지 기준의 해석이 달라진다.**
+     「부드러운 확산광」은 사진에서와 수채화에서 다른 뜻이다.
+     매뉴얼 §1-2 ⑥ 의 「묻지 않는다」를 뒤집었다. 대신 좌측 셀렉터를 없애
+     「같은 것을 두 번 묻지 않는다」는 원칙은 지킨다 */
+  style:             { priority:0, group:1, q0:'어떤 그림체로 만들까요?',
+    q1:'화풍을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'사진인지 그림인지에 따라 나머지 선택의 뜻이 달라집니다' },
   lighting:          { priority:1, group:1, q0:'빛은 어떤 느낌인가요?',
     q1:'빛을 더 구체적으로 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
     why:'공식 가이드 네 곳이 모두 조명을 별도 항목으로 둡니다' },
@@ -429,22 +599,58 @@ const QUESTIONS = {
   mood:              { priority:5, group:3, q0:'어떤 색감과 기분인가요?',
     q1:'분위기를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
     why:'비워두면 모델 기본값이 나옵니다' },
+  /* 카테고리 잠금을 풀었다 (2026-09-14) — 실내 인물에도 「한밤」이 의미가 있다.
+     창밖 빛과 분위기가 달라진다. 풍경에서 특히 크게 바뀔 뿐 전용은 아니다 */
   time_of_day:       { priority:6, group:3, q0:'시간대는 언제인가요?',
     q1:'시간대를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
-    why:'풍경에서는 결과를 크게 바꿉니다' },
+    why:'빛의 색과 방향이 함께 달라집니다' },
+
+  /* ── 카테고리 전용 기준 (팀 피드백 1·2) ──
+     categories 가 있으면 **그 카테고리에서만 묻는다.** 없으면 공통이다.
+     카테고리가 아직 안 정해졌으면 공통 기준만 묻고, 정하는 순간 다시 계산한다 */
+  expression:  { priority:2, group:1, q0:'어떤 표정인가요?',
+    q1:'표정을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'인물 이미지에서 가장 크게 바뀌는 부분입니다', categories:['person'] },
+  pose:        { priority:3, group:1, q0:'어떤 자세나 동작인가요?',
+    q1:'자세를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'비워두면 정면으로 서 있는 모습에 수렴합니다', categories:['person','animal'] },
+  material:    { priority:3, group:1, q0:'무엇으로 만들어졌나요?',
+    q1:'재질을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'재질이 사물의 인상을 거의 결정합니다', categories:['object','animal','architecture'] },
+  arch_style:  { priority:4, group:1, q0:'어떤 양식인가요?',
+    q1:'양식을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'건축은 양식이 형태를 규정합니다', categories:['architecture'] },
+  count:       { priority:5, group:2, q0:'몇 개가 보이나요?',
+    q1:'개수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'1~2개는 잘 맞지만 여러 개는 대략적으로 나옵니다',
+    categories:['person','animal','object'] },
+  outfit:      { priority:7, group:3, q0:'무엇을 입고 있나요?',
+    q1:'의상을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'인물의 맥락을 크게 바꿉니다', categories:['person'] },
+  weather:     { priority:6, group:3, q0:'날씨는 어떤가요?',
+    q1:'날씨를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'풍경의 공기와 빛을 함께 바꿉니다', categories:['landscape','architecture'] },
+  season:      { priority:7, group:3, q0:'어느 계절인가요?',
+    q1:'계절을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    why:'색과 식생이 통째로 달라집니다', categories:['landscape'] },
 };
 
 const CATEGORIES = { person:'인물', animal:'동물', object:'사물', landscape:'풍경', architecture:'건축' };
 
 /* 알려진 한계 — 「기준에 없음」의 여집합이 아니라 명시 목록 */
 const KNOWN_HARD = {
-  hands:   { ko:'손 · 손가락', hints:['손가락','손 모양','손모양','핸드'],
+  hands:   { ko:'손 · 손가락', hints:['손가락','손 모양','손모양','핸드','손이 이상','손가락이'],
     msg:'손 모양은 문장으로 고치기 어려운 편이에요. 시드를 바꿔 몇 번 더 뽑는 쪽이 빠릅니다.' },
-  text:    { ko:'화면 속 글자', hints:['글자','글씨','텍스트','철자'],
+  // '재질' 같은 말이 text 로 오판되는 일이 있었다. 힌트는 글자에 한정한다
+  text:    { ko:'화면 속 글자', hints:['글자','글씨','텍스트','철자','간판 글','문구가'],
     msg:'화면 속 글자는 철자가 깨지기 쉬워요. 글자가 중요하면 나중에 편집으로 넣는 쪽이 확실합니다.' },
-  anatomy: { ko:'해부학', hints:['팔이','다리가','관절','비율이 이상'],
+  anatomy: { ko:'해부학', hints:['팔이','다리가','관절','비율이 이상','몸이 이상','자세가 이상'],
     msg:'팔다리·관절은 문장으로 고치기 어려운 편이에요. 구도를 바꿔 가리는 쪽이 빠릅니다.' },
-  counting:{ ko:'정확한 개수', hints:['개로','개씩','두 개','세 개','네 개','다섯','갯수','개수'],
+  counting:{ ko:'정확한 개수',
+    // 교차 검증이 이 목록에만 의존하므로 빈틈이 곧 오폐기다.
+    // 「사람이 몇 명인지 안 맞아요」가 여기 안 걸려서 넓혔다.
+    hints:['개로','개씩','두 개','세 개','네 개','다섯','갯수','개수',
+           '몇 명','명인지','명이','몇 개','몇 마리','수가 안','개수가'],
     msg:'정확한 개수는 맞추기 어려운 편이에요. 1~2개는 잘 나오지만 여러 개는 대략적으로 나옵니다.' },
 };
 
@@ -453,6 +659,11 @@ const CONFLICTS = [
   ['low angle','high angle'], ['low angle','eye level'],
   ['high angle','ground level'], ['macro','extreme wide shot'],
   ['high key','low key'], ['towering','tiny'],
+  // 새 기준의 충돌쌍
+  ['clear sky','rain'], ['clear sky','overcast'], ['clear sky','fog'], ['rain','snowfall'],
+  ['spring','winter'], ['summer','winter'],
+  ['smiling','serious'], ['standing','sitting'], ['asleep','mid-leap'],
+  ['a single subject','two subjects'], ['a single subject','several subjects'],
 ];
 const VAGUE_KO = ['예쁜','예쁘게','좋은','좋게','멋진','멋지게','고화질','퀄리티','분위기 있게'];
 
@@ -465,12 +676,21 @@ const STYLES = {
 
 /* mock 힌트 */
 const MOCK_HINTS = {
+  style:['사진','일러스트','그림','애니','만화','수채','유화','스케치','3D','렌더','픽셀','영화','필름','콘셉트'],
   lighting:['빛','조명','역광','노을','네온','간판','햇','그림자','어둡','밝','석양','불빛','새벽'],
-  environment:['골목','거리','도시','숲','바다','산','실내','방','카페','들판','배경','창가'],
+  environment:['골목','거리','도시','숲','바다','산','실내','방','카페','들판','배경','창가','해안','책상'],
   composition_angle:['위에서','아래에서','올려다','내려다','눈높이','기울'],
   composition_shot:['클로즈업','전신','상반신','접사','넓게','멀리','가까이','거대','작게'],
   mood:['차분','쨍','파스텔','흑백','음울','따뜻','차가운','향수'],
   time_of_day:['아침','낮','저녁','밤','새벽','해질'],
+  expression:['표정','웃','미소','무표정','진지','놀란'],
+  pose:['자세','포즈','서 있','앉','걷','웅크','자고','뛰','하품','응시'],
+  outfit:['입','의상','옷','정장','코트','한복','운동복'],
+  material:['재질','재료','세라믹','금속','나무','유리','플라스틱','천','털','깃털','콘크리트','벽돌'],
+  count:['개','마리','명','하나','둘','셋','여럿','몇'],
+  weather:['날씨','맑','흐림','비','눈','안개'],
+  season:['계절','봄','여름','가을','겨울'],
+  arch_style:['양식','현대','고전','산업','전통'],
 };
 const MOCK_CAT = {
   person:['사람','인물','소녀','소년','남자','여자','아이','얼굴'],
@@ -495,15 +715,46 @@ const MOCK_ASKBACK = {
     {ko:'코트',en:'a long coat'},{ko:'운동복',en:'athletic wear'}] },
 };
 
-const AXIS_KO = { subject:'주제', lighting:'조명', environment:'배경',
-  composition_angle:'구도 · 앵글', composition_shot:'구도 · 샷', mood:'색 · 분위기', time_of_day:'시간대' };
-const ORDER = ['subject','environment','lighting','time_of_day','composition_shot','composition_angle','mood'];
+const AXIS_KO = { subject:'주제', style:'화풍', lighting:'조명', environment:'배경',
+  composition_angle:'구도 · 앵글', composition_shot:'구도 · 샷', mood:'색 · 분위기', time_of_day:'시간대',
+  expression:'표정', pose:'자세 · 동작', outfit:'의상', material:'재질',
+  count:'개수', weather:'날씨', season:'계절', arch_style:'양식' };
+
+/* 프롬프트에 넣는 순서 */
+const ORDER = ['subject','expression','pose','outfit','material','arch_style',
+  'environment','weather','season','lighting','time_of_day',
+  'composition_shot','composition_angle','mood','count'];
+
+/* 서술형 조립에서 어느 문장에 들어갈지.
+   **여기 없으면 서술형 프롬프트에 안 들어간다** — 기준을 추가하면 반드시 등록한다.
+   전에는 assemble() 안에 하드코딩돼 있어서 새 기준이 조용히 빠졌다. */
+const SLOT = {
+  subject:1, expression:1, pose:1, outfit:1, material:1, arch_style:1,
+  environment:2, weather:2, season:2, lighting:2, time_of_day:2,
+  composition_shot:3, composition_angle:3,
+  mood:4,
+  count:5,   // 개수는 문장을 따로 둔다. 주어에 끼워 넣으면 어색해진다
+};
 
 /* ══════════════════════════════════════════════════════════════
    2. 상태
    ══════════════════════════════════════════════════════════════ */
 
-const S = { coachOn:false, llmCalls:0, inflight:0, cancel:false, uid:0, sess:null };
+const S = { coachOn:false, llmCalls:0, inflight:0, cancel:false, uid:0, sess:null,
+  /* 판정 품질 집계 — 모델을 바꿔가며 고르려면 폐기가 숫자로 보여야 한다.
+     judged  판정을 시도한 횟수 (mock 포함)
+     term    사전 밖 term 이라 버린 횟수
+     extra   extra 에 한국어가 섞여 버린 횟수
+     askback 되묻기 스키마 위반으로 자유 입력만 남긴 횟수
+     parse   JSON 파싱 실패 · 호출 자체 실패 */
+  vc: { judged:0, term:0, extra:0, askback:0, parse:0, hard:0, subject:0 },
+  /* 호출 트레이스. 한 줄이 한 호출이다.
+     node  어느 단계에서 불렀나 (F12 로는 알 수 없는 정보)
+     kind  llm | image
+     ok    성공 여부
+     ms    브라우저가 잰 총시간
+     ext   상대가 스스로 보고한 시간 — ollama load/eval, 프록시 took_sec */
+  trace: [], node:'-' };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -524,7 +775,96 @@ function log(msg, cls){
   el.textContent = new Date().toLocaleTimeString('ko-KR',{hour12:false}) + '  ' + msg;
   $('log').prepend(el);
 }
-function bumpCall(){ S.llmCalls++; $('callnote').textContent = 'LLM 호출 ' + S.llmCalls + '건'; }
+function bumpCall(){ S.llmCalls++; renderCallNote(); }
+
+/* 검증에서 버린 것을 센다. 조용히 버리면 모델을 고를 근거가 없다. */
+function bumpV(kind, detail){
+  S.vc[kind] = (S.vc[kind] || 0) + 1;
+  if (detail) log('검증: ' + detail, 'e');
+  renderCallNote();
+}
+/* 지금 어느 단계인지. 호출 기록에 이 이름이 붙는다 */
+function atNode(name){ S.node = name; }
+
+function trace(kind, ok, ms, ext, detail){
+  S.trace.push({ at:new Date(), node:S.node, kind, ok, ms:Math.round(ms),
+    ext:ext || null, detail:detail || '' });
+  renderTrace();
+}
+
+function renderTrace(){
+  const el = $('trace'); if (!el) return;
+  const t = S.trace;
+  if (!t.length){ el.innerHTML = '<p class="note" style="margin:0">아직 호출이 없습니다</p>'; return; }
+
+  const agg = {};
+  for (const r of t){
+    const k = r.node + '|' + r.kind;
+    const a = agg[k] || (agg[k] = { node:r.node, kind:r.kind, n:0, fail:0, sum:0, max:0 });
+    a.n++; a.sum += r.ms; a.max = Math.max(a.max, r.ms);
+    if (!r.ok) a.fail++;
+  }
+  const rows = Object.values(agg).map(a =>
+    '<tr><td>' + esc(a.node) + '</td><td>' + (a.kind === 'llm' ? '🔵' : '🟢') + '</td>' +
+    '<td class="num">' + a.n + '</td>' +
+    '<td class="num' + (a.fail ? ' bad' : '') + '">' + (a.fail || '-') + '</td>' +
+    '<td class="num">' + (a.sum/a.n/1000).toFixed(1) + 's</td>' +
+    '<td class="num">' + (a.max/1000).toFixed(1) + 's</td></tr>').join('');
+
+  const fail = t.filter(r => !r.ok).length;
+  const tot = t.reduce((x,r) => x + r.ms, 0);
+  el.innerHTML =
+    '<table class="tr"><thead><tr><th>단계</th><th></th><th>건</th><th>실패</th>' +
+    '<th>평균</th><th>최대</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<div class="stat"><span>합계</span><b>' + t.length + '건 · ' + (tot/1000).toFixed(1) + 's</b></div>' +
+    '<div class="stat"><span>실패</span><b' + (fail ? ' class="bad"' : '') + '>' + fail + '건</b></div>' +
+    '<div class="row" style="gap:5px;margin-top:7px">' +
+    '<button class="btn sm" id="trjson">JSON</button>' +
+    '<button class="btn sm" id="trmmd">머메이드</button>' +
+    '<button class="btn sm" id="trclr">비우기</button></div>';
+  $('trjson').onclick = () => dumpTrace('json');
+  $('trmmd').onclick = () => dumpTrace('mermaid');
+  $('trclr').onclick = () => { S.trace = []; renderTrace(); };
+}
+
+/* 트레이스를 내보낸다. 다운로드는 막힐 수 있으니 새 창에 텍스트로 띄운다 */
+function dumpTrace(fmt){
+  const t = S.trace;
+  let body;
+  if (fmt === 'json'){
+    body = JSON.stringify({ generator:$('gmode').value, llm:llm(),
+      profile:profile(), counters:S.vc, calls:t }, null, 2);
+  } else {
+    // 실제 세션에서 시퀀스 다이어그램을 만든다. 손으로 그린 것과 달리 시간이 실측이다
+    const who = r => r.kind === 'llm' ? 'O' : 'X';
+    const lines = t.map(r =>
+      '    P' + (r.ok ? '->>' : '-x') + who(r) + ': ' + r.node +
+      (r.detail ? ' · ' + r.detail : '') + '\n' +
+      '    Note right of ' + who(r) + ': ' + (r.ms/1000).toFixed(1) + 's' +
+      (r.ext ? ' (' + r.ext + ')' : '') + (r.ok ? '' : ' · 실패'));
+    body = ['sequenceDiagram', '    autonumber',
+      '    participant P as 프로토타입', '    participant O as LLM', '    participant X as 이미지',
+      ...lines].join('\n');
+  }
+  const w = window.open('', '_blank');
+  if (!w){ log('팝업이 막혔습니다. 브라우저 설정을 확인하세요', 'e'); return; }
+  w.document.write('<title>트레이스 ' + fmt + '</title>' +
+    '<pre style="font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;padding:16px">' +
+    body.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</pre>');
+  w.document.close();
+}
+
+function renderCallNote(){
+  const v = S.vc, bad = v.term + v.extra + v.askback + v.parse + (v.hard||0) + (v.subject||0);
+  const rate = v.judged ? Math.round(bad / v.judged * 100) : 0;
+  $('callnote').textContent = 'LLM 호출 ' + S.llmCalls + '건' +
+    (v.judged ? ' · 판정 ' + v.judged + '회 · 폐기 ' + bad + '회 (' + rate + '%)' : '');
+  const d = $('vcnote');
+  if (d) d.innerHTML = !bad ? '<span class="s set">폐기 없음</span>' :
+    [['term','사전 밖 term'],['extra','extra 한국어'],['askback','되묻기 스키마'],
+     ['hard','한계 오판'],['subject','주제 미번역'],['parse','호출·파싱 실패']]
+      .filter(p => v[p[0]]).map(p => '<span class="s ai">' + p[1] + ' ' + v[p[0]] + '</span>').join(' ');
+}
 
 /* ══════════════════════════════════════════════════════════════
    3. LLM
@@ -536,11 +876,32 @@ async function ollamaJson(sys, user){
   const res = await fetch(a.base + '/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ model:a.model, stream:false, format:'json', options:{temperature:0},
       messages:[{role:'system',content:sys},{role:'user',content:user}] }) });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (!res.ok){ trace('llm', false, performance.now()-t0, null, 'HTTP ' + res.status);
+    throw new Error('HTTP ' + res.status); }
   const j = await res.json();
-  log('LLM ' + Math.round(performance.now()-t0) + 'ms', 'g');
-  try { return JSON.parse((j.message && j.message.content) || '{}'); }
-  catch(e){ throw new Error('JSON 파싱 실패'); }
+  const ms = performance.now() - t0;
+
+  // ollama 는 스스로 잰 시간을 나노초로 준다. 버리지 말고 쓴다 —
+  // 모델 로딩과 실제 추론이 분리돼야 「느린 게 무엇 때문인지」를 말할 수 있다.
+  const ns = v => (typeof v === 'number' ? v/1e6 : null);
+  const load = ns(j.load_duration), pe = ns(j.prompt_eval_duration), ev = ns(j.eval_duration);
+  const ext = [load != null ? '로딩 ' + (load/1000).toFixed(1) + 's' : '',
+    pe != null ? '입력 ' + Math.round(pe) + 'ms/' + (j.prompt_eval_count||0) + 'tok' : '',
+    ev != null ? '생성 ' + Math.round(ev) + 'ms/' + (j.eval_count||0) + 'tok' : ''
+  ].filter(Boolean).join(' · ');
+  // 로컬 모델이라 비용이 0 인데 「토큰」이 요금처럼 읽혀 오해가 있었다.
+  // 숫자는 작업량 측정치다. 원격 모델을 붙이면 이 문구를 바꿔야 한다
+  log('LLM ' + Math.round(ms) + 'ms' + (ext ? ' — ' + ext : '') +
+    (llm().mode === 'ollama' ? ' · 로컬 · 비용 0' : ''), 'g');
+
+  try {
+    const parsed = JSON.parse((j.message && j.message.content) || '{}');
+    trace('llm', true, ms, ext, llm().model);
+    return parsed;
+  } catch(e){
+    trace('llm', false, ms, ext, 'JSON 파싱 실패');
+    throw new Error('JSON 파싱 실패');
+  }
 }
 
 /* 사전을 프롬프트에 넣는다. ko 를 함께 줘야 한국어 매칭이 된다.
@@ -550,16 +911,86 @@ function dictForPrompt(){
     ax + '\n' + es.map(e => '  ' + e.ko + ' -> ' + e.term).join('\n')).join('\n');
 }
 
+/* 알려진 한계를 **한국어 힌트와 함께** 보낸다.
+   영어 키 이름만 주면 모델이 뜻을 추측한다 — 실측에서 `text` 를 「텍스처」로 오해해
+   「플라스틱 재질」·「젖은 아스팔트」를 못 고치는 영역으로 오판했다.
+   힌트는 KNOWN_HARD 에 이미 있었는데 mockClassify 만 쓰고 있었다. */
+/* 막연한 표현 목록. 이것도 코드에만 있고 LLM 에게는 안 보내고 있었다 —
+   그래서 「좀 예쁘게」를 beautifully 로 번역해버렸다. 번역할 게 아니라 되물어야 한다. */
+function vagueForPrompt(){ return VAGUE_KO.map(v => '「' + v + '」').join(' · '); }
+
+function hardForPrompt(){
+  return Object.entries(KNOWN_HARD).map(([k, v]) =>
+    '  ' + k + ' = ' + v.ko + ' (이런 말이 나오면: ' + v.hints.join(', ') + ')').join('\n');
+}
+
+/* 주제만 다시 묻는 작은 호출.
+   큰 프롬프트가 여러 일을 동시에 시키면 한두 개를 빠뜨린다 —
+   집중된 프롬프트가 훨씬 잘 듣는다는 것을 classify 에서 확인했다. */
+async function translateSubject(text){
+  try {
+    const o = await ollamaJson(
+      '한국어를 영어 명사구 하나로 옮긴다. 관사를 붙이고 동작·상태도 함께 옮긴다.\n' +
+      '  「졸고있는 고양이」 -> {"en":"a dozing cat"}\n' +
+      '  「커피잔」        -> {"en":"a coffee cup"}\n' +
+      '설명 없이 {"en":"..."} 만 출력한다. 한국어를 쓰면 안 된다.', text);
+    const en = (o && typeof o.en === 'string') ? o.en.trim() : '';
+    if (en && !/[가-힣]/.test(en)){ log('주제 재번역 성공 -> ' + en, 'g'); return en; }
+  } catch(e){ log('주제 재번역 실패: ' + e.message, 'e'); }
+  return null;
+}
+
+/* 주어를 개수에 맞춰 다시 옮긴다.
+   「산책하는 강아지」 + 3 -> "three dogs on a walk"
+   복수형이 불규칙한 경우(person/people, sheep/sheep)가 많아 코드로 하면 틀린다. */
+async function subjectWithCount(ko, cntKo){
+  if (llm().mode === 'mock') return null;      // mock 에는 번역기가 없다
+  try {
+    const o = await ollamaJson(
+      '한국어 주제를 **개수에 맞춘** 영어 명사구 하나로 옮긴다.\n' +
+      '복수면 수사를 앞에 붙이고 명사를 복수형으로 만든다. 관사 a/an 은 쓰지 않는다.\n' +
+      '  「산책하는 강아지」 · 셋   -> {"en":"three dogs on a walk"}\n' +
+      '  「커피잔」 · 둘          -> {"en":"two coffee cups"}\n' +
+      '  「웃는 노인」 · 여럿      -> {"en":"several elderly people laughing"}\n' +
+      '  「고양이」 · 하나        -> {"en":"a cat"}\n' +
+      '설명 없이 {"en":"..."} 만 출력한다. 한국어를 쓰면 안 된다.',
+      ko + ' · ' + cntKo);
+    const en = (o && typeof o.en === 'string') ? o.en.trim() : '';
+    if (en && !/[가-힣]/.test(en)){ log('주어에 개수 반영 -> ' + en, 'g'); return en; }
+    bumpV('subject', '개수 반영 실패 -> 단수 주어를 그대로 씀');
+  } catch(e){ bumpV('subject', '개수 반영 호출 실패 -> ' + e.message); }
+  return null;
+}
+
 async function parseAxes(text){
   if (llm().mode === 'mock') return mockParseAxes(text);
   const out = await ollamaJson(
-    '이미지 프롬프트 분석기다. 사용자의 한국어 입력에서 각 기준이 채워졌는지 판정한다.\n' +
-    '기준: subject, ' + Object.keys(QUESTIONS).join(', ') + '\n' +
-    'level 은 0=언급 없음, 1=막연함, 2=구체적.\n' +
-    'subject 에만 value_en(영어 명사구)과 subject_count(주체 개수)를 채운다.\n' +
-    'category 는 person|animal|object|landscape|architecture 중 하나. 애매하면 null.\n' +
+    '너는 한국어 이미지 요청을 분석해 영어 프롬프트의 재료를 뽑는다.\n\n' +
+    '# 판정할 기준\n' +
+    'subject, ' + Object.keys(QUESTIONS).join(', ') + '\n' +
+    'level 은 0=언급 없음, 1=막연함, 2=구체적.\n\n' +
+    '# subject 가 가장 중요하다\n' +
+    '**value_en 은 반드시 영어 명사구로 채운다. 비워두거나 한국어를 쓰면 안 된다.**\n' +
+    '사용자가 무엇을 그리려는지가 여기 담기고, 이 값이 없으면 프롬프트가 성립하지 않는다.\n' +
+    '관사를 붙이고, 동작이나 상태가 있으면 함께 옮긴다.\n' +
+    '  「졸고있는 고양이」      -> value_en: "a dozing cat"\n' +
+    '  「비 오는 밤 도시 골목」  -> value_en: "a city alley on a rainy night"\n' +
+    '  「커피잔」             -> value_en: "a coffee cup"\n' +
+    '  「한복 입은 여자」       -> value_en: "a woman wearing hanbok"\n' +
+    'subject_count 는 화면에 보일 주체의 수(정수). 모르면 1.\n\n' +
+    '# category\n' +
+    'person|animal|object|landscape|architecture 중 하나. 애매하면 null.\n\n' +
+    '# 출력 예시\n' +
+    '{"subject":{"value_ko":"졸고있는 고양이","value_en":"a dozing cat","subject_count":1},' +
+    '"category":"animal","lighting":{"level":0},"environment":{"level":0}}\n\n' +
     'JSON 만 출력한다.', text);
-  return normalizeParsed(out, text);
+  const parsed = normalizeParsed(out, text);
+  // 주제를 못 옮겼으면 그것만 다시 묻는다. 여기서 실패하면 프롬프트에 한국어가 남는다
+  if (!parsed.axes.subject.value_en){
+    bumpV('subject', '주제 value_en 이 비었다 -> 재번역 시도');
+    parsed.axes.subject.value_en = await translateSubject(text);
+  }
+  return parsed;
 }
 function mockParseAxes(text){
   const axes = {};
@@ -587,8 +1018,11 @@ function normalizeParsed(out, text){
     axes[ax] = { level:lv, value_ko:(v && v.value_ko) || null };
   }
   const s = (out && out.subject) || {};
+  let ven = typeof s.value_en === 'string' ? s.value_en.trim() : '';
+  // 주제에 한국어가 남으면 프롬프트에 그대로 실려 나간다. 다른 기준보다 치명적이다
+  if (ven && /[가-힣]/.test(ven)){ bumpV('subject', '주제 value_en 에 한국어 -> 폐기 (' + ven + ')'); ven = ''; }
   axes.subject = { level:2, value_ko:s.value_ko || text.trim(),
-    value_en: typeof s.value_en === 'string' && s.value_en.trim() ? s.value_en.trim() : null,
+    value_en: ven || null,
     subject_count: Number.isInteger(s.subject_count) ? s.subject_count : 1 };
   return { axes, category: CATEGORIES[out && out.category] ? out.category : null };
 }
@@ -598,29 +1032,99 @@ async function classify(text, askedAxis, allowAskback){
   let out;
   if (llm().mode === 'mock') out = mockClassify(text, askedAxis);
   else out = await ollamaJson(
-    '아래는 검증된 표현 사전이다. 기준별로 「한국어 -> 영어」다.\n\n' + dictForPrompt() +
-    '\n\n알려진 한계 항목: ' + Object.keys(KNOWN_HARD).join(', ') +
-    '\n\n사용자의 한국어 표현을 받아서 판정한다.\n' +
-    '1) 알려진 한계에 해당하면 hard_limit 에 항목명을 넣고 나머지는 null\n' +
-    '2) 어느 기준인지 axis 에 넣는다 (없으면 null)\n' +
-    '3) 사전에서 의미가 맞는 term 을 고른다. 반드시 사전에 있는 값. 없으면 null\n' +
-    '4) 사전에 없지만 버리면 안 되는 정보는 extra(영어)로 뺀다\n' +
-    '5) 원하는 방향이 담겨 있으면 direction=true, 없으면 false\n' +
-    '6) direction=false 이고 되묻기가 허용되면 askback 을 만든다\n' +
-    '   (질문 1개, 선택지 3~6개, 각 선택지에 ko/en. 부정형 금지. 주체를 늘리지 말 것)\n' +
-    'JSON 만 출력한다.', text);
+    '너는 한국어 이미지 프롬프트를 영어로 옮기는 판정기다.\n\n' +
+    '# 검증된 표현 사전 (기준별 「한국어 -> 영어」)\n' + dictForPrompt() +
+    '\n\n# 알려진 한계 — 프롬프트로 고치기 어려운 것들\n' + hardForPrompt() +
+    '\n\nhard_limit 에 쓸 수 있는 값은 위 네 개(' + Object.keys(KNOWN_HARD).join(' / ') +
+    ') 뿐이다. **다른 값을 만들어 쓰면 버려진다.** 기준 이름을 넣어서도 안 된다.\n' +
+    '**힌트에 적힌 낱말이 입력 문장에 글자 그대로 들어 있을 때만** hard_limit 을 쓴다. ' +
+    '뜻이 비슷해 보이는 것으로는 쓰지 않는다 — 예를 들어 「재질」은 text 가 아니다.\n' +
+    'hard_limit 을 쓸 때는 extra 를 비운다 — 번역하지 않는다.\n' +
+    '힌트에 없는 말이면 hard_limit 은 null 이다. ' +
+    '재질 · 사물 · 날씨 · 배경은 여기 해당하지 않는다 — 그건 문장으로 잘 고쳐진다.\n' +
+    '\n# 막연한 표현 — 번역하지 말고 되묻는다\n' +
+    '아래 말만 있고 구체적인 방향이 없으면 direction=false 로 두고 askback 을 만든다.\n' +
+    '  ' + vagueForPrompt() + '\n' +
+    '「예쁘게」를 beautifully 로 옮기면 안 된다. ' +
+    '무엇을 예쁘다고 하는지 모르므로 **선택지를 제시해 물어야** 한다.\n' +
+    '\n# 출력 필드\n' +
+    'hard_limit : 위 목록의 키 하나, 아니면 null\n' +
+    'axis       : 어느 기준인지. 사전에 있는 기준 이름, 아니면 null\n' +
+    'term       : **위 사전 목록에 있는 값을 글자 그대로 복사한다.** 목록에 없는 영어를 ' +
+    '여기 쓰면 버려진다. 맞는 것이 없으면 null 이고, 그 내용은 extra 로 보낸다\n' +
+    'extra      : 사전에 없는 정보를 **영어로 옮긴 것.** 사전에 없는 표현은 전부 여기로 온다\n' +
+    'direction  : 원하는 방향이 담겨 있으면 true, 막연하면 false\n' +
+    'askback    : direction=false 일 때만 객체. 아니면 null\n' +
+    '\n# extra 규칙 (가장 자주 틀리는 곳)\n' +
+    '**extra 에 한국어를 쓰면 전부 버려진다. 반드시 영어로 옮겨 적는다.**\n' +
+    '원문을 그대로 복사하지 말고 번역한다. 사전에 없어도 영어로 옮기면 쓸 수 있다.\n' +
+    '  「카페」              -> extra: "in a cafe"\n' +
+    '  「재질이 플라스틱 같아요」 -> extra: "made of matte plastic"\n' +
+    '  「비 온 뒤 젖은 아스팔트」 -> extra: "wet asphalt after rain"\n' +
+    '  「가을 느낌」           -> extra: "autumn atmosphere with warm foliage"\n' +
+    '\n# 출력 예시 — 이 형태를 그대로 지킨다\n' +
+    '사전에 있는 경우\n' +
+    '{"hard_limit":null,"axis":"lighting","term":"golden hour","extra":"","direction":true,"askback":null}\n' +
+    '사전에 없어 번역한 경우\n' +
+    '{"hard_limit":null,"axis":"environment","term":null,"extra":"in a cafe","direction":true,"askback":null}\n' +
+    '고치기 어려운 경우 — extra 를 채우지 않는다\n' +
+    '{"hard_limit":"hands","axis":null,"term":null,"extra":"","direction":true,"askback":null}\n' +
+    '「글자가 깨져요」처럼 글자 문제도 같다 — distorted text 로 번역하지 않는다\n' +
+    '{"hard_limit":"text","axis":null,"term":null,"extra":"","direction":true,"askback":null}\n' +
+    '막연해서 되묻는 경우 — askback 은 **객체**다. 문자열로 쓰면 버려진다\n' +
+    '{"hard_limit":null,"axis":"mood","term":null,"extra":"","direction":false,' +
+    '"askback":{"question":"어떤 느낌으로 예쁘게 할까요?","options":[' +
+    '{"ko":"차분하게","en":"muted"},{"ko":"쨍하게","en":"vibrant"},' +
+    '{"ko":"부드럽게","en":"soft diffused light"}]}}\n' +
+    '\n# askback 규칙\n' +
+    'options 는 3~6개다. **3개 미만이면 되묻기 전체가 버려진다.** 반드시 3개 이상 만든다.\n' +
+    '각 항목에 ko(한국어)와 en(영어)을 둔다. **en 에 한국어를 쓰면 버려진다.**\n' +
+    '「없음」·「빼기」 같은 부정형은 쓰지 않는다. 주체(사람·사물)를 새로 늘리지 않는다.\n' +
+    '\nJSON 만 출력한다. 설명을 덧붙이지 않는다.', text);
 
+  S.vc.judged++;
   const r = { hard_limit:null, axis:null, entry:null, extra:'', direction:true, askback:null, original:text };
-  if (out && out.hard_limit && KNOWN_HARD[out.hard_limit]){ r.hard_limit = out.hard_limit; return r; }
+
+  /* 한계 키 교정 — 모델이 `counting` 을 `count` 로 줄여 쓴다.
+     기준 이름에 `count`(개수)가 있어서 생긴 혼동이고, 이름이 겹치는 건 우리 문제다.
+     접두사가 맞을 때만 교정한다 — `material` 처럼 다른 말은 무시해야 한다. */
+  if (out && typeof out.hard_limit === 'string' && !KNOWN_HARD[out.hard_limit]){
+    const raw = out.hard_limit.trim().toLowerCase();
+    const hit = Object.keys(KNOWN_HARD).find(k => k.startsWith(raw) || raw.startsWith(k));
+    if (hit){ log('검증: 한계 키 교정 ' + raw + ' -> ' + hit, 'g'); out.hard_limit = hit; }
+  }
+
+  if (out && out.hard_limit && KNOWN_HARD[out.hard_limit]){
+    // 힌트 낱말이 입력에 하나도 없으면 오판으로 보고 버린다.
+    // 「재질이 플라스틱 같아요」를 text 로 판정하는 일이 반복돼서 넣었다.
+    // 고칠 수 있는 것을 「못 고친다」고 말하는 쪽이 그 반대보다 해롭다.
+    const hints = KNOWN_HARD[out.hard_limit].hints || [];
+    if (hints.some(h => text.indexOf(h) >= 0)){ r.hard_limit = out.hard_limit; return r; }
+    bumpV('hard', '한계 오판 폐기 -> ' + out.hard_limit + ' (입력에 힌트 낱말이 없다)');
+  }
 
   const ax = DICT[out && out.axis] ? out.axis : (askedAxis || null);
   r.axis = ax;
+  let salvaged = '';
   if (out && out.term && ax){
     r.entry = (DICT[ax]||[]).find(e => e.term === out.term) || null;
-    if (!r.entry) log('검증: 사전 밖 term 폐기 -> ' + out.term, 'e');
+    if (!r.entry){
+      // 사전에 없어도 영어면 extra 로 구제한다. 버리면 「옮기지 못함」이 되는데,
+      // 같은 값이 extra 칸에 왔으면 통과했을 것이다 — 칸 때문에 버릴 이유가 없다.
+      // 다만 entry 로는 올리지 않는다. 검증 안 된 표현에 「검증됨」을 붙이면 거짓말이 된다.
+      const t = String(out.term).trim();
+      if (t && !/[가-힣]/.test(t)){
+        salvaged = t;
+        log('검증: 사전 밖 term -> extra 로 구제 (' + t + ')', 'g');
+      } else {
+        bumpV('term', '사전 밖 term 폐기 -> ' + t + ' (영어가 아니다)');
+      }
+    }
   }
   let extra = (out && typeof out.extra === 'string') ? out.extra.trim() : '';
-  if (/[가-힣]/.test(extra)){ log('검증: extra 에 한국어 -> 폐기', 'e'); extra = ''; }
+  if (/[가-힣]/.test(extra)){ bumpV('extra', 'extra 에 한국어 -> 폐기 (' + extra.slice(0,30) + ')'); extra = ''; }
+  // 구제한 값은 extra 가 비어 있을 때만 쓴다. 둘을 이어 붙이면 같은 뜻이 두 번 들어간다
+  if (!extra && salvaged) extra = salvaged;
   r.extra = extra;
   r.direction = !(out && out.direction === false);
 
@@ -628,9 +1132,9 @@ async function classify(text, askedAxis, allowAskback){
     const ab = out.askback;
     const opts = (Array.isArray(ab.options) ? ab.options : [])
       .filter(o => o && o.ko && o.en && !/[가-힣]/.test(o.en) && !/\bno\b|without/i.test(o.en))
-      .slice(0,6);
+      .slice(0, 12);          // 화풍이 15개다. 6개면 뒤쪽이 안 보인다
     if (ab.question && opts.length >= 3) r.askback = { label:ab.label||'', question:ab.question, options:opts };
-    else log('검증: askback 스키마 위반 -> 자유 입력만', 'e');
+    else bumpV('askback', 'askback 스키마 위반 -> 자유 입력만');
   }
   if (!r.hard_limit && !r.entry && r.direction) log('미등록 표현 로그: ' + text);
   return r;
@@ -658,25 +1162,55 @@ const COMFY_ID = 'coach-' + Math.random().toString(36).slice(2,10);
 
 const GEN_CFG = {
   demo: [], none: [],
-  gms: [['gBase','백엔드 프록시 주소','text','http://127.0.0.1:7860']],
-  a1111: [['gBase','주소','text','http://127.0.0.1:7860']],
+  /* 원격 서버에 붙일 때는 토큰을 넣는다. 서버를 --token 없이 띄웠으면 비워둔다.
+     서버는 생성(POST)에만 토큰을 요구하므로 「연결 확인」은 토큰 없이도 된다 */
+  gms: [['gBase','백엔드 프록시 주소','text','http://127.0.0.1:7860'],
+        ['gToken','토큰 (원격일 때만)','text','']],
+  a1111: [['gBase','주소','text','http://127.0.0.1:7860'],
+          ['gToken','토큰 (원격일 때만)','text','']],
   comfyui: [['gBase','주소','text','http://127.0.0.1:8188'],
             ['gCkpt','체크포인트','text','v1-5-pruned-emaonly.safetensors']],
 };
+/* 생성기 설정을 기억한다.
+   renderGenCfg() 는 셀렉터를 바꿀 때마다 칸을 새로 그리는데, 전에는 늘 기본값을 넣어
+   **입력한 주소·토큰이 조용히 지워졌다.** 원격 서버 주소를 넣어도 127.0.0.1 로
+   요청이 나가 한참 헤맸다. 브라우저에만 남는 값이라 localStorage 로 충분하다. */
+const GCFG_KEY = 'aicoach.gencfg';
+
+function gcfgLoad(){
+  try { return JSON.parse(localStorage.getItem(GCFG_KEY) || '{}'); }
+  catch(e){ return {}; }          // 사생활 보호 모드 등에서 막힐 수 있다
+}
+function gcfgSave(id, val){
+  try { const o = gcfgLoad(); o[id] = val; localStorage.setItem(GCFG_KEY, JSON.stringify(o)); }
+  catch(e){}
+}
+
 function renderGenCfg(){
   const m = $('gmode').value, rows = GEN_CFG[m] || [];
+  const saved = gcfgLoad();
   let html = rows.map(function(r){
     const id = r[0], label = r[1], kind = r[2], def = r[3];
+    // 저장된 값이 있으면 그것을 쓴다. 빈 문자열도 사용자가 지운 것이므로 존중한다
+    const v = (saved[id] !== undefined) ? saved[id] : def;
     return '<div class="grp"><label for="' + id + '">' + esc(label) + '</label>' +
-      (kind === 'area' ? '<textarea id="' + id + '">' + esc(def) + '</textarea>'
-                       : '<input id="' + id + '" type="text" value="' + esc(def) + '">') + '</div>';
+      (kind === 'area' ? '<textarea id="' + id + '">' + esc(v) + '</textarea>'
+                       : '<input id="' + id + '" type="text" value="' + esc(v) + '">') + '</div>';
   }).join('');
   if (m === 'gms') html +=
     '<div class="grp"><button class="btn wide" id="gcheck">프록시 확인</button>' +
     '<div class="note" id="gcheckout">키는 <b>브라우저에 넣지 않는다.</b> ' +
     '<code>kca/.env</code> 에 넣고 <code>sd-server.py</code> 의 <code>/gms/images</code> 프록시가 대신 부른다.</div></div>';
   if (m === 'demo') html += '<p class="note"><b>데모는 가짜 그림</b>이다. 흐름 확인용이며 품질 판단에 쓰지 말 것.</p>';
+  if (m === 'a1111' || m === 'comfyui') html +=
+    '<p class="note">원격 GPU 서버면 주소를 그 서버로 바꾸고 토큰을 넣는다. ' +
+    '<b>스택을 다시 고르면 칸이 새로 그려지지만 값은 유지된다.</b></p>';
   $('gcfg').innerHTML = html;
+  // 입력할 때마다 저장한다. 다시 그려도 새로고침해도 남는다
+  for (const r of rows){
+    const el = $(r[0]);
+    if (el) el.oninput = () => gcfgSave(r[0], el.value);
+  }
   const gc = $('gcheck');
   if (gc) gc.onclick = async () => {
     const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
@@ -746,17 +1280,34 @@ async function demoGenerate(prompt, seed, g, ctrl){
   return { dataUrl: out.toDataURL('image/png'), seed: seed < 0 ? 0 : seed };
 }
 
+/* 생성 요청 헤더. 토큰이 비어 있으면 안 붙인다 —
+   로컬에서 --token 없이 띄운 경우가 대부분이다 */
+function genHeaders(){
+  const h = { 'Content-Type': 'application/json' };
+  const t = gv('gToken', '').trim();
+  if (t) h['X-Token'] = t;
+  return h;
+}
+
 async function generateImage(prompt, seed, ctrl){
   const g = generator(), t0 = performance.now();
-  let dataUrl = null, usedSeed = seed;
+  // 어디로 보내는지 남긴다. 주소가 되돌아간 것을 모르고 한참 헤맨 적이 있다
+  if (g.mode !== 'demo' && g.mode !== 'none')
+    log('생성 요청 -> ' + gv('gBase','(주소 없음)') +
+        (gv('gToken','') ? ' · 토큰 있음' : ''), 'g');
+  let dataUrl = null, usedSeed = seed, upstream = null;
 
-  if (g.mode === 'demo') return await demoGenerate(prompt, seed, g, ctrl);
+  if (g.mode === 'demo'){
+    const d = await demoGenerate(prompt, seed, g, ctrl);
+    trace('image', true, performance.now() - t0, null, 'demo');
+    return d;
+  }
 
   if (g.mode === 'gms'){
     // 키를 브라우저에 두지 않는다. 백엔드 프록시(/gms/images)가 .env 의 키로 대신 부른다.
     const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
     const res = await fetch(base + '/gms/images', { method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers: genHeaders(),
       body: JSON.stringify({ prompt, size: g.size + 'x' + g.size, seed: seed < 0 ? 0 : seed }) });
     const raw = await res.text();
     let j = null;
@@ -764,10 +1315,16 @@ async function generateImage(prompt, seed, ctrl){
     if (!res.ok){
       const m = (j && j.error) ? j.error : raw.slice(0,220);
       if (res.status === 501) throw new Error('프록시 미설정 — kca/.env 에 GMS_BASE·GMS_KEY 를 넣으세요');
-      throw new Error('HTTP ' + res.status + ' ' + m);
+      // 요청이 GMS 에 닿았는지는 프록시만 안다. 그 정보를 오류에 실어 보낸다 (D9)
+      const err = new Error('HTTP ' + res.status + ' ' + m);
+      if (j){ err.sent = j.sent; err.billed = j.billed; err.upstreamSec = j.took_sec; }
+      throw err;
     }
     if (!j) throw new Error('프록시 응답이 JSON 이 아닙니다');
+    if (typeof j.took_sec === 'number') upstream = 'GMS 왕복 ' + j.took_sec.toFixed(1) + 's';
     if (j.response_keys) log('GMS 응답 키: ' + j.response_keys.join(', '));
+    // 프록시가 잰 GMS 왕복. 브라우저 총시간과의 차이가 프록시·네트워크 오버헤드다
+    if (typeof j.took_sec === 'number') upstream = 'GMS 왕복 ' + j.took_sec.toFixed(1) + 's';
     if (j.image_url) dataUrl = j.image_url;
     else if (j.images && j.images[0]) dataUrl = 'data:image/png;base64,' + j.images[0];
     else throw new Error('프록시 응답에 이미지가 없습니다');
@@ -775,8 +1332,10 @@ async function generateImage(prompt, seed, ctrl){
   } else if (g.mode === 'a1111'){
     const base = gv('gBase','http://127.0.0.1:7860').replace(/\/$/,'');
     const res = await fetch(base + '/sdapi/v1/txt2img', { method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers: genHeaders(),
       body: JSON.stringify({ prompt, seed, steps:g.steps, width:g.size, height:g.size, cfg_scale:7 }) });
+    if (res.status === 401)
+      throw new Error('토큰이 필요합니다 — 좌측 「토큰」 칸에 서버의 --token 값을 넣으세요');
     if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0,140));
     const j = await res.json();
     if (!j.images || !j.images[0]) throw new Error('응답에 images 가 없습니다');
@@ -797,7 +1356,7 @@ async function generateImage(prompt, seed, ctrl){
       '8':{class_type:'VAEDecode',inputs:{samples:['3',0],vae:['4',2]}},
       '9':{class_type:'SaveImage',inputs:{filename_prefix:'coach',images:['8',0]}},
     };
-    const r1 = await fetch(base + '/prompt', { method:'POST', headers:{'Content-Type':'application/json'},
+    const r1 = await fetch(base + '/prompt', { method:'POST', headers: genHeaders(),
       body: JSON.stringify({ prompt:wf, client_id:COMFY_ID }) });
     if (!r1.ok) throw new Error('HTTP ' + r1.status + ' ' + (await r1.text()).slice(0,180));
     const pid = (await r1.json()).prompt_id;
@@ -818,7 +1377,10 @@ async function generateImage(prompt, seed, ctrl){
     if (!b.ok) throw new Error('이미지 내려받기 실패 HTTP ' + b.status);
     dataUrl = await blobToDataUrl(await b.blob());
   }
-  log('생성 ' + Math.round(performance.now()-t0) + 'ms · ' + g.mode + ' · seed ' + usedSeed, 'g');
+  const gms = performance.now() - t0;
+  log('생성 ' + Math.round(gms) + 'ms · ' + g.mode +
+    (upstream ? ' — ' + upstream : '') + ' · seed ' + usedSeed, 'g');
+  trace('image', true, gms, upstream, g.mode);
   return { dataUrl, seed:usedSeed };
 }
 
@@ -870,13 +1432,27 @@ function msg(who, html, cls){
 const card = (html) => msg('AI', html, 'full');
 const bubOf = (w) => w.querySelector('.bub');
 const lockAll = (w) => bubOf(w).querySelectorAll('button').forEach(b => b.disabled = true);
+/* 카드 안에서 id 로 찾는다.
+   card() 는 대화에 덧붙이므로 같은 id 가 여러 개 생기고, getElementById 는
+   **첫 번째**(옛 카드의 이미 잠긴 버튼)를 돌려준다. 그래서 범위를 카드로 좁힌다. */
+const inW = (w, id) => bubOf(w).querySelector('#' + CSS.escape(id));
 
 function renderBars(){
   const s = S.sess, cb = $('coachbar');
+  // 켜짐/꺼짐은 띠 · 제목 · 입력창 세 곳에 동시에 반영한다.
+  // 한 곳만 바꾸면 시선이 거기 없을 때 놓친다
+  const bar = $('inbar'); if (bar) bar.classList.toggle('on', S.coachOn);
+  const t = $('cbt'); if (t) t.textContent = S.coachOn ? 'AI 코칭 켜짐' : 'AI 코칭';
+  $('input').placeholder = S.coachOn
+    ? '한국어로 적어보세요 — 되묻고 영어로 옮겨드려요'
+    : '어떤 이미지를 만들고 싶으신가요?';
+
   if (!S.coachOn){ cb.className = 'coachbar off';
     $('cbmsg').textContent = '꺼져 있음 — 평소 스튜디오와 동일'; $('bars').innerHTML = ''; return; }
   cb.className = 'coachbar';
-  if (!s || !s.groups || !s.groups.length){ $('cbmsg').textContent = '켜짐'; $('bars').innerHTML = ''; return; }
+  if (!s || !s.groups || !s.groups.length){
+    $('cbmsg').textContent = '되묻고 · 영어로 옮기고 · 고치는 절차를 안내합니다';
+    $('bars').innerHTML = ''; return; }
   const total = s.groups.length, done = Math.min(s.gi, total);
   $('cbmsg').textContent = s.qcount + '문항 · ' + total + '턴 · 언제든 건너뛸 수 있어요';
   $('bars').innerHTML = s.groups.map((_,i) => '<i class="' + (i<done?'on':'') + '"></i>').join('');
@@ -926,6 +1502,9 @@ function renderDataStat(){
     '<div class="stat"><span>사전 엔트리</span><b>' + all.length + '</b></div>' +
     '<div class="stat"><span>보기 이미지 있음</span><b>' + all.filter(e=>e.sample).length +
       ' / ' + all.length + '</b></div>' +
+    (all.some(e=>e.sample) ? '' :
+      '<p class="note" style="margin:4px 0 0">보기 이미지가 없어 선택지에 그림이 안 붙습니다. ' +
+      '<code>kca/build-samples.py</code> 로 만들면 자동으로 표시됩니다</p>') +
     '<div class="stat"><span>카테고리 전용</span><b>' + all.filter(e=>e.categories).length + '</b></div>' +
     '<div class="stat"><span>되묻는 기준</span><b>' + Object.keys(QUESTIONS).length + '</b></div>' +
     '<div class="stat"><span>알려진 한계</span><b>' + Object.keys(KNOWN_HARD).length + '</b></div>' +
@@ -934,15 +1513,66 @@ function renderDataStat(){
 function setStatus(cls, t){ $('status').className = 'pill ' + cls; $('status').innerHTML = '<i></i>' + t; }
 
 /* 카테고리에 맞는 선택지만 걸러 보여준다 — 피드백 1·5 */
+/* 대화에 새로 붙는 이미지마다 저장 버튼을 넣는다.
+   `.shot` 이 여러 곳에서 만들어지므로 생성 지점마다 넣으면 반드시 빠뜨린다.
+   한 곳에서 감시하면 앞으로 추가되는 화면도 자동으로 따라온다. */
+function attachSaveButtons(root){
+  const shots = (root || document).querySelectorAll ?
+    (root || document).querySelectorAll('.shot') : [];
+  for (const sh of shots){
+    if (sh.querySelector('.dl')) continue;          // 이미 붙었다
+    const img = sh.querySelector('img');
+    if (!img || !img.src || img.src.indexOf('data:') !== 0) continue;  // 생성 결과만
+    const b = document.createElement('button');
+    b.className = 'dl'; b.type = 'button';
+    b.textContent = '저장'; b.title = '이미지를 파일로 저장';
+    b.onclick = (ev) => {
+      ev.stopPropagation();       // 후보 선택 클릭을 뺏지 않는다
+      ev.preventDefault();
+      saveImage(img.src, fileStamp() + '-' + $('gmode').value);
+    };
+    sh.appendChild(b);
+  }
+}
+new MutationObserver((muts) => {
+  for (const m of muts)
+    for (const nd of m.addedNodes)
+      if (nd.nodeType === 1) attachSaveButtons(nd);
+}).observe(document.getElementById('thread'), { childList:true, subtree:true });
+
+/* 생성 결과를 파일로 내려받는다.
+   로컬 파일(file://)이나 로컬 웹서버에서는 <a download> 가 동작한다.
+   dataUrl 이 base64 라 별도 변환이 필요 없다. */
+function saveImage(dataUrl, name){
+  try {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = (name || 'image') + '.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    log('저장: ' + a.download, 'g');
+  } catch(e){ log('저장 실패: ' + e.message, 'e'); }
+}
+function fileStamp(){
+  const d = new Date(), p = (x) => String(x).padStart(2,'0');
+  return d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '-' +
+         p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+
 /* term -> 파일명. build-samples.py 의 slug() 와 규칙이 같아야 한다 */
 function slug(t){ return t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); }
 
 /* 선택지 보기 이미지. kca/samples/<기준>/<slug>.jpg 를 상대 경로로 참조한다.
    파일이 없으면 아래 error 리스너가 img 와 hasimg 를 걷어낸다 —
    그래서 배치를 안 돌려도 화면이 깨지지 않는다. */
-function sampleImg(ax, term){
-  return '<img class="sv" alt="" loading="lazy" src="samples/' + ax + '/' + slug(term) + '.jpg">';
+function sampleImg(ax, e){
+  // e.sample 은 build-samples.py 가 **실제 생성된 파일에 맞춰** 세운 플래그다.
+  // 없으면 img 를 만들지 않는다 — 없는 파일을 요청하면 콘솔이 404 로 덮여
+  // 정작 진짜 오류를 못 본다. 배치를 돌리면 플래그가 서고 그림이 뜬다.
+  if (!e || !e.sample) return '';
+  return '<img class="sv" alt="" loading="lazy" src="samples/' + ax + '/' + slug(e.term) + '.jpg">';
 }
+/* 보기 이미지가 있을 때만 칩을 넓힌다 */
+function chipCls(e){ return (e && e.sample) ? 'chip hasimg' : 'chip'; }
 /* error 는 버블링하지 않으므로 캡처 단계에서 받는다 */
 document.addEventListener('error', function(ev){
   const t = ev.target;
@@ -963,7 +1593,10 @@ function newSess(text){
   return { axes:{ subject:{ level:2, value_ko:text, value_en:null, subject_count:1 } },
     category:null, groups:[], gi:0, qaxes:[], qcount:0,
     prompt:text, parts:{}, baseSet:[], gens:[], hist:[],
-    pendingAxis:null, pendingFree:false, pendingFreeAxis:null, seenStage0:false };
+    pendingAxis:null, pendingFree:false, pendingFreeAxis:null, pendingTwo:null, seenStage0:false,
+    /* 선택을 취소할 때 되돌릴 「처음 판정」. level 0 으로 뭉개면
+       「막연하게 적었다」(level 1) 였다는 정보가 사라진다 */
+    axes0:{} };
 }
 
 async function onSend(){
@@ -978,28 +1611,54 @@ async function onSend(){
       '<p>되묻기도 변환도 하지 않고 입력을 그대로 보냅니다. 추가 호출 0건입니다.</p>' +
       '<div class="pmt">' + esc(text) + '</div>' +
       '<div class="acts"><button class="btn pri" id="gen1">이 프롬프트로 생성</button></div>');
-    $('gen1').onclick = () => { lockAll(w); firstGenerate(); };
+    inW(w,'gen1').onclick = () => { lockAll(w); firstGenerate(); };
     renderSess(); return;
   }
 
   let parsed;
+  atNode('F1 기준판정');
   try { parsed = await parseAxes(text); }
   catch(e){
-    log('기준 판정 실패: ' + e.message, 'e');
+    bumpV('parse', '기준 판정 실패 -> ' + e.message);
     msg('AI', '<p>지금은 되묻기를 못 했어요. 적어주신 내용으로 그대로 진행합니다.</p>', 'sys');
-    S.sess = newSess(text); buildPrompt(); return;
+    S.sess = newSess(text); await buildPrompt(); return;
   }
 
   const p = profile();
-  const cand = Object.keys(QUESTIONS)
+  const cand = pickQuestions(parsed.axes, parsed.category, p.question_limit);
+  const groups = groupsOf(cand);
+
+  S.sess = newSess(text);
+  S.sess.axes = parsed.axes; S.sess.category = parsed.category;
+  // 취소 시 되돌릴 원본. 얕은 복사로 충분하다 (안쪽 entry 는 교체만 한다)
+  S.sess.axes0 = {};
+  for (const k of Object.keys(parsed.axes)) S.sess.axes0[k] = Object.assign({}, parsed.axes[k]);
+  S.sess.groups = groups; S.sess.qaxes = cand; S.sess.qcount = cand.length;
+
+  msg('AI', parsed.category
+    ? '<p><b>' + CATEGORIES[parsed.category] + '</b> 으로 보고 진행할게요. 다르면 오른쪽에서 바꿔주세요.</p>'
+    : '<p>무엇을 중심으로 만들지 판정하지 못했어요. 오른쪽에서 지정하면 관련 항목을 더 물어볼 수 있어요.</p>', 'sys');
+
+  renderBars(); renderSess();
+  if (!groups.length){ msg('AI','<p>이미 충분히 적어주셨어요. 바로 정리할게요.</p>'); await buildPrompt(); return; }
+  askGroup();
+}
+
+/* 물어볼 기준을 고른다.
+   QUESTIONS[ax].categories 가 있으면 **그 카테고리에서만** 묻는다.
+   카테고리가 아직 null 이면 공통 기준만 묻고, 정해지면 다시 계산한다 (askCategory) */
+function pickQuestions(axes, cat, limit){
+  return Object.keys(QUESTIONS)
     .filter(ax => {
-      const a = parsed.axes[ax];
-      if (!(a.level === 0 || a.level === 1)) return false;
-      return optionsFor(ax, parsed.category).length > 0;
+      const q = QUESTIONS[ax], a = axes[ax];
+      if (q.categories && !(cat && q.categories.indexOf(cat) >= 0)) return false;
+      if (a && !(a.level === 0 || a.level === 1)) return false;   // 이미 구체적이면 안 묻는다
+      return optionsFor(ax, cat).length > 0;
     })
     .sort((a,b) => QUESTIONS[a].priority - QUESTIONS[b].priority)
-    .slice(0, p.question_limit);
-
+    .slice(0, limit);
+}
+function groupsOf(cand){
   const groups = [];
   for (const ax of cand){
     const g = QUESTIONS[ax].group;
@@ -1008,64 +1667,72 @@ async function onSend(){
     if (!slot){ slot = { g, axes:[] }; groups.push(slot); }
     slot.axes.push(ax);
   }
-
-  S.sess = newSess(text);
-  S.sess.axes = parsed.axes; S.sess.category = parsed.category;
-  S.sess.groups = groups; S.sess.qaxes = cand; S.sess.qcount = cand.length;
-
-  msg('AI', parsed.category
-    ? '<p><b>' + CATEGORIES[parsed.category] + '</b> 으로 보고 진행할게요. 다르면 오른쪽에서 바꿔주세요.</p>'
-    : '<p>무엇을 중심으로 만들지 판정하지 못했어요. 오른쪽에서 지정하면 관련 항목을 더 물어볼 수 있어요.</p>', 'sys');
-
-  renderBars(); renderSess();
-  if (!groups.length){ msg('AI','<p>이미 충분히 적어주셨어요. 바로 정리할게요.</p>'); buildPrompt(); return; }
-  askGroup();
+  return groups;
 }
 
 function askGroup(){
   const s = S.sess, grp = s.groups[s.gi];
-  if (!grp){ buildPrompt(); return; }
+  if (!grp){ buildPrompt(); return; }   // async 지만 결과를 기다릴 필요가 없다
   const blocks = grp.axes.map(function(ax){
     const q = QUESTIONS[ax], a = s.axes[ax];
     const text = (a.level === 1) ? q.q1.replace('{value}', '<code>' + esc(a.value_ko||'') + '</code>') : q.q0;
-    const opts = optionsFor(ax, s.category).slice(0,6);
+    const opts = optionsFor(ax, s.category).slice(0, 12);
     const chips = opts.map(function(e){
       // 점 표시는 없앴다. 원래는 「예시 이미지 있음」 신호였는데 이제 그림이 직접 보이고,
       // verified 로 바꿔봤더니 38개가 전부 true 라 모든 칩에 찍혀 정보가 0 이었다.
-      return '<button class="chip hasimg" data-ax="' + ax + '" data-i="' + DICT[ax].indexOf(e) + '">' +
-        sampleImg(ax, e.term) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>';
+      return '<button class="' + chipCls(e) + '" data-ax="' + ax + '" data-i="' + DICT[ax].indexOf(e) + '">' +
+        sampleImg(ax, e) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>';
     }).join('')
       + '<button class="chip free" data-ax="' + ax + '" data-free="1">직접 적기</button>'
       + '<button class="chip free" data-ax="' + ax + '" data-skip="1">건너뛰기</button>';
     return '<div class="axg"><div class="hd">' + text + '<span class="wy">' + esc(q.why) + '</span></div>' +
       '<div class="chips">' + chips + '</div></div>';
   }).join('');
-  const w = card('<div class="lead">턴 ' + (s.gi+1) + ' / ' + s.groups.length + '</div>' + blocks +
+  const w = card('<div class="lead">턴 ' + (s.gi+1) + ' / ' + s.groups.length +
+    '<span class="wy" style="font-weight:400"> 고른 것을 다시 누르면 취소됩니다</span></div>' + blocks +
     '<div class="acts"><button class="btn pri" id="gnext">다음</button>' +
     '<button class="btn" id="gdone">이대로 만들기</button></div>');
-  $('gnext').onclick = () => { lockAll(w); S.sess.gi++; renderBars(); askGroup(); };
-  $('gdone').onclick = () => { lockAll(w); S.sess.gi = S.sess.groups.length; renderBars(); buildPrompt(); };
+  inW(w,'gnext').onclick = () => { lockAll(w); S.sess.gi++; renderBars(); askGroup(); };
+  inW(w,'gdone').onclick = () => { lockAll(w); S.sess.gi = S.sess.groups.length; renderBars(); buildPrompt(); };
   renderBars();
 }
 
 $('thread').addEventListener('click', function(ev){
   const b = ev.target.closest('.chip'); if (!b || !S.sess) return;
   if (!b.dataset.ax) return;
-  const ax = b.dataset.ax, grp = b.closest('.axg');
-  if (b.dataset.skip){
-    S.sess.axes[ax].skipped = true;
-    grp.querySelectorAll('.chip').forEach(c => c.disabled = true);
-    b.classList.add('on'); renderSess(); return;
-  }
+  const s = S.sess, ax = b.dataset.ax, grp = b.closest('.axg');
+  /* 이 리스너는 **되묻기 칩**만 담당한다.
+     수정 화면(askReplace / askReplaceTwo)의 칩에는 data-i 가 없는데,
+     전에는 그것까지 받아 `DICT[ax][NaN]` 을 읽다가 TypeError 로 죽었다 —
+     2기준 화면에서 선택이 아예 안 되던 원인이다. */
+  if (!b.dataset.skip && !b.dataset.free && b.dataset.i === undefined) return;
+  const already = b.classList.contains('on');
+  // 같은 기준 안에서는 하나만 고른다. 칩을 잠그지 않고 표시만 옮긴다
+  const only = (el) => { grp.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+    if (el) el.classList.add('on'); };
+  // 취소하면 처음 판정으로 되돌린다
+  const revert = () => { s.axes[ax] = Object.assign({}, s.axes0[ax] || { level:0 }); };
+
   if (b.dataset.free){
-    S.sess.pendingAxis = ax;
+    s.pendingAxis = ax;
     $('input').placeholder = (AXIS_KO[ax] || ax) + ' 를 직접 적어주세요';
     $('input').focus(); return;
   }
+  if (b.dataset.skip){
+    if (already){ revert(); only(null); }
+    else { revert(); s.axes[ax].skipped = true; only(b); }
+    renderSess(); return;
+  }
+
+  if (already){                      // 고른 것을 다시 누르면 취소
+    revert(); only(null); renderSess(); return;
+  }
   const e = DICT[ax][+b.dataset.i];
-  S.sess.axes[ax] = { level:2, value_ko:e.ko, entry:e, extra:'', source:'option' };
-  grp.querySelectorAll('.chip').forEach(c => c.disabled = true);
-  b.classList.add('on'); renderSess();
+  s.axes[ax] = { level:2, value_ko:e.ko, entry:e, extra:'', source:'option' };
+  only(b); renderSess();
+  // 고른 선택지 자체에 한계가 있으면 그 자리에서 알린다 (개수 3 이상 등).
+  // 나중에 결과를 보고 실망하는 것보다 고르는 순간 아는 편이 낫다
+  if (e.warn) msg('AI', '<p>' + esc(e.warn) + '</p>', 'sys');
 });
 
 /* F1 중 자유 입력 — 네 갈래. D(되묻기 생성)는 F1 에서 끈다 */
@@ -1073,6 +1740,7 @@ async function onFreeInput(text){
   const s = S.sess, ax = s.pendingAxis; s.pendingAxis = null;
   $('input').placeholder = '어떤 이미지를 만들고 싶으신가요?';
   msg('나', '<p style="color:var(--ink)">' + esc(text) + '</p>', 'me');
+  atNode('F1 직접입력');
   let r;
   try { r = await classify(text, ax, false); }
   catch(e){ log('판정 실패: ' + e.message, 'e');
@@ -1090,11 +1758,23 @@ async function onFreeInput(text){
   }
   const tgt = r.axis || ax;
   s.axes[tgt] = { level:2, value_ko:text, entry:r.entry, extra:r.extra, source:'free_input' };
+  // 직접 적은 값이 들어왔으니 그 기준의 칩 선택 표시는 지운다.
+  // 남아 있으면 칩과 입력 중 무엇이 반영됐는지 알 수 없다
+  document.querySelectorAll('.chip[data-ax="' + tgt + '"].on').forEach(c => c.classList.remove('on'));
   const en = [(r.entry && r.entry.term) || '', r.extra].filter(Boolean).join(' + ') || '(옮기지 못함)';
+  // 못 옮겼으면 이유를 밝힌다. mock 에는 번역기가 없고, 검증이 버렸을 수도 있다
+  const why = (r.entry || r.extra) ? '' :
+    (llm().mode === 'mock'
+      ? '<p class="note">지금은 <b>규칙 모드(mock)</b>라 사전에 없는 표현은 옮기지 못합니다. ' +
+        '실제 번역은 LLM 을 붙여야 동작합니다 — 상단 LLM 을 <code>ollama</code> 로 바꿔보세요</p>'
+      : '<p class="note">LLM 이 <b>영어 표현을 내놓지 못했습니다.</b> ' +
+        '우측 로그의 「검증:」 줄을 보세요. ' +
+        '<b>한국어로 적는 것이 맞습니다</b> — 영어로 쓰실 필요는 없어요. ' +
+        '다르게 풀어서 적어주시면 다시 시도합니다</p>');
   const tag = r.entry ? '<span class="s ok">검증됨</span>' : '<span class="s ai">AI 제안</span>';
   const note = (tgt !== ax)
     ? '<p><b>' + AXIS_KO[tgt] + '</b> 으로 넣었어요. ' + AXIS_KO[ax] + ' 는 비어 있습니다.</p>' : '';
-  msg('AI', '<p>이렇게 옮겼어요 ' + tag + '</p><div class="en">' + esc(en) + '</div>' + note, 'sys');
+  msg('AI', '<p>이렇게 옮겼어요 ' + tag + '</p><div class="en">' + esc(en) + '</div>' + why + note, 'sys');
   renderSess();
 }
 
@@ -1106,9 +1786,28 @@ function askCategory(){
     '<div class="chips">' + opts + '</div>');
   bubOf(w).addEventListener('click', function(ev){
     const b = ev.target.closest('[data-cat]'); if (!b) return;
-    S.sess.category = b.dataset.cat; lockAll(w); b.classList.add('on');
-    msg('AI', '<p><b>' + CATEGORIES[b.dataset.cat] + '</b> 으로 진행합니다.</p>', 'sys');
-    renderSess();
+    const s = S.sess;
+    s.category = b.dataset.cat; lockAll(w); b.classList.add('on');
+
+    /* 카테고리 전용 기준이 생겼으므로 문항을 다시 계산한다.
+       전에는 category 만 바꾸고 groups 를 그대로 둬서, 나중에 「풍경」을 골라도
+       시간대를 끝까지 안 물었다 (결함 D10). 전용 기준이 늘어난 지금은 치명적이다. */
+    const p = profile();
+    const before = (s.qaxes || []).slice();
+    const cand = pickQuestions(s.axes, s.category, p.question_limit);
+    const added = cand.filter(ax => before.indexOf(ax) < 0 &&
+      !(s.axes[ax] && (s.axes[ax].entry || s.axes[ax].extra || s.axes[ax].skipped)));
+
+    s.qaxes = cand; s.qcount = cand.length;
+    // 이미 답한 것은 그대로 두고 **새로 생긴 문항만** 뒤에 붙인다. 처음부터 다시 묻지 않는다
+    if (added.length){
+      s.groups = (s.groups || []).slice(0, s.gi).concat(groupsOf(added));
+      msg('AI', '<p><b>' + CATEGORIES[s.category] + '</b> 으로 진행합니다. ' +
+        added.map(a => AXIS_KO[a] || a).join(' · ') + ' 을 더 물어볼게요.</p>', 'sys');
+      renderBars(); renderSess(); askGroup(); return;
+    }
+    msg('AI', '<p><b>' + CATEGORIES[s.category] + '</b> 으로 진행합니다.</p>', 'sys');
+    renderBars(); renderSess();
   });
 }
 
@@ -1117,22 +1816,44 @@ function askCategory(){
    ══════════════════════════════════════════════════════════════ */
 
 function assemble(axes){
-  const p = profile(), style = STYLES[$('style').value] || null, parts = {};
+  const p = profile(), parts = {};
+  /* 화풍은 좌측 셀렉터가 아니라 **되묻기에서 고른 기준**에서 읽는다.
+     두 곳에 두면 무엇이 반영됐는지 알 수 없다 */
+  const sa = axes.style;
+  const style = (sa && !sa.skipped && sa.entry) ? sa.entry : null;
   for (const ax of ORDER){
+    if (ax === 'style') continue;          // 문장 머리에서 따로 쓴다
     const a = axes[ax]; if (!a || a.skipped) continue;
     if (ax === 'subject'){ const en = a.value_en || ('<' + a.value_ko + '>');
       parts[ax] = { term:en, clause:en, extra:'' }; continue; }
     if (!a.entry && !a.extra) continue;
-    parts[ax] = { term:(a.entry && a.entry.term) || '', clause:(a.entry && a.entry.clause) || '', extra:a.extra || '' };
+    const cl = (a.entry && a.entry.clause) || '';
+    // clause 가 빈 기준(개수)은 서술형 문장에 넣지 않는다 — 주어가 이미 말한다
+    if (p.prompt_style === 'narrative' && !cl && !a.extra) continue;
+    parts[ax] = { term:(a.entry && a.entry.term) || '', clause:cl, extra:a.extra || '' };
   }
   let prompt;
   if (p.prompt_style === 'narrative'){
     const j = (ax) => { const v = parts[ax]; if (!v) return null; return v.clause + (v.extra ? ' ' + v.extra : ''); };
+    // SLOT 선언대로 문장을 모은다. 기준이 늘어도 이 코드는 안 바뀐다
+    const buck = {};
+    for (const ax of ORDER){
+      if (ax === 'subject' || ax === 'style' || !parts[ax]) continue;
+      const sl = SLOT[ax]; if (!sl) { log('조립: SLOT 미등록 기준 -> ' + ax, 'e'); continue; }
+      (buck[sl] = buck[sl] || []).push(j(ax));
+    }
     const head = (style ? style.clause + ' of ' : '') + (parts.subject ? parts.subject.clause : 'an image');
-    const s1 = [head, j('environment'), j('lighting'), j('time_of_day')].filter(Boolean).join(', ') + '.';
-    const s2 = [j('composition_shot'), j('composition_angle')].filter(Boolean).join(', ');
-    const s3 = j('mood');
-    prompt = [s1, s2 ? s2 + '.' : null, s3 ? s3 + '.' : null].filter(Boolean).join(' ');
+    // clause 는 전부 소문자로 쓰여 있다. 문장 첫 글자만 올린다
+    const cap = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+    const sents = [];
+    sents.push(cap([head].concat(buck[1] || []).filter(Boolean).join(', ')) + '.');
+    for (const sl of [2,3,4]){
+      const b = (buck[sl] || []).filter(Boolean);
+      if (b.length) sents.push(cap(b.join(', ')) + '.');
+    }
+    // 개수는 이미 완결된 문장이라 그대로 붙인다
+    for (const c of (buck[5] || [])) if (c) sents.push(cap(c));
+    prompt = sents.join(' ');
   } else {
     const items = []; if (style) items.push(style.term);
     for (const ax of ORDER){ const v = parts[ax]; if (!v) continue;
@@ -1142,13 +1863,36 @@ function assemble(axes){
   return { prompt, parts, style };
 }
 
-function buildPrompt(){
+async function buildPrompt(){
   const s = S.sess, p = profile();
+
+  /* 개수가 2 이상이면 주어를 복수로 다시 옮긴다.
+     이걸 안 하면 「a dog … There are three of them」 처럼 모순된 문장이 나가고,
+     모델은 주어를 따라 한 마리를 그린다 (2026-09-14 실측) */
+  const cv = s.axes.count;
+  const many = cv && !cv.skipped && cv.entry && cv.entry.term !== 'a single subject';
+  if (many && s.axes.subject){
+    const sub = s.axes.subject;
+    const key = sub.value_ko + '|' + cv.entry.ko;
+    if (sub.countedKey !== key){          // 같은 조합을 두 번 묻지 않는다
+      atNode('주어 개수 반영');
+      const en = await subjectWithCount(sub.value_ko, cv.entry.ko);
+      sub.value_en_base = sub.value_en_base || sub.value_en;   // 원본을 남긴다
+      sub.value_en = en || sub.value_en_base;
+      sub.countedKey = key;
+    }
+  } else if (s.axes.subject && s.axes.subject.value_en_base){
+    // 「하나」로 되돌렸으면 원래 주어로 복귀한다
+    s.axes.subject.value_en = s.axes.subject.value_en_base;
+    s.axes.subject.countedKey = null;
+  }
+
   const a = assemble(s.axes);
   s.prompt = a.prompt; s.parts = a.parts;
 
   const rows = [];
-  if (a.style) rows.push(['화풍 (설정)', a.style.term, a.style.clause, 'set', '설정', '']);
+  if (a.style) rows.push(['화풍', a.style.term, a.style.clause,
+    a.style.verified ? 'ok' : 'ai', '선택지', '']);
   for (const ax of ORDER){
     const v = s.axes[ax]; if (!v || v.skipped) continue;
     if (ax === 'subject'){
@@ -1167,13 +1911,41 @@ function buildPrompt(){
       '</span><span class="s ' + r[3] + '">' + esc(label) + '</span></div>';
   }).join('');
 
+  /* 비어 있는 기준을 찾는다. 이 카테고리에서 물을 수 있는데 아직 안 채운 것들이다.
+     화면이 채운 것만 보여주면 무엇이 빠졌는지 알 수 없어 프롬프트가 얇아진 줄 모른다 */
+  const empty = Object.keys(QUESTIONS).filter(function(ax){
+    const q = QUESTIONS[ax], v = s.axes[ax];
+    if (q.categories && !(s.category && q.categories.indexOf(s.category) >= 0)) return false;
+    if (!optionsFor(ax, s.category).length) return false;
+    return !(v && (v.entry || v.extra));      // 건너뛴 것도 비어 있는 것으로 센다
+  });
+
+  const emptyHtml = !empty.length ? '' :
+    '<div class="pre"><div class="t">비어 있는 기준 ' + empty.length + '개</div>' +
+    '<p>' + empty.map(a => '<b>' + esc(AXIS_KO[a] || a) + '</b>').join(' · ') + '</p>' +
+    '<p class="note" style="margin:5px 0 0">비워두면 <b>모델이 임의로 채웁니다.</b> ' +
+    '정할수록 결과가 의도에 가까워집니다 — 다만 건너뛰어도 됩니다</p>' +
+    '<div class="acts" style="margin-top:8px">' +
+    '<button class="btn" id="fillrest">비어 있는 ' + empty.length + '곳 마저 고르기</button></div></div>';
+
   const pre = preflight(s.prompt, p);
   const w = card('<div class="lead">이렇게 영어로 옮겼어요ㅤ' +
       '<span style="font:400 9.5px var(--mono);color:var(--mute)">' + p.prompt_style + '</span></div>' +
-    '<div class="pmt">' + esc(s.prompt) + '</div><div class="map">' + mapHtml + '</div>' + pre.html +
+    '<div class="pmt">' + esc(s.prompt) + '</div><div class="map">' + mapHtml + '</div>' +
+    emptyHtml + pre.html +
     '<div class="acts"><button class="btn pri" id="gen2"' + (pre.block ? ' disabled' : '') + '>이 프롬프트로 생성</button>' +
     '<span class="note" style="margin:0;align-self:center">' + costNote() + '</span></div>');
-  $('gen2').onclick = () => { lockAll(w); firstGenerate(); };
+  inW(w,'gen2').onclick = () => { lockAll(w); firstGenerate(); };
+
+  const fr = inW(w, 'fillrest');
+  if (fr) fr.onclick = () => {
+    // 비어 있는 것만 다시 묻는다. 이미 정한 것은 건드리지 않는다
+    lockAll(w);
+    for (const ax of empty) if (s.axes[ax]) s.axes[ax].skipped = false;   // 건너뛴 표시 해제
+    s.groups = groupsOf(empty); s.gi = 0;
+    s.qaxes = empty; s.qcount = empty.length;
+    renderBars(); askGroup();
+  };
   renderBars(); renderSess();
 }
 
@@ -1206,6 +1978,12 @@ function preflight(prompt, p){
     if (a && a.entry && a.extra && a.extra.length > 3)
       out.push([AXIS_KO[ax] + ' 지시가 여러 개', '같은 항목에 지시가 두 개입니다. 하나만 두는 쪽이 안전해요.']);
   }
+
+  // 주제가 한국어로 남아 있으면 프롬프트에 그대로 실린다. 결과 품질이 크게 떨어진다
+  if (s.axes.subject && !s.axes.subject.value_en)
+    out.push(['주제가 한국어로 남아 있음',
+      '「' + (s.axes.subject.value_ko || '') + '」 을 영어로 옮기지 못했습니다. ' +
+      '그대로 보내면 결과가 나빠집니다 — 다르게 적어보시거나 LLM 연결을 확인하세요.']);
 
   for (const ax of Object.keys(s.axes)){
     const a = s.axes[ax];
@@ -1249,7 +2027,7 @@ async function runGen(prompt, seed, label){
     '<span id="' + uid + 'pct"></span><span id="' + uid + 'eta"></span>' +
     '<button class="btn sm" id="' + uid + 'stop" style="margin-left:auto">중단</button></div>' +
     '<p class="note">' + esc(g.mode) + (label ? ' · ' + esc(label) : '') + '</p>');
-  const box = bubOf(w), ctrl = startGenProgress(g, uid);
+  const box = bubOf(w), ctrl = startGenProgress(g, uid), gt0 = performance.now();
   const sb = $(uid + 'stop'); if (sb) sb.onclick = () => { sb.disabled = true; S.cancel = true; };
 
   let r = null;
@@ -1258,11 +2036,32 @@ async function runGen(prompt, seed, label){
     ctrl.stop();
     box.innerHTML = '<div class="lead">생성 완료' + (label ? ' · ' + esc(label) : '') + '</div>' +
       '<div class="shot" style="max-width:280px"><img src="' + r.dataUrl + '" alt="생성 결과">' +
-      '<span class="ft">seed ' + esc(String(r.seed)) + ' · ' + esc(g.mode) + '</span></div>';
+      '<span class="ft">' + (profile().seed_reproducible ? 'seed ' + esc(String(r.seed)) + ' · ' : '') +
+      esc(g.mode) + '</span></div>';
+    // 저장 버튼은 attachSaveButtons() 가 모든 .shot 에 자동으로 붙인다
   } catch(e){
     ctrl.stop(); log('생성 실패: ' + e.message, 'e');
+    trace('image', false, performance.now() - gt0,
+      e.upstreamSec != null ? 'GMS 왕복 ' + e.upstreamSec + 's' : null, e.message.slice(0,40));
+
+    // 원인을 구분하지 않고 「차감되지 않습니다」라고 단정하면 거짓이 될 수 있다 (D9).
+    // 요청이 GMS 에 닿았는지는 프록시가 sent / billed 로 알려준다.
+    let cost;
+    if (g.mode !== 'gms'){
+      cost = '이 생성기는 과금이 없습니다.';
+    } else if (e.sent === false){
+      cost = '<b>요청이 나가지 않았습니다 — 크레딧은 차감되지 않습니다.</b>';
+    } else if (e.billed === 'yes' || e.billed === 'likely'){
+      cost = '<b style="color:var(--accent)">요청은 이미 나갔습니다 — 크레딧이 차감됐을 수 있습니다.</b> ' +
+        '응답을 받았지만 이미지를 꺼내지 못했습니다';
+    } else if (e.sent === true){
+      cost = '요청은 나갔습니다. 거절된 요청이면 차감되지 않지만 <b>확실하지 않습니다</b>';
+    } else {
+      cost = '요청이 나갔는지 알 수 없습니다.';
+    }
     box.innerHTML = '<div class="lead" style="color:var(--accent)">생성 실패</div><p>' + esc(e.message) + '</p>' +
-      '<p class="note">토큰은 차감되지 않습니다. 주소 · 인증 · CORS · 응답 경로를 확인하세요.</p>';
+      '<p class="note">' + cost + '</p>' +
+      '<p class="note">주소 · 인증 · CORS · 응답 경로를 확인하세요.</p>';
   }
   S.inflight--;
   return r;
@@ -1275,6 +2074,7 @@ async function firstGenerate(){
       '「무엇만 바꿨다」는 설명이 성립하지 않습니다.</p>','sys');
   const fixed = $('gseed').value.trim();
   const seed = fixed !== '' ? (+fixed || 0) : Math.floor(Math.random()*4294967294);
+  atNode('첫 생성');
   const r = await runGen(s.prompt, seed, null);
   if (!r) return;
   s.gens = [{ img:r.dataUrl, seed:r.seed, prompt:s.prompt }];
@@ -1282,8 +2082,8 @@ async function firstGenerate(){
   renderSess();
   const w = card('<div class="acts"><button class="btn pri" id="keep1">이 이미지 고르기</button>' +
     '<button class="btn" id="want1">고치고 싶어요</button></div>');
-  $('keep1').onclick = () => { lockAll(w); msg('AI','<p>작품으로 저장했다고 가정합니다.</p>','sys'); };
-  $('want1').onclick = () => { lockAll(w); stage0(); };
+  inW(w,'keep1').onclick = () => { lockAll(w); msg('AI','<p>작품으로 저장했다고 가정합니다.</p>','sys'); };
+  inW(w,'want1').onclick = () => { lockAll(w); stage0(); };
 }
 
 /* 0단계 — 운인가 문장인가 */
@@ -1297,15 +2097,15 @@ function stage0(){
     '<span class="d">문장은 그대로. 셋이 비슷하게 아쉬우면 문장 문제, 제각각이면 운이었던 거예요</span></button>' +
     '<button class="fk" id="f0b"><span class="t">문장 고치기</span>' +
     '<span class="d">어디를 바꿀지 고릅니다. 한 번에 두 곳까지</span></button></div>');
-  $('f0a').onclick = async () => {
-    lockAll(w); s.seenStage0 = true;
+  inW(w,'f0a').onclick = async () => {
+    lockAll(w); s.seenStage0 = true; atNode('0단계 2장더');
     // 순차로 돌리면 35초 x 2 = 70초. 병렬로 묶는다
     const rs = await Promise.all([1,2].map(i =>
       runGen(s.prompt, Math.floor(Math.random()*4294967294), '추가 ' + i)));
     for (const r of rs) if (r) s.gens.push({ img:r.dataUrl, seed:r.seed, prompt:s.prompt });
     pickBase();
   };
-  $('f0b').onclick = () => {
+  inW(w,'f0b').onclick = () => {
     lockAll(w); s.seenStage0 = true;
     s.baseSet = s.gens.slice(0,1);
     renderSess(); askWhich();
@@ -1330,8 +2130,8 @@ function pickBase(){
     sel = +c.dataset.i;
     bubOf(w).querySelectorAll('.shot.pk').forEach(x => x.classList.toggle('on', +x.dataset.i === sel));
   });
-  $('pkeep').onclick = () => { lockAll(w); msg('AI','<p>고른 이미지를 작품으로 저장했다고 가정합니다.</p>','sys'); };
-  $('pfix').onclick = () => {
+  inW(w,'pkeep').onclick = () => { lockAll(w); msg('AI','<p>고른 이미지를 작품으로 저장했다고 가정합니다.</p>','sys'); };
+  inW(w,'pfix').onclick = () => {
     lockAll(w);
     // 고른 장을 맨 앞으로 두고 세트 전체를 비교 기준으로 삼는다.
     // 시드를 고정할 수 없으니 「한 장」이 아니라 「세트」가 기준이 된다.
@@ -1374,10 +2174,10 @@ function askWhich(){
       msg('AI','<p>한 번에 두 곳까지만 골라주세요. 세 곳을 같이 바꾸면 어느 것 때문에 달라졌는지 알 수 없어요.</p>','sys');
       return;
     } else { sel.push(ax); b.classList.add('on'); }
-    $('wnote').textContent = sel.length + ' / 2 선택';
-    $('wgo').disabled = sel.length === 0;
+    inW(w,'wnote').textContent = sel.length + ' / 2 선택';
+    inW(w,'wgo').disabled = sel.length === 0;
   });
-  $('wgo').onclick = () => {
+  inW(w,'wgo').onclick = () => {
     lockAll(w);
     if (sel.length === 1) askReplace(sel[0]);
     else askReplaceTwo(sel);
@@ -1388,9 +2188,9 @@ function askWhich(){
 function askReplace(ax){
   const s = S.sess, a = s.axes[ax] || {};
   const cur = (a.entry && a.entry.term) || '(없음)';
-  const opts = optionsFor(ax, s.category).filter(e => !a.entry || e.term !== a.entry.term).slice(0,6);
-  const chips = opts.map(e => '<button class="chip hasimg" data-t="' + esc(e.term) + '">' +
-      sampleImg(ax, e.term) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>').join('') +
+  const opts = optionsFor(ax, s.category).filter(e => !a.entry || e.term !== a.entry.term).slice(0, 12);
+  const chips = opts.map(e => '<button class="' + chipCls(e) + '" data-t="' + esc(e.term) + '">' +
+      sampleImg(ax, e) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>').join('') +
     '<button class="chip free" data-free2="1">직접 적기</button>';
   const w = card('<div class="lead">' + AXIS_KO[ax] + ' 를 무엇으로 바꿀까요?</div>' +
     '<p>지금은 <code>' + esc(cur) + '</code> 입니다. 다른 것으로 <b>교체</b>합니다.' + seedNote() + '</p>' +
@@ -1398,47 +2198,86 @@ function askReplace(ax){
     '<div class="pre" style="background:var(--surface);border-color:var(--line)">' +
     '<div class="t" style="color:var(--ink)">＋ 지금 것을 두고 하나 더 넣기</div>' +
     '<p>교체하지 않고 함께 쓰면 <code>' + esc(cur) + '</code> + 새 표현이 되어 <b>' + AXIS_KO[ax] +
-    ' 지시가 2개</b>가 됩니다. 서로 부딪힐 수 있어 기본은 교체입니다.</p></div>');
-  bubOf(w).addEventListener('click', async function(ev){
+    ' 지시가 2개</b>가 됩니다. 서로 부딪힐 수 있어 기본은 교체입니다.</p></div>' +
+    '<div class="acts"><button class="btn pri" id="rgo" disabled>이걸로 바꿔서 만들기</button>' +
+    '<button class="btn" id="rcancel">다른 곳 고르기</button>' +
+    '<span class="note" id="rnote" style="margin:0;align-self:center">바꿀 것을 고르세요</span></div>');
+  /* 고르기와 확인을 나눈다. 전에는 칩을 누르면 바로 생성으로 가서
+     잘못 눌렀을 때 되돌릴 방법이 없었다 (크레딧이 나가는 동작이다) */
+  let pick = null;
+  bubOf(w).addEventListener('click', function(ev){
     const b = ev.target.closest('[data-t],[data-free2]'); if (!b || b.disabled) return;
-    lockAll(w);
     if (b.dataset.free2){
+      lockAll(w);
       s.pendingFree = true; s.pendingFreeAxis = ax;
       $('input').placeholder = AXIS_KO[ax] + ' 를 직접 적어주세요'; $('input').focus(); return;
     }
-    const e = DICT[ax].filter(x => x.term === b.dataset.t)[0];
-    await applyChange([{ ax, entry:e, extra:'' }]);
+    const already = b.classList.contains('on');
+    bubOf(w).querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+    if (already){ pick = null; }                      // 다시 누르면 취소
+    else { pick = b.dataset.t; b.classList.add('on'); }
+    inW(w,'rgo').disabled = !pick;
+    inW(w,'rnote').textContent = pick ? '고른 것을 다시 누르면 취소됩니다' : '바꿀 것을 고르세요';
   });
+  inW(w,'rgo').onclick = async () => {
+    if (!pick) return;
+    lockAll(w);
+    const e = DICT[ax].filter(x => x.term === pick)[0];
+    await applyChange([{ ax, entry:e, extra:'' }]);
+  };
+  inW(w,'rcancel').onclick = () => { lockAll(w); askWhich(); };
 }
 
 /* 2단계 — 교체 (2기준 → A/B/C) */
-function askReplaceTwo(axes){
+/* chosen 을 받아 다시 그릴 수 있다 — 직접 적기로 자유 입력을 받고 돌아올 때 쓴다.
+   전에는 자유 입력 자리가 없어서 사전 선택지에 없는 것은 2기준 경로에서 쓸 수 없었다 */
+function askReplaceTwo(axes, chosen0){
   const s = S.sess;
+  const chosen = Object.assign({}, chosen0 || {});
   const pickers = axes.map(function(ax){
     const a = s.axes[ax] || {}, cur = (a.entry && a.entry.term) || '(없음)';
-    const opts = optionsFor(ax, s.category).filter(e => !a.entry || e.term !== a.entry.term).slice(0,6);
-    return '<div class="axg"><div class="hd">' + AXIS_KO[ax] + '<span class="wy">지금 ' + esc(cur) + '</span></div>' +
-      '<div class="chips">' + opts.map(e => '<button class="chip hasimg" data-ax="' + ax + '" data-t="' + esc(e.term) +
-      '">' + sampleImg(ax, e.term) + '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) +
-      '</em></button>').join('') + '</div></div>';
+    const opts = optionsFor(ax, s.category).filter(e => !a.entry || e.term !== a.entry.term).slice(0, 12);
+    const c = chosen[ax];
+    const mine = (t) => (c && c.entry && c.entry.term === t) ? ' on' : '';
+    return '<div class="axg"><div class="hd">' + AXIS_KO[ax] + '<span class="wy">지금 ' + esc(cur) +
+      (c ? ' → ' + esc((c.entry && c.entry.term) || c.extra) : '') + '</span></div>' +
+      '<div class="chips">' + opts.map(e => '<button class="' + chipCls(e) + mine(e.term) +
+      '" data-ax="' + ax + '" data-t="' + esc(e.term) + '">' + sampleImg(ax, e) +
+      '<b>' + esc(e.ko) + '</b><em>' + esc(e.term) + '</em></button>').join('') +
+      '<button class="chip free' + ((c && c.extra) ? ' on' : '') + '" data-ax="' + ax +
+      '" data-free3="1">직접 적기</button>' + '</div></div>';
   }).join('');
   const w = card('<div class="lead">두 곳을 바꿉니다</div>' +
     '<p>각각 무엇으로 바꿀지 고르세요.' + seedNote() + '</p>' + pickers +
     '<div class="pre"><div class="t">두 곳을 같이 바꾸면</div>' +
     '<p>결과가 달라졌을 때 <b>어느 쪽 때문인지 알 수 없습니다.</b> ' +
     '원인을 알고 싶으면 한 곳씩 바꾸세요.</p></div>' +
-    '<div class="acts"><button class="btn pri" id="t1" disabled>두 곳 바꿔서 만들기</button></div>');
-  const chosen = {};
+    '<div class="acts"><button class="btn pri" id="t1" disabled>두 곳 바꿔서 만들기</button>' +
+    '<button class="btn" id="t2">다른 곳 고르기</button></div>');
+  const sync = () => { inW(w,'t1').disabled = !axes.every(a => chosen[a]); };
+  sync();
+
   bubOf(w).addEventListener('click', function(ev){
-    const b = ev.target.closest('[data-t]'); if (!b || b.disabled) return;
-    const ax = b.dataset.ax;
-    chosen[ax] = DICT[ax].filter(x => x.term === b.dataset.t)[0];
-    b.closest('.axg').querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
-    b.classList.add('on');
-    $('t1').disabled = !axes.every(a => chosen[a]);
+    const b = ev.target.closest('[data-t],[data-free3]'); if (!b || b.disabled) return;
+    const ax = b.dataset.ax, grp = b.closest('.axg');
+
+    if (b.dataset.free3){
+      // 이 카드로 돌아와야 하므로 어디로 복귀할지 기억한다
+      lockAll(w);
+      s.pendingTwo = { axes, chosen, ax };
+      $('input').placeholder = AXIS_KO[ax] + ' 를 직접 적어주세요';
+      $('input').focus(); return;
+    }
+    const already = b.classList.contains('on');
+    grp.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+    if (already){ delete chosen[ax]; }                 // 다시 누르면 취소
+    else { chosen[ax] = { entry:DICT[ax].filter(x => x.term === b.dataset.t)[0], extra:'' };
+      b.classList.add('on'); }
+    sync();
   });
-  $('t1').onclick = async () => { lockAll(w);
-    await applyChange(axes.map(ax => ({ ax, entry:chosen[ax], extra:'' }))); };
+  inW(w,'t1').onclick = async () => { lockAll(w);
+    await applyChange(axes.map(ax => ({ ax, entry:chosen[ax].entry, extra:chosen[ax].extra || '' }))); };
+  inW(w,'t2').onclick = () => { lockAll(w); askWhich(); };
 }
 
 /* 시드 재현이 되는 모델에서만 「고정」이라고 말한다.
@@ -1462,7 +2301,15 @@ function promptWith(changes){
 
 /* 수정 반영 — 시드를 고정할 수 없으므로 여러 장을 뽑아 세트로 비교한다 */
 async function applyChange(changes){
-  const s = S.sess, k = shots();
+  const s = S.sess;
+  /* 두 곳을 같이 바꾸면 1장만 만든다.
+     세트로 여러 장 뽑는 목적은 「이 항목의 효과」를 편차와 구분하는 것인데,
+     2기준 동시 변경은 이미 어느 쪽 때문인지를 포기한 경로다(문서 §4-2).
+     상쇄할 인과가 없으므로 비용 3배를 쓸 근거가 약하다.
+     ⚠️ 대신 1장이 운 나쁘면 「이 조합이 나쁘다」고 잘못 배울 수 있다 -> 화면에 밝힌다 */
+  const many = changes.length < 2;
+  const k = many ? shots() : 1;
+  atNode('수정 재생성');
   const newPrompt = promptWith(changes);
   const what = changes.map(c => AXIS_KO[c.ax] || c.ax).join(' + ');
   const detail = changes.map(c => '-> ' + ((c.entry && c.entry.term) || c.extra)).join(' · ');
@@ -1487,9 +2334,19 @@ async function applyChange(changes){
     '<div class="shots">' + before + '</div></div>' +
     '<div class="setrow"><div class="lb want">지금 · ' + rs.length + '장</div>' +
     '<div class="shots">' + after + '</div></div>' +
-    '<p class="note">시드를 고정할 수 없어 한 장만 보면 편차와 구분이 안 됩니다. ' +
-    '<b>세트 전체의 경향</b>으로 판단하세요. 유지할 대표 한 장을 고르세요</p>' +
-    '<div class="pmt" style="margin-top:9px">' + esc(newPrompt) + '</div>' +
+    (many
+      ? '<p class="note">시드를 고정할 수 없어 한 장만 보면 편차와 구분이 안 됩니다. ' +
+        '<b>세트 전체의 경향</b>으로 판단하세요. 유지할 대표 한 장을 고르세요</p>'
+      : '<p class="note">두 곳을 같이 바꿨으니 <b>1장만</b> 만들었습니다. ' +
+        '어느 쪽 때문에 달라졌는지 알 수 없고, <b>편차도 상쇄되지 않습니다</b> — ' +
+        '이 한 장을 경향으로 읽지 마세요. 원인을 알고 싶으면 한 곳씩 바꾸세요</p>') +
+    /* 무엇이 어떻게 달라졌는지는 이전 문장과 나란히 놓아야 보인다.
+       전에는 새 프롬프트만 보여줘서 어디가 바뀐 건지 눈으로 찾아야 했다 */
+    '<div class="pre" style="margin-top:9px"><div class="t">프롬프트가 이렇게 바뀌었어요</div>' +
+    '<p class="note" style="margin:0 0 4px">이전</p>' +
+    '<div class="pmt" style="opacity:.6">' + esc(s.prompt) + '</div>' +
+    '<p class="note" style="margin:7px 0 4px">지금 · ' + esc(detail) + '</p>' +
+    '<div class="pmt">' + esc(newPrompt) + '</div></div>' +
     '<div class="acts"><button class="btn pri" id="ck">고른 장으로 유지</button>' +
     '<button class="btn" id="cu">되돌리기</button>' +
     '<button class="btn" id="cm">다른 곳도 바꿔보기</button></div>');
@@ -1501,7 +2358,7 @@ async function applyChange(changes){
     bubOf(w).querySelectorAll('[data-new]').forEach(x =>
       x.classList.toggle('on', +x.dataset.new === sel));
   });
-  $('ck').onclick = () => {
+  inW(w,'ck').onclick = () => {
     for (const c of changes)
       s.axes[c.ax] = { level:2, value_ko:(c.entry && c.entry.ko) || c.extra,
         entry:c.entry, extra:c.extra || '', source:'option' };
@@ -1511,20 +2368,50 @@ async function applyChange(changes){
     s.hist.push({ what, detail:detail + ' (' + rs.length + '장 중 ' + (sel+1) + '번 유지)', kept:true });
     lockAll(w); msg('AI','<p>유지했습니다. 이 세트가 새 기준이 됩니다.</p>','sys'); renderSess();
   };
-  $('cu').onclick = () => {
+  inW(w,'cu').onclick = () => {
     s.hist.push({ what, detail, kept:false });
     lockAll(w); msg('AI','<p>되돌렸습니다. 문장과 기준 세트가 그대로입니다.</p>','sys'); renderSess();
   };
-  $('cm').onclick = () => { lockAll(w); askWhich(); };
+  inW(w,'cm').onclick = () => { lockAll(w); askWhich(); };
 }
 
 /* F3 에서 「직접 적을게요」 — 네 갈래 전부 (D 포함) */
+/* 2기준 카드에서 「직접 적기」로 들어온 입력.
+   applyChange 로 바로 가지 않고 그 카드로 돌아간다 — 아직 다른 한 곳이 안 정해졌다 */
+async function onFreeTwo(text){
+  const s = S.sess, pt = s.pendingTwo; s.pendingTwo = null;
+  $('input').placeholder = '어떤 이미지를 만들고 싶으신가요?';
+  msg('나', '<p style="color:var(--ink)">' + esc(text) + '</p>', 'me');
+  atNode('F3 직접입력');
+
+  let r;
+  try { r = await classify(text, pt.ax, false); }   // 여기서는 되묻기를 켜지 않는다
+  catch(e){ bumpV('parse', '판정 실패 -> ' + e.message);
+    msg('AI','<p>지금은 판정을 못 했어요. 다시 골라주세요.</p>','sys');
+    askReplaceTwo(pt.axes, pt.chosen); return; }
+
+  if (r.hard_limit){
+    const k = KNOWN_HARD[r.hard_limit];
+    msg('AI','<p class="lead">' + esc(k.ko) + '</p><p>' + esc(k.msg) + '</p>','sys');
+    askReplaceTwo(pt.axes, pt.chosen); return;
+  }
+  const en = (r.entry && r.entry.term) || r.extra;
+  if (!en){
+    msg('AI','<p>이 표현은 영어로 옮기지 못했어요. 다르게 적어보시거나 선택지에서 골라주세요.</p>','sys');
+    askReplaceTwo(pt.axes, pt.chosen); return;
+  }
+  pt.chosen[pt.ax] = { entry:r.entry, extra:r.entry ? '' : r.extra };
+  msg('AI','<p><b>' + esc(AXIS_KO[pt.ax]) + '</b> 를 <code>' + esc(en) + '</code> 로 두었어요.</p>','sys');
+  askReplaceTwo(pt.axes, pt.chosen);
+}
+
 async function onFreeFix(text){
   const s = S.sess; s.pendingFree = false;
   const ax = s.pendingFreeAxis; s.pendingFreeAxis = null;
   $('input').placeholder = '어떤 이미지를 만들고 싶으신가요?';
   msg('나', '<p style="color:var(--ink)">' + esc(text) + '</p>', 'me');
 
+  atNode('F3 직접입력');
   let r;
   try { r = await classify(text, ax, true); }
   catch(e){ log('판정 실패: ' + e.message, 'e');
@@ -1535,14 +2422,14 @@ async function onFreeFix(text){
     const w = card('<div class="lead">' + esc(k.ko) + '</div><p>' + esc(k.msg) + '</p>' +
       '<div class="acts"><button class="btn" id="hh1">같은 문장으로 2장 더</button>' +
       '<button class="btn" id="hh2">사람 멘토에게 물어보기</button></div>');
-    $('hh1').onclick = async () => {
+    inW(w,'hh1').onclick = async () => {
       lockAll(w);
       const rs = await Promise.all([1,2].map(i =>
         runGen(s.prompt, Math.floor(Math.random()*4294967294), '추가 ' + i)));
       for (const g of rs) if (g) s.gens.push({ img:g.dataUrl, seed:g.seed, prompt:s.prompt });
       pickBase();
     };
-    $('hh2').onclick = () => { lockAll(w);
+    inW(w,'hh2').onclick = () => { lockAll(w);
       msg('AI','<p>대화 이력을 첨부해 멘토링 요청으로 넘어갑니다(가정).</p>','sys'); };
     return;
   }
@@ -1572,7 +2459,7 @@ async function onFreeFix(text){
     '<div class="pmt">' + esc(text) + '\n  →  ' + esc(en || '(옮기지 못함)') + '</div>' +
     '<div class="acts"><button class="btn pri" id="ff1"' + (en ? '' : ' disabled') + '>이걸로 다시 만들기</button></div>' +
     '<p class="note">이 내용만 바꿉니다 · ' + shots() + '장을 뽑아 세트로 비교합니다</p>');
-  $('ff1').onclick = async () => { lockAll(w);
+  inW(w,'ff1').onclick = async () => { lockAll(w);
     await applyChange([{ ax: r.axis || 'mood', entry:r.entry, extra:r.extra }]); };
 }
 
@@ -1583,16 +2470,34 @@ async function onFreeFix(text){
 $('coach').onclick = () => {
   S.coachOn = !S.coachOn;
   $('coach').classList.toggle('on', S.coachOn);
-  renderBars(); log('코칭 ' + (S.coachOn ? 'ON' : 'OFF'));
+  renderBars();
+
+  // 전환 효과는 켤 때만, 한 번만. 클래스를 떼지 않으면 다시 켤 때 재생되지 않는다
+  if (S.coachOn){
+    const cb = $('coachbar');
+    cb.classList.remove('juston');
+    void cb.offsetWidth;            // 리플로우를 강제해 애니메이션을 되감는다
+    cb.classList.add('juston');
+    setTimeout(() => cb.classList.remove('juston'), 700);
+    if (!S.sess) msg('AI','<p><b>AI 코칭을 켰어요.</b> 한국어로 적으면 몇 가지를 되묻고, ' +
+      '영어로 옮긴 결과를 나란히 보여드립니다. 언제든 끄거나 건너뛸 수 있어요.</p>','sys');
+  }
+  log('코칭 ' + (S.coachOn ? 'ON' : 'OFF'));
 };
 $('send').onclick = () => {
   const t = $('input').value.trim(); if (!t) return;
   const s = S.sess;
+  if (s && s.pendingTwo){ $('input').value = ''; return onFreeTwo(t); }
   if (s && s.pendingFree){ $('input').value = ''; return onFreeFix(t); }
   if (s && s.pendingAxis){ $('input').value = ''; return onFreeInput(t); }
   onSend();
 };
 $('input').addEventListener('keydown', (e) => {
+  // 엔터 = 전송, Shift+Enter = 줄바꿈. 메신저 관례를 따른다.
+  // 한글 입력 중(조합 중)에는 무시한다 — 안 그러면 마지막 글자가 잘린 채 전송된다
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){
+    e.preventDefault(); $('send').click(); return;
+  }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); $('send').click(); }
 });
 $('mode').onchange = () => { setStatus('idle', $('mode').value); log('LLM → ' + $('mode').value); };
@@ -1617,13 +2522,15 @@ $('ping').onclick = async () => {
 };
 $('reset').onclick = () => {
   S.sess = null; S.llmCalls = 0; S.inflight = 0; S.cancel = false;
+  S.vc = { judged:0, term:0, extra:0, askback:0, parse:0, hard:0, subject:0 };
+  S.trace = []; S.node = '-'; renderTrace();
   $('thread').innerHTML = '<div class="empty"><b>코칭을 켜고 한국어로 적어보세요</b>' +
     '예: <code>비 오는 밤 도시 골목</code></div>';
-  $('callnote').textContent = 'LLM 호출 0건';
+  renderCallNote();
   renderBars(); renderSess();
 };
 
-renderGenCfg(); renderDataStat(); renderSess(); renderBars();
+renderGenCfg(); renderDataStat(); renderSess(); renderBars(); renderCallNote(); renderTrace();
 setStatus('idle','mock');
 log('워크벤치 준비됨 — LLM mock · 생성기 데모');
 </script>

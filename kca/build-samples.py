@@ -55,31 +55,69 @@ OUT = HERE / "samples"
 #   시드는 기준마다 하나로 고정한다. 그래야 옵션만 변수가 된다.
 AXIS_BASE = {
     # 조명 11개 중 4개(렘브란트·버터플라이·하이키·로우키)가 인물 전용이다.
-    # 그래서 기준 전체를 인물 주제로 통일한다 — 네온·역광·노을빛도 인물에 걸린다.
-    "lighting": dict(
-        base="a portrait of a young person standing on a city street, {clause}",
-        seed=41822),
-    # 선택지 자체가 장소다. 주제에 장소를 넣으면 안 된다 — 지시가 충돌한다.
-    "environment": dict(
-        base="a lone figure {clause}",
-        seed=90114),
-    "composition_angle": dict(
-        base="a lone figure standing on a city street, {clause}",
-        seed=20573),
-    "composition_shot": dict(
-        base="a lone figure standing by a lake, {clause}",
-        seed=33107),
-    "mood": dict(
-        base="a narrow city alley after rain, {clause}",
-        seed=57291),
-    # 시간대는 풍경·건축 전용이다.
-    "time_of_day": dict(
-        base="a mountain valley with a winding river, {clause}",
-        seed=68440),
+    # 기준 전체를 인물 주제로 통일한다 — 네온·역광·노을빛도 인물에 걸린다.
+    "lighting": dict(seed=41822, bases={
+        "*": "a portrait of a young person standing on a city street, {clause}"}),
+
+    # 선택지 자체가 장소다. 주제에 장소를 넣으면 지시가 충돌한다.
+    "environment": dict(seed=90114, bases={
+        "*": "a lone figure {clause}"}),
+
+    "composition_angle": dict(seed=20573, bases={
+        "*": "a lone figure standing on a city street, {clause}"}),
+    "composition_shot": dict(seed=33107, bases={
+        "*": "a lone figure standing by a lake, {clause}"}),
+    "mood": dict(seed=57291, bases={
+        "*": "a narrow city alley after rain, {clause}"}),
+
+    # ── 카테고리 전용 기준 (2026-09-11 확장) ──
+    # 표정은 얼굴이 보여야 의미가 있다 -> 클로즈업 주제
+    "expression": dict(seed=11204, bases={
+        "person": "a close-up portrait of a young person, {clause}"}),
+
+    # 자세는 인물과 동물이 선택지를 나눠 쓴다. 주제도 갈라야 한다 —
+    # 「웅크린」을 사람에, 「기대선」을 고양이에 걸면 비교가 무의미해진다
+    "pose": dict(seed=62815, bases={
+        "person": "a full-body photograph of a young person {clause}, on a city street",
+        "animal": "a photograph of a cat {clause}, in a sunlit room"}),
+
+    "outfit": dict(seed=47390, bases={
+        "person": "a full-body photograph of a young person {clause}, on a city street"}),
+
+    # 재질은 셋으로 갈린다. 세라믹을 고양이에, 털을 건물에 걸 수 없다
+    "material": dict(seed=75512, bases={
+        "object": "a simple cup on a wooden table, {clause}",
+        "animal": "a close-up of a cat, {clause}",
+        "architecture": "a small museum building by a river, {clause}"}),
+
+    # 개수 clause 는 이미 완결된 문장이다 ("There are two of them in frame.")
+    # 그래서 주제 뒤에 마침표로 잇는다
+    "count": dict(seed=98077, bases={
+        "*": "coffee cups on a wooden table. {clause}"}),
+
+    "weather": dict(seed=30649, bases={
+        "landscape": "a mountain valley with a winding river, {clause}"}),
+    "season": dict(seed=84120, bases={
+        "landscape": "a mountain valley with a winding river, {clause}"}),
+    "arch_style": dict(seed=25908, bases={
+        "architecture": "a museum building by a river, {clause}"}),
+    "time_of_day": dict(seed=68440, bases={
+        "landscape": "a mountain valley with a winding river, {clause}"}),
 }
 
-# 모든 이미지에 똑같이 붙는다. 옵션 간 비교에 영향을 주지 않도록 고정이고,
-# manifest 에 기록해서 숨기지 않는다 (§3-2 「대응표에 보이는 것이 보내는 것 전부」).
+
+def base_for(ax, cats):
+    """엔트리의 카테고리에 맞는 주제를 고른다.
+
+    엔트리에 categories 가 없으면 ['*'] 로 들어온다.
+    맞는 주제가 없으면 None -> 호출부에서 건너뛰고 이유를 출력한다."""
+    bases = AXIS_BASE[ax]["bases"]
+    for c in cats:
+        if c in bases:
+            return bases[c]
+    return bases.get("*")
+
+
 SUFFIX = "photograph, sharp focus"
 
 STEPS, SIZE, CFG, THUMB = 20, 512, 7.0, 320
@@ -101,7 +139,10 @@ def parse_dict():
     blk = src[src.index("const DICT"):src.index("const QUESTIONS")]
     out, cur = {}, None
     for line in blk.splitlines():
-        m = re.match(r"\s*(\w+):\s*\[", line)
+        # 들여쓰기 2칸만 기준 이름이다. \s* 로 느슨하게 두면
+        # `categories:[...]` 같은 줄을 새 기준으로 착각해 뒤 항목들이
+        # 가짜 기준으로 들어가고 **조용히 사라진다** (실제로 6개를 잃었다)
+        m = re.match(r"  (\w+):\s*\[", line)
         if m:
             cur = m.group(1)
             out[cur] = []
@@ -111,9 +152,18 @@ def parse_dict():
         t = re.search(r"term:'([^']*)'", line)
         c = re.search(r"clause:'([^']*)'", line)
         k = re.search(r"ko:'([^']*)'", line)
+        g = re.search(r"categories:\[([^\]]*)\]", line)
         if t and c:
+            # categories 를 읽어야 주제를 고를 수 있다. 전에는 안 읽어서
+            # 기준당 주제 하나만 쓸 수 있었다
+            cats = ([x.strip().strip("'") for x in g.group(1).split(",")]
+                    if g else ["*"])
             out[cur].append(dict(ko=k.group(1) if k else "", term=t.group(1),
-                                 clause=c.group(1)))
+                                 clause=c.group(1), cats=cats))
+    # 가짜 기준이 섞였는지 확인한다. 조용히 사라지는 것보다 멈추는 게 낫다
+    unknown = [k for k in out if k not in AXIS_BASE]
+    if unknown:
+        raise SystemExit("사전 파싱에 모르는 기준이 섞였다: %s" % ", ".join(unknown))
     return out
 
 
@@ -186,7 +236,42 @@ def main():
     ap.add_argument("--axes", nargs="*", help="비우면 전부")
     ap.add_argument("--force", action="store_true", help="이미 있는 것도 다시 만든다")
     ap.add_argument("--dry-run", action="store_true", help="보낼 문장만 출력하고 끝")
+    ap.add_argument("--export", metavar="JSON",
+                    help="생성 계획을 JSON 으로 저장하고 끝낸다. "
+                         "GPU 서버(주피터)가 이 파일만 읽어 생성한다 — 사전을 복사하지 않는다")
+    ap.add_argument("--sync", metavar="JSON", nargs="?", const="kca/samples-plan.json",
+                    help="GPU 서버에서 받은 samples/ 를 훑어 sample 플래그를 맞춘다. "
+                         "계획 JSON 의 file -> term 대응표를 쓴다 (slug 는 되돌릴 수 없다)")
+    ap.add_argument("--size", type=int, default=SIZE,
+                    help="생성 크기. 로컬 SD 1.5 는 512, 서버 SDXL 은 1024")
     a = ap.parse_args()
+
+    if a.sync:
+        # 서버에서 만든 파일을 받은 뒤 부르는 마지막 단계.
+        # 파일이 실제로 있는 것만 플래그를 세운다 — 「보기 이미지 있음」이
+        # 파일 유무와 어긋나면 그게 거짓말이다
+        pj = pathlib.Path(a.sync)
+        if not pj.is_file():
+            sys.exit("계획 JSON 이 없다: %s  (먼저 --export 로 뽑는다)" % pj)
+        items = json.loads(pj.read_text(encoding="utf-8"))["items"]
+        made, missing = {}, []
+        for it in items:
+            f = OUT / it["file"]
+            alt = f.with_suffix(".png")          # PIL 이 없던 환경의 대비
+            if f.exists() or alt.exists():
+                made[it["term"]] = f if f.exists() else alt
+            else:
+                missing.append(it["file"])
+        changed = sync_flags(made)
+        print("이미지 %d/%d개 확인 · sample 플래그 %d곳 갱신"
+              % (len(made), len(items), changed))
+        if missing:
+            print("없는 파일 %d개 (해당 선택지에는 그림이 안 붙는다):" % len(missing))
+            for f in missing[:15]:
+                print("   " + f)
+            if len(missing) > 15:
+                print("   ... 외 %d개" % (len(missing) - 15))
+        return
 
     DICT = parse_dict()
     axes = a.axes or list(AXIS_BASE)
@@ -194,18 +279,45 @@ def main():
     if unknown:
         sys.exit("주제 문장이 없는 기준: " + ", ".join(unknown))
 
-    plan = []
+    plan, skipped = [], []
     for ax in axes:
         cfg = AXIS_BASE[ax]
         for e in DICT.get(ax, []):
+            base = base_for(ax, e["cats"])
+            if not base:
+                skipped.append((ax, e["term"], "/".join(e["cats"])))
+                continue
             path = OUT / ax / (slug(e["term"]) + ".jpg")
-            prompt = cfg["base"].format(clause=e["clause"]) + ", " + SUFFIX
+            # count 의 clause 는 완결된 문장이라 접미사를 붙이면 어색해진다
+            prompt = base.format(clause=e["clause"])
+            if not prompt.rstrip().endswith("."):
+                prompt += ", " + SUFFIX
             plan.append((ax, e, path, prompt, cfg["seed"]))
+
+    if skipped:
+        print("주제가 없어 건너뜀 %d개:" % len(skipped))
+        for ax, t, c in skipped:
+            print("   %-18s %-28s (카테고리 %s)" % (ax, t, c))
 
     todo = [p for p in plan if a.force or not p[2].exists()]
     print("%d개 선택지 · 생성 대상 %d개 · 이미 있음 %d개"
           % (len(plan), len(todo), len(plan) - len(todo)))
     print("예상 시간 약 %d분 (1장 8초 가정) · 비용 0" % max(1, round(len(todo) * 8 / 60)))
+
+    if a.export:
+        out = dict(
+            note="선택지 보기 이미지 생성 계획. 기준마다 주제·시드를 고정하고 clause 만 바꿨다",
+            created=time.strftime("%Y-%m-%d %H:%M"),
+            steps=STEPS, size=a.size, cfg_scale=CFG, thumb_px=THUMB, suffix=SUFFIX,
+            items=[dict(axis=ax, term=e["term"], ko=e["ko"],
+                        file="%s/%s.jpg" % (ax, slug(e["term"])),
+                        prompt=prompt, seed=seed)
+                   for ax, e, path, prompt, seed in plan],
+        )
+        p = pathlib.Path(a.export)
+        p.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("계획 %d건 -> %s" % (len(out["items"]), p))
+        return
 
     if a.dry_run:
         for ax, e, path, prompt, seed in plan:

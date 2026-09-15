@@ -10,6 +10,8 @@ A1111(Stable Diffusion WebUI)의 API 일부를 흉내낸다. 그래서 프로토
     kca/.venv/Scripts/python.exe kca/sd-server.py
 옵션:
     --model <repo|경로>   기본 CompVis/stable-diffusion-v1-4
+                          SDXL 도 된다: --model stabilityai/stable-diffusion-xl-base-1.0 --download
+    --offload             여유 VRAM 이 적을 때. SDXL 약 10GB -> 4GB
     --port <포트>         기본 7860
     --device cuda|cpu     기본 cuda 가능하면 cuda
     --allow <origin>      CORS 허용 origin. 기본 *
@@ -22,6 +24,7 @@ A1111(Stable Diffusion WebUI)의 API 일부를 흉내낸다. 그래서 프로토
                               키는 kca/.env 에만 두고 브라우저로 내보내지 않는다.
     GET  /gms/config          프록시가 설정됐는지 (키는 마스킹해서만 보여준다)
     POST /sdapi/v1/txt2img    로컬 SD 생성. { images:[base64], info:"{...}" }
+    (원격 GPU 서버에서 쓸 때는 --host 0.0.0.0 --token <문자열>. 주피터는 gpu-server.ipynb 참고)
     GET  /sdapi/v1/progress   진행률 + 중간 이미지 (프로토타입이 이걸로 미리보기를 띄운다)
     POST /sdapi/v1/interrupt  중단
     GET  /sdapi/v1/sd-models  모델 목록
@@ -40,7 +43,7 @@ import time
 import requests
 
 import torch
-from diffusers import StableDiffusionPipeline
+from diffusers import DiffusionPipeline
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
@@ -67,6 +70,26 @@ def load_env(path):
 
 
 ENV = {}
+
+
+LOG_PATH = pathlib.Path(__file__).resolve().parent / "api-calls.log"
+LOG_LOCK = threading.Lock()
+
+
+def api_log(**kw):
+    """호출 한 건을 JSONL 한 줄로 남긴다.
+
+    🔴 키를 절대 넣지 않는다. 호출부에서 key 를 넘기지 않도록 하고,
+    혹시 섞여 들어와도 아래에서 걸러낸다."""
+    kw = {k: v for k, v in kw.items() if "key" not in k.lower()}
+    kw["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    line = json.dumps(kw, ensure_ascii=False)
+    try:
+        with LOG_LOCK:                      # 병렬 3장을 동시에 쓰므로 잠근다
+            with open(LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except OSError as e:
+        print("  [log] 기록 실패: %s" % e, flush=True)
 
 
 def mask(v):
@@ -114,7 +137,25 @@ def b64_png(img):
 
 def build_app(pipe, args):
     app = Flask(__name__)
-    CORS(app, origins=args.allow)
+    # 🔴 allow_headers 를 명시해야 한다.
+    # X-Token 은 커스텀 헤더라 브라우저가 **예비요청(OPTIONS)** 을 먼저 보내는데,
+    # 허용 목록에 없으면 본 요청이 아예 안 나가고 `Failed to fetch` 로 보인다.
+    # 기본값에 기대지 않고 적어둔다 — flask-cors 버전마다 기본이 다르다.
+    CORS(app, origins=args.allow,
+         allow_headers=["Content-Type", "X-Token"],
+         methods=["GET", "POST", "OPTIONS"],
+         max_age=600)
+
+    @app.before_request
+    def _gate():
+        """토큰을 설정했으면 생성 요청에만 요구한다.
+        조회(/health · /gms/config)는 막지 않는다 — 연결 확인이 먼저 되어야
+        사용자가 무엇이 잘못됐는지 알 수 있다."""
+        if not args.token or request.method != "POST":
+            return None
+        if request.headers.get("X-Token") == args.token:
+            return None
+        return jsonify(error="토큰이 필요합니다. 프로토타입 좌측에 토큰을 넣으세요"), 401
 
     @app.get("/health")
     def health():
@@ -174,22 +215,53 @@ def build_app(pipe, args):
         try:
             r = requests.post(url, headers=headers, json=payload, timeout=180)
         except requests.RequestException as e:
-            return jsonify(error="GMS 호출 실패: %s" % e), 502
+            # 연결 자체가 안 됐거나 타임아웃. 타임아웃은 요청이 닿았을 수 있어 sent 를 구분한다
+            sent = not isinstance(e, (requests.ConnectionError,))
+            took = round(time.time() - t0, 2)
+            api_log(kind="gms_images", ok=False, status=502, took_sec=took, sent=sent,
+                    model=ENV.get("GMS_MODEL", ""), size=size,
+                    prompt=prompt[:160], error=str(e)[:200])
+            return jsonify(error="GMS 호출 실패: %s" % e,
+                           took_sec=took, sent=sent), 502
 
         took = time.time() - t0
         if r.status_code >= 400:
-            # 응답 본문에 키가 섞여 올 수 있으니 잘라서만 넘긴다
-            return jsonify(error="GMS HTTP %d: %s" % (r.status_code, r.text[:400])), r.status_code
+            # 응답 본문에 키가 섞여 올 수 있으니 잘라서만 넘긴다.
+            # 4xx 는 대체로 요청이 거절된 것이고, 5xx 는 처리 중 실패라 과금 여부가 불확실하다
+            billed = "unlikely" if r.status_code < 500 else "unknown"
+            api_log(kind="gms_images", ok=False, status=r.status_code, took_sec=round(took, 2),
+                    sent=True, billed=billed, model=ENV.get("GMS_MODEL", ""), size=size,
+                    prompt=prompt[:160], error=r.text[:200])
+            return jsonify(error="GMS HTTP %d: %s" % (r.status_code, r.text[:400]),
+                           took_sec=round(took, 2), sent=True,
+                           billed=billed), r.status_code
         try:
             j = r.json()
         except ValueError:
-            return jsonify(error="GMS 응답이 JSON 이 아닙니다: %s" % r.text[:300]), 502
+            api_log(kind="gms_images", ok=False, status=502, took_sec=round(took, 2),
+                    sent=True, billed="likely", model=ENV.get("GMS_MODEL", ""), size=size,
+                    prompt=prompt[:160], error="JSON 아님: " + r.text[:160])
+            return jsonify(error="GMS 응답이 JSON 이 아닙니다: %s" % r.text[:300],
+                           took_sec=round(took, 2), sent=True, billed="likely"), 502
 
         print(f"  [gms] {took:.1f}s  응답 키: {list(j.keys())}", flush=True)
         picked = pick_path(j, ENV.get("GMS_PICK", "data.0.b64_json"))
         if not picked:
+            # 200 을 받았는데 경로가 안 맞는 경우다 — **과금은 이미 됐다**
+            api_log(kind="gms_images", ok=False, status=502, took_sec=round(took, 2),
+                    sent=True, billed="yes", model=ENV.get("GMS_MODEL", ""), size=size,
+                    prompt=prompt[:160], response_keys=list(j.keys()),
+                    error="GMS_PICK 경로에 이미지 없음")
             return jsonify(error="응답에서 이미지를 못 찾았습니다. GMS_PICK 을 확인하세요",
-                           response_keys=list(j.keys())), 502
+                           response_keys=list(j.keys()),
+                           took_sec=round(took, 2), sent=True, billed="yes"), 502
+
+        # 토큰·비용이 응답에 오면 함께 남긴다 (gpt-image 계열은 usage 를 준다)
+        usage = j.get("usage") if isinstance(j, dict) else None
+        api_log(kind="gms_images", ok=True, status=200, took_sec=round(took, 2), sent=True,
+                billed="yes", model=ENV.get("GMS_MODEL", ""), size=size,
+                prompt=prompt[:160], bytes=len(picked) if isinstance(picked, str) else 0,
+                usage=usage, response_keys=list(j.keys()))
 
         if isinstance(picked, str) and picked.startswith("http"):
             return jsonify(image_url=picked, took_sec=round(took, 2), response_keys=list(j.keys()))
@@ -246,8 +318,11 @@ def build_app(pipe, args):
         # 8의 배수로 맞춘다. 아니면 unet 이 거부한다
         width, height = (width // 8) * 8, (height // 8) * 8
 
-        if not LOCK.acquire(blocking=False):
-            return jsonify(error="이미 생성 중입니다. 6GB VRAM 이라 한 번에 하나만 돌립니다"), 429
+        # 프로토타입은 세트 비교로 2~3장을 **동시에** 요청한다.
+        # 전에는 blocking=False 라 두 번째부터 즉시 429 로 거부돼 「생성 실패」가 떴다.
+        # 줄을 세워 차례로 처리한다 — GPU 는 하나뿐이라 어차피 순차 실행이다.
+        if not LOCK.acquire(timeout=600):
+            return jsonify(error="앞선 생성이 너무 오래 걸립니다. 잠시 후 다시 시도하세요"), 503
         try:
             STATE.update(active=True, progress=0.0, step=0, steps=steps,
                          started=time.time(), preview=None, interrupt=False)
@@ -293,6 +368,9 @@ def build_app(pipe, args):
                 "sd_model_name": args.model, "took_sec": round(took, 2),
             }
             print(f"  생성 완료 {took:.1f}s  seed={seed}  {width}x{height}  steps={steps}", flush=True)
+            api_log(kind="local_sd", ok=True, status=200, took_sec=round(took, 2),
+                    model=args.model, size="%dx%d" % (width, height), steps=steps,
+                    seed=seed, prompt=prompt[:160])
             return jsonify(images=[b64_png(img)], parameters=body, info=json.dumps(info))
         finally:
             STATE.update(active=False, progress=0.0, step=0, preview=None)
@@ -312,8 +390,15 @@ def main():
     ap.add_argument("--port", type=int, default=7860)
     ap.add_argument("--device", default=None, choices=[None, "cuda", "cpu"])
     ap.add_argument("--allow", default="*", help="CORS 허용 origin")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="바인딩 주소. 원격에서 부르려면 0.0.0.0. "
+                         "🔴 이 API 에는 인증이 없으니 --token 을 함께 쓴다")
+    ap.add_argument("--token", default=None,
+                    help="설정하면 생성 요청에 X-Token 헤더가 필요하다")
     ap.add_argument("--preview-every", type=int, default=4,
                     help="몇 스텝마다 중간 미리보기를 만들지. 0 이면 안 만든다")
+    ap.add_argument("--offload", action="store_true",
+                    help="model CPU offload. 여유 VRAM 이 적을 때 SDXL 을 약 4GB 로 돌린다")
     ap.add_argument("--download", action="store_true",
                     help="캐시에 없으면 내려받는다. 기본은 캐시만 쓴다")
     ap.add_argument("--no-model", action="store_true",
@@ -351,7 +436,10 @@ def main():
         print(f"\n준비됨 (프록시 전용) → http://127.0.0.1:{args.port}")
         print("프로토타입 좌측: 스택 = GMS, 주소 = "
               f"http://127.0.0.1:{args.port}\n")
-        app.run(host="127.0.0.1", port=args.port, threaded=True)
+        print(f"API 호출 기록 → {LOG_PATH}", flush=True)
+        if args.host != "127.0.0.1" and not args.token:
+            print("  ⚠ 인증 없이 외부에 열었다. --token 을 쓰는 편이 안전하다", flush=True)
+        app.run(host=args.host, port=args.port, threaded=True)
         return
 
     args.device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -362,17 +450,28 @@ def main():
     if args.device == "cpu":
         print("  ⚠ CPU 모드는 512px 20스텝에 1~3분 걸린다. 검증 반복에는 답답하다")
 
-    pipe = StableDiffusionPipeline.from_pretrained(
-        args.model,
-        dtype=dtype,                  # diffusers 0.40+ 는 torch_dtype 이 deprecated
-        safety_checker=None,          # 판독 검증용이라 끈다. 서비스에서는 켤 것
-        requires_safety_checker=False,
-        local_files_only=not args.download,
-    )
-    pipe = pipe.to(args.device)
+    # DiffusionPipeline 은 model_index.json 을 읽어 알맞은 클래스를 고른다.
+    # 그래서 SD 1.x 와 SDXL 을 같은 코드로 받는다 (SDXL 은 텍스트 인코더가 둘이다)
+    kw = dict(dtype=dtype,            # diffusers 0.40+ 는 torch_dtype 이 deprecated
+              local_files_only=not args.download)
+    if "xl" not in args.model.lower():
+        # safety_checker 는 SD 1.x 전용 인자다. SDXL 에 주면 경고가 난다
+        kw.update(safety_checker=None, requires_safety_checker=False)
+
+    pipe = DiffusionPipeline.from_pretrained(args.model, **kw)
+    print(f"  파이프라인: {type(pipe).__name__}")
+
+    if args.device == "cuda" and args.offload:
+        # 쓰는 블록만 GPU 에 올린다. SDXL 이 약 10GB -> 4GB 로 내려간다.
+        # 장당 몇 초 느려지지만 여유가 적은 공용 서버에서는 이쪽이 안전하다
+        pipe.enable_model_cpu_offload()
+        print("  model CPU offload 켜짐")
+    else:
+        pipe = pipe.to(args.device)
+
     pipe.set_progress_bar_config(disable=True)
     if args.device == "cuda":
-        # 6GB VRAM 대응
+        # VRAM 대응. offload 와 함께 써도 무해하다
         pipe.enable_attention_slicing()
         try:
             pipe.enable_vae_slicing()
@@ -388,7 +487,10 @@ def main():
     print(f"\n준비됨 → http://127.0.0.1:{args.port}")
     print("프로토타입 좌측: 스택 = A1111 / Forge,  주소 = "
           f"http://127.0.0.1:{args.port}\n")
-    app.run(host="127.0.0.1", port=args.port, threaded=True)
+    print(f"API 호출 기록 → {LOG_PATH}", flush=True)
+    if args.host != "127.0.0.1" and not args.token:
+        print("  ⚠ 인증 없이 외부에 열었다. --token 을 쓰는 편이 안전하다", flush=True)
+    app.run(host=args.host, port=args.port, threaded=True)
 
 
 if __name__ == "__main__":
