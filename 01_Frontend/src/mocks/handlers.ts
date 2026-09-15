@@ -102,8 +102,32 @@ function storedRole(): Me['role'] {
 
 let mockRole: Me['role'] = storedRole()
 
-/** 로그아웃하면 켜진다. 로그인·가입이 다시 끈다 */
-let loggedOut = false
+/* 로그아웃 상태.
+ *
+ * **새로고침을 넘겨야 한다.** 모듈 변수로만 들고 있으면 목이 다시 뜨면서
+ * 로그인 상태로 돌아간다 — 로그아웃을 누르고 새로고침했더니 다시 들어와
+ * 있는 꼴이라, 확인할 수가 없다. */
+const OUT_KEY = 'mock:loggedOut'
+
+function readLoggedOut() {
+  try {
+    return globalThis.sessionStorage?.getItem(OUT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+let loggedOut = readLoggedOut()
+
+function setLoggedOut(v: boolean) {
+  loggedOut = v
+  try {
+    if (v) globalThis.sessionStorage?.setItem(OUT_KEY, '1')
+    else globalThis.sessionStorage?.removeItem(OUT_KEY)
+  } catch {
+    // 저장소가 막혀 있으면 이번 탭에서만 산다
+  }
+}
 
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
@@ -423,11 +447,17 @@ export const handlers = [
   http.post(url('/auth/oauth/:provider'), async ({ params }) => {
     const provider = String(params['provider'])
     await delay(500)
+    setLoggedOut(false)
     return HttpResponse.json({
       me: {
         id: '98',
         handle: `${provider}_user`,
-        nickname: provider === 'kakao' ? '카카오사용자' : '구글사용자',
+        nickname:
+          provider === 'kakao'
+            ? '카카오사용자'
+            : provider === 'ssafy'
+              ? '싸피사용자'
+              : '구글사용자',
         role: 'USER',
         tokenBalance: 100,
         profileImage: null,
@@ -441,6 +471,7 @@ export const handlers = [
   http.post(url('/auth/signup'), async ({ request }) => {
     const b = (await request.json()) as { handle: string; nickname: string }
     await delay(300)
+    setLoggedOut(false)
     return HttpResponse.json({
       me: {
         id: '99',
@@ -464,7 +495,7 @@ export const handlers = [
         { status: 401 },
       )
     }
-    loggedOut = false
+    setLoggedOut(false)
     return HttpResponse.json({ me: { ...MOCK_ME, handle: b.handle }, grantedTokens: null })
   }),
 
@@ -473,7 +504,7 @@ export const handlers = [
    * **실서버에서는 서버가 세션 쿠키를 지운다.** 프론트가 토큰을 들고
    * 있지 않으므로 지울 것도 프론트에는 없다. 목은 로그인 상태만 끈다 */
   http.post(url('/auth/logout'), async () => {
-    loggedOut = true
+    setLoggedOut(true)
     await delay(150)
     return new HttpResponse(null, { status: 204 })
   }),

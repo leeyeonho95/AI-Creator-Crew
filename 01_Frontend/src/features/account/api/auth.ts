@@ -4,6 +4,7 @@ import { request } from '@/shared/api/client'
 import { AuthResultSchema, AvailabilityCheckSchema } from '@/shared/api/schema'
 import type { OAuthProvider } from '@/shared/api/schema'
 import { meQueryKey } from '../model/session'
+import { ENTRANCE_SEEN_KEY } from '@/features/landing/ui/Entrance'
 
 /** 아이디·닉네임 중복 확인. 입력 중에 부르므로 디바운스는 부르는 쪽에서 한다 */
 export function useNameCheck(kind: 'id' | 'nickname', value: string, enabled: boolean) {
@@ -37,7 +38,7 @@ export function useLogin() {
   })
 }
 
-/** 구글·카카오로 계속하기.
+/** 싸피·구글·카카오로 계속하기.
  *
  *  **실서버에서는 이 자리가 리다이렉트다.** 브라우저를 제공자에게 보내고
  *  콜백에서 코드를 받아 서버가 세션을 만든다. 여기서 토큰을 받아 들고 있으면
@@ -56,7 +57,10 @@ export function useOAuth() {
  *
  *  **캐시를 통째로 비운다.** `me` 만 지우면 내 작품·지갑·받은 요청함이
  *  캐시에 남아서, 다음 사람이 같은 브라우저로 들어오면 남의 것이 한 번
- *  스쳐 보인다. 공용 PC 에서 실제로 일어난다. */
+ *  스쳐 보인다. 공용 PC 에서 실제로 일어난다.
+ *
+ *  **입장 기록도 지운다.** 미술관을 나갔으니 다음에 들어올 때 또 문을
+ *  지나는 게 맞다. 안 지우면 로그아웃해도 랜딩이 전시장부터 뜬다. */
 export function useLogout() {
   const qc = useQueryClient()
   return useMutation({
@@ -64,6 +68,11 @@ export function useLogout() {
     onSuccess: () => {
       qc.setQueryData(meQueryKey, null)
       qc.clear()
+      try {
+        globalThis.sessionStorage?.removeItem(ENTRANCE_SEEN_KEY)
+      } catch {
+        // 저장소가 막혀 있으면 입장 연출만 한 번 건너뛴다
+      }
     },
   })
 }

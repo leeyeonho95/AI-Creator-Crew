@@ -228,8 +228,9 @@ export const AuthResultSchema = z.object({
 })
 export type AuthResult = z.infer<typeof AuthResultSchema>
 
-/** 붙일 소셜 제공자. 늘어나면 여기만 고친다 */
-export const OAuthProviderSchema = z.enum(['google', 'kakao'])
+/** 붙일 제공자. 늘어나면 여기만 고친다.
+ *  ssafy 가 1차 경로다 — 교육생 계정이 이미 있으므로 가입 절차가 없다 */
+export const OAuthProviderSchema = z.enum(['ssafy', 'google', 'kakao'])
 export type OAuthProvider = z.infer<typeof OAuthProviderSchema>
 
 /* ── 스튜디오 ─────────────────────────────────────────────────
