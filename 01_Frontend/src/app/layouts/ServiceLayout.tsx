@@ -36,7 +36,7 @@ export function ServiceLayout() {
 
   return (
     <div className="min-h-full">
-      <nav className="sticky top-0 z-30 flex items-center gap-4 border-b border-line bg-surface px-6 py-3.5">
+      <nav className="sticky top-0 z-[var(--z-nav)] flex items-center gap-4 border-b border-line bg-surface px-6 py-3.5">
         {/* 마크는 넓은 화면에서만 한가운데다. 좁으면 왼쪽으로 와서 자리를 아낀다 */}
         <NavLink
           to={PATH.HOME}

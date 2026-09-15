@@ -102,7 +102,10 @@ export function Entrance({ children }: { children: React.ReactNode }) {
       </div>
 
       {phase !== 'done' && (
-        <div className="fixed inset-0 z-50 overflow-hidden bg-[#231b18]" aria-hidden="true">
+        <div
+          className="fixed inset-0 z-[var(--z-curtain)] overflow-hidden bg-[#231b18]"
+          aria-hidden="true"
+        >
           <Doorway running={phase === 'approach'} />
 
           {/* 문지방. 빛이 화면을 덮었다가 걷힌다 */}
@@ -120,7 +123,7 @@ export function Entrance({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={skip}
-          className="fixed bottom-8 right-8 z-[60] rounded-full border border-light/40 px-4 py-2 text-sm text-light/80 transition hover:border-light hover:text-light"
+          className="fixed bottom-8 right-8 z-[var(--z-curtain-skip)] rounded-full border border-light/40 px-4 py-2 text-sm text-light/80 transition hover:border-light hover:text-light"
         >
           건너뛰기
         </button>

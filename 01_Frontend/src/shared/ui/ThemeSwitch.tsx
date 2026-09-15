@@ -48,7 +48,7 @@ export function ThemeSwitch() {
   const current = THEMES.find((t) => t.id === theme) ?? THEMES[0]
 
   return (
-    <div className="fixed bottom-4 left-4 z-[80] font-sans">
+    <div className="fixed bottom-4 left-4 z-[var(--z-devtool)] font-sans">
       {open && (
         <ul className="mb-2 w-60 overflow-hidden rounded-sm border border-line-2 bg-surface shadow-lg">
           {THEMES.map((t) => (

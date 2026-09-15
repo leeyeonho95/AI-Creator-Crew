@@ -64,7 +64,7 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-10 z-20 w-56 overflow-hidden border border-ink bg-surface"
+          className="absolute right-0 top-10 z-[var(--z-menu)] w-56 overflow-hidden border border-ink bg-surface"
         >
           <div className="border-b border-line px-4 py-3">
             <p className="text-ink">{me.nickname}</p>

@@ -9,6 +9,11 @@ body,
   height: 100%;
 }
 
+/* 앵커로 뛸 때 뚝 끊기지 않는다. 움직임을 끈 사람에게는 아래 블록이 되돌린다 */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-ink);
@@ -38,6 +43,15 @@ h3 {
   font-family: var(--font-display);
   font-weight: 300;
   letter-spacing: normal;
+  /* 제목 마지막 줄에 한 단어만 남는 것을 막는다. 줄 수를 맞춰 나눈다 */
+  text-wrap: balance;
+}
+
+/* 본문은 고아 단어만 피한다. balance 는 긴 글에서 비싸고 브라우저가 포기한다 */
+p,
+li,
+dd {
+  text-wrap: pretty;
 }
 
 /* 숫자와 해시는 모노로 남는다. 자리를 세는 글자라 자간을 좁히지 않는다 */
@@ -50,6 +64,10 @@ samp {
 
 /* 움직임을 끈 사람에게는 끈 대로 보여준다 */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
