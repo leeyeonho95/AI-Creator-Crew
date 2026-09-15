@@ -6,6 +6,7 @@ import {
   getConnectedAddress,
   getCurrentChainId,
   requestAccounts,
+  revokeWalletPermissions,
   subscribeToAccountsChanged,
   subscribeToChainChanged,
   switchToSsafyChain,
@@ -35,6 +36,8 @@ export interface WalletConnection {
   /** 사용자에게 보여줄 메시지. 취소(4001)는 오류가 아니라 안내로 다룬다. */
   error: string | null
   connect: () => Promise<void>
+  /** 화면에서 잊는다. 지갑 쪽 권한 철회는 되면 하고, 안 되면 넘어간다 */
+  disconnect: () => Promise<void>
 }
 
 /**
@@ -111,6 +114,25 @@ export function useWalletConnection(enabled: boolean): WalletConnection {
     }
   }, [])
 
+  /* 연결 해제.
+   *
+   * **지갑을 끊는 API 는 없다.** 권한 철회를 시도하고, 지원하지 않는 지갑이면
+   * 화면 상태만 비운다. 어느 쪽이든 이 사이트는 주소를 잊는다.
+   *
+   * 조용한 복원(eth_accounts)이 다음 마운트에서 다시 주소를 주워 올 수 있는데,
+   * 철회가 성공하면 그 조회도 빈 배열을 돌려주므로 되살아나지 않는다. */
+  const disconnect = useCallback(async () => {
+    setBusy(true)
+    try {
+      await revokeWalletPermissions()
+    } finally {
+      setAddress(null)
+      setChainId(null)
+      setError(null)
+      setBusy(false)
+    }
+  }, [])
+
   return {
     address,
     chainId,
@@ -119,5 +141,6 @@ export function useWalletConnection(enabled: boolean): WalletConnection {
     busy,
     error,
     connect,
+    disconnect,
   }
 }

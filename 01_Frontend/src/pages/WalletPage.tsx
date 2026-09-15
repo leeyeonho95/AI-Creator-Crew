@@ -6,6 +6,7 @@ import { Pagination } from '@/shared/ui/Pagination'
 import { WALLET_SIZE, useWallet } from '@/features/account/api/queries'
 import { LedgerReasonSchema, type LedgerReason, type LedgerRow } from '@/shared/api/schema'
 import { PageMast } from '@/shared/ui/PageMast'
+import { WalletStatus } from '@/features/wallet/ui/WalletStatus'
 
 /* SC-26 토큰 내역.
  *
@@ -96,16 +97,10 @@ export default function WalletPage() {
         <p className="font-mono text-xs tabular-nums text-accent">
           쓴 것 −{w.spent.toLocaleString()}
         </p>
-
-        {w.walletAddress && (
-          <p
-            className="ml-auto min-w-0 truncate font-mono text-xs text-mute"
-            title={w.walletAddress}
-          >
-            {w.walletAddress.slice(0, 6)}…{w.walletAddress.slice(-4)}
-          </p>
-        )}
       </div>
+
+      {/* 지갑 상태는 잔액 바로 아래다. 「왜 안 되는지」를 여기서 먼저 만난다 */}
+      <WalletStatus />
 
       <div className="flex flex-wrap gap-2">
         <Chip selected={reason === null} onClick={() => setReason(null)}>

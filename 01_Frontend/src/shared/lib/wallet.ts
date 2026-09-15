@@ -259,6 +259,42 @@ export function isUserRejectedError(error: unknown): error is ProviderRpcError {
   )
 }
 
+/* 주소를 줄여 쓴다.
+ *
+ * 42 자를 그대로 두면 줄을 넘기거나 옆 값을 밀어낸다. 앞 6 자와 뒤 4 자면
+ * 사람이 자기 지갑인지 알아보는 데 충분하다 — 지갑·탐색기가 쓰는 관행이다.
+ *
+ * **대조용으로 쓰라고 만든 게 아니다.** 같은 앞뒤를 가진 주소를 만드는 건
+ * 어렵지 않으므로, 확인이 필요한 자리에는 전체를 복사하게 한다. */
+export function shortenAddress(address: string, lead = 6, tail = 4): string {
+  if (address.length <= lead + tail + 1) return address
+  return `${address.slice(0, lead)}…${address.slice(-tail)}`
+}
+
+/* 연결 해제.
+ *
+ * **지갑을 "끊는" API 는 없다.** 연결은 지갑이 사이트에 준 권한이라
+ * 사이트가 일방적으로 없앨 수 없고, 되돌릴 수 있는 건 권한 철회뿐이다.
+ * `wallet_revokePermissions` 는 EIP-2255 확장이라 지원하는 지갑이 제한적이다.
+ *
+ * 그래서 두 겹으로 둔다. 철회가 되면 다음 연결에서 팝업이 다시 뜨고,
+ * 안 되면 최소한 화면에서는 잊는다 — 호출한 쪽이 상태를 비우면 된다.
+ * 돌려주는 값은 "지갑 쪽에서도 끊겼는가"다. */
+export async function revokeWalletPermissions(): Promise<boolean> {
+  const provider = findProvider()
+  if (!provider) return false
+  try {
+    await provider.request({
+      method: 'wallet_revokePermissions',
+      params: [{ eth_accounts: {} }],
+    })
+    return true
+  } catch {
+    // 지원 안 하거나 유저가 취소했다. 화면 상태만 비우는 것으로 만족한다
+    return false
+  }
+}
+
 /** MetaMask 설치 여부. 가입·로그인 게이트가 가장 먼저 보는 값이다 (S15P21A302-155). */
 export function isWalletInstalled(): boolean {
   return findProvider() !== null
