@@ -48,9 +48,13 @@ contract CrewToken is ERC20, AccessControl {
     ///         없음) amount의 유일한 온체인 방어선이 MAX_SUPPLY(전체 발행량 상한) 하나뿐이었다.
     ///         이 amount는 전적으로 Spring token_ledger 값을 신뢰하는 구조라, 값 하나가
     ///         잘못 넘어와도 온체인에서 걸러줄 장치가 사실상 없었던 셈이다(코드 리뷰 반영,
-    ///         2026-09-11). 데모 규모(100명 미만)에서 한 사람의 지갑 미연결 적립분이
-    ///         10,000 T를 넘을 일은 없다(가입 100 T + 세션 다수를 합쳐도 이 자릿수는 아니다) —
-    ///         그 이상이 들어오면 Spring 계산 오류일 가능성이 높다고 보고 여기서 막는다.
+    ///         2026-09-11). 그 이상이 들어오면 Spring 계산 오류일 가능성이 높다고 보고 막는다.
+    ///
+    ///         ★ 2026-09-14 — 이 상한이 실제보다 훨씬 넉넉해졌다. 정하던 당시에는 지갑 없이
+    ///         활동한 기간의 누적분(가입 + 세션 다수)이 들어올 수 있다고 봤는데, 팀 결정(B안)으로
+    ///         가입에 지갑이 필수가 되면서 이 함수로는 가입 보상 40 T 하나만 흐른다.
+    ///         값은 배포됐고 constant 라 못 바꾼다. 느슨해도 방어선 역할은 그대로다 —
+    ///         40 T 가 와야 할 자리에 10,000 T 를 넘는 값이 오면 여전히 막는다.
     uint256 public constant MAX_ACCRUED_SETTLE = 10_000e18;
 
     /// @dev sessionId(투표)와 setId(안목 게임)가 같은 키 공간을 쓴다 — 세션당/세트당 1회 지급만
@@ -62,10 +66,9 @@ contract CrewToken is ERC20, AccessControl {
     ///      KST 00~09시 사이 이중 지급 버그가 나지 않는다(기술 스펙 §2-7 v7 수정 ③).
     mapping(address => mapping(uint32 => uint256)) public dailyRewarded;
 
-    /// @dev 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 100 T 포함)을
-    ///      지갑 연결 시점에 한 번에 mint할 때 쓰는 중복 방지 가드. sessionId/setId 공간과
+    /// @dev 가입 보상(40 T)을 주소당 1회만 주기 위한 중복 방지 가드. sessionId/setId 공간과
     ///      분리한다 — 이건 세션 단위 사건이 아니라 주소당 1회뿐인 사건이다
-    ///      (Jira -161 "★ 추가 요구사항 — 지갑 미연결 유저의 적립").
+    ///      (Jira -161 "★ 추가 요구사항").
     mapping(address => bool) public accruedSettled;
 
     event RewardGranted(address indexed to, uint256 indexed id, uint256 amount, bytes32 indexed kind);
@@ -131,11 +134,17 @@ contract CrewToken is ERC20, AccessControl {
         _claimReward(player, setId, amount, keccak256("GAME"));
     }
 
-    /// @notice 지갑 연결 전 쌓인 오프체인 적립분(가입 보상 100 T 포함)을 지갑 연결 시점에
-    ///         한 번에 mint한다. 지갑이 없던 동안에는 백엔드 token_ledger에만 적립하고,
-    ///         유저가 처음 지갑을 연결하는 순간 이 함수로 누적분을 한 번에 반영한다.
-    ///         이후에는 평소대로 claimSessionReward/claimGameReward가 세션마다 mint한다
-    ///         (Jira -161 "★ 추가 요구사항").
+    /// @notice 가입 보상(40 T)을 주소당 1회 mint한다. 이후에는 평소대로
+    ///         claimSessionReward/claimGameReward가 세션마다 mint한다 (Jira -161).
+    ///
+    ///         ★ 2026-09-14 — 용도가 좁아졌다. 원래는 "지갑 없이 활동한 기간의 누적 적립분"을
+    ///         지갑 연결 시점에 한 번에 반영하는 함수였다. 그런데 팀 결정(B안)으로 가입·로그인에
+    ///         지갑이 필수가 되면서 **지갑 없이 활동하는 기간이 존재하지 않게 됐다.**
+    ///         남는 용도는 가입 보상 1회 지급이다.
+    ///
+    ///         함수와 가드는 그대로 둔다 — 주소당 1회라는 성질이 가입 보상에도 정확히 맞고,
+    ///         금액을 서버가 정하는 구조라 정책이 또 바뀌어도 컨트랙트를 안 건드린다.
+    ///         amount 파라미터도 유지한다(가입 보상 금액은 100 → 40 으로 이미 한 번 바뀌었다).
     ///
     ///         DAILY_REWARD_CAP을 적용하지 않는다 — 이 mint는 "오늘 새로 버는" 행위가
     ///         아니라 여러 날에 걸쳐 이미 확정된 적립분을 늦게 반영하는 것이라, 하루 한도로

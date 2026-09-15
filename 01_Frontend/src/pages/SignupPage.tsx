@@ -12,8 +12,11 @@ import { SocialAuth } from '@/features/account/ui/SocialAuth'
 /* SC-02 회원가입.
  *
  * **마찰을 최소로.** 스타일 취향 같은 건 나중에 묻는다.
- * **지갑 연결을 여기 넣지 않는다.** 토큰을 실제로 쓰는 시점에 연결한다.
- * 여기서 막히면 전부 이탈한다.
+ *
+ * **지갑은 여기서 요구한다** — 2026-09-14 팀 결정(B안)으로 뒤집혔다. 전에는 "토큰을
+ * 실제로 쓰는 시점에 연결한다"였는데, 지갑 없이 되는 일이 둘러보기와 투표뿐이라
+ * (작품 등록·스튜디오·멘토링·프롬프트 거래는 전부 본인 서명이 필요하다) 계정을
+ * 만들게 해놓고 대부분을 막는 꼴이었다. 차단은 라우터의 WalletRequired 가 한다.
  */
 
 const Schema = z
@@ -81,7 +84,7 @@ export default function SignupPage() {
   return (
     <div className="mx-auto max-w-sm">
       <h1 className="mb-1 text-2xl text-ink">계정 만들기</h1>
-      <p className="mb-8 text-sm text-ink-2">가입하면 토큰 100개를 드립니다</p>
+      <p className="mb-8 text-sm text-ink-2">가입하면 토큰 40개를 드립니다</p>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <Field

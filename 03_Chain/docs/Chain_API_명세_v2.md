@@ -6,7 +6,8 @@
 > 컨트랙트 구현 상태(2026-09-11): `SeasonRegistry`·`CrewToken`(-156, `PaidUnlock` 포함)·`WorkRegistry`(-157)
 > 모두 SSAFY 체인에 배포 완료. `CrewToken`은 활동 보상 지급 로직(-161, `claimSessionReward`/`claimGameReward`/
 > `claimAccruedReward`, 금액 상한 `MAX_ACCRUED_SETTLE` 포함)까지 listener 연결·테스트 완료. `WorkRegistry`도
-> `POST /ops/work/register` listener 연결 완료. `MentoringEscrow`(-207) 미착수. `/chain/tx/*`는 컨트랙트가
+> `POST /ops/work/register` listener 연결 완료. **`MentoringEscrow`(-207)도 배포·연결 완료(2026-09-14,
+> `POST /ops/mentoring/release`, §2 참고).** `/chain/tx/*`는 컨트랙트가
 > 나오기 전까지 요청/응답 포맷 합의용 초안이며, **§8에 정리된 항목은 서동호님(Spring)과 별도로 맞춰야 한다.**
 >
 > **`/chain/read/*` 폐쇄 확정(2026-09-11, 이연호 확인)** — Nginx에 `/chain` location을 만들지 않는 것으로
@@ -174,7 +175,7 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 
 > **명칭 변경 (2026-09-11)**: 초안 단계의 `/ops/reward/signup`을 `/ops/reward/accrued`로 바꿨다. Jira -161
 > "★ 추가 요구사항"이 확정한 실제 필요는 "가입 시점의 즉시 지급"이 아니라 **"지갑이 생기는 시점의 일괄 정산"**
-> 이었다 — 지갑 연결 전에는 가입 보상(100 T)과 그 사이 세션 보상이 Spring `token_ledger`에만 적립되고, 지갑을
+> 이었다 — 지갑 연결 전에는 가입 보상(40 T)과 그 사이 세션 보상이 Spring `token_ledger`에만 적립되고, 지갑을
 > 연결하는 순간 이 엔드포인트로 누적분을 한 번에 mint한다. 데모처럼 가입과 동시에 지갑이 있는 경우도 이 경로로
 > 100 T만 담아 1회 호출하면 된다.
 
@@ -235,6 +236,55 @@ Spring이 세션/사유 검증을 마친 뒤에만 `http://node:3000/ops/...`로
 > 등록 이력을 구분하지 않는다. `origin`을 문자열로 받는 이유는 토큰 금액을 wei가 아니라
 > 10진 문자열로 받는 것과 같다 — 온체인 raw 값(enum 정수)을 요청 바디에 그대로 노출하지
 > 않기 위해서다.
+
+### POST `/ops/mentoring/release` — v2 신설 (2026-09-14, -207 실구현 반영)
+
+> `MentoringEscrow`(-207)가 SSAFY 체인에 배포(`0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b`)되면서
+> listener 라우트를 연결했다. `release(id)`를 그대로 감싼다.
+>
+> **에스크로 4개 함수 중 이것만 ops 엔드포인트다.** `request()`는 `transferFrom(msg.sender)`라
+> 멘티 본인이, `decline()`은 멘토 본인이 불러야 하고, `refund()`는 마감 후 누구나 부를 수 있지만
+> 예치금이 멘티에게 돌아가므로 서버가 대신 낼 이유가 없다. `release()`만 릴레이어가 서명하는
+> 이유는 **"답변이 실제로 등록됐는가"가 오프체인 사실이라 온체인에서 증명할 수 없기** 때문이다 —
+> `ORACLE_ROLE`이 그 판정을 대신한다(스펙 2-3 정정 3, WorkRegistry와 같은 신뢰 구조).
+
+```json
+// 요청 — id 는 컨트랙트가 발급한 값이다 (아래 ★ 참고)
+{ "requestId": 7 }
+
+// 202
+{ "txHash": "0x...", "status": "pending" }
+
+// 404 — 그 id 로 예치된 적이 없다 (온체인 status = None). 재시도해도 결과가 같다
+{ "error": { "code": "REQUEST_NOT_FOUND", "requestId": "99" } }
+
+// 409 — 이미 종료된 건. status 는 Released | Declined | Refunded
+{ "error": { "code": "REQUEST_NOT_PENDING", "requestId": "5", "status": "Released" } }
+
+// 400
+{ "error": { "code": "VALIDATION_ERROR", "message": "requestId는 1 이상 정수여야 한다" } }
+
+// 500 — 릴레이어에 ORACLE_ROLE 이 없다. 설정 문제라 재시도로 풀리지 않는다
+{ "error": { "code": "MISSING_ORACLE_ROLE", "account": "0x..." } }
+
+// 502 — 토큰 transfer 가 false 를 반환
+{ "error": { "code": "TRANSFER_FAILED" } }
+
+// 503 — CONTRACT_ESCROW_ADDRESS 가 0 주소
+{ "error": { "code": "NOT_DEPLOYED", "message": "MentoringEscrow 미배포" } }
+```
+
+> **★ `requestId`는 Node가 만들지 않는다.** 컨트랙트의 `nextRequestId`가 발급하고, 값은
+> 사용자의 `request()` 트랜잭션이 낸 `Requested(id, mentee, mentor, styleId, amount, deadline)`
+> 이벤트에만 나온다. **Spring이 그 이벤트를 받아 `mentoring.requests`에 저장해 두고 여기에
+> 넘겨야 한다** — 이 수신 경로가 §8 미결 항목이다.
+>
+> id를 외부에서 받지 않는 이유는 `MentoringEscrow.sol` 주석에 있다. 같은 id로 두 번 들어오면
+> 앞선 `Request`가 덮어써지고 **그 예치금이 어떤 함수로도 꺼낼 수 없게 영구히 잠긴다.**
+>
+> `REQUEST_NOT_FOUND`(404)와 `REQUEST_NOT_PENDING`(409)를 나눈 건 Spring의 재시도 판단
+> 때문이다. 전자는 id가 틀린 것이라 재시도가 무의미하고, 후자는 이미 정산이 끝난 것이라
+> 역시 재시도 대상이 아니지만 원인이 다르다(중복 호출 vs 멘토 거절 vs 마감 반환).
 
 #### `spend()`는 ops 엔드포인트가 아니다 — 2026-09-10 가스 대납 제거 결정 반영
 
@@ -407,6 +457,17 @@ confirmations = latestBlock - receipt.blockNumber + 1 (영수증 있을 때만 �
      초안을 실제 체인 API에 맞게 갱신 필요"**로 전달해야 한다. 그 전까지 Node의 알림은 유실된다
      (재시도 없음, §4 "1회성").
 
+9. **`Requested` 이벤트 → `requestId` 저장 경로 (2026-09-14 신규, -207).** `POST /ops/mentoring/release`는
+   `requestId`를 받아야 부를 수 있는데, 그 id는 **컨트랙트가 발급하고 사용자의 `request()` 트랜잭션
+   이벤트로만 나온다.** Node 릴레이어는 이 트랜잭션에 관여하지 않으므로 id를 알 방법이 없다.
+   - 멘티가 MetaMask로 `request(mentor, styleId)` 호출 → `Requested(id, mentee, mentor, styleId, amount, deadline)`
+   - 누군가는 이 이벤트를 받아 `mentoring.requests`에 `request_id`를 저장해야 한다.
+   - **누가 받을지가 미정이다.** 세 가지 중 하나를 골라야 한다:
+     (a) 프론트가 영수증에서 id를 읽어 Spring에 POST — 가장 단순하지만 사용자가 창을 닫으면 유실된다
+     (b) Spring이 직접 이벤트를 구독 — Spring에 web3 의존성이 생긴다
+     (c) listener가 구독해 Spring에 콜백 — 8번과 같은 `/internal/` 경로 문제를 그대로 안는다
+   - 이게 정해지기 전까지 `/ops/mentoring/release`는 **구현은 끝났지만 부를 수가 없다.**
+
 > 상세 논의 안건은 별도 문서 `Chain_API_v2_Spring_논의사항.md` 참고.
 
 ## 9. Spring ↔ Node 시퀀스 (write tx 1건 예시, `/ops/reward/session-claim`)
@@ -443,7 +504,10 @@ Spring                Node                        Ethereum RPC
 1. §8/`Chain_API_v2_Spring_논의사항.md`를 서동호님과 맞추기 — Day 7~9 실제 구현 전 필수.
 2. ~~`CrewToken`(-156)·`WorkRegistry`(-157) 실배포~~ — **완료(2026-09-11)**. `deployments/ssafy.json` 주소를
    `06_Infra/.env`에 반영하는 작업만 남음 — 로컬엔 `06_Infra/.env` 실체가 없어 인프라 담당자 확인 필요.
-3. `MentoringEscrow`(-207) 착수 시 `/chain/tx/*` 상세 확정.
+3. ~~`MentoringEscrow`(-207) 착수 시 `/chain/tx/*` 상세 확정~~ — **컨트랙트 배포·`/ops/mentoring/release`
+   연결 완료(2026-09-14)**, §2 참고. 다만 `/chain/tx/mentoring/request`는 **만들지 않는다** —
+   `request()`가 `transferFrom(msg.sender)`라 서버가 대신 부르면 서버 잔고에서 빠진다(§3 참고).
+   **남은 것은 Spring이 `Requested` 이벤트에서 `requestId`를 받아 저장하는 경로다(§8 신규 항목).**
 4. ~~§0의 `/chain/read` Nginx 접두사 유지/제거 결정~~ — **완료(2026-09-11, 이연호 확인)**. `/chain/read/`
    통째로 폐쇄, `/chain` Nginx location을 만들지 않는 것이 최종 상태(§0/§1 참고). balance는 Spring 신규
    엔드포인트(`GET /api/me/balance`)로 이관 — 구현 여부는 §8 항목 7에서 추적.
