@@ -7,16 +7,22 @@ import type { CSSProperties, ReactNode } from 'react'
  * 만들 때도 안 흔들린다.
  *
  *   wall     한 점을 크게 — 투표·게임·작품 상세
- *   exhibit  격자 한 칸 — 갤러리
- *   plate    목록 한 줄 — 랭킹·멘토 대표작·검수 목록
+ *   exhibit  격자 한 칸 — 이번 주 전시·랭킹 상위
+ *   plate    목록 한 줄 — 멘토 대표작·검수 목록
  *   index    아주 작게 — 칩·아바타·첨부
  *
- * **매트가 모양 차이를 먹는다.** 미술관은 크기가 다른 그림을 걸 때 액자
- * 바깥 치수를 맞추고 안쪽 여백(매트)으로 차이를 흡수한다. 그래서 벽에
- * 걸린 것들이 나란히 보인다.
+ * ── 액자는 세 겹이다 ──────────────────────────────────────
  *
- * 투표가 딱 이 문제였다 — 세로 한 장과 가로 한 장을 면적만 맞춰 놓으니
- * **공정하긴 한데 나란히 안 보였다.** 액자 바깥을 맞추면 둘 다 해결된다.
+ * 처음에는 흰 상자에 얇은 선 하나만 둘렀다. **그건 액자가 아니라 여백이었다** —
+ * 매트가 벽과 같은 흰색이라 구분이 안 가서, 비율이 다른 작품이 들어오면
+ * 「이미지 크기가 안 맞네」로만 읽혔다.
+ *
+ *   몰딩  바깥 테. 짙은 참나무. 벽에서 작품을 떼어낸다
+ *   매트  안쪽 두꺼운 여백. **벽보다 확실히 밝아야** 매트로 읽힌다
+ *   베벨  매트가 잘린 단면. 얇은 그림자 한 줄이면 종이 두께가 보인다
+ *
+ * 세로 작품이 정사각 액자에 들어가면 좌우 매트가 넓어진다. **그건 정상이다** —
+ * 실제 미술관이 그렇게 건다. 매트가 매트로 보이기만 하면 어색하지 않다.
  */
 
 export type FrameSize = 'wall' | 'exhibit' | 'plate' | 'index'
@@ -25,6 +31,23 @@ export type FrameSize = 'wall' | 'exhibit' | 'plate' | 'index'
 const FIXED: Partial<Record<FrameSize, number>> = {
   plate: 72,
   index: 40,
+}
+
+/** 매트 폭. 액자가 클수록 넓어야 비율이 맞는다.
+ *  작은 것에는 매트를 두지 않는다 — 72px 짜리에 매트를 넣으면 그림이 사라진다 */
+const MAT: Record<FrameSize, string> = {
+  wall: 'p-5 sm:p-7',
+  exhibit: 'p-4',
+  plate: 'p-0',
+  index: 'p-0',
+}
+
+/** 몰딩 두께 */
+const MOLDING: Record<FrameSize, string> = {
+  wall: 'p-[3px]',
+  exhibit: 'p-[3px]',
+  plate: 'p-px',
+  index: 'p-px',
 }
 
 interface FrameProps {
@@ -38,6 +61,8 @@ interface FrameProps {
   lit?: boolean
   /** 진 쪽은 물러난다 */
   dimmed?: boolean
+  /** 몰딩 위에 얹는 것. 순위 번호처럼 작품을 가리면 안 되는 것 */
+  corner?: ReactNode
   className?: string
   style?: CSSProperties
 }
@@ -49,34 +74,49 @@ export function Frame({
   children,
   lit,
   dimmed,
+  corner,
   className = '',
   style,
 }: FrameProps) {
   const fixed = FIXED[size]
   const box: CSSProperties = fixed ? { width: fixed, height: fixed } : { width, height }
+  const big = size === 'wall' || size === 'exhibit'
 
   return (
     <div
       className={[
-        'relative flex items-center justify-center overflow-hidden bg-surface',
-        // 액자선. 벽에 걸린 것처럼 아주 옅은 그림자를 깐다
-        'rounded-sm ring-1 ring-line-2',
-        size === 'wall' || size === 'exhibit' ? 'shadow-[0_2px_10px_rgba(46,37,33,0.07)]' : '',
+        // 몰딩. 짙은 참나무라 회벽에서 작품이 떨어져 보인다
+        'relative bg-molding',
+        MOLDING[size],
+        big ? 'rounded-[3px] shadow-[0_3px_14px_rgba(46,37,33,0.16)]' : 'rounded-sm',
         'transition-[opacity,box-shadow,transform] duration-200 ease-out',
-        lit ? 'ring-oak shadow-[0_6px_24px_rgba(242,217,160,0.55)]' : '',
-        dimmed ? 'opacity-45' : 'opacity-100',
+        lit ? 'shadow-[0_0_0_2px_var(--color-light),0_10px_30px_rgba(242,217,160,0.6)]' : '',
+        dimmed ? 'opacity-40' : 'opacity-100',
         className,
       ].join(' ')}
       style={{ ...box, ...style }}
     >
-      {children}
+      {/* 매트. 벽보다 밝은 보드 */}
+      <div className={`flex h-full w-full items-center justify-center bg-mat ${MAT[size]}`}>
+        {/* 베벨. 매트가 잘린 단면이라 종이 두께가 보인다 */}
+        <div
+          className={[
+            'relative flex h-full w-full items-center justify-center overflow-hidden',
+            big ? 'shadow-[inset_0_0_0_1px_rgba(46,37,33,0.16)]' : '',
+          ].join(' ')}
+        >
+          {children}
+        </div>
+      </div>
+
+      {corner}
 
       {/* 조명. 로고의 문에서 쏟아지던 그 빛이다 —
           고른 것 위로 위에서 아래로 내려앉는다 */}
       {lit && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-light/60 to-transparent"
+          className="pointer-events-none absolute inset-0 rounded-[3px] bg-gradient-to-b from-light/45 to-transparent"
         />
       )}
     </div>

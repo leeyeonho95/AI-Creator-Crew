@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from 'react-router'
 import { router } from './app/router'
+import { ThemeSwitch } from './shared/ui/ThemeSwitch'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -53,6 +54,8 @@ prepare().then(() => {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
+        {/* 시안 전환기. 목과 같이 개발 빌드에만 붙는다 */}
+        {import.meta.env.DEV && <ThemeSwitch />}
       </QueryClientProvider>
     </StrictMode>,
   )
