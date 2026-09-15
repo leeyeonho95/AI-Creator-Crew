@@ -12,11 +12,12 @@ const { isDeployed, requireContract } = require("./config");
 const SEASON_ABI = require("./abi/SeasonRegistry.json");
 const TOKEN_ABI = require("./abi/CrewToken.json");
 const WORK_ABI = require("./abi/WorkRegistry.json");
+const ESCROW_ABI = require("./abi/MentoringEscrow.json");
 
 // 트랜잭션이 mined는 됐지만 revert된 경우(§7 VOIDED) 커스텀 에러 이름을 복원하는 데 쓴다.
 // confirmWatcher는 범용 폴러라 tx별로 "어느 컨트랙트를 대상으로 했는지" 따로 기억해두지
-// 않으므로, 세 컨트랙트의 에러를 모두 아는 인터페이스를 만들어 순서대로 시도한다.
-const ALL_INTERFACES = [SEASON_ABI, TOKEN_ABI, WORK_ABI].map((abi) => new ethers.Interface(abi));
+// 않으므로, 네 컨트랙트의 에러를 모두 아는 인터페이스를 만들어 순서대로 시도한다.
+const ALL_INTERFACES = [SEASON_ABI, TOKEN_ABI, WORK_ABI, ESCROW_ABI].map((abi) => new ethers.Interface(abi));
 
 /** revert 데이터(hex)에서 커스텀 에러 이름·인자를 복원한다. 못 알아보면 null. */
 function decodeRevertData(data) {
@@ -72,6 +73,13 @@ function createChain(config) {
     /** 작품 지문 등록용 WorkRegistry — ORACLE_ROLE 필요 (배포 시 릴레이어 주소에 부여) */
     workSigned: () => contract("work", WORK_ABI, { signed: true }),
 
+    /** 읽기 전용 MentoringEscrow — 예치 상태 조회용 */
+    escrow: () => contract("escrow", ESCROW_ABI),
+    /** 멘토링 지급용 MentoringEscrow — ORACLE_ROLE 필요 (배포 시 릴레이어 주소에 부여).
+     *  예치(request)와 거절(decline)은 각각 멘티·멘토 본인만 부를 수 있어 여기서 서명하지
+     *  않는다. 반환(refund)은 마감 후 누구나 부를 수 있지만 사용자가 직접 내는 경로다. */
+    escrowSigned: () => contract("escrow", ESCROW_ABI, { signed: true }),
+
     has: (name) => isDeployed(config, name),
 
     decodeRevertData,
@@ -92,4 +100,4 @@ function createChain(config) {
   };
 }
 
-module.exports = { createChain, SEASON_ABI, TOKEN_ABI, WORK_ABI, decodeRevertData };
+module.exports = { createChain, SEASON_ABI, TOKEN_ABI, WORK_ABI, ESCROW_ABI, decodeRevertData };

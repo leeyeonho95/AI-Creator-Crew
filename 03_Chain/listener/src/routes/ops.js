@@ -70,6 +70,21 @@ function parseTokenAmount(v) {
  * ethers v6는 컨트랙트 ABI에 정의된 커스텀 에러를 static call 실패 시 자동으로
  * 디코드해서 err.revert = { name, args } 형태로 붙여준다. 그걸 그대로 쓴다.
  */
+/** 같은 요청이 확정 전에 또 들어온 경우를 가려낸다.
+ *
+ *  dry-run 은 아직 체인 상태가 안 바뀌어 통과하고, nonce 와 calldata 가 같아
+ *  **바이트까지 동일한 트랜잭션**이 만들어진다. 노드는 그걸 "이미 아는 트랜잭션"
+ *  으로 거절한다. 장애가 아니라 중복이므로 그렇게 알려야 한다 — 500 으로 내보내면
+ *  Spring 이 실패로 보고 재시도해서 상황을 더 악화시킨다. 실제로 첫 호출은 성공해
+ *  있으므로 재시도가 아니라 폴링이 맞다. */
+function isDuplicateSubmission(e) {
+  const msg = [e?.shortMessage, e?.message, e?.error?.message, e?.info?.error?.message]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return /known transaction|already known|nonce too low|replacement transaction underpriced/.test(msg);
+}
+
 async function dryRunThenSend(signedContract, method, args) {
   try {
     await signedContract[method].staticCall(...args);
@@ -84,7 +99,17 @@ async function dryRunThenSend(signedContract, method, args) {
     // 디코드 안 되는 에러(RPC 장애 등)는 그대로 위로 — 공통 에러 핸들러가 처리한다.
     throw e;
   }
-  return signedContract[method](...args);
+
+  try {
+    return await signedContract[method](...args);
+  } catch (e) {
+    if (isDuplicateSubmission(e)) {
+      const err = new Error("같은 요청이 이미 전송돼 확정을 기다리는 중이다");
+      err.isDuplicate = true;
+      throw err;
+    }
+    throw e;
+  }
 }
 
 // store는 기본값을 둔다 — 기존 테스트/호출부가 store 없이 opsRoutes(chain, config)를
@@ -263,7 +288,7 @@ function opsRoutes(chain, config, store = createTxStore()) {
   });
 
   // ── POST /ops/reward/accrued ─────────────────────────────
-  // 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 100 T 포함)을 지갑
+  // 지갑 연결 전 오프체인 원장(token_ledger)에 쌓인 적립분(가입 보상 40 T 포함)을 지갑
   // 연결 시점에 한 번에 mint한다(Jira -161 "★ 추가 요구사항"). 원래 "/reward/signup"으로
   // 스텁돼 있었지만, 실제 필요는 "가입 시점의 즉시 지급"이 아니라 "지갑이 생기는 시점의
   // 일괄 정산"이라 이름을 바꿨다 — 데모처럼 가입과 동시에 지갑이 있는 경우도 이 경로를
@@ -341,6 +366,40 @@ function opsRoutes(chain, config, store = createTxStore()) {
     }
   });
 
+  // ── POST /ops/mentoring/release ──────────────────────────
+  // 멘토가 답변을 올리고 Spring 이 그걸 확정했을 때, 예치된 토큰을 멘토에게 넘긴다
+  // (Jira -207, 기술 스펙 2-3). 예치(request)·거절(decline)과 달리 이것만 릴레이어가
+  // 서명하는 이유는, "답변이 실제로 등록됐는가"가 오프체인 사실이라 온체인에서 증명할
+  // 방법이 없기 때문이다 — ORACLE_ROLE 이 그 판정을 대신한다.
+  //
+  // requestId 는 컨트랙트가 발급한다(nextRequestId). Spring 은 사용자의 request() 트랜잭션이
+  // 낸 Requested 이벤트에서 id 를 받아 저장해 두고 여기에 넘긴다. 우리가 id 를 만들지 않는
+  // 이유는 MentoringEscrow.sol 주석에 있다 — 같은 id 로 두 번 부르면 앞선 예치금이 영구히
+  // 잠긴다.
+  router.post("/mentoring/release", async (req, res, next) => {
+    try {
+      if (!chain.has("escrow")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "MentoringEscrow 미배포" } });
+      }
+      const b = req.body || {};
+      const { requestId } = b;
+
+      if (!Number.isInteger(requestId) || requestId < 1) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "requestId는 1 이상 정수여야 한다" } });
+      }
+
+      const contract = chain.escrowSigned();
+      const tx = await dryRunThenSend(contract, "release", [requestId]);
+
+      store.record(tx.hash, { kind: "mentoring-release", meta: { requestId } });
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleMentoringRevert(e, res);
+      next(e);
+    }
+  });
+
   // ── GET /tx/:txHash — 내부 전용 상태 조회 (Jira -154) ─────
   // `/chain/read/tx`는 폐쇄됐다(Chain_API_명세_v2.md §1) — 이건 그 대체가 아니라
   // 내부 디버깅/운영용이다. Spring/프론트는 여전히 공개 RPC로 직접 확인해야 한다.
@@ -356,12 +415,10 @@ function opsRoutes(chain, config, store = createTxStore()) {
   //
   // POST /reward-eligibility     봇 판정 반영    — CrewToken에 대응 함수 없음(온체인 자격
   //                               판정은 -161 스펙상 도입하지 않는다). Spring/오프체인 설계 필요
-  // POST /mentoring/release      멘토링 지급     — MentoringEscrow(-207) 필요
   //
   // 스텁을 200 으로 두면 Spring 이 성공으로 오인한다. 501 로 명시한다.
   const pending = {
     "/reward-eligibility": "봇 판정 반영 — 온체인 자격 판정 없음, Spring 설계 필요",
-    "/mentoring/release": "멘토링 지급 — MentoringEscrow(-207) 착수 후",
   };
 
   for (const [path, reason] of Object.entries(pending)) {
@@ -413,6 +470,32 @@ function handleRewardRevert(e, res) {
   }
 }
 
+// MentoringEscrow 의 Status enum. revert 인자로 돌아오는 숫자를 Spring 이 읽을 수 있는
+// 이름으로 바꾼다(MentoringEscrow.sol 의 enum 순서와 같아야 한다).
+const ESCROW_STATUS = ["None", "Requested", "Released", "Declined", "Refunded"];
+
+function handleMentoringRevert(e, res) {
+  switch (e.errorName) {
+    case "RequestNotPending": {
+      const id = e.errorArgs[0]?.toString?.();
+      const status = ESCROW_STATUS[Number(e.errorArgs[1])] ?? String(e.errorArgs[1]);
+      // status가 None이면 그 id로 예치된 적이 없다 — 잘못된 id다. 나머지는 이미 종료된
+      // 건이라 재시도해도 결과가 같다. Spring이 재시도할지 말지를 이 둘로 구분한다.
+      if (status === "None") {
+        return res.status(404).json({ error: { code: "REQUEST_NOT_FOUND", requestId: id } });
+      }
+      return res.status(409).json({ error: { code: "REQUEST_NOT_PENDING", requestId: id, status } });
+    }
+    case "TransferFailed":
+      return res.status(502).json({ error: { code: "TRANSFER_FAILED" } });
+    case "AccessControlUnauthorizedAccount":
+      // 릴레이어에 ORACLE_ROLE 이 없다. 설정 문제라 재시도로 풀리지 않는다.
+      return res.status(500).json({ error: { code: "MISSING_ORACLE_ROLE", account: e.errorArgs[0] } });
+    default:
+      return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: e.errorName } });
+  }
+}
+
 function handleWorkRevert(e, res) {
   switch (e.errorName) {
     case "DuplicateContent":
@@ -449,4 +532,4 @@ function handleCheckpointRevert(e, res, styleId) {
   }
 }
 
-module.exports = { opsRoutes, internalAuth, dryRunThenSend, ORIGIN_MAP };
+module.exports = { opsRoutes, internalAuth, dryRunThenSend, isDuplicateSubmission, ORIGIN_MAP };
