@@ -387,7 +387,8 @@ canonical_choice = (selected_artwork_id == canonical_a) ? 0 : 1
 | 처리 순서 | `processing_sequence` 오름차순. 재계산도 이 순서 |
 | 무승부 | 없음 |
 
-- 룩업테이블은 `modules/evaluation/src/main/resources/rating/elo-expected-ppm-v1.csv`로 커밋하고 SHA-256을 `EloParameters`에 상수로 둔다. 런타임에 `Math.pow`로 생성하지 않는다.
+- 룩업테이블은 `modules/evaluation/src/main/resources/rating/elo-expected-ppm-v1.csv`로 커밋하고 SHA-256을 `EloParameters`에 상수로 둔다. 런타임에 `Math.pow`로 생성하지 않는다. 해시는 파일 바이트가 아니라 파싱된 값의 정규 직렬화(`"d,ppm
+"` 반복, LF)로 계산해 CRLF 체크아웃에 영향받지 않는다. 현재 v1 해시는 `9cc5b65185f553fdff323841fa4555f8719e5299807a34df1391dd90d56d6cf5`이며 D16 임시 결정에 따라 백엔드 생성기(`RatingFixtureGenerator`, 테스트 소스)가 `round(1e6 / (1 + 10^(d/400)))`로 한 번 만들었다. Blockchain 담당의 참조 테이블을 받으면 파일과 해시를 교체한다.
 - 골든 테스트: 고정 입력(경기 1,000건 픽스처)에 대한 최종 Rating 전체를 기대값 파일로 커밋하고 매 빌드에서 대조한다. 기대값의 정본은 Blockchain 담당의 JS 참조 구현이다. 참조 구현을 받기 전까지는 Java 결과로 기대값을 만들고, 받은 뒤 교차 검증해 불일치가 있으면 Java를 고친다.
 - `RatingCalculator`는 인터페이스다. 다른 알고리즘을 쓰려면 새 `algorithm_version`으로 구현체를 추가하고, 이미 저장된 History는 그대로 둔다.
 
