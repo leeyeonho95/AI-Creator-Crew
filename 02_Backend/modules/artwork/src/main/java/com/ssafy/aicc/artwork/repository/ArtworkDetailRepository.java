@@ -21,6 +21,7 @@ public class ArtworkDetailRepository {
 	public Optional<ArtworkDetailRow> findPublicById(long artworkId) {
 		return jdbcClient.sql("""
 				SELECT a.id,
+				       a.title,
 				       a.creator_id,
 				       u.nickname,
 				       u.is_mentor,
@@ -68,6 +69,7 @@ public class ArtworkDetailRepository {
 				.param("artworkId", artworkId)
 				.query((rs, rowNum) -> new ArtworkDetailRow(
 						rs.getLong("id"),
+						rs.getString("title"),
 						rs.getLong("creator_id"),
 						rs.getString("nickname"),
 						rs.getBoolean("is_mentor"),
@@ -85,6 +87,23 @@ public class ArtworkDetailRepository {
 								? null
 								: rs.getBigDecimal("prompt_price_raw").toBigIntegerExact(),
 						rs.getObject("created_at", java.time.OffsetDateTime.class)
+				))
+				.optional();
+	}
+
+	public Optional<ArtworkDownloadRow> findPublicDownloadById(long artworkId) {
+		return jdbcClient.sql("""
+				SELECT image_object_key, image_original_filename, image_content_type
+				FROM artworks
+				WHERE id = :artworkId
+				  AND status = 'ACTIVE'
+				  AND hidden = false
+				""")
+				.param("artworkId", artworkId)
+				.query((rs, rowNum) -> new ArtworkDownloadRow(
+						rs.getString("image_object_key"),
+						rs.getString("image_original_filename"),
+						rs.getString("image_content_type")
 				))
 				.optional();
 	}

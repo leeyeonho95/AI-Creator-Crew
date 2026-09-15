@@ -6,6 +6,7 @@ import java.util.List;
 
 public record ArtworkDetailRow(
 		Long id,
+		String title,
 		Long creatorId,
 		String creatorNickname,
 		boolean creatorMentor,

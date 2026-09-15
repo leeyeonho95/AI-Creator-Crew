@@ -17,8 +17,10 @@ public class ArtworkGalleryRepository {
 
 	public List<GalleryArtworkRow> findNewest(Long styleId, List<String> tagCodes, OffsetDateTime cursorCreatedAt, Long cursorId, int limit) {
 		StringBuilder sql = new StringBuilder("""
-				SELECT a.id, a.image_object_key, a.image_width, a.image_height, primary_style.tag_id, a.created_at
+				SELECT a.id, a.title, a.image_object_key, a.image_width, a.image_height,
+				       primary_style.tag_id, a.creator_id, creator.nickname, a.created_at
 				FROM artworks a
+				JOIN users creator ON creator.id = a.creator_id
 				JOIN artwork_tags primary_style ON primary_style.artwork_id = a.id AND primary_style.primary_style = true
 				WHERE a.status = 'ACTIVE' AND a.hidden = false
 				""");
@@ -38,7 +40,15 @@ public class ArtworkGalleryRepository {
 		if (!tagCodes.isEmpty()) statement.param("tagCodes", tagCodes).param("tagCount", tagCodes.size());
 		if (cursorCreatedAt != null) statement.param("cursorCreatedAt", cursorCreatedAt).param("cursorId", cursorId);
 		return statement.param("limit", limit).query((rs, rowNum) -> new GalleryArtworkRow(
-				rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getInt(4), rs.getLong(5), rs.getObject(6, OffsetDateTime.class)
+				rs.getLong("id"),
+				rs.getString("title"),
+				rs.getString("image_object_key"),
+				rs.getInt("image_width"),
+				rs.getInt("image_height"),
+				rs.getLong("tag_id"),
+				rs.getLong("creator_id"),
+				rs.getString("nickname"),
+				rs.getObject("created_at", OffsetDateTime.class)
 		)).list();
 	}
 

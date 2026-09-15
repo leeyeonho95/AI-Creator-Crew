@@ -1,7 +1,10 @@
 package com.ssafy.aicc.artwork.web;
 
+import java.net.URI;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,5 +61,12 @@ public class ArtworkCatalogController {
 	) {
 		Long viewerId = principal == null ? null : principal.userId();
 		return ApiResponse.of(artworkCatalogService.getWork(workId, viewerId));
+	}
+
+	@GetMapping("/works/{workId}/download")
+	public ResponseEntity<Void> downloadWork(@PathVariable("workId") long workId) {
+		return ResponseEntity.status(HttpStatus.FOUND)
+				.location(URI.create(artworkCatalogService.getDownloadUrl(workId)))
+				.build();
 	}
 }

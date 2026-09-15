@@ -58,6 +58,7 @@ public class ArtworkCatalogService {
 		};
 		return new WorkDetailResponse(
 				String.valueOf(row.id()),
+				row.title(),
 				artworkImageUrlResolver.resolve(row.imageObjectKey()),
 				null,
 				row.width(),
@@ -79,6 +80,13 @@ public class ArtworkCatalogService {
 		);
 	}
 
+	public String getDownloadUrl(long artworkId) {
+		var row = artworkDetailRepository.findPublicDownloadById(artworkId)
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		return artworkImageUrlResolver.resolveDownload(
+				row.imageObjectKey(), row.originalFilename(), row.contentType());
+	}
+
 	public CursorPageResponse<GalleryWorkResponse> getWorks(Long styleId, String tags, String sort, String cursor, Integer limit) {
 		if (sort != null && !sort.equals("recent")) {
 			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "현재는 recent 정렬만 지원합니다.");
@@ -97,7 +105,16 @@ public class ArtworkCatalogService {
 		var pageRows = hasNext ? rows.subList(0, pageSize) : rows;
 		String nextCursor = hasNext ? encodeCursor(pageRows.getLast().createdAt(), pageRows.getLast().id()) : null;
 		var items = pageRows.stream()
-				.map(row -> new GalleryWorkResponse(String.valueOf(row.id()), artworkImageUrlResolver.resolve(row.imageObjectKey()), row.width(), row.height(), String.valueOf(row.styleId())))
+				.map(row -> new GalleryWorkResponse(
+						String.valueOf(row.id()),
+						row.title(),
+						artworkImageUrlResolver.resolve(row.imageObjectKey()),
+						row.width(),
+						row.height(),
+						String.valueOf(row.styleId()),
+						new GalleryWorkResponse.CreatorSummaryResponse(
+								String.valueOf(row.creatorId()), row.creatorNickname())
+				))
 				.toList();
 		return CursorPageResponse.withTotal(items, nextCursor, hasNext, artworkGalleryRepository.countPublic(styleId, tagCodes));
 	}

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 public record WorkDetailResponse(
 		String workId,
+		String title,
 		String mediumUrl,
 		String originalUrl,
 		int width,

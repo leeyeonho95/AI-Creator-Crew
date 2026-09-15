@@ -62,6 +62,9 @@
     .work-card { overflow: hidden; padding: 0; border: 1px solid #e0e5ec; border-radius: 12px; background: white; color: #172033; cursor: pointer; text-align: left; }
     .work-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #eef1f5; }
     .work-card div { padding: 10px 12px; color: #475467; font-size: 13px; }
+    .work-card strong { display: block; margin-bottom: 4px; color: #172033; font-size: 14px; }
+    .card-actions { display: flex; gap: 8px; padding-top: 0 !important; }
+    .card-actions button, .card-actions a { flex: 1; padding: 8px 10px; font-size: 12px; }
     details { margin-top: 16px; }
     summary { cursor: pointer; color: #475467; font-weight: 700; }
     code { padding: 2px 5px; border-radius: 4px; background: #eef1f5; }
@@ -198,7 +201,10 @@
     <p id="upload-feedback" class="feedback"></p>
     <div id="uploaded-work" class="work-result" hidden>
       <img id="uploaded-image" alt="업로드 완료 이미지">
-      <pre id="work-detail-result"></pre>
+      <div>
+        <a class="button wide" id="download-work" href="#">원본 이미지 다운로드</a>
+        <pre id="work-detail-result"></pre>
+      </div>
     </div>
     <div id="gallery" class="gallery"></div>
     <details>
@@ -404,6 +410,7 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
       const work = result.body.data;
       document.querySelector('#uploaded-work').hidden = false;
       document.querySelector('#uploaded-image').src = work.mediumUrl;
+      document.querySelector('#download-work').href = `/api/works/${encodeURIComponent(work.workId)}/download`;
       document.querySelector('#work-detail-result').textContent = JSON.stringify(work, null, 2);
       return result;
     }
@@ -414,16 +421,30 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
       gallery.replaceChildren();
       if (!result.ok || !Array.isArray(result.body?.data?.items)) return result;
       result.body.data.items.forEach(work => {
-        const card = document.createElement('button');
-        card.type = 'button';
+        const card = document.createElement('article');
         card.className = 'work-card';
         const image = document.createElement('img');
         image.src = work.thumbUrl;
         image.alt = `작품 ${work.workId}`;
         const caption = document.createElement('div');
-        caption.textContent = `작품 ${work.workId} · Style ${work.styleId} · ${work.width}×${work.height}`;
-        card.append(image, caption);
-        card.addEventListener('click', () => loadWorkDetail(work.workId));
+        const title = document.createElement('strong');
+        title.textContent = work.title;
+        const creator = document.createElement('span');
+        creator.textContent = `${work.creator.nickname} · Style ${work.styleId} · ${work.width}×${work.height}`;
+        caption.append(title, creator);
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+        const detail = document.createElement('button');
+        detail.type = 'button';
+        detail.className = 'secondary';
+        detail.textContent = '상세 보기';
+        detail.addEventListener('click', () => loadWorkDetail(work.workId));
+        const download = document.createElement('a');
+        download.className = 'button';
+        download.href = `/api/works/${encodeURIComponent(work.workId)}/download`;
+        download.textContent = '다운로드';
+        actions.append(detail, download);
+        card.append(image, caption, actions);
         gallery.append(card);
       });
       if (expectedWorkId && !result.body.data.items.some(work => work.workId === expectedWorkId)) {

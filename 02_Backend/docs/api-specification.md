@@ -43,7 +43,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 }
 ```
 
-예외는 `204 No Content`, OAuth와 Presigned URL redirect, 파일 응답, Actuator 표준 응답이다.
+예외는 `204 No Content`, OAuth redirect, 작품 다운로드 redirect, Presigned URL 요청, 파일 응답과 Actuator 표준 응답이다.
 
 ### 1.3 오류 응답
 
@@ -127,6 +127,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/tags/suggest` | 공개 | Hashtag 추천 |
 | 구현 | GET | `/api/works` | 공개 | 최신순 공개 작품 목록 |
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부 |
+| 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
 
@@ -309,7 +310,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/auth-test`
 
-`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신과 로그아웃을 지원한다. 로그인 후에는 Style 조회, 작품 등록 준비, MinIO Presigned PUT, 업로드 완료, 작품 상세·갤러리 재조회와 반환 이미지 표시를 한 화면에서 수행한다. 각 단계의 HTTP 상태와 응답을 진단 로그로 보여주며 운영 profile에는 경로가 등록되지 않는다.
+`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신과 로그아웃을 지원한다. 로그인 후에는 Style 조회, 작품 등록 준비, MinIO Presigned PUT, 업로드 완료, 작품 상세·갤러리 재조회, 반환 이미지 표시와 원본 다운로드를 한 화면에서 수행한다. 각 단계의 HTTP 상태와 응답을 진단 로그로 보여주며 운영 profile에는 경로가 등록되지 않는다.
 
 ### 2.9 Style과 Hashtag
 
@@ -369,10 +370,15 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
   "data": {
     "items": [{
       "workId": "101",
+      "title": "여름밤 도시",
       "thumbUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
       "width": 1024,
       "height": 1200,
-      "styleId": "1"
+      "styleId": "1",
+      "creator": {
+        "userId": "1",
+        "nickname": "도시산책"
+      }
     }],
     "nextCursor": null,
     "hasNext": false,
@@ -395,6 +401,7 @@ Rating 서비스가 연결되기 전에는 `rating`, `winRate`, `styleRank`가 `
 {
   "data": {
     "workId": "101",
+    "title": "여름밤 도시",
     "mediumUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
     "originalUrl": null,
     "width": 1024,
@@ -428,7 +435,22 @@ Prompt 응답은 공개 정책에 따라 달라진다.
 - `FOR_SALE`: `visibility=for_sale`, 정수형 `price` 제공
 - `PRIVATE`: `visibility=private`만 제공
 
-### 2.12 작품 업로드
+### 2.12 작품 다운로드
+
+#### `GET /api/works/{workId}/download`
+
+`ACTIVE`이면서 숨김 처리되지 않은 공개 작품만 다운로드할 수 있다. Backend는 공개 여부를 확인하고 원본 파일명과 MIME이 지정된 10분짜리 Presigned GET URL을 만든 뒤 MinIO로 `302 Found` redirect한다. 이미지 binary는 Backend 메모리를 통과하지 않는다.
+
+```http
+GET /api/works/101/download
+
+HTTP/1.1 302 Found
+Location: http://localhost:9000/aicc-artworks/works/1/example.png?...
+```
+
+MinIO 응답에는 `Content-Disposition: attachment`와 업로드 당시의 원본 파일명이 지정된다. 공개 대상이 아니거나 존재하지 않으면 `404 RESOURCE_NOT_FOUND`다. JSON 성공 envelope는 사용하지 않는다.
+
+### 2.13 작품 업로드
 
 업로드는 작품 등록 준비 → Object Storage 직접 PUT → 업로드 완료의 3단계다. 두 Backend POST 요청에는 로그인 Cookie와 CSRF header가 필요하다.
 
