@@ -17,9 +17,9 @@ import { AccountMenu } from '@/features/account/ui/AccountMenu'
  *
  *  ── 생김새 ────────────────────────────────────────────
  *
- *  **항목을 왼쪽에 몰지 않고 폭 전체에 편다.** 로고 마크가 한가운데 서고
- *  좌우로 항목이 갈린다. 미술관 안내판의 짜임이고, 덕분에 네브바 자체가
- *  지면을 나누는 가로줄 하나로 읽힌다.
+ *  **로고가 왼쪽 끝, 항목이 그 옆, 계정이 오른쪽 끝이다.** 마크를 한가운데
+ *  세워도 봤는데 이름이 눈에 안 걸렸다 — 읽는 순서가 시작하는 자리에
+ *  브랜드가 있어야 한다.
  *
  *  **현재 위치는 색이 아니라 점으로 말한다.** 색으로 칠하면 팔레트에 색이
  *  하나 더 필요해지고, 그 색이 작품과 경쟁한다. 벽 라벨에 붙는 점 하나면 된다.
@@ -29,31 +29,24 @@ import { AccountMenu } from '@/features/account/ui/AccountMenu'
 export function ServiceLayout() {
   const { me } = useSession()
 
-  // 마크를 가운데 세우려고 좌우로 가른다. 홀수면 왼쪽이 하나 더 갖는다
-  const half = Math.ceil(SERVICE_NAV.length / 2)
-  const left = SERVICE_NAV.slice(0, half)
-  const right = SERVICE_NAV.slice(half)
-
   return (
     <div className="min-h-full">
-      <nav className="sticky top-0 z-[var(--z-nav)] flex items-center gap-4 border-b border-line bg-surface px-6 py-3.5">
-        {/* 마크는 넓은 화면에서만 한가운데다. 좁으면 왼쪽으로 와서 자리를 아낀다 */}
-        <NavLink
-          to={PATH.HOME}
-          className="order-1 shrink-0 sm:order-2 sm:px-6"
-          aria-label="아크크 홈"
-        >
-          <img src="/brand/arkk-mark.png" alt="" className="h-9 w-9 select-none" />
+      <nav className="sticky top-0 z-[var(--z-nav)] flex items-center gap-4 border-b border-line bg-surface px-6 py-3">
+        {/* 로고는 왼쪽 끝이다. 읽는 순서가 시작하는 자리라 브랜드가 거기 있어야
+            한다 — 가운데로 옮겨봤더니 이름이 눈에 안 걸렸다.
+            아치와 글자가 한 덩어리라 링크 이름은 alt 가 맡는다 */}
+        <NavLink to={PATH.HOME} className="shrink-0">
+          <img
+            src="/brand/arkk-logo.png"
+            alt="아크크"
+            width={1324}
+            height={623}
+            className="h-8 w-auto select-none"
+          />
         </NavLink>
 
-        <div className="order-2 flex flex-1 items-center gap-5 overflow-x-auto sm:order-1 sm:gap-7">
-          {left.map((item) => (
-            <NavItem key={item.path} {...item} />
-          ))}
-        </div>
-
-        <div className="order-3 flex flex-1 items-center justify-end gap-5 overflow-x-auto sm:gap-7">
-          {right.map((item) => (
+        <div className="flex flex-1 items-center gap-5 overflow-x-auto sm:gap-7">
+          {SERVICE_NAV.map((item) => (
             <NavItem key={item.path} {...item} />
           ))}
         </div>
@@ -61,7 +54,7 @@ export function ServiceLayout() {
         {/* 계정은 이동 항목이 아니다. 사이에 선을 넣어 갈라 둔다.
             **스크롤 칸 밖에 둔다.** 안에 넣으면 계정 메뉴가 열려도
             높이 32px 짜리 스크롤 상자에 잘려서 안 보인다 */}
-        <div className="order-4 flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <span className="hidden h-4 w-px bg-line-2 sm:block" aria-hidden="true" />
 
           {me ? (
