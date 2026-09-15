@@ -155,12 +155,22 @@ services:
       - backend
     environment:
       # CLAUDE.md 규칙 1·2: DB 미접속. 서버 지갑은 여기에만 둔다.
+      #
       # CHAIN_RPC_URL·CHAIN_ID 는 2026-09-11까지 여기 없었다 — config.js 하드코딩
       # fallback(SSAFY 값)에 조용히 의존하고 있었다. 값을 바꿀 일이 생기면 여기서
       # 바로 보이도록 명시적으로 주입한다.
-      CHAIN_RPC_URL: ${CHAIN_RPC_URL}
-      CHAIN_ID: ${CHAIN_ID}
+      #
+      # WSS 와 HTTP 를 둘 다 준다. 호스트가 서로 다르다(ws. 와 rpc.).
+      #   WSS  이벤트 구독 (eth_subscribe)
+      #   HTTP 과거 로그 조회·재동기화·트랜잭션 전송
+      # 리스너가 재기동하면 놓친 블록을 eth_getLogs 로 따라잡아야 하므로
+      # WSS 하나로는 부족하다. CLAUDE.md 규칙 3(멱등성)의 전제다.
       CHAIN_RPC_WS: ${CHAIN_RPC_WS}
+      CHAIN_RPC_URL: ${CHAIN_RPC_URL}
+      # 기동 시 eth_chainId 와 대조하라는 뜻이다.
+      # 배포 주소에 chainId 가 들어가지 않아, 같은 주소가 체인마다
+      # 다른 컨트랙트일 수 있다. 주소만으로는 안전하지 않다.
+      CHAIN_ID: ${CHAIN_ID}
       ADMIN_PRIVATE_KEY: ${ADMIN_PRIVATE_KEY}
       BACKEND_BASE_URL: http://backend:8080
       INTERNAL_KEY: ${INTERNAL_KEY}

@@ -47,3 +47,41 @@ springdoc:
     disable-swagger-default-url: true
     display-request-duration: true
     doc-expansion: none
+
+aicc:
+  auth:
+    ssafy:
+      client-id: ${SSAFY_CLIENT_ID:}
+      client-secret: ${SSAFY_CLIENT_SECRET:}
+      redirect-uri: ${SSAFY_REDIRECT_URI:http://localhost:8080/api/auth/ssafy/callback}
+      login-success-uri: ${SSAFY_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${SSAFY_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://project.ssafy.com/oauth/sso-check
+      token-uri: https://project.ssafy.com/ssafy/oauth2/token
+      user-info-uri: https://project.ssafy.com/ssafy/resources/userInfo
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/auth/google/callback}
+      login-success-uri: ${GOOGLE_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${GOOGLE_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+      token-uri: https://oauth2.googleapis.com/token
+      user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:8080/api/auth/kakao/callback}
+      login-success-uri: ${KAKAO_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${KAKAO_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://kauth.kakao.com/oauth/authorize
+      token-uri: https://kauth.kakao.com/oauth/token
+      user-info-uri: https://kapi.kakao.com/v2/user/me
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
+      remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
+      secret-base64: ${JWT_SECRET_BASE64:}
