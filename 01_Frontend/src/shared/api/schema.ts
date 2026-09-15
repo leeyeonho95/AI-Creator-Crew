@@ -273,33 +273,6 @@ export const StudioModelListSchema = z.array(StudioModelSchema)
 export const ChainActionSchema = z.enum(['STUDIO_GENERATE', 'MENTORING_ESCROW', 'PROMPT_PURCHASE'])
 export type ChainAction = z.infer<typeof ChainActionSchema>
 
-/** GET /api/chain/tx?action=…&amount=…
- *
- *  **가스 대납을 없앴다 (2026-09-11 확정).** 예전에는 EIP-712 페이로드를 받아
- *  서명만 만들고 서버 릴레이가 보냈다. 이제 유저가 직접 호출한다.
- *
- *  **ABI 를 프론트가 들고 인코딩하지 않는다.** 양쪽에서 인코딩하면 인자 순서
- *  하나만 달라져도 조용히 다른 함수를 부른다. 서버가 `to` 와 `data` 를 만들어
- *  주고 우리는 지갑에 그대로 넘긴다. */
-export const TxRequestSchema = z.object({
-  /** 행위마다 다르다 — 차감은 CrewToken, 멘토링은 MentoringEscrow */
-  to: z.string(),
-  data: z.string(),
-  value: z.string().optional(),
-  /** 화면에 「무엇에 얼마」를 보여주기 위한 값. 검증은 컨트랙트가 한다 */
-  amount: z.number(),
-})
-export type TxRequest = z.infer<typeof TxRequestSchema>
-
-/** POST /api/chain/confirm — 유저가 보낸 거래를 서버에 알린다.
- *
- *  **서버가 해시를 받아 체인에서 직접 확인한다.** 프론트 말을 믿지 않는다 —
- *  영수증을 봤다고 우리가 주장하는 것과 서버가 확인하는 것은 다르다. */
-export const TxConfirmSchema = z.object({
-  status: z.enum(['CONFIRMED', 'PENDING', 'FAILED']),
-  txHash: z.string(),
-})
-
 /** POST /api/studio/generate → 202 */
 export const GenerateAckSchema = z.object({
   jobId: z.string(),
@@ -307,6 +280,15 @@ export const GenerateAckSchema = z.object({
    *  다른 탭에서 동시에 쓰면 어긋난다. BE 협의 ★스튜디오 E-1 */
   holdAmount: z.number(),
   balanceAfterHold: z.number(),
+})
+
+/** POST /api/studio/jobs/:id/settle — 소각 트랜잭션 보고 후의 확정 결과.
+ *
+ *  **즉시 확정이 아닐 수 있다.** 서버가 영수증을 기다리는 동안 `PENDING` 이 온다.
+ *  화면은 낙관적으로 넘어가고 잔액은 서버 값으로 정정한다. */
+export const SettleAckSchema = z.object({
+  status: z.enum(['CONFIRMED', 'PENDING']),
+  balanceAfterSpend: z.number().nullable(),
 })
 
 /** GET /api/studio/jobs/:id — 2초 간격 폴링, 120초 상한. BE 협의 2-12 */

@@ -4,47 +4,44 @@ import { ApiError } from '@/shared/api/client'
 import { meQueryKey } from '@/features/account/model/session'
 import {
   useWallet,
+  TokenAddressMissingError,
   WalletRejected,
-  TxReverted,
   type Wallet,
 } from '@/features/wallet/model/useWallet'
-import {
-  confirmTx,
-  fetchTxRequest,
-  pollJob,
-  startGenerate,
-  type GenerateInput,
-} from '../api/mutations'
+import { pollJob, settleGenerate, startGenerate, type GenerateInput } from '../api/mutations'
 import type { GenerateJob } from '@/shared/api/schema'
 
 /* 생성 한 판.
  *
  * **단계가 순서대로 있고, 각 단계가 어디서 막혔는지 화면이 안다.**
- * 지갑 연결·결제·홀드·생성이 한 덩어리로 섞이면 「생성 실패」 하나로만 보이고
+ * 지갑 연결·홀드·생성·소각이 한 덩어리로 섞이면 「생성 실패」 하나로만 보이고
  * 사용자는 무엇을 고쳐야 할지 모른다.
  *
- *   지갑 확인 → 체인 확인 → 호출 데이터 → 지갑 전송·영수증 → 서버 확인
- *   → 홀드+생성 → 폴링
+ *   지갑 확인 → 체인 확인 → 홀드+생성 → 폴링 → 소각 → 확정
  *
- * **가스 대납을 없앴다 (2026-09-11 확정).** 예전에는 서명만 만들고 서버
- * 릴레이가 보냈다. 이제 유저가 컨트랙트를 직접 부른다. 싸피 체인은
- * `gasPrice = 0` 이라 유저가 가스비를 물지는 않는다.
+ * **차감이 생성 뒤에 온다.** 순서가 거꾸로처럼 보이지만 기술 스펙 6-3-1 의 결정이다.
+ * 먼저 태우면 생성이 실패했을 때 돌려줄 방법이 없다 — `CrewToken` 의 발행 경로는
+ * 보상 3종뿐이고 전부 소진 가드가 걸려 있어 환불용 역발행이 불가능하다.
+ * 이미지 생성 실패는 흔하고(API 오류·타임아웃·유해성 반려) 서명 거부는 고의여야 한다.
  *
- * 지갑이 나서는 건 **쓰는 쪽뿐이다.** 버는 쪽(세션 보상)은 오라클이 대신
- * 호출한다. 블록체인 2차 회신 B-2
+ * 서명은 **쓰는 쪽에만** 붙는다. 버는 쪽(세션 보상)은 오라클이 대신 호출한다.
+ * 블록체인 2차 회신 B-1·B-2·B-3
+ *
+ * **가스 대납은 없다(2026-09-10).** 예전의 `/chain/sign-payload` → `/chain/relay`
+ * 경로는 삭제됐고, 사용자가 `CrewToken.spend()` 를 직접 호출한다.
  */
 
 export type Phase =
-  'idle' | 'wallet' | 'chain' | 'sending' | 'confirming' | 'holding' | 'running' | 'done' | 'failed'
+  'idle' | 'wallet' | 'chain' | 'holding' | 'running' | 'paying' | 'settling' | 'done' | 'failed'
 
 const PHASE_LABEL: Record<Phase, string> = {
   idle: '',
   wallet: '지갑 연결을 기다리는 중',
-  chain: '싸피 체인으로 전환하는 중',
-  sending: '지갑에서 거래 승인을 기다리는 중',
-  confirming: '거래가 처리되기를 기다리는 중',
+  chain: 'SSAFY 네트워크로 전환하는 중',
   holding: '토큰을 잡아두는 중',
   running: '만드는 중',
+  paying: '지갑에서 서명을 기다리는 중',
+  settling: '결제를 확인하는 중',
   done: '',
   failed: '',
 }
@@ -61,9 +58,9 @@ export interface GenerateState {
   error: string | null
   result: Extract<GenerateJob, { status: 'done' }> | null
   wallet: Wallet
-  /** amount 는 이번에 쓸 토큰 수. **생성 요청 본문에는 넣지 않는다** —
-   *  서버는 모델 단가를 자기가 알고 있고, 클라이언트가 보낸 금액을 믿으면 안 된다 */
-  run: (input: GenerateInput, amount: number) => Promise<void>
+  /** 소각할 금액을 받지 않는다. **서버가 홀드한 금액(`holdAmount`)을 그대로 태운다** —
+   *  모델 단가는 서버가 알고 있고, 클라이언트가 보낸 금액을 믿으면 안 된다 */
+  run: (input: GenerateInput) => Promise<void>
   reset: () => void
 }
 
@@ -88,7 +85,7 @@ export function useGenerate(): GenerateState {
   }, [])
 
   const run = useCallback(
-    async (input: GenerateInput, amount: number) => {
+    async (input: GenerateInput) => {
       alive.current = true
       setError(null)
       setResult(null)
@@ -99,46 +96,34 @@ export function useGenerate(): GenerateState {
         if (!wallet.installed) throw new Error('지갑이 필요합니다')
         if (!wallet.address) await wallet.connect()
 
-        // 2. 체인 — 다른 체인에 보내면 엉뚱한 컨트랙트를 부르거나 그냥 실패한다
+        // 2. 체인 — 다른 체인에 있으면 엉뚱한 컨트랙트로 트랜잭션이 나간다
         setPhase('chain')
-        if (!wallet.onChain) await wallet.ensureChain()
+        if (!wallet.onSsafyChain) await wallet.ensureSsafyChain()
 
-        // 3. 호출 데이터는 서버가 만든다. 프론트가 ABI 를 들고 인코딩하지 않는다
-        setPhase('sending')
-        const tx = await fetchTxRequest('STUDIO_GENERATE', amount)
-
-        // 4. 유저가 직접 보낸다. sendTx 가 영수증까지 기다린다
-        const txHash = await wallet.sendTx(tx)
-
-        // 5. 서버가 체인에서 직접 확인한다. 우리 말을 믿게 두지 않는다
-        setPhase('confirming')
-        await confirmTx('STUDIO_GENERATE', txHash)
-
-        // 6. 홀드. 서버가 잡은 금액과 잔액을 받는다 — 프론트가 빼지 않는다
+        // 3. 홀드. 서버가 잡은 금액과 잔액을 받는다 — 프론트가 빼지 않는다
         setPhase('holding')
         const ack = await startGenerate(input)
         qc.setQueryData(meQueryKey, (prev: unknown) =>
           prev && typeof prev === 'object' ? { ...prev, tokenBalance: ack.balanceAfterHold } : prev,
         )
 
-        // 7. 폴링
+        // 4. 폴링
         setPhase('running')
         setProgress(0)
         const until = Date.now() + POLL_MAX_MS
 
+        let done: Extract<GenerateJob, { status: 'done' }> | null = null
         for (;;) {
           if (!alive.current) return
           const s = await pollJob(ack.jobId)
 
           if (s.status === 'done') {
-            setResult(s)
-            setPhase('done')
-            void qc.invalidateQueries({ queryKey: ['studio', 'creations'] })
-            void qc.invalidateQueries({ queryKey: meQueryKey })
-            return
+            done = s
+            break
           }
           if (s.status === 'failed') {
-            // 사용자가 제일 먼저 묻는 게 「토큰은 돌려받나」다. 그것부터 말한다
+            // 사용자가 제일 먼저 묻는 게 「토큰은 돌려받나」다. 그것부터 말한다.
+            // 여기까지 오면 아직 태우지 않았으므로 홀드 해제로 끝난다(6-3-1 의 4b)
             throw new Error(
               s.refunded ? '만들지 못했습니다. 토큰은 돌려드렸습니다' : '만들지 못했습니다',
             )
@@ -152,6 +137,22 @@ export function useGenerate(): GenerateState {
           }
           await new Promise((r) => setTimeout(r, POLL_MS))
         }
+
+        // 5. 소각. 이미지는 이미 나왔고 여기서 실제로 차감된다(6-3-1 의 4a).
+        //    금액은 서버가 홀드한 값을 그대로 쓴다 — 화면이 계산하지 않는다
+        setPhase('paying')
+        const txHash = await wallet.spend(ack.holdAmount)
+
+        // 6. 확정. 서버가 pending 홀드를 확정 차감으로 바꾼다.
+        //    Spent 이벤트에는 요청 식별자가 없어서(from·amount·reason 뿐) 서버가
+        //    스스로 어느 생성 건인지 알 수 없다. jobId 를 우리가 붙여 보낸다
+        setPhase('settling')
+        await settleGenerate(ack.jobId, txHash)
+
+        setResult(done)
+        setPhase('done')
+        void qc.invalidateQueries({ queryKey: ['studio', 'creations'] })
+        void qc.invalidateQueries({ queryKey: meQueryKey })
       } catch (e) {
         setPhase('failed')
         setError(messageOf(e))
@@ -182,9 +183,12 @@ export function useGenerate(): GenerateState {
 const GENERIC = '지금은 만들 수 없습니다. 잠시 후 다시 시도해주세요'
 
 function messageOf(e: unknown): string {
-  if (e instanceof WalletRejected) return '지갑에서 취소했습니다'
-  // 지갑 문제가 아니라 컨트랙트 조건이 안 맞은 것이다. 사과문이 아니라 사실을 말한다
-  if (e instanceof TxReverted) return '거래가 처리되지 않았습니다. 잔액을 확인해주세요'
+  // 이미지는 이미 만들어진 뒤라, 취소하면 홀드가 남아 다음 생성이 막힌다(6-3-1 의 4c).
+  // 그 사실을 여기서 말해주지 않으면 사용자는 왜 막혔는지 모른다
+  if (e instanceof WalletRejected) {
+    return '지갑에서 취소했습니다. 결제가 끝나야 다음 그림을 만들 수 있습니다'
+  }
+  if (e instanceof TokenAddressMissingError) return GENERIC
 
   if (e instanceof ApiError) {
     switch (e.code) {

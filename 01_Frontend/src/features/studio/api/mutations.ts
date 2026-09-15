@@ -3,13 +3,11 @@ import { request } from '@/shared/api/client'
 import {
   GenerateAckSchema,
   GenerateJobSchema,
-  TxRequestSchema,
-  TxConfirmSchema,
+  SettleAckSchema,
   StudioCreationListSchema,
   ClassificationSchema,
   UploadAckSchema,
   type Aspect,
-  type ChainAction,
   type Resolution,
 } from '@/shared/api/schema'
 import { meQueryKey } from '@/features/account/model/session'
@@ -30,19 +28,6 @@ export function useClassification(workId: string | null) {
   })
 }
 
-/** 유저가 직접 보낼 호출 데이터를 받는다. 인코딩은 서버 몫이다 */
-export function fetchTxRequest(action: ChainAction, amount: number) {
-  return request('/chain/tx', TxRequestSchema, { query: { action, amount } })
-}
-
-/** 보낸 거래를 서버에 알린다. 서버가 체인에서 직접 확인한다 */
-export function confirmTx(action: ChainAction, txHash: string) {
-  return request('/chain/confirm', TxConfirmSchema, {
-    method: 'POST',
-    body: { action, txHash },
-  })
-}
-
 export interface GenerateInput {
   modelId: string
   prompt: string
@@ -57,6 +42,18 @@ export function startGenerate(body: GenerateInput) {
 
 export function pollJob(jobId: string) {
   return request(`/studio/jobs/${jobId}`, GenerateJobSchema)
+}
+
+/** 소각 트랜잭션을 서버에 알려 pending 홀드를 확정 차감으로 바꾼다 (기술 스펙 6-3-1 의 4a).
+ *
+ *  **서버가 스스로 알아낼 수 없어서 필요하다.** `CrewToken` 의 `Spent` 이벤트에는
+ *  요청 식별자가 없다(`from`·`amount`·`reason` 뿐). 체인만 봐서는 이 소각이 어느
+ *  생성 건인지 특정할 방법이 없으므로 jobId 를 함께 보낸다. */
+export function settleGenerate(jobId: string, txHash: string) {
+  return request(`/studio/jobs/${jobId}/settle`, SettleAckSchema, {
+    method: 'POST',
+    body: { txHash },
+  })
 }
 
 export function useUpload() {

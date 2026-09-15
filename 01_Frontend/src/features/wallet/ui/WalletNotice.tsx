@@ -27,16 +27,14 @@ export function WalletNotice({ wallet }: { wallet: Wallet }) {
     )
   }
 
-  if (wallet.address && !wallet.onChain) {
-    // 사내 체인이라 지갑에 등록돼 있을 리가 없다. 추가까지 제안한다고 말해둔다
-    return <Bar>다른 네트워크에 연결돼 있습니다. 만들 때 싸피 체인으로 전환을 요청합니다</Bar>
+  if (wallet.address && !wallet.onSsafyChain) {
+    return <Bar>다른 네트워크에 연결돼 있습니다. 만들 때 SSAFY 로 전환을 요청합니다</Bar>
   }
 
   if (!wallet.address) {
-    /* 가스비 얘기를 먼저 한다. 「지갑 연결」이라고만 하면 돈이 든다고 생각한다.
-       대납은 없어졌지만 싸피 체인은 gasPrice 가 0 이라 결과는 같다 —
-       유저가 내는 돈은 없다. 다만 이제 서명이 아니라 거래 승인이다 */
-    return <Bar>만들 때 지갑에서 거래를 한 번 승인합니다. 수수료는 들지 않습니다</Bar>
+    // 가스비 얘기를 먼저 한다. 「지갑 연결」이라고만 하면 돈이 든다고 생각한다.
+    // 싸피 체인은 gasPrice 가 0 이라 정말로 들지 않는다 — 실측으로 확인했다
+    return <Bar>만들 때 지갑 서명을 한 번 합니다. 수수료는 들지 않습니다</Bar>
   }
 
   return null

@@ -76,7 +76,6 @@ const PAGE_SIZE = 24
  * 토큰 내역이 240 인데 네브바가 1,240 이면 어느 쪽을 믿어야 할지 알 수 없다.
  * 원장의 마지막 잔액에서 시작해서, 생성으로 차감되면 여기가 같이 줄어든다. */
 let mockBalance = ledger[0]?.balanceAfter ?? 0
-let mockNonce = 7
 
 /* 로그인한 사람의 역할.
  *
@@ -316,29 +315,19 @@ export const handlers = [
     HttpResponse.json([...STUDIO_MODELS].sort((a, b) => a.sortOrder - b.sortOrder)),
   ),
 
-  /** 유저가 직접 보낼 호출 데이터. **ABI 인코딩은 서버 몫이다** —
-   *  양쪽에서 인코딩하면 인자 순서 하나만 달라져도 다른 함수를 부른다.
-   *  가스 대납 제거 (2026-09-11) */
-  http.get(url('/chain/tx'), async ({ request }) => {
-    const q = new URL(request.url).searchParams
-    const amount = Number(q.get('amount') ?? 0)
-    await delay(200)
-
-    return HttpResponse.json({
-      // 싸피 체인의 CrewToken. 실제 주소는 배포 후 서버가 채운다
-      to: '0x2364449C3B15644e1196e63e6D563999fD077104',
-      // spend(uint256,bytes32) 를 흉내낸 데이터. 목이라 모양만 맞춘다
-      data: `0x1e9a6950${amount.toString(16).padStart(64, '0')}${(mockNonce++).toString(16).padStart(64, '0')}`,
-      amount,
-    })
-  }),
-
-  /** 보낸 거래를 서버에 알린다. **서버가 체인에서 직접 확인한다** —
-   *  프론트가 영수증을 봤다는 말을 믿지 않는다 */
-  http.post(url('/chain/confirm'), async ({ request }) => {
-    const b = (await request.json()) as { txHash: string }
+  /* 소각 확정. 실서버는 txHash 로 영수증을 확인하고 pending 홀드를 확정 차감으로
+   * 바꾼다(기술 스펙 6-3-1 의 4a). 목에서는 홀드 시점에 이미 잔액을 뺐으므로
+   * 확인만 하고 같은 잔액을 돌려준다 — 두 번 빼면 화면이 어긋난다 */
+  http.post(url('/studio/jobs/:id/settle'), async ({ request }) => {
+    const b = (await request.json()) as { txHash?: string }
+    if (!b.txHash?.startsWith('0x')) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: 'txHash 가 필요합니다' },
+        { status: 400 },
+      )
+    }
     await delay(300)
-    return HttpResponse.json({ status: 'CONFIRMED', txHash: b.txHash })
+    return HttpResponse.json({ status: 'CONFIRMED', balanceAfterSpend: mockBalance })
   }),
 
   http.post(url('/studio/generate'), async ({ request }) => {
@@ -378,6 +367,21 @@ export const handlers = [
       return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작업입니다' }, { status: 404 })
     }
     return HttpResponse.json(s)
+  }),
+
+  // 소각 확정. 실서버는 txHash 로 영수증을 확인하고 pending 홀드를 확정 차감으로
+  // 바꾼다(기술 스펙 6-3-1 의 4a). 목에서는 홀드 시점에 이미 잔액을 뺐으므로
+  // 확인만 하고 같은 잔액을 돌려준다 — 두 번 빼면 화면이 어긋난다
+  http.post(url('/studio/jobs/:id/settle'), async ({ request }) => {
+    const b = (await request.json()) as { txHash?: string }
+    if (!b.txHash?.startsWith('0x')) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: 'txHash 가 필요합니다' },
+        { status: 400 },
+      )
+    }
+    await delay(300)
+    return HttpResponse.json({ status: 'CONFIRMED', balanceAfterSpend: mockBalance })
   }),
 
   http.get(url('/studio/creations'), () => HttpResponse.json(studioCreations)),
