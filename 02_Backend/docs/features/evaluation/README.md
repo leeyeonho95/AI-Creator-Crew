@@ -437,7 +437,7 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 순서 | 커밋 | 산출물 | 테스트 | 선행 조건 |
 | --- | --- | --- | --- | --- |
 | 1 | 📝 Evaluation 설계 문서 | 이 문서, decisions, api-specification, sprint-plan | 링크 검사 | — |
-| 2 | ✨ Rating 정수 Elo 계산기 | `rating/*`, 룩업테이블 CSV, `EvaluationErrorCode` | 단위: 체인 스펙 실측 예시(신규 1000 vs 강자 1600 → +31019 / −15509), 절단 방향, clamp, 티어 경계. 골든 픽스처 1,000건 | — |
+| 2 | ✨ Rating 정수 Elo 계산기 | `rating/*`, 룩업테이블 CSV, `EvaluationErrorCode`, `RatingConfiguration` 빈, local 전용 검증 페이지 `/dev/rating-test` | 단위: 체인 스펙 실측 예시(신규 1000 vs 강자 1600 → +31019 / −15509), 절단 방향, clamp, 티어 경계. 골든 픽스처 1,000건 | — |
 | 3 | ✨ Redis Play Session·Pair 저장소 | `session/*`, Lua 소비 스크립트, `PairCandidateSource` 포트, `PairDrawer` | 통합(Testcontainers Redis): 재발급 시 같은 Pair, 소비 1회, 세션 불일치 거부, TTL. 단위: 가중 추첨 분포, 격차 분포, 본인·중복 제외 | — |
 | 4 | ✨ 평가 DB 기반 | V6·V7 SQL, Entity, Repository, ERD·migration-plan 반영 | `DatabaseMigrationTests` 확장: FK·CHECK·unique 위반 거부, 빈 DB에서 V1→V7 적용 | gallery 머지 |
 | 5 | ✨ 투표 제출과 Rating 갱신 | `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
@@ -457,6 +457,8 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 - 같은 `pairId` 재전송은 같은 응답, 다른 선택은 409, 위조 `pairId`는 410이다.
 - 두 사용자가 같은 두 작품에 동시에 투표해도 `comparison_count`와 History 행 수가 정확하다.
 - 골든 픽스처 재계산 결과가 기대값 파일과 바이트 단위로 같다.
+- 기술 스펙 4-2 의사코드를 JavaScript BigInt로 독립 구현한 스크립트가 같은 골든 입력으로 Java와 동일한 최종 Rating을 낸다. Blockchain 담당의 참조 구현이 오기 전까지의 언어 간 교차 검증이다.
+- `/dev/rating-test`에서 스펙 실측 예시 프리셋이 +31019 / −15509를 표시하고, 연속 경기를 두 번 실행한 결과가 같다.
 - 블라인드 응답 JSON에 `creator`, `rating`, `tag`, `prompt` 계열 필드가 없다.
 - 10회 미만 작품은 `rating null`, 20회 미만 작품은 랭킹 목록에 없다.
 - Snapshot 마감 후 들어온 표는 해당 Snapshot에 없고 다음 기간에 있다.

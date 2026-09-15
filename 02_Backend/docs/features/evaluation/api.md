@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-모든 endpoint는 **구현 예정**이다. 구현되면 전체 API 명세의 상태 표기를 `구현`으로 바꾸고 이 문서의 예시를 실제 응답으로 교체한다.
+2~5절의 업무 endpoint는 **구현 예정**이다. 구현되면 전체 API 명세의 상태 표기를 `구현`으로 바꾸고 이 문서의 예시를 실제 응답으로 교체한다. 11절의 local 전용 Rating 검증 API는 **구현 완료**이며 예시는 실제 응답이다.
 
 ## 1. 공통 규칙
 
@@ -462,3 +462,164 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | `rating` 단위 | 점수 정수 | 점수 정수 | 일치. `fromMilli`는 검증 화면 전용 |
 | `/api/rankings/*` 응답 | `pageOf` 번호 페이지 | cursor 목록 | 프론트 `RankPageSchema`를 cursor envelope로 바꾼다 |
 | 세션 자동 완료 | mock은 target 도달 시 자동 | 프론트가 `finish` 호출 | 프론트 `playStore`가 빈 `pairs`나 target 도달 시 `finish` |
+
+## 11. 구현 완료 — local 전용 Rating 검증 API
+
+커밋 계획 2번(Rating 정수 Elo 계산기)과 함께 구현됐다. 실제 `RatingCalculator` 빈을 호출하므로 업무 API가 나중에 같은 빈으로 계산한 값과 항상 같다. `@Profile("local")`이라 prod에는 Controller가 등록되지 않고 경로는 404(`RESOURCE_NOT_FOUND`)다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다.
+
+구현 위치: `app/.../evaluation/dev/LocalRatingTestController`, 빈 설정 `app/.../evaluation/config/RatingConfiguration`, 계산기 `modules/evaluation/.../rating/*`.
+
+### 11.1 `GET /dev/rating-test` — 공개
+
+검증 페이지 HTML을 반환한다. `Content-Type: text/html; charset=UTF-8`, `Cache-Control: no-store`. 페이지는 아래 네 API를 호출하며 스펙 실측 예시 프리셋, 기대승률 조회, 연속 경기 재계산과 동일성 확인 버튼을 제공한다.
+
+### 11.2 `GET /dev/rating/parameters` — 공개
+
+현재 봉인 대상 파라미터와 룩업테이블 정보다. 값은 `EloParameters.V1`과 로드된 `ExpectedScoreTable`에서 그대로 읽는다.
+
+응답 `200`:
+
+```json
+{"data": {
+  "algorithmVersion": "elo-int-v1",
+  "initialRatingMilli": 1000000,
+  "newKFactorMilli": 32000,
+  "establishedKFactorMilli": 16000,
+  "establishedMatchCount": 20,
+  "maxDiffPoints": 800,
+  "floorMilli": 0,
+  "expectedScoreTableSha256": "9cc5b65185f553fdff323841fa4555f8719e5299807a34df1391dd90d56d6cf5",
+  "expectedScoreTableSize": 1601
+}}
+```
+
+| 필드 | 의미 |
+| --- | --- |
+| `newKFactorMilli` | 경기 `establishedMatchCount` 미만 작품의 K (1/1000 단위) |
+| `establishedKFactorMilli` | 그 이상 작품의 K |
+| `maxDiffPoints` | 점수차 포화 범위. 이 밖은 양 끝 값 |
+| `expectedScoreTableSha256` | 파싱된 테이블 값의 정규 직렬화(`"d,ppm\n"` 반복) SHA-256. Blockchain 담당의 참조 테이블과 대조할 때 쓴다 |
+
+### 11.3 `GET /dev/rating/expected?diffPoints={정수}` — 공개
+
+점수차 하나에 대한 기대승률을 돌려준다. `diffPoints`는 "상대 Rating − 자신 Rating"을 점수 단위로 절단한 값이다. 필수 파라미터이고 없거나 정수가 아니면 `400 INVALID_REQUEST`다.
+
+```text
+GET /dev/rating/expected?diffPoints=600
+```
+
+응답 `200`:
+
+```json
+{"data": {"diffPoints": 600, "clampedDiffPoints": 600, "expectedPpm": 30653, "expectedPercent": 3.0653}}
+```
+
+포화 예:
+
+```text
+GET /dev/rating/expected?diffPoints=5000
+→ {"data": {"diffPoints": 5000, "clampedDiffPoints": 800, "expectedPpm": 9901, "expectedPercent": 0.9901}}
+```
+
+`expectedPercent`는 표시 편의용 부동소수점이며 계산에는 `expectedPpm`만 쓴다.
+
+### 11.4 `POST /dev/rating/simulate` — CSRF
+
+한 경기를 계산한다. 무승부는 없으므로 승자·패자를 명시한다.
+
+요청:
+
+| 필드 | 타입 | 규칙 |
+| --- | --- | --- |
+| `winnerRatingMilli` | long | 0 이상 |
+| `winnerMatchCount` | long | 0 이상 1000000 이하. "이 경기 이전" 경기 수 |
+| `loserRatingMilli` | long | 0 이상 |
+| `loserMatchCount` | long | 0 이상 1000000 이하 |
+
+```json
+{"winnerRatingMilli": 1000000, "winnerMatchCount": 0, "loserRatingMilli": 1600000, "loserMatchCount": 200}
+```
+
+응답 `200` (위 요청은 기술 스펙 4-2의 실측 예시이며 결과가 +31019 / −15509여야 한다):
+
+```json
+{"data": {
+  "winner": {
+    "ratingBeforeMilli": 1000000, "ratingAfterMilli": 1031019, "ratingDeltaMilli": 31019,
+    "pointsBefore": 1000, "pointsAfter": 1031, "tierBefore": "SILVER", "tierAfter": "SILVER",
+    "kFactorMilli": 32000, "matchCountBefore": 0, "matchCountAfter": 1,
+    "diffPoints": 600, "expectedPpm": 30653
+  },
+  "loser": {
+    "ratingBeforeMilli": 1600000, "ratingAfterMilli": 1584491, "ratingDeltaMilli": -15509,
+    "pointsBefore": 1600, "pointsAfter": 1584, "tierBefore": "DIAMOND", "tierAfter": "PLATINUM",
+    "kFactorMilli": 16000, "matchCountBefore": 200, "matchCountAfter": 201,
+    "diffPoints": -600, "expectedPpm": 969347
+  },
+  "algorithmVersion": "elo-int-v1"
+}}
+```
+
+| 필드 | 의미 |
+| --- | --- |
+| `ratingDeltaMilli` | 하한 clamp 이후의 실제 변화량. 항상 `after − before` |
+| `pointsBefore`, `pointsAfter` | milli를 1000으로 0 방향 절단한 표시용 점수 |
+| `tierBefore`, `tierAfter` | 1000/1200/1400/1600 경계의 5단 티어 |
+| `kFactorMilli` | 이 쪽에 적용한 K. 양쪽이 다를 수 있어 합이 0이 아닐 수 있다 |
+| `diffPoints` | 이 쪽 기준 (상대 − 자신) 점수차, 절단 완료 |
+| `expectedPpm` | 이 쪽의 기대승률 ppm |
+
+오류:
+
+| 코드 | HTTP | 조건 |
+| --- | --- | --- |
+| `VALIDATION_FAILED` | 400 | 음수 Rating, 범위 밖 경기 수. `fields`에 필드명과 사유 |
+| `INVALID_REQUEST` | 400 | JSON 형식 오류 |
+| `FORBIDDEN` | 403 | CSRF header 없음 |
+
+### 11.5 `POST /dev/rating/replay` — CSRF
+
+경기 목록을 순서대로 적용해 작품별 최종 상태를 돌려준다. 모든 작품은 `initialRatingMilli`에서 시작한다. 같은 입력을 다시 보내면 결과가 바이트 단위로 같아야 하며, 페이지의 "두 번 실행" 버튼이 이를 확인한다.
+
+요청:
+
+| 필드 | 타입 | 규칙 |
+| --- | --- | --- |
+| `matches` | array | 1개 이상 5000개 이하 |
+| `matches[].winnerId` | string | 공백 불가. 임의의 식별자 |
+| `matches[].loserId` | string | 공백 불가. `winnerId`와 달라야 함 |
+
+```json
+{"matches": [{"winnerId": "A", "loserId": "B"}, {"winnerId": "A", "loserId": "B"}]}
+```
+
+응답 `200` (`works`는 Rating 내림차순, 같으면 ID 오름차순):
+
+```json
+{"data": {
+  "matchCount": 2,
+  "works": [
+    {"workId": "A", "ratingMilli": 1030530, "points": 1030, "tier": "SILVER", "matchCount": 2, "wins": 2, "losses": 0},
+    {"workId": "B", "ratingMilli": 969470, "points": 969, "tier": "BRONZE", "matchCount": 2, "wins": 0, "losses": 2}
+  ],
+  "algorithmVersion": "elo-int-v1"
+}}
+```
+
+오류: `VALIDATION_FAILED`(400) 빈 목록·공백 ID, `INTERNAL_SERVER_ERROR`(500) `winnerId = loserId`인 행이 있을 때. 후자는 개발 도구라 별도 코드를 두지 않았다.
+
+### 11.6 검증에 쓰는 기준값
+
+페이지와 테스트가 대조하는 값이다. 하나라도 어긋나면 테이블이나 계산기가 바뀐 것이다.
+
+| 입력 | 기대값 | 출처 |
+| --- | --- | --- |
+| 1000/0경기 승, 1600/200경기 패 | +31019 / −15509 | 기술 스펙 4-2 실측 |
+| 동급 첫 경기 | +16000 / −16000 | K 32000 × 50% |
+| 19경기 vs 20경기 동급 | 승자 +16000 vs +8000 | K 경계 |
+| `diffPoints = 600` | 30653 ppm | 3.07% |
+| `diffPoints = 400` | 90909 ppm | 91:9 (기술 스펙 3-7) |
+| `diffPoints = 5000` | 9901 ppm, `clampedDiffPoints = 800` | 포화 |
+| 0점 승자에게 5점 패자가 패배 | 패자 after 0, delta −5000 | 하한 |
+| 1000.007 vs 1000.000 | 양쪽 `diffPoints = 0` | 0 방향 절단 |
+| 테이블 해시 | `9cc5b651…6cf5` | `EloParameters.V1` |

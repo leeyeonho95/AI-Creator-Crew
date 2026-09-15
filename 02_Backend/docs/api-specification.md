@@ -110,6 +110,13 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/auth/kakao/login` | 공개 | Kakao OAuth 시작 |
 | 구현 | GET | `/api/auth/kakao/callback` | 공개 + state | Kakao OAuth callback |
 | 로컬 전용 | GET | `/dev/auth-test` | 공개 | OAuth·Cookie 진단용 Mock Frontend |
+| 로컬 전용 | GET | `/dev/rating-test` | 공개 | Rating 계산기 검증 페이지 |
+| 로컬 전용 | GET | `/dev/rating/parameters` | 공개 | Elo 파라미터와 룩업테이블 해시 |
+| 로컬 전용 | GET | `/dev/rating/expected` | 공개 | 점수차별 기대승률 조회 |
+| 로컬 전용 | POST | `/dev/rating/simulate` | CSRF | 단일 경기 Rating 시뮬레이션 |
+| 로컬 전용 | POST | `/dev/rating/replay` | CSRF | 연속 경기 재계산 |
+
+Rating 계산기 자체(`RatingCalculator`, `elo-int-v1`)는 구현되어 빈으로 등록됐다. 이를 사용하는 업무 API(`/api/play/**`, `/api/rankings/**`)는 구현 예정이며 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.2 시스템 상태
 
@@ -291,6 +298,17 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 #### `GET /dev/auth-test`
 
 `local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃과 진단 로그 복사를 지원한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
+
+#### `GET /dev/rating-test`
+
+`local` profile에서만 제공한다. 실제 `RatingCalculator` 빈을 호출해 Elo 파라미터와 테이블 해시, 단일 경기 시뮬레이션(기술 스펙 실측 예시 프리셋 포함), 점수차별 기대승률, 연속 경기 재계산과 동일성 확인을 제공한다. 뒷단 JSON API는 다음이며 모두 `local` 전용이다.
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/dev/rating/parameters` | 알고리즘 버전, 초기값, K, 경계, 테이블 SHA-256 |
+| GET | `/dev/rating/expected?diffPoints=` | 점수차에 대한 기대승률(ppm) |
+| POST | `/dev/rating/simulate` | `{winnerRatingMilli, winnerMatchCount, loserRatingMilli, loserMatchCount}` → 양쪽 전후 값, K, 티어 |
+| POST | `/dev/rating/replay` | `{matches:[{winnerId, loserId}]}` → 순서 적용 후 작품별 최종 상태 |
 
 ## 3. 운영·문서 Endpoint
 
