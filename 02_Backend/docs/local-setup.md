@@ -28,7 +28,14 @@ pgAdmin 4는 DB 서버가 아니라 실행 중인 PostgreSQL에 접속하는 클
 
 ## 환경 변수
 
-인프라 변수 예시는 `infra/.env.example`에서 관리한다. Spring Boot는 `02_Backend/.env`를 선택적으로 읽는다. 이 파일은 Git에서 제외되며 DB·Redis 접속 정보, JWT secret과 OAuth credential을 로컬에서 반복 입력하지 않기 위해 사용한다.
+인프라 변수 예시는 `infra/.env.example`, Spring Boot 변수 예시는 `02_Backend/.env.example`에서 관리한다. Spring Boot는 `02_Backend/.env`를 선택적으로 읽는다. 이 파일은 Git에서 제외되며 DB·Redis 접속 정보, JWT secret과 OAuth credential을 로컬에서 반복 입력하지 않기 위해 사용한다.
+
+PowerShell에서 Spring Boot 환경 파일을 만든 뒤 실제 로컬 값으로 변경한다.
+
+```powershell
+cd 02_Backend
+Copy-Item .env.example .env
+```
 
 | 이름 | 설명 | 로컬 예시 |
 | --- | --- | --- |
@@ -40,7 +47,7 @@ pgAdmin 4는 DB 서버가 아니라 실행 중인 PostgreSQL에 접속하는 클
 | `LOCAL_AUTH_KEY` | local 로그인 요청에서 확인할 개발 key | 로컬에서 정한 임의의 값 |
 | `SSAFY_*`, `GOOGLE_*`, `KAKAO_*` | OAuth client, callback, 성공·실패 URI | 각 제공자 Console과 일치하도록 설정 |
 
-`local` 프로필의 인프라 비밀번호 기본값은 로컬 Compose에서만 사용한다. `JWT_SECRET_BASE64`가 비어 있으면 인증 token을 발급할 수 없다. OAuth client secret을 포함한 비밀 값은 YAML이나 Git으로 관리하는 파일에 작성하지 않는다. prod도 같은 환경변수를 배포 환경의 Secret 기능으로 주입한다.
+`local` 프로필의 인프라 비밀번호 기본값은 로컬 Compose에서만 사용한다. local에서 `JWT_SECRET_BASE64`가 비어 있으면 서버 시작 시 임시 key를 생성하므로 실행할 수 있지만, 서버를 재시작하면 기존 인증 Cookie가 무효화된다. prod에서는 반드시 설정해야 한다. OAuth client secret을 포함한 비밀 값은 YAML이나 Git으로 관리하는 파일에 작성하지 않는다. prod도 같은 환경변수를 배포 환경의 Secret 기능으로 주입한다.
 
 ## 실행 절차
 
@@ -144,3 +151,13 @@ http://localhost:8080/api/auth/kakao/callback
 ```
 
 로컬 인증 흐름은 `http://localhost:8080/dev/auth-test`에서 확인한다. Storage, AI와 Blockchain 연동 변수는 해당 기능 구현 시 확정한다. 공급자 비밀 값은 환경별 Secret 주입으로 관리한다.
+
+OAuth 제공자 Console에는 사용하는 제공자의 callback URL을 Redirect URI로 등록한다.
+
+```text
+SSAFY:  http://localhost:8080/api/auth/ssafy/callback
+Google: http://localhost:8080/api/auth/google/callback
+Kakao:  http://localhost:8080/api/auth/kakao/callback
+```
+
+로그인 성공·실패 후에는 기본적으로 `http://localhost:8080/dev/auth-test`로 돌아온다.
