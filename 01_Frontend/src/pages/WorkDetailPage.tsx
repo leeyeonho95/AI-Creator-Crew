@@ -140,7 +140,7 @@ export default function WorkDetailPage() {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 font-mono text-[11px] tracking-widest text-mute">{label}</h3>
+      <h3 className="mb-2 text-xs uppercase text-ink-2">{label}</h3>
       {children}
     </section>
   )

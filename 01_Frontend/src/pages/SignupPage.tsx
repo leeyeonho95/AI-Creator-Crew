@@ -83,7 +83,7 @@ export default function SignupPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="mb-1 text-2xl text-ink">계정 만들기</h1>
+      <h1 className="mb-1 font-display text-3xl text-ink">계정 만들기</h1>
       <p className="mb-8 text-sm text-ink-2">가입하면 토큰 40개를 드립니다</p>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">

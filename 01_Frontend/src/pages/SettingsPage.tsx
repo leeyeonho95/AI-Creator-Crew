@@ -49,7 +49,7 @@ export default function SettingsPage() {
     <Shell>
       <div className="flex items-center gap-3">
         <BackButton inline />
-        <h1 className="text-lg text-ink">내 정보</h1>
+        <h1 className="font-display text-2xl text-ink">내 정보</h1>
       </div>
 
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
@@ -190,7 +190,7 @@ function Group({
 }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">{title}</h2>
+      <h2 className="text-xs uppercase text-ink-2">{title}</h2>
       {hint && <p className="text-xs text-ink-2">{hint}</p>}
       <div className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
         {children}
@@ -212,7 +212,7 @@ function Field({
     <div className="flex items-center gap-3 px-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="text-sm text-ink">{label}</p>
-        {hint && <p className="text-[11px] text-mute">{hint}</p>}
+        {hint && <p className="text-xs text-mute">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>

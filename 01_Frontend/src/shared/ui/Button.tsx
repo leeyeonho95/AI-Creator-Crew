@@ -21,8 +21,7 @@ interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'cla
 }
 
 const VARIANT: Record<Variant, string> = {
-  primary:
-    'bg-accent text-accent-fg shadow-[0_1px_0_rgba(46,37,33,0.25)] hover:brightness-115 active:brightness-95',
+  primary: 'bg-accent text-accent-fg hover:brightness-115 active:brightness-95',
   ghost: 'border border-line-2 bg-surface text-ink hover:border-ink hover:bg-sunken',
   danger: 'bg-alert-bg text-alert hover:brightness-97',
 }

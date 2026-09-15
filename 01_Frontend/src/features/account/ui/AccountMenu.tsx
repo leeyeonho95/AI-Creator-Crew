@@ -64,7 +64,7 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-10 z-20 w-56 overflow-hidden rounded-sm border border-line-2 bg-surface shadow-lg"
+          className="absolute right-0 top-10 z-20 w-56 overflow-hidden border border-ink bg-surface"
         >
           <div className="border-b border-line px-4 py-3">
             <p className="text-ink">{me.nickname}</p>
@@ -139,7 +139,7 @@ function Item({
     >
       <span>{children}</span>
       {badge !== undefined && badge > 0 && (
-        <span className="rounded-full bg-accent px-1.5 py-0.5 font-mono text-[10px] leading-none text-accent-fg">
+        <span className="bg-accent px-1.5 py-0.5 font-mono text-[10px] leading-none text-accent-fg">
           {badge}
         </span>
       )}

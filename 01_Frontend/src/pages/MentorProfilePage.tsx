@@ -54,7 +54,7 @@ export default function MentorProfilePage() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <BackButton inline />
-        <h1 className="text-lg text-ink">{m.nickname}</h1>
+        <h1 className="font-display text-2xl text-ink">{m.nickname}</h1>
         {m.credentials[0] && <TierBadge tier={m.credentials[0].tier} />}
         <Link
           to={to.publicProfile(m.handle)}
@@ -126,7 +126,7 @@ export default function MentorProfilePage() {
                       alt={`작품 ${w.workId}`}
                       className="aspect-square w-full rounded-sm bg-sunken object-cover transition hover:opacity-90"
                     />
-                    <p className="mt-1 font-mono text-[11px] tabular-nums text-mute">
+                    <p className="mt-1 font-mono text-xs tabular-nums text-mute">
                       {w.rating.toLocaleString()}
                     </p>
                   </Link>
@@ -174,7 +174,7 @@ function AnswerPreview({ answer, name }: { answer: MentorAnswerPreview; name: st
   return (
     <div className="space-y-1 rounded-sm border border-line-2 bg-surface px-3 py-2">
       <div className="flex items-baseline gap-2">
-        <span className="font-mono text-[11px] text-mute">{name}</span>
+        <span className="font-mono text-xs text-mute">{name}</span>
         {answer.helpful === true && <span className="text-xs text-ok">도움이 됐다고 함</span>}
       </div>
       <p className="text-sm text-ink">{answer.question}</p>
@@ -186,7 +186,7 @@ function AnswerPreview({ answer, name }: { answer: MentorAnswerPreview; name: st
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-sm border border-line-2 bg-surface px-3 py-2">
-      <p className="font-mono text-[11px] tracking-widest text-mute">{label}</p>
+      <p className="text-xs uppercase text-ink-2">{label}</p>
       <p className="font-mono text-base tabular-nums text-ink">{value}</p>
     </div>
   )
@@ -203,7 +203,7 @@ function Section({
 }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">{title}</h2>
+      <h2 className="text-xs uppercase text-ink-2">{title}</h2>
       {hint && <p className="text-xs text-ink-2">{hint}</p>}
       {children}
     </section>

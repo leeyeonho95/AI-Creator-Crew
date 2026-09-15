@@ -44,7 +44,7 @@ export default function AdminDashboardPage() {
     <div className="space-y-6">
       {/* 맨 위, 가장 크게. 이 화면의 목적이다 */}
       <section className="space-y-2">
-        <h1 className="font-mono text-[11px] tracking-widest text-mute">지금 처리해야 할 것</h1>
+        <h1 className="text-xs uppercase text-ink-2">지금 처리해야 할 것</h1>
         <div className="grid gap-3 sm:grid-cols-3">
           <Queue label="검수 대기" count={d.queue.review} to={PATH.ADMIN_WORKS} />
           <Queue label="이의신청" count={d.queue.appeals} to={`${PATH.ADMIN_WORKS}?tab=appeal`} />
@@ -100,7 +100,7 @@ export default function AdminDashboardPage() {
         >
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-line-2 text-left font-mono text-[11px] tracking-widest text-mute">
+              <tr className="border-b border-line-2 text-left text-xs uppercase text-ink-2">
                 <th className="py-1.5 font-normal">스타일</th>
                 <th className="py-1.5 text-right font-normal">작품</th>
                 <th className="py-1.5 text-right font-normal">경기</th>
@@ -145,7 +145,7 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
     <tr className="border-b border-line-2/60">
       <td className="py-1.5 text-ink">
         {name}
-        {!row.isActive && <span className="ml-2 font-mono text-[11px] text-mute">비활성</span>}
+        {!row.isActive && <span className="ml-2 font-mono text-xs text-mute">비활성</span>}
       </td>
       <td className="py-1.5 text-right font-mono tabular-nums text-ink-2">{row.works}</td>
       <td className="py-1.5 text-right font-mono tabular-nums text-ink-2">
@@ -178,7 +178,7 @@ function Suspect({ row }: { row: AbuseSuspect }) {
     >
       <div className="flex items-baseline gap-2">
         <span className="text-sm text-ink">{row.nickname}</span>
-        <span className="font-mono text-[11px] text-accent">{STATUS_LABEL[row.status]}</span>
+        <span className="font-mono text-xs text-accent">{STATUS_LABEL[row.status]}</span>
       </div>
       <p className="text-xs text-ink-2">{row.reason}</p>
     </Link>
@@ -188,7 +188,7 @@ function Suspect({ row }: { row: AbuseSuspect }) {
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-sm border border-line-2 bg-surface px-3 py-2">
-      <p className="font-mono text-[11px] tracking-widest text-mute">{label}</p>
+      <p className="text-xs uppercase text-ink-2">{label}</p>
       <p className="font-mono text-xl tabular-nums text-ink">{value.toLocaleString()}</p>
     </div>
   )
@@ -205,7 +205,7 @@ function Section({
 }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">{title}</h2>
+      <h2 className="text-xs uppercase text-ink-2">{title}</h2>
       {hint && <p className="text-xs text-ink-2">{hint}</p>}
       {children}
     </section>

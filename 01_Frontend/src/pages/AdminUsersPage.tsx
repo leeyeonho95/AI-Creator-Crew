@@ -53,7 +53,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg text-ink">유저 관리</h1>
+        <h1 className="font-display text-2xl text-ink">유저 관리</h1>
 
         <input
           value={q}
@@ -87,7 +87,7 @@ export default function AdminUsersPage() {
         <div className="overflow-x-auto rounded-sm border border-line-2 bg-surface">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-line-2 text-left font-mono text-[11px] tracking-widest text-mute">
+              <tr className="border-b border-line-2 text-left text-xs uppercase text-ink-2">
                 <th className="px-3 py-2 font-normal">닉네임</th>
                 <th className="px-3 py-2 text-right font-normal">가입</th>
                 <th className="px-3 py-2 text-right font-normal">작품</th>
@@ -187,7 +187,7 @@ function Detail({ user }: { user: AdminUser }) {
       {/* 라벨만으로는 판단을 못 한다. 근거가 문장으로 와야 한다 */}
       {user.note && (
         <div className="space-y-1">
-          <h2 className="font-mono text-[11px] tracking-widest text-mute">판정 근거</h2>
+          <h2 className="text-xs uppercase text-ink-2">판정 근거</h2>
           <p className="rounded-sm border border-line-2 px-3 py-2 text-sm leading-relaxed text-ink">
             {user.note}
           </p>
@@ -195,7 +195,7 @@ function Detail({ user }: { user: AdminUser }) {
       )}
 
       <div className="space-y-2 border-t border-line-2 pt-3">
-        <h2 className="font-mono text-[11px] tracking-widest text-mute">처리</h2>
+        <h2 className="text-xs uppercase text-ink-2">처리</h2>
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -232,7 +232,7 @@ function Detail({ user }: { user: AdminUser }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-sm border border-line-2 px-3 py-2">
-      <p className="font-mono text-[11px] tracking-widest text-mute">{label}</p>
+      <p className="text-xs uppercase text-ink-2">{label}</p>
       <p className="font-mono text-base tabular-nums text-ink">{value}</p>
     </div>
   )

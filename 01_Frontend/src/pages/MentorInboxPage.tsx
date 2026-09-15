@@ -42,7 +42,7 @@ export default function MentorInboxPage() {
   if (items.length === 0) {
     return (
       <Shell>
-        <h1 className="text-lg text-ink">받은 요청</h1>
+        <h1 className="font-display text-2xl text-ink">받은 요청</h1>
         <EmptyState
           title="아직 받은 요청이 없습니다"
           hint="멘토 프로필을 채우면 찾아오는 사람이 늡니다. 대표작과 가격을 확인해보세요"
@@ -59,7 +59,7 @@ export default function MentorInboxPage() {
   return (
     <Shell>
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-lg text-ink">받은 요청</h1>
+        <h1 className="font-display text-2xl text-ink">받은 요청</h1>
         <p className="font-mono text-sm tabular-nums text-mute">
           오늘 {inbox.data!.todayCount} / {inbox.data!.dailyLimit}
         </p>
@@ -86,7 +86,7 @@ export default function MentorInboxPage() {
                   <Remaining minutes={r.minutesLeft} status={r.status} />
                 </div>
                 <p className="mt-0.5 truncate text-xs text-ink-2">{r.question}</p>
-                <p className="mt-0.5 font-mono text-[11px] text-mute">
+                <p className="mt-0.5 font-mono text-xs text-mute">
                   {styleName(r.styleId)} · {r.price} T
                 </p>
               </button>
@@ -105,7 +105,7 @@ export default function MentorInboxPage() {
 /** 남은 시간. **한 시간 밑으로 떨어지면 색을 바꾼다** — 숫자만으로는 안 보인다 */
 function Remaining({ minutes, status }: { minutes: number; status: MentoringRequest['status'] }) {
   if (status !== 'PENDING') {
-    return <span className="shrink-0 font-mono text-[11px] text-ok">수락함</span>
+    return <span className="shrink-0 font-mono text-xs text-ok">수락함</span>
   }
 
   const h = Math.floor(minutes / 60)
@@ -113,7 +113,7 @@ function Remaining({ minutes, status }: { minutes: number; status: MentoringRequ
 
   return (
     <span
-      className={`shrink-0 font-mono text-[11px] tabular-nums ${urgent ? 'text-accent' : 'text-mute'}`}
+      className={`shrink-0 font-mono text-xs tabular-nums ${urgent ? 'text-accent' : 'text-mute'}`}
     >
       {h > 0 ? `${h}시간 남음` : `${minutes}분 남음`}
     </span>

@@ -66,7 +66,7 @@ export default function RankUsersPage() {
                     {c.score.toLocaleString()}
                   </span>
                   {/* 몇 장이 집계됐는지 보여준다. 3장 규칙이 눈에 보여야 한다 */}
-                  <span className="block font-mono text-[11px] text-mute">{c.countedWorks}장</span>
+                  <span className="block font-mono text-xs text-mute">{c.countedWorks}장</span>
                 </span>
               </Link>
             </li>

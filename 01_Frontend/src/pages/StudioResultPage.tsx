@@ -52,7 +52,7 @@ export default function StudioResultPage() {
 
       <dl className="mt-6 space-y-4">
         <div>
-          <dt className="font-mono text-[11px] tracking-widest text-mute">프롬프트</dt>
+          <dt className="text-xs uppercase text-ink-2">프롬프트</dt>
           <dd className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">
             {item.prompt}
           </dd>
@@ -60,11 +60,11 @@ export default function StudioResultPage() {
 
         <div className="flex gap-8">
           <div>
-            <dt className="font-mono text-[11px] tracking-widest text-mute">모델</dt>
+            <dt className="text-xs uppercase text-ink-2">모델</dt>
             <dd className="mt-1 text-sm text-ink-2">{item.modelName}</dd>
           </div>
           <div>
-            <dt className="font-mono text-[11px] tracking-widest text-mute">만든 때</dt>
+            <dt className="text-xs uppercase text-ink-2">만든 때</dt>
             <dd className="mt-1 font-mono text-sm text-ink-2">
               {new Date(item.createdAt).toLocaleString('ko-KR')}
             </dd>

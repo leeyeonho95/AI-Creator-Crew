@@ -185,7 +185,7 @@ export default function UiKitPage() {
 
         {VOTE_CASES.map((c) => (
           <div key={c.label} className="mb-10">
-            <p className="mb-3 font-mono text-[11px] tracking-widest text-mute">{c.label}</p>
+            <p className="mb-3 text-xs uppercase text-ink-2">{c.label}</p>
             <div className="rounded-sm bg-sunken p-6">
               <VoteArena pair={c.pair} onPick={() => {}} />
             </div>
@@ -213,9 +213,7 @@ export default function UiKitPage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-4 border-b border-line pb-2 font-mono text-xs tracking-widest text-mute">
-        {title}
-      </h2>
+      <h2 className="mb-4 border-b border-line pb-2 font-mono text-xs text-mute">{title}</h2>
       {children}
     </section>
   )

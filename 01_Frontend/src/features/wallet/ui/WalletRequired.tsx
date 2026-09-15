@@ -76,7 +76,7 @@ function ConnectGuide({ wallet }: { wallet: ReturnType<typeof useWalletConnectio
 function Shell({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-sm text-center">
-      <h1 className="mb-1 text-2xl text-ink">{title}</h1>
+      <h1 className="mb-1 font-display text-3xl text-ink">{title}</h1>
       <p className="mb-8 text-sm text-ink-2">{lead}</p>
       <div className="space-y-3">{children}</div>
       <p className="mt-8 text-xs text-mute">

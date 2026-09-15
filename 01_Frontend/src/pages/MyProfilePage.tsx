@@ -52,7 +52,7 @@ export default function MyProfilePage() {
           <span className="block font-mono text-lg tabular-nums text-ink">
             {p.tokenBalance.toLocaleString()} T
           </span>
-          <span className="block text-[11px] text-mute">토큰 내역</span>
+          <span className="block text-xs text-mute">토큰 내역</span>
         </Link>
 
         <Link to={PATH.ME_SETTINGS} className="shrink-0">
@@ -149,7 +149,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">{title}</h2>
+      <h2 className="text-xs uppercase text-ink-2">{title}</h2>
       {children}
     </section>
   )

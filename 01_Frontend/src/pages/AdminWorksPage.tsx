@@ -84,7 +84,7 @@ export default function AdminWorksPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-4">
-        <h1 className="text-lg text-ink">작품 검수</h1>
+        <h1 className="font-display text-2xl text-ink">작품 검수</h1>
         <nav className="flex gap-1">
           {ReviewTabSchema.options.map((t) => (
             <button
@@ -97,7 +97,7 @@ export default function AdminWorksPage() {
             >
               {TAB_LABEL[t]}
               {queue.data && (
-                <span className="font-mono text-[11px] tabular-nums text-mute">
+                <span className="font-mono text-xs tabular-nums text-mute">
                   {queue.data.counts[t]}
                 </span>
               )}
@@ -212,7 +212,7 @@ function Review({
                   : `반려 · ${REASON_LABEL[item.decision!.reason!]}`}
               </p>
               {item.decision!.note && <p className="text-xs text-ink-2">{item.decision!.note}</p>}
-              <p className="font-mono text-[11px] text-mute">
+              <p className="font-mono text-xs text-mute">
                 {new Date(item.decision!.at).toLocaleString('ko-KR')}
               </p>
             </div>
@@ -227,7 +227,7 @@ function Review({
                     key={r}
                     type="button"
                     onClick={() => setReason(reason === r ? null : r)}
-                    className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                    className={`border px-2.5 py-1 text-xs transition ${
                       reason === r
                         ? 'border-accent bg-accent text-accent-fg'
                         : 'border-line-2 bg-surface text-ink-2 hover:border-ink-2'
@@ -314,7 +314,7 @@ function Section({
 }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">{title}</h2>
+      <h2 className="text-xs uppercase text-ink-2">{title}</h2>
       {hint && <p className="text-xs text-ink-2">{hint}</p>}
       {children}
     </section>

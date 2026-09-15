@@ -94,7 +94,7 @@ export default function VerifySeasonPage() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex items-center gap-3">
         <BackButton inline />
-        <h1 className="text-lg text-ink">
+        <h1 className="font-display text-2xl text-ink">
           {style?.name ?? styleSlug} · 시즌 {no}
         </h1>
       </div>
@@ -227,7 +227,7 @@ export default function VerifySeasonPage() {
                     {copied ? '복사됨' : 'curl 복사'}
                   </Button>
                 </div>
-                <pre className="max-h-64 overflow-auto border-t border-line px-3 py-2 font-mono text-[11px] leading-relaxed text-mute">
+                <pre className="max-h-64 overflow-auto border-t border-line px-3 py-2 font-mono text-xs leading-relaxed text-mute">
                   {chain.data.raw.curl}
                   {'\n\n'}
                   {chain.data.raw.request}
@@ -300,7 +300,7 @@ function Banner({ tone, children }: { tone: 'ok' | 'bad' | 'mute'; children: Rea
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">
+      <h2 className="text-xs uppercase text-ink-2">
         {n > 0 && `${n}. `}
         {title}
       </h2>
@@ -323,7 +323,7 @@ function Line({ label, value, mono }: { label: string; value: string; mono?: boo
 function Hash({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-sm border border-line bg-surface px-3 py-2">
-      <p className="text-[11px] text-mute">{label}</p>
+      <p className="text-xs text-mute">{label}</p>
       <p className="break-all font-mono text-xs text-ink">{value}</p>
     </div>
   )

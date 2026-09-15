@@ -93,7 +93,7 @@ export default function MentorAskPage() {
     <Shell>
       <div className="flex flex-wrap items-center gap-3">
         <BackButton inline />
-        <h1 className="text-lg text-ink">멘토링 요청</h1>
+        <h1 className="font-display text-2xl text-ink">멘토링 요청</h1>
       </div>
 
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[20rem_1fr]">
@@ -119,7 +119,7 @@ export default function MentorAskPage() {
 
           {/* 돈이 언제 어디로 가는지를 보내기 전에 못 박아 둔다 */}
           <div className="space-y-1.5 rounded-sm border border-line-2 px-4 py-3 text-xs text-ink-2">
-            <p className="font-mono text-[11px] tracking-widest text-mute">예치</p>
+            <p className="text-xs uppercase text-ink-2">예치</p>
             <p>보내는 순간 토큰이 예치됩니다. 멘토에게 바로 가지 않습니다</p>
             <p>답변이 올라오면 멘토에게 넘어갑니다</p>
             <p>거절되거나 72시간이 지나면 그대로 돌아옵니다</p>
@@ -134,16 +134,14 @@ export default function MentorAskPage() {
 
         <div className="space-y-5">
           <section className="space-y-1.5">
-            <h2 className="font-mono text-[11px] tracking-widest text-mute">
-              어떤 스타일에 대한 질문인가요
-            </h2>
+            <h2 className="text-xs uppercase text-ink-2">어떤 스타일에 대한 질문인가요</h2>
             <div className="flex flex-wrap gap-1.5">
               {m?.credentials.map((c) => (
                 <button
                   key={c.styleId}
                   type="button"
                   onClick={() => setStyleId(c.styleId)}
-                  className={`rounded-full border px-3 py-1 text-sm transition ${
+                  className={`border px-3 py-1 text-sm transition ${
                     askStyle === c.styleId
                       ? 'border-accent bg-accent text-accent-fg'
                       : 'border-line-2 bg-surface text-ink-2 hover:border-ink-2'
@@ -156,7 +154,7 @@ export default function MentorAskPage() {
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="font-mono text-[11px] tracking-widest text-mute">작품 (선택)</h2>
+            <h2 className="text-xs uppercase text-ink-2">작품 (선택)</h2>
             <p className="text-xs text-ink-2">
               붙이면 멘토가 그림을 보고 답합니다. 안 붙여도 됩니다
             </p>
@@ -193,7 +191,7 @@ export default function MentorAskPage() {
 
           <section className="space-y-1.5">
             <div className="flex items-baseline justify-between">
-              <h2 className="font-mono text-[11px] tracking-widest text-mute">질문</h2>
+              <h2 className="text-xs uppercase text-ink-2">질문</h2>
               <span
                 className={`font-mono text-xs tabular-nums ${tooLong ? 'text-accent' : 'text-mute'}`}
               >

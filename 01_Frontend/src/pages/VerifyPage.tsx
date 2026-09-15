@@ -45,7 +45,7 @@ export default function VerifyPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div>
-        <h1 className="text-lg text-ink">직접 확인하세요</h1>
+        <h1 className="font-display text-2xl text-ink">직접 확인하세요</h1>
         <p className="mt-1 text-sm text-ink-2">
           순위는 블라인드 투표로 쌓이고, 시즌이 끝나면 결과가 체인에 봉인됩니다. 아래 시즌을 열면{' '}
           <span className="text-ink">브라우저가 직접</span> 다시 계산해 체인 값과 대조합니다.
@@ -77,7 +77,7 @@ export default function VerifyPage() {
 
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
         <section className="space-y-1.5">
-          <h2 className="font-mono text-[11px] tracking-widest text-mute">어떻게 확인하나</h2>
+          <h2 className="text-xs uppercase text-ink-2">어떻게 확인하나</h2>
           <ol className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
             {STEPS.map((s, i) => (
               <li key={s} className="flex gap-3 px-3 py-2 text-sm">
@@ -92,7 +92,7 @@ export default function VerifyPage() {
         </section>
 
         <section className="space-y-1.5">
-          <h2 className="font-mono text-[11px] tracking-widest text-mute">시즌</h2>
+          <h2 className="text-xs uppercase text-ink-2">시즌</h2>
           {list.isPending ? (
             <div className="h-64 animate-pulse rounded-sm bg-sunken" />
           ) : list.isError || !list.data ? (

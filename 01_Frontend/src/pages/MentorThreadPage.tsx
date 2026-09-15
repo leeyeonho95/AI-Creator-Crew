@@ -73,7 +73,7 @@ export default function MentorThreadPage() {
     <Shell>
       <div className="flex flex-wrap items-center gap-3">
         <BackButton inline />
-        <h1 className="text-lg text-ink">
+        <h1 className="font-display text-2xl text-ink">
           {t.myRole === 'mentor' ? `${t.asker.nickname} 님의 질문` : `${t.mentor.nickname} 님에게`}
         </h1>
         <span className="font-mono text-xs text-mute">{styleName}</span>
@@ -83,7 +83,7 @@ export default function MentorThreadPage() {
 
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
         <section className="space-y-3">
-          <h2 className="font-mono text-[11px] tracking-widest text-mute">질문</h2>
+          <h2 className="text-xs uppercase text-ink-2">질문</h2>
 
           {t.work && (
             <Link to={to.work(t.work.workId)}>
@@ -107,7 +107,7 @@ export default function MentorThreadPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="font-mono text-[11px] tracking-widest text-mute">답변</h2>
+          <h2 className="text-xs uppercase text-ink-2">답변</h2>
 
           {t.answer ? (
             <Answer thread={t} />
@@ -145,7 +145,7 @@ function StatusChip({
 
   return (
     <span
-      className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${
+      className={`border px-2 py-0.5 font-mono text-xs ${
         urgent ? 'border-accent text-accent' : 'border-line-2 text-mute'
       }`}
     >

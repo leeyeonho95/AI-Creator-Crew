@@ -44,11 +44,11 @@ export default function AdminStylesPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg text-ink">스타일 관리</h1>
+      <h1 className="font-display text-2xl text-ink">스타일 관리</h1>
 
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
         <section className="space-y-1.5">
-          <h2 className="font-mono text-[11px] tracking-widest text-mute">스타일</h2>
+          <h2 className="text-xs uppercase text-ink-2">스타일</h2>
           <p className="text-xs text-ink-2">
             삭제는 없습니다. 쌓인 레이팅이 갈 곳이 없어서, 안 쓰려면 비활성으로 둡니다
           </p>
@@ -56,7 +56,7 @@ export default function AdminStylesPage() {
           <div className="overflow-x-auto rounded-sm border border-line-2 bg-surface">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-line-2 text-left font-mono text-[11px] tracking-widest text-mute">
+                <tr className="border-b border-line-2 text-left text-xs uppercase text-ink-2">
                   <th className="px-3 py-2 font-normal">이름</th>
                   <th className="px-3 py-2 text-right font-normal">작품</th>
                   <th className="px-3 py-2 text-right font-normal">경기</th>
@@ -76,7 +76,7 @@ export default function AdminStylesPage() {
 
         <div className="space-y-6">
           <section className="space-y-1.5">
-            <h2 className="font-mono text-[11px] tracking-widest text-mute">분류 이의신청</h2>
+            <h2 className="text-xs uppercase text-ink-2">분류 이의신청</h2>
             <p className="text-xs text-ink-2">
               창작자가 대표 스타일 변경 1회를 이미 쓴 뒤의 마지막 경로입니다. 여기서 바꾸면 변경
               횟수를 소모하지 않습니다
@@ -110,7 +110,7 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
     <tr className="border-b border-line-2/60">
       <td className="px-3 py-1.5 text-ink">
         {name}
-        {!row.isActive && <span className="ml-2 font-mono text-[11px] text-mute">비활성</span>}
+        {!row.isActive && <span className="ml-2 font-mono text-xs text-mute">비활성</span>}
       </td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">{row.works}</td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">
@@ -193,7 +193,7 @@ function AddStyle() {
 
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">스타일 추가</h2>
+      <h2 className="text-xs uppercase text-ink-2">스타일 추가</h2>
 
       {!open ? (
         <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>

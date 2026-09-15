@@ -32,7 +32,7 @@ export function MentorTabs() {
         받은 요청
         {waiting > 0 && (
           <span
-            className={`rounded-full px-1.5 font-mono text-[11px] tabular-nums ${
+            className={`px-1.5 font-mono text-xs tabular-nums ${
               urgent ? 'bg-accent text-accent-fg' : 'bg-line-2 text-ink-2'
             }`}
           >

@@ -54,7 +54,7 @@ export default function MentorFindPage() {
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[15rem_1fr]">
         <aside className="space-y-6">
           <div className="space-y-2">
-            <h2 className="font-mono text-[11px] tracking-widest text-mute">배우고 싶은 스타일</h2>
+            <h2 className="text-xs uppercase text-ink-2">배우고 싶은 스타일</h2>
             <div className="flex flex-wrap gap-1.5">
               <Chip selected={styleId === null} onClick={() => set('style', null)}>
                 전체
@@ -68,7 +68,7 @@ export default function MentorFindPage() {
           </div>
 
           <div className="space-y-2">
-            <h2 className="font-mono text-[11px] tracking-widest text-mute">정렬</h2>
+            <h2 className="text-xs uppercase text-ink-2">정렬</h2>
             <div className="flex flex-wrap gap-1.5">
               {MentorSortSchema.options.map((o) => (
                 <Chip key={o} selected={sort === o} onClick={() => set('sort', o)}>
@@ -83,7 +83,7 @@ export default function MentorFindPage() {
 
         <div className="space-y-6">
           <div className="flex items-baseline gap-3">
-            <h1 className="text-lg text-ink">멘토 찾기</h1>
+            <h1 className="font-display text-2xl text-ink">멘토 찾기</h1>
             <p className="font-mono text-sm tabular-nums text-mute">
               {list.data ? `${list.data.total}명` : ''}
             </p>
@@ -93,7 +93,7 @@ export default function MentorFindPage() {
 
           {list.data && list.data.recommended.length > 0 && (
             <section className="space-y-2">
-              <h2 className="font-mono text-[11px] tracking-widest text-mute">추천</h2>
+              <h2 className="text-xs uppercase text-ink-2">추천</h2>
               <ul className="space-y-2">
                 {list.data.recommended.map((m) => (
                   <li key={m.userId}>
@@ -106,7 +106,7 @@ export default function MentorFindPage() {
 
           {list.data && (
             <section className="space-y-2">
-              <h2 className="font-mono text-[11px] tracking-widest text-mute">전체</h2>
+              <h2 className="text-xs uppercase text-ink-2">전체</h2>
               {list.data.items.length === 0 ? (
                 <EmptyState
                   title="이 스타일에는 아직 멘토가 없습니다"
@@ -156,7 +156,7 @@ function MentorRow({
           <span className="text-ink">{mentor.nickname}</span>
           <TierBadge tier={mentor.topTier} />
           {mentor.pickedByMe !== null && (
-            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-ink">
+            <span className="bg-accent-soft px-2 py-0.5 text-xs text-ink">
               최근 투표에서 {mentor.pickedByMe}번 고른 창작자
             </span>
           )}
@@ -209,7 +209,7 @@ function MyRequests({ items }: { items: MyMentoring[] }) {
 
   return (
     <div className="space-y-2">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">내가 보낸 요청</h2>
+      <h2 className="text-xs uppercase text-ink-2">내가 보낸 요청</h2>
 
       {escrowed > 0 && (
         <p className="text-xs text-ink-2">

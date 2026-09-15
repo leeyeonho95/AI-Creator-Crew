@@ -60,7 +60,7 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="mb-8 text-2xl text-ink">로그인</h1>
+      <h1 className="mb-8 font-display text-3xl text-ink">로그인</h1>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <Field label="아이디" autoComplete="username" {...register('handle', { required: true })} />

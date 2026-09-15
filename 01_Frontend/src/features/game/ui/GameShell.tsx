@@ -47,7 +47,7 @@ export function GameHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-      <h1 className="text-lg text-ink">{title}</h1>
+      <h1 className="font-display text-2xl text-ink">{title}</h1>
       <p className="font-mono text-sm tabular-nums text-ink-2">
         {total}문제 중 {index}번째
       </p>
@@ -124,14 +124,14 @@ export function GameStart({
   return (
     <div className="space-y-5 rounded-sm border border-line-2 bg-surface px-6 py-6">
       <div className="space-y-1.5">
-        <h1 className="text-lg text-ink">{title}</h1>
+        <h1 className="font-display text-2xl text-ink">{title}</h1>
         <p className="text-sm text-ink-2">{lead}</p>
       </div>
 
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
         {rules.map(([k, v]) => (
           <div key={k} className="flex gap-3">
-            <dt className="w-20 shrink-0 font-mono text-[11px] tracking-widest text-mute">{k}</dt>
+            <dt className="w-20 shrink-0 text-xs uppercase text-ink-2">{k}</dt>
             <dd className="text-sm text-ink-2">{v}</dd>
           </div>
         ))}
