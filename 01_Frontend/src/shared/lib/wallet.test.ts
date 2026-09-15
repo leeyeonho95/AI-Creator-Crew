@@ -8,6 +8,8 @@ import {
   buildWatchCrewAssetParams,
   buildSwitchSsafyChainParams,
   buildSpendTransaction,
+  buildBalanceOfCalldata,
+  parseBalanceResult,
   addSsafyChain,
   watchCrewAsset,
   switchToSsafyChain,
@@ -84,6 +86,33 @@ describe('buildSpendTransaction', () => {
     const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
     expect(tx).not.toHaveProperty('gasPrice')
     expect(tx).not.toHaveProperty('maxFeePerGas')
+  })
+})
+
+describe('balanceOf 인코딩·디코딩', () => {
+  const OWNER = '0xe03bE19371afD140FAF246f8E4E16D898965cA73' as Address
+
+  it('balanceOf 셀렉터로 시작하고 주소가 32바이트로 채워진다', () => {
+    const data = buildBalanceOfCalldata(OWNER)
+    expect(data.slice(0, 10)).toBe('0x70a08231')
+    expect(data.slice(10).toLowerCase()).toBe(
+      '000000000000000000000000' + OWNER.slice(2).toLowerCase(),
+    )
+  })
+
+  it('18자리를 잘라 사람이 읽는 수량으로 만든다', () => {
+    // 2026-09-15 온체인 실측: 소각 직전 차민지 지갑 잔액이 55 CREW 였다
+    const fiftyFive = ('0x' + (55n * 10n ** 18n).toString(16).padStart(64, '0')) as `0x${string}`
+    expect(parseBalanceResult(fiftyFive)).toBe(55)
+  })
+
+  it('잔액 0 을 0 으로 읽는다', () => {
+    expect(parseBalanceResult(('0x' + '0'.repeat(64)) as `0x${string}`)).toBe(0)
+  })
+
+  it('소수 자리가 있는 잔액도 읽는다', () => {
+    const half = ('0x' + (5n * 10n ** 17n).toString(16).padStart(64, '0')) as `0x${string}`
+    expect(parseBalanceResult(half)).toBe(0.5)
   })
 })
 
