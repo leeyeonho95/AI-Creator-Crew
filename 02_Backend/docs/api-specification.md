@@ -130,6 +130,22 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
+| 로컬 전용 | GET | `/dev/rating-test` | 공개 | Rating 계산기 검증 페이지 |
+| 로컬 전용 | GET | `/dev/rating/parameters` | 공개 | Elo 파라미터와 룩업테이블 해시 |
+| 로컬 전용 | GET | `/dev/rating/expected` | 공개 | 점수차별 기대승률 조회 |
+| 로컬 전용 | POST | `/dev/rating/simulate` | CSRF | 단일 경기 Rating 시뮬레이션 |
+| 로컬 전용 | POST | `/dev/rating/replay` | CSRF | 연속 경기 재계산 |
+| 로컬 전용 | GET | `/dev/play-test` | 공개 | 투표 세션·Pair 저장소 검증 페이지 |
+| 로컬 전용 | GET | `/dev/play/candidates` | 공개 | 가짜 후보 작품 40개 |
+| 로컬 전용 | POST | `/dev/play/sessions` | CSRF | Redis 세션 생성 |
+| 로컬 전용 | GET | `/dev/play/sessions/{sid}` | 공개 | 세션 상태, 큐 길이, TTL |
+| 로컬 전용 | GET | `/dev/play/sessions/{sid}/next` | 공개 | 미소비 Pair 재사용 + 부족분 발급 |
+| 로컬 전용 | POST | `/dev/play/sessions/{sid}/consume` | CSRF | Pair 1회 소비 |
+| 로컬 전용 | POST | `/dev/play/sessions/{sid}/complete` | CSRF | 세션 완료 |
+| 로컬 전용 | GET | `/dev/play/sessions/{sid}/keys` | 공개 | 세션 Redis 키 덤프 |
+| 로컬 전용 | POST | `/dev/play/distribution` | CSRF | 추첨 구간 분포와 골드 위치 집계 |
+
+Rating 계산기(`RatingCalculator`, `elo-int-v1`), Pair 추첨기(`PairDrawer`), Redis 세션 저장소(`RedisPlaySessionStore`)는 구현되어 빈으로 등록됐다. 이를 사용하는 업무 API(`/api/play/**`, `/api/rankings/**`)는 구현 예정이며 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.2 시스템 상태
 
@@ -310,224 +326,15 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/auth-test`
 
-`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신과 로그아웃을 지원한다. 로그인 후에는 Style 조회, 작품 등록 준비, MinIO Presigned PUT, 업로드 완료, 작품 상세·갤러리 재조회, 반환 이미지 표시와 원본 다운로드를 한 화면에서 수행한다. 각 단계의 HTTP 상태와 응답을 진단 로그로 보여주며 운영 profile에는 경로가 등록되지 않는다.
+`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃, 작품 업로드·조회와 진단 로그 복사를 지원한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
 
-### 2.9 Style과 Hashtag
+#### `GET /dev/rating-test`
 
-#### `GET /api/styles`
+`local` profile에서만 제공한다. 실제 `RatingCalculator` 빈을 호출해 Elo 파라미터와 테이블 해시, 단일 경기 시뮬레이션(기술 스펙 실측 예시 프리셋 포함), 점수차별 기대승률, 연속 경기 재계산과 동일성 확인을 제공한다. 뒷단 JSON API 4개는 2.1 목록에 있고 요청·응답은 [Evaluation API 명세 11절](features/evaluation/api.md)에 있다.
 
-활성·비활성 Style 전체를 표시 순서로 반환한다. `workCount`는 `ACTIVE`이면서 숨김 처리되지 않은 공개 작품 수다.
+#### `GET /dev/play-test`
 
-**200**
-
-```json
-{
-  "data": [{
-    "id": "1",
-    "name": "사실적",
-    "slug": "style-1",
-    "sortOrder": 0,
-    "isActive": true,
-    "workCount": 42
-  }]
-}
-```
-
-#### `GET /api/tags/suggest?with=야경,도시`
-
-`with`는 쉼표로 구분한 Hashtag code이며 선택 항목은 최대 10개다. 값이 없으면 공개 작품에서 많이 사용된 Hashtag를, 값이 있으면 선택한 모든 Hashtag와 함께 사용된 항목을 최대 5개 반환한다.
-
-**200**
-
-```json
-{
-  "data": [
-    {"tag": "네온", "count": 12}
-  ]
-}
-```
-
-### 2.10 공개 작품 목록
-
-#### `GET /api/works`
-
-`ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. 이미지 URL은 private Storage 객체에 대한 짧은 수명의 Presigned GET URL이다. 현재 `thumbUrl`은 별도 축소 이미지가 아니라 업로드된 이미지 객체를 가리킨다.
-
-| Query | 필수 | 기본값 | 설명 |
-|---|---|---|---|
-| `style` | 아니오 | 전체 | 대표 Style ID |
-| `tags` | 아니오 | 전체 | 쉼표로 구분한 Hashtag code. 최대 10개, AND 조건 |
-| `sort` | 아니오 | `recent` | 현재 `recent`만 지원. 다른 값은 `400 INVALID_REQUEST` |
-| `cursor` | 아니오 | 첫 페이지 | 이전 응답의 불투명 cursor |
-| `limit` | 아니오 | `20` | 1~100 |
-
-정렬은 `(created_at DESC, id DESC)`다.
-
-**200**
-
-```json
-{
-  "data": {
-    "items": [{
-      "workId": "101",
-      "title": "여름밤 도시",
-      "thumbUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
-      "width": 1024,
-      "height": 1200,
-      "styleId": "1",
-      "creator": {
-        "userId": "1",
-        "nickname": "도시산책"
-      }
-    }],
-    "nextCursor": null,
-    "hasNext": false,
-    "total": 1
-  }
-}
-```
-
-### 2.11 공개 작품 상세
-
-#### `GET /api/works/{workId}`
-
-공개 작품의 이미지·창작자·분류·Prompt 공개 상태를 반환한다. Cookie가 유효하고 현재 사용자가 창작자이면 `isMine=true`다. 비로그인 또는 다른 사용자는 `false`다. 공개 대상이 아니거나 존재하지 않으면 `404 RESOURCE_NOT_FOUND`다.
-
-Rating 서비스가 연결되기 전에는 `rating`, `winRate`, `styleRank`가 `null`이고 `matchCount`가 `0`이다. `status`는 현재 공개 검수 상태를 나타내는 `approved`, `isHidden`은 공개 조회 특성상 `false`다.
-
-**200**
-
-```json
-{
-  "data": {
-    "workId": "101",
-    "title": "여름밤 도시",
-    "mediumUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
-    "originalUrl": null,
-    "width": 1024,
-    "height": 1200,
-    "creator": {
-      "userId": "1",
-      "nickname": "도시산책",
-      "profileImage": null,
-      "isMentor": false
-    },
-    "styleId": "1",
-    "subStyleIds": ["2"],
-    "hashtags": ["야경", "도시"],
-    "description": "빛의 대비를 표현",
-    "rating": null,
-    "matchCount": 0,
-    "winRate": null,
-    "styleRank": null,
-    "prompt": {"visibility": "private"},
-    "status": "approved",
-    "isHidden": false,
-    "isMine": true,
-    "createdAt": "2026-09-14T02:25:19.949Z"
-  }
-}
-```
-
-Prompt 응답은 공개 정책에 따라 달라진다.
-
-- `PUBLIC`: `visibility=public`, `text`, `model` 제공
-- `FOR_SALE`: `visibility=for_sale`, 정수형 `price` 제공
-- `PRIVATE`: `visibility=private`만 제공
-
-### 2.12 작품 다운로드
-
-#### `GET /api/works/{workId}/download`
-
-`ACTIVE`이면서 숨김 처리되지 않은 공개 작품만 다운로드할 수 있다. Backend는 공개 여부를 확인하고 원본 파일명과 MIME이 지정된 10분짜리 Presigned GET URL을 만든 뒤 MinIO로 `302 Found` redirect한다. 이미지 binary는 Backend 메모리를 통과하지 않는다.
-
-```http
-GET /api/works/101/download
-
-HTTP/1.1 302 Found
-Location: http://localhost:9000/aicc-artworks/works/1/example.png?...
-```
-
-MinIO 응답에는 `Content-Disposition: attachment`와 업로드 당시의 원본 파일명이 지정된다. 공개 대상이 아니거나 존재하지 않으면 `404 RESOURCE_NOT_FOUND`다. JSON 성공 envelope는 사용하지 않는다.
-
-### 2.13 작품 업로드
-
-업로드는 작품 등록 준비 → Object Storage 직접 PUT → 업로드 완료의 3단계다. 두 Backend POST 요청에는 로그인 Cookie와 CSRF header가 필요하다.
-
-#### 1단계: `POST /api/works`
-
-```json
-{
-  "title": "여름밤 도시",
-  "description": "빛의 대비를 표현",
-  "prompt": "사용자 입력 원문",
-  "model": "사용한 모델",
-  "seed": "42",
-  "promptVisibility": "PRIVATE",
-  "promptPriceRaw": null,
-  "primaryStyleId": 1,
-  "subStyleIds": [2],
-  "hashtags": ["야경", "도시"],
-  "file": {
-    "filename": "city.png",
-    "contentType": "image/png",
-    "sizeBytes": 2450123
-  }
-}
-```
-
-입력 규칙:
-
-- `title`: 필수, 최대 150자
-- `description`: 선택, 최대 500자
-- `prompt`: 필수
-- `model`: 필수, 최대 150자
-- `seed`: 선택, 최대 100자
-- `promptVisibility`: `PUBLIC`, `FOR_SALE`, `PRIVATE`
-- `promptPriceRaw`: `FOR_SALE`일 때만 양의 정수 문자열로 지정
-- `primaryStyleId`: 필수인 활성 Style ID
-- `subStyleIds`: 선택, 대표 Style과 중복 없이 최대 2개
-- `hashtags`: 선택, 중복 없이 최대 10개
-- 파일: PNG/JPEG/WebP, 선언 크기 최대 10MB
-
-**200**
-
-```json
-{
-  "data": {
-    "workId": "201",
-    "status": "UPLOAD_PENDING",
-    "upload": {
-      "method": "PUT",
-      "url": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
-      "expiresAt": "2026-09-14T02:40:19.949Z",
-      "requiredHeaders": {"Content-Type": "image/png"}
-    }
-  }
-}
-```
-
-#### 2단계: Presigned URL PUT
-
-`upload.url`로 파일 본문을 직접 전송한다. `requiredHeaders`를 그대로 적용해야 하며 이 요청에는 AICC JSON envelope를 사용하지 않는다.
-
-#### 3단계: `POST /api/works/{workId}/upload-complete`
-
-요청 본문은 없다. 작품 소유자만 완료할 수 있다. Backend는 Storage 객체의 존재, 선언한 MIME·크기, 실제 이미지 형식, 최대 10MB, 짧은 변 1024px 이상을 확인하고 SHA-256과 해상도를 저장한 뒤 작품을 `ACTIVE`로 전환한다. 같은 완료 요청을 다시 보내면 기존 완료 결과를 반환한다.
-
-**200**
-
-```json
-{
-  "data": {
-    "workId": "201",
-    "status": "ACTIVE",
-    "mediumUrl": "http://localhost:9000/aicc-artworks/works/1/example.png?...",
-    "width": 1024,
-    "height": 1200
-  }
-}
-```
+`local` profile에서만 제공한다. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 가짜 후보 40개로 돌려 세션 시작, 새로고침 복원(같은 요청에 같은 Pair), 1회 소비 차단, 완료 후 차단, Redis 키·TTL 덤프, 추첨 구간 분포를 확인한다. 개발 도구이므로 Pair 응답에 Rating·창작자를 노출하며 업무 API의 블라인드 규칙과 다르다. 뒷단 API 8개는 2.1 목록에 있고 요청·응답은 [Evaluation API 명세 12절](features/evaluation/api.md)에 있다.
 
 ## 3. 운영·문서 Endpoint
 
@@ -600,23 +407,27 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | GET | `/api/play/{sessionId}/next?count=3` | USER | 미완료 Pair 재사용 또는 다음 블라인드 Pair 묶음 |
 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | `{pairId,winnerId,elapsedMs}` → `{donePairs}` |
 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 완료 조건 검증, 결과와 멱등 보상 |
-| GET | `/api/users/me/missions/daily` | USER | 일일 미션 진행도; 조회만으로 DB 행을 만들지 않음 |
 | GET | `/api/works/{workId}/rating` | 공개 | Rating, 비교 수, 알고리즘 버전 |
+| POST | `/api/games/sets` | USER + CSRF | `{gameType,styleId}` → 확정 Snapshot 기반 안목 게임 세트와 문항 |
+| POST | `/api/games/sets/{setId}/answers` | USER + CSRF | `{questionNo,answerWorkId}` → 정답 여부와 실제 Rating |
+| POST | `/api/games/sets/{setId}/finish` | USER + CSRF | 세트 완료, 정답 수, 멱등 보상 요청 |
 
-`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다.
+`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다. Token 연동 전까지 획득 토큰과 잔액은 0이고 보류 사유는 `REWARD_NOT_CONNECTED`다.
+
+작품 경로는 갤러리가 확정한 `/api/works`를 따르므로 Rating 조회도 `/api/works/{workId}/rating`이다. 일일 미션 API는 기능목록의 TKN-02·TKN-03이 대체했으므로 두지 않는다. 요청·응답 JSON, 오류 코드, Redis·DB 모델은 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 4.6 랭킹과 시즌
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/topics/{topicId}/rankings` | 공개 | Topic별 잠정/최종 순위와 자격 미달 표시 |
-| GET | `/api/rankings/works` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹 |
-| GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹 |
-| GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 이전 기간 대비 변화 |
-| GET | `/api/seasons` | 공개 | 시즌 목록과 현재 시즌 |
+| GET | `/api/rankings/works` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹. 경기 20회 이상만 |
+| GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹. 상위 3작 평균 |
+| GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 직전 Snapshot 대비 변화 |
+| GET | `/api/seasons/{seasonId}/rankings` | 공개 | 확정 순위 entries |
+| GET | `/api/seasons` | 공개 | `style` → 스타일별 Snapshot 목록과 현재 진행 기간 |
 | GET | `/api/seasons/{seasonId}` | 공개 | 시즌 기간, 상태, 봉인 정보 |
 
-작품 랭킹은 작품 ID, thumbnail, rating, 경기 수, 승률, 창작자, tier를 반환한다. 창작자 랭킹 점수 초안은 자격을 갖춘 상위 3개 작품 rating의 평균이다.
+작품 랭킹은 작품 ID, thumbnail, rating, 경기 수, 승률, 창작자, tier를 반환한다. 창작자 랭킹 점수는 자격을 갖춘 상위 3개 작품 rating의 평균이며 작품 3장 미만은 제외한다. `rating`은 1/1000 정수 값을 점수 단위로 절단한 정수이고, 경기 10회 미만이면 null이다. `/api/topics/{topicId}/rankings`는 Topic 보류(2026-09-14 결정)로 함께 보류한다.
 
 ### 4.7 토큰과 Prompt 구매
 
@@ -663,15 +474,15 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 
 현재 구현된 경로는 다음 기준으로 확정한다. Frontend mock과 후속 API도 이 기준에 맞춘다.
 
-| 기능 | 사용 경로 | 비고 |
-|---|---|---|
-| 내 정보 | `/api/users/me` | `/api/me` 사용 안 함 |
-| 작품 | `/api/works` | Java·DB 내부 명칭은 Artwork/artworks |
-| 내 작품 | `/api/users/me/works` | 후속 구현 시 사용 |
-| 작품 랭킹 | 미정 | 전체/Topic 범위를 분리해 결정 |
-| 창작자 랭킹 | `/api/rankings/creators` 제안 | Rating 구현 전에 확정 |
-| 내 랭킹 | `/api/rankings/me` 제안 | Rating 구현 전에 확정 |
-| OAuth | `GET /api/auth/{provider}/login` | 브라우저 redirect 방식 |
+| 기능 | Backend 설계 | Frontend 초안 | 권장 기준 |
+|---|---|---|---|
+| 내 정보 | `/api/users/me` | `/api/me` | 이미 구현된 `/api/users/me` |
+| 작품 | `/api/artworks` | `/api/works` | 도메인 명칭인 `/api/artworks` |
+| 내 작품 | `/api/users/me/artworks` | `/api/me/works` | `/api/users/me/artworks` |
+| 작품 랭킹 | `/api/topics/{id}/rankings` | `/api/rank/works` | 전체/Topic 범위를 분리해 최종 결정 |
+| 창작자 랭킹 | 미정 | `/api/rank/users` | `/api/rankings/creators` 제안 |
+| 내 랭킹 | 미정 | `/api/rank/me` | `/api/rankings/me` 제안 |
+| OAuth | `/api/auth/{provider}/login` GET | `/api/auth/oauth/{provider}` POST | 이미 구현된 GET redirect 흐름 |
 
 Ranking의 전체·Topic 범위와 최종 경로는 Rating 구현 전에 결정한다.
 

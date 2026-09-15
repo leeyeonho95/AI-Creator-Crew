@@ -63,7 +63,7 @@ class ArtworkPersistenceTests {
 
 	@Test
 	void persistsArtworkMetadataStyleAndHashtag() {
-		Long creatorId = createUser("gallery-creator");
+		Long creatorId = createUser("gallery-c");
 		Artwork artwork = artworkRepository.saveAndFlush(pendingArtwork(creatorId, "works/creator/original.png"));
 		metadataRepository.saveAndFlush(ArtworkGenerationMetadata.create(
 				artwork,
@@ -93,7 +93,7 @@ class ArtworkPersistenceTests {
 
 	@Test
 	void rejectsMoreThanOnePrimaryStyle() {
-		Long creatorId = createUser("primary-style-creator");
+		Long creatorId = createUser("primary-c");
 		Artwork artwork = artworkRepository.saveAndFlush(pendingArtwork(creatorId, "works/primary/original.png"));
 		Tag firstStyle = tagRepository.saveAndFlush(Tag.createStyle("photo", "실사", 100));
 		Tag secondStyle = tagRepository.saveAndFlush(Tag.createStyle("anime", "애니메이션", 101));
@@ -109,7 +109,7 @@ class ArtworkPersistenceTests {
 
 	@Test
 	void rejectsForSalePromptWithoutPositivePrice() {
-		Long creatorId = createUser("prompt-sale-creator");
+		Long creatorId = createUser("prompt-c");
 		Artwork artwork = artworkRepository.saveAndFlush(pendingArtwork(creatorId, "works/prompt/original.png"));
 
 		assertThatThrownBy(() -> metadataRepository.saveAndFlush(ArtworkGenerationMetadata.create(
@@ -124,7 +124,7 @@ class ArtworkPersistenceTests {
 
 	@Test
 	void rejectsDuplicateObjectKey() {
-		Long creatorId = createUser("storage-key-creator");
+		Long creatorId = createUser("storage-c");
 		artworkRepository.saveAndFlush(pendingArtwork(creatorId, "works/shared/original.png"));
 
 		assertThatThrownBy(() -> artworkRepository.saveAndFlush(
@@ -134,8 +134,8 @@ class ArtworkPersistenceTests {
 
 	@Test
 	void rejectsDuplicateImageHashForSameCreator() {
-		Long creatorId = createUser("duplicate-image-creator");
-		Long anotherCreatorId = createUser("other-image-creator");
+		Long creatorId = createUser("dup-c");
+		Long anotherCreatorId = createUser("other-c");
 		String imageHash = "a".repeat(64);
 
 		insertActiveArtwork(creatorId, "works/hash/first.png", imageHash);

@@ -99,7 +99,7 @@ class ArtworkUploadApiTests {
 
 	@Test
 	void verifiesStoredImageAndActivatesOwnedWork() throws Exception {
-		long userId = jdbcClient.sql("INSERT INTO users (nickname) VALUES ('complete-user') RETURNING id")
+		long userId = jdbcClient.sql("INSERT INTO users (nickname) VALUES ('complete-u') RETURNING id")
 				.query(Long.class)
 				.single();
 		byte[] image = png(1024, 1200);
@@ -146,6 +146,6 @@ class ArtworkUploadApiTests {
 		return output.toByteArray();
 	}
 
-	public record TestPrincipal(Long userId) {
+	public record TestPrincipal(Long userId) implements com.ssafy.aicc.common.security.AuthenticatedPrincipal {
 	}
 }

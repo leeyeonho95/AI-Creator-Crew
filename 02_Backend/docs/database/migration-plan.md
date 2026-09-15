@@ -47,47 +47,44 @@ AI 담당과 Tag taxonomy 및 요청 계약이 정해진 뒤 추가한다.
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V4__create_ai_analysis_jobs.sql` | ai_analysis_jobs 및 분석 revision과 Tag 근거 연결 |
+| `V<다음 번호>__create_ai_analysis_jobs.sql` | ai_analysis_jobs 및 분석 revision과 Tag 근거 연결. V4는 STYLE seed에 이미 쓰였다 |
 
 AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관리한다. 처음부터 범용 `outbox_jobs`를 추가하지 않고 `ai_analysis_jobs`가 재시도 큐 역할을 맡는다. 외부 작업 종류가 늘어나면 공통 Outbox 전환을 다시 검토한다.
 
-## Stage 3 — 자유 A/B Vote
+## Stage 3 — 투표 세션과 Vote (Evaluation 커밋 4~6, V6·V7 적용 완료)
 
-자기 작품 투표, Pair 재노출 기간과 Redis TTL 정책이 정해진 뒤 추가한다.
+설계는 [Evaluation 설계](../features/evaluation/README.md) 5절, 구현 계획은 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. Rating 계산기·추첨기·Redis 저장소는 이미 구현됐다.
 
-| Flyway 파일 제안 | 생성 대상 |
+| Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V6__create_votes.sql` | votes |
+| `V6__create_play_sessions_and_votes.sql` | `reward_claim_id_seq`, `vote_processing_seq`, play_sessions, votes |
+| `V7__create_artwork_ratings_and_history.sql` | artwork_ratings(1/1000 정수), rating_history |
 
-`vote_sessions`와 영구 `vote_pairs`는 만들지 않는다. 미완료 Pair는 Redis에 사용자·범위별 TTL로 저장하고 새로고침에는 같은 Pair를 돌려준다. 제출 시 token을 검증·원자적으로 소비하고 실제 결과만 `votes`에 저장한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token은 DB에 저장하지 않는다.
+미완료 Pair와 세션 진행 상태는 Redis TTL이고 `play_sessions`는 첫 pick에서만 생성한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token(pairId)은 DB에 저장하지 않는다. Batch 컬럼(`vote_batch_id`, `leaf_index`, `leaf_hash`)은 Stage 6에서 nullable ALTER로 추가한다. 일일 미션 테이블(`user_mission_progress`)은 기능목록 TKN-02/03이 대체해 만들지 않는다.
 
-## Stage 4 — Rating과 Ranking
+## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
-알고리즘, 초기값, 최소 비교 수, 동률과 상위 퍼센트 정책이 확정된 뒤 추가한다.
-
-| Flyway 파일 제안 | 생성 대상 |
+| Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V7__create_artwork_ratings.sql` | artwork_ratings |
-| `V8__create_rating_history.sql` | rating_history |
+| `V8__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
-모든 일반 작품은 대표 STYLE 범위에서 같은 초기 Rating으로 시작한다. 현재값은 고빈도 갱신 대상인 `artwork_ratings`, Vote별 적용 결과는 `rating_history`에 분리한다. 실시간 Ranking 테이블은 만들지 않고 현재 Rating 정렬로 조회한다.
+스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
-## Stage 5 — 일일 투표 Mission
+## Stage 5 — 안목 게임 (Evaluation 커밋 9)
 
-| Flyway 파일 제안 | 생성 대상 |
+| Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V9__create_user_mission_progress.sql` | user_mission_progress |
+| `V9__create_game_sets.sql` | game_sets, game_questions |
 
-행은 매일 전체 사용자에게 생성하지 않는다. 사용자의 해당 날짜 첫 유효 투표에서 지연 생성하고 `(user_id, mission_code, period_date)`로 중복을 방지한다. 목표 달성 후에도 자유 투표는 계속 허용하며 보상은 한 번만 지급한다.
+문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
-## Stage 6 — 주기별 Ranking과 Blockchain 봉인
+## Stage 6 — Blockchain 봉인
 
 Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockchain 담당과 테스트 벡터로 합의한 뒤 추가한다.
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V10__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
-| `V11__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V10__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | `V11__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. Blockchain Request는 논리적 봉인 의도와 최종 상태, Attempt는 실제 전송 이력을 나타낸다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
@@ -108,7 +105,7 @@ ERC-20을 잔액 정본으로 선택하면 `token_wallets`는 생성하지 않�
 
 ## Stage 7 이후
 
-Topic, Round, Season, Mentoring, Creator Portfolio, 안목 Game, AI Mentoring, AI Studio는 해당 Story가 Sprint에 들어갈 때 별도 ERD 검토와 migration 번호를 배정한다. 테이블 이름만 미리 예약하지 않는다.
+Topic, Mentoring, Creator Portfolio, AI Mentoring, AI Studio는 해당 Story가 Sprint에 들어갈 때 별도 ERD 검토와 migration 번호를 배정한다. 테이블 이름만 미리 예약하지 않는다.
 
 ## Migration 작성 규칙
 
