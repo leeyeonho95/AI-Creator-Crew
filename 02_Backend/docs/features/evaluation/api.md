@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-2~5절의 업무 endpoint는 **구현 예정**이다. 구현되면 전체 API 명세의 상태 표기를 `구현`으로 바꾸고 이 문서의 예시를 실제 응답으로 교체한다. 11절의 local 전용 Rating 검증 API는 **구현 완료**이며 예시는 실제 응답이다.
+2~5절의 업무 endpoint는 **구현 예정**이다. 구현되면 전체 API 명세의 상태 표기를 `구현`으로 바꾸고 이 문서의 예시를 실제 응답으로 교체한다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API는 **구현 완료**이며 예시는 실제 응답이다.
 
 ## 1. 공통 규칙
 
@@ -623,3 +623,131 @@ GET /dev/rating/expected?diffPoints=5000
 | 0점 승자에게 5점 패자가 패배 | 패자 after 0, delta −5000 | 하한 |
 | 1000.007 vs 1000.000 | 양쪽 `diffPoints = 0` | 0 방향 절단 |
 | 테이블 해시 | `9cc5b651…6cf5` | `EloParameters.V1` |
+
+## 12. 구현 완료 — local 전용 Play Session 검증 API
+
+커밋 계획 3번(Redis Play Session·Pair 저장소)과 함께 구현됐다. 실제 `RedisPlaySessionStore`, `PairDrawer`, `PlaySessionProperties`를 쓰고 후보만 `FakePairCandidateSource`(작품 40개, 창작자 1~8, Rating 800~1800점, 경기 0~60)가 만든다. `@Profile("local")`이라 prod에는 등록되지 않는다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다. 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다. 업무 API의 블라인드 규칙(1절)과 다르다.
+
+구현 위치: `app/.../evaluation/dev/LocalPlaySessionTestController`, `FakePairCandidateSource`, 저장소 `modules/evaluation/.../session/*`, 추첨기 `.../pairing/*`, Lua `modules/evaluation/src/main/resources/redis/play/*.lua`.
+
+### 12.1 `GET /dev/play-test` — 공개
+
+검증 페이지 HTML. 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
+
+### 12.2 `GET /dev/play/candidates` — 공개
+
+가짜 후보 40개. 응답 `200`:
+
+```json
+{"data": [{"workId": "1", "creatorId": 1, "ratingPoints": 800, "matchCount": 0, "createdAt": "2026-09-01T00:00:00Z"}]}
+```
+
+### 12.3 `POST /dev/play/sessions` — CSRF
+
+Redis 세션을 만든다. DB는 쓰지 않는다.
+
+| 필드 | 규칙 |
+| --- | --- |
+| `userId` | 1 이상. 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
+| `styleTagId` | 1 이상. 가짜 후보는 스타일을 구분하지 않는다 |
+| `mode` | `RECOMMENDED`, `RECENT`, `TOP` |
+| `targetPairs` | 양수 또는 `null`(계속) |
+
+```json
+{"userId": 99, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10}
+```
+
+응답 `201`:
+
+```json
+{"data": {"sessionId": "3f0c…", "userId": 99, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10,
+  "donePairs": 0, "issuedPairs": 0, "status": "ACTIVE", "startedAt": "2026-09-15T04:10:00.123Z",
+  "queueLength": 0, "shownCount": 0, "ttlSeconds": 21600}}
+```
+
+필터 후 후보가 `min-candidates`(8) 미만이면 `NOT_ENOUGH_ARTWORKS`(409)다.
+
+### 12.4 `GET /dev/play/sessions/{sid}` — 공개
+
+12.3과 같은 형식. 세션이 없으면 `VOTE_SESSION_EXPIRED`(410). `ttlSeconds`는 세션 Hash의 남은 TTL이다.
+
+### 12.5 `GET /dev/play/sessions/{sid}/next?count=3` — 공개
+
+큐의 미소비 Pair를 먼저 돌려주고 부족한 만큼만 새로 뽑아 발급한다. `count`는 1~`max-prefetch`(3)로 잘린다.
+
+처리: 세션 조회 → `COMPLETED`면 409 → `peek(count)` → 부족분은 `shownArtworkIds`와 `issuedPairs`로 `DrawContext`를 만들어 `PairDrawer.draw` → `issue`.
+
+응답 `200`:
+
+```json
+{"data": {"pairs": [
+  {"pairId": "Q3Zm…", "position": 0, "band": "NEAR", "goldStandard": false, "gapPoints": 42, "reused": false,
+   "a": {"workId": "12", "creatorId": 4, "ratingPoints": 1103, "matchCount": 17},
+   "b": {"workId": "31", "creatorId": 7, "ratingPoints": 1061, "matchCount": 30}}
+], "reusedCount": 0, "issuedCount": 3, "issueStatus": "ISSUED"}}
+```
+
+`issueStatus`는 발급을 시도했을 때 `ISSUED`, `QUEUE_FULL`, `TARGET_REACHED`, `SESSION_COMPLETED`, `SESSION_NOT_FOUND` 중 하나이고, 발급이 필요 없었으면 `NOT_NEEDED`다. 같은 요청을 다시 보내면 `reusedCount = 3`, `issuedCount = 0`이고 `pairId`가 같다.
+
+오류: `VOTE_SESSION_EXPIRED`(410), `VOTE_SESSION_COMPLETED`(409).
+
+### 12.6 `POST /dev/play/sessions/{sid}/consume` — CSRF
+
+```json
+{"pairId": "Q3Zm…"}
+```
+
+응답 `200`. `result`는 `CONSUMED`, `PAIR_NOT_FOUND`, `SESSION_MISMATCH`, `SESSION_NOT_FOUND`, `SESSION_COMPLETED` 중 하나다. 결과 코드를 HTTP 오류로 바꾸지 않고 그대로 보여준다.
+
+```json
+{"data": {"result": "CONSUMED", "donePairs": 1}}
+```
+
+### 12.7 `POST /dev/play/sessions/{sid}/complete` — CSRF
+
+응답 `200`. `result`는 `COMPLETED`, `ALREADY_COMPLETED`, `SESSION_NOT_FOUND`. 완료 후 세션 TTL은 `completed-ttl`(10분)이고 큐와 미소비 Pair Hash가 삭제된다.
+
+```json
+{"data": {"result": "COMPLETED", "status": "COMPLETED"}}
+```
+
+### 12.8 `GET /dev/play/sessions/{sid}/keys` — 공개
+
+세션 Hash, 큐 List, 노출 Set, 큐에 남은 Pair Hash들의 존재·타입·TTL·크기.
+
+```json
+{"data": [
+  {"key": "aicc:play:session:3f0c…", "type": "hash", "exists": true, "ttlSeconds": 21598, "size": 9},
+  {"key": "aicc:play:session:3f0c…:queue", "type": "list", "exists": true, "ttlSeconds": 21598, "size": 3},
+  {"key": "aicc:play:session:3f0c…:shown", "type": "set", "exists": true, "ttlSeconds": 21598, "size": 6},
+  {"key": "aicc:play:pair:Q3Zm…", "type": "hash", "exists": true, "ttlSeconds": 21598, "size": 7}
+]}
+```
+
+### 12.9 `POST /dev/play/distribution` — CSRF
+
+Redis를 쓰지 않고 추첨기만 돌려 구간 비율과 골드 스탠다드 위치를 집계한다.
+
+```json
+{"sessions": 200, "pairsPerSession": 10, "seed": 2026}
+```
+
+응답 `200`. `goldPositionsInBlock`의 키는 블록 내 0 기반 위치이며 전부 2~8이어야 한다.
+
+```json
+{"data": {"totalPairs": 2000, "bands": {"NEAR": 1412, "MID": 398, "FAR": 190}, "goldPairs": 190,
+  "goldPositionsInBlock": {"2": 31, "3": 27, "4": 25, "5": 29, "6": 24, "7": 28, "8": 26}}}
+```
+
+### 12.10 검증에 쓰는 기준
+
+| 확인 | 기대 |
+| --- | --- |
+| 세션 생성 직후 `ttlSeconds` | 21600 근처 |
+| `next` 두 번 | 두 번째는 `reusedCount = 3`, `issuedCount = 0`, 같은 `pairId` |
+| 첫 Pair `consume` 두 번 | `CONSUMED` 후 `PAIR_NOT_FOUND`, `donePairs = 1` |
+| 소비 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
+| `targetPairs = 2`에서 `next?count=3` | `issuedCount = 2` |
+| `complete` 두 번 | `COMPLETED` 후 `ALREADY_COMPLETED`, 이후 `next`는 409, TTL ≤ 600 |
+| 분포 200세션 | NEAR 60~80%, MID 10~30%, FAR 5~15%, 골드 위치 전부 2~8 |
+| 같은 작품 재노출 | 한 세션의 `next` 결과에 같은 `workId`가 두 번 나오지 않음 |

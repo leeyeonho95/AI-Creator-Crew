@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | Identity — 사용자, JWT, OAuth 로그인 | [features/identity/](features/identity/README.md) | 구현 완료 (S15P21A302-175) |
 | Artwork — 작품 업로드, 갤러리, Style·Tag | [features/artwork/](features/artwork/README.md) | `feat/BE/artwork-gallery`에서 진행 중 |
-| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | Rating 계산기 구현 완료, Redis 세션 계획 수립, 나머지 구현 예정 |
+| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | Rating 계산기·Pair 추첨기·Redis 세션 저장소 구현 완료, DB·업무 API 구현 예정 |
 
 각 기능 디렉터리는 다음 파일을 갖는다.
 

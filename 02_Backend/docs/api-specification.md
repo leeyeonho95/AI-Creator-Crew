@@ -115,8 +115,17 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 로컬 전용 | GET | `/dev/rating/expected` | 공개 | 점수차별 기대승률 조회 |
 | 로컬 전용 | POST | `/dev/rating/simulate` | CSRF | 단일 경기 Rating 시뮬레이션 |
 | 로컬 전용 | POST | `/dev/rating/replay` | CSRF | 연속 경기 재계산 |
+| 로컬 전용 | GET | `/dev/play-test` | 공개 | 투표 세션·Pair 저장소 검증 페이지 |
+| 로컬 전용 | GET | `/dev/play/candidates` | 공개 | 가짜 후보 작품 40개 |
+| 로컬 전용 | POST | `/dev/play/sessions` | CSRF | Redis 세션 생성 |
+| 로컬 전용 | GET | `/dev/play/sessions/{sid}` | 공개 | 세션 상태, 큐 길이, TTL |
+| 로컬 전용 | GET | `/dev/play/sessions/{sid}/next` | 공개 | 미소비 Pair 재사용 + 부족분 발급 |
+| 로컬 전용 | POST | `/dev/play/sessions/{sid}/consume` | CSRF | Pair 1회 소비 |
+| 로컬 전용 | POST | `/dev/play/sessions/{sid}/complete` | CSRF | 세션 완료 |
+| 로컬 전용 | GET | `/dev/play/sessions/{sid}/keys` | 공개 | 세션 Redis 키 덤프 |
+| 로컬 전용 | POST | `/dev/play/distribution` | CSRF | 추첨 구간 분포와 골드 위치 집계 |
 
-Rating 계산기 자체(`RatingCalculator`, `elo-int-v1`)는 구현되어 빈으로 등록됐다. 이를 사용하는 업무 API(`/api/play/**`, `/api/rankings/**`)는 구현 예정이며 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+Rating 계산기(`RatingCalculator`, `elo-int-v1`), Pair 추첨기(`PairDrawer`), Redis 세션 저장소(`RedisPlaySessionStore`)는 구현되어 빈으로 등록됐다. 이를 사용하는 업무 API(`/api/play/**`, `/api/rankings/**`)는 구현 예정이며 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.2 시스템 상태
 
@@ -309,6 +318,10 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 | GET | `/dev/rating/expected?diffPoints=` | 점수차에 대한 기대승률(ppm) |
 | POST | `/dev/rating/simulate` | `{winnerRatingMilli, winnerMatchCount, loserRatingMilli, loserMatchCount}` → 양쪽 전후 값, K, 티어 |
 | POST | `/dev/rating/replay` | `{matches:[{winnerId, loserId}]}` → 순서 적용 후 작품별 최종 상태 |
+
+#### `GET /dev/play-test`
+
+`local` profile에서만 제공한다. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 가짜 후보 40개로 돌려 세션 시작, 새로고침 복원(같은 요청에 같은 Pair), 1회 소비 차단, 완료 후 차단, Redis 키·TTL 덤프, 추첨 구간 분포를 확인한다. 개발 도구이므로 Pair 응답에 Rating·창작자를 노출하며 업무 API의 블라인드 규칙과 다르다. 뒷단 API 8개는 2.1 목록에 있고 요청·응답은 [Evaluation API 명세 12절](features/evaluation/api.md)에 있다.
 
 ## 3. 운영·문서 Endpoint
 

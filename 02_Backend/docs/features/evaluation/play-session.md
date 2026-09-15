@@ -1,5 +1,7 @@
 # Redis Play Session·Pair 저장소 구현 계획
 
+> 상태: 3-1(추첨기), 3-2(Redis 저장소), 3-3(검증 페이지) 구현 완료. 계획과 달라진 점은 11절에 있다.
+
 [Evaluation 설계](README.md) 9절의 커밋 계획 3번이다. 투표 세션과 미발급·미소비 Pair를 Redis에 두는 저장소, 후보에서 Pair를 뽑는 추첨기, 그리고 둘을 눈으로 확인하는 local 전용 페이지를 만든다. Rating 계산기(커밋 2번)와 같은 방식으로 순수 로직 → 저장소 → 검증 도구 순서로 쌓고, 각 단계에 테스트를 둔다.
 
 이 단계는 `artworks` 테이블 없이 진행한다. 실제 후보 조회는 포트 뒤에 두고, 검증 페이지는 가짜 후보를 쓴다. DB 트랜잭션(`pick`의 Vote 저장)은 커밋 5번이다.
@@ -150,7 +152,7 @@ app/src/main/java/com/ssafy/aicc/evaluation/
 app/src/main/resources/play-test/index.html
 ```
 
-`Clock`은 identity의 `jwtClock` 빈을 재사용하지 않고 evaluation 전용 `Clock` 빈을 두되 둘 다 `Clock.systemUTC()`다. 테스트는 고정 `Clock`을 주입한다.
+`Clock`은 identity가 등록한 `Clock` 빈(UTC)을 타입으로 주입받아 재사용한다. 두 번째 `Clock` 빈을 두면 `AuthCookieService` 등 기존 타입 주입이 깨지므로 evaluation 전용 Clock은 두지 않는다(구현 중 확인). 테스트는 고정 `Clock`을 직접 생성해 넘긴다.
 
 ## 6. 테스트 계획
 
@@ -240,3 +242,28 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 - Redis 영속화(AOF)는 켜져 있지만 의존하지 않는다. 캐시로만 취급한다.
 - `pairId`를 Redis 키에 원문으로 쓴다. 대안인 해시 키는 Lua에서 해시 계산이 필요해 복잡도가 오르고, TTL과 소비 삭제로 노출 창이 짧아 채택하지 않았다.
 - D15 수치는 4.3의 기본값으로 진행한다. 확정되면 `application.yml`만 바꾼다.
+
+## 11. 구현 결과와 계획 차이
+
+구현은 이 문서대로 진행됐고 다음이 달라졌다.
+
+| 항목 | 계획 | 실제 | 이유 |
+| --- | --- | --- | --- |
+| `Clock` 빈 | evaluation 전용 | identity의 `Clock` 빈 재사용 | 두 개를 두면 `AuthCookieService` 타입 주입이 깨진다 |
+| `PlaySessionStore` 연산 | 7개 | `shownArtworkIds(sid)` 추가로 8개 | 추첨 문맥을 만들 때 노출 집합이 필요하다 |
+| 발급 시각 | `Clock.instant()` | 밀리초로 절단 | Redis에 epoch millis로 저장하므로 `peek` 결과와 `equals`가 맞아야 한다 |
+| 검증 API | 6개 | `candidates`, `distribution` 추가로 8개 | 후보를 눈으로 보고 분포를 집계하는 데 필요했다 |
+| `complete.lua` | 큐의 Pair 키 삭제 | 접두어로 조합해 삭제 | 단일 노드 전제. 클러스터로 가면 Java 쪽으로 옮긴다 |
+| `RedisPlaySessionStore` 생성자 | 하나 | 두 개(`@Autowired` 지정) | 테스트가 `PairIdGenerator`를 주입할 수 있게 |
+
+검증 결과:
+
+| 테스트 | 개수 | 결과 |
+| --- | --- | --- |
+| `PairDrawerTest`, `BlockTemplateTest`, `GapBandTest` | 30 | 통과. 3,000쌍 분포 NEAR 60~80%, MID 10~30%, FAR 5~15% |
+| `PlaySessionStateTest` | 5 | 통과 |
+| `RedisPlaySessionStoreIntegrationTests` (Testcontainers Redis) | 8 | 통과. 동시 소비는 정확히 하나만 성공 |
+| `LocalPlaySessionTestIntegrationTests`, `LocalPlaySessionTestProfileTests` | 7 | 통과 |
+| `EvaluationConfigurationTests` | 2 | 통과. D15 기본값 바인딩 |
+
+로컬 확인은 `docker compose up -d` 후 `gradlew :app:bootRun`을 띄우고 `http://localhost:8080/dev/play-test`를 연다. 로컬 Docker Redis의 키는 6.3절 명령으로 본다.
