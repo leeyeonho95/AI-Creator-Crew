@@ -10,6 +10,7 @@ import { MY_WORKS_SIZE, useMyWorks, useToggleHidden } from '@/features/me/api/qu
 import { useSubmitWork } from '@/features/studio/api/mutations'
 import { useMyWorksFilter } from '@/features/me/model/useMyWorksFilter'
 import type { MyWorkFilter, MyWorkRow, WorkStatus } from '@/shared/api/schema'
+import { PageMast } from '@/shared/ui/PageMast'
 
 /* SC-15 내 작품.
  *
@@ -58,8 +59,14 @@ export default function MyWorksPage() {
   const filtered = f.tab === 'submitted' && (f.filter !== 'all' || f.styleId !== null)
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex gap-6 border-b border-line">
+    <div className="mx-auto max-w-3xl">
+      <PageMast
+        eyebrow="내 것"
+        title="내 작품"
+        lead="올린 것과 만든 것이 여기 모입니다. 성적은 20경기부터 나옵니다"
+      />
+
+      <div className="flex gap-6 border-b border-line pt-5">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -221,12 +228,10 @@ function Row({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-ink">{styleName}</span>
           {badge && (
-            <span className={`rounded-sm px-1.5 py-0.5 text-[11px] ${badge.tone}`}>
-              {badge.label}
-            </span>
+            <span className={`rounded-sm px-1.5 py-0.5 text-xs ${badge.tone}`}>{badge.label}</span>
           )}
           {work.isHidden && (
-            <span className="rounded-sm bg-sunken px-1.5 py-0.5 text-[11px] text-mute">숨김</span>
+            <span className="rounded-sm bg-sunken px-1.5 py-0.5 text-xs text-mute">숨김</span>
           )}
         </div>
 
@@ -250,7 +255,7 @@ function Row({
         {/* 숨김이 무엇을 멈추는지 적어둔다. 「숨기기」만 두면 갤러리에서만
             감춘다고 오해한다. 실제로는 리그 참여도 멈춘다 §9 작품 상태 */}
         {work.isHidden && (
-          <p className="mt-0.5 text-[11px] text-mute">남에게 안 보이고 투표에도 안 나옵니다</p>
+          <p className="mt-0.5 text-xs text-mute">남에게 안 보이고 투표에도 안 나옵니다</p>
         )}
       </div>
 

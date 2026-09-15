@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Chip } from '@/shared/ui/Chip'
 import { Button } from '@/shared/ui/Button'
+import { Band, PageMast } from '@/shared/ui/PageMast'
 import { PATH } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useAvailability, useStartPlay, useTodayStat } from '@/features/vote/api/queries'
@@ -65,15 +66,14 @@ export default function PlayStartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
-      <header>
-        <h1 className="text-2xl text-ink">두 장 중 마음에 드는 쪽을 고릅니다</h1>
-        <p className="mt-2 text-sm text-ink-2">
-          창작자도 레이팅도 보이지 않습니다. 그림만 보고 고르면 됩니다
-        </p>
-      </header>
+    <div className="mx-auto max-w-3xl">
+      <PageMast
+        eyebrow="블라인드 판정"
+        title="두 장 중 마음에 드는 쪽을 고릅니다"
+        lead="창작자도 레이팅도 보이지 않습니다. 그림만 보고 고르면 됩니다"
+      />
 
-      <Field label="스타일">
+      <Band label="스타일">
         <div className="flex flex-wrap gap-2">
           {styles.data?.map((s) => {
             const a = availOf(s.id)
@@ -91,9 +91,9 @@ export default function PlayStartPage() {
           })}
         </div>
         {chosen && !chosen.playable && <p className="mt-2 text-sm text-accent">{chosen.reason}</p>}
-      </Field>
+      </Band>
 
-      <Field label="방식">
+      <Band label="방식">
         <div className="space-y-2">
           {MODES.map((m) => (
             <button
@@ -111,9 +111,9 @@ export default function PlayStartPage() {
             </button>
           ))}
         </div>
-      </Field>
+      </Band>
 
-      <Field label="횟수">
+      <Band label="횟수">
         <div className="flex gap-2">
           {COUNTS.map((c) => (
             <Chip
@@ -133,9 +133,9 @@ export default function PlayStartPage() {
             세션에 한 번만 나옵니다
           </p>
         )}
-      </Field>
+      </Band>
 
-      <div>
+      <div className="pt-8">
         <Button block onClick={begin} disabled={!canStart}>
           {start.isPending ? '준비 중' : '시작하기'}
         </Button>
@@ -159,14 +159,5 @@ export default function PlayStartPage() {
         )}
       </div>
     </div>
-  )
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-3 font-mono text-[11px] tracking-widest text-mute">{label}</h2>
-      {children}
-    </section>
   )
 }

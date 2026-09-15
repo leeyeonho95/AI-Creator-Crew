@@ -5,6 +5,7 @@ import { EmptyState } from '@/shared/ui/EmptyState'
 import { Pagination } from '@/shared/ui/Pagination'
 import { WALLET_SIZE, useWallet } from '@/features/account/api/queries'
 import { LedgerReasonSchema, type LedgerReason, type LedgerRow } from '@/shared/api/schema'
+import { PageMast } from '@/shared/ui/PageMast'
 
 /* SC-26 토큰 내역.
  *
@@ -76,9 +77,15 @@ export default function WalletPage() {
 
   return (
     <Shell>
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-2 rounded-sm border border-line-2 bg-surface px-4 py-3">
+      <PageMast
+        eyebrow="내 것"
+        title="토큰 내역"
+        lead="받은 것과 쓴 것이 전부 체인에 남습니다. 지울 수 없습니다"
+      />
+
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-b border-line py-6">
         <div>
-          <p className="font-mono text-[11px] tracking-widest text-mute">잔액</p>
+          <p className="text-xs uppercase text-ink-2">잔액</p>
           <p className="font-mono text-2xl tabular-nums text-ink">
             {w.balance.toLocaleString()} <span className="text-base text-ink-2">T</span>
           </p>
