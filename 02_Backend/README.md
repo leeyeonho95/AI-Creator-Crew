@@ -28,14 +28,14 @@ Topic, Artwork, Vote, Rating, Token, Mentoring, AI Studio와 Blockchain 업무 A
 5. [도메인 정책](docs/domain-policy.md)과 [상태 머신](docs/state-machine.md)
 6. [DB 설계](docs/database/README.md)와 [Flyway 확장 계획](docs/database/migration-plan.md)
 7. [외부 서비스 연동 설계](docs/integration-design.md)
-8. [Evaluation 설계](docs/evaluation-design.md) — 투표·Rating·Ranking·Snapshot·안목 게임
+8. [Evaluation 설계](docs/features/evaluation/README.md)와 [Evaluation API 명세](docs/features/evaluation/api.md) — 투표·Rating·Ranking·Snapshot·안목 게임
 9. [설계 결정 기록](docs/decisions.md)과 [Sprint 계획](docs/sprint-plan.md)
 10. [Jira 이슈별 검증 기록](docs/verification/README.md)
 
 | 문서 | 역할 |
 |---|---|
 | `api-specification.md` | API 경로, 인증, 요청·응답, 상태의 단일 정본 |
-| `evaluation-design.md` | 평가 기능의 정책, Redis·DB 모델, Rating 규약, 구현 순서 |
+| `features/<기능>/` | 기능별 설계(`README.md`)와 상세 API(`api.md`). 목록은 [docs/README.md](docs/README.md) |
 | `frontend-api-contract.md` | Frontend 구현에 필요한 호출 규칙 |
 | `common-api.md` | 공통 Backend 기반의 구조와 운영 endpoint |
 | `api-design.md` | API 구현 구조와 설계 원칙 |

@@ -37,7 +37,7 @@
 
 ## 2026-09-14: Evaluation 설계 기준
 
-- 상태: 설계 결정. 세부는 [Evaluation 설계](evaluation-design.md)
+- 상태: 설계 결정. 세부는 [Evaluation 설계](features/evaluation/README.md)
 - Rating 수치 규약은 [블록체인 기술 스펙](../../03_Chain/docs/블록체인_기술_스펙.md) 4-1·4-2를 채택한다. 1/1000 단위 `bigint`, 초기 1000000, K 32000/16000(경기 20회 기준), 룩업테이블 기대승률, 0 방향 절단, 하한 0, 무승부 없음. 기존 ERD의 `decimal(12,4)`는 폐기한다. D08은 이 결정으로 종결한다.
 - 시스템 아키텍처 그림의 서비스·DB 분리와 Kafka는 목표 그림이다. 현재는 단일 애플리케이션·단일 DB를 유지하고, `modules/evaluation`은 다른 모듈에 Gradle 의존성을 갖지 않으며 필요한 데이터는 포트 인터페이스로 받아 `app`이 어댑터를 구현한다. Ranking은 evaluation 안의 조회 모델이다.
 - `play_sessions`를 첫 pick 시점에 영속한다(D18 승인 대기). 화면 진입·새로고침만으로 DB 행을 만들지 않는다는 2026-09-08 결정은 유지된다. 보상 멱등키와 일일 한도의 오프체인 정본이 필요하기 때문이다.
@@ -97,7 +97,7 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 | D05 | Tag 스키마, 장애 시 투표 풀 진입 | AI·BE | Tagging 전; 성공한 작품만 진입 제안 |
 | D06 | 자기 작품, Pair 재노출·만료, 태그 유사도, 신규 노출 | 기획·BE | 결정: 본인 제외(VOT-07), 세션 내 중복 금지(VOT-08), 가중 추첨(VOT-04), 격차 분포 7/2/1; 수치는 D15 |
 | D07 | 일일 유효 투표 목표·보상량·지급 한도 | 기획·Token | TKN-02/03으로 대체. Token 담당 범위로 이관 |
-| D08 | Rating 알고리즘·초기값·정밀도, 최소 표수·동점·상위 % | 기획·BE | 결정 완료: 체인 스펙 4-1·4-2 채택. `evaluation-design.md` 6절 |
+| D08 | Rating 알고리즘·초기값·정밀도, 최소 표수·동점·상위 % | 기획·BE | 결정 완료: 체인 스펙 4-1·4-2 채택. `features/evaluation/README.md` 6절 |
 | D15 | Pair 정책 수치: 최소 작품 수, 세션 TTL, TOP 구간, RECENT 기간, 가중 상수 | 기획·BE | 임시 8장·6시간·상위 30%·30일·+10 |
 | D16 | 보상 경계: `RewardPort` 계약, `reward_claim_id` 공용 시퀀스, finish 임시 응답 | BE·Token·Blockchain | no-op 어댑터, 시퀀스 공유, `tokensEarned 0` + `REWARD_NOT_CONNECTED` |
 | D17 | 시즌 개폐 주체·주기, 게임 출제에 CREATED Snapshot 허용 | 기획·BE | 스타일별 4주 스케줄러 + 관리자 수동 마감, 데모 기간 허용 제안 |

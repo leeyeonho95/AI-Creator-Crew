@@ -23,7 +23,7 @@ Jira 번호·Epic·Sprint 정보는 사용자 첨부 `ai_love_it_springboot_back
 
 ## 다음 Sprint: 평가 흐름 (Jira 번호 배정 전, 브랜치 `feat/BE/Evaluation`)
 
-설계 정본은 [Evaluation 설계](evaluation-design.md)다. Topic은 후순위로 보류됐고 평가 범위는 대표 STYLE이다. 아래 순서는 그 문서 9절의 커밋 계획을 Story 단위로 묶은 것이다.
+설계 정본은 [Evaluation 설계](features/evaluation/README.md)다. Topic은 후순위로 보류됐고 평가 범위는 대표 STYLE이다. 아래 순서는 그 문서 9절의 커밋 계획을 Story 단위로 묶은 것이다.
 
 | Story 제안 | BE 작업 | 의존성 | 완료 조건 |
 | --- | --- | --- | --- |

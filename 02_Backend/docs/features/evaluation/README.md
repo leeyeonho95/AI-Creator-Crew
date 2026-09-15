@@ -1,8 +1,8 @@
 # Evaluation 설계 — 투표, Rating, Ranking, Snapshot, 안목 게임
 
-이 문서는 `modules/evaluation`에 구현할 평가 기능의 설계 정본이다. 요구사항은 [기능목록](../../docs/기능목록.md)의 VOT·RTG·GAM·QLT 항목을, 수치 규약은 [블록체인 기술 스펙](../../03_Chain/docs/블록체인_기술_스펙.md) 3-4·4-1·4-2절을, API 형식은 [전체 API 명세](api-specification.md)를 따른다. 문서 간 충돌 시 API 경로는 API 명세, 수치 규약은 체인 스펙, 나머지는 이 문서를 우선한다.
+이 문서는 `modules/evaluation`에 구현할 평가 기능의 설계 정본이다. 요구사항은 [기능목록](../../../../docs/기능목록.md)의 VOT·RTG·GAM·QLT 항목을, 수치 규약은 [블록체인 기술 스펙](../../../../03_Chain/docs/블록체인_기술_스펙.md) 3-4·4-1·4-2절을, API 형식은 [전체 API 명세](../../api-specification.md)를 따른다. 문서 간 충돌 시 API 경로는 API 명세, 수치 규약은 체인 스펙, 나머지는 이 문서를 우선한다.
 
-인증 기능(S15P21A302-175)과 같은 방식으로 진행한다. 작은 커밋 단위로 도메인 → 서비스 → 어댑터 순서로 쌓고, 각 단계에 테스트를 함께 두고, 완료 시 [검증 기록](verification/README.md)을 남긴다.
+인증 기능(S15P21A302-175)과 같은 방식으로 진행한다. 작은 커밋 단위로 도메인 → 서비스 → 어댑터 순서로 쌓고, 각 단계에 테스트를 함께 두고, 완료 시 [검증 기록](../../verification/README.md)을 남긴다.
 
 ## 1. 범위
 
@@ -36,11 +36,11 @@
 
 ## 2. 아키텍처 위치
 
-[시스템 아키텍처](<../../docs/img/system_architecture (2).png>)는 Identity, Artworks, Evaluation, Mentoring을 별도 Spring 서비스와 DB로, Ranking과 Reflection을 Kafka 뒤의 별도 소비자로 그린다. 현재 저장소는 단일 Spring Boot 애플리케이션 안의 Gradle 모듈 구조이고 PostgreSQL 하나를 쓴다. 이 Epic은 다음 원칙으로 그림과 코드를 맞춘다.
+[시스템 아키텍처](<../../../../docs/img/system_architecture (2).png>)는 Identity, Artworks, Evaluation, Mentoring을 별도 Spring 서비스와 DB로, Ranking과 Reflection을 Kafka 뒤의 별도 소비자로 그린다. 현재 저장소는 단일 Spring Boot 애플리케이션 안의 Gradle 모듈 구조이고 PostgreSQL 하나를 쓴다. 이 Epic은 다음 원칙으로 그림과 코드를 맞춘다.
 
 - **모듈 경계는 그림의 서비스 경계와 같게 유지한다.** `modules/evaluation`은 `modules/identity`, `modules/artwork`에 Gradle 의존성을 갖지 않는다. 다른 모듈의 데이터가 필요하면 evaluation 안에 포트 인터페이스를 두고 `app`에서 어댑터로 구현한다. 그림의 서비스 분리가 실제로 필요해지면 어댑터만 HTTP 클라이언트로 바꾼다.
 - **Ranking은 evaluation 모듈 안의 조회 모델이다.** 별도 랭킹 테이블이나 Kafka 소비자를 두지 않고 `artwork_ratings` 정렬로 계산한다. Redis Sorted Set 캐시는 조회 성능 문제가 실측될 때 넣는다.
-- **Kafka는 이 Epic에 들어오지 않는다.** [decisions.md](decisions.md)의 "별도 메시지 브로커는 실제 필요가 확인될 때 추가" 결정을 유지한다. 투표 저장과 Rating 갱신은 같은 DB 트랜잭션이라 이벤트가 필요하지 않다.
+- **Kafka는 이 Epic에 들어오지 않는다.** [decisions.md](../../decisions.md)의 "별도 메시지 브로커는 실제 필요가 확인될 때 추가" 결정을 유지한다. 투표 저장과 Rating 갱신은 같은 DB 트랜잭션이라 이벤트가 필요하지 않다.
 - **DB에 쓰는 주체는 Spring 하나다.** 보상은 Spring이 Node의 `/ops/reward/*`를 호출하는 방향이고 Node는 evaluation 테이블에 닿지 않는다.
 
 포트 목록은 다음과 같다.
@@ -393,130 +393,16 @@ canonical_choice = (selected_artwork_id == canonical_a) ? 0 : 1
 
 ## 7. API 계약
 
-경로는 [API 명세 4.5·4.6](api-specification.md)을 따른다. 공통 envelope, 오류 형식, 쿠키·CSRF는 명세 1절과 같다. ID는 문자열이다.
+경로 목록은 [전체 API 명세](../../api-specification.md) 4.5·4.6절, endpoint별 요청·처리·응답·오류는 [Evaluation API 명세](api.md)가 정본이다. 이 문서는 정책과 모델만 다룬다.
 
-### 7.1 투표
+| 영역 | Endpoint |
+| --- | --- |
+| 투표 세션 | `GET /api/play/availability`, `GET /api/play/today`, `POST /api/play/start`, `GET /api/play/{sid}/next`, `POST /api/play/{sid}/pick`, `POST /api/play/{sid}/finish`, `GET /api/play/demo` |
+| Rating·랭킹 | `GET /api/artworks/{id}/rating`, `GET /api/rankings/artworks`, `GET /api/rankings/creators`, `GET /api/rankings/me` |
+| 시즌 | `GET /api/seasons`, `GET /api/seasons/{id}`, `GET /api/seasons/{id}/rankings`, `POST /api/admin/seasons/close` |
+| 안목 게임 | `POST /api/games/sets`, `GET /api/games/sets/{id}`, `POST /api/games/sets/{id}/answers`, `POST /api/games/sets/{id}/finish` |
 
-`GET /api/play/availability` — USER
-
-```json
-{"data": [{"styleId": "3", "workCount": 31, "maxPairs": 15, "playable": true, "reason": null}]}
-```
-
-`POST /api/play/start` — USER + CSRF
-
-```json
-// 요청
-{"styleId": "3", "mode": "RECOMMENDED", "targetPairs": 10}
-// 200
-{"data": {"sessionId": "b3f1…", "styleId": "3", "mode": "RECOMMENDED", "targetPairs": 10, "donePairs": 0}}
-```
-
-`targetPairs`는 `10`, `20`, `null`(계속)만 허용한다. `maxPairs`를 넘으면 `NOT_ENOUGH_ARTWORKS`(409)이고 `details`는 `{styleTagId, currentCount, requiredCount}`다.
-
-`GET /api/play/{sessionId}/next?count=3` — USER
-
-```json
-{"data": {"pairs": [{"pairId": "…", "a": {"workId": "12", "mediumUrl": "…", "width": 1024, "height": 1024}, "b": {"workId": "57", "mediumUrl": "…", "width": 1024, "height": 1536}}]}}
-```
-
-작품 필드는 네 개뿐이다. 세션이 없거나 만료면 `VOTE_SESSION_EXPIRED`(410), 완료면 `VOTE_SESSION_COMPLETED`(409), 후보 소진이면 빈 배열이다.
-
-`POST /api/play/{sessionId}/pick` — USER + CSRF
-
-```json
-// 요청
-{"pairId": "…", "winnerId": "57", "elapsedMs": 2140}
-// 200
-{"data": {"donePairs": 4}}
-```
-
-오류: Pair 없음·만료 `PAIR_EXPIRED`(410), 다른 세션의 Pair `INVALID_PAIR_SELECTION`(400), `winnerId`가 a/b 아님 `INVALID_PAIR_SELECTION`(400), 같은 Pair 다른 선택 `PAIR_ALREADY_ANSWERED`(409). 같은 선택 재전송은 200과 기존 `donePairs`다.
-
-`POST /api/play/{sessionId}/finish` — USER + CSRF
-
-```json
-{"data": {"pairsDone": 10, "tokensEarned": 0, "tokenBalance": 0, "withheldReason": "REWARD_NOT_CONNECTED",
-  "picked": [{"workId": "57", "thumbUrl": "…", "width": 1024, "height": 1536, "creatorHandle": "…", "creatorNickname": "…", "creatorIsMentor": false, "rating": 1284}]}}
-```
-
-Token 연동 전까지 `tokensEarned`, `tokenBalance`는 0, `withheldReason`은 `REWARD_NOT_CONNECTED`다. 재요청은 같은 결과를 반환한다. `picked`의 `rating`은 10회 미만이면 null이다.
-
-`GET /api/play/demo` — 공개. 로그인 없이 볼 수 있는 블라인드 Pair 몇 개다. 세션도 Vote도 만들지 않는다.
-
-`GET /api/play/today` — USER. `pairsDone`은 `play_sessions`에서 계산한다. `tokensEarned`, `dailyRewardCap`, `limitReached`는 Token 연동 전까지 0과 false다.
-
-### 7.2 Rating·랭킹
-
-`GET /api/artworks/{artworkId}/rating` — 공개
-
-```json
-{"data": {"artworkId": "57", "rating": 1284, "matchCount": 42, "wins": 27, "losses": 15, "winRate": 0.6429, "measuring": false, "rankEligible": true, "tier": "GOLD", "algorithmVersion": "elo-int-v1"}}
-```
-
-10회 미만이면 `rating`, `winRate`, `tier`가 null이고 `measuring = true`다.
-
-`GET /api/rankings/artworks?style=3&cursor=&limit=20` — 공개. cursor 목록이다. 행은 프론트 `RankRow`와 같다: `rank`, `workId`, `thumbUrl`, `width`, `height`, `rating`, `matchCount`, `winRate`, `creatorHandle`, `creatorNickname`, `tier`. 20회 이상만 포함한다. cursor는 `(rating_milli desc, artwork_id asc)` 위치를 인코딩한다.
-
-`GET /api/rankings/creators?style=3&cursor=&limit=20` — 공개. 행은 `rank`, `handle`, `nickname`, `score`, `tier`, `countedWorks`, `topWorkId`, `topThumbUrl`. `score`는 상위 3작 평균이고 3장 미만은 목록에서 제외한다.
-
-`GET /api/rankings/me?style=3` — USER. `best`(내 최고 작품의 `rank`, `total`, `rating`, `delta`)와 `pending`(`works`, `matchesNeeded`). `delta`는 직전 Snapshot 대비이고 Snapshot이 없으면 null이다.
-
-### 7.3 시즌
-
-`GET /api/seasons?style=3` — 공개. 스타일별 Snapshot 목록(`seasonId`, `styleId`, `version`, `periodStartAt`, `periodEndAt`, `status`, `matchCount`, `workCount`)과 현재 진행 중 기간.
-
-`GET /api/seasons/{seasonId}` — 공개. 위 필드에 `payloadHash`, `algorithmVersion`, 봉인 정보(있으면)를 더한다.
-
-`GET /api/seasons/{seasonId}/rankings?cursor=&limit=` — 공개. entries의 확정 순위.
-
-### 7.4 안목 게임
-
-`POST /api/games/sets` — USER + CSRF
-
-```json
-// 요청
-{"gameType": "RATING", "styleId": "3"}
-// 201
-{"data": {"setId": "88", "gameType": "RATING", "questionCount": 5,
-  "questions": [{"questionNo": 1, "a": {"workId": "12", "mediumUrl": "…", "width": 1024, "height": 1024}, "b": {…}, "prompt": null}]}}
-```
-
-`PROMPT` 게임은 `prompt`에 공개 프롬프트 원문이 들어간다. 출제 가능한 Snapshot이 없으면 `GAME_SOURCE_UNAVAILABLE`(409)다.
-
-`POST /api/games/sets/{setId}/answers` — USER + CSRF
-
-```json
-// 요청
-{"questionNo": 1, "answerWorkId": "57"}
-// 200
-{"data": {"correct": true, "correctWorkId": "57", "ratingA": 1102, "ratingB": 1284, "gap": 182}}
-```
-
-이미 답한 문항은 `GAME_QUESTION_ALREADY_ANSWERED`(409)다.
-
-`POST /api/games/sets/{setId}/finish` — USER + CSRF. `{questionCount, correctCount, tokensEarned, withheldReason}`. 멱등이다.
-
-### 7.5 오류 코드
-
-`EvaluationErrorCode`에 다음을 둔다. 기존 계약 문서에 예약된 이름을 그대로 쓴다.
-
-| 코드 | HTTP | 상황 |
-| --- | --- | --- |
-| `NOT_ENOUGH_ARTWORKS` | 409 | 후보 작품 부족. `details {styleTagId, currentCount, requiredCount}` |
-| `VOTE_SESSION_EXPIRED` | 410 | Redis 세션 없음 |
-| `VOTE_SESSION_COMPLETED` | 409 | 완료 세션에 next·pick |
-| `PAIR_EXPIRED` | 410 | Pair 없음·만료 |
-| `INVALID_PAIR_SELECTION` | 400 | 세션 불일치, 선택 작품이 Pair에 없음 |
-| `PAIR_ALREADY_ANSWERED` | 409 | 같은 Pair에 다른 선택 |
-| `STYLE_NOT_FOUND` | 404 | 없는 스타일 |
-| `GAME_SOURCE_UNAVAILABLE` | 409 | 출제 가능한 Snapshot 없음 |
-| `GAME_QUESTION_ALREADY_ANSWERED` | 409 | 중복 답변 |
-| `GAME_SET_COMPLETED` | 409 | 완료 세트에 답변 |
-
-### 7.6 Security 허용 목록 정리
-
-`SecurityConfig`의 공개 GET 목록에 `/api/rankings/**`, `/api/play/demo`, `/api/seasons/**`가 이미 있다. `/api/artworks/*/rating`은 `/api/artworks/*` 패턴에 걸리지 않으므로 추가한다. `/api/games/**`는 인증 필수다.
+오류 코드 목록도 API 명세 6절에 있다. `SecurityConfig`에는 `GET /api/artworks/*/rating`을 공개 목록에 추가해야 한다(API 명세 8절).
 
 ## 8. 모듈 구조
 
@@ -577,7 +463,7 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 
 ## 11. 결정이 필요한 항목
 
-[decisions.md](decisions.md)의 결정 목록에 등록한다.
+[decisions.md](../../decisions.md)의 결정 목록에 등록한다.
 
 | ID | 내용 | 이 문서의 임시값 |
 | --- | --- | --- |

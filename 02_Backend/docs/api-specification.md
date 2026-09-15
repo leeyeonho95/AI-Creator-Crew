@@ -393,7 +393,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 `next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다. Token 연동 전까지 획득 토큰과 잔액은 0이고 보류 사유는 `REWARD_NOT_CONNECTED`다.
 
-`/api/users/me/missions/daily`는 기능목록의 TKN-02·TKN-03이 일일 미션 개념을 대체했으므로 제거했다. 요청·응답 JSON, 오류 코드, Redis·DB 모델은 [Evaluation 설계](evaluation-design.md) 7절을 따른다.
+`/api/users/me/missions/daily`는 기능목록의 TKN-02·TKN-03이 일일 미션 개념을 대체했으므로 제거했다. 요청·응답 JSON, 오류 코드, Redis·DB 모델은 [Evaluation 설계](features/evaluation/README.md) 7절을 따른다.
 
 ### 4.6 랭킹과 시즌
 
