@@ -1,4 +1,13 @@
-import { encodeFunctionData, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem'
+import {
+  decodeFunctionResult,
+  encodeFunctionData,
+  formatUnits,
+  keccak256,
+  parseUnits,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem'
 
 /* 지갑 연결 — 싸피 체인 자동 추가/전환 + CREW 토큰 자동 등록. 기능명세서 §6-8, S15P21A302-155
  *
@@ -117,6 +126,60 @@ export function buildSpendTransaction(
       args: [parseUnits(String(amount), CREW_DECIMALS), SPEND_REASON],
     }),
   }
+}
+
+const BALANCE_OF_ABI = [
+  {
+    type: 'function',
+    name: 'balanceOf',
+    stateMutability: 'view',
+    inputs: [{ name: 'owner', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+export function buildBalanceOfCalldata(owner: Address): Hex {
+  return encodeFunctionData({ abi: BALANCE_OF_ABI, functionName: 'balanceOf', args: [owner] })
+}
+
+/** 0x...(32바이트) → 사람이 읽는 수량. 18자리를 잘라 소수로 만든다 */
+export function parseBalanceResult(result: Hex): number {
+  const raw = decodeFunctionResult({ abi: BALANCE_OF_ABI, functionName: 'balanceOf', data: result })
+  return Number(formatUnits(raw, CREW_DECIMALS))
+}
+
+/** CREW 잔액을 체인에서 직접 읽는다.
+ *
+ *  **정본이 체인이라서 그렇다.** 백엔드에 잔액을 두지 않기로 했고(-221), 실제로
+ *  `GET /api/users/me` 계약에 `tokenBalance` 가 없다(2026-09-15 확인).
+ *
+ *  지갑이 없어도 된다 — 공개 RPC 로 읽기만 하므로 MetaMask 가 필요 없다.
+ *
+ *  ⚠ 이 값은 **확정 잔액**이다. 스튜디오 생성 중인 pending 홀드는 아직 체인에
+ *     반영되지 않아 여기 안 보인다. 화면에 쓸 값은
+ *         가용 잔액 = 이 값 − 그 유저의 pending 홀드 합계
+ *     이고, 홀드는 서버가 들고 있다(-222, 미구현). 그래서 아직 화면의
+ *     `me.tokenBalance` 를 이걸로 바꾸지 않았다 — 바꾸면 홀드를 무시한
+ *     숫자가 떠서 "잔액이 있는데 왜 안 되냐" 가 된다. */
+export async function readCrewBalance(
+  rpcUrl: string,
+  tokenAddress: Address,
+  owner: Address,
+): Promise<number> {
+  const res = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'eth_call',
+      params: [{ to: tokenAddress, data: buildBalanceOfCalldata(owner) }, 'latest'],
+    }),
+  })
+  const json = (await res.json()) as { result?: Hex; error?: { message?: string } }
+  if (json.error) throw new Error(json.error.message ?? 'RPC 오류')
+  if (!json.result) throw new Error('RPC 응답이 비어 있습니다')
+  return parseBalanceResult(json.result)
 }
 
 export class WalletNotFoundError extends Error {
