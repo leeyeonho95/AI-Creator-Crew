@@ -185,11 +185,20 @@ function creatorAt(i: number): number {
   return SHARE.length
 }
 
-/** 멘토 자격 기준 레이팅.
+/* 배지·멘토 자격 (-167 확정, 2026-09-16).
  *
- *  🟡 미결 12. **골드 하한(1200)을 그대로 쓴다** — 임의의 숫자보다 설명이
- *  된다. 「골드 이상 작품이 두 장」이면 화면에도 그대로 쓸 수 있다. */
-export const MENTOR_THRESHOLD = 1200
+ * 예전에는 「누적 레이팅 1200 이상 작품이 두 장」이었다. 누적값은 그 시즌
+ * 로그만으로 재계산할 수 없어서, 봉인된 데이터로 자격을 검증한다는 전제가
+ * 시즌 2부터 깨진다. 그래서 시즌별 상위 비율로 바꿨다. */
+
+/** 배지는 랭킹 대상의 상위 10% 에게 준다 */
+export const BADGE_TOP_RATIO = 0.1
+/** 자격을 볼 때 거슬러 보는 시즌 수 */
+export const MENTOR_BADGE_WINDOW = 12
+/** 그 안에서 필요한 배지 수. 같은 작품이 여러 시즌 받아도 각각 센다 */
+export const MENTOR_BADGE_MIN = 3
+/** 해당 스타일 최소 작품 수 */
+export const MENTOR_MIN_WORKS = 3
 
 /** 인덱스로 작품을 모은다. `workDetail` 을 부르면 안 된다 — 그쪽이
  *  `isMentor` 를 물어보므로 서로를 부르게 된다 */
@@ -203,16 +212,52 @@ interface MentorCredentialRow {
   styleId: string
   tier: ReturnType<typeof tierOf>
   works: number
-  qualified: number
+  /** 최근 MENTOR_BADGE_WINDOW 시즌 동안 이 스타일에서 받은 배지 수 */
+  badges: number
   score: number
 }
 
-/** 명세 §8.7 SC-19 의 세 줄을 그대로 옮긴 것.
+/* 작품이 최근 시즌들에서 받은 배지 수.
+ *
+ * **목에는 시즌이 없다.** 실제로는 시즌이 봉인될 때 「그 시즌 랭킹 대상의
+ * 상위 10%」 로 확정되는데, 목 데이터는 누적 레이팅 한 벌뿐이다. 그래서
+ * 현재 스타일 내 순위로 최근 시즌치를 결정적으로 지어낸다 — 위쪽일수록
+ * 여러 시즌 받은 것으로 둔다.
+ *
+ * 서버가 올라오면 이 함수는 통째로 없어진다. 지어낸 값이라는 것을 잊지 않도록
+ * 한 곳에 몰아둔다. */
+const badgeCache = new Map<string, number>()
+
+function buildBadges() {
+  for (const s of STYLES) {
+    const ranked = WORKS.filter((w) => w.styleId === s.id && w.matchCount >= RANKING_THRESHOLD)
+      .slice()
+      .sort((a, b) => b.rating - a.rating || Number(a.workId) - Number(b.workId))
+
+    const cut = Math.max(1, Math.ceil(ranked.length * BADGE_TOP_RATIO))
+    ranked.forEach((w, i) => {
+      const n = Number(w.workId)
+      let badges = 0
+      if (i < cut)
+        badges = 3 + (n % 3) // 3~5 — 꾸준히 상위권
+      else if (i < cut * 2) badges = 1 + (n % 2) // 1~2 — 몇 번 들었다
+      badgeCache.set(w.workId, Math.min(badges, MENTOR_BADGE_WINDOW))
+    })
+  }
+}
+
+export function seasonBadges(workId: string): number {
+  if (badgeCache.size === 0) buildBadges()
+  return badgeCache.get(workId) ?? 0
+}
+
+/** 멘토 자격 (-167 확정).
  *
  *      해당 스타일에 작품 3장 이상
- *      그중 2장 이상이 기준 레이팅 이상
- *      각 작품이 20경기 이상
- */
+ *      최근 12개 시즌 중 배지 3개 이상
+ *
+ *  배지 자체가 「그 시즌 경기 20회 이상」을 이미 요구하므로, 작품 3장에는
+ *  경기 수 조건을 걸지 않는다. 조건을 두 번 거는 셈이 된다. */
 export function mentorCredentials(handle: string): MentorCredentialRow[] {
   const cached = credentialCache.get(handle)
   if (cached) return cached
@@ -223,14 +268,14 @@ export function mentorCredentials(handle: string): MentorCredentialRow[] {
   if (Number.isFinite(c)) {
     const mine = worksByCreatorIndex(c)
     for (const s of STYLES) {
-      const pool = mine.filter((w) => w.styleId === s.id && w.matchCount >= RANKING_THRESHOLD)
-      if (pool.length < 3) continue
-      const qualified = pool.filter((w) => w.rating >= MENTOR_THRESHOLD).length
-      if (qualified < 2) continue
+      const pool = mine.filter((w) => w.styleId === s.id)
+      if (pool.length < MENTOR_MIN_WORKS) continue
+      const badges = pool.reduce((sum, w) => sum + seasonBadges(w.workId), 0)
+      if (badges < MENTOR_BADGE_MIN) continue
 
       const top = [...pool].sort((a, b) => b.rating - a.rating).slice(0, 3)
       const score = Math.round(top.reduce((sum, w) => sum + w.rating, 0) / top.length)
-      out.push({ styleId: s.id, tier: tierOf(score), works: pool.length, qualified, score })
+      out.push({ styleId: s.id, tier: tierOf(score), works: pool.length, badges, score })
     }
     out.sort((a, b) => b.score - a.score)
   }
@@ -1629,7 +1674,8 @@ export function mentorProfile(userId: string) {
     price: mentorPriceOf(userId),
     ...responseStatsOf(userId),
     credentials: creds,
-    threshold: MENTOR_THRESHOLD,
+    badgeWindow: MENTOR_BADGE_WINDOW,
+    badgesRequired: MENTOR_BADGE_MIN,
     bestWorks: [...mine]
       .filter((w) => creds.some((x) => x.styleId === w.styleId))
       .sort((a, b) => b.rating - a.rating)

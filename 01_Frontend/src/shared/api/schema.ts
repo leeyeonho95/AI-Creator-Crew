@@ -820,8 +820,8 @@ export const MentorCredentialSchema = z.object({
   tier: TierSchema,
   /** 이 스타일 작품 수 */
   works: z.number(),
-  /** 그중 기준 레이팅을 넘은 수 */
-  qualified: z.number(),
+  /** 최근 12개 시즌 동안 받은 배지 수 (-167 확정). 같은 작품이 여러 시즌 받아도 각각 센다 */
+  badges: z.number(),
   /** 상위 3작 평균. §6.4 와 같은 계산 */
   score: z.number(),
 })
@@ -887,7 +887,10 @@ export const MentorProfileSchema = z.object({
   /** 자격 근거. 스타일별로 한 줄씩 */
   credentials: z.array(MentorCredentialSchema),
   /** 기준 레이팅. 🟡 미결 12 — 값이 확정되면 서버가 내려준다 */
-  threshold: z.number(),
+  /** 자격을 볼 때 거슬러 보는 시즌 수 (-167 확정) */
+  badgeWindow: z.number(),
+  /** 그 안에서 필요한 배지 수 */
+  badgesRequired: z.number(),
   bestWorks: z.array(
     z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string(), rating: z.number() }),
   ),
