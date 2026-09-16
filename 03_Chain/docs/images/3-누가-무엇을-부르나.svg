@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="680" height="396" viewBox="0 0 680 396" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="422" viewBox="0 0 680 422" role="img">
   <title>사용자가 직접 부르는 함수와 서버가 부르는 함수</title>
   <style>
     .t  { font: 400 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
@@ -27,7 +27,7 @@
   <rect x="40" y="110" width="180" height="180" rx="4" class="box"/>
   <text class="ts" x="56" y="132">쓰는 쪽 — 본인만</text>
   <text class="ts" x="56" y="158">spend</text><text class="ts" x="204" y="158" text-anchor="end">소각</text>
-  <text class="ts" x="56" y="180">transfer</text><text class="ts" x="204" y="180" text-anchor="end">송금</text>
+  <text class="ts" x="56" y="180">transfer</text><text class="ts" x="204" y="180" text-anchor="end">송금 · ERC-20 표준</text>
   <text class="ts" x="56" y="202">request</text><text class="ts" x="204" y="202" text-anchor="end">멘토링 예치</text>
   <text class="ts" x="56" y="224">decline</text><text class="ts" x="204" y="224" text-anchor="end">거절</text>
   <text class="ts" x="56" y="246">refund</text><text class="ts" x="204" y="246" text-anchor="end">반환</text>
@@ -57,4 +57,5 @@
   <text class="ts" x="40" y="336">소각은 _burn(msg.sender) 라 우리가 남의 토큰을 태울 수 없다</text>
   <text class="ts" x="40" y="358">refund 는 권한을 안 본다 — 서버가 죽어도 멘티가 직접 돈을 꺼낸다</text>
   <text class="ts" x="40" y="380">보상은 서버가 부른다 — 10쌍마다 팝업이 뜨면 투표가 굴러가지 않는다</text>
+  <text class="ts" x="40" y="402">transfer 만 ERC-20 표준이다 — 우리가 만들지도, 막지도 못한다</text>
 </svg>
