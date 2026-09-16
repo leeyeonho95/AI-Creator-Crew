@@ -13,15 +13,24 @@ export type Role = z.infer<typeof RoleSchema>
 
 export const TierSchema = z.enum(['BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'])
 
-/** GET /api/me */
+/** GET /api/users/me — 로그인 상태의 기준이다. 401 이면 비로그인.
+ *
+ *  **서버가 보장하는 건 위 넷뿐이다** (MR !23 계약). handle·tokenBalance·
+ *  profileImage·walletAddress 는 아직 백엔드 사용자 계약이 아니라서 선택으로 둔다.
+ *  없으면 화면이 그 부분만 접고 나머지는 그대로 돈다 — 필수로 두면 실서버에
+ *  붙는 순간 파싱이 통째로 깨진다.
+ *
+ *  ⚠ 서버가 필드를 채우기 시작하면 하나씩 필수로 되돌린다. 지갑은 BE -219. */
 export const MeSchema = z.object({
   id: z.string(),
-  handle: z.string(),
   nickname: z.string(),
   role: RoleSchema,
-  tokenBalance: z.number(),
-  profileImage: z.string().nullable(),
-  walletAddress: z.string().nullable(),
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'DELETED']).optional(),
+
+  handle: z.string().optional(),
+  tokenBalance: z.number().optional(),
+  profileImage: z.string().nullable().optional(),
+  walletAddress: z.string().nullable().optional(),
 })
 export type Me = z.infer<typeof MeSchema>
 
@@ -228,8 +237,9 @@ export const AuthResultSchema = z.object({
 })
 export type AuthResult = z.infer<typeof AuthResultSchema>
 
-/** 붙일 소셜 제공자. 늘어나면 여기만 고친다 */
-export const OAuthProviderSchema = z.enum(['google', 'kakao'])
+/** 붙일 제공자. 늘어나면 여기만 고친다.
+ *  ssafy 가 1차 경로다 — 교육생 계정이 이미 있으므로 가입 절차가 없다 */
+export const OAuthProviderSchema = z.enum(['ssafy', 'google', 'kakao'])
 export type OAuthProvider = z.infer<typeof OAuthProviderSchema>
 
 /* ── 스튜디오 ─────────────────────────────────────────────────
@@ -272,34 +282,6 @@ export const StudioModelListSchema = z.array(StudioModelSchema)
 export const ChainActionSchema = z.enum(['STUDIO_GENERATE', 'MENTORING_ESCROW', 'PROMPT_PURCHASE'])
 export type ChainAction = z.infer<typeof ChainActionSchema>
 
-/** GET /api/chain/sign-payload?action=…&amount=…
- *
- *  **domain·types·nonce 를 프론트가 조립하지 않는다.** 필드 하나만 어긋나도
- *  서명 검증이 실패하고 원인을 찾기 어렵다. 서버가 완성본을 내려준다.
- *  받은 그대로 `signTypedData` 에 넘긴다. 블록체인 2차 회신 B-1·B-3 */
-export const SignPayloadSchema = z.object({
-  domain: z.object({
-    name: z.string(),
-    version: z.string(),
-    chainId: z.number(),
-    /** 행위마다 다르다 — 차감은 CrewToken, 멘토링은 MentoringEscrow */
-    verifyingContract: z.string(),
-  }),
-  types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
-  primaryType: z.string(),
-  message: z.record(z.string(), z.unknown()),
-})
-export type SignPayload = z.infer<typeof SignPayloadSchema>
-
-/** POST /api/chain/relay — 항상 Spring 으로. Node 로 직접 보내지 않는다.
- *
- *  **즉시 확정이 아니다.** `TX_PENDING` 이 먼저 오고 블록에 들어가면 바뀐다
- *  (Sepolia 약 12초). 화면은 낙관적으로 반영하고 나중에 정정한다. */
-export const RelayAckSchema = z.object({
-  status: z.enum(['TX_PENDING', 'CONFIRMED', 'FAILED']),
-  txHash: z.string().nullable(),
-})
-
 /** POST /api/studio/generate → 202 */
 export const GenerateAckSchema = z.object({
   jobId: z.string(),
@@ -307,6 +289,15 @@ export const GenerateAckSchema = z.object({
    *  다른 탭에서 동시에 쓰면 어긋난다. BE 협의 ★스튜디오 E-1 */
   holdAmount: z.number(),
   balanceAfterHold: z.number(),
+})
+
+/** POST /api/studio/jobs/:id/settle — 소각 트랜잭션 보고 후의 확정 결과.
+ *
+ *  **즉시 확정이 아닐 수 있다.** 서버가 영수증을 기다리는 동안 `PENDING` 이 온다.
+ *  화면은 낙관적으로 넘어가고 잔액은 서버 값으로 정정한다. */
+export const SettleAckSchema = z.object({
+  status: z.enum(['CONFIRMED', 'PENDING']),
+  balanceAfterSpend: z.number().nullable(),
 })
 
 /** GET /api/studio/jobs/:id — 2초 간격 폴링, 120초 상한. BE 협의 2-12 */
@@ -593,3 +584,557 @@ export const WorkReportSchema = z.object({
 export type WorkReport = z.infer<typeof WorkReportSchema>
 export type Opponent = z.infer<typeof OpponentSchema>
 export type Pattern = z.infer<typeof PatternSchema>
+
+/* ── 계정 · 프로필 · 토큰 ───────────────────────────────────
+ *
+ * SC-24 내 프로필 · SC-25 공개 프로필 · SC-26 토큰 내역 · SC-27 내 정보
+ */
+
+/** 한 스타일에서의 내 성적 */
+export const StyleStandingSchema = z.object({
+  styleId: z.string(),
+  tier: TierSchema,
+  /** 상위 3개 작품 평균. §6.4 */
+  score: z.number(),
+  rank: z.number().nullable(),
+  total: z.number(),
+  /** 지난주 대비. 처음이면 null */
+  delta: z.number().nullable(),
+  works: z.number(),
+})
+export type StyleStanding = z.infer<typeof StyleStandingSchema>
+
+/** GET /api/me/profile — SC-24 */
+export const MyProfileSchema = z.object({
+  handle: z.string(),
+  nickname: z.string(),
+  profileImage: z.string().nullable(),
+  /** 가장 높은 스타일의 티어. 없으면 null */
+  topTier: TierSchema.nullable(),
+  tokenBalance: z.number(),
+  standings: z.array(StyleStandingSchema),
+  activity: z.object({
+    /** 내가 비교한 쌍 수 */
+    comparedPairs: z.number(),
+    works: z.number(),
+    mentorings: z.number(),
+    joinedAt: z.string(),
+  }),
+  /** 최근 올린 작품 */
+  recentWorks: z.array(z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string() })),
+})
+export type MyProfile = z.infer<typeof MyProfileSchema>
+
+/** GET /api/users/:handle — SC-25. **로그인 없이 열린다** */
+export const PublicProfileSchema = z.object({
+  handle: z.string(),
+  nickname: z.string(),
+  profileImage: z.string().nullable(),
+
+  /** **숫자가 아니라 문장으로.**
+   *
+   *  「레이팅 1840」 은 처음 보는 사람에게 아무 의미가 없다. 발주자나 채용
+   *  담당이 보는 화면이라 설명이 붙어야 한다. 문장은 서버가 만든다 —
+   *  상위 몇 %인지는 전체 분포를 알아야 나온다. */
+  headline: z.string(),
+
+  standings: z.array(StyleStandingSchema),
+  /** 레이팅 상위 6작 */
+  bestWorks: z.array(
+    z.object({
+      workId: z.string(),
+      thumbUrl: z.string(),
+      styleId: z.string(),
+      rating: z.number(),
+    }),
+  ),
+  activity: z.object({
+    matches: z.number(),
+    works: z.number(),
+    joinedAt: z.string(),
+  }),
+  /** 멘토 자격이 있고 본인이 켜둔 경우에만 */
+  mentor: z.object({ price: z.number() }).nullable(),
+  /** 이 숫자가 조작이 아님을 확인하는 시즌 */
+  verify: z.object({ styleSlug: z.string(), seasonNo: z.number() }).nullable(),
+})
+export type PublicProfile = z.infer<typeof PublicProfileSchema>
+
+/** 토큰이 움직인 이유. 화면 문구는 프론트가 정한다 */
+export const LedgerReasonSchema = z.enum([
+  'SIGNUP',
+  'VOTE_SESSION',
+  'GAME',
+  'STUDIO_GENERATE',
+  'MENTORING_PAY',
+  'MENTORING_EARN',
+  'PROMPT_BUY',
+  'PROMPT_SELL',
+])
+export type LedgerReason = z.infer<typeof LedgerReasonSchema>
+
+export const LedgerRowSchema = z.object({
+  id: z.string(),
+  reason: LedgerReasonSchema,
+  /** 받으면 양수, 쓰면 음수 */
+  amount: z.number(),
+  balanceAfter: z.number(),
+  at: z.string(),
+  /** 온체인에 올라간 것만. 없으면 오프체인 적립 */
+  txHash: z.string().nullable(),
+})
+export type LedgerRow = z.infer<typeof LedgerRowSchema>
+
+/** GET /api/me/wallet — SC-26. 내 작품과 같은 번호 쪽이다 */
+export const WalletSchema = z.object({
+  balance: z.number(),
+  earned: z.number(),
+  spent: z.number(),
+  walletAddress: z.string().nullable(),
+  items: z.array(LedgerRowSchema),
+  total: z.number(),
+  page: z.number(),
+  size: z.number(),
+})
+export type Wallet = z.infer<typeof WalletSchema>
+
+/** GET·PATCH /api/me/settings — SC-27 */
+export const SettingsSchema = z.object({
+  nickname: z.string(),
+  handle: z.string(),
+  profileImage: z.string().nullable(),
+
+  /** 공개 범위 */
+  publicProfile: z.boolean(),
+  /** **꺼도 레이팅은 쌓인다.** 이름만 순위표에서 빠진다 */
+  rankVisible: z.boolean(),
+  promptDefault: z.enum(['public', 'for_sale', 'private']),
+
+  /** 멘토 자격은 자동으로 열린다. 없으면 이 칸이 아예 안 나온다 */
+  mentor: z
+    .object({
+      active: z.boolean(),
+      price: z.number(),
+      dailyLimit: z.number(),
+    })
+    .nullable(),
+
+  notify: z.object({
+    mentoringRequest: z.boolean(),
+    mentoringAnswer: z.boolean(),
+    tierChange: z.boolean(),
+    weeklyDigest: z.boolean(),
+  }),
+})
+export type Settings = z.infer<typeof SettingsSchema>
+
+/* ── 안목 게임 ──────────────────────────────────────────────
+ *
+ * **진행 중인 투표의 결과를 맞히는 게임이 아니다.** 이미 확정된 과거
+ * 레이팅만 쓴다. 「지금 투표 중인 쌍을 맞혀라」로 만들면 사람들이 자기
+ * 취향이 아니라 다수를 찍기 시작해 데이터가 오염된다. §8.4
+ */
+
+export const GameDifficultySchema = z.enum(['easy', 'normal', 'hard'])
+export type GameDifficulty = z.infer<typeof GameDifficultySchema>
+
+/** SC-09 어느 쪽이 레이팅이 높을까 */
+export const RatingQuizSchema = z.object({
+  quizId: z.string(),
+  index: z.number(),
+  total: z.number(),
+  difficulty: GameDifficultySchema,
+  reward: z.number(),
+  /** 정답은 안 내려온다. 채점은 서버가 한다 */
+  works: z.tuple([
+    z.object({ workId: z.string(), mediumUrl: z.string(), width: z.number(), height: z.number() }),
+    z.object({ workId: z.string(), mediumUrl: z.string(), width: z.number(), height: z.number() }),
+  ]),
+})
+export type RatingQuiz = z.infer<typeof RatingQuizSchema>
+
+/** 채점 응답에 같이 실려 오는 판 전체 진행 상황.
+ *
+ *  **결과 조회를 따로 두지 않는다.** 마지막 문제를 채점한 응답이 곧
+ *  최종 성적이다. 한 번 더 부르면 라운드가 끝난 게임을 다시 물어야 한다. */
+export const GameTallySchema = z.object({
+  /** 지금까지 맞힌 수 */
+  correctCount: z.number(),
+  /** 이번 판에서 번 토큰 누계 */
+  totalEarned: z.number(),
+  /** 이번 판의 총 문제 수 */
+  total: z.number(),
+  /** 마지막 문제였다. 화면이 결과로 넘어간다 */
+  done: z.boolean(),
+})
+export type GameTally = z.infer<typeof GameTallySchema>
+
+export const RatingAnswerSchema = GameTallySchema.extend({
+  correct: z.boolean(),
+  winnerId: z.string(),
+  /** 정답 공개 시 실제 레이팅과 차이를 보여준다 */
+  ratings: z.record(z.string(), z.number()),
+  gap: z.number(),
+  /** 이번 문제로 번 토큰 */
+  earned: z.number(),
+  streak: z.number(),
+})
+export type RatingAnswer = z.infer<typeof RatingAnswerSchema>
+
+/** SC-10 이 프롬프트의 결과는 */
+export const PromptQuizSchema = z.object({
+  quizId: z.string(),
+  index: z.number(),
+  total: z.number(),
+  reward: z.number(),
+  /** 원문 그대로. 모노스페이스로 보여준다 */
+  prompt: z.string(),
+  /** 정답 1 + 같은 스타일 오답 3. 순서는 서버가 섞는다 */
+  choices: z.array(z.object({ workId: z.string(), thumbUrl: z.string() })),
+})
+export type PromptQuiz = z.infer<typeof PromptQuizSchema>
+
+export const PromptAnswerSchema = GameTallySchema.extend({
+  correct: z.boolean(),
+  answerId: z.string(),
+  /** **어느 단어가 단서였는지.** 이게 없으면 그냥 찍기 게임이다 §8.4 */
+  clues: z.array(z.string()),
+  /** 전체 정답률 */
+  accuracy: z.number(),
+  /** 이번 문제로 번 토큰 */
+  earned: z.number(),
+})
+export type PromptAnswer = z.infer<typeof PromptAnswerSchema>
+
+/* ── 멘토링 ────────────────────────────────────────────────
+ *
+ * 초보가 사고 고수가 판다. §8.7 SC-18 ~ SC-23
+ *
+ * **연락은 플랫폼 안에서만 한다.** 밖에서 거래하면 수수료도 못 받고,
+ * 돈만 받고 잠수해도 못 막고, 응답률 지표도 안 쌓인다. SC-20
+ */
+
+/** 멘토 자격 근거. **숫자로 보여준다** — 「고수입니다」는 아무 말도 아니다 */
+export const MentorCredentialSchema = z.object({
+  styleId: z.string(),
+  tier: TierSchema,
+  /** 이 스타일 작품 수 */
+  works: z.number(),
+  /** 그중 기준 레이팅을 넘은 수 */
+  qualified: z.number(),
+  /** 상위 3작 평균. §6.4 와 같은 계산 */
+  score: z.number(),
+})
+export type MentorCredential = z.infer<typeof MentorCredentialSchema>
+
+/** 목록 카드 한 장. SC-18 */
+export const MentorCardSchema = z.object({
+  userId: z.string(),
+  handle: z.string(),
+  nickname: z.string(),
+  profileImage: z.string().nullable(),
+  topTier: TierSchema,
+  /** 가르치는 스타일 */
+  styleIds: z.array(z.string()),
+  price: z.number(),
+  /** 0~1. 거절은 여기 안 들어간다 — 거절도 응답이다 */
+  responseRate: z.number(),
+  /** 시간 단위. 아직 답한 적 없으면 null */
+  responseHours: z.number().nullable(),
+  answered: z.number(),
+  works: z.array(z.object({ workId: z.string(), thumbUrl: z.string() })),
+  /** **추천 이유.** 내 투표 기록에서 나온다. 없으면 null
+   *
+   *  「최근 투표에서 3번 고른 창작자입니다」 — 이미 그 감각을 좋아한다는 게
+   *  데이터로 증명된 상태다. 가장 전환율이 높을 경로다. SC-18 */
+  pickedByMe: z.number().nullable(),
+})
+export type MentorCard = z.infer<typeof MentorCardSchema>
+
+export const MentorSortSchema = z.enum(['rating', 'response', 'price'])
+export type MentorSort = z.infer<typeof MentorSortSchema>
+
+/** GET /api/mentors?style=…&sort=… — SC-18 */
+export const MentorListSchema = z.object({
+  /** 추천을 목록과 나눠서 내려준다. 섞으면 왜 위에 있는지가 안 보인다 */
+  recommended: z.array(MentorCardSchema),
+  items: z.array(MentorCardSchema),
+  total: z.number(),
+})
+export type MentorList = z.infer<typeof MentorListSchema>
+
+/** 과거 답변 미리보기. 공개에 동의한 것만 */
+export const MentorAnswerPreviewSchema = z.object({
+  threadId: z.string(),
+  styleId: z.string(),
+  question: z.string(),
+  excerpt: z.string(),
+  helpful: z.boolean().nullable(),
+  at: z.string(),
+})
+export type MentorAnswerPreview = z.infer<typeof MentorAnswerPreviewSchema>
+
+/** GET /api/mentors/:userId — SC-19 */
+export const MentorProfileSchema = z.object({
+  userId: z.string(),
+  handle: z.string(),
+  nickname: z.string(),
+  profileImage: z.string().nullable(),
+  price: z.number(),
+  responseRate: z.number(),
+  responseHours: z.number().nullable(),
+  answered: z.number(),
+  /** 자격 근거. 스타일별로 한 줄씩 */
+  credentials: z.array(MentorCredentialSchema),
+  /** 기준 레이팅. 🟡 미결 12 — 값이 확정되면 서버가 내려준다 */
+  threshold: z.number(),
+  bestWorks: z.array(
+    z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string(), rating: z.number() }),
+  ),
+  answers: z.array(MentorAnswerPreviewSchema),
+  /** 오늘 더 받을 수 있는가. 멘토가 정한 하루 한도 */
+  acceptingToday: z.boolean(),
+})
+export type MentorProfile = z.infer<typeof MentorProfileSchema>
+
+/** POST /api/mentorings — SC-20 */
+export const MentorAskResultSchema = z.object({
+  threadId: z.string(),
+  /** 예치된 토큰. 거절·72시간 초과 시 돌아온다 */
+  escrowed: z.number(),
+  balanceAfter: z.number(),
+  expiresAt: z.string(),
+})
+export type MentorAskResult = z.infer<typeof MentorAskResultSchema>
+
+export const MentoringStatusSchema = z.enum([
+  /** 예치 완료, 멘토 응답 대기 */
+  'PENDING',
+  /** 멘토가 수락. 답변 작성 중 */
+  'ACCEPTED',
+  'ANSWERED',
+  'DECLINED',
+  /** 72시간 초과. 자동 반환 */
+  'EXPIRED',
+])
+export type MentoringStatus = z.infer<typeof MentoringStatusSchema>
+
+/** 받은 요청 한 건. SC-21 */
+export const MentoringRequestSchema = z.object({
+  threadId: z.string(),
+  status: MentoringStatusSchema,
+  asker: z.object({ handle: z.string(), nickname: z.string() }),
+  styleId: z.string(),
+  question: z.string(),
+  /** 질문에 붙인 작품. 안 붙일 수도 있다 */
+  work: z.object({ workId: z.string(), thumbUrl: z.string() }).nullable(),
+  price: z.number(),
+  askedAt: z.string(),
+  /** 남은 시간(분). 지나면 자동 반환이라 멘토가 알아야 한다 */
+  minutesLeft: z.number(),
+})
+export type MentoringRequest = z.infer<typeof MentoringRequestSchema>
+
+/** GET /api/mentorings/inbox — SC-21 */
+export const MentorInboxSchema = z.object({
+  items: z.array(MentoringRequestSchema),
+  /** 오늘 받은 수 / 하루 한도 */
+  todayCount: z.number(),
+  dailyLimit: z.number(),
+  responseRate: z.number(),
+})
+export type MentorInbox = z.infer<typeof MentorInboxSchema>
+
+/** GET /api/mentorings/:id — SC-22 */
+export const MentoringThreadSchema = z.object({
+  threadId: z.string(),
+  status: MentoringStatusSchema,
+  /** 내가 어느 쪽인가. 화면이 통째로 갈린다 */
+  myRole: z.enum(['asker', 'mentor']),
+  mentor: z.object({ userId: z.string(), handle: z.string(), nickname: z.string() }),
+  asker: z.object({ handle: z.string(), nickname: z.string() }),
+  styleId: z.string(),
+  question: z.string(),
+  work: z
+    .object({ workId: z.string(), thumbUrl: z.string(), width: z.number(), height: z.number() })
+    .nullable(),
+  price: z.number(),
+  askedAt: z.string(),
+
+  answer: z
+    .object({
+      text: z.string(),
+      /** 멘토가 직접 고쳐 본 것. **말보다 이게 빠를 때가 있다** */
+      images: z.array(z.object({ url: z.string(), caption: z.string() })),
+      at: z.string(),
+    })
+    .nullable(),
+
+  /** 요청자가 남긴 평가. 아직이면 null */
+  helpful: z.boolean().nullable(),
+  /** 공개 아카이브 전환 동의. 요청자만 바꿀 수 있다 */
+  archived: z.boolean(),
+  /** 🟡 미결 13 — 수익 분배 비율. 서버가 확정값을 내려준다 */
+  archiveShare: z.object({ mentor: z.number(), asker: z.number() }),
+  minutesLeft: z.number().nullable(),
+})
+export type MentoringThread = z.infer<typeof MentoringThreadSchema>
+
+/* ── 운영 ──────────────────────────────────────────────────
+ *
+ * §8.10 SC-29 ~ SC-32.
+ *
+ * **집계를 고치는 응답은 없다.** 컨트랙트에 그런 함수가 없으므로 API 에도
+ * 화면에도 없어야 한다. 이 원칙이 깨지면 「우리도 못 고칩니다」가 거짓말이
+ * 된다. 제재는 앞으로를 막는 것이지 지난 기록을 지우는 것이 아니다.
+ */
+
+/** 스타일 한 줄의 운영 지표 */
+export const AdminStyleStatSchema = z.object({
+  styleId: z.string(),
+  works: z.number(),
+  matches: z.number(),
+  avgRating: z.number(),
+  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다** */
+  accuracy: z.number(),
+  appeals: z.number(),
+  isActive: z.boolean(),
+})
+export type AdminStyleStat = z.infer<typeof AdminStyleStatSchema>
+
+/** 어뷰징 의심 한 줄. 근거는 **문장으로** 온다 */
+export const AbuseSuspectSchema = z.object({
+  handle: z.string(),
+  nickname: z.string(),
+  /** 「작품 0개, 투표 1,904회, 골드 통과율 38%…」 */
+  reason: z.string(),
+  status: z.enum(['REVIEW', 'REWARD_BLOCKED', 'SUSPENDED']),
+})
+export type AbuseSuspect = z.infer<typeof AbuseSuspectSchema>
+
+/** GET /api/admin/dashboard — SC-29 */
+export const AdminDashboardSchema = z.object({
+  /** 맨 위에 강조한다. **대기열을 비우러 오는 화면이다** */
+  queue: z.object({
+    review: z.number(),
+    reports: z.number(),
+    appeals: z.number(),
+  }),
+  today: z.object({
+    signups: z.number(),
+    uploads: z.number(),
+    sessions: z.number(),
+    generates: z.number(),
+  }),
+  styles: z.array(AdminStyleStatSchema),
+  abuse: z.array(AbuseSuspectSchema),
+  season: z.object({
+    no: z.number(),
+    /** 마감까지 남은 일수 */
+    daysLeft: z.number(),
+    sealAt: z.string(),
+  }),
+})
+export type AdminDashboard = z.infer<typeof AdminDashboardSchema>
+
+/** 반려 사유. **반드시 고르게 한다** — 창작자에게 이유가 가고,
+ *  이의신청 때 판단 근거가 남는다. SC-30 */
+export const RejectReasonSchema = z.enum([
+  'SEXUAL',
+  'VIOLENCE',
+  'HATE',
+  'COPYRIGHT',
+  'NOT_AI',
+  'DUPLICATE',
+  'OTHER',
+])
+export type RejectReason = z.infer<typeof RejectReasonSchema>
+
+export const ReviewTabSchema = z.enum(['pending', 'appeal', 'done'])
+export type ReviewTab = z.infer<typeof ReviewTabSchema>
+
+/** 검수 한 건. SC-30 */
+export const ReviewItemSchema = z.object({
+  workId: z.string(),
+  mediumUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+  creator: z.object({ handle: z.string(), nickname: z.string() }),
+  styleId: z.string(),
+  /** 스튜디오에서 만든 것인지 밖에서 올린 것인지 */
+  source: z.enum(['STUDIO', 'UPLOAD']),
+  /** 자동 판정. **경계 구간만 사람에게 온다** — 0~1 */
+  scores: z.object({ sexual: z.number(), violence: z.number(), hate: z.number() }),
+  /** 이 창작자의 이전 반려 수. 반복인지 처음인지가 판단을 바꾼다 */
+  priorRejections: z.number(),
+  submittedAt: z.string(),
+  /** 이의신청 탭에서만. 창작자가 쓴 반론 */
+  appeal: z
+    .object({ text: z.string(), at: z.string(), rejectedFor: RejectReasonSchema })
+    .nullable(),
+  /** 처리함 탭에서만 */
+  decision: z
+    .object({
+      approved: z.boolean(),
+      reason: RejectReasonSchema.nullable(),
+      note: z.string(),
+      at: z.string(),
+    })
+    .nullable(),
+})
+export type ReviewItem = z.infer<typeof ReviewItemSchema>
+
+/** GET /api/admin/works?tab=… */
+export const ReviewQueueSchema = z.object({
+  items: z.array(ReviewItemSchema),
+  counts: z.object({ pending: z.number(), appeal: z.number(), done: z.number() }),
+})
+export type ReviewQueue = z.infer<typeof ReviewQueueSchema>
+
+export const AdminUserStatusSchema = z.enum(['NORMAL', 'REVIEW', 'REWARD_BLOCKED', 'SUSPENDED'])
+export type AdminUserStatus = z.infer<typeof AdminUserStatusSchema>
+
+/** 유저 한 줄. SC-31 */
+export const AdminUserSchema = z.object({
+  handle: z.string(),
+  nickname: z.string(),
+  joinedAt: z.string(),
+  works: z.number(),
+  votes: z.number(),
+  /** 골드 스탠다드 통과율. **어뷰징 판정의 핵심 숫자다** */
+  goldPassRate: z.number().nullable(),
+  /** 쌍당 평균 초. 너무 빠르면 안 보고 찍는 것이다 */
+  secPerPair: z.number().nullable(),
+  status: AdminUserStatusSchema,
+  /** 판정 근거. **라벨만으로는 판단을 못 한다** */
+  note: z.string().nullable(),
+})
+export type AdminUser = z.infer<typeof AdminUserSchema>
+
+export const AdminUserListSchema = z.object({
+  items: z.array(AdminUserSchema),
+  total: z.number(),
+})
+export type AdminUserList = z.infer<typeof AdminUserListSchema>
+
+/** 분류 이의신청. **창작자가 대표 스타일 변경 1회를 이미 쓴 뒤의 마지막 경로다** */
+export const StyleAppealSchema = z.object({
+  appealId: z.string(),
+  workId: z.string(),
+  thumbUrl: z.string(),
+  fromStyleId: z.string(),
+  toStyleId: z.string(),
+  creator: z.string(),
+  reason: z.string(),
+  /** AI 가 매긴 두 스타일의 점수. 사람이 판단할 근거다 */
+  confidence: z.object({ from: z.number(), to: z.number() }),
+  at: z.string(),
+})
+export type StyleAppeal = z.infer<typeof StyleAppealSchema>
+
+/** GET /api/admin/styles — SC-32 */
+export const AdminStylesSchema = z.object({
+  styles: z.array(AdminStyleStatSchema),
+  appeals: z.array(StyleAppealSchema),
+})
+export type AdminStyles = z.infer<typeof AdminStylesSchema>

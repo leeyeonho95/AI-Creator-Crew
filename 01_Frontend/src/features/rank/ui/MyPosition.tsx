@@ -71,7 +71,7 @@ export function MyPosition({ styleId }: { styleId: string | null }) {
 
 function Bar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-sm border border-line-2 bg-surface px-4 py-3 shadow-sm">
+    <div className="sticky bottom-4 flex flex-wrap items-center gap-x-4 gap-y-1 border border-ink bg-surface px-4 py-3">
       {children}
     </div>
   )

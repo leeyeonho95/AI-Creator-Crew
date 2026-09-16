@@ -21,10 +21,12 @@ export function Chip({ children, selected, count, onRemove, onClick, disabled }:
   return (
     <span
       className={[
-        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors',
+        /* 알약이 아니라 **납작한 딱지**다. 각진 지면에 원형이 섞이면
+           그것만 튀어서 화면이 두 개의 언어를 쓰게 된다 */
+        'inline-flex items-center gap-1.5 border px-3 py-1 text-sm transition-colors',
         selected
-          ? 'border-accent bg-accent text-accent-fg'
-          : 'border-line-2 bg-surface text-ink-2 hover:border-ink-2',
+          ? 'border-ink bg-ink text-bg'
+          : 'border-line-2 bg-surface text-ink-2 hover:border-ink hover:text-ink',
         disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
       ].join(' ')}
       onClick={disabled ? undefined : onClick}

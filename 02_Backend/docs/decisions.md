@@ -28,6 +28,24 @@
 - CORS는 profile별 origin allowlist로 제한하고 credential 허용 시 wildcard origin을 사용하지 않는다.
 - Style은 별도 테이블이 아니라 `tags.category = 'STYLE'`인 Tag로 관리한다.
 
+## 2026-09-14: Topic 후순위 보류
+
+- 상태: 사용자 결정
+- 결정: Topic은 기획 방향이 바뀌어 핵심 흐름에서 빠졌다. `topics` 테이블 정의는 나중에 쓸 수 있으므로 `erd.dbml`에 남기되, 이를 참조하는 FK·API·상태 머신은 구현하지 않는다.
+- 영향: 평가 범위는 `topic_id`가 아니라 대표 STYLE 태그(`style_tag_id`)다. `artworks.topic_id`, `votes.topic_id`, `ranking_snapshots.topic_id`는 만들지 않는다. Topic이 되살아나면 nullable 컬럼을 ALTER로 추가하고 기존 데이터는 전부 일반 범위로 해석한다.
+- 문서: `domain-policy.md`, `state-machine.md`의 Topic 절은 "후순위" 표기만 하고 내용은 보존한다. `feat/BE/artwork-gallery`가 ERD에서 `topics`를 삭제했으므로 머지 시 정의를 복원한다.
+
+## 2026-09-14: Evaluation 설계 기준
+
+- 상태: 설계 결정. 세부는 [Evaluation 설계](features/evaluation/README.md)
+- Rating 수치 규약은 [블록체인 기술 스펙](../../03_Chain/docs/블록체인_기술_스펙.md) 4-1·4-2를 채택한다. 1/1000 단위 `bigint`, 초기 1000000, K 32000/16000(경기 20회 기준), 룩업테이블 기대승률, 0 방향 절단, 하한 0, 무승부 없음. 기존 ERD의 `decimal(12,4)`는 폐기한다. D08은 이 결정으로 종결한다.
+- 시스템 아키텍처 그림의 서비스·DB 분리와 Kafka는 목표 그림이다. 현재는 단일 애플리케이션·단일 DB를 유지하고, `modules/evaluation`은 다른 모듈에 Gradle 의존성을 갖지 않으며 필요한 데이터는 포트 인터페이스로 받아 `app`이 어댑터를 구현한다. Ranking은 evaluation 안의 조회 모델이다.
+- `play_sessions`를 첫 pick 시점에 영속한다(D18 승인 대기). 화면 진입·새로고침만으로 DB 행을 만들지 않는다는 2026-09-08 결정은 유지된다. 보상 멱등키와 일일 한도의 오프체인 정본이 필요하기 때문이다.
+- `pairId`가 곧 1회용 token이다. 별도 token 필드를 두지 않고 DB에는 SHA-256만 저장한다.
+- `user_mission_progress`는 기능목록의 TKN-02(세션 완주 보상)·TKN-03(일일 한도)으로 대체됐으므로 이 Epic에서 생성하지 않는다. D07은 Token 담당 범위로 이관한다.
+- Skip 선택은 API에 두지 않는다. `votes.result`의 `SKIPPED`는 스키마에만 남긴다.
+- 토큰 지급은 evaluation이 `RewardPort`로 요청만 하고 Token(Node) 담당이 소유한다.
+
 **확정 방향**은 첨부에서 명시된 기획, **유지**는 기존 기술 결정, **설계 제안**은 이번에 보완한 검토안, **미정**은 담당자 합의가 필요한 값이다. 제안된 Enum·API·제약도 구현 완료나 팀 승인으로 해석하지 않는다.
 
 ## 2026-09-07: 공모전에서 Creator 성장 플랫폼으로 전환
@@ -142,9 +160,14 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 | D03 | Topic 생성 주체, 등록/투표 기간 겹침 | 기획·BE | Topic 구현 전; 관리자 생성, 독립 기간 제안 |
 | D04 | 파일 크기·형식·해상도, Storage, 썸네일 | BE·Infra·FE | 업로드 구현 전 |
 | D05 | Tag 스키마, 장애 시 투표 풀 진입 | AI·BE | Tagging 전; 성공한 작품만 진입 제안 |
-| D06 | 자기 작품, Pair 재노출·만료, 태그 유사도, 신규 노출 | 기획·BE | Vote 전; 자기 작품 제외, 미완료 Pair는 Redis TTL 보관 |
-| D07 | 일일 유효 투표 목표·보상량·지급 한도 | 기획·BE | 자유 투표와 분리된 지연 생성 MissionProgress; Skip 제외 제안 |
-| D08 | Rating 알고리즘·초기값·정밀도, 최소 표수·동점·상위 % | 기획·BE | Rating 전; 버전 저장, 수치 미확정 |
+| D06 | 자기 작품, Pair 재노출·만료, 태그 유사도, 신규 노출 | 기획·BE | 결정: 본인 제외(VOT-07), 세션 내 중복 금지(VOT-08), 가중 추첨(VOT-04), 격차 분포 7/2/1; 수치는 D15 |
+| D07 | 일일 유효 투표 목표·보상량·지급 한도 | 기획·Token | TKN-02/03으로 대체. Token 담당 범위로 이관 |
+| D08 | Rating 알고리즘·초기값·정밀도, 최소 표수·동점·상위 % | 기획·BE | 결정 완료: 체인 스펙 4-1·4-2 채택. `features/evaluation/README.md` 6절 |
+| D15 | Pair 정책 수치: 최소 작품 수, 세션 TTL, TOP 구간, RECENT 기간, 가중 상수 | 기획·BE | 임시 8장·6시간·상위 30%·30일·+10 |
+| D16 | 보상 경계: `RewardPort` 계약, `reward_claim_id` 공용 시퀀스, finish 임시 응답 | BE·Token·Blockchain | no-op 어댑터, 시퀀스 공유, `tokensEarned 0` + `REWARD_NOT_CONNECTED` |
+| D17 | 시즌 개폐 주체·주기, 게임 출제에 CREATED Snapshot 허용 | 기획·BE | 스타일별 4주 스케줄러 + 관리자 수동 마감, 데모 기간 허용 제안 |
+| D18 | `play_sessions` 첫 pick 시점 영속 | BE | 승인 대기 |
+| D19 | 대표 스타일 변경을 첫 경기 후 금지 | BE(artwork) | 요청 |
 | D09 | ERC-20 또는 DB, 잔액 정본, 가스·지갑·토큰 단위 | 기획·Blockchain·BE | Token 전; 어느 Provider도 운영 기본값으로 확정하지 않음 |
 | D10 | Prompt/답변 가격·분배·환불·재열람 | 기획·BE | 학습 거래 전; 동일 작품 재구매 방지 제안 |
 | D11 | Batch 크기·주기, Leaf·Hash·Snapshot 직렬화, Chain·컨펌 | Blockchain·BE | 봉인 연동 전; 공동 테스트 벡터 필수 |

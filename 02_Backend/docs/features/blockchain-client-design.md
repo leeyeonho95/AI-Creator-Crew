@@ -294,7 +294,7 @@ confirmations = latestBlock - receipt.blockNumber + 1
 ### 9.1 마이그레이션
 
 ```text
-V6__create_blockchain_requests.sql
+V7_1__create_blockchain_requests.sql
 ```
 
 ### 9.2 테이블
@@ -507,7 +507,7 @@ aicc:
 
 ```text
 02_Backend/app/src/main/resources/db/migration/
-  V6__create_blockchain_requests.sql
+  V7_1__create_blockchain_requests.sql
 
 02_Backend/modules/blockchain/src/main/java/com/ssafy/aicc/blockchain/
   application/

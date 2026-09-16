@@ -94,11 +94,11 @@ export default function PlayDonePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-10">
       <header className="text-center">
-        <p className="font-mono text-xs tracking-widest text-mute">
+        <p className="font-mono text-xs text-mute">
           {styleName && <>{styleName} · </>}
           {result.pairsDone || donePairs}쌍 비교
         </p>
-        <h1 className="mt-2 text-2xl text-ink">내가 고른 것들</h1>
+        <h1 className="mt-2 font-display text-3xl text-ink">내가 고른 것들</h1>
         {result.withheldReason ? (
           <p className="mt-3 text-sm text-ink-2">{result.withheldReason}</p>
         ) : (
@@ -128,9 +128,7 @@ export default function PlayDonePage() {
 
           {best && (
             <div className="rounded-sm border border-line bg-surface p-5 text-center">
-              <p className="font-mono text-[11px] tracking-widest text-mute">
-                이 중 레이팅이 가장 높은 작품
-              </p>
+              <p className="text-xs uppercase text-ink-2">이 중 레이팅이 가장 높은 작품</p>
               <p className="mt-2 text-ink">
                 {best.creatorNickname}
                 <span className="ml-2 font-mono text-sm text-ink-2">

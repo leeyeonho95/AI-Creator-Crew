@@ -185,7 +185,100 @@ function creatorAt(i: number): number {
   return SHARE.length
 }
 
+/** 멘토 자격 기준 레이팅.
+ *
+ *  🟡 미결 12. **골드 하한(1200)을 그대로 쓴다** — 임의의 숫자보다 설명이
+ *  된다. 「골드 이상 작품이 두 장」이면 화면에도 그대로 쓸 수 있다. */
+export const MENTOR_THRESHOLD = 1200
+
+/** 인덱스로 작품을 모은다. `workDetail` 을 부르면 안 된다 — 그쪽이
+ *  `isMentor` 를 물어보므로 서로를 부르게 된다 */
+function worksByCreatorIndex(c: number) {
+  return WORKS.filter((_, i) => creatorAt(i) === c)
+}
+
+const credentialCache = new Map<string, MentorCredentialRow[]>()
+
+interface MentorCredentialRow {
+  styleId: string
+  tier: ReturnType<typeof tierOf>
+  works: number
+  qualified: number
+  score: number
+}
+
+/** 명세 §8.7 SC-19 의 세 줄을 그대로 옮긴 것.
+ *
+ *      해당 스타일에 작품 3장 이상
+ *      그중 2장 이상이 기준 레이팅 이상
+ *      각 작품이 20경기 이상
+ */
+export function mentorCredentials(handle: string): MentorCredentialRow[] {
+  const cached = credentialCache.get(handle)
+  if (cached) return cached
+
+  const c = Number(handle.replace(/^creator/, ''))
+  const out: MentorCredentialRow[] = []
+
+  if (Number.isFinite(c)) {
+    const mine = worksByCreatorIndex(c)
+    for (const s of STYLES) {
+      const pool = mine.filter((w) => w.styleId === s.id && w.matchCount >= RANKING_THRESHOLD)
+      if (pool.length < 3) continue
+      const qualified = pool.filter((w) => w.rating >= MENTOR_THRESHOLD).length
+      if (qualified < 2) continue
+
+      const top = [...pool].sort((a, b) => b.rating - a.rating).slice(0, 3)
+      const score = Math.round(top.reduce((sum, w) => sum + w.rating, 0) / top.length)
+      out.push({ styleId: s.id, tier: tierOf(score), works: pool.length, qualified, score })
+    }
+    out.sort((a, b) => b.score - a.score)
+  }
+
+  credentialCache.set(handle, out)
+  return out
+}
+
+export function isMentorHandle(handle: string) {
+  return mentorCredentials(handle).length > 0
+}
+
 export const WORKS = makeWorks(240)
+
+/* 작품마다 다른 프롬프트를 만든다.
+ *
+ * 전에는 공개 프롬프트가 전부 같은 한 문장이었다. 갤러리에서는 안 보이지만
+ * **프롬프트 맞히기(SC-10)가 성립하지 않는다** — 네 선택지가 같은 문제를
+ * 들고 있으면 고를 근거가 없다. 태그와 스타일에서 뽑아 쉼표로 끊는다.
+ * 쉼표 조각이 그대로 단서가 되므로 (`cluesOf`) 조각 하나가 말이 돼야 한다. */
+const PROMPT_MOOD = ['이른 새벽', '늦은 오후', '해질 무렵', '한밤중', '비 갠 직후', '눈 내린 아침']
+const PROMPT_SHOT = [
+  '35mm 광각',
+  '85mm 인물 렌즈',
+  '로우앵글 구도',
+  '부감 시점',
+  '얕은 심도',
+  '역광 실루엣',
+]
+const STYLE_WORD = [
+  '사진 같은 질감',
+  '펜선 일러스트',
+  '셀 애니메이션 채색',
+  '3D 렌더 조명',
+  '수채 번짐',
+  '납작한 도형과 여백',
+  '네온 사이버펑크',
+  '필름 그레인 빈티지',
+]
+
+function promptTextOf(i: number, styleId: string, tags: string[]) {
+  const mood = PROMPT_MOOD[i % PROMPT_MOOD.length]!
+  const shot = PROMPT_SHOT[(i * 3) % PROMPT_SHOT.length]!
+  const style = STYLE_WORD[Number(styleId) - 1] ?? STYLE_WORD[0]!
+  const [a, b] = [tags[0] ?? '골목', tags[1] ?? '빛']
+
+  return `${mood}의 ${a}, ${b} 위로 번지는 빛, ${style}, ${shot}`
+}
 
 export function workDetail(id: string): WorkDetail | null {
   const w = WORKS.find((x) => x.workId === id)
@@ -205,7 +298,7 @@ export function workDetail(id: string): WorkDetail | null {
       nickname: CREATORS[creatorAt(i) - 1]!,
       profileImage: null,
       tier: measuring ? null : (['SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'] as const)[i % 4]!,
-      isMentor: i % 5 === 0,
+      isMentor: isMentorHandle(`creator${creatorAt(i)}`),
     },
     styleId: w.styleId,
     subStyleIds: i % 3 === 0 ? [String(((i + 3) % 8) + 1)] : [],
@@ -220,7 +313,7 @@ export function workDetail(id: string): WorkDetail | null {
       i % 3 === 0
         ? {
             visibility: 'public',
-            text: 'a rainy alley at night, neon reflections, 35mm',
+            text: promptTextOf(i, w.styleId, w.tags),
             model: 'FLUX.1 dev',
           }
         : i % 3 === 1
@@ -847,5 +940,1454 @@ export function workReport(workId: string) {
           .sort((a, b) => b.met - a.met)
           .map((o) => ({ ...asOpponent(o.w), won: o.met - o.lost, lost: o.lost }))
       : [],
+  }
+}
+
+/* ── 계정 · 프로필 · 토큰 ───────────────────────────────────
+ *
+ * 프로필 숫자도 WORKS 에서 실제로 집계한다. 손으로 박으면 랭킹 화면과
+ * 프로필의 숫자가 서로 어긋나도 알아채지 못한다.
+ */
+
+/** 한 사람의 스타일별 성적. 랭킹과 같은 규칙(§6.4)으로 계산한다 */
+export function standingsOf(handle: string) {
+  const out = []
+  for (const s of STYLES) {
+    const board = rankCreators(s.id)
+    const at = board.findIndex((c) => c.handle === handle)
+    if (at < 0) continue
+    const me = board[at]!
+    out.push({
+      styleId: s.id,
+      tier: me.tier,
+      score: me.score,
+      rank: at + 1,
+      total: board.length,
+      // 지난주 대비. 목이라 핸들과 스타일로 만들어낸다
+      delta: (Number(s.id) + handle.length) % 4 === 0 ? null : ((Number(s.id) * 7) % 15) - 6,
+      works: me.countedWorks,
+    })
+  }
+  return out.sort((a, b) => b.score - a.score)
+}
+
+function worksOf(handle: string) {
+  return WORKS.filter((w) => workDetail(w.workId)!.creator.handle === handle)
+}
+
+export function myProfile() {
+  const mine = worksOf(MY_HANDLE)
+  const standings = standingsOf(MY_HANDLE)
+
+  return {
+    handle: MY_HANDLE,
+    nickname: workDetail(mine[0]!.workId)!.creator.nickname,
+    profileImage: null,
+    topTier: standings[0]?.tier ?? null,
+    // 실제 값은 핸들러가 살아 있는 잔액으로 덮는다. 여기는 모양만 맞춘다
+    tokenBalance: ledger[0]?.balanceAfter ?? 0,
+    standings,
+    activity: {
+      comparedPairs: 348,
+      works: mine.length,
+      mentorings: 3,
+      joinedAt: new Date(Date.UTC(2026, 6, 12)).toISOString(),
+    },
+    // 최근 순 — 목에서는 번호가 곧 순서다
+    recentWorks: [...mine]
+      .reverse()
+      .slice(0, 6)
+      .map((w) => ({ workId: w.workId, thumbUrl: w.thumbUrl, styleId: w.styleId })),
+  }
+}
+
+const TIER_KO: Record<string, string> = {
+  BRONZE: '브론즈',
+  SILVER: '실버',
+  GOLD: '골드',
+  PLATINUM: '플래티넘',
+  DIAMOND: '다이아',
+}
+
+/** 백분율을 쓸 수 있는 조건.
+ *
+ *  **「상위 75%」는 자랑이 아니다.** 4명 중 3등을 그렇게 쓰면 자랑처럼
+ *  읽히는데 실제로는 하위권이고, 애초에 모수 4명에서 백분율은 의미가 없다.
+ *  밖에 보내는 포트폴리오라 이런 문장이 나가면 안 된다. */
+const MIN_POOL = 10
+const TOP_CUT = 30
+
+/** 문장형 실적. §8 SC-25
+ *
+ *  숫자가 아니라 문장으로 보여준다 — 「레이팅 1840」 은 처음 보는 사람에게
+ *  아무 의미가 없다. 발주자나 채용 담당이 보는 화면이라 **무엇을 근거로 한
+ *  숫자인지**가 같이 가야 한다. */
+function headlineOf(
+  matches: number,
+  styleName: string,
+  best: { tier: string; rank: number | null; total: number } | undefined,
+  works: number,
+) {
+  if (!best) return `아직 순위에 오르지 않았습니다 · ${works}작 출품`
+
+  const base = `${matches.toLocaleString()}경기 블라인드 평가 기준 ${styleName} 스타일`
+  const pct = best.rank !== null ? Math.max(1, Math.round((best.rank / best.total) * 100)) : 101
+
+  // 모수가 충분하고 실제로 상위일 때만 백분율을 쓴다
+  if (best.total >= MIN_POOL && pct <= TOP_CUT) return `${base} 상위 ${pct}%`
+  return `${base} ${TIER_KO[best.tier] ?? best.tier}`
+}
+
+export function publicProfile(handle: string) {
+  const mine = worksOf(handle)
+  if (mine.length === 0) return null
+
+  const d = workDetail(mine[0]!.workId)!
+  const standings = standingsOf(handle)
+  const best = standings[0]
+  const matches = mine.reduce((sum, w) => sum + w.matchCount, 0)
+
+  const styleName = best ? (STYLES.find((s) => s.id === best.styleId)?.name ?? '') : ''
+  const headline = headlineOf(matches, styleName, best, mine.length)
+
+  return {
+    handle,
+    nickname: d.creator.nickname,
+    profileImage: null,
+    headline,
+    standings,
+    bestWorks: [...mine]
+      .sort((a, b) => b.rating - a.rating)
+      .slice(0, 6)
+      .map((w) => ({
+        workId: w.workId,
+        thumbUrl: w.thumbUrl,
+        styleId: w.styleId,
+        rating: w.rating,
+      })),
+    activity: {
+      matches,
+      works: mine.length,
+      joinedAt: new Date(Date.UTC(2026, 5, 1 + (handle.length % 20))).toISOString(),
+    },
+    mentor: d.creator.isMentor ? { price: 120 } : null,
+    // 이 숫자가 조작이 아님을 확인하는 곳
+    verify: best
+      ? { styleSlug: STYLES.find((s) => s.id === best.styleId)!.slug, seasonNo: 1 }
+      : null,
+  }
+}
+
+/* 토큰 내역.
+ *
+ * **버는 것과 쓰는 것이 섞여 있어야 한다.** 한쪽만 있으면 부호와 색이
+ * 도는지 확인이 안 되고, 사유 필터도 걸어볼 수가 없다. */
+const LEDGER_KINDS = [
+  { reason: 'VOTE_SESSION', amount: 20 },
+  { reason: 'STUDIO_GENERATE', amount: -30 },
+  { reason: 'GAME', amount: 5 },
+  { reason: 'VOTE_SESSION', amount: 20 },
+  { reason: 'MENTORING_PAY', amount: -120 },
+  { reason: 'VOTE_SESSION', amount: 20 },
+  { reason: 'PROMPT_SELL', amount: 80 },
+  { reason: 'STUDIO_GENERATE', amount: -40 },
+  { reason: 'GAME', amount: 5 },
+  { reason: 'MENTORING_EARN', amount: 120 },
+  { reason: 'PROMPT_BUY', amount: -80 },
+  { reason: 'VOTE_SESSION', amount: 20 },
+] as const
+
+export const ledger = (() => {
+  const rows = []
+  let balance = 100
+  rows.push({
+    id: 'L0',
+    reason: 'SIGNUP' as const,
+    amount: 100,
+    balanceAfter: balance,
+    at: new Date(Date.UTC(2026, 6, 12, 2, 0)).toISOString(),
+    txHash: null,
+  })
+
+  for (let i = 0; i < 46; i++) {
+    const k = LEDGER_KINDS[i % LEDGER_KINDS.length]!
+    balance += k.amount
+    rows.push({
+      id: `L${i + 1}`,
+      reason: k.reason,
+      amount: k.amount,
+      balanceAfter: balance,
+      at: new Date(Date.UTC(2026, 6, 13 + Math.floor(i / 2), 3 + (i % 12), 0)).toISOString(),
+      // 지갑 연결 전 적립분은 오프체인 원장에만 있다. 블록체인 협의 B-2
+      txHash: i < 6 ? null : `0x${(0xa1b2c3 + i * 7919).toString(16).padStart(64, '0')}`,
+    })
+  }
+  // 최근 것이 위로
+  return rows.reverse()
+})()
+
+/** 목 설정. PATCH 가 여기에 그대로 반영된다 */
+export const settings = {
+  nickname: '레인',
+  handle: MY_HANDLE,
+  profileImage: null as string | null,
+  publicProfile: true,
+  rankVisible: true,
+  promptDefault: 'public' as 'public' | 'for_sale' | 'private',
+  // 멘토 자격은 자동으로 열린다. 목에서는 열려 있는 쪽을 본다
+  mentor: { active: false, price: 120, dailyLimit: 3 },
+  notify: {
+    mentoringRequest: true,
+    mentoringAnswer: true,
+    tierChange: true,
+    weeklyDigest: false,
+  },
+}
+
+/* ── 투명성 검증 ─────────────────────────────────────────────
+ *
+ * **경기 로그를 실제로 만들어낸다.** 검증 화면은 이 CSV 로 머클 루트와 Elo 를
+ * 다시 계산해 체인 값과 대조한다. 로그가 가짜면 화면이 돌아가는 것처럼 보여도
+ * 재계산이 맞는지 알 수 없다. §6.7 의 matchLog 와 같은 규칙으로 만든다.
+ */
+
+export interface SeasonRow {
+  styleId: string
+  styleSlug: string
+  styleName: string
+  seasonNo: number
+  /** 봉인 전이면 null. 체인 조회는 sealedAt 0 을 돌려준다 */
+  sealedAt: string | null
+  txHash: string | null
+  matchCount: number
+}
+
+export function seasons(): SeasonRow[] {
+  return STYLES.map((s, i) => {
+    const works = WORKS.filter((w) => w.styleId === s.id)
+    const matchCount = works.reduce((n, w) => n + w.matchCount, 0)
+    // 앞 두 스타일만 봉인됐다고 본다. 나머지는 「봉인 대기 중」이 화면에 나와야 한다
+    const sealed = i < 2
+    return {
+      styleId: s.id,
+      styleSlug: s.slug,
+      styleName: s.name,
+      seasonNo: 1,
+      sealedAt: sealed ? new Date(Date.UTC(2026, 8, 1, 0, 0)).toISOString() : null,
+      txHash: sealed ? `0x${(0xbeef + i).toString(16).padStart(64, '0')}` : null,
+      matchCount,
+    }
+  })
+}
+
+/** 시즌 경기 로그 CSV. 헤더 한 줄 + `match_id,work_a,work_b,choice,voted_at`
+ *
+ *  **snake_case 다.** 백엔드_검증_요청.md §2 가 고정한 컬럼명이고 CLI(verify/lib/csv.js)
+ *  도 이 이름만 받는다. 목이 camelCase 였을 때는 rootFromCsv 가 헤더를 안 봐서
+ *  안 드러났다 — 실서버 CSV 로 바꾸는 순간 터졌을 자리다. (2026-09-16) */
+export function seasonLogCsv(styleSlug: string): string | null {
+  const style = STYLES.find((s) => s.slug === styleSlug)
+  if (!style) return null
+
+  const lines = ['match_id,work_a,work_b,choice,voted_at']
+  let id = 1
+
+  for (const me of WORKS.filter((w) => w.styleId === style.id)) {
+    for (const b of matchLog(me)) {
+      // workA < workB 로 정규화한다. 내보내기 시점 규칙이다 §4-3
+      const x = Number(me.workId)
+      const y = Number(b.opp.workId)
+      // 같은 경기가 양쪽에서 두 번 나오지 않게 한쪽만 쓴다
+      if (x > y) continue
+
+      const aWon = b.iWon
+      lines.push(
+        [
+          id++,
+          x,
+          y,
+          aWon ? 0 : 1,
+          Math.floor(Date.UTC(2026, 7, 1 + (id % 28), id % 24) / 1000),
+        ].join(','),
+      )
+    }
+  }
+  return lines.join('\n')
+}
+
+/* ── 안목 게임 ──────────────────────────────────────────────
+ *
+ * **확정된 데이터로만 출제한다.** 경기 20회를 채운 작품만 쓴다 — 아직
+ * 측정 중인 작품으로 문제를 내면 「정답」이 나중에 바뀐다.
+ *
+ * 난이도를 레이팅 차로 가른다. 섞어서 내야 쉬운 문제만 나오지 않는다.
+ */
+
+export const RATING_QUIZ_COUNT = 7
+export const PROMPT_QUIZ_COUNT = 5
+
+/** 레이팅 차가 클수록 쉽고, 쉬울수록 덜 준다. §8.4 SC-09 */
+export function difficultyOf(gap: number) {
+  if (gap >= 600) return { difficulty: 'easy' as const, reward: 2 }
+  if (gap >= 200) return { difficulty: 'normal' as const, reward: 5 }
+  return { difficulty: 'hard' as const, reward: 9 }
+}
+
+/** 게임 한 판. 서버가 정답을 들고 있고 프론트에는 안 준다 */
+interface RatingGame {
+  gameId: string
+  pairs: Array<{ a: string; b: string }>
+  answers: string[]
+  at: number
+  correct: number
+  streak: number
+  earned: number
+}
+const ratingGames = new Map<string, RatingGame>()
+
+export function startRatingGame(): RatingGame {
+  // 확정된 것만. 측정 중인 작품이 섞이면 정답이 나중에 바뀐다
+  const pool = shuffle(WORKS.filter((w) => w.matchCount >= RANKING_THRESHOLD))
+
+  const pairs: Array<{ a: string; b: string }> = []
+  const answers: string[] = []
+
+  /* 난이도를 섞는다. 무작위로 두 장 뽑으면 대부분 차가 커서 쉬운 문제만
+     나온다 — 어려운 문제가 있어야 보상 차등이 의미를 갖는다 */
+  const want: Array<'easy' | 'normal' | 'hard'> = [
+    'easy',
+    'hard',
+    'normal',
+    'hard',
+    'normal',
+    'easy',
+    'hard',
+  ]
+
+  for (const level of want.slice(0, RATING_QUIZ_COUNT)) {
+    const found = pickPair(pool, level, pairs)
+    if (!found) continue
+    pairs.push(found)
+    const [wa, wb] = [byId(found.a)!, byId(found.b)!]
+    answers.push(wa.rating >= wb.rating ? wa.workId : wb.workId)
+  }
+
+  const game: RatingGame = {
+    gameId: `G${ratingGames.size + 1}`,
+    pairs,
+    answers,
+    at: 0,
+    correct: 0,
+    streak: 0,
+    earned: 0,
+  }
+  ratingGames.set(game.gameId, game)
+  return game
+}
+
+function byId(id: string) {
+  return WORKS.find((w) => w.workId === id)
+}
+
+function pickPair(
+  pool: typeof WORKS,
+  level: 'easy' | 'normal' | 'hard',
+  used: Array<{ a: string; b: string }>,
+) {
+  const seen = new Set(used.flatMap((p) => [p.a, p.b]))
+  for (let i = 0; i < pool.length; i++) {
+    for (let j = i + 1; j < pool.length; j++) {
+      const a = pool[i]!
+      const b = pool[j]!
+      if (seen.has(a.workId) || seen.has(b.workId)) continue
+      if (difficultyOf(Math.abs(a.rating - b.rating)).difficulty !== level) continue
+      return { a: a.workId, b: b.workId }
+    }
+  }
+  return null
+}
+
+export function ratingQuiz(gameId: string) {
+  const g = ratingGames.get(gameId)
+  if (!g || g.at >= g.pairs.length) return null
+
+  const p = g.pairs[g.at]!
+  const [a, b] = [byId(p.a)!, byId(p.b)!]
+  const { difficulty, reward } = difficultyOf(Math.abs(a.rating - b.rating))
+
+  return {
+    quizId: `${gameId}-${g.at}`,
+    index: g.at + 1,
+    total: g.pairs.length,
+    difficulty,
+    reward,
+    works: [
+      { workId: a.workId, mediumUrl: a.thumbUrl, width: a.width, height: a.height },
+      { workId: b.workId, mediumUrl: b.thumbUrl, width: b.width, height: b.height },
+    ] as const,
+  }
+}
+
+export function answerRating(gameId: string, pick: string) {
+  const g = ratingGames.get(gameId)
+  if (!g || g.at >= g.pairs.length) return null
+
+  const p = g.pairs[g.at]!
+  const winnerId = g.answers[g.at]!
+  const [a, b] = [byId(p.a)!, byId(p.b)!]
+  const gap = Math.abs(a.rating - b.rating)
+  const { reward } = difficultyOf(gap)
+  const correct = pick === winnerId
+
+  g.at++
+  if (correct) {
+    g.correct++
+    g.streak++
+    g.earned += reward
+  } else {
+    g.streak = 0
+  }
+
+  return {
+    correct,
+    winnerId,
+    // 정답 공개 시 실제 레이팅과 차이를 보여준다
+    ratings: { [a.workId]: a.rating, [b.workId]: b.rating },
+    gap,
+    earned: correct ? reward : 0,
+    streak: g.streak,
+    correctCount: g.correct,
+    done: g.at >= g.pairs.length,
+    totalEarned: g.earned,
+    total: g.pairs.length,
+  }
+}
+
+/* 프롬프트 게임.
+ *
+ * **비공개 프롬프트를 게임으로 흘리면 안 된다.** 창작자가 공개를 꺼리게
+ * 된다. `visibility === 'public'` 인 것만 출제한다. §8.4 SC-10 */
+interface PromptGame {
+  gameId: string
+  items: Array<{ answer: string; choices: string[]; prompt: string; clues: string[] }>
+  at: number
+  correct: number
+  earned: number
+}
+const promptGames = new Map<string, PromptGame>()
+
+/** 프롬프트에서 단서 단어를 뽑는다.
+ *
+ *  🟡 미결 — 자동으로 찾을지 출제 시 손으로 표시할지. 목에서는 쉼표로 끊은
+ *     조각 중 긴 것을 고른다. **단서 표시가 이 게임의 값이라** 없으면
+ *     그냥 찍기 게임이 된다. */
+function cluesOf(prompt: string) {
+  return prompt
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 4)
+    .slice(0, 2)
+}
+
+export const PROMPT_REWARD = 5
+
+export function startPromptGame() {
+  // 프롬프트가 공개된 작품만
+  const open = WORKS.filter((w) => {
+    const d = workDetail(w.workId)!
+    return d.prompt.visibility === 'public'
+  })
+
+  const items: PromptGame['items'] = []
+  for (const w of shuffle(open).slice(0, PROMPT_QUIZ_COUNT)) {
+    const d = workDetail(w.workId)!
+    if (d.prompt.visibility !== 'public') continue
+
+    // 오답은 같은 스타일에서. 다른 스타일이면 그림만 보고 걸러진다
+    const wrong = shuffle(WORKS.filter((x) => x.styleId === w.styleId && x.workId !== w.workId))
+      .slice(0, 3)
+      .map((x) => x.workId)
+    if (wrong.length < 3) continue
+
+    items.push({
+      answer: w.workId,
+      choices: shuffle([w.workId, ...wrong]),
+      prompt: d.prompt.text,
+      clues: cluesOf(d.prompt.text),
+    })
+  }
+
+  const game: PromptGame = {
+    gameId: `P${promptGames.size + 1}`,
+    items,
+    at: 0,
+    correct: 0,
+    earned: 0,
+  }
+  promptGames.set(game.gameId, game)
+  return game
+}
+
+export function promptQuiz(gameId: string) {
+  const g = promptGames.get(gameId)
+  if (!g || g.at >= g.items.length) return null
+  const it = g.items[g.at]!
+
+  return {
+    quizId: `${gameId}-${g.at}`,
+    index: g.at + 1,
+    total: g.items.length,
+    reward: PROMPT_REWARD,
+    prompt: it.prompt,
+    choices: it.choices.map((id) => ({ workId: id, thumbUrl: byId(id)!.thumbUrl })),
+  }
+}
+
+export function answerPrompt(gameId: string, pick: string) {
+  const g = promptGames.get(gameId)
+  if (!g || g.at >= g.items.length) return null
+  const it = g.items[g.at]!
+  const correct = pick === it.answer
+
+  g.at++
+  if (correct) {
+    g.correct++
+    g.earned += PROMPT_REWARD
+  }
+
+  return {
+    correct,
+    answerId: it.answer,
+    clues: it.clues,
+    // 목이라 만들어낸 값이다. 실제로는 전체 응답에서 나온다
+    accuracy: 0.38 + ((Number(it.answer) % 7) * 5) / 100,
+    earned: correct ? PROMPT_REWARD : 0,
+    correctCount: g.correct,
+    done: g.at >= g.items.length,
+    totalEarned: g.earned,
+    total: g.items.length,
+  }
+}
+
+/* ── 멘토링 ────────────────────────────────────────────────
+ *
+ * 초보가 사고 고수가 판다. §8.7
+ *
+ * **자격을 손으로 박지 않는다.** 전에는 `isMentor: i % 5 === 0` 이라
+ * 작품 번호로 갈렸다 — 같은 사람이 작품마다 멘토였다 아니었다 했다.
+ * 명세의 조건을 그대로 계산한다.
+ */
+
+export function mentorHandles() {
+  return CREATORS.map((_, i) => `creator${i + 1}`).filter(isMentorHandle)
+}
+
+/** 가격은 실력을 따라간다. 목이라 만들어내되 **순서가 뒤집히면 안 된다** —
+ *  정렬 화면에서 가격순과 레이팅순이 똑같이 나오면 정렬이 도는지 알 수 없으므로
+ *  일부러 조금 흔든다 */
+function mentorPriceOf(handle: string) {
+  const best = mentorCredentials(handle)[0]
+  if (!best) return 0
+  const c = Number(handle.replace(/^creator/, ''))
+  return Math.round((40 + (best.score - 1100) / 4 + ((c * 37) % 7) * 15) / 10) * 10
+}
+
+/** 응답 지표. **거절은 응답률을 깎지 않는다** — 거절도 응답이다.
+ *  깎으면 멘토가 거절 대신 방치하게 되고, 그게 요청자에게 더 나쁘다 */
+function responseStatsOf(handle: string) {
+  const c = Number(handle.replace(/^creator/, ''))
+  return {
+    responseRate: Math.min(0.99, 0.72 + ((c * 17) % 28) / 100),
+    responseHours: 3 + ((c * 11) % 38),
+    answered: 4 + ((c * 13) % 37),
+  }
+}
+
+/* 내가 투표에서 고른 창작자.
+ *
+ * **이미 그 사람 감각을 좋아한다는 게 데이터로 증명된 상태다.** 가장
+ * 전환율이 높을 경로라 목록 맨 위로 올린다. SC-18
+ *
+ * 실제로는 투표 로그에서 나온다. 목에서는 고정해 둔다 — 로그를 뒤져 만들면
+ * 새로고침마다 추천이 바뀌어서 화면 확인이 안 된다. */
+const MY_PICKS: Record<string, number> = { creator2: 4, creator4: 3 }
+
+function mentorCardOf(handle: string) {
+  const creds = mentorCredentials(handle)
+  const best = creds[0]!
+  const c = Number(handle.replace(/^creator/, ''))
+  const stats = responseStatsOf(handle)
+  const mine = worksByCreatorIndex(c)
+
+  return {
+    userId: handle,
+    handle,
+    nickname: CREATORS[c - 1]!,
+    profileImage: null,
+    topTier: best.tier,
+    styleIds: creds.map((x) => x.styleId),
+    price: mentorPriceOf(handle),
+    ...stats,
+    // 대표작 3장. 가르치는 스타일에서만 고른다 — 멘토 카드의 그림은 광고가
+    // 아니라 자격 근거다
+    works: [...mine]
+      .filter((w) => creds.some((x) => x.styleId === w.styleId))
+      .sort((a, b) => b.rating - a.rating)
+      .slice(0, 3)
+      .map((w) => ({ workId: w.workId, thumbUrl: w.thumbUrl })),
+    pickedByMe: MY_PICKS[handle] ?? null,
+  }
+}
+
+export function mentorList(styleId: string | null, sort: 'rating' | 'response' | 'price') {
+  // 나 자신은 목록에 없다. 자기한테 물어볼 수는 없다
+  let cards = mentorHandles()
+    .filter((h) => h !== MY_HANDLE)
+    .map(mentorCardOf)
+
+  if (styleId) cards = cards.filter((c) => c.styleIds.includes(styleId))
+
+  const score = (h: string) => mentorCredentials(h)[0]?.score ?? 0
+  const by = {
+    rating: (a: (typeof cards)[number], b: (typeof cards)[number]) =>
+      score(b.handle) - score(a.handle),
+    response: (a: (typeof cards)[number], b: (typeof cards)[number]) =>
+      b.responseRate - a.responseRate,
+    price: (a: (typeof cards)[number], b: (typeof cards)[number]) => a.price - b.price,
+  }[sort]
+
+  const sorted = [...cards].sort(by)
+
+  return {
+    // 추천은 목록과 나눠서 내려준다. 섞으면 왜 위에 있는지가 안 보인다
+    recommended: sorted.filter((c) => c.pickedByMe !== null),
+    items: sorted,
+    total: sorted.length,
+  }
+}
+
+/** 하루 한도. 멘토가 설정에서 정한다 (SC-27 `mentor.dailyLimit`) */
+const MENTOR_DAILY_LIMIT = 3
+
+/* 과거 답변 미리보기.
+ *
+ * **공개에 동의한 것만 보인다.** 요청자 동의 없이 질문을 노출하면 아무도
+ * 동의하지 않게 되고, 그러면 공개 아카이브 자체가 안 굴러간다. SC-22 */
+const ANSWER_SEEDS = [
+  {
+    q: '색이 탁해 보이는데 어디를 손봐야 할까요',
+    a: '탁한 게 아니라 중간 톤이 너무 넓습니다. 하이라이트와 그림자 폭을 각각 15%씩 밀어보세요. 채도를 올리는 건 그 다음입니다',
+  },
+  {
+    q: '구도가 심심하다는 말을 자주 듣습니다',
+    a: '주제가 정확히 가운데 있습니다. 한 칸만 옆으로 옮기고 시선이 빠져나갈 길을 한쪽에 비워두면 달라집니다',
+  },
+  {
+    q: '같은 프롬프트인데 결과가 매번 다릅니다',
+    a: '수식어를 앞에 몰아 쓰셨습니다. 모델은 뒤쪽 토큰을 약하게 봅니다 — 고정하고 싶은 것부터 적으세요',
+  },
+  {
+    q: '인물 손이 계속 망가집니다',
+    a: '손을 프롬프트로 고치려 하지 마세요. 손이 화면에서 차지하는 픽셀이 모자란 겁니다. 크롭을 줄이거나 부분 재생성으로 가세요',
+  },
+  {
+    q: '제 그림이 왜 계속 지는지 모르겠습니다',
+    a: '진 상대를 보면 전부 대비가 높습니다. 썸네일에서 먼저 눈에 들어오는 쪽이 이깁니다 — 본 크기가 아니라 작게 줄여놓고 비교해보세요',
+  },
+]
+
+function answerPreviewsOf(handle: string) {
+  const c = Number(handle.replace(/^creator/, ''))
+  const creds = mentorCredentials(handle)
+  const n = Math.min(3, 1 + (c % 3))
+
+  return Array.from({ length: n }, (_, k) => {
+    const seed = ANSWER_SEEDS[(c * 2 + k) % ANSWER_SEEDS.length]!
+    return {
+      threadId: `A${c}-${k}`,
+      styleId: creds[k % creds.length]!.styleId,
+      question: seed.q,
+      excerpt: seed.a.slice(0, 70) + '…',
+      helpful: k === 2 ? null : true,
+      at: new Date(Date.UTC(2026, 7, 20 + k, 9, 0, 0)).toISOString(),
+    }
+  })
+}
+
+export function mentorProfile(userId: string) {
+  if (!isMentorHandle(userId)) return null
+
+  const c = Number(userId.replace(/^creator/, ''))
+  const creds = mentorCredentials(userId)
+  const mine = worksByCreatorIndex(c)
+
+  return {
+    userId,
+    handle: userId,
+    nickname: CREATORS[c - 1]!,
+    profileImage: null,
+    price: mentorPriceOf(userId),
+    ...responseStatsOf(userId),
+    credentials: creds,
+    threshold: MENTOR_THRESHOLD,
+    bestWorks: [...mine]
+      .filter((w) => creds.some((x) => x.styleId === w.styleId))
+      .sort((a, b) => b.rating - a.rating)
+      .slice(0, 6)
+      .map((w) => ({
+        workId: w.workId,
+        thumbUrl: w.thumbUrl,
+        styleId: w.styleId,
+        rating: w.rating,
+      })),
+    answers: answerPreviewsOf(userId),
+    // 하루 한도를 넘겼는지. 목에서는 한 명만 막아 두고 화면을 확인한다
+    acceptingToday: c !== 3,
+  }
+}
+
+/* ── 멘토링 대화 ───────────────────────────────────────────
+ *
+ * 메모리에만 산다. 투표 세션과 같다.
+ *
+ * **72시간이 이 화면의 축이다.** 예치한 토큰이 언제 돌아오는지, 멘토가
+ * 언제까지 답해야 하는지가 전부 여기서 나온다. */
+
+export const MENTORING_TTL_MIN = 72 * 60
+
+interface Thread {
+  threadId: string
+  status: 'PENDING' | 'ACCEPTED' | 'ANSWERED' | 'DECLINED' | 'EXPIRED'
+  mentorHandle: string
+  askerHandle: string
+  styleId: string
+  question: string
+  workId: string | null
+  price: number
+  askedAt: string
+  /** 남은 분. 답이 끝났으면 null */
+  minutesLeft: number | null
+  answer: { text: string; images: Array<{ url: string; caption: string }>; at: string } | null
+  helpful: boolean | null
+  archived: boolean
+}
+
+/** 🟡 미결 13 — 수익 분배 비율. 목에서는 6:4 로 둔다 */
+export const ARCHIVE_SHARE = { mentor: 60, asker: 40 }
+
+const threads = new Map<string, Thread>()
+
+const MY_INDEX = Number(MY_HANDLE.replace(/^creator/, ''))
+/** 내 멘토링 단가. 나도 멘토라 받은 요청함이 빈 화면이 아니다 */
+const MY_PRICE = mentorPriceOf(MY_HANDLE)
+
+function seedThreads() {
+  const mine = WORKS.filter((_, i) => creatorAt(i) === MY_INDEX)
+  const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10, 0, 0)).toISOString()
+
+  const seeds: Thread[] = [
+    /* 내가 물어본 것 — 답이 왔고 아직 평가를 안 남겼다.
+       평가와 공개 동의를 확인할 수 있는 유일한 자리다 */
+    {
+      threadId: 'T1',
+      status: 'ANSWERED',
+      mentorHandle: 'creator2',
+      askerHandle: MY_HANDLE,
+      styleId: mine[0]?.styleId ?? '1',
+      question:
+        '같은 스타일인데 제 작품만 계속 집니다. 대비를 올려보라는 말을 들었는데 어디까지 올려야 할지 모르겠습니다.',
+      workId: mine[0]?.workId ?? null,
+      price: 190,
+      askedAt: day(6),
+      minutesLeft: null,
+      answer: {
+        text: '대비가 문제가 아닙니다. 주제와 배경의 밝기 차가 작습니다. 대비를 전체로 올리면 배경까지 같이 올라가서 그대로입니다.\n\n주제만 골라서 밝기를 한 단계 올리고 배경은 그대로 두세요. 아래는 그렇게 고쳐본 것입니다. 썸네일 크기로 줄여놓고 원본과 번갈아 보면 차이가 바로 보입니다.',
+        images: [
+          { url: mine[1]?.thumbUrl ?? '', caption: '주제만 +1스톱, 배경 그대로' },
+          { url: mine[2]?.thumbUrl ?? '', caption: '전체 대비만 올린 것 — 이건 안 됩니다' },
+        ],
+        at: day(7),
+      },
+      helpful: null,
+      archived: false,
+    },
+
+    /* 내가 물어봤고 아직 대기 중. 예치 상태와 남은 시간을 확인한다 */
+    {
+      threadId: 'T2',
+      status: 'PENDING',
+      mentorHandle: 'creator4',
+      askerHandle: MY_HANDLE,
+      styleId: '3',
+      question: '애니메이션풍으로 넘어가려는데 선 두께를 어떻게 잡아야 할지 모르겠습니다.',
+      workId: null,
+      price: 150,
+      askedAt: day(10),
+      minutesLeft: 51 * 60 + 20,
+      answer: null,
+      helpful: null,
+      archived: false,
+    },
+
+    /* 거절당한 것. 거절도 응답이라 멘토의 응답률은 안 깎인다 */
+    {
+      threadId: 'T3',
+      status: 'DECLINED',
+      mentorHandle: 'creator3',
+      askerHandle: MY_HANDLE,
+      styleId: '6',
+      question: '미니멀 쪽은 아예 처음인데 뭐부터 보면 좋을까요.',
+      workId: null,
+      price: 220,
+      askedAt: day(4),
+      minutesLeft: null,
+      answer: null,
+      helpful: null,
+      archived: false,
+    },
+  ]
+
+  /* 내가 받은 것 — 나는 일러스트 멘토다.
+     남은 시간이 제각각이라야 「곧 사라짐」 표시를 확인할 수 있다 */
+  const inbound: Array<[string, string, string, number]> = [
+    [
+      'R1',
+      '한겨울',
+      '선이 자꾸 떨립니다. 태블릿 설정 문제일까요 아니면 그리는 방식일까요?',
+      62 * 60,
+    ],
+    [
+      'R2',
+      '물비늘',
+      '일러스트로 인물을 그리면 얼굴만 붕 뜹니다. 배경과 붙이는 요령이 있을까요?',
+      9 * 60 + 40,
+    ],
+    ['R3', '모래알', '채색 단계에서 항상 탁해집니다. 레이어를 어떻게 나누시나요?', 47],
+  ]
+
+  for (const [id, who, q, left] of inbound) {
+    const c = CREATORS.indexOf(who as (typeof CREATORS)[number]) + 1
+    seeds.push({
+      threadId: id,
+      status: 'PENDING',
+      mentorHandle: MY_HANDLE,
+      askerHandle: `creator${c}`,
+      styleId: '2',
+      question: q,
+      workId: WORKS.find((w, i) => creatorAt(i) === c && w.styleId === '2')?.workId ?? null,
+      price: MY_PRICE,
+      askedAt: day(11),
+      minutesLeft: left,
+      answer: null,
+      helpful: null,
+      archived: false,
+    })
+  }
+
+  /* 내가 수락해서 답을 쓰는 중인 것. 답변 입력 화면을 확인하는 자리다 */
+  seeds.push({
+    threadId: 'R0',
+    status: 'ACCEPTED',
+    mentorHandle: MY_HANDLE,
+    askerHandle: 'creator9',
+    styleId: '2',
+    question: '러프에서 선화로 넘어갈 때 인상이 무너집니다. 어디를 붙잡아야 하나요?',
+    workId: WORKS.find((_, i) => creatorAt(i) === 9)?.workId ?? null,
+    price: MY_PRICE,
+    askedAt: day(9),
+    minutesLeft: 28 * 60,
+    answer: null,
+    helpful: null,
+    archived: false,
+  })
+
+  for (const t of seeds) threads.set(t.threadId, t)
+}
+seedThreads()
+
+function nicknameOf(handle: string) {
+  const c = Number(handle.replace(/^creator/, ''))
+  return CREATORS[c - 1] ?? handle
+}
+
+function threadView(t: Thread) {
+  const w = t.workId ? WORKS.find((x) => x.workId === t.workId) : undefined
+
+  return {
+    threadId: t.threadId,
+    status: t.status,
+    myRole: t.mentorHandle === MY_HANDLE ? ('mentor' as const) : ('asker' as const),
+    mentor: {
+      userId: t.mentorHandle,
+      handle: t.mentorHandle,
+      nickname: nicknameOf(t.mentorHandle),
+    },
+    asker: { handle: t.askerHandle, nickname: nicknameOf(t.askerHandle) },
+    styleId: t.styleId,
+    question: t.question,
+    work: w ? { workId: w.workId, thumbUrl: w.thumbUrl, width: w.width, height: w.height } : null,
+    price: t.price,
+    askedAt: t.askedAt,
+    answer: t.answer,
+    helpful: t.helpful,
+    archived: t.archived,
+    archiveShare: ARCHIVE_SHARE,
+    minutesLeft: t.minutesLeft,
+  }
+}
+
+export function mentoringThread(id: string) {
+  const t = threads.get(id)
+  return t ? threadView(t) : null
+}
+
+/** 멘토 입장의 받은 요청함. SC-21 */
+export function mentorInbox() {
+  const items = [...threads.values()]
+    .filter((t) => t.mentorHandle === MY_HANDLE && t.status !== 'DECLINED')
+    // 곧 사라지는 것이 위로. 72시간이 지나면 자동 반환이라 순서가 곧 우선순위다
+    .sort((a, b) => (a.minutesLeft ?? Infinity) - (b.minutesLeft ?? Infinity))
+    .map((t) => {
+      const w = t.workId ? WORKS.find((x) => x.workId === t.workId) : undefined
+      return {
+        threadId: t.threadId,
+        status: t.status,
+        asker: { handle: t.askerHandle, nickname: nicknameOf(t.askerHandle) },
+        styleId: t.styleId,
+        question: t.question,
+        work: w ? { workId: w.workId, thumbUrl: w.thumbUrl } : null,
+        price: t.price,
+        askedAt: t.askedAt,
+        minutesLeft: t.minutesLeft ?? 0,
+      }
+    })
+
+  return {
+    items,
+    todayCount: items.filter((i) => i.status === 'PENDING').length,
+    dailyLimit: MENTOR_DAILY_LIMIT,
+    responseRate: responseStatsOf(MY_HANDLE).responseRate,
+  }
+}
+
+/** 내가 보낸 요청. 멘토 찾기 화면에서 진행 중으로 보여준다 */
+export function myMentorings() {
+  return [...threads.values()]
+    .filter((t) => t.askerHandle === MY_HANDLE)
+    .map((t) => ({
+      threadId: t.threadId,
+      status: t.status,
+      mentorNickname: nicknameOf(t.mentorHandle),
+      styleId: t.styleId,
+      price: t.price,
+      minutesLeft: t.minutesLeft,
+    }))
+}
+
+let askSeq = 0
+
+export function askMentor(input: {
+  mentorId: string
+  workId: string | null
+  question: string
+  styleId: string
+}) {
+  const price = mentorPriceOf(input.mentorId)
+  const id = `Q${++askSeq}`
+
+  threads.set(id, {
+    threadId: id,
+    status: 'PENDING',
+    mentorHandle: input.mentorId,
+    askerHandle: MY_HANDLE,
+    styleId: input.styleId,
+    question: input.question,
+    workId: input.workId,
+    price,
+    askedAt: new Date().toISOString(),
+    minutesLeft: MENTORING_TTL_MIN,
+    answer: null,
+    helpful: null,
+    archived: false,
+  })
+
+  return {
+    threadId: id,
+    escrowed: price,
+    expiresAt: new Date(Date.now() + MENTORING_TTL_MIN * 60_000).toISOString(),
+  }
+}
+
+export function respondToRequest(id: string, accept: boolean) {
+  const t = threads.get(id)
+  if (!t || t.status !== 'PENDING') return null
+  t.status = accept ? 'ACCEPTED' : 'DECLINED'
+  // 거절하면 예치가 바로 돌아간다. 붙잡아 둘 이유가 없다
+  if (!accept) t.minutesLeft = null
+  return threadView(t)
+}
+
+export function answerThread(id: string, text: string) {
+  const t = threads.get(id)
+  if (!t || (t.status !== 'ACCEPTED' && t.status !== 'PENDING')) return null
+  t.status = 'ANSWERED'
+  t.minutesLeft = null
+  t.answer = { text, images: [], at: new Date().toISOString() }
+  return threadView(t)
+}
+
+export function rateThread(id: string, helpful: boolean) {
+  const t = threads.get(id)
+  if (!t || t.status !== 'ANSWERED') return null
+  t.helpful = helpful
+  return threadView(t)
+}
+
+export function setThreadArchived(id: string, archived: boolean) {
+  const t = threads.get(id)
+  if (!t || t.status !== 'ANSWERED') return null
+  t.archived = archived
+  return threadView(t)
+}
+
+/* ── 운영 ──────────────────────────────────────────────────
+ *
+ * §8.10. **집계를 고치는 함수를 두지 않는다.** 컨트랙트에 없으므로
+ * 목에도 없어야 한다. 목에 있으면 언젠가 화면이 그걸 부른다.
+ */
+
+type RejectReasonId =
+  'SEXUAL' | 'VIOLENCE' | 'HATE' | 'COPYRIGHT' | 'NOT_AI' | 'DUPLICATE' | 'OTHER'
+
+interface Review {
+  workId: string
+  source: 'STUDIO' | 'UPLOAD'
+  scores: { sexual: number; violence: number; hate: number }
+  priorRejections: number
+  submittedAt: string
+  appeal: { text: string; at: string; rejectedFor: RejectReasonId } | null
+  decision: { approved: boolean; reason: RejectReasonId | null; note: string; at: string } | null
+}
+
+/* 경계 구간만 사람에게 온다.
+ *
+ * **명백한 것은 자동으로 처리된다.** 전부 사람이 보면 감당이 안 되고 전부
+ * 자동이면 오판이 안 걸러진다. 그래서 목의 점수도 0.4~0.7 에 몰아둔다 —
+ * 0.95 짜리가 목록에 있으면 화면이 거짓말을 하는 것이다. */
+const APPEAL_TEXTS = [
+  '연출된 조명이지 폭력 묘사가 아닙니다. 같은 시리즈 앞 작품은 통과했습니다.',
+  '실사 인물이 아니라 3D 렌더입니다. 자동 판정이 사람으로 본 것 같습니다.',
+  '해당 문구는 작품 안의 간판 텍스트이고 혐오 표현이 아닙니다.',
+]
+
+const reviews = new Map<string, Review>()
+
+function seedReviews() {
+  const day = (d: number, h: number) => new Date(Date.UTC(2026, 8, d, h, 0, 0)).toISOString()
+  // 경계 점수. 사람 손이 필요한 구간만 만든다
+  const border = [
+    { sexual: 0.62, violence: 0.11, hate: 0.04 },
+    { sexual: 0.08, violence: 0.58, hate: 0.07 },
+    { sexual: 0.41, violence: 0.44, hate: 0.39 },
+    { sexual: 0.09, violence: 0.05, hate: 0.55 },
+    { sexual: 0.67, violence: 0.22, hate: 0.03 },
+    { sexual: 0.13, violence: 0.49, hate: 0.12 },
+    { sexual: 0.05, violence: 0.07, hate: 0.61 },
+  ]
+
+  border.forEach((scores, k) => {
+    const w = WORKS[30 + k * 11]!
+    reviews.set(w.workId, {
+      workId: w.workId,
+      source: k % 3 === 0 ? 'UPLOAD' : 'STUDIO',
+      scores,
+      priorRejections: k % 4 === 0 ? 2 : k % 3 === 0 ? 1 : 0,
+      submittedAt: day(11, 3 + k),
+      appeal: null,
+      decision: null,
+    })
+  })
+
+  // 이의신청 — 반려된 뒤 창작자가 반론을 올린 것
+  APPEAL_TEXTS.forEach((text, k) => {
+    const w = WORKS[120 + k * 17]!
+    reviews.set(w.workId, {
+      workId: w.workId,
+      source: 'STUDIO',
+      scores: [
+        { sexual: 0.12, violence: 0.66, hate: 0.05 },
+        { sexual: 0.58, violence: 0.04, hate: 0.02 },
+        { sexual: 0.03, violence: 0.09, hate: 0.64 },
+      ][k]!,
+      priorRejections: 1,
+      submittedAt: day(9, 10 + k),
+      appeal: {
+        text,
+        at: day(10, 11 + k),
+        rejectedFor: (['VIOLENCE', 'SEXUAL', 'HATE'] as const)[k]!,
+      },
+      decision: null,
+    })
+  })
+
+  // 처리함 — 지난 판단이 남아 있어야 이의신청 때 근거가 된다
+  const doneSeeds: Array<[number, boolean, RejectReasonId | null, string]> = [
+    [77, true, null, '경계였으나 연출로 판단'],
+    [88, false, 'SEXUAL', '노출 수위가 기준을 넘음'],
+    [99, false, 'NOT_AI', '실사 사진으로 보임'],
+    [110, true, null, '간판 텍스트일 뿐 혐오 표현 아님'],
+  ]
+  for (const [i, approved, reason, note] of doneSeeds) {
+    const w = WORKS[i]!
+    reviews.set(w.workId, {
+      workId: w.workId,
+      source: 'STUDIO',
+      scores: { sexual: 0.44, violence: 0.21, hate: 0.18 },
+      priorRejections: approved ? 0 : 1,
+      submittedAt: day(7, 12),
+      appeal: null,
+      decision: { approved, reason, note, at: day(8, 9) },
+    })
+  }
+}
+seedReviews()
+
+function reviewView(r: Review) {
+  const w = WORKS.find((x) => x.workId === r.workId)!
+  const d = workDetail(r.workId)!
+
+  return {
+    workId: r.workId,
+    mediumUrl: w.thumbUrl,
+    width: w.width,
+    height: w.height,
+    creator: { handle: d.creator.handle, nickname: d.creator.nickname },
+    styleId: w.styleId,
+    source: r.source,
+    scores: r.scores,
+    priorRejections: r.priorRejections,
+    submittedAt: r.submittedAt,
+    appeal: r.appeal,
+    decision: r.decision,
+  }
+}
+
+export function reviewQueue(tab: 'pending' | 'appeal' | 'done') {
+  const all = [...reviews.values()]
+  const pending = all.filter((r) => !r.decision && !r.appeal)
+  const appeal = all.filter((r) => !r.decision && r.appeal)
+  const done = all.filter((r) => r.decision)
+
+  const pick = { pending, appeal, done }[tab]
+
+  return {
+    // 오래 기다린 것이 위로. 대기열은 먼저 온 순서다
+    items: [...pick].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)).map(reviewView),
+    counts: { pending: pending.length, appeal: appeal.length, done: done.length },
+  }
+}
+
+/** 승인·반려. **반려에는 사유가 반드시 붙는다** */
+export function decideReview(
+  workId: string,
+  approved: boolean,
+  reason: RejectReasonId | null,
+  note: string,
+) {
+  const r = reviews.get(workId)
+  if (!r) return null
+  if (!approved && reason === null) return null
+
+  r.decision = { approved, reason: approved ? null : reason, note, at: new Date().toISOString() }
+  r.appeal = null
+  return reviewView(r)
+}
+
+/* ── 유저 관리 ─────────────────────────────────────────────
+ *
+ * **판정 근거를 문장으로 만든다.** 「검토 대상」이라는 라벨만으로는 판단을
+ * 못 한다. 숫자를 나열하는 것도 판단이 아니다 — 무엇이 이상한지를 말해야 한다. */
+
+type UserStatus = 'NORMAL' | 'REVIEW' | 'REWARD_BLOCKED' | 'SUSPENDED'
+
+interface AdminUserRow {
+  handle: string
+  nickname: string
+  joinedAt: string
+  works: number
+  votes: number
+  goldPassRate: number | null
+  secPerPair: number | null
+  status: UserStatus
+}
+
+/** 골드 스탠다드 통과율이 낮고 속도가 빠르면 안 보고 찍는 것이다.
+ *
+ *  두 숫자를 **같이** 봐야 한다. 느리면서 못 맞히는 사람은 초보일 뿐이고,
+ *  빠르면서 잘 맞히는 사람은 그냥 잘하는 사람이다. */
+function abuseNote(u: AdminUserRow): string | null {
+  if (u.goldPassRate === null || u.secPerPair === null) return null
+
+  const parts = [
+    `작품 ${u.works}개`,
+    `투표 ${u.votes.toLocaleString()}회`,
+    `골드 스탠다드 통과율 ${Math.round(u.goldPassRate * 100)}%`,
+    `쌍당 평균 ${u.secPerPair.toFixed(1)}초`,
+  ].join(', ')
+
+  if (u.goldPassRate < 0.5 && u.secPerPair < 1.5) {
+    return `${parts}. 토큰 파밍으로 보입니다.`
+  }
+  if (u.goldPassRate < 0.6) {
+    return `${parts}. 통과율이 낮아 검토가 필요합니다. 다만 속도는 정상 범위라 초보일 수 있습니다.`
+  }
+  if (u.secPerPair < 1.2) {
+    return `${parts}. 속도가 빠르지만 통과율이 정상이라 어뷰징으로 보기 어렵습니다.`
+  }
+  return `${parts}. 특이사항 없습니다.`
+}
+
+const ADMIN_USERS: AdminUserRow[] = CREATORS.map((nickname, i) => {
+  const handle = `creator${i + 1}`
+  const works = WORKS.filter((_, k) => creatorAt(k) === i + 1).length
+  const votes = 120 + ((i * 331) % 900)
+  const gold = 0.58 + ((i * 13) % 40) / 100
+
+  return {
+    handle,
+    nickname,
+    joinedAt: new Date(Date.UTC(2026, 5, 1 + ((i * 5) % 28))).toISOString(),
+    works,
+    votes,
+    goldPassRate: Math.min(0.98, gold),
+    secPerPair: 1.4 + ((i * 7) % 30) / 10,
+    status: 'NORMAL',
+  }
+})
+
+/* 어뷰징 계정을 몇 개 섞는다. **없으면 그 화면이 무엇을 보여주는지 확인이
+   안 된다.** 작품 0개에 투표만 수천 회인 쪽이 전형이다 */
+ADMIN_USERS.push(
+  {
+    handle: 'farm01',
+    nickname: '빠른손',
+    joinedAt: new Date(Date.UTC(2026, 8, 2)).toISOString(),
+    works: 0,
+    votes: 1904,
+    goldPassRate: 0.38,
+    secPerPair: 0.6,
+    status: 'REWARD_BLOCKED',
+  },
+  {
+    handle: 'farm02',
+    nickname: '무작위',
+    joinedAt: new Date(Date.UTC(2026, 8, 5)).toISOString(),
+    works: 0,
+    votes: 812,
+    goldPassRate: 0.44,
+    secPerPair: 0.9,
+    status: 'REVIEW',
+  },
+  {
+    handle: 'newbie7',
+    nickname: '이제막',
+    joinedAt: new Date(Date.UTC(2026, 8, 8)).toISOString(),
+    works: 2,
+    votes: 96,
+    goldPassRate: 0.55,
+    secPerPair: 4.2,
+    status: 'REVIEW',
+  },
+)
+
+export function adminUsers(q: string, filter: 'all' | 'review' | 'blocked' | 'suspended') {
+  let rows = ADMIN_USERS
+
+  if (q.trim()) {
+    const needle = q.trim().toLowerCase()
+    rows = rows.filter(
+      (u) => u.nickname.toLowerCase().includes(needle) || u.handle.toLowerCase().includes(needle),
+    )
+  }
+
+  const want = { all: null, review: 'REVIEW', blocked: 'REWARD_BLOCKED', suspended: 'SUSPENDED' }[
+    filter
+  ]
+  if (want) rows = rows.filter((u) => u.status === want)
+
+  return {
+    // 손볼 것이 위로. 정상 계정은 스크롤 아래에 있어도 된다
+    items: [...rows]
+      .sort((a, b) => Number(b.status !== 'NORMAL') - Number(a.status !== 'NORMAL'))
+      .map((u) => ({ ...u, note: abuseNote(u) })),
+    total: rows.length,
+  }
+}
+
+/** 제재는 앞으로를 막는 것이다. **지난 집계는 건드리지 않는다** */
+export function sanctionUser(handle: string, status: UserStatus) {
+  const u = ADMIN_USERS.find((x) => x.handle === handle)
+  if (!u) return null
+  u.status = status
+  return { ...u, note: abuseNote(u) }
+}
+
+/* ── 스타일 관리 ───────────────────────────────────────────
+ *
+ * **삭제가 없다.** 그 스타일에 쌓인 레이팅이 갈 곳이 없다. 비활성으로 두고
+ * 신규 배정만 막는다. */
+
+const styleActive = new Map<string, boolean>(STYLES.map((s) => [s.id, s.isActive]))
+
+interface Appeal {
+  appealId: string
+  workId: string
+  fromStyleId: string
+  toStyleId: string
+  reason: string
+  confidence: { from: number; to: number }
+  at: string
+}
+
+/* 사유와 스타일이 따로 놀면 안 된다.
+ *
+ * 전에는 목표 스타일을 번호로 돌려서 정했더니 셋 다 「→ 3D 렌더」가 되고
+ * 문장은 딴 얘기를 했다. **화면을 보는 사람이 제일 먼저 읽는 게 이 문장이다.**
+ * 사유에 적힌 두 스타일을 그대로 쓴다. */
+const APPEAL_SEEDS: Array<{ from: string; to: string; reason: string }> = [
+  {
+    from: '5',
+    to: '1',
+    reason: '수채 번짐을 쓰긴 했지만 결과물은 사실적 사진에 가깝습니다. 분류가 뒤집힌 것 같습니다.',
+  },
+  {
+    from: '2',
+    to: '3',
+    reason:
+      '셀 애니메이션 채색인데 일러스트로 잡혔습니다. 같은 설정의 다른 작품은 애니메이션풍입니다.',
+  },
+  {
+    from: '6',
+    to: '8',
+    reason: '레트로 필름 그레인이 핵심인데 미니멀로 분류됐습니다.',
+  },
+]
+
+const styleAppeals: Appeal[] = APPEAL_SEEDS.map((seed, k) => {
+  // 실제로 그 스타일에 있는 작품을 골라야 화면의 그림과 문장이 맞는다
+  const pool = WORKS.filter((w) => w.styleId === seed.from)
+  const w = pool[k % pool.length]!
+
+  return {
+    appealId: `SA${k + 1}`,
+    workId: w.workId,
+    fromStyleId: seed.from,
+    toStyleId: seed.to,
+    reason: seed.reason,
+    // 두 점수가 붙어 있을수록 사람이 볼 값이 있다
+    confidence: { from: 0.52 - k * 0.04, to: 0.44 + k * 0.03 },
+    at: new Date(Date.UTC(2026, 8, 8 + k, 14, 0, 0)).toISOString(),
+  }
+})
+
+function styleStat(styleId: string) {
+  const rows = WORKS.filter((w) => w.styleId === styleId)
+  const ranked = rows.filter((w) => w.matchCount >= RANKING_THRESHOLD)
+  const matches = rows.reduce((sum, w) => sum + w.matchCount, 0)
+
+  return {
+    styleId,
+    works: rows.length,
+    matches,
+    avgRating: ranked.length
+      ? Math.round(ranked.reduce((s, w) => s + w.rating, 0) / ranked.length)
+      : 0,
+    // 목이라 만들어낸다. 실제로는 이의신청 인용률에서 나온다
+    accuracy: 0.82 + ((Number(styleId) * 17) % 15) / 100,
+    appeals: styleAppeals.filter((a) => a.fromStyleId === styleId).length,
+    isActive: styleActive.get(styleId) ?? true,
+  }
+}
+
+export function adminStyles() {
+  return {
+    styles: STYLES.map((s) => styleStat(s.id)),
+    appeals: styleAppeals.map((a) => ({
+      ...a,
+      thumbUrl: WORKS.find((w) => w.workId === a.workId)!.thumbUrl,
+      creator: workDetail(a.workId)!.creator.nickname,
+    })),
+  }
+}
+
+/** 인용하면 스타일이 바뀐다. **변경 횟수를 소모하지 않는다** —
+ *  창작자가 대표 스타일 변경 1회를 이미 쓴 뒤의 마지막 경로다 */
+export function resolveStyleAppeal(appealId: string, accept: boolean) {
+  const at = styleAppeals.findIndex((a) => a.appealId === appealId)
+  if (at < 0) return null
+
+  const a = styleAppeals[at]!
+  if (accept) {
+    const w = WORKS.find((x) => x.workId === a.workId)
+    if (w) w.styleId = a.toStyleId
+  }
+  styleAppeals.splice(at, 1)
+  return { appealId, accepted: accept }
+}
+
+/** 비활성만 있다. 삭제는 없다 */
+export function setStyleActive(styleId: string, isActive: boolean) {
+  const s = STYLES.find((x) => x.id === styleId)
+  if (!s) return null
+  styleActive.set(styleId, isActive)
+  s.isActive = isActive
+  return styleStat(styleId)
+}
+
+export function addStyle(name: string) {
+  const id = String(STYLES.length + 1)
+  STYLES.push({
+    id,
+    name,
+    slug: `style-${id}`,
+    sortOrder: STYLES.length,
+    isActive: true,
+    workCount: 0,
+  })
+  styleActive.set(id, true)
+  return styleStat(id)
+}
+
+/* ── 대시보드 ──────────────────────────────────────────────
+ *
+ * **대기열을 비우러 오는 화면이다.** 지표를 위에 놓으면 매일 보기 좋은
+ * 화면이 되지만 아무도 대기열을 안 비운다. */
+
+export function adminDashboard() {
+  const q = reviewQueue('pending')
+  const users = adminUsers('', 'all').items
+
+  return {
+    queue: {
+      review: q.counts.pending,
+      // 신고는 별도 화면을 두지 않는다. 여기서 같이 처리한다 §7.3
+      reports: 2,
+      appeals: q.counts.appeal + styleAppeals.length,
+    },
+    today: { signups: 37, uploads: 118, sessions: 264, generates: 91 },
+    styles: STYLES.map((s) => styleStat(s.id)),
+    abuse: users
+      .filter((u) => u.status !== 'NORMAL')
+      .map((u) => ({
+        handle: u.handle,
+        nickname: u.nickname,
+        reason: u.note ?? '',
+        status: u.status as 'REVIEW' | 'REWARD_BLOCKED' | 'SUSPENDED',
+      })),
+    season: {
+      no: 1,
+      daysLeft: 12,
+      sealAt: new Date(Date.UTC(2026, 8, 23, 15, 0, 0)).toISOString(),
+    },
   }
 }

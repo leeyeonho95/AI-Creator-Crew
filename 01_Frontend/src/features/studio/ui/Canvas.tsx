@@ -91,7 +91,7 @@ function Working({
         </>
       ) : (
         <p className="mt-2 text-sm text-ink-2">
-          {phase === 'signing' ? '지갑 창을 확인해주세요' : '잠시만요'}
+          {phase === 'paying' ? '지갑 창을 확인해주세요' : '잠시만요'}
         </p>
       )}
     </div>
