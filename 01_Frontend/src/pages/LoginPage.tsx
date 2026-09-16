@@ -54,7 +54,7 @@ export default function LoginPage() {
     try {
       await login.mutateAsync(v)
       fails.current = 0
-      navigate(PATH.HOME, { replace: true })
+      navigate(PATH.GALLERY, { replace: true })
     } catch {
       setFailed(true)
       fails.current += 1

@@ -87,7 +87,7 @@ export default function WorkDetailPage() {
               <div className="flex flex-wrap gap-2">
                 {w.hashtags.map((t) => (
                   // 태그를 누르면 갤러리로 돌아가 그 태그로 검색된다
-                  <Link key={t} to={`${PATH.HOME}?tags=${encodeURIComponent(t)}`}>
+                  <Link key={t} to={`${PATH.GALLERY}?tags=${encodeURIComponent(t)}`}>
                     <Chip>#{t}</Chip>
                   </Link>
                 ))}

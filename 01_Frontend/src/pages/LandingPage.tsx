@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/Button'
 import { Chip } from '@/shared/ui/Chip'
 import { PATH } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
+import { useSession } from '@/features/account/model/session'
 import { DemoVote } from '@/features/vote/ui/DemoVote'
 import { Entrance } from '@/features/landing/ui/Entrance'
 import { Masthead } from '@/features/landing/ui/Masthead'
@@ -36,6 +37,7 @@ const STEPS = [
 
 export default function LandingPage() {
   const styles = useStyles()
+  const { isLoggedIn } = useSession()
   const top = useQuery({
     queryKey: ['rank', 'preview'],
     queryFn: () => request('/rank/works', RankPageSchema, { query: { limit: 8 } }),
@@ -86,25 +88,49 @@ export default function LandingPage() {
           </p>
         </section>
 
+        {/* **이미 들어온 사람에게 가입을 권하지 않는다.**
+            랜딩이 로그인 여부와 무관하게 같은 주소가 되면서, 로그인한 채로
+            여기 오는 일이 생겼다. 그때 「계정 만들기」가 서 있으면
+            자기가 로그인한 게 맞나 의심하게 된다 */}
         <section className="flex flex-col gap-6 border-y border-line py-16 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
-            계정을 만들면
-            <br />
-            레이팅이 쌓입니다
-          </h2>
-          <div className="flex flex-col items-start gap-4 sm:items-end">
-            <p className="max-w-xs text-sm text-ink-2 sm:text-right">
-              가입하면 토큰 40개를 드립니다. 계정을 만들려면 MetaMask 지갑이 필요합니다
-            </p>
-            <div className="flex gap-3">
-              <Link to={PATH.SIGNUP}>
-                <Button>계정 만들기</Button>
-              </Link>
-              <Link to={PATH.LOGIN}>
-                <Button variant="ghost">로그인</Button>
-              </Link>
-            </div>
-          </div>
+          {isLoggedIn ? (
+            <>
+              <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
+                지금 걸려 있는 것을
+                <br />
+                보러 가세요
+              </h2>
+              <div className="flex gap-3">
+                <Link to={PATH.GALLERY}>
+                  <Button>갤러리</Button>
+                </Link>
+                <Link to={PATH.PLAY}>
+                  <Button variant="ghost">투표하러 가기</Button>
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
+                계정을 만들면
+                <br />
+                레이팅이 쌓입니다
+              </h2>
+              <div className="flex flex-col items-start gap-4 sm:items-end">
+                <p className="max-w-xs text-sm text-ink-2 sm:text-right">
+                  가입하면 토큰 40개를 드립니다. 계정을 만들려면 MetaMask 지갑이 필요합니다
+                </p>
+                <div className="flex gap-3">
+                  <Link to={PATH.SIGNUP}>
+                    <Button>계정 만들기</Button>
+                  </Link>
+                  <Link to={PATH.LOGIN}>
+                    <Button variant="ghost">로그인</Button>
+                  </Link>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       </div>
     </Entrance>

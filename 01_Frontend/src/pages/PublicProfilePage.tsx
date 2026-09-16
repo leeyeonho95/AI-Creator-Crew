@@ -37,7 +37,7 @@ export default function PublicProfilePage() {
           title="없는 사용자입니다"
           hint="주소를 다시 확인해주세요"
           action={
-            <Link to={PATH.HOME}>
+            <Link to={PATH.GALLERY}>
               <Button size="sm">갤러리로</Button>
             </Link>
           }

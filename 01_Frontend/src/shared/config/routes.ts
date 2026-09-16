@@ -6,7 +6,11 @@
 
 /** 라우터에 등록하는 패턴. */
 export const PATH = {
+  /** 랜딩. **로그인 여부와 무관하게 같은 화면이다.**
+   *  전에는 이 주소 하나에 랜딩과 갤러리를 걸어 로그인 상태로 갈랐는데,
+   *  로그인한 사람은 랜딩을 영영 못 봤고 로고를 눌러도 갈 곳이 없었다 */
   HOME: '/',
+  GALLERY: '/gallery',
   LOGIN: '/login',
   SIGNUP: '/signup',
 
@@ -67,7 +71,7 @@ export const to = {
 
 /** 네브바. 명세 §5 「네비게이션」 */
 export const SERVICE_NAV = [
-  { label: '갤러리', path: PATH.HOME },
+  { label: '갤러리', path: PATH.GALLERY },
   { label: '투표', path: PATH.PLAY },
   { label: '게임', path: PATH.GAME_RATING },
   { label: '랭킹', path: PATH.RANK },

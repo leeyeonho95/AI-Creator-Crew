@@ -25,7 +25,7 @@ export function FocusLayout() {
       {/* 얇게 간다. 여기서 높이를 쓰면 그만큼 그림이 작아진다 */}
       <header className="flex h-12 shrink-0 items-center px-6">
         <NavLink
-          to={PATH.HOME}
+          to={PATH.GALLERY}
           className="opacity-60 transition hover:opacity-100"
           title="나가기 — 갤러리로"
         >

@@ -4,10 +4,11 @@ import { ServiceLayout } from './layouts/ServiceLayout'
 import { AdminLayout } from './layouts/AdminLayout'
 import { FocusLayout } from './layouts/FocusLayout'
 import { AdminOnly } from './guards/AdminOnly'
-import { HomeRoute } from './guards/HomeRoute'
 import { WalletRequired } from '@/features/wallet/ui/WalletRequired'
 
 import NotFoundPage from '@/pages/NotFoundPage'
+import LandingPage from '@/pages/LandingPage'
+import GalleryPage from '@/pages/GalleryPage'
 import LoginPage from '@/pages/LoginPage'
 import SignupPage from '@/pages/SignupPage'
 import WorkDetailPage from '@/pages/WorkDetailPage'
@@ -51,7 +52,9 @@ export const router = createBrowserRouter(
     {
       element: <ServiceLayout />,
       children: [
-        { path: PATH.HOME, element: <HomeRoute /> },
+        // 랜딩과 갤러리는 다른 화면이다. 로그인해도 랜딩은 랜딩이다
+        { path: PATH.HOME, element: <LandingPage /> },
+        { path: PATH.GALLERY, element: <GalleryPage /> },
         // 지갑이 없으면 계정을 만들지도 로그인하지도 못한다 (B안, 2026-09-14 팀 결정).
         // 둘러보기·투표는 아래 경로들이 그대로 열려 있어 지갑 없이 된다.
         {
