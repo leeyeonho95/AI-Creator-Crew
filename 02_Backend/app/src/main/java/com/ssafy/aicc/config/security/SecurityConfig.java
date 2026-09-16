@@ -80,6 +80,7 @@ public class SecurityConfig {
 								"/api/works",
 								"/api/works/*",
 								"/api/works/*/download",
+								"/api/works/*/rating",
 								"/api/rankings/**",
 								"/api/play/demo",
 								"/api/seasons/**"

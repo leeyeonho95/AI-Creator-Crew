@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-2~5절의 업무 endpoint는 **구현 예정**이다. 구현되면 전체 API 명세의 상태 표기를 `구현`으로 바꾸고 이 문서의 예시를 실제 응답으로 교체한다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API는 **구현 완료**이며 예시는 실제 응답이다.
+2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3~5절(Rating·랭킹, 시즌, 안목 게임)은 **구현 예정**이며 커밋 7~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
 
 ## 1. 공통 규칙
 
@@ -20,8 +20,10 @@
 
 ```json
 {"workId": "57", "thumbUrl": "https://…", "width": 1024, "height": 1536,
- "creatorHandle": "nightsea", "creatorNickname": "밤바다", "creatorIsMentor": false, "rating": 1284}
+ "creator": {"userId": "7", "nickname": "밤바다", "isMentor": false}, "rating": 1284}
 ```
+
+창작자는 gallery의 `WorkDetailResponse.creator`와 같은 객체다. `handle` 컬럼이 없어 `creatorHandle`은 쓰지 않는다. gallery는 여기에 `profileImage`도 담지만 결과·랭킹 화면이 쓰지 않아 뺐다(필요해지면 `ArtworkSummary`에 추가한다).
 
 - `styleId`는 `tags.category = 'STYLE'`인 태그의 ID다. 없거나 비활성이면 `STYLE_NOT_FOUND`(404)다.
 - 각 endpoint의 "처리" 항목은 서버가 밟는 순서다. Redis 키는 설계 문서 4절, 테이블은 5절을 따른다.
@@ -42,18 +44,23 @@
 
 ```json
 {"data": [
-  {"styleId": "1", "workCount": 31, "maxPairs": 15, "playable": true, "reason": null},
-  {"styleId": "8", "workCount": 3, "maxPairs": 1, "playable": false, "reason": "작품 5장이 더 필요합니다"}
+  {"styleId": "1", "displayName": "수채화", "workCount": 31, "maxPairs": 15, "playable": true, "reason": null},
+  {"styleId": "8", "displayName": "픽셀아트", "workCount": 3, "maxPairs": 1, "playable": false,
+   "reason": "작품 5장이 더 필요합니다"}
 ]}
 ```
 
-DB 쓰기 없음. Redis 접근 없음.
+DB 쓰기 없음. Redis 접근 없음. 후보 수는 집계 쿼리 한 번으로 구한다(`PairCandidateSource.candidateCounts`).
+
+여기서 센 수에는 모드 필터가 없다. 화면이 아직 모드를 고르기 전이기 때문이다. `RECENT`나 `TOP`으로 실제 시작하면 2.3이 더 적은 수를 볼 수 있고, 그때는 `NOT_ENOUGH_ARTWORKS`가 난다.
 
 ### 2.2 `GET /api/play/today` — USER
 
 오늘의 투표 현황이다. 날짜 경계는 KST 자정이다(체인 스펙 6-4와 동일).
 
-처리: `play_sessions`에서 요청자의 오늘 `completed_pairs` 합을 계산한다. 토큰 관련 값은 Token 연동 전까지 고정값이다.
+처리: `votes`에서 요청자의 `voted_at`이 오늘(KST) 범위 `[자정, 다음 자정)`에 든 건수를 센다. 토큰 관련 값은 Token 연동 전까지 고정값이다.
+
+세션이 아니라 투표 시각을 쓴다. `play_sessions.completed_pairs`를 세션 시작일로 묶으면 자정을 넘겨 이어 한 세션의 투표가 전날로 몰린다. 보상 상한의 기준도 투표 건이므로 `votes`가 정본이다.
 
 응답 `200`:
 
@@ -93,8 +100,12 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 | 코드 | HTTP | 조건 | `details` |
 | --- | --- | --- | --- |
-| `STYLE_NOT_FOUND` | 404 | 없는 스타일 | — |
+| `STYLE_NOT_FOUND` | 404 | 없거나 비활성인 스타일 | — |
 | `NOT_ENOUGH_ARTWORKS` | 409 | 후보 부족 | `{"styleTagId": "3", "currentCount": 5, "requiredCount": 8}` |
+| `VALIDATION_FAILED` | 400 | `targetPairs`가 10·20·null이 아님 | 필드 목록 |
+| `INVALID_REQUEST` | 400 | `mode`가 enum 값이 아님 | — |
+
+`requiredCount`는 `max(8, targetPairs × 2)`다. 한 세션은 같은 작품을 다시 보여주지 않으므로 10쌍에는 서로 다른 작품 20개가 필요하다. 후보 수는 모드 필터를 적용한 뒤 센다(2.1과 다른 점).
 
 같은 사용자가 세션을 여러 개 열 수 있다. 세션끼리는 독립이다.
 
@@ -102,16 +113,17 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 미완료 Pair를 돌려주거나 새 Pair를 발급한다. 새로고침 복원(VOT-11)은 이 endpoint가 같은 Pair를 다시 주는 것으로 구현한다.
 
-요청: `count`는 1~3, 기본 3.
+요청: `count`는 1~3, 기본 3. 범위를 벗어나면 거절하지 않고 자른다. 상한은 `aicc.evaluation.play.max-prefetch`가 정본이라 응답 개수는 설정을 따른다.
 
 처리:
 
 1. 세션 Hash를 읽는다. 없으면 `VOTE_SESSION_EXPIRED`. `userId`가 다르면 `FORBIDDEN`. `status = COMPLETED`면 `VOTE_SESSION_COMPLETED`.
 2. `queue`에 남은 `pairId`들을 앞에서부터 `count`개까지 읽어 응답에 넣는다.
-3. 부족한 수만큼 새 Pair를 뽑는다. `targetPairs`가 있으면 `donePairs + queue 길이`가 `targetPairs`를 넘지 않게 제한한다.
+3. 부족한 수만큼 새 Pair를 뽑는다. `targetPairs`가 있으면 **세션 누적 발급 수(`issuedPairs`)** 가 `targetPairs`를 넘지 않게 제한한다. `issuedPairs`는 줄지 않으므로 아래 7번으로 버린 Pair는 목표에서 회수되지 않는다. 목표 10쌍인 세션에서 Pair 하나가 버려지면 9쌍만 하고 끝난다.
 4. 새 Pair마다 `PairCandidateSource`로 후보를 받아 `PairDrawer`가 가중 추첨·격차 구간·골드 스탠다드 위치를 적용한다. 이 세션의 `shown` Set에 있는 작품은 후보에서 뺀다.
 5. `pairId`는 32바이트 난수의 base64url이다. `aicc:play:pair:{pairId}` Hash와 `queue`, `shown`을 기록하고 세션 TTL을 연장한다.
 6. 좌우를 무작위로 정해 `a`, `b`에 배치한다.
+7. 발급 뒤 작품이 숨겨지거나 내려가 요약을 만들 수 없는 Pair는 큐에서 **버린다**(Pair Hash 삭제 + 큐에서 제거). 그만큼 다시 뽑아 채운다(재시도 1회). 버리지 않고 응답에서 빼기만 하면 큐 앞에 남아 계속 걸러지고, `count=1`이면 세션이 영구히 빈 응답이 된다. 버린 Pair를 제출하면 `PAIR_EXPIRED`(410)다. 투표가 아니므로 `donePairs`는 늘지 않는다.
 
 응답 `200`:
 
@@ -169,7 +181,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | `VOTE_SESSION_EXPIRED` | 410 | 세션 없음 |
 | `VOTE_SESSION_COMPLETED` | 409 | 완료된 세션 |
 | `PAIR_EXPIRED` | 410 | Pair도 Vote도 없음 |
-| `INVALID_PAIR_SELECTION` | 400 | 다른 세션의 Pair, 선택 작품이 Pair에 없음, `demo-` Pair |
+| `INVALID_PAIR_SELECTION` | 400 | 다른 세션의 Pair, 선택 작품이 Pair에 없음, `demo-` Pair. 이미 소비된 Pair를 다른 세션이 재전송한 경우도 포함한다 |
 | `PAIR_ALREADY_ANSWERED` | 409 | 같은 Pair에 다른 선택 |
 
 `donePairs`가 `targetPairs`에 도달해도 서버가 세션을 자동 완료하지 않는다. 프론트가 `finish`를 호출한다.
@@ -194,18 +206,24 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
   "pairsDone": 10, "tokensEarned": 0, "tokenBalance": 0, "withheldReason": "REWARD_NOT_CONNECTED",
   "picked": [
     {"workId": "57", "thumbUrl": "…", "width": 1024, "height": 1536,
-     "creatorHandle": "nightsea", "creatorNickname": "밤바다", "creatorIsMentor": false, "rating": 1284}
+     "creator": {"userId": "7", "nickname": "밤바다", "isMentor": false}, "rating": 1284}
   ]
 }}
 ```
 
-`picked`는 창작자가 처음 공개되는 지점이다(VOT-12). `rating`은 10회 미만이면 `null`이다. Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`은 지급 보류 시에만 값이 있다.
+`picked`는 창작자가 처음 공개되는 지점이다(VOT-12). 창작자는 gallery의 `WorkDetailResponse.creator`와 같은 객체 형태다(artwork-integration.md 1.1). `handle` 컬럼이 없어 `creatorHandle`은 쓰지 않는다. `thumbUrl`은 별도 썸네일 파생본이 없어 원본의 Presigned GET URL과 같다.
+
+`rating`은 10회 미만이면 `null`이다(RTG-02, `RatingDisclosure`). 투표 뒤에 숨겨지거나 내려간 작품은 `picked`에서 빠지므로 `picked.length`가 `pairsDone`보다 작을 수 있다.
+
+Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`은 지급 보류 시에만 값이 있다. 보상은 첫 완료에만 청구한다. 재요청은 `reward_claim_id`를 새로 발급하지 않고 저장된 결과를 다시 만든다.
 
 ### 2.7 `GET /api/play/demo` — 공개
 
 로그인 전 체험용이다. 세션도 Vote도 만들지 않는다.
 
-처리: 후보가 가장 많은 스타일에서 `RECOMMENDED` 규칙으로 3쌍을 뽑는다. `pairId`는 `demo-` 접두어를 붙인 난수다. Redis에 저장하지 않는다.
+처리: 후보가 `draw.min-candidates`(8) 이상인 스타일 중 후보가 가장 많은 곳에서 `RECOMMENDED` 규칙으로 3쌍을 뽑는다. `pairId`는 `demo-` 접두어를 붙인 난수다. Redis에 저장하지 않는다. 조건을 만족하는 스타일이 없으면 빈 배열이다.
+
+`demo-` 판정은 `PairIdGenerator.isDemo`이고 `VotePickService.pick` 진입에서 먼저 걸러진다. 세션 검증보다 앞이라 만료된 세션에 체험 Pair를 보내도 410이 아니라 400이다.
 
 응답 `200`: 2.4와 같은 `{"pairs": [...]}` 형식. `demo-` Pair를 `pick`에 보내면 `INVALID_PAIR_SELECTION`이다.
 
@@ -241,7 +259,8 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 ```json
 {"data": {"items": [
   {"rank": 1, "workId": "203", "thumbUrl": "…", "width": 1024, "height": 1536, "rating": 1842,
-   "matchCount": 310, "winRate": 0.7129, "creatorHandle": "dawnlight", "creatorNickname": "빛나는새벽", "tier": "DIAMOND"}
+   "matchCount": 310, "winRate": 0.7129, "creator": {"userId": "11", "nickname": "빛나는새벽", "isMentor": true},
+   "tier": "DIAMOND"}
 ], "nextCursor": "MTg0MjM3NToyMDM", "hasNext": true, "total": 96}}
 ```
 
@@ -433,7 +452,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 | 경로 | 변경 |
 | --- | --- |
-| `GET /api/works/*/rating` | 공개 목록에 추가. 기존 `/api/works/*` 패턴은 두 segment를 매칭하지 않는다 |
+| `GET /api/works/*/rating` | 공개 목록에 추가(커밋 6에서 반영). 기존 `/api/works/*` 패턴은 두 segment를 매칭하지 않는다 |
 | `GET /api/rankings/**`, `/api/seasons/**`, `/api/play/demo` | 이미 공개 목록에 있음 |
 | `/api/games/**`, 나머지 `/api/play/**` | 기본 규칙(인증 필수) |
 | `POST /api/admin/seasons/close` | 기존 `/api/admin/**` ADMIN 규칙 |
@@ -442,9 +461,9 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 | Endpoint | Controller (`app`) | Service (`modules/evaluation`) |
 | --- | --- | --- |
-| `/api/play/availability`, `/today`, `/start`, `/{sid}/next`, `/demo` | `PlayController` | `PlayService` |
-| `/api/play/{sid}/pick` | `PlayController` | `VotePickService` → `VotePickTransaction` |
-| `/api/play/{sid}/finish` | `PlayController` | `PlayFinishService` |
+| `/api/play/availability`, `/today`, `/start`, `/{sid}/next`, `/demo` | `PlayController` (구현) | `PlayService` |
+| `/api/play/{sid}/pick` | `PlayController` (구현) | `VotePickService` → `VotePickTransaction` |
+| `/api/play/{sid}/finish` | `PlayController` (구현) | `PlayFinishService` → `PlayFinishTransaction` |
 | `/api/works/{id}/rating` | `RatingController` | `RatingQueryService` |
 | `/api/rankings/*` | `RankingController` | `RankingQueryService` |
 | `/api/seasons/*`, `/api/admin/seasons/close` | `SeasonController`, `AdminSeasonController` | `SeasonQueryService`, `SeasonCloseService` |
@@ -632,9 +651,22 @@ GET /dev/rating/expected?diffPoints=5000
 
 ### 12.1 `GET /dev/play-test` — 공개
 
-검증 페이지 HTML. 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
+검증 페이지 HTML. 투표자는 로드 시 `/dev/play/voters`로 채운 드롭다운에서 고른다(자유 입력이 아니다). 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
 
-### 12.2 `GET /dev/play/candidates?styleTagId={tags.id}` — 공개
+### 12.2 `GET /dev/play/voters` — 공개
+
+투표자로 쓸 수 있는 `users.status = 'ACTIVE'` 사용자 목록(최대 50명). 검증 페이지가 로드 시 호출해 투표자 드롭다운을 채운다. 예전에는 페이지가 `userId`를 숫자 입력으로 받았고 기본값 `99`가 로컬 DB에 없어서, 선택 제출 시 `play_sessions.fk_play_sessions_user` 위반이 500으로 새어 나갔다.
+
+`ownedWorks`는 그 사용자가 가진 공개 작품 수다. 본인 작품은 후보에서 빠지므로 이 값이 큰 사용자를 투표자로 고르면 후보가 모자란다. 페이지는 오름차순으로 정렬해 보여 준다.
+
+응답 `200`:
+
+```json
+{"data": [{"userId": "2", "nickname": "관람객", "ownedWorks": 0},
+          {"userId": "1", "nickname": "로컬개발자", "ownedWorks": 11}]}
+```
+
+### 12.3 `GET /dev/play/candidates?styleTagId={tags.id}` — 공개
 
 스타일의 실제 후보. `artwork_ratings` 행이 없는 작품은 Rating 1000점·경기 0회다. 응답 `200`:
 
@@ -643,36 +675,36 @@ GET /dev/rating/expected?diffPoints=5000
            "createdAt": "2026-09-15T05:10:00Z", "mediumUrl": "http://localhost:9000/aicc-artworks/works/…"}]}
 ```
 
-### 12.3 `POST /dev/play/sessions` — CSRF
+### 12.4 `POST /dev/play/sessions` — CSRF
 
 Redis 세션을 만든다. DB는 쓰지 않는다.
 
 | 필드 | 규칙 |
 | --- | --- |
-| `userId` | 1 이상. 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
+| `userId` | 1 이상. `users`에 있는 `ACTIVE` 사용자여야 한다(없으면 `RESOURCE_NOT_FOUND` 404). 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
 | `styleTagId` | 1 이상. `tags.id`. 이 스타일의 공개 작품이 후보다 |
 | `mode` | `RECOMMENDED`, `RECENT`, `TOP` |
 | `targetPairs` | 양수 또는 `null`(계속) |
 
 ```json
-{"userId": 99, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10}
+{"userId": 2, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10}
 ```
 
 응답 `201`:
 
 ```json
-{"data": {"sessionId": "3f0c…", "userId": 99, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10,
+{"data": {"sessionId": "3f0c…", "userId": 2, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10,
   "donePairs": 0, "issuedPairs": 0, "status": "ACTIVE", "startedAt": "2026-09-15T04:10:00.123Z",
   "queueLength": 0, "shownCount": 0, "ttlSeconds": 21600}}
 ```
 
 필터 후 후보가 `draw.min-candidates`(8) 미만이면 `NOT_ENOUGH_ARTWORKS`(409)다. 로컬 DB에 작품이 적으면 `/dev/auth-test`의 업로드로 채운다.
 
-### 12.4 `GET /dev/play/sessions/{sid}` — 공개
+### 12.5 `GET /dev/play/sessions/{sid}` — 공개
 
 12.3과 같은 형식. 세션이 없으면 `VOTE_SESSION_EXPIRED`(410). `ttlSeconds`는 세션 Hash의 남은 TTL이다.
 
-### 12.5 `GET /dev/play/sessions/{sid}/next?count=3` — 공개
+### 12.6 `GET /dev/play/sessions/{sid}/next?count=3` — 공개
 
 큐의 미소비 Pair를 먼저 돌려주고 부족한 만큼만 새로 뽑아 발급한다. `count`는 1~`max-prefetch`(3)로 잘린다.
 
@@ -694,19 +726,29 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 
 오류: `VOTE_SESSION_EXPIRED`(410), `VOTE_SESSION_COMPLETED`(409).
 
-### 12.6 `POST /dev/play/sessions/{sid}/consume` — CSRF
+### 12.7 `POST /dev/play/sessions/{sid}/pick` — CSRF
+
+선택을 제출한다. 업무 API `POST /api/play/{sid}/pick`(2.5절)과 같은 `VotePickService`를 호출하므로 실제 `votes` 행이 저장되고 두 작품의 Rating이 갱신된다. 개발 도구라 인증 대신 `userId`를 본문으로 받는다.
 
 ```json
-{"pairId": "Q3Zm…"}
+{"userId": 7, "pairId": "Q3Zm…", "winnerId": 57, "elapsedMs": 2140}
 ```
 
-응답 `200`. `result`는 `CONSUMED`, `PAIR_NOT_FOUND`, `SESSION_MISMATCH`, `SESSION_NOT_FOUND`, `SESSION_COMPLETED` 중 하나다. 결과 코드를 HTTP 오류로 바꾸지 않고 그대로 보여준다.
+응답 `200`:
 
 ```json
-{"data": {"result": "CONSUMED", "donePairs": 1}}
+{"data": {
+  "voteId": "41", "donePairs": 1, "idempotent": false,
+  "winner": {"workId": "57", "outcome": "WIN",  "pointsBefore": 1000, "pointsAfter": 1016,
+             "deltaMilli": 16000,  "kFactorMilli": 32000, "matchCountAfter": 1},
+  "loser":  {"workId": "12", "outcome": "LOSS", "pointsBefore": 1000, "pointsAfter": 984,
+             "deltaMilli": -16000, "kFactorMilli": 32000, "matchCountAfter": 1}
+}}
 ```
 
-### 12.7 `POST /dev/play/sessions/{sid}/complete` — CSRF
+같은 Pair를 같은 선택으로 다시 보내면 새 투표를 만들지 않고 `idempotent: true`와 기존 `voteId`를 돌려준다. 이때 `winner`, `loser`는 null이다. 다른 선택으로 다시 보내면 `PAIR_ALREADY_ANSWERED`(409)다. 그 밖의 오류는 업무 API와 같다(2.5절 표).
+
+### 12.8 `POST /dev/play/sessions/{sid}/complete` — CSRF
 
 응답 `200`. `result`는 `COMPLETED`, `ALREADY_COMPLETED`, `SESSION_NOT_FOUND`. 완료 후 세션 TTL은 `completed-ttl`(10분)이고 큐와 미소비 Pair Hash가 삭제된다.
 
@@ -714,7 +756,7 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 {"data": {"result": "COMPLETED", "status": "COMPLETED"}}
 ```
 
-### 12.8 `GET /dev/play/sessions/{sid}/keys` — 공개
+### 12.9 `GET /dev/play/sessions/{sid}/keys` — 공개
 
 세션 Hash, 큐 List, 노출 Set, 큐에 남은 Pair Hash들의 존재·타입·TTL·크기.
 
@@ -727,7 +769,7 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 ]}
 ```
 
-### 12.9 `POST /dev/play/distribution` — CSRF
+### 12.10 `POST /dev/play/distribution` — CSRF
 
 Redis를 쓰지 않고 스타일의 실제 후보로 추첨기만 돌려 구간 비율과 골드 스탠다드 위치를 집계한다.
 
@@ -742,14 +784,15 @@ Redis를 쓰지 않고 스타일의 실제 후보로 추첨기만 돌려 구간 
   "goldPositionsInBlock": {"2": 31, "3": 27, "4": 25, "5": 29, "6": 24, "7": 28, "8": 26}}}
 ```
 
-### 12.10 검증에 쓰는 기준
+### 12.11 검증에 쓰는 기준
 
 | 확인 | 기대 |
 | --- | --- |
 | 세션 생성 직후 `ttlSeconds` | 21600 근처 |
 | `next` 두 번 | 두 번째는 `reusedCount = 3`, `issuedCount = 0`, 같은 `pairId` |
-| 첫 Pair `consume` 두 번 | `CONSUMED` 후 `PAIR_NOT_FOUND`, `donePairs = 1` |
-| 소비 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
+| 첫 Pair `pick` 두 번 | 첫 번째 `idempotent: false`, 두 번째 `idempotent: true`, `donePairs = 1` |
+| 동급 첫 경기 `pick` | 승자 `deltaMilli` 16000, 패자 −16000, K 32000 |
+| 제출 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
 | `targetPairs = 2`에서 `next?count=3` | `issuedCount = 2` |
 | `complete` 두 번 | `COMPLETED` 후 `ALREADY_COMPLETED`, 이후 `next`는 409, TTL ≤ 600 |
 | 분포 200세션 | NEAR 60~80%, MID 10~30%, FAR 5~15%, 골드 위치 전부 2~8 (후보가 적으면 구간이 넓혀져 비율이 어긋날 수 있다) |

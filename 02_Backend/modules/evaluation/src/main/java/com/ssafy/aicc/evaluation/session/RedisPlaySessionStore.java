@@ -139,6 +139,18 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 	}
 
 	@Override
+	public Optional<StoredPair> findPair(String pairId) {
+		if (pairId == null || pairId.isBlank()) {
+			return Optional.empty();
+		}
+		Map<Object, Object> entries = redis.opsForHash().entries(pairKey(pairId));
+		if (entries == null || entries.isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(new StoredPair(String.valueOf(entries.get("sid")), toIssuedPair(pairId, entries)));
+	}
+
+	@Override
 	public Set<Long> shownArtworkIds(String sessionId) {
 		Set<String> members = redis.opsForSet().members(shownKey(sessionId));
 		if (members == null || members.isEmpty()) {
@@ -149,6 +161,16 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 			ids.add(Long.parseLong(member));
 		}
 		return ids;
+	}
+
+	@Override
+	public void discard(String sessionId, String pairId) {
+		if (sessionId == null || pairId == null || pairId.isBlank()) {
+			return;
+		}
+		// peek이 고아 Pair를 정리하는 것과 같은 처리다. 세션 Hash의 카운터는 손대지 않는다.
+		redis.delete(pairKey(pairId));
+		redis.opsForList().remove(queueKey(sessionId), 0, pairId);
 	}
 
 	@Override

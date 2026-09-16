@@ -53,7 +53,7 @@
   <section class="panel">
     <h2>1. 세션 시작</h2>
     <div class="grid">
-      <div class="field"><label for="user-id">투표자 userId (본인 작품은 후보에서 제외됨)</label><input id="user-id" type="number" min="1" value="99"></div>
+      <div class="field"><label for="user-id">투표자 (본인 작품은 후보에서 제외됨)</label><select id="user-id"><option value="">불러오는 중…</option></select></div>
       <div class="field"><label for="style-id">styleTagId (tags.id, STYLE 8종은 보통 1~8)</label><input id="style-id" type="number" min="1" value="1"></div>
       <div class="field"><label for="mode">mode</label><select id="mode"><option>RECOMMENDED</option><option>RECENT</option><option>TOP</option></select></div>
       <div class="field"><label for="target">targetPairs (빈칸이면 계속)</label><input id="target" type="number" min="1" value="10"></div>
@@ -71,12 +71,13 @@
 
   <section class="panel">
     <h2>2. Pair 발급과 소비</h2>
-    <p class="note">「다음 3쌍」을 두 번 누르면 두 번째는 전부 <span class="pill reused">reused</span>여야 합니다(새로고침 복원). 「첫 Pair 소비」를 두 번 누르면 두 번째는 <code>PAIR_NOT_FOUND</code>여야 합니다.</p>
+    <p class="note">「다음 3쌍」을 두 번 누르면 두 번째는 전부 <span class="pill reused">reused</span>여야 합니다(새로고침 복원). 「왼쪽(A) 선택」은 실제 <code>votes</code> 행을 저장하고 두 작품의 Rating을 갱신합니다. 같은 Pair를 다시 제출하면 새로 저장하지 않고 같은 결과를 돌려줍니다(<code>idempotent</code>).</p>
     <div class="actions" style="margin-top: 0;">
       <button id="next" disabled>다음 3쌍</button>
       <button class="secondary" id="next-again" disabled>같은 요청 다시 (복원 확인)</button>
-      <button id="consume-first" disabled>첫 Pair 소비</button>
-      <button class="secondary" id="consume-again" disabled>같은 Pair 다시 소비 (차단 확인)</button>
+      <button id="pick-a" disabled>왼쪽(A) 선택</button>
+      <button id="pick-b" disabled>오른쪽(B) 선택</button>
+      <button class="secondary" id="pick-again" disabled>같은 Pair 다시 제출 (멱등 확인)</button>
       <button class="danger" id="complete" disabled>세션 완료</button>
     </div>
     <div id="pair-feedback" class="feedback"></div>
@@ -106,7 +107,7 @@
     const $ = (selector) => document.querySelector(selector);
     let sessionId = null;
     let lastPairs = [];
-    let lastConsumed = null;
+    let lastPick = null;
 
     function cookie(name) {
       return document.cookie.split('; ').find((row) => row.startsWith(name + '='))?.split('=').slice(1).join('=') ?? '';
@@ -148,9 +149,26 @@
       element.className = 'feedback ' + (ok ? 'ok' : 'fail');
     }
 
+    const fmt = (n) => Number(n).toLocaleString('ko-KR');
+
+    async function loadVoters() {
+      const select = $('#user-id');
+      const result = await callApi('/dev/play/voters');
+      if (!result.ok || !result.body.data.length) {
+        select.innerHTML = '<option value="">사용자가 없습니다 — /dev/auth-test에서 로그인하세요</option>';
+        feedback('#start-feedback', '투표자로 쓸 사용자가 없습니다. /dev/auth-test에서 먼저 로그인해 users 행을 만드세요.', false);
+        return;
+      }
+      // 본인 작품은 후보에서 빠지므로, 보유 작품이 적은 사용자일수록 투표자로 적합하다.
+      const voters = [...result.body.data].sort((a, b) => a.ownedWorks - b.ownedWorks);
+      select.innerHTML = voters
+        .map((v) => `<option value="${v.userId}">${v.nickname} (id ${v.userId}, 보유 작품 ${v.ownedWorks})</option>`)
+        .join('');
+    }
+
     function setButtons(active) {
-      ['#next', '#next-again', '#consume-first', '#complete'].forEach((id) => { $(id).disabled = !active; });
-      $('#consume-again').disabled = !active || !lastConsumed;
+      ['#next', '#next-again', '#pick-a', '#pick-b', '#complete'].forEach((id) => { $(id).disabled = !active; });
+      $('#pick-again').disabled = !active || !lastPick;
     }
 
     function renderSession(s) {
@@ -173,7 +191,7 @@
       const result = await callApi('/dev/play/sessions', { method: 'POST', body: JSON.stringify(body) });
       if (!result.ok) { feedback('#start-feedback', result.body?.message ?? '세션 생성 실패', false); return; }
       sessionId = result.body.data.sessionId;
-      lastPairs = []; lastConsumed = null;
+      lastPairs = []; lastPick = null;
       $('#pairs').hidden = true;
       renderSession(result.body.data);
       feedback('#start-feedback', '세션이 생성되었습니다. Redis 키를 덤프해 TTL을 확인해 보세요.', true);
@@ -223,24 +241,35 @@
     $('#next').addEventListener('click', () => next(false));
     $('#next-again').addEventListener('click', () => next(true));
 
-    $('#consume-first').addEventListener('click', async () => {
+    const change = (c) => c ? `<code>${c.workId}</code> ${c.outcome} ${c.pointsBefore}점 → ${c.pointsAfter}점 (${c.deltaMilli >= 0 ? '+' : ''}${fmt(c.deltaMilli)} milli, K=${fmt(c.kFactorMilli)}, ${c.matchCountAfter}경기)` : '';
+
+    async function submitPick(side) {
       if (!lastPairs.length) { feedback('#pair-feedback', '먼저 Pair를 발급하세요.', false); return; }
-      const pairId = lastPairs[0].pairId;
-      const result = await callApi('/dev/play/sessions/' + sessionId + '/consume', { method: 'POST', body: JSON.stringify({ pairId }) });
-      if (!result.ok) { feedback('#pair-feedback', result.body?.message ?? '소비 실패', false); return; }
-      lastConsumed = pairId;
-      $('#consume-again').disabled = false;
-      const ok = result.body.data.result === 'CONSUMED';
-      feedback('#pair-feedback', `consume → ${result.body.data.result}, donePairs=${result.body.data.donePairs}`, ok);
+      const pair = lastPairs[0];
+      const winnerId = side === 'a' ? pair.a.workId : pair.b.workId;
+      const body = { userId: Number($('#user-id').value), pairId: pair.pairId, winnerId: Number(winnerId), elapsedMs: 2140 };
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/pick', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { feedback('#pair-feedback', `${result.body?.code ?? ''} ${result.body?.message ?? '제출 실패'}`, false); return; }
+      const d = result.body.data;
+      lastPick = { pairId: pair.pairId, winnerId: Number(winnerId) };
+      $('#pick-again').disabled = false;
+      const element = $('#pair-feedback');
+      element.className = 'feedback ok';
+      element.innerHTML = `vote ${d.voteId} 저장. donePairs=${d.donePairs}<br>${change(d.winner)}<br>${change(d.loser)}`;
       lastPairs = lastPairs.slice(1);
       await refreshSession();
-    });
+    }
+    $('#pick-a').addEventListener('click', () => submitPick('a'));
+    $('#pick-b').addEventListener('click', () => submitPick('b'));
 
-    $('#consume-again').addEventListener('click', async () => {
-      const result = await callApi('/dev/play/sessions/' + sessionId + '/consume', { method: 'POST', body: JSON.stringify({ pairId: lastConsumed }) });
-      if (!result.ok) return;
-      const blocked = result.body.data.result === 'PAIR_NOT_FOUND';
-      feedback('#pair-feedback', blocked ? '같은 Pair의 두 번째 소비가 PAIR_NOT_FOUND로 차단되었습니다.' : `두 번째 소비 결과가 ${result.body.data.result}입니다. 1회 소비가 깨졌습니다.`, blocked);
+    $('#pick-again').addEventListener('click', async () => {
+      const body = { userId: Number($('#user-id').value), pairId: lastPick.pairId, winnerId: lastPick.winnerId, elapsedMs: 2140 };
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/pick', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { feedback('#pair-feedback', `${result.body?.code ?? ''} ${result.body?.message ?? '제출 실패'}`, false); return; }
+      const d = result.body.data;
+      feedback('#pair-feedback', d.idempotent
+        ? `같은 Pair 재제출이 새 투표를 만들지 않았습니다. vote ${d.voteId}, donePairs=${d.donePairs}`
+        : `재제출이 새 투표를 만들었습니다. 멱등이 깨졌습니다.`, d.idempotent);
     });
 
     $('#complete').addEventListener('click', async () => {
@@ -260,6 +289,8 @@
       const positionsOk = positions.every((p) => p >= 2 && p <= 8);
       $('#dist-result').innerHTML = `후보 ${d.candidateCount}개 · 총 ${d.totalPairs}쌍 · NEAR ${pct(d.bands.NEAR)} · MID ${pct(d.bands.MID)} · FAR ${pct(d.bands.FAR)} · 골드 ${d.goldPairs}쌍<br>골드 위치(0 기반): ${positions.join(', ') || '없음'} → ${positionsOk ? '<strong style="color:#16794a">전부 2~8 범위</strong>' : '<strong style="color:#c43245">범위 밖 위치가 있습니다</strong>'}`;
     });
+
+    loadVoters();
 
     $('#copy-log').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText($('#api-result').textContent); } catch { /* 클립보드 권한이 없으면 무시 */ }

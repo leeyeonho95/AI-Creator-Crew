@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | Identity — 사용자, JWT, OAuth 로그인 | [features/identity/](features/identity/README.md) | 구현 완료 (S15P21A302-175) |
 | Artwork — 작품 업로드, 갤러리, Style·Tag | [features/artwork/](features/artwork/README.md) | 구현 완료 (S15P21A302-176, 177). Rating 필드 연동은 Evaluation과 함께 |
-| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | Rating 계산기·Pair 추첨기·Redis 세션 저장소·평가 DB(V6·V7)·실제 후보 조회 구현 완료, 투표 저장과 업무 API 구현 예정 |
+| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | Rating 계산기·추첨기·Redis 세션·평가 DB(V6·V7)·후보 조회·투표 저장 구현 완료, 업무 API(`/api/play/**`) 구현 예정 |
 
 각 기능 디렉터리는 다음 파일을 갖는다.
 
