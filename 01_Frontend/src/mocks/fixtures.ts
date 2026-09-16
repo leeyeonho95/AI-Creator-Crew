@@ -195,7 +195,7 @@ function creatorAt(i: number): number {
 export const BADGE_TOP_RATIO = 0.1
 /** 자격을 볼 때 거슬러 보는 시즌 수 */
 export const MENTOR_BADGE_WINDOW = 12
-/** 그 안에서 필요한 배지 수. 같은 작품이 여러 시즌 받아도 각각 센다 */
+/** 그 안에서 필요한 배지 수. **같은 스타일 안에서** 센다. 같은 작품이 여러 시즌 받아도 각각 센다 */
 export const MENTOR_BADGE_MIN = 3
 /** 해당 스타일 최소 작품 수 */
 export const MENTOR_MIN_WORKS = 3
@@ -254,10 +254,14 @@ export function seasonBadges(workId: string): number {
 /** 멘토 자격 (-167 확정).
  *
  *      해당 스타일에 작품 3장 이상
- *      최근 12개 시즌 중 배지 3개 이상
+ *      최근 12개 시즌 중 **그 스타일에서** 배지 3개 이상
  *
  *  배지 자체가 「그 시즌 경기 20회 이상」을 이미 요구하므로, 작품 3장에는
- *  경기 수 조건을 걸지 않는다. 조건을 두 번 거는 셈이 된다. */
+ *  경기 수 조건을 걸지 않는다. 조건을 두 번 거는 셈이 된다.
+ *
+ *  **배지는 스타일 안에서만 센다.** 3D 에서 2개, 사실적에서 1개면 합쳐서 3개지만
+ *  어느 쪽도 멘토가 아니다 — 멘토는 「그 스타일을 잘한다」는 자격이라 섞으면
+ *  뜻이 깨진다. */
 export function mentorCredentials(handle: string): MentorCredentialRow[] {
   const cached = credentialCache.get(handle)
   if (cached) return cached

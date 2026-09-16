@@ -64,6 +64,23 @@ describe('SC-19 멘토 자격', () => {
     expect(counted.reduce((sum, w) => sum + seasonBadges(w.workId), 0)).toBe(c.badges)
   })
 
+  /* **배지는 스타일 안에서만 센다.** 3D 에서 2개, 사실적에서 1개면 합쳐서 3개지만
+     어느 쪽도 멘토가 아니다 — 멘토는 「그 스타일을 잘한다」는 자격이라 섞으면 뜻이 깨진다.
+     규칙 문구가 「배지 3개 이상」이라 합산으로 읽힐 여지가 있어 여기서 못 박는다. */
+  it('다른 스타일의 배지를 합치지 않는다', () => {
+    for (const h of mentorHandles()) {
+      const granted = new Set(mentorCredentials(h).map((c) => c.styleId))
+      const mine = WORKS.filter((w) => workDetail(w.workId)!.creator.handle === h)
+
+      for (const s of STYLES) {
+        const inStyle = mine.filter((w) => w.styleId === s.id)
+        const badges = inStyle.reduce((sum, w) => sum + seasonBadges(w.workId), 0)
+        // 그 스타일 배지만으로 기준을 못 넘으면 자격이 없어야 한다
+        if (badges < MENTOR_BADGE_MIN) expect(granted.has(s.id)).toBe(false)
+      }
+    }
+  })
+
   /* 배지는 **그 시즌 경기 20회 이상**인 작품에만 간다. 측정 중인 작품을 아무리
      모아도 자격이 생기면 안 된다 — 예전 규칙에서 이 조건이 자격 쪽에 있었는데,
      이제는 배지 쪽에 있다. 옮겨 갔을 뿐 사라지지 않았는지 본다 */
