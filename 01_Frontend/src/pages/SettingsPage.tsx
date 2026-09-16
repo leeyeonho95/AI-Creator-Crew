@@ -1,6 +1,7 @@
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { useSettings, useUpdateSettings } from '@/features/account/api/queries'
+import { AvatarPicker } from '@/features/account/ui/AvatarPicker'
 import type { Settings } from '@/shared/api/schema'
 
 /* SC-27 내 정보.
@@ -55,6 +56,10 @@ export default function SettingsPage() {
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
         <div className="space-y-5">
           <Group title="프로필">
+            {/* 사진이 맨 위다. 프로필에서 제일 먼저 보이는 것이 사진이라
+                설정에서도 첫 줄이어야 어디를 고치는지가 맞물린다 */}
+            <AvatarPicker src={s.profileImage} name={s.nickname} />
+
             <Field label="닉네임">
               <input
                 defaultValue={s.nickname}

@@ -22,7 +22,18 @@ export interface Checked {
   previewUrl: string
 }
 
-export async function checkImage(file: File): Promise<Checked> {
+/** 기준을 바꿔서 부를 수 있다. **프로필 사진에 작품 규격을 대면 안 된다** —
+ *  짧은 변 1024px 을 요구하면 휴대폰으로 찍은 얼굴 사진이 거의 다 거부된다.
+ *  안 넘기면 작품 규격 그대로다 */
+export interface CheckLimits {
+  maxBytes?: number
+  minSide?: number
+}
+
+export async function checkImage(file: File, limits: CheckLimits = {}): Promise<Checked> {
+  const maxBytes = limits.maxBytes ?? MAX_BYTES
+  const minSide = limits.minSide ?? MIN_SIDE
+
   const fail = (reason: string): Checked => ({
     ok: false,
     reason,
@@ -32,8 +43,9 @@ export async function checkImage(file: File): Promise<Checked> {
   })
 
   if (!ACCEPT.includes(file.type)) return fail('PNG · JPG · WEBP 만 올릴 수 있습니다')
-  if (file.size > MAX_BYTES) {
-    return fail(`${(file.size / 1024 / 1024).toFixed(1)}MB 입니다. 10MB 까지 됩니다`)
+  if (file.size > maxBytes) {
+    const mb = (maxBytes / 1024 / 1024).toFixed(0)
+    return fail(`${(file.size / 1024 / 1024).toFixed(1)}MB 입니다. ${mb}MB 까지 됩니다`)
   }
 
   const previewUrl = URL.createObjectURL(file)
@@ -44,11 +56,11 @@ export async function checkImage(file: File): Promise<Checked> {
   }
 
   const short = Math.min(size.width, size.height)
-  if (short < MIN_SIDE) {
+  if (short < minSide) {
     // 무엇이 문제인지 숫자로 말한다. 「규격 미달」만 쓰면 뭘 고쳐야 할지 모른다
     return {
       ok: false,
-      reason: `짧은 변이 ${short}px 입니다. ${MIN_SIDE}px 이상이어야 합니다`,
+      reason: `짧은 변이 ${short}px 입니다. ${minSide}px 이상이어야 합니다`,
       ...size,
       previewUrl,
     }

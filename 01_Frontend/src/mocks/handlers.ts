@@ -162,7 +162,15 @@ export const handlers = [
       )
     }
     return HttpResponse.json({
-      data: { ...MOCK_ME, role: mockRole, tokenBalance: mockBalance, status: 'ACTIVE' },
+      /* 사진은 설정에서 읽는다. 여기 따로 들고 있으면 프로필 사진을 바꿔도
+         네브바 아바타만 옛것으로 남는다 — 실서버는 한 곳에서 오는 값이다 */
+      data: {
+        ...MOCK_ME,
+        role: mockRole,
+        tokenBalance: mockBalance,
+        status: 'ACTIVE',
+        profileImage: settings.profileImage,
+      },
     })
   }),
 
@@ -787,7 +795,11 @@ export const handlers = [
 
   http.get(url('/me/profile'), async () => {
     await delay(180)
-    return HttpResponse.json({ ...myProfile(), tokenBalance: mockBalance })
+    return HttpResponse.json({
+      ...myProfile(),
+      tokenBalance: mockBalance,
+      profileImage: settings.profileImage,
+    })
   }),
 
   /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
@@ -833,6 +845,25 @@ export const handlers = [
     // 목이라 얕게 덮는다. 중첩 객체는 통째로 받는다
     Object.assign(settings, body)
     await delay(250)
+    return HttpResponse.json(settings)
+  }),
+
+  /* 프로필 사진. 고른 파일을 그대로 data URI 로 돌려준다 —
+     저장소가 없는 목에서도 **올린 사진이 실제로 화면에 붙는 것**까지 봐야
+     한다. 주소만 가짜로 주면 「올라갔다」는 글자만 보고 끝난다 */
+  http.post(url('/me/profile-image'), async ({ request }) => {
+    const form = await request.formData()
+    const file = form.get('file')
+
+    if (file instanceof File) {
+      const buf = await file.arrayBuffer()
+      let bin = ''
+      const bytes = new Uint8Array(buf)
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!)
+      settings.profileImage = `data:${file.type};base64,${btoa(bin)}`
+    }
+
+    await delay(400)
     return HttpResponse.json(settings)
   }),
 
