@@ -128,6 +128,9 @@ function setLoggedOut(v: boolean) {
   }
 }
 
+/** 목에서도 "저장 → 다시 읽기" 흐름을 재현한다. 연결 전에는 null 이다 (Jira -219) */
+let mockWalletAddress: string | null = null
+
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
   id: '1',
@@ -162,19 +165,14 @@ export const handlers = [
       )
     }
     return HttpResponse.json({
-      data: { ...MOCK_ME, role: mockRole, tokenBalance: mockBalance, status: 'ACTIVE' },
+      data: {
+        ...MOCK_ME,
+        role: mockRole,
+        tokenBalance: mockBalance,
+        status: 'ACTIVE',
+        walletAddress: mockWalletAddress,
+      },
     })
-  }),
-
-  /* 토큰 회전. 목에서는 로그인 상태면 성공, 아니면 실패로만 가른다 */
-  http.post(url('/auth/refresh'), () => {
-    if (loggedOut) {
-      return HttpResponse.json(
-        { code: 'UNAUTHENTICATED', message: '세션이 없습니다', traceId: 'mock', fields: [] },
-        { status: 401 },
-      )
-    }
-    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get(url('/styles'), () => HttpResponse.json(STYLES)),
@@ -388,6 +386,25 @@ export const handlers = [
   // 소각 확정. 실서버는 txHash 로 영수증을 확인하고 pending 홀드를 확정 차감으로
   // 바꾼다(기술 스펙 6-3-1 의 4a). 목에서는 홀드 시점에 이미 잔액을 뺐으므로
   // 확인만 하고 같은 잔액을 돌려준다 — 두 번 빼면 화면이 어긋난다
+  // 지갑 주소 연결 (Jira -219). 실서버 계약은
+  // 02_Backend/docs/features/wallet-address-design.md §6 이다.
+  // 성공은 204, 본문 없음. 같은 주소 재요청도 204(멱등)
+  http.patch(url('/users/me/wallet'), async ({ request }) => {
+    const b = (await request.json()) as { walletAddress?: string }
+    const addr = b.walletAddress ?? ''
+
+    if (!/^0x[0-9a-f]{40}$/.test(addr)) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: '지갑 주소 형식이 올바르지 않습니다' },
+        { status: 400 },
+      )
+    }
+
+    await delay(200)
+    mockWalletAddress = addr
+    return new HttpResponse(null, { status: 204 })
+  }),
+
   http.post(url('/studio/jobs/:id/settle'), async ({ request }) => {
     const b = (await request.json()) as { txHash?: string }
     if (!b.txHash?.startsWith('0x')) {

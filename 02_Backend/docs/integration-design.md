@@ -2,6 +2,8 @@
 
 아래 경로·필드·처리 방식은 담당자 합의를 위한 초안이다. 실제 FastAPI/Blockchain Service 코드는 현재 체크아웃에 없다.
 
+Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 연동 후속 확인 사항](features/blockchain-open-items.md)에서 관리한다.
+
 ## 공통 신뢰성
 
 외부 HTTP 호출을 긴 DB 트랜잭션 안에서 기다리지 않는다. 업무 변경과 Job/Outbox 저장을 한 DB 트랜잭션에서 커밋하고 Worker가 전달한다. Job에는 requestId, payload version/hash, attempt, timeout, nextRetryAt, leaseUntil, error를 저장한다. 횟수·backoff는 외부 SLA 합의 후 설정한다.
@@ -28,14 +30,14 @@ AI Mentoring은 별도 동의/권한 계약이 필요하며 Tagging 계약을 �
 | --- | --- |
 | 유효 Vote 원본 저장·Batch 회원/순서 고정 | 합의된 Leaf에서 Merkle Tree/Root 생성 |
 | cutoff 및 집계 완료 확인·Snapshot payload 고정 | Snapshot hash 계산/검증·컨트랙트 기록 |
-| 업무 requestId, 재시도·상태 DB 관리 | tx 전송·receipt·컨펌·reorg 확인 |
+| 업무 requestId, 상태 DB 관리, 공개 RPC receipt·컨펌 확인 | tx 전송, Merkle Tree/Root·proof 계산 |
 | Portfolio·본인 Vote 검증 자료 조합 | proof 및 온체인 검증 정보 제공 |
 
-요청 초안은 `POST /internal/v1/vote-batches`와 `POST /internal/v1/ranking-snapshots`다. 응답은 202 operationId, 이후 `GET /internal/v1/operations/{operationId}`로 조회한다. txHash만 반환되었다고 CONFIRMED로 처리하지 않는다.
+현재 listener의 실제 쓰기 계약은 `/ops/season/seal`과 `/ops/checkpoint/seal`이며 202와 txHash를 반환한다. Spring은 공개 RPC로 receipt를 직접 확인하고 txHash만으로 CONFIRMED 처리하지 않는다. 경기 로그 입력과 Node에서 계산한 leaf·root·proof를 Spring에 전달하는 내부 API는 아직 확정되지 않았으므로 시즌 봉인 구현 전에 별도 합의한다.
 
-Vote Batch는 batchId, topicId, schemaVersion, leafVersion, orderedVotes를 전달한다. 각 표에는 voteId, 양쪽 artworkId, selectedArtworkId, votedAt이 필요하다. 개인정보/로그인 ID와 Redis pair token은 제외한다. 한 Vote는 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`로 최대 한 Batch에 속하며 Skip은 Batch에서 제외하는 안이다.
+Vote Batch 입력에는 seasonId, batchId, schemaVersion, leafVersion과 SELECTED Vote만 포함한다. 각 표에는 voteId, 양쪽 artworkId, selectedArtworkId, votedAt이 필요하다. 개인정보/로그인 ID와 Redis pair token은 제외한다. Node는 작은 작품 ID를 workA로 정규화한 뒤 selectedArtworkId로 choice를 유도한다. votedAt은 UTC epoch 초로 버림 처리한다. 한 Vote는 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`로 최대 한 Batch에 속하고 SKIPPED는 DB 기록만 유지한 채 Rating·보상·봉인에서 제외한다.
 
-Snapshot은 snapshotId, topicId, version, cutoff, algorithmVersion, parameters, rankingPolicyVersion, eligibleCount, orderedEntries를 전달한다. Entry는 artworkId, rating, wins, losses, comparisonCount, rank, percentile을 담고 산정 불가 값은 명시한다. cutoff는 시간만이 아니라 고정된 수락 표 집합/집계 체크포인트를 식별해야 한다.
+Snapshot은 snapshotId, seasonId, version, cutoff, algorithmVersion, parameters, rankingPolicyVersion, eligibleCount, orderedEntries를 전달한다. Entry는 artworkId, rating, wins, losses, comparisonCount, rank, percentile을 담고 산정 불가 값은 명시한다. cutoff는 시간만이 아니라 고정된 수락 표 집합/집계 체크포인트를 식별해야 한다.
 
 ### 구현 전 반드시 공동 확정할 직렬화
 
@@ -44,7 +46,7 @@ Snapshot은 snapshotId, topicId, version, cutoff, algorithmVersion, parameters, 
 - 홀수 Leaf 처리·노드 연결 순서·proof 방향·빈 Batch 처리
 - Snapshot 정규 바이트와 hash 산출 주체, 스키마 버전
 
-일반 JSONB를 다시 출력한 바이트를 해시하지 않는다. 합의된 canonical bytes를 불변 파일/텍스트로 보존하고 DB JSONB는 조회용으로 사용한다. 두 담당이 동일한 입력으로 동일 Root/hash를 계산하는 테스트 벡터를 교환한다. Snapshot hash 계산은 Blockchain Service 소유, Spring은 저장한 동일 바이트로 교차 검증하는 안이다.
+일반 JSONB를 다시 출력한 바이트를 해시하지 않는다. 합의된 canonical bytes를 불변 파일/텍스트로 보존하고 DB JSONB는 조회용으로 사용한다. Merkle leaf·root·proof와 Snapshot hash 계산은 Node 구현을 정본으로 하고 Frontend 검증 구현과 골든 벡터로 교차 확인한다. Spring은 Java 계산 구현을 추가하지 않고 입력 원본 및 Node가 돌려준 결과를 저장한다.
 
 ### 마감 및 복구
 
@@ -54,7 +56,7 @@ Snapshot은 snapshotId, topicId, version, cutoff, algorithmVersion, parameters, 
 4. Topic을 CLOSED로 전환한다. 봉인은 별도 재시도 가능하며 Portfolio에 pending/failed를 표시한다.
 5. 성공 receipt의 chain/contract/referenceId/payload hash와 컨펌을 검증한다. reorg 시 검증 완료 표시를 해제하고 재조정한다.
 
-봉인 의도 하나는 `blockchain_requests` 한 행이다. 실제 전송은 같은 Request 아래 `blockchain_transaction_attempts`를 매 시도마다 추가한다. 타임아웃·nonce 충돌·가스 조정으로 새 tx가 생겨도 Request와 payload hash는 유지한다. 성공하면 Request를 `CONFIRMED`로 바꾸고 `final_attempt_id`로 최종 Attempt를 가리킨다. Request에는 최종 결론을, Attempt에는 tx hash·nonce·블록·오류를 포함한 전체 전송 이력을 둔다.
+Chain 업무 의도 하나는 `blockchain_requests` 한 행이다. `reference_type`과 `reference_id`로 지갑 보상, 작품 등록, 세션·시즌·Batch·Snapshot을 공통 식별하며, 재전송에 필요한 `canonical_payload`와 그 hash를 불변으로 보존한다. 실제 전송은 같은 Request 아래 `blockchain_transaction_attempts`를 매 시도마다 추가한다. 타임아웃·nonce 충돌·가스 조정으로 새 tx가 생겨도 Request와 payload hash는 유지한다. 성공하면 Request를 `CONFIRMED`로 바꾸고 `final_attempt_id`로 최종 Attempt를 가리킨다. Request에는 최종 결론을, Attempt에는 tx hash·nonce·블록·오류를 포함한 전체 전송 이력을 둔다.
 
 운영자는 실패 Job 재개, 영구 실패 보류, 원본 hash 불일치 점검을 수행한다. 실패를 감추고 새 payload로 같은 requestId를 재사용하지 않는다.
 

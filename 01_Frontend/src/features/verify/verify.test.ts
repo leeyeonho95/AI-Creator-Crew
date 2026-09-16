@@ -26,7 +26,7 @@ describe('경기 로그', () => {
   it('모든 스타일에 로그가 있고 헤더가 붙는다', () => {
     for (const s of seasons()) {
       const csv = seasonLogCsv(s.styleSlug)!
-      expect(csv.split('\n')[0]).toBe('matchId,workA,workB,choice,votedAt')
+      expect(csv.split('\n')[0]).toBe('match_id,work_a,work_b,choice,voted_at')
       expect(csv.trim().split('\n').length).toBeGreaterThan(100)
     }
   })

@@ -107,6 +107,16 @@ services:
       #   openssl rand -base64 48
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64}
       INTERNAL_KEY: ${INTERNAL_KEY}
+      # Spring의 블록체인 Client는 기본적으로 비활성화되어 있으므로 배포 환경에서 명시적으로 켠다.
+      # listener 쓰기 요청은 Docker 내부 서비스명으로만 접근하고, receipt는 공개 HTTP RPC에서 조회한다.
+      BLOCKCHAIN_ENABLED: ${BLOCKCHAIN_ENABLED:-true}
+      CHAIN_LISTENER_BASE_URL: http://chain-listener:3000
+      CHAIN_RPC_URL: ${CHAIN_RPC_URL}
+      CHAIN_ID: ${CHAIN_ID}
+      CHAIN_CONFIRMATIONS: ${CHAIN_CONFIRMATIONS:-3}
+      CHAIN_RECEIPT_POLL_ENABLED: ${CHAIN_RECEIPT_POLL_ENABLED:-true}
+      CHAIN_RECEIPT_POLL_DELAY: ${CHAIN_RECEIPT_POLL_DELAY:-10s}
+      CHAIN_RECEIPT_POLL_BATCH_SIZE: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:-20}
 
       # OAuth 로그인 후 브라우저를 돌려보낼 주소.
       # application-prod.yml 이 여섯 개를 전부 기본값 없이 요구한다.
