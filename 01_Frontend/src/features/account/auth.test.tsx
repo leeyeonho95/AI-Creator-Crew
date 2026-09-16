@@ -130,4 +130,33 @@ describe('SC-01 랜딩', () => {
     expect(await screen.findByText('내가 고른 것')).toBeInTheDocument()
     expect(screen.getByText(/체험 결과는 레이팅에 반영되지 않습니다/)).toBeInTheDocument()
   })
+
+  it('고른 다섯 장은 같은 액자에 같은 면적으로 걸린다', async () => {
+    /* 전에는 96px 격자에 그림을 그대로 흘려 넣었다. 줄 높이는 제일 긴 것이
+       정하고 나머지 아래로 흰 자리가 남아서 **잘린 것처럼 보였고**, 면적도
+       5088 부터 9216 까지 갈렸다. 전시·투표와 같은 규칙으로 건다. SC-04 */
+    const user = userEvent.setup()
+    const { container } = renderWithProviders(<LandingPage />)
+
+    for (let i = 0; i < 5; i++) {
+      const btns = await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+      await user.click(btns[0]!)
+    }
+    await screen.findByText('내가 고른 것')
+
+    /* 액자 속 작품은 정사각 자리에 대한 **퍼센트**로 눕는다 —
+       액자가 몇 픽셀이든(휴대폰 150, 넓은 화면 176) 다섯의 면적 비가 같다 */
+    const hung = [...container.querySelectorAll<HTMLImageElement>('img[style*="%"]')]
+    expect(hung).toHaveLength(5)
+
+    const areas = hung.map((i) => parseFloat(i.style.width) * parseFloat(i.style.height))
+    for (const a of areas) expect(a).toBeCloseTo(areas[0]!, 3)
+
+    // 자르지 않는다. 액자 자리를 넘지도 않는다
+    for (const i of hung) {
+      expect(i.className).toContain('object-contain')
+      expect(parseFloat(i.style.width)).toBeLessThanOrEqual(100.5)
+      expect(parseFloat(i.style.height)).toBeLessThanOrEqual(100.5)
+    }
+  })
 })
