@@ -50,6 +50,23 @@ const MOLDING: Record<FrameSize, string> = {
   index: 'p-px',
 }
 
+/* 몰딩 + 매트가 먹는 두께. 바깥 치수에서 이만큼 뺀 것이 작품 자리다.
+ *
+ * **투표는 이 값을 알아야 한다.** 두 작품의 표시 면적을 같게 맞추는 계산을
+ * 바깥 치수로 하고 있었는데, 그림이 실제로 놓이는 곳은 매트 안쪽이라
+ * 가로로 긴 작품만 62px 넘쳐서 눌렸다. 면적이 10% 어긋났고, 그 차이는
+ * 승패에 섞여 Elo 에 작품 실력으로 기록된다. 블록체인 스펙 v8 §5
+ *
+ * ⚠ 위 MOLDING·MAT 을 고치면 여기도 같이 고친다. 숫자가 갈라지면
+ *   조용히 다시 어긋난다 — 화면은 멀쩡해 보인다.
+ */
+export const FRAME_CHROME: Record<FrameSize, { base: number; sm: number }> = {
+  wall: { base: 2 * 3 + 2 * 20, sm: 2 * 3 + 2 * 28 }, // p-[3px] + p-5 / sm:p-7
+  exhibit: { base: 2 * 3 + 2 * 16, sm: 2 * 3 + 2 * 16 }, // p-[3px] + p-4
+  plate: { base: 2, sm: 2 }, // p-px, 매트 없음
+  index: { base: 2, sm: 2 },
+}
+
 interface FrameProps {
   size: FrameSize
   /** wall·exhibit 에서 바깥 치수를 직접 줄 때 */
