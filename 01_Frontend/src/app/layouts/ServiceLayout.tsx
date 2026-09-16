@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router'
 import { PATH, SERVICE_NAV } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
+import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
 
 /** 서비스 레이아웃.
  *
@@ -16,6 +17,14 @@ import { AccountMenu } from '@/features/account/ui/AccountMenu'
  *  글자가 읽히지 않는다. `bg-surface` 가 이미 불투명이라 그대로 둔다. */
 export function ServiceLayout() {
   const { me } = useSession()
+
+  /* 로그인은 됐는데 계정에 지갑 주소가 없으면 조용히 붙인다 (B안, Jira -219).
+     OAuth 는 리다이렉트라 요청 본문이 없어서 주소를 실어 보낼 수 없다 —
+     복귀한 뒤 여기서 따로 보낸다. 팝업은 뜨지 않는다(eth_accounts).
+
+     반환값의 error 를 아직 화면에 안 그린다. 지갑 상태 UI 는
+     features/wallet/ui/WalletStatus.tsx 쪽이라 거기서 받는 게 맞다. */
+  useLinkWallet(me)
 
   return (
     <div className="min-h-full">
