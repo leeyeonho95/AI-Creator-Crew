@@ -132,6 +132,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
+| 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/play/availability` | USER | 스타일별 후보 수와 투표 가능 여부 |
 | 구현 | GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수와 토큰 현황 |
 | 구현 | GET | `/api/play/demo` | 공개 | 비로그인 체험용 블라인드 Pair |
@@ -155,7 +156,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 로컬 전용 | GET | `/dev/play/sessions/{sid}/keys` | 공개 | 세션 Redis 키 덤프 |
 | 로컬 전용 | POST | `/dev/play/distribution` | CSRF | 추첨 구간 분포와 골드 위치 집계 |
 
-투표 세션 업무 API(`/api/play/**`)는 커밋 6으로 구현됐다. `GET /api/works/{workId}/rating`과 `/api/rankings/**`는 커밋 7이라 아직 없으며, Security 공개 목록에는 `GET /api/works/*/rating`을 미리 넣어 두었다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+투표 세션 업무 API(`/api/play/**`)는 커밋 6으로, `GET /api/works/{workId}/rating`은 커밋 7-1로 구현됐다. `/api/rankings/**`는 커밋 7-2~7-4라 아직 없다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.2 시스템 상태
 

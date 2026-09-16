@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3~5절(Rating·랭킹, 시즌, 안목 게임)은 **구현 예정**이며 커밋 7~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
+2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3.1(작품 Rating 조회)은 커밋 7-1로 구현 완료다. 3.2~3.4와 4·5절은 **구현 예정**이며 커밋 7-2~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
 
 ## 1. 공통 규칙
 
@@ -231,7 +231,13 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 
 ### 3.1 `GET /api/works/{workId}/rating` — 공개
 
-처리: `artwork_ratings`를 조회한다. 행이 없으면 경기 0회로 취급한다. 작품이 없거나 `UPLOAD_PENDING`·`UPLOAD_EXPIRED`면 `RESOURCE_NOT_FOUND`.
+구현 완료(커밋 7-1). `RatingQueryService` → `RatingController`.
+
+처리: `artwork_ratings`를 조회한다. 행이 없으면 경기 0회로 취급하며, **조회가 행을 만들지 않는다**(행 생성은 첫 투표 트랜잭션만). 작품이 없거나 `UPLOAD_PENDING`·`UPLOAD_EXPIRED`면 `RESOURCE_NOT_FOUND`.
+
+`WITHDRAWN`과 숨긴 작품은 `200`이다. Rating은 갤러리 노출과 별개로 남는 기록이기 때문이다. 이 판정에는 `ArtworkSummaryLookup`을 쓸 수 없어(그쪽은 `ACTIVE AND hidden = false`만 돌려준다) `ArtworkStatusLookup` 포트를 새로 두었다.
+
+`workId`가 long으로 변환되지 않으면 `INVALID_REQUEST`(400)다. 19자리 이상도 여기서 걸린다.
 
 응답 `200`:
 
@@ -245,6 +251,8 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 | 경기 10회 미만 | null | null | null | true | false |
 | 10회 이상 20회 미만 | 값 | 값 | 값 | false | false |
 | 20회 이상 | 값 | 값 | 값 | false | true |
+
+기준은 `RatingDisclosure`(커밋 6에서 추가)가 갖는다. `rating`은 `rating_milli`를 1000으로 0 방향 절단한 정수, `winRate`는 `wins / matchCount`를 소수점 넷째 자리로 반올림한 값이다(표시용이며 봉인 대상이 아니다). `tier` 경계는 1000 / 1200 / 1400 / 1600이다(RTG-06). `matchCount`·`wins`·`losses`는 측정 중에도 공개한다 — 남은 경기 수를 화면에 보여 줘야 한다.
 
 ### 3.2 `GET /api/rankings/works?style=3&cursor=&limit=20` — 공개
 
