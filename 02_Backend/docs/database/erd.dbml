@@ -53,16 +53,33 @@ Enum batch_status {
 }
 
 Enum blockchain_request_type {
+  ACCRUED_REWARD
+  SESSION_REWARD
+  GAME_REWARD
+  WORK_REGISTRATION
+  SEASON_SEAL
   VOTE_BATCH_ANCHOR
   RANKING_SNAPSHOT_ANCHOR
+}
+
+Enum blockchain_reference_type {
+  WALLET
+  REWARD_CLAIM
+  ARTWORK
+  SEASON
+  VOTE_BATCH
+  RANKING_SNAPSHOT
 }
 
 Enum blockchain_request_status {
   REQUESTED
   SUBMITTING
   SUBMITTED
+  CONFIRMING
   CONFIRMED
-  FAILED
+  VOIDED
+  REJECTED
+  UNKNOWN
 }
 
 Enum blockchain_attempt_status {
@@ -70,7 +87,9 @@ Enum blockchain_attempt_status {
   SUBMITTED
   PENDING
   CONFIRMED
-  FAILED
+  VOIDED
+  REJECTED
+  UNKNOWN
   REPLACED
 }
 
@@ -325,10 +344,11 @@ Table vote_batches {
 
 Table blockchain_requests {
   id bigint [pk, increment]
-  request_id uuid [not null, unique]
+  request_id varchar(120) [not null, unique, note: '업무 의미를 가진 멱등성 key']
   request_type blockchain_request_type [not null]
-  vote_batch_id bigint [unique]
-  ranking_snapshot_id bigint [unique]
+  reference_type blockchain_reference_type [not null]
+  reference_id varchar(120) [not null, note: '가입 보상은 지갑 주소, 세션·게임 보상은 reward_claim id 사용']
+  canonical_payload text [not null, note: '재전송과 hash 재현에 사용하는 불변 입력']
   payload_hash char(64) [not null]
   status blockchain_request_status [not null, default: 'REQUESTED']
   final_attempt_id bigint [unique, note: '최종 성공 attempt. CONFIRMED일 때 필수']
@@ -336,7 +356,9 @@ Table blockchain_requests {
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   completed_at timestamptz
+  version bigint [not null, default: 0]
   indexes {
+    (request_type, reference_type, reference_id) [unique, name: 'uk_blockchain_requests_reference']
     (status, next_retry_at)
   }
 }
@@ -347,7 +369,7 @@ Table blockchain_transaction_attempts {
   attempt_no int [not null]
   status blockchain_attempt_status [not null, default: 'CREATED']
   chain_id bigint [not null]
-  contract_address varchar(100) [not null]
+  contract_address varchar(100) [note: '현재 listener 제출 응답에는 포함되지 않아 nullable']
   tx_hash varchar(100)
   nonce bigint
   replaced_attempt_id bigint
@@ -360,6 +382,7 @@ Table blockchain_transaction_attempts {
   submitted_at timestamptz
   confirmed_at timestamptz
   updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
   indexes {
     (blockchain_request_id, attempt_no) [unique, name: 'uk_blockchain_request_attempt']
     (chain_id, tx_hash) [unique]
@@ -386,8 +409,6 @@ Ref: ranking_snapshots.style_tag_id > tags.id
 Ref: ranking_snapshot_entries.snapshot_id > ranking_snapshots.id
 Ref: ranking_snapshot_entries.artwork_id > artworks.id
 Ref: vote_batches.style_tag_id > tags.id
-Ref: blockchain_requests.vote_batch_id - vote_batches.id
-Ref: blockchain_requests.ranking_snapshot_id - ranking_snapshots.id
 Ref: blockchain_requests.final_attempt_id - blockchain_transaction_attempts.id
 Ref: blockchain_transaction_attempts.blockchain_request_id > blockchain_requests.id
 Ref: blockchain_transaction_attempts.replaced_attempt_id > blockchain_transaction_attempts.id

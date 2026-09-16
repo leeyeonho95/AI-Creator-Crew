@@ -55,7 +55,7 @@ aicc:
     confirmations: ${CHAIN_CONFIRMATIONS:3}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
-      internal-api-key: ${CHAIN_LISTENER_INTERNAL_API_KEY:}
+      internal-api-key: ${INTERNAL_KEY:}
       connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
       read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
     rpc:

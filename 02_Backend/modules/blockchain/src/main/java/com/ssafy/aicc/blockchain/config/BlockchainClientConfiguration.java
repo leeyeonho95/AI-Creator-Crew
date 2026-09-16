@@ -66,7 +66,7 @@ public class BlockchainClientConfiguration {
 		}
 		validateHttpUri(listener.baseUrl(), "CHAIN_LISTENER_BASE_URL");
 		if (listener.internalApiKey() == null || listener.internalApiKey().isBlank()) {
-			throw new IllegalStateException("CHAIN_LISTENER_INTERNAL_API_KEY is required when blockchain integration is enabled");
+			throw new IllegalStateException("INTERNAL_KEY is required when blockchain integration is enabled");
 		}
 		validatePositiveDuration(listener.connectTimeout(), "CHAIN_LISTENER_CONNECT_TIMEOUT");
 		validatePositiveDuration(listener.readTimeout(), "CHAIN_LISTENER_READ_TIMEOUT");

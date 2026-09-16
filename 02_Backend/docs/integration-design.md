@@ -54,7 +54,7 @@ Snapshot은 snapshotId, topicId, version, cutoff, algorithmVersion, parameters, 
 4. Topic을 CLOSED로 전환한다. 봉인은 별도 재시도 가능하며 Portfolio에 pending/failed를 표시한다.
 5. 성공 receipt의 chain/contract/referenceId/payload hash와 컨펌을 검증한다. reorg 시 검증 완료 표시를 해제하고 재조정한다.
 
-봉인 의도 하나는 `blockchain_requests` 한 행이다. 실제 전송은 같은 Request 아래 `blockchain_transaction_attempts`를 매 시도마다 추가한다. 타임아웃·nonce 충돌·가스 조정으로 새 tx가 생겨도 Request와 payload hash는 유지한다. 성공하면 Request를 `CONFIRMED`로 바꾸고 `final_attempt_id`로 최종 Attempt를 가리킨다. Request에는 최종 결론을, Attempt에는 tx hash·nonce·블록·오류를 포함한 전체 전송 이력을 둔다.
+Chain 업무 의도 하나는 `blockchain_requests` 한 행이다. `reference_type`과 `reference_id`로 지갑 보상, 작품 등록, 세션·시즌·Batch·Snapshot을 공통 식별하며, 재전송에 필요한 `canonical_payload`와 그 hash를 불변으로 보존한다. 실제 전송은 같은 Request 아래 `blockchain_transaction_attempts`를 매 시도마다 추가한다. 타임아웃·nonce 충돌·가스 조정으로 새 tx가 생겨도 Request와 payload hash는 유지한다. 성공하면 Request를 `CONFIRMED`로 바꾸고 `final_attempt_id`로 최종 Attempt를 가리킨다. Request에는 최종 결론을, Attempt에는 tx hash·nonce·블록·오류를 포함한 전체 전송 이력을 둔다.
 
 운영자는 실패 Job 재개, 영구 실패 보류, 원본 hash 불일치 점검을 수행한다. 실패를 감추고 새 payload로 같은 requestId를 재사용하지 않는다.
 

@@ -102,9 +102,9 @@ Identity / 후속 도메인
         | BlockchainCommandGateway
         v
 +---------------- modules:blockchain ----------------+
-| BlockchainOperationService                         |
+| BlockchainRequestService                           |
 |   |                                                |
-|   +--> BlockchainOperationRepository --> PostgreSQL|
+|   +--> Request/Attempt Repository ------> PostgreSQL|
 |   |                                                |
 |   +--> ChainListenerClient --------------------+    |
 |   |                                            |    |
@@ -226,7 +226,7 @@ Spring MVC 기반 현재 구조에 맞춰 listener와 RPC 모두 `RestClient`로
 
 ```http
 POST http://chain-listener:3000/ops/reward/accrued
-X-Internal-Api-Key: ${CHAIN_LISTENER_INTERNAL_API_KEY}
+X-Internal-Api-Key: ${INTERNAL_KEY}
 Content-Type: application/json
 ```
 
@@ -292,70 +292,33 @@ confirmations = latestBlock - receipt.blockNumber + 1
 
 ### 9.1 마이그레이션
 
-예정 파일명은 지갑 브랜치의 migration 번호가 확정된 뒤 충돌하지 않게 결정한다.
-
 ```text
-V{NEXT}__create_blockchain_operations.sql
+V6__create_blockchain_requests.sql
 ```
 
 ### 9.2 테이블
 
-이번 브랜치에서는 단일 테이블로 시작한다.
+기존 ERD의 Request/Attempt 분리 원칙을 유지한다.
 
-```sql
-CREATE TABLE blockchain_operations (
-    id                  BIGSERIAL PRIMARY KEY,
-    request_id          varchar(120) NOT NULL,
-    operation_type      varchar(40) NOT NULL,
-    reference_type      varchar(40) NOT NULL,
-    reference_id        varchar(120) NOT NULL,
-    wallet_address      varchar(42),
-    payload_hash        varchar(66) NOT NULL,
-    status              varchar(30) NOT NULL,
-    tx_hash             varchar(66),
-    block_number        bigint,
-    confirmations       integer,
-    attempt_count       integer NOT NULL DEFAULT 0,
-    last_error_code     varchar(100),
-    next_retry_at       timestamptz,
-    submitted_at        timestamptz,
-    confirmed_at        timestamptz,
-    created_at          timestamptz NOT NULL DEFAULT now(),
-    updated_at          timestamptz NOT NULL DEFAULT now(),
-
-    CONSTRAINT uk_blockchain_operations_request_id
-        UNIQUE (request_id),
-
-    CONSTRAINT uk_blockchain_operations_reference
-        UNIQUE (operation_type, reference_type, reference_id),
-
-    CONSTRAINT uk_blockchain_operations_tx_hash
-        UNIQUE (tx_hash),
-
-    CONSTRAINT ck_blockchain_operations_status
-        CHECK (status IN (
-            'REQUESTED', 'SUBMITTING', 'SUBMITTED', 'CONFIRMING',
-            'CONFIRMED', 'VOIDED', 'REJECTED', 'UNKNOWN'
-        )),
-
-    CONSTRAINT ck_blockchain_operations_wallet_address
-        CHECK (
-            wallet_address IS NULL
-            OR wallet_address ~ '^0x[0-9a-f]{40}$'
-        )
-);
-```
+- `blockchain_requests`: 한 번의 논리적 업무 요청, 멱등성 key, 불변 payload와 최종 상태
+- `blockchain_transaction_attempts`: 실제 listener 전송 시도별 txHash, receipt와 오류 이력
+- `request_id`는 UUID가 아니라 업무 의미를 가진 `varchar(120)` 멱등성 key로 저장한다.
+- `reference_type`과 `reference_id`로 지갑, 보상 청구, 작품, 시즌, Batch, Snapshot을 공통 참조한다.
+- 세션·게임 보상은 Vote 기능에서 생성할 `reward_claims.id`를 `REWARD_CLAIM`으로 참조하고, 가입 보상은 지갑 주소를 `WALLET`로 참조한다.
+- `canonical_payload`는 재전송 시 원본 입력을 재현하고 `payload_hash`를 다시 검증하기 위해 저장한다.
+- 현재 listener의 제출 응답에는 컨트랙트 주소와 nonce가 없으므로 Attempt의 두 컬럼은 nullable이다.
+- `final_attempt_id`는 `CONFIRMED` 상태에서만 지정하고 최종 성공 Attempt를 가리킨다.
 
 가입 보상의 업무 참조는 다음과 같다.
 
 ```text
-operationType = ACCRUED_REWARD
+requestType   = ACCRUED_REWARD
 referenceType = WALLET
 referenceId   = 소문자로 정규화한 walletAddress
 requestId     = reward:accrued:{walletAddress}
 ```
 
-DB는 토큰 잔액을 저장하지 않는다. 이 테이블은 외부 연동 요청과 트랜잭션 진행 상태만 저장한다.
+DB는 토큰 잔액을 저장하지 않는다. 두 테이블은 외부 연동 요청과 트랜잭션 시도 이력만 저장한다.
 
 ## 10. 도메인 상태 및 전이
 
@@ -382,7 +345,7 @@ SUBMITTING
 - `SUBMITTING -> SUBMITTED | UNKNOWN | REJECTED`
 - `SUBMITTED -> CONFIRMING | CONFIRMED | VOIDED`
 - `CONFIRMING -> CONFIRMED | VOIDED`
-- `UNKNOWN -> SUBMITTING | REJECTED`
+- `UNKNOWN`은 listener에 멱등성 조회 계약이 추가되기 전까지 자동 전이하거나 재전송하지 않는다.
 
 `CONFIRMED`, `VOIDED`, `REJECTED`는 이번 구현의 terminal 상태다. terminal 상태는 일반 서비스 코드에서 이전 상태로 되돌리지 않는다.
 
@@ -438,7 +401,7 @@ aicc:
     max-submit-attempts: ${CHAIN_MAX_SUBMIT_ATTEMPTS:3}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
-      internal-api-key: ${CHAIN_LISTENER_INTERNAL_API_KEY:}
+      internal-api-key: ${INTERNAL_KEY:}
       connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
       read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
     rpc:
@@ -453,7 +416,7 @@ aicc:
 
 - local에서는 `BLOCKCHAIN_ENABLED=false`로 애플리케이션을 실행할 수 있다.
 - `enabled=true`일 때 base URL, RPC URL, API key, chain ID를 검증한다.
-- 블록체인 연동이 활성화된 상태에서 `CHAIN_LISTENER_INTERNAL_API_KEY`가 비어 있으면 시작을 실패시킨다.
+- 블록체인 연동이 활성화된 상태에서 `INTERNAL_KEY`가 비어 있으면 시작을 실패시킨다.
 - 설정과 로그 어디에도 relayer private key를 추가하지 않는다.
 - API key와 Authorization 계열 Header를 로그에 출력하지 않는다.
 
@@ -532,7 +495,7 @@ aicc:
 - 가입 보상 요청 저장 후 listener 202를 받아 `SUBMITTED`가 됨
 - listener 실패가 지갑 연결 결과를 롤백하지 않음
 - receipt polling으로 `CONFIRMED` 전이
-- 애플리케이션 재시작 후 `SUBMITTED` operation 재조회
+- 애플리케이션 재시작 후 `SUBMITTED` request와 attempt 재조회
 
 실제 SSAFY Chain에 쓰는 테스트는 기본 자동 테스트에서 제외한다. 별도 환경변수로 명시적으로 활성화한 수동 smoke test만 허용한다.
 
@@ -542,21 +505,25 @@ aicc:
 
 ```text
 02_Backend/app/src/main/resources/db/migration/
-  V{NEXT}__create_blockchain_operations.sql
+  V6__create_blockchain_requests.sql
 
 02_Backend/modules/blockchain/src/main/java/com/ssafy/aicc/blockchain/
   application/
     AccruedRewardService.java
     BlockchainCommandGateway.java
-    BlockchainOperationService.java
+    BlockchainRequestService.java
     BlockchainSubmission.java
     TransactionReceiptResult.java
   domain/
-    BlockchainOperation.java
-    BlockchainOperationStatus.java
-    BlockchainOperationType.java
+    BlockchainRequest.java
+    BlockchainRequestStatus.java
+    BlockchainRequestType.java
+    BlockchainReferenceType.java
+    BlockchainTransactionAttempt.java
+    BlockchainAttemptStatus.java
   repository/
-    BlockchainOperationRepository.java
+    BlockchainRequestRepository.java
+    BlockchainTransactionAttemptRepository.java
   listener/
     ChainListenerClient.java
     RestChainListenerClient.java
@@ -596,7 +563,7 @@ aicc:
 설정 Properties와 검증
 → Listener Client와 오류 변환
 → RPC Receipt Client
-→ DB migration과 Operation Entity
+→ DB migration과 Request/Attempt Entity
 → 멱등 요청 생성 Service
 → 제출 및 receipt 갱신 Worker
 → 가입 보상 Service
@@ -612,7 +579,7 @@ aicc:
 - [ ] Spring이 내부 API key를 포함해 `/ops/reward/accrued`를 호출한다.
 - [ ] 가입 보상 금액은 서버 고정값 `40`이며 클라이언트 입력을 받지 않는다.
 - [ ] HTTP 202를 최종 성공으로 처리하지 않는다.
-- [ ] txHash와 operation 상태가 PostgreSQL에 저장된다.
+- [ ] txHash와 Request/Attempt 상태가 PostgreSQL에 저장된다.
 - [ ] 공개 RPC receipt로 `CONFIRMING`, `CONFIRMED`, `VOIDED`를 구분한다.
 - [ ] 동일 지갑의 가입 보상 요청이 멱등하게 처리된다.
 - [ ] timeout 시 중복 전송하지 않고 결과 불명 상태를 보존한다.
@@ -627,20 +594,13 @@ aicc:
    - 커밋 후 직접 호출
    - Spring application event
    - DB 기반 비동기 요청
-2. listener timeout으로 `UNKNOWN`이 된 요청의 수동/자동 복구 방식
+2. listener timeout으로 `UNKNOWN`이 된 요청의 운영 대조 방식. listener에 requestId 기반 조회가 생기기 전에는 자동 재전송하지 않는다.
 3. receipt polling을 이 브랜치에서 Scheduler로 실행할지, 다음 기능 브랜치에서 활성화할지
 4. `409 ALREADY_SETTLED`를 온체인 확인 후 어떤 최종 상태로 기록할지
-5. 운영 단계에서 `blockchain_operations`를 request/attempt 두 테이블로 분리할지
 
 ### 17.3 향후 확장
 
-다음 조건이 생기면 단일 operation 테이블을 `blockchain_requests`와 `blockchain_transaction_attempts`로 분리한다.
-
-- 동일 업무 요청에 여러 txHash가 생김
-- nonce 교체나 재브로드캐스트 이력을 보존해야 함
-- 자동 가스 조정이 필요함
-- 다중 Backend 인스턴스에서 높은 처리량이 필요함
-- 운영자가 개별 Attempt를 감사해야 함
+listener가 nonce, contract address 또는 replacement 정보를 응답하기 시작하면 Attempt의 nullable 필드를 채우고 replacement 전이를 활성화한다.
 
 ## 18. 관련 문서
 
