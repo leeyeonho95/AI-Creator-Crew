@@ -3,6 +3,7 @@ package com.ssafy.aicc.blockchain.config;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -19,6 +20,7 @@ public class BlockchainClientConfiguration {
 	public static final String LISTENER_REST_CLIENT = "blockchainListenerRestClient";
 	public static final String RPC_REST_CLIENT = "blockchainRpcRestClient";
 	private static final String INTERNAL_API_KEY_HEADER = "X-Internal-Api-Key";
+	private static final Pattern CONTRACT_ADDRESS = Pattern.compile("^0x[0-9a-fA-F]{40}$");
 
 	@Bean(LISTENER_REST_CLIENT)
 	RestClient blockchainListenerRestClient(BlockchainProperties properties) {
@@ -36,6 +38,7 @@ public class BlockchainClientConfiguration {
 	RestClient blockchainRpcRestClient(BlockchainProperties properties) {
 		BlockchainProperties.Rpc rpc = properties.rpc();
 		validateRpc(properties);
+		validateContracts(properties);
 
 		return RestClient.builder()
 				.baseUrl(rpc.url().toString())
@@ -80,6 +83,14 @@ public class BlockchainClientConfiguration {
 		validateHttpUri(rpc.url(), "CHAIN_RPC_URL");
 		validatePositiveDuration(rpc.connectTimeout(), "CHAIN_RPC_CONNECT_TIMEOUT");
 		validatePositiveDuration(rpc.readTimeout(), "CHAIN_RPC_READ_TIMEOUT");
+	}
+
+	private static void validateContracts(BlockchainProperties properties) {
+		BlockchainProperties.Contracts contracts = properties.contracts();
+		if (contracts == null || contracts.crewTokenAddress() == null
+				|| !CONTRACT_ADDRESS.matcher(contracts.crewTokenAddress()).matches()) {
+			throw new IllegalStateException("CONTRACT_TOKEN_ADDRESS must be an Ethereum address");
+		}
 	}
 
 	private static void validateHttpUri(URI uri, String propertyName) {

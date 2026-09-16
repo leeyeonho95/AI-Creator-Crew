@@ -53,6 +53,8 @@ aicc:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
+    contracts:
+      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}

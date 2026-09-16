@@ -397,6 +397,8 @@ aicc:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
+    contracts:
+      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}
@@ -411,7 +413,7 @@ aicc:
 정책:
 
 - local에서는 `BLOCKCHAIN_ENABLED=false`로 애플리케이션을 실행할 수 있다.
-- `enabled=true`일 때 base URL, RPC URL, API key, chain ID를 검증한다.
+- `enabled=true`일 때 base URL, RPC URL, API key, chain ID, CrewToken 주소를 검증한다.
 - 블록체인 연동이 활성화된 상태에서 `INTERNAL_KEY`가 비어 있으면 시작을 실패시킨다.
 - 설정과 로그 어디에도 relayer private key를 추가하지 않는다.
 - API key와 Authorization 계열 Header를 로그에 출력하지 않는다.

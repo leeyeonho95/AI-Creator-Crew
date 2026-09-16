@@ -25,6 +25,8 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	private static final String GET_RECEIPT = "eth_getTransactionReceipt";
 	private static final String GET_BLOCK_NUMBER = "eth_blockNumber";
 	private static final Pattern TRANSACTION_HASH = Pattern.compile("^0x[0-9a-fA-F]{64}$");
+	private static final Pattern BLOCK_HASH = Pattern.compile("^0x[0-9a-fA-F]{64}$");
+	private static final Pattern CONTRACT_ADDRESS = Pattern.compile("^0x[0-9a-fA-F]{40}$");
 	private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
 
 	private final RestClient restClient;
@@ -53,6 +55,10 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 			throw invalidResponse();
 		}
 		long blockNumber = parseQuantity(result.blockNumber());
+		if (result.blockHash() == null || !BLOCK_HASH.matcher(result.blockHash()).matches()
+				|| result.to() == null || !CONTRACT_ADDRESS.matcher(result.to()).matches()) {
+			throw invalidResponse();
+		}
 		boolean successful;
 		if ("0x1".equals(result.status())) {
 			successful = true;
@@ -61,7 +67,8 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 		} else {
 			throw invalidResponse();
 		}
-		return Optional.of(new RpcTransactionReceipt(result.transactionHash(), blockNumber, successful));
+		return Optional.of(new RpcTransactionReceipt(
+				result.transactionHash(), blockNumber, result.blockHash(), result.to(), successful));
 	}
 
 	@Override
@@ -144,7 +151,13 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	private record RpcQuantityResponse(String jsonrpc, Integer id, String result, JsonRpcError error) {
 	}
 
-	private record RpcReceiptResult(String transactionHash, String blockNumber, String status) {
+	private record RpcReceiptResult(
+			String transactionHash,
+			String blockNumber,
+			String blockHash,
+			String to,
+			String status
+	) {
 	}
 
 	private record JsonRpcError(Integer code) {

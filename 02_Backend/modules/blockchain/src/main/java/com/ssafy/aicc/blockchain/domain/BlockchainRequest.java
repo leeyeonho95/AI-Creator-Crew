@@ -169,6 +169,30 @@ public class BlockchainRequest {
 		this.status = BlockchainRequestStatus.UNKNOWN;
 	}
 
+	public void markConfirming() {
+		if (status != BlockchainRequestStatus.SUBMITTED && status != BlockchainRequestStatus.CONFIRMING) {
+			throw new IllegalStateException(
+					"blockchain request status must be SUBMITTED or CONFIRMING but was " + status);
+		}
+		this.status = BlockchainRequestStatus.CONFIRMING;
+	}
+
+	public void markConfirmed(Long finalAttemptId, OffsetDateTime completedAt) {
+		markConfirming();
+		this.finalAttemptId = requireValue(finalAttemptId, "finalAttemptId");
+		this.completedAt = requireValue(completedAt, "completedAt");
+		this.status = BlockchainRequestStatus.CONFIRMED;
+	}
+
+	public void markVoided(OffsetDateTime completedAt) {
+		if (status != BlockchainRequestStatus.SUBMITTED && status != BlockchainRequestStatus.CONFIRMING) {
+			throw new IllegalStateException(
+					"blockchain request status must be SUBMITTED or CONFIRMING but was " + status);
+		}
+		this.completedAt = requireValue(completedAt, "completedAt");
+		this.status = BlockchainRequestStatus.VOIDED;
+	}
+
 	private void requireStatus(BlockchainRequestStatus expected) {
 		if (status != expected) {
 			throw new IllegalStateException(

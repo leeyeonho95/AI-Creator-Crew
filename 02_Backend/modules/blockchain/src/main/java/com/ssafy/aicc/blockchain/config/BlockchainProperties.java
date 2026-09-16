@@ -10,9 +10,13 @@ public record BlockchainProperties(
 		boolean enabled,
 		long chainId,
 		int confirmations,
+		Contracts contracts,
 		Listener listener,
 		Rpc rpc
 ) {
+	public record Contracts(String crewTokenAddress) {
+	}
+
 	public record Listener(
 			URI baseUrl,
 			String internalApiKey,

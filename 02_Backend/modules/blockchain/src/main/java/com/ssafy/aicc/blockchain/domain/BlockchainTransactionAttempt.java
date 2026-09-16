@@ -188,10 +188,85 @@ public class BlockchainTransactionAttempt {
 		this.status = BlockchainAttemptStatus.UNKNOWN;
 	}
 
+	public void markPending(
+			long blockNumber,
+			String blockHash,
+			String contractAddress,
+			int confirmationCount
+	) {
+		requireReceiptTrackable();
+		applyReceipt(blockNumber, blockHash, contractAddress, confirmationCount);
+		this.status = BlockchainAttemptStatus.PENDING;
+	}
+
+	public void markConfirmed(
+			long blockNumber,
+			String blockHash,
+			String contractAddress,
+			int confirmationCount,
+			OffsetDateTime confirmedAt
+	) {
+		requireReceiptTrackable();
+		applyReceipt(blockNumber, blockHash, contractAddress, confirmationCount);
+		this.confirmedAt = requireValue(confirmedAt, "confirmedAt");
+		this.status = BlockchainAttemptStatus.CONFIRMED;
+	}
+
+	public void markVoided(
+			long blockNumber,
+			String blockHash,
+			String contractAddress,
+			String errorCode
+	) {
+		requireReceiptTrackable();
+		applyReceipt(blockNumber, blockHash, contractAddress, 1);
+		this.errorCode = requireText(errorCode, "errorCode");
+		this.status = BlockchainAttemptStatus.VOIDED;
+	}
+
 	private void requireCreated() {
 		if (status != BlockchainAttemptStatus.CREATED) {
 			throw new IllegalStateException(
 					"blockchain attempt status must be CREATED but was " + status);
 		}
+	}
+
+	private void requireReceiptTrackable() {
+		if (status != BlockchainAttemptStatus.SUBMITTED && status != BlockchainAttemptStatus.PENDING) {
+			throw new IllegalStateException(
+					"blockchain attempt status must be SUBMITTED or PENDING but was " + status);
+		}
+	}
+
+	private void applyReceipt(
+			long blockNumber,
+			String blockHash,
+			String contractAddress,
+			int confirmationCount
+	) {
+		if (blockNumber < 0) {
+			throw new IllegalArgumentException("blockNumber must not be negative");
+		}
+		if (confirmationCount < 0) {
+			throw new IllegalArgumentException("confirmationCount must not be negative");
+		}
+		this.blockNumber = blockNumber;
+		this.blockHash = requireText(blockHash, "blockHash");
+		this.contractAddress = requireText(contractAddress, "contractAddress");
+		this.confirmationCount = confirmationCount;
+	}
+
+	private static String requireText(String value, String field) {
+		if (value == null || value.isBlank()) {
+			throw new IllegalArgumentException(field + " must not be blank");
+		}
+		return value;
+	}
+
+	private static <T> T requireValue(T value, String field) {
+		if (value == null) {
+			throw new IllegalArgumentException(field + " must not be null");
+		}
+		return value;
 	}
 }
