@@ -108,10 +108,16 @@ function NavItem({ label, path }: { label: string; path: string }) {
     >
       {({ isActive }) => (
         <>
-          {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다 */}
-          <span className={isActive ? '' : 'invisible'} aria-hidden="true">
-            •{' '}
-          </span>
+          {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다.
+
+              **글자 「•」 가 아니라 도형이다.** 본문 서체에 그 글리프가
+              폭 0 으로 들어 있어서 글자로 찍으면 아무것도 안 그려진다 */}
+          <span
+            aria-hidden="true"
+            className={`mr-1.5 inline-block size-1 rounded-full bg-current align-middle ${
+              isActive ? '' : 'invisible'
+            }`}
+          />
           {label}
         </>
       )}
