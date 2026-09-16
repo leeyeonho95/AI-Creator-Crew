@@ -74,10 +74,7 @@ export function merkleRoot(leaves: Hex[]): Hex {
   return level[0]!
 }
 
-/** 공개 CSV 한 행을 리프 재료로 바꾼다.
- *
- *  `work_a` 는 이미 작은 ID 로 정규화돼 있고 `choice` 도 그 기준으로
- *  재계산된 상태로 내려온다. 프론트는 다시 뒤집지 않는다. §4-3 */
+/** 공개 CSV 한 행을 리프 재료로 바꾼다. 값만 읽고 판단하지 않는다 */
 export function parseLogRow(row: string): MatchLeaf {
   const [matchId, workA, workB, choice, votedAt] = row.split(',')
   return {
@@ -89,10 +86,47 @@ export function parseLogRow(row: string): MatchLeaf {
   }
 }
 
-/** 시즌 로그 CSV 전체 → 루트. 검증 화면 2단계. */
+/** 작은 ID 를 workA 로 두고 choice 를 함께 뒤집는다.
+ *
+ *  **choice 를 같이 뒤집지 않으면 절반 가까운 경기의 승자가 반대로 기록된다.**
+ *  좌우 배치를 무작위로 하기 때문에(위치 편향 방지) 원본의 choice 는 "왼쪽이
+ *  이겼나"이지 "작은 ID 가 이겼나"가 아니다.
+ *
+ *    원본    workA=50 workB=20 choice=0 (A 승 = 50번 승)
+ *    정규화  workA=20 workB=50 choice=1 (B 승 = 여전히 50번 승)
+ *
+ *  `03_Chain/listener/src/merkle.js` 의 normalizeMatch 와 같은 규칙이다. */
+export function normalizeMatch(m: MatchLeaf): MatchLeaf {
+  if (m.workA <= m.workB) return m
+  return { ...m, workA: m.workB, workB: m.workA, choice: m.choice === 0 ? 1 : 0 }
+}
+
+/** 시즌 로그 CSV 전체 → 루트. 검증 화면 2단계.
+ *
+ *  **CSV 가 이미 정규화·정렬돼 있다고 가정하지 않는다.** 예전에는 그렇게 가정했는데,
+ *  내려오는 순서가 조금만 달라도 루트가 달라져서 **조작이 없는데 화면이 "조작됨" 을
+ *  띄운다.** 검증 화면이 내는 거짓 경보는 기능이 없는 것보다 나쁘다.
+ *
+ *  리스너(buildFromMatches)와 같은 순서를 밟는다 — 정규화 → matchId 오름차순 →
+ *  중복 검사. 그래야 두 구현이 같은 입력에 같은 루트를 낸다.
+ *
+ *  matchId 가 중복이면 던진다. 조용히 지나가면 루트만 달라지고 원인을 못 찾는다.
+ *  (이연호님 지적, 2026-09-16) */
 export function rootFromCsv(csv: string): Hex {
-  const lines = csv.trim().split('\n')
-  // 헤더 1행을 버린다
-  const rows = lines.slice(1).filter((l) => l.trim().length > 0)
-  return merkleRoot(rows.map((r) => leafOf(parseLogRow(r))))
+  const rows = csv
+    .trim()
+    .split('\n')
+    .slice(1) // 헤더 1행을 버린다
+    .filter((l) => l.trim().length > 0)
+
+  const normalized = rows.map((r) => normalizeMatch(parseLogRow(r)))
+  normalized.sort((a, b) => (a.matchId < b.matchId ? -1 : a.matchId > b.matchId ? 1 : 0))
+
+  for (let i = 1; i < normalized.length; i++) {
+    if (normalized[i]!.matchId === normalized[i - 1]!.matchId) {
+      throw new Error(`matchId 가 중복이다: ${normalized[i]!.matchId}`)
+    }
+  }
+
+  return merkleRoot(normalized.map(leafOf))
 }
