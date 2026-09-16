@@ -81,6 +81,63 @@ samp {
   letter-spacing: 0;
 }
 
+/* 다음 단계가 아래에서 올라온다.
+ *
+ * 자리에서 툭 나타나면 화면이 갈아끼워진 것처럼 보이고, 방금 무엇을 눌러서
+ * 이게 나왔는지가 끊긴다. 짧게 밀어 올리면 눌러서 나온 것으로 읽힌다. */
+@keyframes arc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.arc-rise {
+  animation: arc-rise 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-rise {
+    animation: none;
+  }
+}
+
+/* 걸린 줄이 저 혼자 흐른다.
+ *
+ * 목록을 두 벌 이어 붙이고 절반만큼 밀면 끝이 처음과 이어져 이음매가 안 보인다.
+ * 폭이 아니라 transform 을 움직인다 — 레이아웃을 다시 계산하지 않는다. */
+@keyframes arc-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.arc-marquee {
+  animation: arc-marquee var(--arc-marquee-duration, 60s) linear infinite;
+}
+
+/* 손이 올라가면 멈춘다. 보고 싶은 것을 잡아두려면 멈출 수 있어야 한다 */
+.arc-marquee-hold:hover .arc-marquee,
+.arc-marquee-hold:focus-within .arc-marquee {
+  animation-play-state: paused;
+}
+
+/* **움직임을 끈 사람에게는 아예 안 돌린다.**
+   아래 전역 규칙이 지속시간을 0.01ms 로 만드는데, 그대로 두면 끝 지점으로
+   순간이동해 줄이 절반 밀린 채 멈춘다. 여기서 먼저 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  .arc-marquee {
+    animation: none;
+  }
+}
+
 /* 움직임을 끈 사람에게는 끈 대로 보여준다 */
 @media (prefers-reduced-motion: reduce) {
   html {
