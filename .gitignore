@@ -17,3 +17,10 @@ CLAUDE.md
 !**/.env.example
 *.pem
 *.key
+
+# ── 작업 중 생기는 것들 (kca/) ────────────────────────────────
+# 로그와 캐시는 올리지 않는다. 산출물이 아니라 흔적이다.
+kca/.venv/
+kca/__pycache__/
+kca/*.log
+kca/samples/

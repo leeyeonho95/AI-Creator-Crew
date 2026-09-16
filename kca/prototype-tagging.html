@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자동 태깅 — 프로토타입</title>
+<!--
+  05_ML 의 AI 서버에 이미지를 보내 태그를 받아보는 페이지.
+
+  서버 띄우기 (05_ML 에서)
+      set ALLOW_CORS=1
+      uvicorn app:app --port 8000
+  file:// 로 열면 Origin 이 null 이라 서버에 ALLOW_CORS=1 이 필요하다.
+
+  화풍은 매칭 기준이라 **1개**, 주제는 추천용이라 여러 개 나온다.
+  그 차이가 화면에서도 보이게 나눠 그린다.
+-->
+<style>
+  :root{
+    --bg:#faf9f7; --card:#fff; --ink:#1c1b19; --dim:#6b6762; --line:#e5e1db;
+    --accent:#2d6a4f; --warn:#b45309; --bad:#b91c1c;
+  }
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
+    --bg:#16151a; --card:#201f26; --ink:#eceaf0; --dim:#9a95a3; --line:#33313c;
+    --accent:#6ee7b7; --warn:#fbbf24; --bad:#fca5a5;
+  }}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.6 -apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:22px 18px 60px}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:18px}
+
+  .cfg{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+    background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+  .cfg label{font-size:12px;color:var(--dim)}
+  input[type=text]{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);
+    border-radius:6px;background:transparent;color:inherit}
+  #url{width:220px} #key{width:130px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--line);display:inline-block}
+  .dot.on{background:var(--accent)} .dot.off{background:var(--bad)}
+
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:34px 16px;text-align:center;
+    color:var(--dim);cursor:pointer;background:var(--card);transition:.15s}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--ink)}
+
+  .grid{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;margin-top:16px}
+  @media (max-width:720px){ .grid{grid-template-columns:1fr} }
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .card img{width:100%;border-radius:8px;display:block}
+
+  .axis{margin-bottom:16px}
+  .axis h3{font-size:13px;margin:0 0 2px;display:flex;gap:8px;align-items:baseline}
+  .axis .note{font-size:11px;color:var(--dim);font-weight:400}
+  .row{display:flex;align-items:center;gap:10px;margin:5px 0}
+  .row .nm{width:118px;font-size:13px;flex:none}
+  .row .bar{flex:1;height:7px;background:var(--line);border-radius:4px;overflow:hidden}
+  .row .bar i{display:block;height:100%;background:var(--accent)}
+  .row .pc{width:46px;text-align:right;font-size:12px;color:var(--dim);
+    font-variant-numeric:tabular-nums}
+  .row.low .bar i{background:var(--warn)}
+  .empty{color:var(--dim);font-size:13px}
+
+  .mod{border-radius:8px;padding:9px 11px;font-size:13px;margin-top:4px}
+  .mod.allow{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  .mod.review{background:color-mix(in srgb,var(--warn) 16%,transparent)}
+  .mod.block{background:color-mix(in srgb,var(--bad) 16%,transparent)}
+
+  .meta{font-size:11px;color:var(--dim);margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
+  .meta code{font-size:11px}
+  .err{color:var(--bad);font-size:13px;white-space:pre-wrap}
+  .spin{color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>자동 태깅 — 프로토타입</h1>
+  <div class="sub">이미지를 올리면 AI 서버가 화풍·주제 태그와 유해 판정을 돌려줍니다.</div>
+
+  <div class="cfg">
+    <label>서버</label><input type="text" id="url" value="http://127.0.0.1:8000">
+    <label>키</label><input type="text" id="key" placeholder="INTERNAL_KEY">
+    <span class="dot" id="dot"></span><span id="st" style="font-size:12px;color:var(--dim)">확인 안 함</span>
+    <button id="ping" style="font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;
+      border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer">연결 확인</button>
+  </div>
+
+  <div class="drop" id="drop">
+    이미지를 끌어다 놓거나 클릭해서 고르세요 · 붙여넣기(Ctrl+V)도 됩니다
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+
+  <div class="grid" id="out" hidden>
+    <div class="card"><img id="prev" alt="올린 이미지"></div>
+    <div class="card" id="res"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let VOCAB = null;
+
+const base = () => $('url').value.replace(/\/+$/, '');
+const headers = () => $('key').value ? { 'X-Internal-Key': $('key').value } : {};
+
+/* 어휘를 한 번 받아 코드 -> 한글 이름을 만든다.
+   이름을 페이지에 박아두면 서버와 어긋난다 — 서버가 정본이다. */
+async function loadVocab(){
+  const r = await fetch(base() + '/vocabulary', { headers: headers() });
+  if (!r.ok) throw new Error('vocabulary ' + r.status);
+  VOCAB = await r.json();
+  const m = {};
+  for (const ax of VOCAB.axes) for (const e of ax.entries) m[e.code] = e.ko;
+  VOCAB.ko = m;
+  return VOCAB;
+}
+
+async function ping(){
+  $('dot').className = 'dot'; $('st').textContent = '확인 중…';
+  try {
+    const r = await fetch(base() + '/health');
+    const j = await r.json();
+    await loadVocab();
+    $('dot').className = 'dot on';
+    $('st').textContent = j.backend + (j.loaded ? ' · 모델 올라옴' : ' · 모델 대기');
+  } catch(e){
+    $('dot').className = 'dot off';
+    $('st').textContent = '연결 실패 — ' + e.message;
+  }
+}
+
+function bars(tags, axis){
+  if (!tags || !tags.length) return '<div class="empty">없음</div>';
+  return tags.map(t => {
+    const p = Math.round(t.confidence * 100);
+    const low = t.confidence < 0.5 ? ' low' : '';
+    return '<div class="row' + low + '"><span class="nm">' + (VOCAB.ko[t.code] || t.code) + '</span>' +
+      '<span class="bar"><i style="width:' + Math.max(p, 2) + '%"></i></span>' +
+      '<span class="pc">' + p + '%</span></div>';
+  }).join('');
+}
+
+function render(o){
+  const ax = Object.fromEntries(VOCAB.axes.map(a => [a.name, a]));
+  const note = n => ax[n].purpose === 'matching'
+    ? '월드컵 매칭 · 1개 · 수정 불가'
+    : '추천 · 최대 ' + ax[n].max_tags + '개 · 수정 가능';
+
+  let h = '';
+  for (const name of ['style', 'subject', 'mood']){
+    if (!ax[name]) continue;
+    h += '<div class="axis"><h3>' + ax[name].ko +
+      '<span class="note">' + note(name) + '</span></h3>' +
+      (ax[name].entries.length ? bars(o.tags[name], name)
+                               : '<div class="empty">어휘 보류 중</div>') + '</div>';
+  }
+
+  const m = o.moderation, d = m.decision;
+  const label = { allow:'통과', review:'관리자 확인 대기', block:'차단' }[d] || d;
+  h += '<div class="axis"><h3>유해<span class="note">비공개 · 수정 불가</span></h3>' +
+    '<div class="mod ' + d + '"><b>' + label + '</b>' +
+    (m.status === 'failed' ? ' — 판별 실패: ' + (m.error || '') : '') +
+    (Object.keys(m.scores || {}).length
+      ? '<div style="margin-top:5px;font-size:12px">' +
+        Object.entries(m.scores).map(([k, v]) =>
+          (VOCAB.moderation.categories.find(c => c.code === k) || {}).ko + ' ' + v).join(' · ') +
+        '</div>' : '') +
+    '</div></div>';
+
+  if (o.tagging.status === 'failed')
+    h += '<div class="err">태깅 실패 — ' + o.tagging.error + '</div>';
+
+  h += '<div class="meta">모델 <code>' + o.model.tagger + '</code> · ' +
+    o.elapsed_ms + 'ms' + (o.mock ? ' · <b>가짜 응답(mock)</b>' : '') + '</div>';
+  $('res').innerHTML = h;
+}
+
+async function analyze(f){
+  $('out').hidden = false;
+  $('prev').src = URL.createObjectURL(f);
+  $('res').innerHTML = '<div class="spin">분석 중… 첫 요청은 모델을 올리느라 느립니다</div>';
+  try {
+    if (!VOCAB) await loadVocab();
+    const fd = new FormData();
+    fd.append('file', f);
+    const r = await fetch(base() + '/analyze', { method:'POST', body:fd, headers: headers() });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
+    render(j);
+  } catch(e){
+    $('res').innerHTML = '<div class="err">' + e.message + '</div>';
+  }
+}
+
+$('ping').onclick = ping;
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => e.target.files[0] && analyze(e.target.files[0]);
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = e => {
+  e.preventDefault(); $('drop').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) analyze(f);
+};
+/* 붙여넣기 — 캡처한 화면을 바로 던져볼 수 있다 */
+document.addEventListener('paste', e => {
+  for (const it of e.clipboardData.items)
+    if (it.type.startsWith('image/')) { analyze(it.getAsFile()); break; }
+});
+ping();
+</script>
+</body>
+</html>
