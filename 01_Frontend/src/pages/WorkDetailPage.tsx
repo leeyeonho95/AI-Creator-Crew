@@ -26,6 +26,8 @@ export default function WorkDetailPage() {
   const w = work.data
   const styleName = (sid: string) => styles.data?.find((s) => s.id === sid)?.name ?? sid
   const measuring = w.rating === null
+  /* 작품 비율. 열 폭을 여기서 뽑는다 — 아래 주석 참조 */
+  const ratio = w.height > 0 ? w.width / w.height : 1
 
   return (
     /* **폭을 묶지 않는다.** max-w-6xl(1152) 에 가둬 두면 작품 열이 734px 에서
@@ -34,21 +36,26 @@ export default function WorkDetailPage() {
     <div>
       <BackButton />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
-        {/* **작품이 화면 세로를 쓴다.** 전에는 폭에만 맞춰서, 가로로 긴 작품이
-            1440×900 화면에서 689×459 — 절반만 차지했다. 작품 상세인데
-            작품이 제일 큰 물건이 아니었다.
+      {/* **열 폭을 작품 비율에서 뽑는다.**
+          고정 비율(1.9fr)로 두었더니 세로 작품에서 이미지만 좁아지고 열은
+          그대로 넓어서, 그림 오른쪽에 죽은 자리가 500px 씩 남았다.
+          높이는 화면이 정하므로 폭은 「높이 × 비율」이다 — 그 값으로 열을 잡으면
+          빈칸이 안 생긴다. 남는 자리는 양옆으로 나눠 가진다(justify-center).
 
-            폭과 높이에 각각 한계를 주고 비율은 브라우저가 맞춘다.
-            가로 작품은 폭이 먼저 차고, 세로 작품은 높이가 먼저 차서
-            둘 다 남는 자리를 끝까지 쓴다. 잘리지는 않는다 — 크롭 금지 SC-04 */}
+          잘리지는 않는다. 크롭 금지 SC-04 */}
+      <div
+        className="grid gap-8 lg:grid-cols-[minmax(0,var(--work-col))_minmax(18rem,22rem)] lg:justify-center"
+        style={
+          { '--work-col': `calc((100dvh - 11rem) * ${ratio.toFixed(4)})` } as React.CSSProperties
+        }
+      >
         <img
           src={w.mediumUrl}
           alt=""
           width={w.width}
           height={w.height}
           style={{ aspectRatio: `${w.width} / ${w.height}` }}
-          className="max-h-[calc(100dvh-11rem)] w-auto max-w-full self-start justify-self-start rounded-sm bg-surface object-contain"
+          className="max-h-[calc(100dvh-11rem)] w-full self-start rounded-sm bg-surface object-contain"
         />
 
         <div className="space-y-7">
