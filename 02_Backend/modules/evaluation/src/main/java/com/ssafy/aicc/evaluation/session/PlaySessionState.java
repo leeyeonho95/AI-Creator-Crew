@@ -9,7 +9,8 @@ import com.ssafy.aicc.evaluation.pairing.PlayMode;
 
 /**
  * Redis 세션 Hash의 record 표현. 필드 이름은 Lua 스크립트가 읽는 Hash 필드와 같다.
- * DB `play_sessions` 연결(첫 pick 시 생성되는 행의 ID)은 커밋 5번에서 필드로 추가한다.
+ * DB `play_sessions` 행은 `sessionId`를 `session_key`로 조회해 찾는다. 행 ID를 여기에 들고 있지 않으므로
+ * Redis와 DB가 어긋날 여지가 없다.
  *
  * @param targetPairs null이면 "계속" 모드
  */

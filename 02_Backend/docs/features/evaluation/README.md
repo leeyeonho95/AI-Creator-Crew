@@ -128,7 +128,7 @@
 
 | 키 | 타입 | 내용 | TTL |
 | --- | --- | --- | --- |
-| `aicc:play:session:{sid}` | Hash | `userId`, `styleTagId`, `mode`, `targetPairs`, `donePairs`, `status`, `startedAt`, `dbSessionId` | 활동마다 연장, 기본 6시간 |
+| `aicc:play:session:{sid}` | Hash | `userId`, `styleTagId`, `mode`, `targetPairs`, `donePairs`, `issuedPairs`, `status`, `startedAt` | 활동마다 연장, 기본 6시간 |
 | `aicc:play:session:{sid}:queue` | List | 발급됐지만 미소비인 `pairId` 순서 | 세션과 동일 |
 | `aicc:play:session:{sid}:shown` | Set | 이 세션에 노출된 `artworkId` | 세션과 동일 |
 | `aicc:play:pair:{pairId}` | Hash | `sid`, `a`, `b`, `position`, `gold`, `issuedAt` | 세션과 동일 |
@@ -439,10 +439,10 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 순서 | 커밋 | 산출물 | 테스트 | 선행 조건 |
 | --- | --- | --- | --- | --- |
 | 1 | 📝 Evaluation 설계 문서 | 이 문서, decisions, api-specification, sprint-plan | 링크 검사 | — |
-| 2 | ✨ Rating 정수 Elo 계산기 | `rating/*`, 룩업테이블 CSV, `EvaluationErrorCode`, `RatingConfiguration` 빈, local 전용 검증 페이지 `/dev/rating-test` | 단위: 체인 스펙 실측 예시(신규 1000 vs 강자 1600 → +31019 / −15509), 절단 방향, clamp, 티어 경계. 골든 픽스처 1,000건 | — |
-| 3 | ✨ Redis Play Session·Pair 저장소 | `pairing/*`, `session/*`, Lua 3개, `EvaluationProperties`, local 전용 검증 페이지 `/dev/play-test`. 세부는 [play-session.md](play-session.md) | 통합(Testcontainers Redis): 재발급 시 같은 Pair, 소비 1회, 세션 불일치 거부, TTL. 단위: 가중 추첨 분포, 격차 분포, 본인·중복 제외 | — |
-| 4 | ✨ 평가 DB 기반 | V6·V7 SQL, Entity, Repository, ERD·migration-plan 반영 | `DatabaseMigrationTests` 확장: FK·CHECK·unique 위반 거부, 빈 DB에서 V1→V7 적용 | gallery 머지 |
-| 5 | ✨ 투표 제출과 Rating 갱신 | `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
+| 2 | ✨ Rating 정수 Elo 계산기 (완료) | `rating/*`, 룩업테이블 CSV, `EvaluationErrorCode`, `RatingConfiguration` 빈, local 전용 검증 페이지 `/dev/rating-test` | 단위: 체인 스펙 실측 예시(신규 1000 vs 강자 1600 → +31019 / −15509), 절단 방향, clamp, 티어 경계. 골든 픽스처 1,000건 | — |
+| 3 | ✨ Redis Play Session·Pair 저장소 (완료) | `pairing/*`, `session/*`, Lua 3개, `EvaluationProperties`, local 전용 검증 페이지 `/dev/play-test`. 세부는 [play-session.md](play-session.md) | 통합(Testcontainers Redis): 재발급 시 같은 Pair, 소비 1회, 세션 불일치 거부, TTL. 단위: 가중 추첨 분포, 격차 분포, 본인·중복 제외 | — |
+| 4 | ✨ 평가 DB 기반 (완료) | V6·V7 SQL, ERD·migration-plan 반영 | `DatabaseMigrationTests` 확장: FK·CHECK·unique 위반 거부, 빈 DB에서 V1→V7 적용 | gallery 머지 |
+| 5 | ✨ 투표 제출과 Rating 갱신 (완료) | Entity 4개, Repository 4개, `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource`, `JdbcArtworkSummaryLookup` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
 | 6 | ✨ 투표 세션 API | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, Security 목록 | MockMvc: 쿠키 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details | 5 |
 | 7 | ✨ Rating·랭킹 조회 API | `RatingQueryService`, `RankingQueryService`, 컨트롤러 3종 | 통합: 10회 미만 null, 20회 미만 제외, 상위 3작 평균, 숨긴 작품 처리, cursor 안정성 | 5 |
 | 8 | ✨ 시즌 Snapshot | V8 SQL, `SeasonCloseService`, 스케줄러 또는 관리자 트리거, `SeasonController` | 통합: cutoff 이후 표 제외, 자격 미달 `rank null`, 재실행 시 새 version, payload hash 재현 | 7 |

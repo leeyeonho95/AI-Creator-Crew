@@ -169,7 +169,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | `VOTE_SESSION_EXPIRED` | 410 | 세션 없음 |
 | `VOTE_SESSION_COMPLETED` | 409 | 완료된 세션 |
 | `PAIR_EXPIRED` | 410 | Pair도 Vote도 없음 |
-| `INVALID_PAIR_SELECTION` | 400 | 다른 세션의 Pair, 선택 작품이 Pair에 없음, `demo-` Pair |
+| `INVALID_PAIR_SELECTION` | 400 | 다른 세션의 Pair, 선택 작품이 Pair에 없음, `demo-` Pair. 이미 소비된 Pair를 다른 세션이 재전송한 경우도 포함한다 |
 | `PAIR_ALREADY_ANSWERED` | 409 | 같은 Pair에 다른 선택 |
 
 `donePairs`가 `targetPairs`에 도달해도 서버가 세션을 자동 완료하지 않는다. 프론트가 `finish`를 호출한다.
@@ -632,9 +632,22 @@ GET /dev/rating/expected?diffPoints=5000
 
 ### 12.1 `GET /dev/play-test` — 공개
 
-검증 페이지 HTML. 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
+검증 페이지 HTML. 투표자는 로드 시 `/dev/play/voters`로 채운 드롭다운에서 고른다(자유 입력이 아니다). 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
 
-### 12.2 `GET /dev/play/candidates?styleTagId={tags.id}` — 공개
+### 12.2 `GET /dev/play/voters` — 공개
+
+투표자로 쓸 수 있는 `users.status = 'ACTIVE'` 사용자 목록(최대 50명). 검증 페이지가 로드 시 호출해 투표자 드롭다운을 채운다. 예전에는 페이지가 `userId`를 숫자 입력으로 받았고 기본값 `99`가 로컬 DB에 없어서, 선택 제출 시 `play_sessions.fk_play_sessions_user` 위반이 500으로 새어 나갔다.
+
+`ownedWorks`는 그 사용자가 가진 공개 작품 수다. 본인 작품은 후보에서 빠지므로 이 값이 큰 사용자를 투표자로 고르면 후보가 모자란다. 페이지는 오름차순으로 정렬해 보여 준다.
+
+응답 `200`:
+
+```json
+{"data": [{"userId": "2", "nickname": "관람객", "ownedWorks": 0},
+          {"userId": "1", "nickname": "로컬개발자", "ownedWorks": 11}]}
+```
+
+### 12.3 `GET /dev/play/candidates?styleTagId={tags.id}` — 공개
 
 스타일의 실제 후보. `artwork_ratings` 행이 없는 작품은 Rating 1000점·경기 0회다. 응답 `200`:
 
@@ -643,36 +656,36 @@ GET /dev/rating/expected?diffPoints=5000
            "createdAt": "2026-09-15T05:10:00Z", "mediumUrl": "http://localhost:9000/aicc-artworks/works/…"}]}
 ```
 
-### 12.3 `POST /dev/play/sessions` — CSRF
+### 12.4 `POST /dev/play/sessions` — CSRF
 
 Redis 세션을 만든다. DB는 쓰지 않는다.
 
 | 필드 | 규칙 |
 | --- | --- |
-| `userId` | 1 이상. 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
+| `userId` | 1 이상. `users`에 있는 `ACTIVE` 사용자여야 한다(없으면 `RESOURCE_NOT_FOUND` 404). 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
 | `styleTagId` | 1 이상. `tags.id`. 이 스타일의 공개 작품이 후보다 |
 | `mode` | `RECOMMENDED`, `RECENT`, `TOP` |
 | `targetPairs` | 양수 또는 `null`(계속) |
 
 ```json
-{"userId": 99, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10}
+{"userId": 2, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10}
 ```
 
 응답 `201`:
 
 ```json
-{"data": {"sessionId": "3f0c…", "userId": 99, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10,
+{"data": {"sessionId": "3f0c…", "userId": 2, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10,
   "donePairs": 0, "issuedPairs": 0, "status": "ACTIVE", "startedAt": "2026-09-15T04:10:00.123Z",
   "queueLength": 0, "shownCount": 0, "ttlSeconds": 21600}}
 ```
 
 필터 후 후보가 `draw.min-candidates`(8) 미만이면 `NOT_ENOUGH_ARTWORKS`(409)다. 로컬 DB에 작품이 적으면 `/dev/auth-test`의 업로드로 채운다.
 
-### 12.4 `GET /dev/play/sessions/{sid}` — 공개
+### 12.5 `GET /dev/play/sessions/{sid}` — 공개
 
 12.3과 같은 형식. 세션이 없으면 `VOTE_SESSION_EXPIRED`(410). `ttlSeconds`는 세션 Hash의 남은 TTL이다.
 
-### 12.5 `GET /dev/play/sessions/{sid}/next?count=3` — 공개
+### 12.6 `GET /dev/play/sessions/{sid}/next?count=3` — 공개
 
 큐의 미소비 Pair를 먼저 돌려주고 부족한 만큼만 새로 뽑아 발급한다. `count`는 1~`max-prefetch`(3)로 잘린다.
 
@@ -694,19 +707,29 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 
 오류: `VOTE_SESSION_EXPIRED`(410), `VOTE_SESSION_COMPLETED`(409).
 
-### 12.6 `POST /dev/play/sessions/{sid}/consume` — CSRF
+### 12.7 `POST /dev/play/sessions/{sid}/pick` — CSRF
+
+선택을 제출한다. 업무 API `POST /api/play/{sid}/pick`(2.5절)과 같은 `VotePickService`를 호출하므로 실제 `votes` 행이 저장되고 두 작품의 Rating이 갱신된다. 개발 도구라 인증 대신 `userId`를 본문으로 받는다.
 
 ```json
-{"pairId": "Q3Zm…"}
+{"userId": 7, "pairId": "Q3Zm…", "winnerId": 57, "elapsedMs": 2140}
 ```
 
-응답 `200`. `result`는 `CONSUMED`, `PAIR_NOT_FOUND`, `SESSION_MISMATCH`, `SESSION_NOT_FOUND`, `SESSION_COMPLETED` 중 하나다. 결과 코드를 HTTP 오류로 바꾸지 않고 그대로 보여준다.
+응답 `200`:
 
 ```json
-{"data": {"result": "CONSUMED", "donePairs": 1}}
+{"data": {
+  "voteId": "41", "donePairs": 1, "idempotent": false,
+  "winner": {"workId": "57", "outcome": "WIN",  "pointsBefore": 1000, "pointsAfter": 1016,
+             "deltaMilli": 16000,  "kFactorMilli": 32000, "matchCountAfter": 1},
+  "loser":  {"workId": "12", "outcome": "LOSS", "pointsBefore": 1000, "pointsAfter": 984,
+             "deltaMilli": -16000, "kFactorMilli": 32000, "matchCountAfter": 1}
+}}
 ```
 
-### 12.7 `POST /dev/play/sessions/{sid}/complete` — CSRF
+같은 Pair를 같은 선택으로 다시 보내면 새 투표를 만들지 않고 `idempotent: true`와 기존 `voteId`를 돌려준다. 이때 `winner`, `loser`는 null이다. 다른 선택으로 다시 보내면 `PAIR_ALREADY_ANSWERED`(409)다. 그 밖의 오류는 업무 API와 같다(2.5절 표).
+
+### 12.8 `POST /dev/play/sessions/{sid}/complete` — CSRF
 
 응답 `200`. `result`는 `COMPLETED`, `ALREADY_COMPLETED`, `SESSION_NOT_FOUND`. 완료 후 세션 TTL은 `completed-ttl`(10분)이고 큐와 미소비 Pair Hash가 삭제된다.
 
@@ -714,7 +737,7 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 {"data": {"result": "COMPLETED", "status": "COMPLETED"}}
 ```
 
-### 12.8 `GET /dev/play/sessions/{sid}/keys` — 공개
+### 12.9 `GET /dev/play/sessions/{sid}/keys` — 공개
 
 세션 Hash, 큐 List, 노출 Set, 큐에 남은 Pair Hash들의 존재·타입·TTL·크기.
 
@@ -727,7 +750,7 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 ]}
 ```
 
-### 12.9 `POST /dev/play/distribution` — CSRF
+### 12.10 `POST /dev/play/distribution` — CSRF
 
 Redis를 쓰지 않고 스타일의 실제 후보로 추첨기만 돌려 구간 비율과 골드 스탠다드 위치를 집계한다.
 
@@ -742,14 +765,15 @@ Redis를 쓰지 않고 스타일의 실제 후보로 추첨기만 돌려 구간 
   "goldPositionsInBlock": {"2": 31, "3": 27, "4": 25, "5": 29, "6": 24, "7": 28, "8": 26}}}
 ```
 
-### 12.10 검증에 쓰는 기준
+### 12.11 검증에 쓰는 기준
 
 | 확인 | 기대 |
 | --- | --- |
 | 세션 생성 직후 `ttlSeconds` | 21600 근처 |
 | `next` 두 번 | 두 번째는 `reusedCount = 3`, `issuedCount = 0`, 같은 `pairId` |
-| 첫 Pair `consume` 두 번 | `CONSUMED` 후 `PAIR_NOT_FOUND`, `donePairs = 1` |
-| 소비 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
+| 첫 Pair `pick` 두 번 | 첫 번째 `idempotent: false`, 두 번째 `idempotent: true`, `donePairs = 1` |
+| 동급 첫 경기 `pick` | 승자 `deltaMilli` 16000, 패자 −16000, K 32000 |
+| 제출 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
 | `targetPairs = 2`에서 `next?count=3` | `issuedCount = 2` |
 | `complete` 두 번 | `COMPLETED` 후 `ALREADY_COMPLETED`, 이후 `next`는 409, TTL ≤ 600 |
 | 분포 200세션 | NEAR 60~80%, MID 10~30%, FAR 5~15%, 골드 위치 전부 2~8 (후보가 적으면 구간이 넓혀져 비율이 어긋날 수 있다) |

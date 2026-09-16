@@ -255,7 +255,7 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 | 설정 record | `PlaySessionProperties`와 `PairDrawPolicy`에 같은 필드 7개 | `PairDrawPolicy`를 `draw.*`로 중첩 바인딩 | 중복 검토(2026-09-15)에서 제거. 필드·검증 중복 해소 |
 | `touch(sid)` | 포트 연산 | 제거 | 사용처 없음. `issue`·`consume` Lua가 TTL을 연장한다 |
 | `PairIdGenerator` | 주입 가능한 인스턴스 | 정적 메서드 | 주입하는 테스트가 없어 저장소 생성자도 하나로 줄였다 |
-| `dbSessionId` 필드 | 세션 Hash에 미리 포함 | 제거 | 커밋 5번에서 필요할 때 추가 |
+| `dbSessionId` 필드 | 세션 Hash에 미리 포함 | 제거. 커밋 5-2도 추가하지 않았다 | `session_key`로 조회하면 충분하고 Redis와 DB가 어긋날 여지가 없다 |
 | `BlockTemplate` 시드 | SHA-256 | `hashCode() * 31 + blockIndex` | 보안 목적이 아닌 셔플 시드 |
 
 검증 결과:

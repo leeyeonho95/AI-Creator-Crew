@@ -139,6 +139,18 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 	}
 
 	@Override
+	public Optional<StoredPair> findPair(String pairId) {
+		if (pairId == null || pairId.isBlank()) {
+			return Optional.empty();
+		}
+		Map<Object, Object> entries = redis.opsForHash().entries(pairKey(pairId));
+		if (entries == null || entries.isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(new StoredPair(String.valueOf(entries.get("sid")), toIssuedPair(pairId, entries)));
+	}
+
+	@Override
 	public Set<Long> shownArtworkIds(String sessionId) {
 		Set<String> members = redis.opsForSet().members(shownKey(sessionId));
 		if (members == null || members.isEmpty()) {

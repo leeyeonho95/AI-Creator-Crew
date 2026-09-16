@@ -1,8 +1,8 @@
 # Artwork 연동 계획 — 평가 DB 기반, 후보 조회, 투표 저장 (커밋 4~6)
 
-> 상태: 커밋 4(V6·V7 SQL과 제약 테스트 12개)와 5-1(`JdbcPairCandidateSource`, `JdbcArtworkSummaryLookup`, 검증 페이지 실제 작품 전환) 구현 완료. Entity·Repository는 5-2에서 `VotePickTransaction`과 함께 만든다. 남은 것은 5-2, 6.
+> 상태: 커밋 4(V6·V7 SQL과 제약 테스트), 5-1(`JdbcPairCandidateSource`, `JdbcArtworkSummaryLookup`, 검증 페이지 실제 작품 전환), 5-2(Entity·Repository·`VotePickService`·`VotePickTransaction`) 구현 완료. 남은 것은 커밋 6(업무 API)이다. 5-2에서 계획과 달라진 점은 9절에 있다.
 
-`feat/BE/artwork-gallery`가 dev에 머지되어 `artworks`, `artwork_tags`, `tags`, `users.is_mentor`가 실제 DB에 있다. 이 문서는 gallery가 만든 것을 평가 기능이 어떻게 쓰는지와, [Evaluation 설계](README.md) 9절의 커밋 4·5·6을 gallery 코드에 맞춰 어떻게 구현할지 적는다. 앞 단계인 Rating 계산기, 추첨기, Redis 저장소는 이미 있고 `FakePairCandidateSource`만 실제 조회로 바꾸면 세션 흐름이 실제 작품으로 동작한다.
+`feat/BE/artwork-gallery`가 dev에 머지되어 `artworks`, `artwork_tags`, `tags`, `users.is_mentor`가 실제 DB에 있다. 이 문서는 gallery가 만든 것을 평가 기능이 어떻게 쓰는지와, [Evaluation 설계](README.md) 9절의 커밋 4·5·6을 gallery 코드에 맞춰 어떻게 구현할지 적는다. 앞 단계인 Rating 계산기, 추첨기, Redis 저장소는 이미 있다.
 
 ## 1. gallery가 제공하는 것과 평가가 쓰는 방식
 
@@ -126,6 +126,13 @@ record ArtworkSummary(long artworkId, String mediumUrl, int width, int height,
 
 `PlayController`, `RatingController`, 그리고 `SecurityConfig` 허용 목록에 `GET /api/works/*/rating`, `GET /api/rankings/**`를 추가한다. 나머지는 [api.md](api.md) 2·3절 그대로다. 컨트롤러는 `@AuthenticationPrincipal AuthenticatedPrincipal`로 사용자를 받는다.
 
+구현 전에 정할 것 두 가지가 있다(검수 지적).
+
+- **`demo-` Pair 분기 위치.** 현재 `VotePickService`는 Redis에 없는 Pair를 `PAIR_EXPIRED`(410)로 본다. `/api/play/demo`가 발급하는 `demo-` 접두어 Pair는 api.md 2.5상 `INVALID_PAIR_SELECTION`(400)이어야 하므로, 컨트롤러나 서비스 진입에서 접두어를 먼저 걸러야 한다.
+- **응답에 Rating을 넣지 않는다.** `VotePickResult`의 `winner`/`loser`(`RatingChange`)는 검증 페이지 전용이다. 업무 `pick` 응답은 api.md 2.5대로 `{"donePairs"}`만 반환한다. Rating을 그대로 실으면 경기 10회 미만 작품의 점수가 노출돼 RTG-02(측정 중 비공개)를 우회한다.
+
+요청 DTO의 `elapsedMs`에는 검증 페이지와 같은 `@NotNull @Min(0) @Max(600_000)`을 붙인다.
+
 ## 5. 검증 페이지 전환
 
 커밋 5 이후 `/dev/play-test`는 실제 작품으로 동작한다. 그 전에 로컬 DB에 ACTIVE 작품 8개 이상이 있어야 하며, `/dev/auth-test`의 업로드 기능으로 넣거나 seed SQL을 쓴다. 페이지의 Pair 표에 `mediumUrl` 썸네일을 함께 보여주면 MinIO까지 이어지는지 눈으로 확인할 수 있다.
@@ -157,3 +164,31 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | 5-1 | ✨ 실제 후보 조회와 작품 요약 어댑터 (`JdbcPairCandidateSource`, `ArtworkSummaryLookup`, 검증 페이지 전환) | 4 |
 | 5-2 | ✨ 투표 제출과 Rating 갱신 (`VotePickService`, `VotePickTransaction`, 동시성 테스트) | 5-1 |
 | 6 | ✨ 투표 세션 API (`/api/play/**`, `/api/works/{id}/rating`, Security) | 5-2 |
+
+## 9. 커밋 5-2 구현 결과와 계획 차이
+
+| 항목 | 계획 | 실제 | 이유 |
+| --- | --- | --- | --- |
+| Pair 조회 | `PlaySessionStore`의 기존 연산으로 충분 | `findPair(pairId)`와 `StoredPair` record 추가 | `peek`는 큐 앞쪽만 읽는다. 특정 Pair를 ID로 찾고 소유 세션까지 알아야 세션 불일치를 "없음"과 구분한다 |
+| 세션 행 생성 | `findBySessionKey` 후 없으면 저장 | `INSERT ... ON CONFLICT (session_key) DO NOTHING` 후 `SELECT ... FOR UPDATE` | 같은 세션의 동시 첫 pick에서 unique 충돌이 나지 않는다. 잠금은 같은 세션의 동시 pick도 직렬화한다 |
+| 잠금 범위 | `artwork_ratings` 두 행 | 세션 행 → `artwork_ratings` 두 행(ID 오름차순) | `completed_pairs` 증가가 낙관적 잠금 충돌을 일으키지 않게 한다. 순서를 고정해 교착을 막는다 |
+| `pair_token_hash` 매핑 | 명시 없음 | `@JdbcTypeCode(SqlTypes.CHAR)` | V6이 `char(64)`라 기본 varchar 매핑으로는 `ddl-auto=validate`가 실패한다(구현 중 확인) |
+| DB status enum | 언급 없음 | `PlaySessionProgress`(IN_PROGRESS/COMPLETED) 신설 | Redis의 `PlaySessionStatus`(ACTIVE/COMPLETED)와 값이 달라 한 enum으로 합칠 수 없다 |
+| 검증 페이지 | `consume` 유지 | `POST /dev/play/sessions/{sid}/pick`으로 교체 | 실제 저장과 Rating 변화를 눈으로 확인하려면 저장소 직접 호출이 아니라 서비스를 거쳐야 한다 |
+| `dbSessionId` 세션 필드 | 커밋 5-2에서 Redis Hash에 추가 예정 | 추가하지 않음 | `session_key`로 조회하면 충분하다. Redis와 DB가 어긋날 여지를 없앤다 |
+| `RatingHistoryRepository` 조회 메서드 | 2개 | 제거 | 읽는 화면이 아직 없다. 필요할 때 추가한다 |
+| 재전송 응답 | 투표자·선택만 대조 | 소유 세션(`play_session_id`)도 대조 | 소비된 Pair를 다른 세션이 재전송하면 멱등 응답이 나갔다(검수 지적) |
+| `elapsedMs` 검증 | 명시 없음 | 요청 DTO에 `@NotNull @Min(0) @Max(600_000)` | 범위 밖 값이 `IllegalArgumentException` → 500으로 나갔다(검수 지적). api.md 2.5는 400이다 |
+
+처리 순서는 계획대로 Redis 검증 → DB 트랜잭션 → Redis 소비다. DB 저장 뒤 소비가 실패해도 재요청이 `pair_token_hash` unique에 걸려 같은 결과로 흡수된다.
+
+검증 결과:
+
+| 테스트 | 개수 | 확인 |
+| --- | --- | --- |
+| `VotePickIntegrationTests` | 10 | 첫 pick에 세션 행 생성·양쪽 Rating ±16000, 같은 선택 재전송 멱등, 다른 선택 409, 세션 불일치·범위 밖 선택 400, 만료·완료 세션 거부, 소비된 Pair를 다른 세션이 재전송하면 400, 같은 Pair 동시 제출에 투표 1건, 2차전이 저장값 위에 쌓임 |
+| `VoteConcurrencyIntegrationTests` | 1 | 서로 다른 사용자가 서로 다른 Pair로 같은 두 작품에 동시 투표. unique 제약이 관여하지 않고 행 잠금만으로 갱신 유실이 없는지 확인 |
+
+동시성 테스트는 `@BeforeEach`에서 두 `artwork_ratings` 행을 미리 만든다. 행이 없으면 `insertIfAbsent`의 `ON CONFLICT`가 경쟁 트랜잭션의 커밋까지 대기하면서 트랜잭션 전체를 직렬화해 버려, 정작 검증하려던 행 잠금이 없어도 테스트가 통과한다(검수에서 확인). 잠금을 빼면 `expected: 1030530 but was: 1016000`으로 실패하는 것을 실측했다.
+| `LocalPlaySessionTestIntegrationTests` | 7 | 검증 페이지가 실제 작품으로 start → next → pick → complete를 통과, 범위 밖 `elapsedMs`는 400 |
+| `EvaluationPersistenceTests` | 12 | V6·V7 제약 |

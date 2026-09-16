@@ -28,6 +28,12 @@ public interface PlaySessionStore {
 	/** 큐 앞에서부터 미소비 Pair를 최대 {@code count}개 읽는다. 새로고침 복원이 이것이다. */
 	List<IssuedPair> peek(String sessionId, int count);
 
+	/**
+	 * 발급된 Pair 하나를 ID로 찾는다. 어느 세션의 것인지 함께 돌려주므로 호출자가 세션 불일치를
+	 * "없음"과 구분해 다른 오류로 바꿀 수 있다.
+	 */
+	Optional<StoredPair> findPair(String pairId);
+
 	/** 이 세션에 이미 노출된 작품 ID. 추첨 시 후보에서 뺀다. */
 	Set<Long> shownArtworkIds(String sessionId);
 
@@ -36,6 +42,23 @@ public interface PlaySessionStore {
 
 	/** 세션을 완료하고 미소비 Pair를 버린다. 멱등이다. TTL 연장은 issue·consume이 함께 처리한다. */
 	CompleteResult complete(String sessionId);
+
+	/** Redis에 남아 있는 Pair와 그 소유 세션. */
+	record StoredPair(String sessionId, IssuedPair pair) {
+
+		public StoredPair {
+			if (sessionId == null || sessionId.isBlank()) {
+				throw new IllegalArgumentException("sessionId must not be blank");
+			}
+			if (pair == null) {
+				throw new IllegalArgumentException("pair must not be null");
+			}
+		}
+
+		public boolean belongsTo(String otherSessionId) {
+			return sessionId.equals(otherSessionId);
+		}
+	}
 
 	enum IssueStatus {
 		ISSUED, SESSION_NOT_FOUND, SESSION_COMPLETED, TARGET_REACHED, QUEUE_FULL;

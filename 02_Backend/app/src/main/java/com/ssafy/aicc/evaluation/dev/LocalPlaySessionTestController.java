@@ -18,6 +18,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.redis.connection.DataType;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,8 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.application.ArtworkSummary;
 import com.ssafy.aicc.evaluation.application.ArtworkSummaryLookup;
+import com.ssafy.aicc.evaluation.application.RatingChange;
+import com.ssafy.aicc.evaluation.application.VotePickCommand;
+import com.ssafy.aicc.evaluation.application.VotePickResult;
+import com.ssafy.aicc.evaluation.application.VotePickService;
+import com.ssafy.aicc.evaluation.domain.RatingOutcome;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 import com.ssafy.aicc.evaluation.pairing.DrawContext;
 import com.ssafy.aicc.evaluation.pairing.DrawnPair;
@@ -48,7 +55,6 @@ import com.ssafy.aicc.evaluation.session.PlaySessionState;
 import com.ssafy.aicc.evaluation.session.PlaySessionStatus;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore.CompleteResult;
-import com.ssafy.aicc.evaluation.session.PlaySessionStore.ConsumeResult;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore.IssueResult;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -71,27 +77,33 @@ class LocalPlaySessionTestController {
 
 	private final PlaySessionStore store;
 	private final PairDrawer drawer;
+	private final VotePickService votePickService;
 	private final PairCandidateSource candidateSource;
 	private final ArtworkSummaryLookup summaryLookup;
 	private final PlaySessionProperties properties;
 	private final StringRedisTemplate redis;
+	private final JdbcClient jdbcClient;
 	private final Clock clock;
 
 	LocalPlaySessionTestController(
 			PlaySessionStore store,
 			PairDrawer drawer,
+			VotePickService votePickService,
 			PairCandidateSource candidateSource,
 			ArtworkSummaryLookup summaryLookup,
 			PlaySessionProperties properties,
 			StringRedisTemplate redis,
+			JdbcClient jdbcClient,
 			Clock clock
 	) {
 		this.store = store;
 		this.drawer = drawer;
+		this.votePickService = votePickService;
 		this.candidateSource = candidateSource;
 		this.summaryLookup = summaryLookup;
 		this.properties = properties;
 		this.redis = redis;
+		this.jdbcClient = jdbcClient;
 		this.clock = clock;
 	}
 
@@ -116,6 +128,24 @@ class LocalPlaySessionTestController {
 		return ApiResponse.of(views);
 	}
 
+	@Operation(summary = "투표자로 쓸 수 있는 사용자 목록")
+	@GetMapping("/dev/play/voters")
+	ApiResponse<List<VoterView>> voters() {
+		return ApiResponse.of(jdbcClient.sql("""
+				SELECT u.id, u.nickname,
+				       (SELECT COUNT(*) FROM artworks a
+				        JOIN artwork_tags t ON t.artwork_id = a.id AND t.primary_style = true
+				        WHERE a.creator_id = u.id AND a.status = 'ACTIVE' AND a.hidden = false) AS owned_works
+				FROM users u
+				WHERE u.status = 'ACTIVE'
+				ORDER BY u.id
+				LIMIT 50
+				""")
+				.query((rs, rowNum) -> new VoterView(
+						String.valueOf(rs.getLong("id")), rs.getString("nickname"), rs.getLong("owned_works")))
+				.list());
+	}
+
 	@Operation(summary = "세션 생성")
 	@PostMapping("/dev/play/sessions")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -123,6 +153,7 @@ class LocalPlaySessionTestController {
 		if (request.targetPairs() != null && request.targetPairs() <= 0) {
 			throw new IllegalArgumentException("targetPairs must be positive when present");
 		}
+		requireExistingUser(request.userId());
 		PlaySessionState probe = PlaySessionState.start(
 				request.userId(), request.styleTagId(), request.mode(), request.targetPairs(), clock.instant());
 		int eligible = drawer.eligible(candidateSource.candidates(request.styleTagId()),
@@ -187,12 +218,18 @@ class LocalPlaySessionTestController {
 		return ApiResponse.of(new NextResponse(pairs, reused.size(), issued.size(), issueStatus));
 	}
 
-	@Operation(summary = "Pair 소비")
-	@PostMapping("/dev/play/sessions/{sessionId}/consume")
-	ApiResponse<ConsumeResponse> consume(@PathVariable String sessionId, @Valid @RequestBody ConsumeRequest request) {
-		ConsumeResult result = store.consume(sessionId, request.pairId());
-		int donePairs = store.find(sessionId).map(PlaySessionState::donePairs).orElse(0);
-		return ApiResponse.of(new ConsumeResponse(result, donePairs));
+	@Operation(summary = "선택 제출 — 실제 Vote 저장과 Rating 갱신")
+	@PostMapping("/dev/play/sessions/{sessionId}/pick")
+	ApiResponse<PickResponse> pick(@PathVariable String sessionId, @Valid @RequestBody PickRequest request) {
+		VotePickResult result = votePickService.pick(new VotePickCommand(
+				sessionId, request.userId(), request.pairId(), request.winnerId(), request.elapsedMs()));
+		return ApiResponse.of(new PickResponse(
+				String.valueOf(result.voteId()),
+				result.donePairs(),
+				result.idempotent(),
+				RatingChangeView.of(result.winner()),
+				RatingChangeView.of(result.loser())
+		));
 	}
 
 	@Operation(summary = "세션 완료")
@@ -242,6 +279,22 @@ class LocalPlaySessionTestController {
 			}
 		}
 		return ApiResponse.of(new DistributionResponse(candidates.size(), total, bands, gold, goldPositions));
+	}
+
+	/**
+	 * 투표자가 실제 사용자인지 먼저 본다. 없는 ID면 첫 pick에서 votes·play_sessions의 외래키에 걸려
+	 * 500으로 나가는데, 그때는 원인을 알기 어렵다.
+	 */
+	private void requireExistingUser(long userId) {
+		Long found = jdbcClient.sql("SELECT id FROM users WHERE id = :id AND status = 'ACTIVE'")
+				.param("id", userId)
+				.query(Long.class)
+				.optional()
+				.orElse(null);
+		if (found == null) {
+			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
+					"userId " + userId + " 사용자가 없거나 ACTIVE 상태가 아닙니다. /dev/play/voters 목록에서 고르세요.");
+		}
 	}
 
 	private PlaySessionState requireSession(String sessionId) {
@@ -299,6 +352,9 @@ class LocalPlaySessionTestController {
 			@NotNull PlayMode mode,
 			Integer targetPairs
 	) {
+	}
+
+	record VoterView(String userId, String nickname, long ownedWorks) {
 	}
 
 	record SessionView(
@@ -387,10 +443,47 @@ class LocalPlaySessionTestController {
 	record NextResponse(List<PairView> pairs, int reusedCount, int issuedCount, String issueStatus) {
 	}
 
-	record ConsumeRequest(@NotBlank String pairId) {
+	record PickRequest(
+			@Min(1) long userId,
+			@NotBlank String pairId,
+			@Min(1) long winnerId,
+			@NotNull @Min(0) @Max(600_000) Integer elapsedMs
+	) {
 	}
 
-	record ConsumeResponse(ConsumeResult result, int donePairs) {
+	record RatingChangeView(
+			String workId,
+			RatingOutcome outcome,
+			long pointsBefore,
+			long pointsAfter,
+			long deltaMilli,
+			long kFactorMilli,
+			long matchCountAfter
+	) {
+
+		static RatingChangeView of(RatingChange change) {
+			if (change == null) {
+				return null;
+			}
+			return new RatingChangeView(
+					String.valueOf(change.artworkId()),
+					change.outcome(),
+					change.ratingBeforeMilli() / 1_000L,
+					change.ratingAfterMilli() / 1_000L,
+					change.ratingDeltaMilli(),
+					change.kFactorMilli(),
+					change.matchCountAfter()
+			);
+		}
+	}
+
+	record PickResponse(
+			String voteId,
+			int donePairs,
+			boolean idempotent,
+			RatingChangeView winner,
+			RatingChangeView loser
+	) {
 	}
 
 	record CompleteResponse(CompleteResult result, PlaySessionStatus status) {

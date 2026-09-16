@@ -3,6 +3,7 @@ package com.ssafy.aicc;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
@@ -38,7 +39,8 @@ import com.jayway.jsonpath.JsonPath;
 @AutoConfigureMockMvc
 class LocalPlaySessionTestIntegrationTests {
 
-	private static final long VOTER_ID = 990_001L;
+	/** 투표자는 매번 새로 만든다. votes.voter_id FK가 실제 사용자를 요구한다. */
+	private long voterId;
 	private static final int SEEDED_WORKS = 10;
 
 	@Autowired
@@ -52,6 +54,7 @@ class LocalPlaySessionTestIntegrationTests {
 
 	@BeforeEach
 	void seedPublicWorks() {
+		voterId = EvaluationFixtures.insertUser(jdbc, "seed-voter");
 		style1 = EvaluationFixtures.styleTagId(jdbc, "style-1");
 		style2 = EvaluationFixtures.styleTagId(jdbc, "style-2");
 		long existing = jdbc.sql("""
@@ -68,6 +71,15 @@ class LocalPlaySessionTestIntegrationTests {
 	/** 트랜잭션 없이 시드한 행을 지운다. 남겨 두면 다른 테스트의 users 정리가 artworks FK에 막힌다. */
 	@AfterEach
 	void removeSeededWorks() {
+		jdbc.sql("DELETE FROM rating_history WHERE vote_id IN (SELECT id FROM votes WHERE voter_id = :id)")
+				.param("id", voterId).update();
+		jdbc.sql("DELETE FROM votes WHERE voter_id = :id").param("id", voterId).update();
+		jdbc.sql("DELETE FROM play_sessions WHERE user_id = :id").param("id", voterId).update();
+		jdbc.sql("""
+				DELETE FROM artwork_ratings WHERE artwork_id IN (
+					SELECT id FROM artworks WHERE creator_id IN (SELECT id FROM users WHERE nickname LIKE 'seed-%')
+				)
+				""").update();
 		jdbc.sql("DELETE FROM artworks WHERE creator_id IN (SELECT id FROM users WHERE nickname LIKE 'seed-%')").update();
 		jdbc.sql("DELETE FROM users WHERE nickname LIKE 'seed-%'").update();
 	}
@@ -127,16 +139,24 @@ class LocalPlaySessionTestIntegrationTests {
 				.andExpect(jsonPath("$.data.shownCount").value(6))
 				.andExpect(jsonPath("$.data.ttlSeconds", greaterThanOrEqualTo(21_000)));
 
-		// 1회 소비
-		mockMvc.perform(post("/dev/play/sessions/{sid}/consume", sessionId).with(csrf())
-					.contentType(MediaType.APPLICATION_JSON).content("{\"pairId\":\"" + pairId + "\"}"))
+		// 선택 제출: 실제 Vote가 저장되고 양쪽 Rating이 갱신된다
+		String pickBody = "{\"userId\":" + voterId + ",\"pairId\":\"" + pairId
+				+ "\",\"winnerId\":" + leftWork + ",\"elapsedMs\":2140}";
+		mockMvc.perform(post("/dev/play/sessions/{sid}/pick", sessionId).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON).content(pickBody))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.result").value("CONSUMED"))
-				.andExpect(jsonPath("$.data.donePairs").value(1));
-		mockMvc.perform(post("/dev/play/sessions/{sid}/consume", sessionId).with(csrf())
-					.contentType(MediaType.APPLICATION_JSON).content("{\"pairId\":\"" + pairId + "\"}"))
+				.andExpect(jsonPath("$.data.idempotent").value(false))
+				.andExpect(jsonPath("$.data.donePairs").value(1))
+				.andExpect(jsonPath("$.data.winner.workId").value(leftWork))
+				.andExpect(jsonPath("$.data.winner.outcome").value("WIN"))
+				.andExpect(jsonPath("$.data.winner.deltaMilli").value(16_000))
+				.andExpect(jsonPath("$.data.loser.workId").value(rightWork))
+				.andExpect(jsonPath("$.data.loser.deltaMilli").value(-16_000));
+		// 같은 Pair 재제출은 새 투표를 만들지 않는다
+		mockMvc.perform(post("/dev/play/sessions/{sid}/pick", sessionId).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON).content(pickBody))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.result").value("PAIR_NOT_FOUND"))
+				.andExpect(jsonPath("$.data.idempotent").value(true))
 				.andExpect(jsonPath("$.data.donePairs").value(1));
 
 		// 소비한 자리만 새로 채운다
@@ -186,9 +206,26 @@ class LocalPlaySessionTestIntegrationTests {
 
 		mockMvc.perform(post("/dev/play/sessions").with(csrf())
 					.contentType(MediaType.APPLICATION_JSON)
-					.content("{\"userId\":" + VOTER_ID + ",\"styleTagId\":" + style2 + ",\"mode\":\"RECOMMENDED\",\"targetPairs\":10}"))
+					.content("{\"userId\":" + voterId + ",\"styleTagId\":" + style2 + ",\"mode\":\"RECOMMENDED\",\"targetPairs\":10}"))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("NOT_ENOUGH_ARTWORKS"));
+	}
+
+	@Test
+	void rejectsElapsedTimeOutsideTheAllowedRange() throws Exception {
+		String sessionId = startSession(style1, 10);
+		MvcResult issued = mockMvc.perform(get("/dev/play/sessions/{sid}/next", sessionId).param("count", "1"))
+				.andExpect(status().isOk())
+				.andReturn();
+		String pairId = JsonPath.read(issued.getResponse().getContentAsString(), "$.data.pairs[0].pairId");
+		String winner = JsonPath.read(issued.getResponse().getContentAsString(), "$.data.pairs[0].a.workId");
+
+		mockMvc.perform(post("/dev/play/sessions/{sid}/pick", sessionId).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"userId\":" + voterId + ",\"pairId\":\"" + pairId
+							+ "\",\"winnerId\":" + winner + ",\"elapsedMs\":600001}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 	}
 
 	@Test
@@ -201,10 +238,32 @@ class LocalPlaySessionTestIntegrationTests {
 				.andExpect(jsonPath("$.data.totalPairs").value(250));
 	}
 
+	@Test
+	void listsUsersThatCanBeUsedAsVoters() throws Exception {
+		mockMvc.perform(get("/dev/play/voters"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(1))))
+				.andExpect(jsonPath("$.data[*].userId", hasItem(Long.toString(voterId))))
+				.andExpect(jsonPath("$.data[*].nickname", hasItem("seed-voter")));
+	}
+
+	/** 페이지 기본값이 없는 사용자면 pick 단계에서 FK 위반 500이 났다. 세션 생성 시점에 404로 끊는다. */
+	@Test
+	void rejectsASessionStartForAUserThatDoesNotExist() throws Exception {
+		long missing = jdbc.sql("SELECT COALESCE(MAX(id), 0) + 1000 FROM users").query(Long.class).single();
+		mockMvc.perform(post("/dev/play/sessions").with(csrf())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"userId\":" + missing + ",\"styleTagId\":" + style1
+							+ ",\"mode\":\"RECOMMENDED\",\"targetPairs\":10}"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
+				.andExpect(jsonPath("$.message", containsString("/dev/play/voters")));
+	}
+
 	private String startSession(long styleTagId, int targetPairs) throws Exception {
 		MvcResult result = mockMvc.perform(post("/dev/play/sessions").with(csrf())
 					.contentType(MediaType.APPLICATION_JSON)
-					.content("{\"userId\":" + VOTER_ID + ",\"styleTagId\":" + styleTagId
+					.content("{\"userId\":" + voterId + ",\"styleTagId\":" + styleTagId
 							+ ",\"mode\":\"RECOMMENDED\",\"targetPairs\":" + targetPairs + "}"))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.data.status").value("ACTIVE"))
