@@ -22,11 +22,17 @@ const { workCountOf } = require("./csv");
  * 무관하다. 그래서 같은 배열을 그대로 두 곳에 넘기면 안 된다.
  */
 function sortForElo(matches) {
+  // BigInt 로 비교한다. csv.js 의 parseUint 는 2^53 을 넘는 id 를 BigInt 로 돌려주는데,
+  // Number() 로 바꿔 빼면 그 구간에서 정밀도가 날아가 서로 다른 id 가 같아 보인다.
+  // Elo 는 순서에 의존하므로 순서가 흔들리면 레이팅이 달라진다.
   return [...matches].sort((a, b) => {
-    const va = Number(a.votedAt);
-    const vb = Number(b.votedAt);
-    if (va !== vb) return va - vb;
-    return Number(a.matchId) - Number(b.matchId);
+    const va = BigInt(a.votedAt);
+    const vb = BigInt(b.votedAt);
+    if (va !== vb) return va < vb ? -1 : 1;
+    const ma = BigInt(a.matchId);
+    const mb = BigInt(b.matchId);
+    if (ma === mb) return 0;
+    return ma < mb ? -1 : 1;
   });
 }
 

@@ -117,6 +117,13 @@ function compare(sealed, computed) {
     { key: "matchCount", label: "경기 수", onchain: String(sealed.matchCount), local: String(computed.matchCount) },
     { key: "workCount", label: "작품 수", onchain: String(sealed.workCount), local: String(computed.workCount) },
     { key: "rankingHash", label: "최종 순위 해시", onchain: sealed.rankingHash, local: computed.rankingHash },
+    // ★ voterAuditRoot 는 대조하지 않는다.
+    //
+    // 투표자 감사 로그(누가 언제 투표했는지의 별도 머클 트리)가 있어야 계산할 수 있는데
+    // 그 트리를 만들지 않기로 했다(기술 스펙 2-1, 미채택). 현재 두 시즌 모두 0x00…00 으로
+    // 봉인돼 있어 대조할 값 자체가 없다.
+    //
+    // 채택하게 되면 여기에 한 줄 추가하면 된다 — readSeason 은 이미 읽어오고 있다.
   ].map((r) => ({ ...r, ok: r.onchain.toLowerCase() === r.local.toLowerCase() }));
 }
 
@@ -143,6 +150,10 @@ function render(sealed, computed, rows, opts) {
   console.log(`\n${L}`);
   if (bad.length === 0) {
     console.log(" ✅ 전부 일치. 봉인 이후 경기 로그가 바뀌지 않았다.");
+    console.log("");
+    console.log("    대조한 것은 위 5개다. voterAuditRoot 는 빠져 있다 — 투표자 감사");
+    console.log("    로그가 있어야 계산할 수 있는데 그 트리를 만들지 않기로 했고(스펙 2-1),");
+    console.log("    현재 봉인값도 0x00…00 이다.");
   } else {
     console.log(` ❌ ${bad.length}건 불일치: ${bad.map((r) => r.key).join(", ")}`);
     console.log("");

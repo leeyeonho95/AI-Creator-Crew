@@ -4,6 +4,28 @@
 
 ```bash
 node verify.js --style 3 --season 1 --csv ./season_3_202609.csv
+## 설치 — ★ `npm ci` 를 두 곳에서 해야 합니다
+
+```bash
+cd 03_Chain/listener && npm ci   # verify 가 여기 merkle.js 를 그대로 쓴다
+cd ../verify         && npm ci
+```
+
+**`verify` 에서만 설치하면 첫 명령에서 죽습니다.**
+
+```
+Error: Cannot find module 'ethers'
+  at 03_Chain/listener/src/merkle.js:18
+```
+
+사본을 만들지 않고 `listener/src/merkle.js` 를 그대로 `require` 하기 때문입니다. 그 파일은
+`ethers` 를 **자기 위치 기준으로** 찾아서 `verify/node_modules` 를 보지 않습니다.
+(`contracts/elo/lib/elo.js` 는 JSON 만 읽어서 상관없습니다.)
+
+> 이 도구는 **"저희를 못 믿으면 직접 돌려보세요"** 가 존재 이유다. 첫 명령에서 막히면
+> 그 말이 그 자리에서 무너진다. 우리 노트북에서는 `listener/node_modules` 가 이미 있어
+> 드러나지 않는다 — 깨끗한 체크아웃에서 확인할 것.
+
 ```
 
 ## 왜 CLI 를 먼저 만드나
@@ -144,7 +166,8 @@ CSV 가 이미 정규화돼 있어도 안전하다.
 싸피 체인에 데모 시즌이 봉인돼 있다. 백엔드 API 없이 종단 실행이 된다.
 
 ```bash
-cd 03_Chain/verify && npm install
+cd 03_Chain/listener && npm ci   # 위 "설치" 참고 — 여기부터 해야 합니다
+cd ../verify         && npm ci
 node verify.js --style 255 --season 9999 --csv test/fixtures/golden.csv
 ```
 

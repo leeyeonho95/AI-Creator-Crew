@@ -27,7 +27,11 @@ function rankedList(ratings, rankingThreshold) {
       const ra = BigInt(a.ratingMilli);
       const rb = BigInt(b.ratingMilli);
       if (ra !== rb) return rb > ra ? 1 : -1;
-      return Number(a.workId) - Number(b.workId);
+      // Number() 로 빼지 않는다 — 2^53 을 넘는 workId 에서 정밀도가 날아간다.
+      const wa = BigInt(a.workId);
+      const wb = BigInt(b.workId);
+      if (wa === wb) return 0;
+      return wa < wb ? -1 : 1;
     });
 }
 
