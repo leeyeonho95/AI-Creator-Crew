@@ -131,3 +131,53 @@
   --color-mat: #ffffff;
   --color-molding: #cfceca;
 }
+
+/* ── 살롱 ──────────────────────────────────────────────────
+ *
+ * 벽을 아주 옅은 버건디로 칠한 전시실. 19세기 살롱이 붉은 벽에 그림을
+ * 걸던 방식인데, 그건 금테 액자와 어두운 유화를 받치려던 것이라
+ * **여기서는 그만큼 진하게 못 간다** — 우리 작품은 밝고 색이 제각각이다.
+ *
+ * 그래서 채도를 크게 낮춰 「흰 벽에 붉은 기가 도는」 정도로 둔다.
+ * 색상은 팀이 쓰던 버건디(#4d0e13)의 355°를 그대로 물려받았다.
+ *
+ * ⚠ **벽에 색이 들어가면 작품과 겨룬다.** 회벽을 순백으로 둔 이유가 그거다
+ *   (tokens.css). 이 시안은 그 규칙을 일부러 어기는 쪽이라, 작품이 많이
+ *   걸리는 화면(갤러리·순위표)에서 먼저 확인해야 한다.
+ *
+ * 매트는 흰 보드 그대로다. 벽이 붉어지면 매트가 더 또렷해진다 —
+ * 실제 살롱도 붉은 벽에 흰 매트를 썼다. */
+:root[data-theme='salon'] {
+  --color-bg: #f9f1f2;
+  --color-surface: #fffafa;
+  --color-sunken: #f0e3e4;
+  --color-line: #e6d5d7;
+  --color-line-2: #cdb4b7;
+
+  --color-ink: #1f1a1a; /* 15.9:1 */
+  --color-ink-2: #5b4d4e; /*  7.6:1 */
+  --color-mute: #907e80; /*  3.5:1 */
+
+  /* 강조는 참나무 그대로다. 벽이 이미 붉어서 강조까지 붉히면
+     어디가 누를 곳인지 안 갈린다 */
+  --color-accent: #4a3833; /*  9.4:1 */
+  --color-accent-fg: #fbf8f3;
+  --color-accent-soft: #f2d9a0;
+
+  --color-ok: #4f6a46;
+  --color-ok-bg: #e7efe6;
+  --color-alert: #a13a52;
+  --color-alert-bg: #f7e2e7;
+
+  --color-admin-bg: #2a1e20;
+  --color-admin-fg: #efe4e5;
+
+  --color-tier-bronze: #a88878;
+  --color-tier-silver: #8f7b7c;
+  --color-tier-gold: #6f5749;
+  --color-tier-platinum: #56403c;
+  --color-tier-diamond: #4a3833;
+
+  --color-mat: #fffcfb;
+  --color-molding: #4a3833;
+}
