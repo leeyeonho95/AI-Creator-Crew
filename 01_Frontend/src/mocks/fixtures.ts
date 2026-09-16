@@ -1180,12 +1180,16 @@ export function seasons(): SeasonRow[] {
   })
 }
 
-/** 시즌 경기 로그 CSV. 헤더 한 줄 + `matchId,workA,workB,choice,votedAt` */
+/** 시즌 경기 로그 CSV. 헤더 한 줄 + `match_id,work_a,work_b,choice,voted_at`
+ *
+ *  **snake_case 다.** 백엔드_검증_요청.md §2 가 고정한 컬럼명이고 CLI(verify/lib/csv.js)
+ *  도 이 이름만 받는다. 목이 camelCase 였을 때는 rootFromCsv 가 헤더를 안 봐서
+ *  안 드러났다 — 실서버 CSV 로 바꾸는 순간 터졌을 자리다. (2026-09-16) */
 export function seasonLogCsv(styleSlug: string): string | null {
   const style = STYLES.find((s) => s.slug === styleSlug)
   if (!style) return null
 
-  const lines = ['matchId,workA,workB,choice,votedAt']
+  const lines = ['match_id,work_a,work_b,choice,voted_at']
   let id = 1
 
   for (const me of WORKS.filter((w) => w.styleId === style.id)) {

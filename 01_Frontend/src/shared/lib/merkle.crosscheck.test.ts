@@ -135,6 +135,37 @@ describe('머클 크로스체크 — 공유 벡터가 정본이다 (-208)', () =
       expect(() => rootFromCsv([HEADER, row].join('\n'))).toThrow(pattern)
     })
 
+    /* 헤더도 검사한다. 예전에는 1행을 그냥 버려서 컬럼 순서가 바뀐 CSV 가 통과했다 —
+       work_a 자리에 work_b 값이 들어가면 정규화가 한 번 더 뒤집어서 **승자가 반대로
+       기록된 채 에러 없이 틀린 루트**가 나온다. CLI 는 여기서 던지는데 화면만
+       통과시켜서 두 구현이 같은 파일에 다르게 답했다. (이연호님 지적, 2026-09-16) */
+    it.each([
+      ['컬럼 순서가 바뀜', 'match_id,work_b,work_a,choice,voted_at'],
+      ['엉뚱한 헤더', '아무거나,막,써도,되나,요'],
+      ['camelCase', 'matchId,workA,workB,choice,votedAt'],
+      ['컬럼이 모자람', 'match_id,work_a,work_b,choice'],
+      ['헤더가 없고 데이터부터', '1,10,20,1,100'],
+    ])('헤더 %s → 던진다', (_name, header) => {
+      expect(() => rootFromCsv([header, '1,10,20,1,100'].join('\n'))).toThrow(/헤더가 다르다/)
+    })
+
+    it('헤더 칸에 공백이 있어도 받는다 — 의미를 바꾸지 않는다', () => {
+      const csv = toCsv(raw).replace(HEADER, 'match_id, work_a , work_b ,choice, voted_at')
+      expect(rootFromCsv(csv).toLowerCase()).toBe(SEALED)
+    })
+
+    it('BOM 이 붙어 있어도 받는다 — 엑셀로 열었다 저장하면 붙는다', () => {
+      expect(rootFromCsv('\ufeff' + toCsv(raw)).toLowerCase()).toBe(SEALED)
+    })
+
+    it('CRLF 로 저장된 파일도 같은 루트를 낸다', () => {
+      expect(rootFromCsv(toCsv(raw).split('\n').join('\r\n')).toLowerCase()).toBe(SEALED)
+    })
+
+    it('빈 CSV 는 던진다 — 조용히 빈 루트를 내지 않는다', () => {
+      expect(() => rootFromCsv('  ')).toThrow(/비어 있다/)
+    })
+
     it('오류 메시지가 몇 번째 행인지 알려준다', () => {
       // 2행은 멀쩡하고 3행이 깨졌다. "3행" 이라고 나와야 찾아갈 수 있다
       const csv = [HEADER, '1,10,20,1,100', '2,30,40,9,200'].join('\n')

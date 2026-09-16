@@ -74,6 +74,10 @@ export function merkleRoot(leaves: Hex[]): Hex {
   return level[0]!
 }
 
+/** `03_Chain/docs/백엔드_검증_요청.md` §2 에서 고정한 순서. 바꾸면 검증이 깨진다.
+ *  `03_Chain/verify/lib/csv.js` 의 COLUMNS 와 같은 값이어야 한다. */
+const COLUMNS = ['match_id', 'work_a', 'work_b', 'choice', 'voted_at'] as const
+
 const UINT64_MAX = 18446744073709551615n
 
 /** 10진 uint64 한 칸. 빈 칸·음수·소수·문자를 전부 거부한다.
@@ -149,16 +153,28 @@ export function normalizeMatch(m: MatchLeaf): MatchLeaf {
  *  리스너(buildFromMatches)와 같은 순서를 밟는다 — 정규화 → matchId 오름차순 →
  *  중복 검사. 그래야 두 구현이 같은 입력에 같은 루트를 낸다.
  *
+ *  **헤더도 검사한다.** 예전에는 1행을 그냥 버렸다 — 컬럼 순서가 바뀐 CSV 가
+ *  통과했고, `work_a` 자리에 `work_b` 값이 들어가면 정규화가 한 번 더 뒤집어서
+ *  **승자가 반대로 기록된 채 에러 없이 틀린 루트**가 나왔다. CLI(`verify/lib/csv.js`)
+ *  는 여기서 던지는데 화면만 통과시켜서, 같은 파일에 두 구현이 다르게 답했다.
+ *
  *  matchId 가 중복이면 던진다. 조용히 지나가면 루트만 달라지고 원인을 못 찾는다.
  *  (이연호님 지적, 2026-09-16) */
 export function rootFromCsv(csv: string): Hex {
+  // BOM 은 엑셀로 한 번 열었다 저장하면 붙는다. 헤더를 비교하기 전에 걷어낸다
+  const body = csv.replace(/^\uFEFF/, '').trim()
+  if (body.length === 0) throw new Error('CSV 가 비어 있다')
+
   // 행 번호를 보존한다 — 빈 줄을 걸러낸 뒤 세면 오류 메시지가 엉뚱한 줄을 가리킨다
-  const rows = csv
-    .trim()
-    .split('\n')
-    .map((text, n) => ({ text, line: n + 1 }))
-    .slice(1) // 헤더 1행을 버린다
-    .filter((r) => r.text.trim().length > 0)
+  // CRLF 도 받는다. 윈도우에서 손으로 저장한 파일이 흔하고, 줄바꿈은 의미를 안 바꾼다
+  const lines = body.split(/\r?\n/).map((text, n) => ({ text, line: n + 1 }))
+
+  const header = lines[0]!.text.split(',').map((c) => c.trim())
+  if (header.length !== COLUMNS.length || header.some((h, i) => h !== COLUMNS[i])) {
+    throw new Error(`헤더가 다르다.\n  기대: ${COLUMNS.join(',')}\n  받음: ${header.join(',')}`)
+  }
+
+  const rows = lines.slice(1).filter((r) => r.text.trim().length > 0)
 
   const normalized = rows.map((r) => normalizeMatch(parseLogRow(r.text, r.line)))
   normalized.sort((a, b) => (a.matchId < b.matchId ? -1 : a.matchId > b.matchId ? 1 : 0))
