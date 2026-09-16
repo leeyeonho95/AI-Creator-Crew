@@ -2,7 +2,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 상태 | Draft |
+| 상태 | Implemented |
 | Jira | S15P21A302-219 |
 | 작업 브랜치 | `feat/BE/wallet-address` |
 | 담당 모듈 | `modules:identity`, `app` |
