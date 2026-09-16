@@ -4,13 +4,13 @@
 - Jira: [S15P21A302-221](https://ssafy.atlassian.net/browse/S15P21A302-221)
 - 브랜치: `feat/BE/blockchain-client`
 - 담당: 서동호
-- 최종 수정일: 2026-09-15
+- 최종 수정일: 2026-09-16
 
 ## 1. 목적
 
 Spring Boot가 블록체인 개인키를 소유하지 않은 채 내부 `chain-listener`에 쓰기 요청을 전달하고, SSAFY Chain 공개 RPC에서 트랜잭션 영수증을 확인할 수 있는 공통 연동 기반을 만든다.
 
-이 브랜치에서는 공통 기반의 첫 사용 사례로 지갑 연결 사용자에게 가입 보상 40 CREW를 한 번 지급하는 흐름까지 구현한다. 이후 투표·게임 보상, 작품 등록, 시즌 봉인, 멘토링은 이 모듈의 Client와 상태 모델을 재사용한다.
+이 브랜치에서는 공통 기반의 첫 사용 사례로 지갑 주소와 함께 계정이 최초 생성된 사용자에게 가입 보상 40 CREW를 한 번 지급하는 흐름까지 구현한다. 이후 투표·게임 보상, 작품 등록, 시즌 봉인, 멘토링은 이 모듈의 Client와 Request/Attempt 상태 모델을 재사용한다.
 
 ## 2. 범위 및 제외 범위
 
@@ -23,7 +23,7 @@ Spring Boot가 블록체인 개인키를 소유하지 않은 채 내부 `chain-l
 - SSAFY Chain JSON-RPC Client
 - `eth_getTransactionReceipt`, `eth_blockNumber` 호출
 - `SUBMITTED`, `CONFIRMING`, `CONFIRMED`, `VOIDED` 상태 판정
-- 블록체인 요청과 `txHash`의 최소 영속 상태 저장
+- 논리적 블록체인 Request와 실제 전송 Attempt 이력 저장
 - `POST /ops/reward/accrued` 가입 보상 요청
 - 동일 지갑에 대한 가입 보상 멱등성
 - 설정 검증, 단위 테스트 및 통합 테스트
@@ -40,20 +40,20 @@ Spring Boot가 블록체인 개인키를 소유하지 않은 채 내부 `chain-l
 - 지갑 소유권 서명 검증
 - Spring의 블록체인 개인키 보관
 - Kafka와 별도 메시지 브로커 도입
-- 범용 Outbox, 다중 Attempt 및 자동 가스 조정
+- 범용 Outbox와 자동 가스 조정
 
-범용 Outbox와 전송 Attempt 이력은 운영 규모에서 필요하지만, 현재 데모 범위에서는 단일 영속 요청과 제한된 재조회로 시작한다. 확장 지점은 16장에 기록한다.
+현재 listener에는 Spring의 `requestId`가 전달되지 않으므로 timeout으로 결과가 불명확한 Attempt는 자동 재전송하지 않는다. 다중 Attempt 구조는 향후 listener가 requestId 기반 조회·멱등 계약 또는 replacement 정보를 제공할 때 안전하게 이력을 남기기 위한 기반이다.
 
 ## 3. 현재 구조
 
 ### 3.1 Spring Boot
 
 - Java 21, Spring Boot 4.1.1 기반 Gradle 멀티모듈 프로젝트다.
-- `modules:blockchain`은 `build.gradle`만 존재하고 실제 소스는 없다.
+- `modules:blockchain`에 listener·RPC Client와 Request/Attempt 영속 기반을 구현한다.
 - 실행 모듈 `app`이 `identity`, `artwork`, `evaluation`, `blockchain` 모듈을 조합한다.
 - JPA, Validation, Spring MVC, 공통 오류 응답 기반은 이미 있다.
-- 현재 Flyway migration에는 사용자·인증 관련 V1, V1_1만 존재한다.
-- 지갑 주소와 가입 보상 상태는 `feat/BE/wallet-address` 결과에 의존한다.
+- 현재 Flyway migration은 V1~V5까지 적용 대상이며 이 브랜치에서 V6 Request/Attempt 테이블을 추가한다.
+- 지갑 주소 저장과 계정 생성 트리거 연결은 `feat/BE/wallet-address` 결과에 의존한다.
 
 ### 3.2 Chain Listener
 
@@ -125,7 +125,7 @@ Identity / 후속 도메인
 ## 6. 가입 보상 흐름
 
 ```text
-Wallet 기능        Blockchain Module      PostgreSQL       Listener       SSAFY RPC
+계정 생성 기능      Blockchain Module      PostgreSQL       Listener       SSAFY RPC
     |                       |                  |               |               |
     |-- 보상 요청 --------->|                  |               |               |
     |                       |-- 멱등 조회 ---->|               |               |
@@ -142,15 +142,16 @@ Wallet 기능        Blockchain Module      PostgreSQL       Listener       SSAF
     |                       |-- CONFIRMING/CONFIRMED/VOIDED -->|             |
 ```
 
-지갑 연결과 가입 보상은 하나의 긴 DB 트랜잭션으로 묶지 않는다. 지갑 연결 성공은 블록체인 장애 때문에 롤백되지 않아야 한다.
+사용자·지갑 저장 트랜잭션에서는 외부 listener 응답을 기다리지 않는다. 계정 생성 성공은 블록체인 장애 때문에 롤백되지 않아야 하지만, 가입 보상 Request가 유실되지 않도록 같은 DB 트랜잭션에서 `REQUESTED` 상태를 함께 저장하는 방식을 우선 검토한다. 실제 listener 전송은 커밋 후 별도 처리한다.
 
 권장 연결 방식은 다음과 같다.
 
-1. 지갑 주소 연결 트랜잭션을 커밋한다.
-2. 커밋 이후 `AccruedRewardService.requestSignupReward(userId, walletAddress)`를 호출한다.
-3. 호출에 실패해도 지갑 연결 결과는 유지하고 보상 요청 상태에서 재처리할 수 있게 한다.
+1. 지갑 주소를 포함해 최초 계정을 생성한다.
+2. 동일 DB 트랜잭션에서 `AccruedRewardService.requestSignupReward(userId, walletAddress)`가 멱등 Request를 저장한다.
+3. 커밋 후 Worker가 listener에 요청한다.
+4. listener 장애가 발생해도 계정은 유지하고 Request/Attempt 상태에서 결과를 추적한다.
 
-`wallet-address` 브랜치가 먼저 병합되지 않은 경우 이 브랜치에서는 `AccruedRewardService`까지만 제공하고 실제 트리거 연결은 병합 후 수행한다.
+`wallet-address` 브랜치가 먼저 병합되지 않은 경우 이 브랜치에서는 `AccruedRewardService`까지만 제공하고 실제 계정 생성 트리거 연결은 병합 후 수행한다.
 
 ## 7. 내부 Java 계약
 
@@ -353,7 +354,7 @@ SUBMITTING
 
 ### 11.1 멱등성
 
-- 가입 보상은 정규화된 지갑 주소당 하나의 operation만 생성한다.
+- 가입 보상은 정규화된 지갑 주소당 하나의 Request만 생성한다.
 - 같은 `requestId`와 같은 payload 요청은 기존 operation을 반환한다.
 - 같은 `requestId`와 다른 payload는 `IDEMPOTENCY_CONFLICT`로 거부한다.
 - 애플리케이션 조회만으로 중복을 막지 않고 DB unique constraint를 최종 방어선으로 사용한다.
@@ -396,9 +397,6 @@ aicc:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
-    submission-poll-delay: ${CHAIN_SUBMISSION_POLL_DELAY:5s}
-    receipt-poll-delay: ${CHAIN_RECEIPT_POLL_DELAY:5s}
-    max-submit-attempts: ${CHAIN_MAX_SUBMIT_ATTEMPTS:3}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}
@@ -408,8 +406,6 @@ aicc:
       url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
       connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
       read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
-    contracts:
-      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
 ```
 
 정책:
@@ -447,7 +443,7 @@ aicc:
 - txHash는 `^0x[0-9a-fA-F]{64}$`로 검증한다.
 - RPC 응답을 신뢰하기 전에 요청 txHash와 receipt txHash 일치를 확인한다.
 - 설정한 chain ID와 실제 RPC의 `eth_chainId`를 기동 health check 또는 별도 점검에서 비교한다.
-- 가입 보상 요청 자격은 외부 요청 body가 아니라 서버가 확인한 지갑 연결 상태에서 나온다.
+- 가입 보상 요청 자격은 외부 요청 body가 아니라 서버가 확인한 최초 계정 생성과 저장된 지갑 주소에서 나온다.
 
 ## 15. 테스트 계획
 
@@ -493,7 +489,7 @@ aicc:
 ### 15.5 애플리케이션 통합 테스트
 
 - 가입 보상 요청 저장 후 listener 202를 받아 `SUBMITTED`가 됨
-- listener 실패가 지갑 연결 결과를 롤백하지 않음
+- listener 실패가 계정 생성 결과를 롤백하지 않음
 - receipt polling으로 `CONFIRMED` 전이
 - 애플리케이션 재시작 후 `SUBMITTED` request와 attempt 재조회
 
@@ -564,8 +560,9 @@ aicc:
 → Listener Client와 오류 변환
 → RPC Receipt Client
 → DB migration과 Request/Attempt Entity
-→ 멱등 요청 생성 Service
-→ 제출 및 receipt 갱신 Worker
+→ 멱등 Request 저장 Service
+→ listener 제출 처리
+→ receipt 갱신 처리
 → 가입 보상 Service
 → wallet-address 기능과 연결
 → 통합 테스트
@@ -583,17 +580,14 @@ aicc:
 - [ ] 공개 RPC receipt로 `CONFIRMING`, `CONFIRMED`, `VOIDED`를 구분한다.
 - [ ] 동일 지갑의 가입 보상 요청이 멱등하게 처리된다.
 - [ ] timeout 시 중복 전송하지 않고 결과 불명 상태를 보존한다.
-- [ ] listener와 RPC 장애가 지갑 연결을 롤백하지 않는다.
+- [ ] listener와 RPC 장애가 계정 생성을 롤백하지 않는다.
 - [ ] API key와 개인키가 로그·응답·저장소에 노출되지 않는다.
 - [ ] 단위 테스트와 DB 통합 테스트가 통과한다.
 - [ ] 설정 및 연동 문서가 실제 코드와 일치한다.
 
 ### 17.2 미결정 사항
 
-1. `wallet-address`와 가입 보상 Service의 실제 연결 방식
-   - 커밋 후 직접 호출
-   - Spring application event
-   - DB 기반 비동기 요청
+1. `wallet-address` 계정 생성 트랜잭션에서 가입 보상 Request를 함께 저장하는 실제 모듈 연결 방식
 2. listener timeout으로 `UNKNOWN`이 된 요청의 운영 대조 방식. listener에 requestId 기반 조회가 생기기 전에는 자동 재전송하지 않는다.
 3. receipt polling을 이 브랜치에서 Scheduler로 실행할지, 다음 기능 브랜치에서 활성화할지
 4. `409 ALREADY_SETTLED`를 온체인 확인 후 어떤 최종 상태로 기록할지

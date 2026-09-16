@@ -62,6 +62,16 @@ AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관�
 
 `vote_sessions`와 영구 `vote_pairs`는 만들지 않는다. 미완료 Pair는 Redis에 사용자·범위별 TTL로 저장하고 새로고침에는 같은 Pair를 돌려준다. 제출 시 token을 검증·원자적으로 소비하고 실제 결과만 `votes`에 저장한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token은 DB에 저장하지 않는다.
 
+Vote migration 확정 전 다음 항목을 Evaluation·Blockchain 담당자와 함께 반영한다.
+
+- `votes.season_id`: 시간 범위로 시즌을 추론하지 않고 명시적 FK로 고정한다.
+- `votes.response_time_ms`: Pair 발급 시각과 서버 수신 시각으로 Backend가 계산하며 클라이언트 입력을 신뢰하지 않는다.
+- `selected_artwork_id`: 정규화 후 Chain 입력의 choice를 유도하는 정본으로 사용한다.
+- `SKIPPED`: DB 기록은 유지하지만 Rating, 보상 pairCount, Merkle/CSV에서는 제외한다.
+- `reward_claims`: 투표와 게임이 공유하는 영구 Chain reward ID를 발급하고 지급 자격을 기록한다.
+- Vote와 Claim 관계는 전역 `processing_sequence`의 시작·끝 범위로 표현하지 않는다. 동시 사용자 Vote가 범위에 섞일 수 있으므로 `votes.reward_claim_id` 또는 별도 연결 테이블을 사용한다.
+- `chain_reward_id_seq`는 테스트로 이미 소진된 900,000,001 이상을 사용하지 않도록 운영 범위를 분리한다.
+
 ## Stage 4 — Rating과 Ranking
 
 알고리즘, 초기값, 최소 비교 수, 동률과 상위 퍼센트 정책이 확정된 뒤 추가한다.
