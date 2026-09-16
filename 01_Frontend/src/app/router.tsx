@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { ServiceLayout } from './layouts/ServiceLayout'
 import { AdminLayout } from './layouts/AdminLayout'
+import { FocusLayout } from './layouts/FocusLayout'
 import { AdminOnly } from './guards/AdminOnly'
 import { HomeRoute } from './guards/HomeRoute'
 import { WalletRequired } from '@/features/wallet/ui/WalletRequired'
@@ -73,9 +74,12 @@ export const router = createBrowserRouter(
         { path: PATH.WORK_DETAIL, element: <WorkDetailPage /> },
 
         { path: PATH.PLAY, element: <PlayStartPage /> },
-        { path: PATH.PLAY_RUN, element: <PlayRunPage /> },
         { path: PATH.PLAY_DONE, element: <PlayDonePage /> },
 
+        /* 게임은 시작과 진행이 **한 화면**이라 몰입 레이아웃을 못 쓴다.
+           씌웠더니 아직 시작도 안 한 화면에서 네브바가 사라졌다.
+           나누려면 /game/rating/run 처럼 라우트를 쪼개야 하는데
+           그건 명세 §5 라우팅 맵을 건드리는 일이다 */
         { path: PATH.GAME_RATING, element: <GameRatingPage /> },
         { path: PATH.GAME_PROMPT, element: <GamePromptPage /> },
 
@@ -119,6 +123,13 @@ export const router = createBrowserRouter(
 
         { path: '*', element: <NotFoundPage /> },
       ],
+    },
+    /* 그림만 보고 판단하는 화면. 네브바를 걷어낸다 — 이유는 FocusLayout 참조.
+       시작(PLAY)과 결과(PLAY_DONE)는 몰입이 아니라 고르고 읽는 화면이라
+       서비스 레이아웃에 그대로 둔다 */
+    {
+      element: <FocusLayout />,
+      children: [{ path: PATH.PLAY_RUN, element: <PlayRunPage /> }],
     },
     {
       element: (
