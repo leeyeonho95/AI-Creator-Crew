@@ -102,7 +102,7 @@ class MyRankingApiTests {
 					.with(authentication(actor(me)))
 					.param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.best").doesNotExist())
+				.andExpect(jsonPath("$.data.best").value(nullValue()))
 				.andExpect(jsonPath("$.data.pending.works").value(2))
 				.andExpect(jsonPath("$.data.pending.matchesNeeded").value(28));
 	}
@@ -151,7 +151,7 @@ class MyRankingApiTests {
 					.with(authentication(actor(me)))
 					.param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.best").doesNotExist())
+				.andExpect(jsonPath("$.data.best").value(nullValue()))
 				.andExpect(jsonPath("$.data.pending.works").value(0));
 	}
 
@@ -164,7 +164,7 @@ class MyRankingApiTests {
 					.with(authentication(actor(me)))
 					.param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.best").doesNotExist())
+				.andExpect(jsonPath("$.data.best").value(nullValue()))
 				.andExpect(jsonPath("$.data.pending.works").value(0))
 				.andExpect(jsonPath("$.data.pending.matchesNeeded").value(0));
 	}

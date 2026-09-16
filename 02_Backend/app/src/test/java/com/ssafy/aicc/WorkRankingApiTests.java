@@ -3,6 +3,7 @@ package com.ssafy.aicc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -74,7 +75,7 @@ class WorkRankingApiTests {
 				.andExpect(jsonPath("$.data.items", hasSize(2)))
 				.andExpect(jsonPath("$.data.total").value(2))
 				.andExpect(jsonPath("$.data.hasNext").value(false))
-				.andExpect(jsonPath("$.data.nextCursor").doesNotExist())
+				.andExpect(jsonPath("$.data.nextCursor").value(nullValue()))
 				.andExpect(jsonPath("$.data.items[0].rank").value(1))
 				.andExpect(jsonPath("$.data.items[0].workId").value(String.valueOf(first)))
 				.andExpect(jsonPath("$.data.items[0].rating").value(1842))
@@ -194,7 +195,7 @@ class WorkRankingApiTests {
 				.andExpect(jsonPath("$.data.items", hasSize(1)))
 				.andExpect(jsonPath("$.data.items[0].rank").value(5))
 				.andExpect(jsonPath("$.data.hasNext").value(false))
-				.andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+				.andExpect(jsonPath("$.data.nextCursor").value(nullValue()));
 	}
 
 	/** 순위를 cursor에 싣지 않으므로, 페이지 사이에 앞 작품 점수가 바뀌면 다음 페이지 rank가 그에 맞게 따라간다. */

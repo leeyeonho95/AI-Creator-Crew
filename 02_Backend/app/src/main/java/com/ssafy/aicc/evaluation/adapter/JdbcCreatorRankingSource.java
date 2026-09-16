@@ -1,12 +1,12 @@
 package com.ssafy.aicc.evaluation.adapter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.application.CreatorRankingSource;
-import com.ssafy.aicc.evaluation.application.RankingCounts;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
@@ -69,6 +69,12 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			    GROUP BY creator_id
 			    HAVING COUNT(*) = :topWorks
 			),
+			ranked AS (
+			    SELECT s.*,
+			           ROW_NUMBER() OVER (ORDER BY s.score_milli DESC, s.creator_id ASC) AS rank,
+			           COUNT(*) OVER () AS total
+			    FROM scored s
+			),
 			top_public AS (
 			    SELECT creator_id, artwork_id
 			    FROM (
@@ -80,39 +86,40 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			               ) AS display_rank
 			        FROM eligible
 			        WHERE displayable
-			    ) ranked
+			    ) covers
 			    WHERE display_rank = 1
 			)
 			""";
 
+	/**
+	 * 목록·`rank`·`total`을 한 번에 얻는다. cursor 위치까지 다시 세지 않아도 `rank`가 전역 순위다.
+	 * 예전에는 집계 쿼리와 목록 쿼리가 CTE를 각각 실행해 요청당 비용이 두 배였다(7-4 검수 M-2).
+	 */
 	private static final String PAGE_SQL = SCORED + """
-			SELECT s.creator_id,
+			SELECT r.creator_id,
 			       u.nickname,
 			       u.is_mentor,
-			       s.score_milli,
-			       s.counted_works,
-			       t.artwork_id AS top_public_artwork_id
-			FROM scored s
-			JOIN users u ON u.id = s.creator_id
-			LEFT JOIN top_public t ON t.creator_id = s.creator_id
+			       r.score_milli,
+			       r.counted_works,
+			       t.artwork_id AS top_public_artwork_id,
+			       r.rank,
+			       r.total
+			FROM ranked r
+			JOIN users u ON u.id = r.creator_id
+			LEFT JOIN top_public t ON t.creator_id = r.creator_id
 			WHERE (
 			        CAST(:cursorScore AS bigint) IS NULL
-			     OR s.score_milli < CAST(:cursorScore AS bigint)
-			     OR (s.score_milli = CAST(:cursorScore AS bigint)
-			         AND s.creator_id > CAST(:cursorCreatorId AS bigint))
+			     OR r.score_milli < CAST(:cursorScore AS bigint)
+			     OR (r.score_milli = CAST(:cursorScore AS bigint)
+			         AND r.creator_id > CAST(:cursorCreatorId AS bigint))
 			)
-			ORDER BY s.score_milli DESC, s.creator_id ASC
+			ORDER BY r.score_milli DESC, r.creator_id ASC
 			LIMIT :limit
 			""";
 
-	private static final String COUNT_SQL = SCORED + """
-			SELECT COUNT(*) AS total,
-			       COUNT(*) FILTER (
-			           WHERE s.score_milli > CAST(:cursorScore AS bigint)
-			              OR (s.score_milli = CAST(:cursorScore AS bigint)
-			                  AND s.creator_id <= CAST(:cursorCreatorId AS bigint))
-			       ) AS before_cursor
-			FROM scored s
+	/** 빈 페이지 전용 보조 집계. 위조된 cursor로 범위를 벗어나도 `total`이 0으로 보이지 않게 한다. */
+	private static final String TOTAL_SQL = SCORED + """
+			SELECT COUNT(*) AS total FROM scored
 			""";
 
 	private final JdbcClient jdbcClient;
@@ -122,25 +129,38 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 	}
 
 	@Override
-	public List<RankedCreator> findPage(long styleTagId, Position after, int limit) {
-		return common(PAGE_SQL, styleTagId, after)
+	public CreatorPage findPage(long styleTagId, Position after, int limit) {
+		// total은 모든 행에 같은 값으로 실려 온다(COUNT(*) OVER ()). 한 번만 읽는다.
+		List<Row> rows = common(PAGE_SQL, styleTagId, after)
 				.param("limit", limit)
-				.query((rs, rowNum) -> new RankedCreator(
-						rs.getLong("creator_id"),
-						rs.getString("nickname"),
-						rs.getBoolean("is_mentor"),
-						rs.getLong("score_milli"),
-						rs.getInt("counted_works"),
-						rs.getObject("top_public_artwork_id") == null
-								? null : rs.getLong("top_public_artwork_id")))
+				.query((rs, rowNum) -> new Row(
+						new RankedCreator(
+								rs.getLong("rank"),
+								rs.getLong("creator_id"),
+								rs.getString("nickname"),
+								rs.getBoolean("is_mentor"),
+								rs.getLong("score_milli"),
+								rs.getInt("counted_works"),
+								rs.getObject("top_public_artwork_id") == null
+										? null : rs.getLong("top_public_artwork_id")),
+						rs.getLong("total")))
 				.list();
+		if (rows.isEmpty()) {
+			// 행이 없으면 total을 실어 올 자리가 없다. 스타일이 비었을 수도, cursor가 범위를 벗어났을 수도 있다.
+			return new CreatorPage(List.of(), countTotal(styleTagId));
+		}
+		List<RankedCreator> creators = new ArrayList<>(rows.size());
+		for (Row row : rows) {
+			creators.add(row.creator());
+		}
+		return new CreatorPage(creators, rows.get(0).total());
 	}
 
-	@Override
-	public RankingCounts count(long styleTagId, Position after) {
-		return common(COUNT_SQL, styleTagId, after)
-				.query((rs, rowNum) -> new RankingCounts(rs.getLong("total"), rs.getLong("before_cursor")))
-				.single();
+	private long countTotal(long styleTagId) {
+		return common(TOTAL_SQL, styleTagId, null).query(Long.class).single();
+	}
+
+	private record Row(RankedCreator creator, long total) {
 	}
 
 	private JdbcClient.StatementSpec common(String sql, long styleTagId, Position after) {

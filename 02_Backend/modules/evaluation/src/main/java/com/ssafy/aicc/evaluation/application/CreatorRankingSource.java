@@ -13,17 +13,28 @@ import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
  */
 public interface CreatorRankingSource {
 
-	/** 정렬은 `score_milli DESC, user_id ASC`다. */
-	List<RankedCreator> findPage(long styleTagId, Position after, int limit);
+	/**
+	 * 정렬은 `score_milli DESC, user_id ASC`다. `rank`와 `total`을 목록과 함께 한 쿼리로 얻는다 —
+	 * cursor 위치까지 다시 세는 별도 집계가 필요 없다.
+	 */
+	CreatorPage findPage(long styleTagId, Position after, int limit);
 
-	RankingCounts count(long styleTagId, Position after);
+	/** @param total 자격 창작자 총수. 페이지와 무관하다 */
+	record CreatorPage(List<RankedCreator> creators, long total) {
+
+		public CreatorPage {
+			creators = creators == null ? List.of() : List.copyOf(creators);
+		}
+	}
 
 	/**
+	 * @param rank           전역 순위. 1부터 시작한다
 	 * @param scoreMilli     상위 3작 `rating_milli`의 평균. 0 방향 절단이다
 	 * @param countedWorks   평균에 들어간 작품 수. 현재 규칙에서는 항상 3이다
 	 * @param topPublicArtworkId 자격 작품 중 가장 높은 <b>공개</b> 작품. 전부 숨김·내려감이면 null이다
 	 */
 	record RankedCreator(
+			long rank,
 			long creatorId,
 			String nickname,
 			boolean isMentor,

@@ -102,21 +102,19 @@ public class RankingQueryService {
 		int pageSize = requireLimit(limit);
 		Position after = RankingCursor.decode(cursor);
 
-		RankingCounts counts = creatorRankingSource.count(styleTagId, after);
-		List<CreatorRankingSource.RankedCreator> rows =
-				creatorRankingSource.findPage(styleTagId, after, pageSize + 1);
+		CreatorRankingSource.CreatorPage fetched = creatorRankingSource.findPage(styleTagId, after, pageSize + 1);
+		List<CreatorRankingSource.RankedCreator> rows = fetched.creators();
 		boolean hasNext = rows.size() > pageSize;
 		List<CreatorRankingSource.RankedCreator> page = hasNext ? rows.subList(0, pageSize) : rows;
 
 		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(topArtworkIds(page));
 		List<RankedCreator> items = new ArrayList<>(page.size());
-		for (int index = 0; index < page.size(); index++) {
-			CreatorRankingSource.RankedCreator row = page.get(index);
+		for (CreatorRankingSource.RankedCreator row : page) {
 			int score = Math.toIntExact(row.scoreMilli() / MILLI_PER_POINT);
 			ArtworkSummary top = row.topPublicArtworkId() == null
 					? null : summaries.get(row.topPublicArtworkId());
 			items.add(new RankedCreator(
-					counts.beforeCursor() + index + 1,
+					row.rank(),
 					row.creatorId(),
 					row.nickname(),
 					row.isMentor(),
@@ -132,7 +130,7 @@ public class RankingQueryService {
 			CreatorRankingSource.RankedCreator last = page.get(page.size() - 1);
 			nextCursor = RankingCursor.encode(last.scoreMilli(), last.creatorId());
 		}
-		return new RankingPage<>(items, nextCursor, hasNext, counts.total());
+		return new RankingPage<>(items, nextCursor, hasNext, fetched.total());
 	}
 
 	/**

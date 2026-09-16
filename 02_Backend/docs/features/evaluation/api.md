@@ -119,7 +119,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 1. 세션 Hash를 읽는다. 없으면 `VOTE_SESSION_EXPIRED`. `userId`가 다르면 `FORBIDDEN`. `status = COMPLETED`면 `VOTE_SESSION_COMPLETED`.
 2. `queue`에 남은 `pairId`들을 앞에서부터 `count`개까지 읽어 응답에 넣는다.
-3. 부족한 수만큼 새 Pair를 뽑는다. `targetPairs`가 있으면 **세션 누적 발급 수(`issuedPairs`)** 가 `targetPairs`를 넘지 않게 제한한다. `issuedPairs`는 줄지 않으므로 아래 7번으로 버린 Pair는 목표에서 회수되지 않는다. 목표 10쌍인 세션에서 Pair 하나가 버려지면 9쌍만 하고 끝난다.
+3. 부족한 수만큼 새 Pair를 뽑는다. `targetPairs`가 있으면 `donePairs + 큐 길이`가 `targetPairs`를 넘지 않게 제한한다. 아래 7번으로 버린 Pair는 큐에서 빠지므로 목표 몫이 자동으로 회수된다 — 목표 10쌍 세션은 Pair가 버려져도 10쌍을 채운다. 투표로 소비한 Pair는 `donePairs`가 늘어 회수되지 않는다. `issuedPairs`는 추첨 위치(블록 템플릿) 계산에만 쓰고 제한에는 쓰지 않는다(커밋 7 정리에서 수정).
 4. 새 Pair마다 `PairCandidateSource`로 후보를 받아 `PairDrawer`가 가중 추첨·격차 구간·골드 스탠다드 위치를 적용한다. 이 세션의 `shown` Set에 있는 작품은 후보에서 뺀다.
 5. `pairId`는 32바이트 난수의 base64url이다. `aicc:play:pair:{pairId}` Hash와 `queue`, `shown`을 기록하고 세션 TTL을 연장한다.
 6. 좌우를 무작위로 정해 `a`, `b`에 배치한다.
@@ -252,7 +252,9 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 | 10회 이상 20회 미만 | 값 | 값 | 값 | false | false |
 | 20회 이상 | 값 | 값 | 값 | false | true |
 
-`GET /api/works/{workId}`(갤러리 상세)도 같은 기준으로 `rating`·`matchCount`·`winRate`·`styleRank`를 채운다(커밋 7-5). `styleRank`는 **대표 스타일 안에서의 순위**이며 3.2와 같은 정렬·자격으로 계산하므로 랭킹 목록의 `rank`와 같은 값이다. 20회 미만이면 null이고, 분모(스타일 내 자격 작품 수)는 내려보내지 않는다 — 필요하면 3.2의 `total`을 쓴다.
+`GET /api/works/{workId}`(갤러리 상세)도 같은 기준으로 `rating`·`matchCount`·`winRate`·`styleRank`를 채운다(커밋 7-5). 순위 서브쿼리는 `CASE WHEN comparison_count >= 20`으로 감싸 측정 중 작품에서는 실행하지 않는다.
+
+> 성능: 작품 1만 건·8스타일 분산에서 상세 조회의 순위 서브쿼리가 **3.8ms**(측정). 부분 인덱스를 넣으면 3.2ms(16% 개선)지만, 작품이 한 스타일에 몰린 형태에서는 3.2 → 9.3ms로 **악화**한다. 데이터 형태에 따라 반대로 나오므로 지금은 넣지 않고, 스타일별 작품 수가 크고 고르게 퍼진 것이 실측되면 새 마이그레이션으로 추가한다. `styleRank`는 **대표 스타일 안에서의 순위**이며 3.2와 같은 정렬·자격으로 계산하므로 랭킹 목록의 `rank`와 같은 값이다. 20회 미만이면 null이고, 분모(스타일 내 자격 작품 수)는 내려보내지 않는다 — 필요하면 3.2의 `total`을 쓴다.
 
 기준은 `RatingDisclosure`(커밋 6에서 추가)가 갖는다. `rating`은 `rating_milli`를 1000으로 0 방향 절단한 정수, `winRate`는 `wins / matchCount`를 소수점 넷째 자리로 반올림한 값이다(표시용이며 봉인 대상이 아니다). `tier` 경계는 1000 / 1200 / 1400 / 1600이다(RTG-06). `matchCount`·`wins`·`losses`는 측정 중에도 공개한다 — 남은 경기 수를 화면에 보여 줘야 한다.
 
@@ -309,7 +311,9 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 
 평균은 `CAST(SUM(rating_milli) AS bigint) / CAST(3 AS bigint)`로 낸다. **두 캐스트가 꼭 필요하다** — PostgreSQL의 `sum(bigint)`는 bigint가 아니라 `numeric`을 반환하므로 캐스트 없이 나누면 소수가 남고, Java가 절단한 정수로 만든 cursor와 DB 안의 소수 값이 어긋나 같은 점수대의 창작자가 페이지에서 **영구히 누락**되고 `rank`가 부풀려진다(커밋 7-3 검수에서 발견). `(SUM(...) / 3)::bigint`로는 고칠 수 없다 — numeric을 bigint로 캐스트하면 절단이 아니라 반올림이다.
 
-> 성능: 창작자 랭킹은 window function 뒤에 `LIMIT`이 오므로 인덱스로 줄일 수 없고, `count`와 `findPage`가 CTE를 각각 실행한다. 자격 작품 5만 건에서 쿼리당 약 100ms(측정), 요청당 약 200ms다. `scored`에 `COUNT(*) OVER ()`와 `ROW_NUMBER() OVER (...)`를 붙여 한 쿼리로 합치면 절반이 된다. 명세가 예고한 Snapshot 집계 테이블로 옮기기 전의 중간 개선안이다.
+`rank`와 `total`은 `scored`에 `ROW_NUMBER() OVER (...)`와 `COUNT(*) OVER ()`를 붙여 **목록과 한 쿼리에서** 얻는다. 예전에는 집계 쿼리와 목록 쿼리가 CTE를 각각 실행해 요청당 비용이 두 배였다. 페이지가 비면 어떤 행도 `total`을 실어 올 수 없으므로 그때만 보조 집계를 한 번 더 한다(위조된 cursor로 범위를 벗어나도 `total`이 0으로 보이지 않게 한다).
+
+> 성능: window function 뒤에 `LIMIT`이 오므로 인덱스로 줄일 수 없다. 창작자 2000명·자격 작품 1만 건에서 단일 쿼리 **10.9ms**(측정). 합치기 전에는 같은 쿼리를 두 번 돌려 약 22ms였다. 검수가 제안한 `artwork_tags (tag_id, artwork_id) WHERE primary_style = true` 부분 인덱스는 **측정 결과 도움이 되지 않아 넣지 않았다** — 이 쿼리는 스타일의 자격 작품 전체를 읽어야 하므로 10.9 → 11.7ms로 오히려 느려졌다. 더 줄여야 할 부하가 실측되면 명세가 예고한 Snapshot 집계 테이블로 옮긴다.
 
 요청 시 계산한다. 느려지면 Snapshot 마감 시 집계 테이블로 옮긴다.
 

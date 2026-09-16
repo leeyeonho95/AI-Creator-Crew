@@ -3,6 +3,7 @@ package com.ssafy.aicc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -179,8 +180,8 @@ class CreatorRankingApiTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.items", hasSize(1)))
 				.andExpect(jsonPath("$.data.items[0].score").value(1300))
-				.andExpect(jsonPath("$.data.items[0].topWorkId").doesNotExist())
-				.andExpect(jsonPath("$.data.items[0].topThumbUrl").doesNotExist());
+				.andExpect(jsonPath("$.data.items[0].topWorkId").value(nullValue()))
+				.andExpect(jsonPath("$.data.items[0].topThumbUrl").value(nullValue()));
 	}
 
 	/** 점수가 같으면 user_id 오름차순이다. cursor가 위치를 유일하게 정할 수 있어야 한다. */

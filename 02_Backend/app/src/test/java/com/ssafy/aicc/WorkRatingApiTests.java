@@ -1,5 +1,6 @@
 package com.ssafy.aicc;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -57,9 +58,9 @@ class WorkRatingApiTests {
 		mockMvc.perform(get("/api/works/{id}/rating", artworkId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.artworkId").value(String.valueOf(artworkId)))
-				.andExpect(jsonPath("$.data.rating").doesNotExist())
-				.andExpect(jsonPath("$.data.winRate").doesNotExist())
-				.andExpect(jsonPath("$.data.tier").doesNotExist())
+				.andExpect(jsonPath("$.data.rating").value(nullValue()))
+				.andExpect(jsonPath("$.data.winRate").value(nullValue()))
+				.andExpect(jsonPath("$.data.tier").value(nullValue()))
 				.andExpect(jsonPath("$.data.matchCount").value(0))
 				.andExpect(jsonPath("$.data.wins").value(0))
 				.andExpect(jsonPath("$.data.losses").value(0))
@@ -81,9 +82,9 @@ class WorkRatingApiTests {
 		mockMvc.perform(get("/api/works/{id}/rating", artworkId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.matchCount").value(9))
-				.andExpect(jsonPath("$.data.rating").doesNotExist())
-				.andExpect(jsonPath("$.data.winRate").doesNotExist())
-				.andExpect(jsonPath("$.data.tier").doesNotExist())
+				.andExpect(jsonPath("$.data.rating").value(nullValue()))
+				.andExpect(jsonPath("$.data.winRate").value(nullValue()))
+				.andExpect(jsonPath("$.data.tier").value(nullValue()))
 				.andExpect(jsonPath("$.data.measuring").value(true))
 				.andExpect(jsonPath("$.data.rankEligible").value(false));
 	}
