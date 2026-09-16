@@ -45,7 +45,7 @@ export function Button({
       disabled={disabled}
       className={[
         'inline-flex items-center justify-center gap-2 rounded-sm',
-        'transition duration-150 ease-out active:translate-y-px',
+        'transition duration-150 ease-out',
         VARIANT[variant],
         SIZE[size],
         block ? 'w-full' : '',

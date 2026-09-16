@@ -45,6 +45,19 @@ body {
      자간을 넓힌 한글은 표지판처럼 읽힌다. 기본값이 맞다 */
   letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
+
+  /* **어절째 넘긴다.**
+   *
+   * 브라우저 기본값(word-break: normal)은 한글을 아무 글자 사이에서나 자른다.
+   * 영어는 띄어쓰기가 줄바꿈 자리를 알려주지만 한글은 안 그렇다고 보기 때문이다.
+   * 그래서 「아니라」가 「아니 / 라」로 갈렸다. 읽다가 걸린다.
+   *
+   * keep-all 이면 띄어쓰기에서만 넘어간다. 한글 지면의 기본값이어야 한다.
+   *
+   * 다만 띄어쓰기 없는 긴 덩어리(주소·해시·영문 한 단어)는 칸을 넘칠 수 있다.
+   * 그건 anywhere 가 받는다 — 넘칠 때만 끼어들고 평소에는 안 건드린다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* 포커스 링은 회벽에서 대비가 가장 큰 색으로 고정한다.
@@ -79,6 +92,27 @@ code,
 kbd,
 samp {
   letter-spacing: 0;
+}
+
+/* 누르는 반응.
+ *
+ * **한 군데서 정하고 화면 전체가 같이 쓴다.** 전에는 버튼·칩·큰 칸이 각자
+ * 따로 정해서, 어떤 것은 눌리고 어떤 것은 아무 일도 안 일어났다.
+ * 눌러도 반응이 없으면 먹혔는지 확인하려고 결과를 기다리게 된다.
+ *
+ * 1px 이면 충분하다. 크게 움직이면 글자가 흔들려 보인다.
+ * 트랜지션을 안 건다 — 누르는 순간은 즉시여야 눌렀다는 느낌이 난다.
+ * 떼는 쪽은 각 요소가 이미 가진 transition 이 맡는다.
+ *
+ * `:not(:disabled)` 이 특이도를 한 단계 올려 준다. 이게 없으면 hover 로
+ * 떠 있는 요소(투표 아레나·선택 칸)에서 hover 변형이 이겨서 안 눌린다.
+ *
+ * ⚠ 안 움직여야 하는 것에는 `.no-press` 를 준다. transform 은 그 안의
+ *   position:fixed 를 가둔다 — 열리는 메뉴를 품은 버튼이 그렇다. */
+button:not(:disabled):not(.no-press):active,
+a:not(.no-press):active,
+[role='button']:not([aria-disabled='true']):not(.no-press):active {
+  transform: translateY(1px);
 }
 
 /* 다음 단계가 아래에서 올라온다.
