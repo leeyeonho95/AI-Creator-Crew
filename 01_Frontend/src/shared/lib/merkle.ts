@@ -74,15 +74,54 @@ export function merkleRoot(leaves: Hex[]): Hex {
   return level[0]!
 }
 
-/** 공개 CSV 한 행을 리프 재료로 바꾼다. 값만 읽고 판단하지 않는다 */
-export function parseLogRow(row: string): MatchLeaf {
-  const [matchId, workA, workB, choice, votedAt] = row.split(',')
+const UINT64_MAX = 18446744073709551615n
+
+/** 10진 uint64 한 칸. 빈 칸·음수·소수·문자를 전부 거부한다.
+ *
+ *  `BigInt('')` 은 예외를 던지지 않고 **0n 을 준다.** 그대로 두면 빈 칸이 0 으로
+ *  둔갑해 조용히 틀린 루트가 나온다. */
+function parseUint(raw: string, field: string, line: number): bigint {
+  const s = raw.trim()
+  if (!/^\d+$/.test(s)) {
+    throw new Error(`${line}행 ${field}: 10진 정수여야 한다 (받은 값 "${raw}")`)
+  }
+  const v = BigInt(s)
+  if (v > UINT64_MAX) throw new Error(`${line}행 ${field}: uint64 범위를 넘는다`)
+  return v
+}
+
+/** 공개 CSV 한 행을 리프 재료로 바꾼다.
+ *
+ *  **관대하게 읽지 않는다.** 예전에는 `choice` 를 `=== '1' ? 1 : 0` 으로만 봐서
+ *  9 든 abc 든 빈 칸이든 전부 0 이 됐다 — 에러 없이 틀린 루트가 나오고, 화면은
+ *  "불일치" 만 띄우며 왜 그런지는 알려주지 않는다. 검증 도구가 낼 수 있는 최악의
+ *  출력이다.
+ *
+ *  `03_Chain/listener/src/merkle.js` 의 `assertValid` 와 같은 규칙을 본다.
+ *  (이연호님 지적, 2026-09-16)
+ *
+ *  @param line 오류 메시지에 쓸 행 번호(1부터). 어느 줄이 깨졌는지 알려준다 */
+export function parseLogRow(row: string, line = 0): MatchLeaf {
+  const cells = row.split(',')
+  if (cells.length !== 5) {
+    throw new Error(`${line}행: 컬럼이 ${cells.length}개다 (5개여야 한다)`)
+  }
+
+  const choice = parseUint(cells[3]!, 'choice', line)
+  if (choice !== 0n && choice !== 1n) {
+    throw new Error(`${line}행 choice: 0(A 승) 또는 1(B 승)이어야 한다 — 무승부는 없다`)
+  }
+
+  const workA = parseUint(cells[1]!, 'work_a', line)
+  const workB = parseUint(cells[2]!, 'work_b', line)
+  if (workA === workB) throw new Error(`${line}행: work_a 와 work_b 가 같다`)
+
   return {
-    matchId: BigInt(matchId!),
-    workA: BigInt(workA!),
-    workB: BigInt(workB!),
-    choice: choice!.trim() === '1' ? 1 : 0,
-    votedAt: BigInt(votedAt!),
+    matchId: parseUint(cells[0]!, 'match_id', line),
+    workA,
+    workB,
+    choice: choice === 1n ? 1 : 0,
+    votedAt: parseUint(cells[4]!, 'voted_at', line),
   }
 }
 
@@ -113,13 +152,15 @@ export function normalizeMatch(m: MatchLeaf): MatchLeaf {
  *  matchId 가 중복이면 던진다. 조용히 지나가면 루트만 달라지고 원인을 못 찾는다.
  *  (이연호님 지적, 2026-09-16) */
 export function rootFromCsv(csv: string): Hex {
+  // 행 번호를 보존한다 — 빈 줄을 걸러낸 뒤 세면 오류 메시지가 엉뚱한 줄을 가리킨다
   const rows = csv
     .trim()
     .split('\n')
+    .map((text, n) => ({ text, line: n + 1 }))
     .slice(1) // 헤더 1행을 버린다
-    .filter((l) => l.trim().length > 0)
+    .filter((r) => r.text.trim().length > 0)
 
-  const normalized = rows.map((r) => normalizeMatch(parseLogRow(r)))
+  const normalized = rows.map((r) => normalizeMatch(parseLogRow(r.text, r.line)))
   normalized.sort((a, b) => (a.matchId < b.matchId ? -1 : a.matchId > b.matchId ? 1 : 0))
 
   for (let i = 1; i < normalized.length; i++) {

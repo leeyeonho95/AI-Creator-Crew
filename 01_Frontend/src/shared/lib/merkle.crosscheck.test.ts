@@ -117,6 +117,29 @@ describe('머클 크로스체크 — 공유 벡터가 정본이다 (-208)', () =
       const dup = [raw[0]!, raw[0]!, raw[1]!]
       expect(() => rootFromCsv(toCsv(dup))).toThrow(/중복/)
     })
+
+    /* 깨진 CSV 는 **던져야 한다.** 조용히 0 으로 읽으면 에러 없이 틀린 루트가 나오고,
+       화면은 "불일치" 만 띄우며 왜 그런지는 알려주지 않는다 — 검증 도구가 낼 수 있는
+       최악의 출력이다. 리스너 assertValid 와 같은 규칙을 본다.
+       (이연호님 지적, 2026-09-16) */
+    it.each([
+      ['choice 가 9', '1,10,20,9,100', /choice/],
+      ['choice 가 문자', '1,10,20,abc,100', /choice/],
+      ['choice 가 빈 칸', '1,10,20, ,100', /choice/],
+      ['work_a 와 work_b 가 같다', '1,10,10,1,100', /같다/],
+      ['match_id 가 빈 칸', ',10,20,1,100', /match_id/],
+      ['음수', '-1,10,20,1,100', /match_id/],
+      ['소수', '1.5,10,20,1,100', /match_id/],
+      ['컬럼이 모자람', '1,10,20,1', /컬럼/],
+    ])('%s → 던진다', (_name, row, pattern) => {
+      expect(() => rootFromCsv([HEADER, row].join('\n'))).toThrow(pattern)
+    })
+
+    it('오류 메시지가 몇 번째 행인지 알려준다', () => {
+      // 2행은 멀쩡하고 3행이 깨졌다. "3행" 이라고 나와야 찾아갈 수 있다
+      const csv = [HEADER, '1,10,20,1,100', '2,30,40,9,200'].join('\n')
+      expect(() => rootFromCsv(csv)).toThrow(/^3행/)
+    })
   })
 
   it('온체인에 봉인된 테스트 시즌의 datasetRoot 와도 같다', () => {
