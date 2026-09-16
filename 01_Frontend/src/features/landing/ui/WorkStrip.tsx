@@ -1,29 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { Frame, FRAME_CHROME } from '@/shared/ui/Frame'
+import { commonArea, fitToArea } from '@/shared/lib/fitArea'
 import { PATH, to } from '@/shared/config/routes'
 import type { RankRow } from '@/shared/api/schema'
 
 /* 이번 주 전시 — 걸린 줄.
  *
- * **자르지 않는다.** 정사각 격자에 넣으면 세로 작품이 잘리는데, 작품을 다루는
- * 제품에서 그건 그냥 훼손이다. 그래서 가로비를 그대로 두고 높이만 맞춘다.
+ * **투표와 같은 규칙으로 건다.** 액자 바깥 치수는 전부 같고, 안쪽 작품만
+ * 면적을 맞춘 채 제 비율을 지킨다. 미술관이 크기 다른 그림을 같은 액자에
+ * 걸고 매트로 차이를 먹는 것과 같다.
  *
- * **높이도 한 값으로 고정하지 않는다.** 전부 같은 높이로 세우면 목록으로 읽힌다.
- * 실제 전시장 벽처럼 크기가 들쭉날쭉해야 「걸려 있다」로 읽힌다. 다만 무작위로
- * 흔들면 지저분해지므로 정해둔 눈금을 돌려 쓴다.
+ * 전에는 높이를 0.66~1.0 으로 흔들고 폭까지 작품 비율을 따라가서 한 줄에
+ * 크기가 다섯 가지였다. 리듬이 아니라 들쭉날쭉으로 읽혔다.
  *
- * 순위는 **숫자를 크게 적지 않는다.** 1위라고 써 붙이면 그림보다 숫자를 먼저 본다.
- * 벽 라벨처럼 작게, 작품 아래에 둔다.
+ * **자르지 않는다.** 비율이 다르면 매트가 넓어질 뿐이다. SC-04
+ *
+ * ── 저 혼자 흐른다 ────────────────────────────────────────
+ *
+ * 목록을 두 벌 이어 붙이고 절반만큼 미는 방식이라 이음매가 없다.
+ * 손이 올라가면 멈춘다 — 보고 싶은 것을 잡아둘 수 있어야 한다.
+ * 움직임을 끈 사람에게는 아예 안 돌린다(index.css).
  */
 
-/** 높이 눈금. 이 배열을 돌려 쓴다 — 무작위가 아니라 반복되는 리듬이다 */
-const HEIGHTS = [0.78, 1, 0.66, 0.9, 0.72] as const
-
-/** 가장 큰 작품의 높이(px). 나머지는 이 값에 눈금을 곱한다 */
-const TALLEST = 380
+/** 액자 바깥 치수. 전부 같다 */
+const BOX = 300
+/** 한 점이 지나가는 데 걸리는 시간. 작품이 늘면 그만큼 길어진다 */
+const SECONDS_PER_WORK = 6
 
 export function WorkStrip({ works }: { works: RankRow[] }) {
   if (works.length === 0) return null
+
+  /* 모든 작품이 액자 **안쪽**에 들어가는 공통 면적.
+     한 점씩 자기 자신과 견줘 최대 면적을 구하고 그중 가장 작은 것을 쓴다 —
+     큰 쪽에 맞추면 극단 비율 한 장이 액자를 넘는다 */
+  const chrome = FRAME_CHROME.exhibit.sm
+  const inner = { width: BOX - chrome, height: BOX - chrome }
+  const area = works.reduce((min, w) => Math.min(min, commonArea(w, w, inner)), Infinity)
 
   return (
     <section className="border-t border-line">
@@ -34,11 +46,23 @@ export function WorkStrip({ works }: { works: RankRow[] }) {
         </Link>
       </div>
 
-      {/* 좁은 화면에서는 줄이 넘치는 게 정상이다. 옆으로 밀어서 본다 */}
-      <div className="-mx-6 overflow-x-auto px-6 pb-10">
-        <ul className="flex items-end gap-6" style={{ minHeight: TALLEST }}>
-          {works.map((w, i) => (
-            <Hung key={w.workId} work={w} scale={HEIGHTS[i % HEIGHTS.length]!} delay={i * 90} />
+      {/* 넘치는 것은 숨긴다. 가로 스크롤 막대가 보이면 흐르는 게 아니라
+          밀어야 하는 것으로 읽힌다 */}
+      <div className="arc-marquee-hold overflow-hidden pb-10">
+        <ul
+          className="arc-marquee flex w-max items-start gap-6"
+          style={
+            {
+              '--arc-marquee-duration': `${works.length * SECONDS_PER_WORK}s`,
+            } as React.CSSProperties
+          }
+        >
+          {/* 두 벌이다. 뒤 한 벌은 이음매를 메우는 그림자라 읽어주지 않는다 */}
+          {works.map((w) => (
+            <Hung key={w.workId} work={w} area={area} />
+          ))}
+          {works.map((w) => (
+            <Hung key={`echo-${w.workId}`} work={w} area={area} aria-hidden />
           ))}
         </ul>
       </div>
@@ -46,54 +70,37 @@ export function WorkStrip({ works }: { works: RankRow[] }) {
   )
 }
 
-function Hung({ work, scale, delay }: { work: RankRow; scale: number; delay: number }) {
-  const ref = useRef<HTMLLIElement>(null)
-  // 관찰자를 못 쓰는 환경(테스트 jsdom 등)에서는 처음부터 보여준다.
-  // 효과에서 켜면 한 번 안 보이는 프레임이 생기고 렌더가 한 번 더 돈다
-  const [shown, setShown] = useState(() => typeof IntersectionObserver === 'undefined')
-
-  /* 스크롤로 들어올 때 떠오른다. 한 번 뜨면 다시 숨기지 않는다 —
-     오르내릴 때마다 깜빡이면 멀미가 난다 */
-  useEffect(() => {
-    const el = ref.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e?.isIntersecting) {
-          setShown(true)
-          io.disconnect()
-        }
-      },
-      { rootMargin: '0px 0px -10% 0px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
-
-  const height = Math.round(TALLEST * scale)
-  const ratio = work.height > 0 ? work.width / work.height : 1
+function Hung({
+  work,
+  area,
+  'aria-hidden': hidden,
+}: {
+  work: RankRow
+  area: number
+  'aria-hidden'?: boolean
+}) {
+  const fit = fitToArea(work, area)
 
   return (
-    <li
-      ref={ref}
-      className={[
-        'shrink-0 transition-all duration-700 ease-out motion-reduce:transition-none',
-        shown ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0',
-      ].join(' ')}
-      style={{ transitionDelay: `${delay}ms` }}
-    >
-      <Link to={to.work(work.workId)} className="group block">
-        <img
-          src={work.thumbUrl}
-          alt=""
-          width={work.width}
-          height={work.height}
-          loading="lazy"
-          decoding="async"
-          className="block bg-sunken object-contain transition group-hover:opacity-90"
-          style={{ height, width: Math.round(height * ratio) }}
-        />
+    <li className="shrink-0" aria-hidden={hidden}>
+      <Link
+        to={to.work(work.workId)}
+        className="group block"
+        tabIndex={hidden ? -1 : undefined}
+        style={{ width: BOX }}
+      >
+        <Frame size="exhibit" width={BOX} height={BOX}>
+          <img
+            src={work.thumbUrl}
+            alt=""
+            width={work.width}
+            height={work.height}
+            loading="lazy"
+            decoding="async"
+            className="object-contain transition group-hover:opacity-90"
+            style={{ width: fit.width, height: fit.height }}
+          />
+        </Frame>
 
         {/* 벽 라벨. 제목 대신 순위와 창작자, 그리고 그 숫자가 몇 판에서 나왔는지 */}
         <p className="mt-3 font-display text-xs tracking-wide text-ink">

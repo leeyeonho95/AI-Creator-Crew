@@ -4,7 +4,6 @@ import { Frame } from '@/shared/ui/Frame'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { to } from '@/shared/config/routes'
 import { RANKING_THRESHOLD } from '@/shared/lib/rating'
-import { MIN_RATIO } from '@/shared/lib/fitArea'
 import { useWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
@@ -44,20 +43,15 @@ export default function RankWorksPage() {
               <li key={r.workId} className="flex flex-col items-center">
                 {/* 액자와 벽 라벨이 같은 폭이어야 한다. 라벨을 칸 폭에 맞추면
                     레이팅 숫자가 옆 액자 아래로 밀려가 누구 것인지 안 보인다 */}
-                <Link
-                  to={to.work(r.workId)}
-                  className="group block"
-                  style={{ width: frameWidth(r, podium) }}
-                >
-                  {/* 액자 바깥은 셋이 같고 안쪽 작품은 제 비율을 지킨다.
-                      전에는 1:1 로 잘라서 순위표가 작품을 훼손하고 있었다 */}
+                <Link to={to.work(r.workId)} className="group block w-full">
+                  {/* **액자 셋이 같은 크기다.** 전에는 액자가 작품 비율을 따라가서
+                      세로 작품과 가로 작품이 나란히 서면 1위가 3위보다 작아 보였다.
+                      면적을 맞춰도 모양이 다르면 눈에는 크기가 다르게 읽힌다.
+
+                      대신 안쪽에서 제 비율대로 눕는다 — 자르지 않는다. SC-04 */}
                   <Frame
                     size="exhibit"
-                    className="w-full"
-                    /* **액자가 작품 비율을 따른다.** 정사각으로 고정하면 세로 작품
-                       둘레에 매트만 잔뜩 남아서, 1위 작품이 3위보다 작아 보였다.
-                       비율은 투표와 같은 범위로 묶어 한 점이 줄을 다 먹지 않게 한다 */
-                    style={{ aspectRatio: `${clampRatio(r.width, r.height)}` }}
+                    className="aspect-[4/3] w-full"
                     /* 순위는 몰딩 위에 얹는다. 매트에 띄우면 작품 여백을
                        침범해서 액자가 아니라 배지 붙인 사진이 된다 */
                     corner={
@@ -157,27 +151,6 @@ function Table({ rows }: { rows: RankRow[] }) {
       </table>
     </div>
   )
-}
-
-/** 액자 비율. 투표와 같은 0.5~2.0 으로 묶는다 */
-function clampRatio(w: number, h: number) {
-  if (w <= 0 || h <= 0) return 1
-  return Math.min(Math.max(w / h, MIN_RATIO), 1 / MIN_RATIO)
-}
-
-/* 상위 3작의 액자 크기.
- *
- * **비율은 각자 지키되 면적은 같게 한다.** 투표 화면이 쓰는 규칙과 같다.
- * 정사각으로 맞추면 세로 작품 둘레에 매트만 남고, 비율대로 두면 세로 작품이
- * 가로 작품의 네 배로 커져서 1·2위가 뒤집혀 보인다. 면적이 같아야 셋이
- * 같은 무게로 걸린다.
- *
- * 면적이 같으면 폭은 √비율에 비례한다. 가장 넓은 것이 칸을 꽉 채우도록
- * 맞추면 나머지는 저절로 그 안에 들어온다. */
-function frameWidth(row: RankRow, podium: RankRow[]) {
-  const r = clampRatio(row.width, row.height)
-  const widest = Math.max(...podium.map((p) => clampRatio(p.width, p.height)))
-  return `${(Math.sqrt(r / widest) * 100).toFixed(2)}%`
 }
 
 function Th({
