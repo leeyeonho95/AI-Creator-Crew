@@ -20,9 +20,37 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
+/* 작업실에는 문이 하나 있다 — 들어가기 전에 잔액·단가·지갑을 보여준다.
+   지갑이 없는 환경이라 매번 열리므로, 안을 보는 테스트는 문을 지나서 시작한다 */
+async function openStudio() {
+  const user = userEvent.setup()
+  renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+  await user.click(await screen.findByRole('button', { name: '들어가기' }, { timeout: 4000 }))
+  return user
+}
+
+describe('SC-12 작업실 문', () => {
+  it('들어가기 전에 잔액과 한 장 값과 지갑을 보여준다', async () => {
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+
+    await screen.findByRole('heading', { name: '작업실' }, { timeout: 4000 })
+    expect(screen.getByText('잔액')).toBeInTheDocument()
+    expect(screen.getByText('한 장 만들기')).toBeInTheDocument()
+    // 여기서만 토큰이 나간다. 들어가서야 「부족합니다」를 만나면 늦다
+    expect(screen.getByText(/\d+ T 부터/)).toBeInTheDocument()
+    expect(screen.getByText('설치되지 않았습니다')).toBeInTheDocument()
+  })
+
+  it('막지는 않는다 — 들어가기는 늘 열려 있다', async () => {
+    const user = await openStudio()
+    expect(await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(user).toBeDefined()
+  })
+})
+
 describe('SC-12 만들기', () => {
   it('모델 목록에 이름과 단가만 있다 — 설명을 붙이지 않는다', async () => {
-    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    await openStudio()
     const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
     const options = [...(select as HTMLSelectElement).options].map((o) => o.text)
@@ -34,8 +62,7 @@ describe('SC-12 만들기', () => {
   })
 
   it('모델이 지원하지 않는 비율·해상도는 고를 수 없다', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    const user = await openStudio()
     const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
     // DALL·E 3 는 4:5 를 지원하지 않는다
@@ -46,8 +73,7 @@ describe('SC-12 만들기', () => {
   })
 
   it('지원하지 않는 비율을 고른 채로 모델을 바꾸면 지원하는 쪽으로 옮겨간다', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    const user = await openStudio()
     const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
     await user.selectOptions(select, 'flux-dev')
@@ -62,8 +88,7 @@ describe('SC-12 만들기', () => {
   })
 
   it('프롬프트가 비면 보낼 수 없다', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    const user = await openStudio()
     await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
     const send = screen.getByRole('button', { name: '생성하기' })
@@ -74,7 +99,7 @@ describe('SC-12 만들기', () => {
   })
 
   it('지갑이 없으면 설치 안내가 뜬다 — 둘러보기는 된다고 같이 말한다', async () => {
-    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+    await openStudio()
     expect(
       await screen.findByText(/MetaMask 가 필요합니다/, {}, { timeout: 4000 }),
     ).toBeInTheDocument()
