@@ -39,6 +39,10 @@ public interface PlaySessionRepository extends JpaRepository<PlaySession, Long> 
 			@Param("now") Instant now
 	);
 
+	/** 세션 완료 보상의 온체인 멱등키. games와 같은 키 공간을 쓴다(결정 D16). */
+	@Query(value = "SELECT nextval('reward_claim_id_seq')", nativeQuery = true)
+	long nextRewardClaimId();
+
 	/** 같은 세션의 동시 pick을 직렬화한다. 잠금 순서는 세션 → artwork_ratings(ID 오름차순)다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT s FROM PlaySession s WHERE s.sessionKey = :sessionKey")

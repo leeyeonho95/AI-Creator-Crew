@@ -1,6 +1,6 @@
 # Artwork 연동 계획 — 평가 DB 기반, 후보 조회, 투표 저장 (커밋 4~6)
 
-> 상태: 커밋 4(V6·V7 SQL과 제약 테스트), 5-1(`JdbcPairCandidateSource`, `JdbcArtworkSummaryLookup`, 검증 페이지 실제 작품 전환), 5-2(Entity·Repository·`VotePickService`·`VotePickTransaction`) 구현 완료. 남은 것은 커밋 6(업무 API)이다. 5-2에서 계획과 달라진 점은 9절에 있다.
+> 상태: 커밋 4·5·6 구현 완료. 남은 것은 커밋 7(Rating·랭킹 조회)이다. 계획과 달라진 점은 5-2가 9절, 6이 10절에 있다.
 
 `feat/BE/artwork-gallery`가 dev에 머지되어 `artworks`, `artwork_tags`, `tags`, `users.is_mentor`가 실제 DB에 있다. 이 문서는 gallery가 만든 것을 평가 기능이 어떻게 쓰는지와, [Evaluation 설계](README.md) 9절의 커밋 4·5·6을 gallery 코드에 맞춰 어떻게 구현할지 적는다. 앞 단계인 Rating 계산기, 추첨기, Redis 저장소는 이미 있다.
 
@@ -14,7 +14,7 @@
 | `users.is_mentor` (V5) | 멘토 플래그 | `finish`·랭킹의 `creator.isMentor` |
 | `ArtworkImageUrlResolver.resolve(objectKey)` | Presigned GET URL, TTL 10분(`aicc.storage.get-url-ttl`) | 블라인드 DTO의 `mediumUrl`. 응답을 만들 때마다 새로 발급한다 |
 | `ArtworkGalleryRepository` | `JdbcClient`로 `artworks ⋈ users ⋈ artwork_tags(primary_style)` 조회 | 후보 조회 쿼리의 본보기. 같은 join과 같은 공개 조건을 쓴다 |
-| `WorkDetailResponse.creator` | `{userId, nickname, profileImage, isMentor}` | 평가 응답의 창작자 객체도 같은 형태를 쓴다 |
+| `WorkDetailResponse.creator` | `{userId, nickname, profileImage, isMentor}` | 평가 응답의 창작자 객체도 같은 형태를 쓰되 `profileImage`는 뺀다. 결과·랭킹 화면이 아바타를 쓰지 않는다. 필요해지면 `ArtworkSummary`에 추가한다 |
 | `WorkDetailResponse.rating`, `matchCount`, `winRate`, `styleRank` | 현재 null·0으로 채움 | 평가가 채워야 할 값. 8절 |
 | `AuthenticatedPrincipal` (shared/common) | `userId()`만 가진 인증 주체 인터페이스. `TokenSubject`가 구현 | 평가 컨트롤러도 `@AuthenticationPrincipal AuthenticatedPrincipal`로 받는다 |
 
@@ -163,7 +163,10 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | 4 | ✨ 평가 DB 기반 (V6·V7, Entity, Repository, 제약 테스트) | 이 문서 |
 | 5-1 | ✨ 실제 후보 조회와 작품 요약 어댑터 (`JdbcPairCandidateSource`, `ArtworkSummaryLookup`, 검증 페이지 전환) | 4 |
 | 5-2 | ✨ 투표 제출과 Rating 갱신 (`VotePickService`, `VotePickTransaction`, 동시성 테스트) | 5-1 |
-| 6 | ✨ 투표 세션 API (`/api/play/**`, `/api/works/{id}/rating`, Security) | 5-2 |
+| 6-1 | ✨ 선택 제출 API (`PlayController.pick`, demo Pair 차단) | 5-2 |
+| 6-2 | ✨ 세션 시작·발급 API (`PlayService`, `PlaySessionGuard`, `StyleCatalog`) | 6-1 |
+| 6-3 | ✨ 세션 완료 API (`PlayFinishService`, `RewardPort`, `RatingDisclosure`) | 6-2 |
+| 6-4 | ✨ 가용성·오늘·체험 API와 Security 목록 | 6-3 |
 
 ## 9. 커밋 5-2 구현 결과와 계획 차이
 
@@ -192,3 +195,45 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 동시성 테스트는 `@BeforeEach`에서 두 `artwork_ratings` 행을 미리 만든다. 행이 없으면 `insertIfAbsent`의 `ON CONFLICT`가 경쟁 트랜잭션의 커밋까지 대기하면서 트랜잭션 전체를 직렬화해 버려, 정작 검증하려던 행 잠금이 없어도 테스트가 통과한다(검수에서 확인). 잠금을 빼면 `expected: 1030530 but was: 1016000`으로 실패하는 것을 실측했다.
 | `LocalPlaySessionTestIntegrationTests` | 7 | 검증 페이지가 실제 작품으로 start → next → pick → complete를 통과, 범위 밖 `elapsedMs`는 400 |
 | `EvaluationPersistenceTests` | 12 | V6·V7 제약 |
+
+## 10. 커밋 6 구현 결과와 계획 차이
+
+| 항목 | 계획 | 실제 | 이유 |
+| --- | --- | --- | --- |
+| `demo-` 차단 위치 | 컨트롤러 또는 서비스 진입 | `VotePickService.pick` 첫 줄 | 세션 검증보다 앞에 둬야 만료 세션과 겹칠 때도 400이 나간다. 서비스에 두면 local 검증 API도 같은 규칙을 받는다 |
+| 세션 판정 | `VotePickService`가 자체 보유 | `PlaySessionGuard`로 추출 | `next`·`pick`·`finish`가 같은 판정을 써야 한다. `finish`는 완료 여부를 보지 않는 `requireOwned`를 쓴다 |
+| 블라인드 DTO | 컨트롤러가 조립 | `BlindPair`를 서비스 경계에 둠 | 컨트롤러가 `IssuedPair`·`PairCandidate`를 만지지 못하게 해 창작자·Rating·band가 새는 경로를 타입으로 막았다 |
+| `availability` 후보 수 | 명시 없음 | `PairCandidateSource.candidateCounts` 집계 한 번 | 활성 스타일 8종을 화면 하나가 물어본다. 목록을 8번 읽지 않는다 |
+| `today` 집계 근거 | `play_sessions.completed_pairs` 합 | `votes.voted_at` 건수 | 자정을 넘겨 이어 한 세션의 투표가 시작일로 몰린다. 보상 상한의 기준도 투표 건이다 |
+| `start`의 후보 수 | 명시 없음 | 모드 필터 적용 후 | `RECENT`로 30일 내 작품이 8개 미만이면 시작할 수 없어야 한다. `availability`(모드 없음)와 수가 다를 수 있다 |
+| 창작자 표현 | `creator: {userId, nickname, isMentor}` (1.1의 조정) | 같음. `finish` 응답에 반영하고 api.md 1절 정의와 2.6·3.2 예시를 모두 교체 | 1절이 옛 평면 형태로 남아 있으면 커밋 7이 그쪽을 따라간다 |
+| 보상 1회 보장 | `uk_play_sessions_reward_claim`이 강제 | **세션 행 비관적 잠금 + status 판정**이 보장. 제약은 세션 간 키 중복만 막는다 | 같은 세션 행을 두 번 갱신해 다른 `nextval`을 넣는 것은 unique 위반이 아니다. 검수에서 지적받아 정정했다 |
+| `sessionId` 검증 | 없음 | UUID 형식 `@Pattern` | 경로가 Redis 키에 조합되므로 `{sid}:queue`를 넣으면 Hash 연산이 LIST에 걸려 WRONGTYPE이 500으로 샜다 |
+| `next`의 못 쓰는 Pair | 응답에서 빼기만 | 큐에서 버리고 다시 뽑음 | 빼기만 하면 큐 앞에 남아 계속 걸러진다. `count=1`이면 세션이 영구히 빈 응답이 된다 |
+| ID 문자열 길이 | 19자리 허용 | 18자리 | 19자리는 형식을 통과하고 `Long.parseLong`에서 터져 500이 된다 |
+| Rating 공개 기준 | 명시 없음 | `RatingDisclosure`(10회 미만 null, 20회 이상 랭킹) | 커밋 7의 `/api/works/{id}/rating`·랭킹도 같은 기준을 쓴다 |
+
+### 10.1 검수에서 고친 것
+
+커밋 6 완료 후 적대적 검수를 받아 아래를 고쳤다.
+
+| 심각도 | 지적 | 조치 |
+| --- | --- | --- |
+| 중대 | `sessionId` 무검증 → Redis WRONGTYPE 500 | `PlayController`에 UUID `@Pattern` + `@Validated`. 회귀 테스트 추가 |
+| 중 | `next`가 못 쓰는 Pair를 빼기만 해 세션이 막힘 | `PlaySessionStore.discard`로 버리고 재충전. `count=1` 시나리오 테스트 추가 |
+| 중 | 명세 2.4의 목표 제한 기준이 코드(`issuedPairs`)와 다름 | 명세를 코드 기준으로 고치고 "버린 Pair는 목표에서 회수되지 않는다"를 명시 |
+| 중 | 테스트가 `maxPairs`·KST 경계·`displayName`·0-pick 인가를 감시하지 않음 | 네 항목 모두 테스트 추가. 특히 0-pick 세션의 소유자 확인을 지워도 통과하던 인가 구멍 |
+| 소 | `@AssertTrue`가 OpenAPI 요청 스키마에 `targetPairsAllowed` 유령 필드 생성 | `@JsonIgnore` |
+| 소 | `uk_play_sessions_reward_claim`이 보상 1회를 강제한다는 설명이 틀림 | 위 표에서 정정. 동시 finish 테스트를 정식 추가 |
+| 소 | api.md 1절 정의가 2.6과 어긋남(`creatorHandle`) | 1절과 3.2 예시를 `creator` 객체로 |
+| 소 | `@Min`/`@Max` 위반 메시지가 영어 | 한국어 `message` |
+| 소 | pick 0건 세션에 `REWARD_NOT_CONNECTED` | `withheldReason = null` |
+
+검수에서 확인된 안전 항목: finish 동시 요청에서 보상 중복 청구 없음(`nextval` 1회), demo의 `voterId 0` 충돌 없음, `candidateCounts` SQL이 api.md 2.1 조건과 일치, 블라인드 DTO 4필드 유지, 마이그레이션 추가 불필요.
+
+### 10.2 남겨 둔 것
+
+- **`finish`의 `picked`와 `pairsDone` 불일치.** 투표 뒤 숨겨진 작품은 `picked`에서 빠진다. 두 값이 세는 대상이 다르므로(저장된 투표 수 vs 지금 공개 가능한 작품) 의도된 동작이며 api.md 2.6에 적었다.
+- **버린 Pair가 목표 수를 갉아먹음.** `issuedPairs`가 줄지 않아 목표 10쌍 세션에서 Pair 하나를 버리면 9쌍으로 끝난다. Lua(`issue.lua`)를 `donePairs + 큐 길이` 기준으로 바꾸는 것은 커밋 3 범위라 명세를 코드에 맞추는 쪽을 택했다.
+- **`/api/play/demo`에 캐시·레이트 리밋 없음.** 비인증 공개인데 요청마다 전수 집계 2회다. 작품이 늘면 짧은 TTL 캐시가 필요하다.
+- **`GET /api/works/{workId}/rating`.** Security 공개 목록에는 넣었지만 컨트롤러는 커밋 7이다. 지금 호출하면 404다.

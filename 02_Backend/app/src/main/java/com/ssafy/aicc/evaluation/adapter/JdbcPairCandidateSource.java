@@ -1,7 +1,9 @@
 package com.ssafy.aicc.evaluation.adapter;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -36,6 +38,19 @@ public class JdbcPairCandidateSource implements PairCandidateSource {
 			ORDER BY a.id
 			""";
 
+	private static final String COUNT_SQL = """
+			SELECT primary_style.tag_id AS style_tag_id, COUNT(*) AS candidates
+			FROM artworks a
+			JOIN artwork_tags primary_style
+			  ON primary_style.artwork_id = a.id
+			 AND primary_style.primary_style = true
+			JOIN tags t ON t.id = primary_style.tag_id AND t.category = 'STYLE' AND t.active = true
+			WHERE a.status = 'ACTIVE'
+			  AND a.hidden = false
+			  AND a.creator_id <> :excludedCreatorId
+			GROUP BY primary_style.tag_id
+			""";
+
 	private final JdbcClient jdbcClient;
 	private final long initialRatingMilli;
 
@@ -57,5 +72,21 @@ public class JdbcPairCandidateSource implements PairCandidateSource {
 						rs.getObject("created_at", OffsetDateTime.class).toInstant()
 				))
 				.list();
+	}
+
+	@Override
+	public Map<Long, Integer> candidateCounts(long excludedCreatorId) {
+		List<StyleCount> rows = jdbcClient.sql(COUNT_SQL)
+				.param("excludedCreatorId", excludedCreatorId)
+				.query((rs, rowNum) -> new StyleCount(rs.getLong("style_tag_id"), rs.getInt("candidates")))
+				.list();
+		Map<Long, Integer> counts = new HashMap<>(rows.size());
+		for (StyleCount row : rows) {
+			counts.put(row.styleTagId(), row.candidates());
+		}
+		return counts;
+	}
+
+	private record StyleCount(long styleTagId, int candidates) {
 	}
 }

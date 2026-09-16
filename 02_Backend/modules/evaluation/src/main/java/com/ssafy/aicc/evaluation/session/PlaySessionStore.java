@@ -37,6 +37,12 @@ public interface PlaySessionStore {
 	/** 이 세션에 이미 노출된 작품 ID. 추첨 시 후보에서 뺀다. */
 	Set<Long> shownArtworkIds(String sessionId);
 
+	/**
+	 * 보여 줄 수 없게 된 Pair를 버린다. 큐에서 빼고 Pair Hash도 지우므로 다시 나오지도, 제출되지도 않는다.
+	 * 투표가 아니므로 {@code donePairs}는 건드리지 않는다. 멱등이다.
+	 */
+	void discard(String sessionId, String pairId);
+
 	/** Pair를 정확히 한 번 소비한다. */
 	ConsumeResult consume(String sessionId, String pairId);
 

@@ -130,6 +130,13 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
+| 구현 | GET | `/api/play/availability` | USER | 스타일별 후보 수와 투표 가능 여부 |
+| 구현 | GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수와 토큰 현황 |
+| 구현 | GET | `/api/play/demo` | 공개 | 비로그인 체험용 블라인드 Pair |
+| 구현 | POST | `/api/play/start` | USER + CSRF | Redis TTL 투표 세션 생성 |
+| 구현 | GET | `/api/play/{sessionId}/next` | USER | 미소비 Pair 재사용 + 부족분 발급 |
+| 구현 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | 선택 저장과 양쪽 Rating 갱신 |
+| 구현 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 세션 완료, 결과 공개, 멱등 보상 청구 |
 | 로컬 전용 | GET | `/dev/rating-test` | 공개 | Rating 계산기 검증 페이지 |
 | 로컬 전용 | GET | `/dev/rating/parameters` | 공개 | Elo 파라미터와 룩업테이블 해시 |
 | 로컬 전용 | GET | `/dev/rating/expected` | 공개 | 점수차별 기대승률 조회 |
@@ -146,7 +153,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 로컬 전용 | GET | `/dev/play/sessions/{sid}/keys` | 공개 | 세션 Redis 키 덤프 |
 | 로컬 전용 | POST | `/dev/play/distribution` | CSRF | 추첨 구간 분포와 골드 위치 집계 |
 
-Rating 계산기(`RatingCalculator`, `elo-int-v1`), Pair 추첨기(`PairDrawer`), Redis 세션 저장소(`RedisPlaySessionStore`), 투표 저장과 Rating 갱신(`VotePickService`)은 구현되어 빈으로 등록됐다. 이를 사용하는 업무 API(`/api/play/**`, `/api/rankings/**`)는 구현 예정이며 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+투표 세션 업무 API(`/api/play/**`)는 커밋 6으로 구현됐다. `GET /api/works/{workId}/rating`과 `/api/rankings/**`는 커밋 7이라 아직 없으며, Security 공개 목록에는 `GET /api/works/*/rating`을 미리 넣어 두었다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.2 시스템 상태
 
@@ -403,7 +410,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 |---|---|---|---|
 | GET | `/api/play/demo` | 공개 | 로그인 전 체험용 블라인드 Pair |
 | GET | `/api/play/availability` | USER | 스타일별 작품 수, 최대 Pair, 가능 여부와 사유 |
-| GET | `/api/play/today` | USER | 오늘 완료 Pair, 획득 토큰, 일일 한도 |
+| GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수, 획득 토큰, 일일 한도 |
 | POST | `/api/play/start` | USER + CSRF | `{styleId,mode,targetPairs}` → Redis TTL session |
 | GET | `/api/play/{sessionId}/next?count=3` | USER | 미완료 Pair 재사용 또는 다음 블라인드 Pair 묶음 |
 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | `{pairId,winnerId,elapsedMs}` → `{donePairs}` |
@@ -413,7 +420,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | POST | `/api/games/sets/{setId}/answers` | USER + CSRF | `{questionNo,answerWorkId}` → 정답 여부와 실제 Rating |
 | POST | `/api/games/sets/{setId}/finish` | USER + CSRF | 세트 완료, 정답 수, 멱등 보상 요청 |
 
-`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환한다. Token 연동 전까지 획득 토큰과 잔액은 0이고 보류 사유는 `REWARD_NOT_CONNECTED`다.
+`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `pick` 응답도 `{donePairs}`뿐이며 갱신된 Rating을 싣지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환하고, 창작자는 gallery와 같은 `creator: {userId, nickname, isMentor}` 객체다. Token 연동 전까지 획득 토큰과 잔액은 0이고 보류 사유는 `REWARD_NOT_CONNECTED`다.
 
 작품 경로는 갤러리가 확정한 `/api/works`를 따르므로 Rating 조회도 `/api/works/{workId}/rating`이다. 일일 미션 API는 기능목록의 TKN-02·TKN-03이 대체했으므로 두지 않는다. 요청·응답 JSON, 오류 코드, Redis·DB 모델은 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 

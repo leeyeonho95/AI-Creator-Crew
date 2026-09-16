@@ -14,6 +14,10 @@ import java.util.HexFormat;
 public final class PairIdGenerator {
 
 	public static final int LENGTH = 43;
+
+	/** 비로그인 체험(`GET /api/play/demo`)이 내려주는 Pair의 접두어. Redis에 저장하지 않는다. */
+	public static final String DEMO_PREFIX = "demo-";
+
 	private static final int RANDOM_BYTES = 32;
 	private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -24,6 +28,19 @@ public final class PairIdGenerator {
 		byte[] bytes = new byte[RANDOM_BYTES];
 		RANDOM.nextBytes(bytes);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+
+	/** 체험용 Pair token. 세션이 없으므로 발급 기록도 남지 않는다. */
+	public static String nextDemo() {
+		return DEMO_PREFIX + next();
+	}
+
+	/**
+	 * 체험용 Pair인지. 이 Pair는 Redis에 없어서 그냥 두면 {@code PAIR_EXPIRED}(410)가 되지만,
+	 * api.md 2.5는 {@code INVALID_PAIR_SELECTION}(400)을 요구한다. 제출 진입에서 먼저 걸러야 한다.
+	 */
+	public static boolean isDemo(String pairId) {
+		return pairId != null && pairId.startsWith(DEMO_PREFIX);
 	}
 
 	/**

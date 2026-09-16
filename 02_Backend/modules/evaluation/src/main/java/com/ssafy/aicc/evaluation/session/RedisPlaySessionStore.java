@@ -164,6 +164,16 @@ public class RedisPlaySessionStore implements PlaySessionStore {
 	}
 
 	@Override
+	public void discard(String sessionId, String pairId) {
+		if (sessionId == null || pairId == null || pairId.isBlank()) {
+			return;
+		}
+		// peek이 고아 Pair를 정리하는 것과 같은 처리다. 세션 Hash의 카운터는 손대지 않는다.
+		redis.delete(pairKey(pairId));
+		redis.opsForList().remove(queueKey(sessionId), 0, pairId);
+	}
+
+	@Override
 	public ConsumeResult consume(String sessionId, String pairId) {
 		Long code = redis.execute(
 				CONSUME_SCRIPT,

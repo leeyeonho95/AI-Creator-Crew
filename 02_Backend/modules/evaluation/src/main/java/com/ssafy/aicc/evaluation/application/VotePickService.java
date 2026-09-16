@@ -7,14 +7,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.common.error.BusinessException;
-import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.domain.Vote;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 import com.ssafy.aicc.evaluation.repository.VoteRepository;
 import com.ssafy.aicc.evaluation.session.IssuedPair;
 import com.ssafy.aicc.evaluation.session.PairIdGenerator;
 import com.ssafy.aicc.evaluation.session.PlaySessionState;
-import com.ssafy.aicc.evaluation.session.PlaySessionStatus;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore.StoredPair;
 import com.ssafy.aicc.evaluation.application.VotePickTransaction.SessionProgress;
@@ -33,24 +31,31 @@ import com.ssafy.aicc.evaluation.application.VotePickTransaction.SessionProgress
 public class VotePickService {
 
 	private final PlaySessionStore sessionStore;
+	private final PlaySessionGuard guard;
 	private final VotePickTransaction pickTransaction;
 	private final VoteRepository voteRepository;
 	private final Clock clock;
 
 	public VotePickService(
 			PlaySessionStore sessionStore,
+			PlaySessionGuard guard,
 			VotePickTransaction pickTransaction,
 			VoteRepository voteRepository,
 			Clock clock
 	) {
 		this.sessionStore = sessionStore;
+		this.guard = guard;
 		this.pickTransaction = pickTransaction;
 		this.voteRepository = voteRepository;
 		this.clock = clock;
 	}
 
 	public VotePickResult pick(VotePickCommand command) {
-		PlaySessionState session = requireActiveSession(command);
+		if (PairIdGenerator.isDemo(command.pairId())) {
+			// 체험 Pair는 어떤 세션에도 속하지 않는다. 세션 검증보다 먼저 끊어야 410이 아닌 400이 나간다.
+			throw new BusinessException(EvaluationErrorCode.INVALID_PAIR_SELECTION);
+		}
+		PlaySessionState session = guard.requireActive(command.sessionId(), command.voterId());
 		Optional<StoredPair> stored = sessionStore.findPair(command.pairId());
 		if (stored.isEmpty()) {
 			return resubmitted(command, session);
@@ -77,18 +82,6 @@ public class VotePickService {
 		}
 		sessionStore.consume(command.sessionId(), command.pairId());
 		return result;
-	}
-
-	private PlaySessionState requireActiveSession(VotePickCommand command) {
-		PlaySessionState session = sessionStore.find(command.sessionId())
-				.orElseThrow(() -> new BusinessException(EvaluationErrorCode.VOTE_SESSION_EXPIRED));
-		if (session.userId() != command.voterId()) {
-			throw new BusinessException(CommonErrorCode.FORBIDDEN);
-		}
-		if (session.status() == PlaySessionStatus.COMPLETED) {
-			throw new BusinessException(EvaluationErrorCode.VOTE_SESSION_COMPLETED);
-		}
-		return session;
 	}
 
 	/** Redis에 Pair가 없다. 이미 저장된 투표가 있으면 같은 결과를, 없으면 만료로 처리한다. */
