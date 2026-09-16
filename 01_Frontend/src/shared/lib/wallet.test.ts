@@ -9,6 +9,7 @@ import {
   buildSwitchSsafyChainParams,
   buildSpendTransaction,
   buildBalanceOfCalldata,
+  shortenAddress,
   parseBalanceResult,
   addSsafyChain,
   watchCrewAsset,
@@ -352,5 +353,15 @@ describe('설치 감지와 계정 연결', () => {
     unsubscribe()
 
     expect(removeListenerMock).toHaveBeenCalledWith('accountsChanged', handler)
+  })
+})
+
+describe('shortenAddress', () => {
+  it('앞 6 자와 뒤 4 자를 남긴다', () => {
+    expect(shortenAddress('0x2364449C3B15644e1196e63e6D563999fD077104')).toBe('0x2364…7104')
+  })
+
+  it('줄일 것이 없으면 그대로 둔다 — 잘라서 더 길어지면 안 된다', () => {
+    expect(shortenAddress('0x1234')).toBe('0x1234')
   })
 })

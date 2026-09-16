@@ -192,7 +192,7 @@ export default function StudioReviewPage() {
               placeholder="무엇을 해보고 싶었는지"
               className="w-full resize-y rounded-sm border border-line-2 bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
             />
-            <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-mute">
+            <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
               {desc.length} / {DESC_MAX}
             </p>
           </Field>
@@ -275,8 +275,8 @@ function Field({
   return (
     <section>
       <h2 className="mb-2.5 flex items-baseline gap-2">
-        <span className="font-mono text-[11px] tracking-widest text-mute">{label}</span>
-        {hint && <span className="text-[11px] text-mute">{hint}</span>}
+        <span className="text-xs uppercase text-ink-2">{label}</span>
+        {hint && <span className="text-xs text-mute">{hint}</span>}
       </h2>
       {children}
     </section>

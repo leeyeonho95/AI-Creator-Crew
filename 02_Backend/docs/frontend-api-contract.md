@@ -1,16 +1,17 @@
 # Frontend 연동 안내
 
-이 문서는 Frontend가 Backend API를 호출할 때 필요한 구현 규칙만 설명한다. endpoint별 요청·응답과 Error Code 목록은 [전체 API 명세](api-specification.md)를 정본으로 사용한다.
+이 문서는 Frontend가 Backend API를 호출할 때 필요한 구현 규칙과 현재 작품 API의 연동 계약을 설명한다. Endpoint별 전체 요청·응답과 Error Code 목록은 [전체 API 명세](api-specification.md)를 정본으로 사용하되, 실제 구현과 차이가 있으면 현재 코드와 이 문서의 확정 사항을 먼저 반영해 명세를 갱신한다.
 
 ## API client
 
 - 업무 API base path는 `/api`다.
-- 모든 요청은 `credentials: 'include'`를 사용한다.
+- 모든 인증 요청은 `credentials: 'include'`를 사용한다.
 - JSON 성공 응답은 `{data: ...}`를 확인한 뒤 `data`를 feature schema에 전달한다.
 - `204 No Content`, 파일, OAuth redirect와 Presigned PUT은 JSON parser를 거치지 않는다.
 - 응답의 `X-Trace-Id`, `Location`, `Retry-After` header를 보존한다.
+- bigint ID와 token 최소 단위 값은 JSON에서 문자열로 취급한다.
 
-## 로그인 상태
+## 로그인 상태와 OAuth
 
 JWT는 HttpOnly Cookie에 있으므로 JavaScript에서 읽거나 localStorage에 저장하지 않는다. 앱 시작과 OAuth redirect 복귀 후 `GET /api/users/me`로 로그인 상태를 판단한다.
 
@@ -18,11 +19,9 @@ JWT는 HttpOnly Cookie에 있으므로 JavaScript에서 읽거나 localStorage�
 - `401 UNAUTHENTICATED`: 비로그인 상태로 갱신
 - `role=ADMIN`: 관리자 UI 노출 가능. Backend 권한 검사는 별도로 수행
 
-Frontend의 기존 `/api/me` mock과 `handle`, `tokenBalance`, `profileImage`, `walletAddress`는 현재 Backend 계약이 아니다.
+Frontend의 기존 `/api/me` mock과 `handle`, `tokenBalance`, `profileImage`, `walletAddress`는 현재 Backend 사용자 계약이 아니다.
 
-## OAuth redirect
-
-브라우저를 다음 주소로 이동한다.
+OAuth 로그인은 브라우저를 다음 주소로 이동해 시작한다.
 
 ```text
 GET /api/auth/ssafy/login
@@ -37,7 +36,7 @@ Backend는 callback 처리 후 설정된 Frontend URI로 redirect한다.
 실패: ?result=failure&provider=ssafy|google|kakao&reason={오류 코드}
 ```
 
-Frontend는 안내를 표시한 뒤 `/api/users/me`로 실제 로그인 여부를 확인한다. URL 처리 후 OAuth 결과 query를 제거한다. OAuth code, state, 제공자 token과 AICC JWT를 저장하거나 운영 console에 출력하지 않는다.
+Frontend는 안내를 표시한 뒤 `/api/users/me`로 실제 로그인 여부를 확인하고 OAuth 결과 query를 제거한다. OAuth code, state, 제공자 token과 AICC JWT를 저장하거나 운영 console에 출력하지 않는다.
 
 ## CSRF와 인증 갱신
 
@@ -47,24 +46,83 @@ Frontend는 안내를 표시한 뒤 `/api/users/me`로 실제 로그인 여부�
 - refresh 실패 시 사용자 cache를 비우고 로그인 화면으로 이동한다.
 - logout `204` 응답 후 사용자 cache를 즉시 비운다.
 
-## 오류 처리
+## 성공 및 오류 응답
+
+JSON 성공 응답은 최상위 `data`를 사용한다.
+
+```json
+{"data":{"items":[],"nextCursor":null,"hasNext":false,"total":0}}
+```
+
+오류는 envelope로 감싸지 않는다.
+
+```json
+{"code":"RESOURCE_NOT_FOUND","message":"리소스를 찾을 수 없습니다.","traceId":"7b4f8d26c87a4ab3","fields":[],"details":null}
+```
 
 - `code`: 화면 분기와 번역
 - `message`: 모르는 code의 안전한 fallback
 - `fields`: form 입력 오류
-- `details`: code별 정의 값
+- `details`: code별 정의된 화면 구성 값
 - `traceId`: 문의와 Backend 로그 연결
 
 개발 환경에서는 schema 불일치를 기록할 수 있다. 운영에서는 응답 본문, OAuth query, token과 개인정보를 진단 로그에 출력하지 않는다.
 
-## 아직 맞춰야 하는 Frontend 경로
+## 공개 작품 계약
+
+작품 API의 외부 경로는 `/api/artworks`가 아니라 `/api/works`다.
+
+`GET /api/works/{workId}`의 창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인 `isMentor`를 제공한다. `handle`과 `tier`는 포함하지 않는다. Rating 서비스 연결 전에는 `rating`, `winRate`, `styleRank`가 `null`, `matchCount`가 `0`이다.
+
+## Artwork Presigned upload
+
+Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 3단계를 수행한다.
+
+```text
+1. POST /api/works
+   → UPLOAD_PENDING 작품과 Presigned URL 발급
+
+2. PUT <presigned URL>
+   → 브라우저가 requiredHeaders를 포함해 MinIO/S3에 직접 업로드
+
+3. POST /api/works/{workId}/upload-complete
+   → Backend가 객체와 이미지 조건을 검증하고 ACTIVE로 전환
+```
+
+등록 준비 응답 예시:
+
+```json
+{
+  "data": {
+    "workId": "201",
+    "status": "UPLOAD_PENDING",
+    "upload": {
+      "method": "PUT",
+      "url": "https://storage.example/presigned",
+      "expiresAt": "2026-09-09T07:00:00Z",
+      "requiredHeaders": {"Content-Type": "image/png"}
+    }
+  }
+}
+```
+
+Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. 완료 응답은 실제 Storage 객체에서 검증한 값을 사용한다.
+
+```json
+{"data":{"workId":"201","status":"ACTIVE","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
+```
+
+지원 파일은 PNG/JPEG/WebP, 최대 10MB, 짧은 변 1024px 이상이다.
+
+## 현재 Frontend에서 맞춰야 할 경로
 
 | Frontend 초안 | 사용할 계약 |
-|---|---|
+| --- | --- |
 | `/api/me` | `/api/users/me` |
-| `/api/works` | `/api/artworks` |
-| `/api/me/works` | `/api/users/me/artworks` |
+| `/api/artworks` 또는 기존 `/api/works` mock | `/api/works` 실제 계약으로 통일 |
+| `/api/me/works` | 내 작품 API 구현 시 `/api/users/me/works`로 확정 |
 | `POST /api/auth/oauth/{provider}` | `GET /api/auth/{provider}/login`으로 브라우저 이동 |
-| `/api/rank/*` | 랭킹 구현 전 API 명세의 최종 경로 확정 필요 |
+| multipart `/api/studio/upload` | 위 Presigned 3단계 업로드 |
+| `/api/rank/*` | Rating/Ranking 구현 시 최종 경로 확정 |
 
 Mock handler와 Zod schema도 endpoint 구현 순서에 맞춰 갱신한다.

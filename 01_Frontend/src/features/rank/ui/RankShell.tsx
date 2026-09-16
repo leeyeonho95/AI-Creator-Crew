@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router'
 import { Chip } from '@/shared/ui/Chip'
+import { Band, PageMast } from '@/shared/ui/PageMast'
 import { PATH } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { MyPosition } from './MyPosition'
@@ -28,8 +29,14 @@ export function RankShell({ styleId, onStyle, children }: RankShellProps) {
   const styles = useStyles()
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <div className="flex gap-6 border-b border-line">
+    <div className="mx-auto max-w-4xl">
+      <PageMast
+        eyebrow="시즌 1"
+        title="순위표"
+        lead="이름을 가린 1대1 판정이 쌓여 만들어진 순서입니다. 좋아요는 세지 않습니다"
+      />
+
+      <div className="flex gap-6 border-b border-line pt-5">
         {TABS.map((t) => (
           <NavLink
             key={t.to}
@@ -49,16 +56,18 @@ export function RankShell({ styleId, onStyle, children }: RankShellProps) {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {styles.data?.map((s) => (
-          // 고른 것을 다시 눌러도 해제되지 않는다. 빈 상태가 없는 필터다
-          <Chip key={s.id} selected={styleId === s.id} onClick={() => onStyle(s.id)}>
-            {s.name}
-          </Chip>
-        ))}
-      </div>
+      <Band label="스타일">
+        <div className="flex flex-wrap gap-2">
+          {styles.data?.map((s) => (
+            // 고른 것을 다시 눌러도 해제되지 않는다. 빈 상태가 없는 필터다
+            <Chip key={s.id} selected={styleId === s.id} onClick={() => onStyle(s.id)}>
+              {s.name}
+            </Chip>
+          ))}
+        </div>
+      </Band>
 
-      {children}
+      <div className="space-y-5 pt-8">{children}</div>
 
       {/* 내 위치는 맨 아래에 붙여둔다. 남의 순위를 보다가 눈을 내리면 내가 있다 */}
       <MyPosition styleId={styleId} />

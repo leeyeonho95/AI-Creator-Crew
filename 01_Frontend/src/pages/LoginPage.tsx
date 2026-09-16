@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { Field } from '@/shared/ui/Field'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
-import { useLogin, useOAuth } from '@/features/account/api/auth'
+import { useLogin, startOAuth, readOAuthReturn } from '@/features/account/api/auth'
 import { SocialAuth } from '@/features/account/ui/SocialAuth'
 
 /* SC-03 로그인.
@@ -28,10 +28,17 @@ interface Form {
 export default function LoginPage() {
   const navigate = useNavigate()
   const login = useLogin()
-  const oauth = useOAuth()
   const { register, handleSubmit } = useForm<Form>({ defaultValues: { remember: true } })
 
   const [failed, setFailed] = useState(false)
+  /* 제공자에게 갔다 돌아온 결과. **주소창 값은 안내용일 뿐이다** —
+     성공이라고 적혀 있어도 로그인 판정은 /users/me 가 한다.
+     읽는 즉시 주소에서 지운다. 안 지우면 새로고침마다 또 뜨고
+     code·state 가 주소록에 남는다 */
+  const [oauthFail] = useState<string | null>(() => {
+    const back = readOAuthReturn()
+    return back && !back.ok ? (back.reason ?? '알 수 없는 이유') : null
+  })
   const [lockLeft, setLockLeft] = useState(0)
   const fails = useRef(0)
   const locked = lockLeft > 0
@@ -60,7 +67,7 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="mb-8 text-2xl text-ink">로그인</h1>
+      <h1 className="mb-8 font-display text-3xl text-ink">로그인</h1>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <Field label="아이디" autoComplete="username" {...register('handle', { required: true })} />
@@ -99,12 +106,23 @@ export default function LoginPage() {
       </form>
 
       <div className="mt-6">
+        {/* 제공자 쪽에서 막힌 경우. 아이디·비밀번호 실패와 자리를 나눈다 —
+            같은 자리에 쓰면 뭘 다시 해야 하는지 헷갈린다 */}
+        {oauthFail && (
+          <p role="alert" className="mb-4 text-sm text-accent">
+            로그인이 완료되지 않았습니다. 다시 시도해주세요
+            <span className="ml-1 font-mono text-xs text-mute">({oauthFail})</span>
+          </p>
+        )}
+
         <SocialAuth
           onPick={(p) =>
-            oauth.mutate(p, { onSuccess: () => navigate(PATH.HOME, { replace: true }) })
+            /* 여기서 페이지가 떠난다. 성공 콜백이 없다 —
+               돌아오는 건 서버가 보내는 리다이렉트다 */
+            startOAuth(p)
           }
           disabled={login.isPending || locked}
-          pending={oauth.isPending ? oauth.variables : null}
+          pending={null}
         />
       </div>
 

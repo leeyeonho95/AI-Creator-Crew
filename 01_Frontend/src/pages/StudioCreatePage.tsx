@@ -14,6 +14,7 @@ import { Canvas } from '@/features/studio/ui/Canvas'
 import { HistoryStrip } from '@/features/studio/ui/HistoryStrip'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
+import { PageMast } from '@/shared/ui/PageMast'
 
 /* SC-12 스튜디오 · 만들기.
  *
@@ -75,10 +76,18 @@ export default function StudioCreatePage() {
   const blocked = !model ? '모델을 고르세요' : after < 0 ? `토큰 ${price - balance} 개 부족` : null
 
   return (
-    <div className="space-y-5">
-      <StudioTabs />
+    <div>
+      <PageMast
+        eyebrow="작업실"
+        title="만들고 낸다"
+        lead="여기서 만든 것과 밖에서 만들어 온 것이 같은 자리에서 출품됩니다"
+      />
 
-      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <div className="pt-5">
+        <StudioTabs />
+      </div>
+
+      <div className="grid gap-6 pt-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         {/* ── 설정 레일 ─────────────────────────────── */}
         <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
           <Field label="모델">
@@ -278,7 +287,7 @@ function Row({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 font-mono text-[11px] tracking-widest text-mute">{label}</h2>
+      <h2 className="mb-2 text-xs uppercase text-ink-2">{label}</h2>
       {children}
     </section>
   )

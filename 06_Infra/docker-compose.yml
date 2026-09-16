@@ -100,8 +100,28 @@ services:
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}
       ML_BASE_URL: http://ml:8000
-      JWT_SECRET: ${JWT_SECRET}
+      # 이름이 JWT_SECRET 에서 바뀌었다. application.yml 의
+      #   aicc.security.jwt.secret-base64: ${JWT_SECRET_BASE64:}
+      # 를 채우는 값이고, prod 프로파일에서는 없으면 기동이 실패한다.
+      # Base64 로 디코딩해서 32바이트 이상이어야 한다 — hex 문자열을 그냥 넣으면 안 된다.
+      #   openssl rand -base64 48
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64}
       INTERNAL_KEY: ${INTERNAL_KEY}
+
+      # OAuth 로그인 후 브라우저를 돌려보낼 주소.
+      # application-prod.yml 이 여섯 개를 전부 기본값 없이 요구한다.
+      #
+      # PUBLIC_BASE_URL 하나에서 파생시킨다. .env 에 6개를 따로 적으면
+      # dev/prod 각각 6줄씩 12줄이 되고 한 줄만 틀려도 로그인이 엉뚱한 곳으로 간다.
+      #   dev  : https://j15a302.p.ssafy.io/dev
+      #   prod : https://j15a302.p.ssafy.io
+      # 경로는 01_Frontend/src/shared/config/routes.ts 에 실재하는 것만 쓴다.
+      SSAFY_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
+      SSAFY_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
+      GOOGLE_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
+      GOOGLE_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
+      KAKAO_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
+      KAKAO_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
       CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS}
       CONTRACT_SEASON_ADDRESS: ${CONTRACT_SEASON_ADDRESS}
       CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS}
@@ -146,6 +166,10 @@ services:
         condition: service_started
 
   chain-listener:
+    # profiles 가 붙은 서비스는 `compose up` 의 기본 대상에서 빠진다.
+    # 되살릴 때는 이 두 줄을 지우고 lib.sh 의 APP_SERVICES 에 다시 넣는다.
+    # 사유는 scripts/lib.sh 의 APP_SERVICES 주석 참조.
+    profiles: ["chain"]
     image: a302/chain-listener:${LISTENER_TAG:-current}
     build:
       context: ../03_Chain/listener

@@ -30,7 +30,6 @@ export const PATH = {
   MENTOR: '/mentor',
   MENTOR_ASK: '/mentor/ask',
   MENTOR_INBOX: '/mentor/inbox',
-  MENTOR_AI: '/mentor/ai',
   MENTOR_THREAD: '/mentor/thread/:id',
   MENTOR_PROFILE: '/mentor/:userId',
 
