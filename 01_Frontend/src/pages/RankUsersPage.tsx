@@ -6,7 +6,7 @@ import { useCreatorRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
 
-/* SC-17 랭킹 · 창작자.
+/* SC-17 랭킹 · 창작자 · 누적.
  *
  * 점수는 **상위 3개 작품 레이팅의 평균**이다. §6.4
  *

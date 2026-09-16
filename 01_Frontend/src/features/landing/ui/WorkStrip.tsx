@@ -41,7 +41,9 @@ export function WorkStrip({ works }: { works: RankRow[] }) {
     <section className="border-t border-line">
       <div className="flex items-baseline justify-between py-4">
         <h2 className="text-xs uppercase text-ink-2">이번 주 전시</h2>
-        <Link to={PATH.RANK} className="text-xs tracking-wide text-ink-2 hover:text-ink">
+        {/* **누적으로 보낸다.** 여기 벽 라벨에 적힌 숫자가 누적 레이팅이라
+            기본 화면(월별, 표 수)으로 보내면 방금 본 숫자가 사라진다 */}
+        <Link to={PATH.RANK_TOTAL} className="text-xs tracking-wide text-ink-2 hover:text-ink">
           전체 순위 →
         </Link>
       </div>

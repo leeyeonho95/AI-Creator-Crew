@@ -10,14 +10,17 @@ import { MyPosition } from './MyPosition'
  *
  * ── 축이 둘이다 ───────────────────────────────────────────
  *
- *              작품            창작자
- *   실시간     /rank           /rank/users
- *   월별       /rank/monthly   /rank/monthly/users
+ *              작품          창작자
+ *   월별       /rank         /rank/users            ← 기본
+ *   누적       /rank/total   /rank/total/users
  *
- * **세로축이 먼저다.** 실시간과 월별은 세는 값 자체가 다르다 —
- * 누적 레이팅이냐, 그 달에 받은 표냐. 표의 열까지 바뀐다.
+ * **세로축이 먼저다.** 월별과 누적은 세는 값 자체가 다르다 —
+ * 그 달에 받은 표냐, 쌓인 레이팅이냐. 표의 열까지 바뀐다.
  * 작품·창작자는 같은 값을 누구 기준으로 묶느냐일 뿐이다.
  * 그래서 위 탭이 기간이고, 아래 탭이 대상이다.
+ *
+ * **월별이 앞이고 기본이다.** 이번 달에 무슨 일이 벌어지는지가 먼저 보여야
+ * 다시 올 이유가 생긴다 — 누적은 한 번 굳으면 잘 안 바뀐다.
  *
  * 두 탭이 같은 모양이면 어느 쪽이 위인지 안 보인다. 기간은 제호 옆에서
  * 크게 밑줄로, 대상은 도구막대 왼쪽에서 작게 진하기로 가른다.
@@ -51,7 +54,8 @@ export function RankShell({ styleId, onStyle, lead, children }: RankShellProps) 
   const { pathname } = useLocation()
   const [params] = useSearchParams()
 
-  const monthly = pathname.startsWith(PATH.RANK_MONTHLY)
+  // `/rank/total`·`/rank/total/users` 만 누적이다. 나머지는 월별
+  const total = pathname.startsWith(PATH.RANK_TOTAL)
   const onUsers = pathname.endsWith('/users')
 
   /* 고른 스타일을 탭 사이로 들고 다닌다. 안 붙이면 월별로 넘어갈 때마다
@@ -62,17 +66,17 @@ export function RankShell({ styleId, onStyle, lead, children }: RankShellProps) 
   /* 기간을 바꿔도 보던 대상은 유지한다 — 창작자를 보다가 월별을 누르면
      월별 창작자로 간다. 작품으로 떨어뜨리면 한 번 더 눌러야 한다 */
   const periods = [
-    { label: '실시간', to: onUsers ? PATH.RANK_USERS : PATH.RANK, active: !monthly },
+    { label: '월별', to: onUsers ? PATH.RANK_USERS : PATH.RANK, active: !total },
     {
-      label: '월별',
-      to: onUsers ? PATH.RANK_MONTHLY_USERS : PATH.RANK_MONTHLY,
-      active: monthly,
+      label: '누적',
+      to: onUsers ? PATH.RANK_TOTAL_USERS : PATH.RANK_TOTAL,
+      active: total,
     },
   ]
 
   const subjects = [
-    { label: '작품', to: monthly ? PATH.RANK_MONTHLY : PATH.RANK, active: !onUsers },
-    { label: '창작자', to: monthly ? PATH.RANK_MONTHLY_USERS : PATH.RANK_USERS, active: onUsers },
+    { label: '작품', to: total ? PATH.RANK_TOTAL : PATH.RANK, active: !onUsers },
+    { label: '창작자', to: total ? PATH.RANK_TOTAL_USERS : PATH.RANK_USERS, active: onUsers },
   ]
 
   return (
@@ -106,7 +110,7 @@ export function RankShell({ styleId, onStyle, lead, children }: RankShellProps) 
       {/* 내 위치가 막대 오른쪽 끝에 앉는다. 전에는 화면 아래에 띄워서
           1~3위 액자의 이름과 레이팅을 덮고 있었다.
 
-          **월별에는 안 붙인다.** /rank/me 는 누적 레이팅 순위라 그 옆에
+          **누적에만 붙인다.** /rank/me 는 누적 레이팅 순위라 월별 옆에
           두면 월별 순위인 줄로 읽힌다. 월별 내 위치는 서버에 아직 없다 */}
       <ExhibitBar
         lead={subjects.map((t) => (
@@ -122,7 +126,7 @@ export function RankShell({ styleId, onStyle, lead, children }: RankShellProps) 
             {t.label}
           </Link>
         ))}
-        aside={monthly ? undefined : <MyPosition styleId={styleId} />}
+        aside={total ? <MyPosition styleId={styleId} /> : undefined}
       >
         {styles.data?.map((s) => (
           // 고른 것을 다시 눌러도 해제되지 않는다. 빈 상태가 없는 필터다

@@ -9,14 +9,14 @@ import { RankShell } from '@/features/rank/ui/RankShell'
 import { RankPodium } from '@/features/rank/ui/RankPodium'
 import type { RankRow } from '@/shared/api/schema'
 
-/* SC-17 랭킹 · 작품 · 실시간.
+/* SC-17 랭킹 · 작품 · 누적.
  *
  * **기본 단위는 작품이다.** 레이팅이 작품마다 쌓이므로 순위도 작품으로 나온다.
  *
  * **승률로 정렬하지 않는다.** 3전 3승이 100% 로 1등이 되면 안 된다.
  * 정렬은 레이팅, 승률은 참고용으로만 보여준다.
  *
- * 값은 **누적**이다. 그 달 성적은 월별 랭킹(/rank/monthly)이 따로 센다.
+ * 값은 **누적**이다. 그 달 성적은 월별 랭킹(/rank)이 따로 센다 — 그쪽이 기본 화면이다.
  */
 
 export default function RankWorksPage() {

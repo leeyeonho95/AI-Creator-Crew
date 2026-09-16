@@ -43,8 +43,8 @@ export function useCreatorRank(styleId: string | null) {
   })
 }
 
-/* 월별. 주소만 다르고 모양은 실시간과 같다.
-   **캐시 키를 확실히 가른다** — 같은 키를 쓰면 실시간에서 월별로 넘어갈 때
+/* 월별. 주소만 다르고 모양은 누적과 같다.
+   **캐시 키를 확실히 가른다** — 같은 키를 쓰면 누적에서 월별로 넘어갈 때
    모양이 다른 행이 잠깐 그려진다 */
 
 export function useMonthlyWorkRank(styleId: string | null) {

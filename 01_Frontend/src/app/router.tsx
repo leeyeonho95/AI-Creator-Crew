@@ -93,12 +93,13 @@ export const router = createBrowserRouter(
         { path: PATH.STUDIO_UPLOAD, element: <StudioUploadPage /> },
         { path: PATH.STUDIO_REVIEW, element: <StudioReviewPage /> },
 
-        /* 랭킹은 기간 × 대상 = 네 화면이다. 실시간은 누적 레이팅,
-           월별은 그 달에 받은 표 — 세는 값이 달라서 표의 열까지 바뀐다 */
-        { path: PATH.RANK, element: <RankWorksPage /> },
-        { path: PATH.RANK_USERS, element: <RankUsersPage /> },
-        { path: PATH.RANK_MONTHLY, element: <RankMonthlyWorksPage /> },
-        { path: PATH.RANK_MONTHLY_USERS, element: <RankMonthlyUsersPage /> },
+        /* 랭킹은 기간 × 대상 = 네 화면이다. 월별은 그 달에 받은 표,
+           누적은 쌓인 레이팅 — 세는 값이 달라서 표의 열까지 바뀐다.
+           **월별이 기본 주소(/rank)다.** routes.ts 참조 */
+        { path: PATH.RANK, element: <RankMonthlyWorksPage /> },
+        { path: PATH.RANK_USERS, element: <RankMonthlyUsersPage /> },
+        { path: PATH.RANK_TOTAL, element: <RankWorksPage /> },
+        { path: PATH.RANK_TOTAL_USERS, element: <RankUsersPage /> },
 
         // 정적 경로가 :userId 보다 먼저 잡혀야 한다.
         // React Router 는 구체적인 쪽을 자동으로 우선하지만, 읽는 사람을 위해 순서도 맞춰둔다.
