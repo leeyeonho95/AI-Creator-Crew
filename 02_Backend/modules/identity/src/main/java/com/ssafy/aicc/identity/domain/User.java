@@ -41,6 +41,9 @@ public class User {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
+	@Column(name = "wallet_address", length = 42)
+	private String walletAddress;
+
 	@Version
 	@Column(nullable = false)
 	private long version;
@@ -87,6 +90,10 @@ public class User {
 		return updatedAt;
 	}
 
+	public String getWalletAddress() {
+		return walletAddress;
+	}
+
 	public long getVersion() {
 		return version;
 	}
@@ -97,6 +104,23 @@ public class User {
 		}
 		this.nickname = requireNickname(nickname);
 		this.updatedAt = now;
+	}
+
+	public void linkWallet(String walletAddress, Instant now) {
+		if (now == null) {
+			throw new IllegalArgumentException("now must not be null");
+		}
+
+		String normalized = WalletAddress.normalize(walletAddress);
+		if (this.walletAddress == null) {
+			this.walletAddress = normalized;
+			this.updatedAt = now;
+			return;
+		}
+		if (this.walletAddress.equals(normalized)) {
+			return;
+		}
+		throw new IllegalStateException("wallet address is already linked");
 	}
 
 	public static String normalizeNickname(String nickname) {
