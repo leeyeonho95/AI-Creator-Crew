@@ -4,6 +4,8 @@
 
 ```bash
 node verify.js --style 3 --season 1 --csv ./season_3_202609.csv
+```
+
 ## 설치 — ★ `npm ci` 를 두 곳에서 해야 합니다
 
 ```bash
@@ -26,7 +28,6 @@ Error: Cannot find module 'ethers'
 > 그 말이 그 자리에서 무너진다. 우리 노트북에서는 `listener/node_modules` 가 이미 있어
 > 드러나지 않는다 — 깨끗한 체크아웃에서 확인할 것.
 
-```
 
 ## 왜 CLI 를 먼저 만드나
 
@@ -89,12 +90,6 @@ check
 node verify.js --dry-run --csv ./season_3_202609.csv
 ```
 
-봉인 전에는 `--dry-run` 으로 **무엇을 봉인할지** 를 먼저 확인한다. 봉인은 되돌릴 수
-없어서, 틀린 값을 넣으면 그 시즌은 영구히 검증이 안 되는 상태가 된다.
-
-```bash
-node verify.js --dry-run --csv ./season_3_202609.csv
-```
 
 ## 계산 코드를 여기서 새로 쓰지 않는다
 
