@@ -2,7 +2,7 @@
 
 [erd.dbml](erd.dbml)은 **핵심 기능 완료 시점의 목표 누적 스키마**다. 실제 DB는 [단계별 DB 확장 및 Flyway 계획](migration-plan.md)에 따라 기능 개발 순서로 확장한다. ERD에 보인다는 이유만으로 모든 테이블을 첫 migration에서 한꺼번에 생성하지 않는다.
 
-DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V5는 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog와 Mentor 표시 여부를 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 테이블(V6~V9)의 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
+DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V7_1은 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog, Mentor 표시 여부, 평가 세션·투표·Rating과 블록체인 요청 상태를 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 기능의 후속 테이블 V8~V9 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
 
 ## 핵심 테이블과 책임
 
@@ -21,7 +21,7 @@ DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마�
 | `ranking_snapshots`, `ranking_snapshot_entries` | STYLE별 시즌 마감 시 고정한 순위와 작품별 결과. 봉인 payload 해시 |
 | `game_sets`, `game_questions` | 확정 Snapshot에서 출제한 안목 게임 세트와 문항·답변 |
 | `vote_batches` | 블록체인에 봉인할 Vote 집합의 순서·Merkle Root |
-| `blockchain_requests` | 한 번의 논리적 봉인 요청과 종합 상태·최종 Attempt 포인터 |
+| `blockchain_requests` | 범용 Chain 업무 요청, 멱등성 key, 불변 payload와 최종 Attempt 포인터 |
 | `blockchain_transaction_attempts` | 재시도/replacement를 포함한 실제 tx 전송 이력 |
 
 ```mermaid
@@ -53,6 +53,7 @@ V4__add_style_catalog_fields.sql
 V5__add_user_mentor_flag.sql
 V6__create_play_sessions_and_votes.sql
 V7__create_artwork_ratings_and_history.sql
+V7_1__create_blockchain_requests.sql
 ```
 
 DBML 파일 하나와 SQL 파일 하나가 대응하지 않는다. ERD는 핵심 기능 완료 시점의 목표 모습이고, 각 SQL은 그 구조까지 순차 확장하는 기능 단위 변경 이력이다. V1은 변경하지 않으며 V2는 작품·생성 Metadata, V3는 STYLE·HASHTAG와 작품 연결을 추가한다.
