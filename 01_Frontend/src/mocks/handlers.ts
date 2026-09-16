@@ -28,7 +28,10 @@ import {
   startPromptGame,
   promptQuiz,
   answerPrompt,
+  currentMonth,
   rankCreators,
+  rankMonthlyCreators,
+  rankMonthlyWorks,
   rankWorks,
   studioCreations,
   STYLES,
@@ -567,7 +570,7 @@ export const handlers = [
           rating: w.rating,
           matchCount: w.matchCount,
           winRate: d.winRate,
-          creatorHandle: d.creator.handle,
+          creatorHandle: d.creator.userId,
           creatorNickname: d.creator.nickname,
           tier: tierOf(w.rating),
         }
@@ -586,6 +589,57 @@ export const handlers = [
     await delay(150)
 
     return HttpResponse.json({
+      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
+      hasNext: cursor + PAGE_SIZE < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
+     어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
+     자격을 말하면 내일 바뀐다 */
+  http.get(url('/rank/monthly/works'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const limit = Number(q.get('limit') ?? PAGE_SIZE)
+    const cursor = Number(q.get('cursor') ?? 0)
+
+    const rows = rankMonthlyWorks(q.get('style'))
+    const slice = rows.slice(cursor, cursor + limit)
+    const next = cursor + limit
+    await delay(150)
+
+    return HttpResponse.json({
+      ...currentMonth(),
+      items: slice.map(({ work, votes, matches }, i) => {
+        const d = workDetail(work.workId)!
+        return {
+          rank: cursor + i + 1,
+          workId: work.workId,
+          thumbUrl: work.thumbUrl,
+          width: work.width,
+          height: work.height,
+          votes,
+          matches,
+          creatorHandle: d.creator.userId,
+          creatorNickname: d.creator.nickname,
+        }
+      }),
+      nextCursor: next < rows.length ? String(next) : null,
+      hasNext: next < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  http.get(url('/rank/monthly/users'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const rows = rankMonthlyCreators(q.get('style'))
+    const cursor = Number(q.get('cursor') ?? 0)
+    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
+    await delay(150)
+
+    return HttpResponse.json({
+      ...currentMonth(),
       items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
       nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
       hasNext: cursor + PAGE_SIZE < rows.length,
@@ -633,7 +687,7 @@ export const handlers = [
 
   /* 내 작품. **여기만 번호 페이지다** — 남이 끼어들지 않는 목록이라 offset 이 안전하다.
    * 상태와 스타일로 거를 수 있다. §8.5 SC-15 */
-  http.get(url('/me/works'), async ({ request }) => {
+  http.get(url('/users/me/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const tab = q.get('tab') === 'archive' ? 'archive' : 'submitted'
     // 보관함은 아직 출품 전이라 상태가 하나뿐이다. 걸러봐야 의미가 없고,
@@ -705,7 +759,7 @@ export const handlers = [
   }),
 
   /** SC-16 성적 리포트. 계산은 전부 서버 몫이다 — 프론트가 경기 로그를 집계하지 않는다 */
-  http.get(url('/me/works/:id/report'), async ({ params }) => {
+  http.get(url('/users/me/works/:id/report'), async ({ params }) => {
     const r = workReport(String(params['id']))
     await delay(250)
     return r ? HttpResponse.json(r) : notFound()
@@ -867,7 +921,7 @@ export const handlers = [
     return HttpResponse.json(settings)
   }),
 
-  http.post(url('/me/works/:id/hidden'), async ({ request }) => {
+  http.post(url('/users/me/works/:id/hidden'), async ({ request }) => {
     const b = (await request.json()) as { isHidden: boolean }
     await delay(250)
     return HttpResponse.json({ isHidden: b.isHidden })

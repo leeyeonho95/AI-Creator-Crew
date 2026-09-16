@@ -160,18 +160,39 @@ export default function MentorProfilePage() {
   )
 }
 
-/** 자격 한 줄. **조건을 그대로 읽히게 쓴다** — 「3작 중 2작이 기준 이상」 */
+/** 자격 한 줄. **조건을 그대로 읽히게 쓴다.**
+ *
+ *  자격은 지난 배지에서 나지만 지금 등수도 같이 적는다 — 돈을 내는 쪽이
+ *  보는 건 「작년에 잘했나」가 아니라 「지금 잘하나」다. */
 function Credential({ row, name }: { row: MentorCredential; name: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-sm border border-line-2 bg-surface px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm text-ink">{name}</span>
-      <TierBadge tier={row.tier} />
-      <span className="font-mono text-xs tabular-nums text-mute">
-        {row.works}작 중 {row.qualified}작 기준 이상
-      </span>
-      <span className="font-mono text-sm tabular-nums text-ink-2">
-        {row.score.toLocaleString()}
-      </span>
+    <div className="rounded-sm border border-line-2 bg-surface px-3 py-2">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 truncate text-sm text-ink">{name}</span>
+        <TierBadge tier={row.tier} />
+        <span className="font-mono text-xs tabular-nums text-mute">
+          배지 {row.badges.length} · 지금 {row.total}명 중 {row.rank}위
+        </span>
+        <span className="font-mono text-sm tabular-nums text-ink-2">
+          {row.score.toLocaleString()}
+        </span>
+      </div>
+
+      {/* 어느 달에 받았는지가 곧 근거다. 「배지 5개」만 쓰면 언제 것인지
+          몰라서 3년 전 것과 지난달 것이 같아 보인다 */}
+      {row.badges.length > 0 && (
+        <ul className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5">
+          {row.badges.map((b) => (
+            <li
+              key={b.month}
+              className="font-mono text-xs tabular-nums text-mute"
+              title={`${b.total}명 중 ${b.rank}위`}
+            >
+              {b.month.replace('-', '.')}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

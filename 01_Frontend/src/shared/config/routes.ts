@@ -28,8 +28,18 @@ export const PATH = {
   STUDIO_UPLOAD: '/studio/upload',
   STUDIO_REVIEW: '/studio/review',
 
+  /* 랭킹은 두 갈래다. **세는 값이 달라서 화면도 나뉜다.**
+       실시간  지금까지 쌓인 누적 레이팅
+       월별    그 달에 받은 표. 달이 바뀌면 0부터 다시 센다
+
+     ⚠ 팀에서는 이걸 「시즌1·시즌2」라고 부르는데 **화면에는 안 쓴다.**
+       시즌은 이미 온체인 용어다 — keccak256(styleId, seasonNo) 로 스타일마다
+       순번이 돌고 끝나면 봉인된다(VERIFY_SEASON). 같은 단어를 랭킹 종류에도
+       쓰면 /verify 와 섞인다. */
   RANK: '/rank',
   RANK_USERS: '/rank/users',
+  RANK_MONTHLY: '/rank/monthly',
+  RANK_MONTHLY_USERS: '/rank/monthly/users',
 
   MENTOR: '/mentor',
   MENTOR_ASK: '/mentor/ask',

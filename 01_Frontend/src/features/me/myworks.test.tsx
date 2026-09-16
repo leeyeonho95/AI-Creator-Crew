@@ -105,7 +105,7 @@ describe('필터', () => {
 
   it('보관함이 정말 비면 스튜디오로 안내한다', async () => {
     server.use(
-      http.get('/api/me/works', () =>
+      http.get('/api/users/me/works', () =>
         HttpResponse.json({ items: [], total: 0, page: 1, size: MY_WORKS_SIZE }),
       ),
     )

@@ -68,10 +68,24 @@ export function ExhibitHead({ title, count, unit = '점', lead, aside }: Exhibit
  * **배경이 불투명해야 한다.** 반투명이면 아래로 지나가는 작품이 비쳐서
  * 칩 글자가 안 읽힌다. 네브바에서 이미 겪은 것과 같은 문제다.
  */
-export function ExhibitBar({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function ExhibitBar({
+  children,
+  lead,
+  aside,
+}: {
+  children: ReactNode
+  /** 칩보다 앞에 고정으로 서는 것. 탭처럼 **밀려나면 안 되는 것**만 —
+   *  칩 스크롤 상자 밖이라 목록이 길어져도 자리를 지킨다 */
+  lead?: ReactNode
+  aside?: ReactNode
+}) {
   return (
     <div className="sticky top-[var(--h-nav)] z-[var(--z-bar)] -mx-6 border-y border-line bg-bg px-6">
       <div className="flex items-center gap-4 py-2.5">
+        {lead && (
+          <div className="flex shrink-0 items-center gap-3 border-r border-line pr-4">{lead}</div>
+        )}
+
         {/* 칩이 넘치면 가로로 민다. 줄바꿈시키면 막대 높이가 들쭉날쭉해져서
             아래 작품이 스크롤 중에 위아래로 튄다.
 

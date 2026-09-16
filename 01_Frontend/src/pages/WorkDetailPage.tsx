@@ -2,7 +2,6 @@ import { Link, useParams } from 'react-router'
 import { BackButton } from '@/shared/ui/BackButton'
 import { Chip } from '@/shared/ui/Chip'
 import { Button } from '@/shared/ui/Button'
-import { TierBadge } from '@/shared/ui/TierBadge'
 import { PATH, to } from '@/shared/config/routes'
 import { MEASURING_THRESHOLD } from '@/shared/lib/rating'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
@@ -60,14 +59,13 @@ export default function WorkDetailPage() {
 
         <div className="space-y-7">
           <div className="flex items-center gap-3">
-            <Link to={to.publicProfile(w.creator.handle)} className="flex items-center gap-3">
+            {/* **아이디와 티어를 안 보여준다.** 서버 계약이 창작자에 `userId`·
+                `nickname`·`isMentor` 셋만 준다 — `handle` 과 `tier` 는 명시적으로
+                빠져 있다. 목에만 있던 값으로 화면을 채우고 있었다 */}
+            <Link to={to.publicProfile(w.creator.userId)} className="flex items-center gap-3">
               <span className="size-9 shrink-0 rounded-full bg-sunken" />
-              <span>
-                <span className="block text-ink">{w.creator.nickname}</span>
-                <span className="block font-mono text-xs text-mute">@{w.creator.handle}</span>
-              </span>
+              <span className="text-ink">{w.creator.nickname}</span>
             </Link>
-            {w.creator.tier && <TierBadge tier={w.creator.tier} />}
             {w.isMine && (
               <span className="ml-auto flex gap-2">
                 <Button variant="ghost" size="sm">
@@ -137,7 +135,7 @@ export default function WorkDetailPage() {
           <PromptBlock prompt={w.prompt} />
 
           {w.creator.isMentor && (
-            <Link to={to.mentorAsk(w.creator.handle)} className="block">
+            <Link to={to.mentorAsk(w.creator.userId)} className="block">
               <Button variant="ghost" block>
                 이 창작자에게 멘토링 요청
               </Button>

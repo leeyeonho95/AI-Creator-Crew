@@ -44,7 +44,7 @@ describe('§6.4 · §6.6 집계 규칙', () => {
     let differs = false
 
     for (const c of rows) {
-      const mine = ranked.filter((w) => workDetail(w.workId)!.creator.handle === c.handle)
+      const mine = ranked.filter((w) => workDetail(w.workId)!.creator.userId === c.handle)
       expect(mine).toHaveLength(c.countedWorks)
       expect(c.countedWorks).toBeGreaterThanOrEqual(3)
 

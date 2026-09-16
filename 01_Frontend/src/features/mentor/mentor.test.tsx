@@ -10,10 +10,10 @@ import MentorAskPage from '@/pages/MentorAskPage'
 import MentorInboxPage from '@/pages/MentorInboxPage'
 import MentorThreadPage from '@/pages/MentorThreadPage'
 import {
-  MENTOR_THRESHOLD,
   MY_HANDLE,
   STYLES,
   WORKS,
+  currentMonth,
   isMentorHandle,
   mentorCredentials,
   mentorHandles,
@@ -21,9 +21,16 @@ import {
   mentorList,
   mentorProfile,
   mentoringThread,
+  rankCreators,
   workDetail,
 } from '@/mocks/fixtures'
-import { RANKING_THRESHOLD } from '@/shared/lib/rating'
+import {
+  MENTOR_BADGES_REQUIRED,
+  MENTOR_BADGE_WINDOW_MONTHS,
+  badgeCutoff,
+  earnsBadge,
+  monthIndex,
+} from '@/shared/lib/mentor'
 
 /* SC-18 ~ SC-22 멘토링.
  *
@@ -39,28 +46,56 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 describe('SC-19 멘토 자격', () => {
-  it('명세의 세 조건을 그대로 건다', () => {
+  /* **2026-09-16 규칙이 바뀌었다.** 절대 레이팅(1200)이 아니라 월별 배지다.
+     매달 스타일 랭킹 상위 10% 면 그 달 배지, 최근 1년 3개면 자격.
+     판정은 shared/lib/mentor.ts 한 곳에 있다 */
+
+  it('자격이 열린 사람은 반드시 있다 — 목이 비면 아래가 전부 헛돈다', () => {
+    expect(mentorHandles().length).toBeGreaterThan(0)
+  })
+
+  it('최근 1년 배지 3개 이상이어야 자격이 열린다', () => {
     for (const h of mentorHandles()) {
       for (const c of mentorCredentials(h)) {
-        // 해당 스타일에 작품 3장 이상
-        expect(c.works).toBeGreaterThanOrEqual(3)
-        // 그중 2장 이상이 기준 레이팅 이상
-        expect(c.qualified).toBeGreaterThanOrEqual(2)
-        expect(c.qualified).toBeLessThanOrEqual(c.works)
+        expect(c.badges.length).toBeGreaterThanOrEqual(MENTOR_BADGES_REQUIRED)
+        expect(c.badges.length).toBeLessThanOrEqual(MENTOR_BADGE_WINDOW_MONTHS)
       }
     }
   })
 
-  it('각 작품이 20경기 이상이다 — 측정 중인 작품으로 자격을 얻을 수 없다', () => {
-    const h = mentorHandles()[0]!
-    const c = mentorCredentials(h)[0]!
+  it('배지는 그 달 상위 10% 안에서만 나온다', () => {
+    for (const h of mentorHandles()) {
+      for (const c of mentorCredentials(h)) {
+        for (const b of c.badges) {
+          expect(earnsBadge(b.rank, b.total)).toBe(true)
+          expect(b.rank).toBeLessThanOrEqual(badgeCutoff(b.total))
+        }
+      }
+    }
+  })
 
-    const counted = WORKS.filter(
-      (w) => workDetail(w.workId)!.creator.handle === h && w.styleId === c.styleId,
-    ).filter((w) => w.matchCount >= RANKING_THRESHOLD)
+  it('배지는 끝난 달에만 붙는다 — 집계 중인 이번 달로 자격을 주면 내일 바뀐다', () => {
+    const now = monthIndex(currentMonth().month)
+    for (const h of mentorHandles()) {
+      for (const c of mentorCredentials(h)) {
+        for (const b of c.badges) {
+          expect(monthIndex(b.month)).toBeLessThan(now)
+          expect(now - monthIndex(b.month)).toBeLessThanOrEqual(MENTOR_BADGE_WINDOW_MONTHS)
+        }
+      }
+    }
+  })
 
-    expect(counted).toHaveLength(c.works)
-    expect(counted.filter((w) => w.rating >= MENTOR_THRESHOLD)).toHaveLength(c.qualified)
+  it('자격이 난 스타일에서는 실제 창작자 랭킹에 그 등수로 올라 있다', () => {
+    /* 랭킹에 오르려면 §6.4 를 통과해야 한다 — 작품 3장, 각 20경기.
+       측정 중인 작품만으로는 여기까지 못 온다 */
+    for (const h of mentorHandles()) {
+      for (const c of mentorCredentials(h)) {
+        const rows = rankCreators(c.styleId)
+        expect(rows[c.rank - 1]?.handle).toBe(h)
+        expect(c.total).toBe(rows.length)
+      }
+    }
   })
 
   it('멘토 여부가 사람 단위로 한결같다', () => {
@@ -69,9 +104,9 @@ describe('SC-19 멘토 자격', () => {
     const seen = new Map<string, boolean>()
     for (const w of WORKS) {
       const d = workDetail(w.workId)!
-      const before = seen.get(d.creator.handle)
+      const before = seen.get(d.creator.userId)
       if (before !== undefined) expect(d.creator.isMentor).toBe(before)
-      seen.set(d.creator.handle, d.creator.isMentor)
+      seen.set(d.creator.userId, d.creator.isMentor)
     }
 
     for (const [handle, flag] of seen) expect(flag).toBe(isMentorHandle(handle))
@@ -299,7 +334,7 @@ describe('SC-19 화면', () => {
     const creds = mentorCredentials('creator2')
     for (const c of creds) {
       expect(
-        screen.getAllByText(`${c.works}작 중 ${c.qualified}작 기준 이상`).length,
+        screen.getAllByText(`배지 ${c.badges.length} · 지금 ${c.total}명 중 ${c.rank}위`).length,
       ).toBeGreaterThan(0)
     }
 
