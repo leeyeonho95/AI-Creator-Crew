@@ -148,6 +148,34 @@ public class BlockchainRequest {
 		return version;
 	}
 
+	public void beginSubmission() {
+		requireStatus(BlockchainRequestStatus.REQUESTED);
+		this.status = BlockchainRequestStatus.SUBMITTING;
+	}
+
+	public void markSubmitted() {
+		requireStatus(BlockchainRequestStatus.SUBMITTING);
+		this.status = BlockchainRequestStatus.SUBMITTED;
+	}
+
+	public void markRejected(OffsetDateTime completedAt) {
+		requireStatus(BlockchainRequestStatus.SUBMITTING);
+		this.status = BlockchainRequestStatus.REJECTED;
+		this.completedAt = requireValue(completedAt, "completedAt");
+	}
+
+	public void markUnknown() {
+		requireStatus(BlockchainRequestStatus.SUBMITTING);
+		this.status = BlockchainRequestStatus.UNKNOWN;
+	}
+
+	private void requireStatus(BlockchainRequestStatus expected) {
+		if (status != expected) {
+			throw new IllegalStateException(
+					"blockchain request status must be " + expected + " but was " + status);
+		}
+	}
+
 	private static String requireText(String value, String field) {
 		if (value == null || value.isBlank()) {
 			throw new IllegalArgumentException(field + " must not be blank");

@@ -162,4 +162,36 @@ public class BlockchainTransactionAttempt {
 	public long getVersion() {
 		return version;
 	}
+
+	public void markSubmitted(String txHash, OffsetDateTime submittedAt) {
+		requireCreated();
+		if (txHash == null || txHash.isBlank()) {
+			throw new IllegalArgumentException("txHash must not be blank");
+		}
+		if (submittedAt == null) {
+			throw new IllegalArgumentException("submittedAt must not be null");
+		}
+		this.txHash = txHash;
+		this.submittedAt = submittedAt;
+		this.status = BlockchainAttemptStatus.SUBMITTED;
+	}
+
+	public void markRejected(String errorCode) {
+		requireCreated();
+		this.errorCode = errorCode;
+		this.status = BlockchainAttemptStatus.REJECTED;
+	}
+
+	public void markUnknown(String errorCode) {
+		requireCreated();
+		this.errorCode = errorCode;
+		this.status = BlockchainAttemptStatus.UNKNOWN;
+	}
+
+	private void requireCreated() {
+		if (status != BlockchainAttemptStatus.CREATED) {
+			throw new IllegalStateException(
+					"blockchain attempt status must be CREATED but was " + status);
+		}
+	}
 }

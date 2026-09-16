@@ -14,4 +14,8 @@ public interface BlockchainTransactionAttemptRepository extends JpaRepository<Bl
 	);
 
 	Optional<BlockchainTransactionAttempt> findByChainIdAndTxHash(long chainId, String txHash);
+
+	Optional<BlockchainTransactionAttempt> findTopByBlockchainRequestIdOrderByAttemptNoDesc(
+			Long blockchainRequestId
+	);
 }

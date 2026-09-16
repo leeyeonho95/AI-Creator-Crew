@@ -2,7 +2,10 @@ package com.ssafy.aicc.blockchain.repository;
 
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -44,6 +47,10 @@ public interface BlockchainRequestRepository extends JpaRepository<BlockchainReq
 	);
 
 	Optional<BlockchainRequest> findByRequestId(String requestId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT request FROM BlockchainRequest request WHERE request.requestId = :requestId")
+	Optional<BlockchainRequest> findByRequestIdForUpdate(@Param("requestId") String requestId);
 
 	Optional<BlockchainRequest> findByRequestTypeAndReferenceTypeAndReferenceId(
 			BlockchainRequestType requestType,
