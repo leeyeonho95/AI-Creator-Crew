@@ -13,11 +13,23 @@ import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 /**
  * {@link CreatorRankingSource}의 실제 구현.
  *
- * <p>자격 작품은 `status IN ('ACTIVE', 'WITHDRAWN')`이며 `hidden`을 보지 않는다. 작품 랭킹(3.2)이
- * 공개 작품만 세는 것과 반대다. 숨기거나 내려서 점수를 세탁하지 못하게 하려는 것이다(체인 3-3).
- * 대표 작품(`top_public_artwork_id`)만 공개 작품에서 고른다 — 숨긴 작품의 썸네일을 내보내면 안 된다.
+ * <p>자격 작품은 `status = 'ACTIVE'`이며 `hidden`을 보지 않는다. 작품 랭킹(3.2)이 공개 작품만 세는 것과
+ * 다른 점이며, 정본은 README 3.5의 "숨긴 작품: 랭킹 표시에서 제외, 창작자 점수 계산에는 포함"(체인 3-3)이다.
  *
- * <p>점수는 1/1000 단위 평균을 정수 나눗셈으로 구한다. 부동소수를 쓰지 않아 cursor 위치가 흔들리지 않는다.
+ * <p>처음에는 `WITHDRAWN`도 같은 이유로 넣었는데 검수에서 근거가 반대임을 지적받아 되돌렸다. 점수가
+ * <b>상위 3작 평균</b>이라 작품을 더 넣으면 점수는 오르기만 한다 — 숨기거나 내려서 점수를 올릴 수는
+ * 없으므로 "세탁 방지"는 이 지표에 성립하지 않는다. 내린 작품을 넣으면 오히려 그 성적이 공개 점수에
+ * 영구히 남아 뺄 방법이 없다. 정본에 없는 확장이라 문구대로 `ACTIVE`만 둔다.
+ *
+ * <p>대표 작품(`top_public_artwork_id`)만 공개 작품에서 고른다 — 숨긴 작품의 썸네일을 내보내면 안 된다.
+ *
+ * <p>점수는 1/1000 단위 평균이며 `bigint / bigint`로 나눠 0 방향 절단한다. 두 CAST가 꼭 필요하다 —
+ * PostgreSQL의 `sum(bigint)`는 bigint가 아니라 <b>numeric</b>을 반환하므로, 캐스트 없이 나누면 소수가 남는다.
+ * 그러면 Java가 절단한 정수로 만든 cursor와 DB 안의 소수 값이 어긋나 같은 점수대의 창작자가 페이지에서
+ * 영구히 누락되고 `rank`도 부풀려진다(검수에서 발견).
+ *
+ * <p>`(SUM(...) / :topWorks)::bigint`로는 고칠 수 없다. numeric을 bigint로 캐스트하면 절단이 아니라
+ * <b>반올림</b>이다.
  */
 @Component
 class JdbcCreatorRankingSource implements CreatorRankingSource {
@@ -41,7 +53,7 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			    FROM artwork_ratings r
 			    JOIN artworks a
 			      ON a.id = r.artwork_id
-			     AND a.status IN ('ACTIVE', 'WITHDRAWN')
+			     AND a.status = 'ACTIVE'
 			    JOIN artwork_tags primary_style
 			      ON primary_style.artwork_id = a.id
 			     AND primary_style.primary_style = true
@@ -50,7 +62,7 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			),
 			scored AS (
 			    SELECT creator_id,
-			           SUM(rating_milli) / :topWorks AS score_milli,
+			           CAST(SUM(rating_milli) AS bigint) / CAST(:topWorks AS bigint) AS score_milli,
 			           COUNT(*) AS counted_works
 			    FROM eligible
 			    WHERE rating_rank <= :topWorks

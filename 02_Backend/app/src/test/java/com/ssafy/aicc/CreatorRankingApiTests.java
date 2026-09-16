@@ -125,19 +125,20 @@ class CreatorRankingApiTests {
 	}
 
 	/**
-	 * 작품 랭킹(3.2)과 반대다. 숨기거나 내려도 점수는 그대로 계산된다. 대표 작품만 공개 작품에서 고른다.
+	 * 숨긴 작품은 점수에 들어간다(README 3.5, 체인 3-3). 작품 랭킹(3.2)이 제외하는 것과 다른 점이다.
+	 * 대표 작품만 공개 작품에서 고르므로 점수 1위 작품과 대표 작품이 다를 수 있다.
 	 */
 	@Test
-	void keepsHiddenAndWithdrawnWorksInTheScoreButNotAsTheCover() throws Exception {
-		long creator = creator("cr-laundry");
+	void keepsHiddenWorksInTheScoreButNotAsTheCover() throws Exception {
+		long creator = creator("cr-hidden");
 		long hiddenTop = artworkWith(creator, 1_800_000L, "ACTIVE", true, 20, 0);
-		long withdrawn = artworkWith(creator, 1_500_000L, "WITHDRAWN", false, 20, 0);
+		artworkWith(creator, 1_500_000L, "ACTIVE", true, 20, 0);
 		long publicWork = eligible(creator, 1_200_000L);
 
 		mockMvc.perform(get("/api/rankings/creators").param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.items", hasSize(1)))
-				// 1800 + 1500 + 1200 의 평균 1500. 숨김·내려간 작품이 빠졌다면 3작 미만으로 제외됐을 것이다.
+				// 1800 + 1500 + 1200 의 평균 1500. 숨긴 작품이 빠졌다면 3작 미만으로 제외됐을 것이다.
 				.andExpect(jsonPath("$.data.items[0].score").value(1500))
 				.andExpect(jsonPath("$.data.items[0].countedWorks").value(3))
 				// 대표 작품은 공개 작품 중 최고점이다. 숨긴 1800짜리가 아니다.
@@ -145,16 +146,34 @@ class CreatorRankingApiTests {
 				.andExpect(jsonPath("$.data.items[0].topThumbUrl", startsWith("http")));
 
 		assertThat(hiddenTop).isPositive();
-		assertThat(withdrawn).isPositive();
 	}
 
-	/** 자격 작품이 전부 비공개면 대표 작품이 없다. 점수는 그대로 나온다. */
+	/**
+	 * 내려간 작품은 점수에 넣지 않는다. 정본(README 3.5)이 숨긴 작품만 포함으로 정했고, 상위 3작 평균에서는
+	 * 작품을 더 넣으면 점수가 오르기만 해서 "세탁 방지"라는 근거가 성립하지 않는다. 내린 작품의 성적이
+	 * 공개 점수에 영구히 남는 것도 문제다.
+	 */
+	@Test
+	void leavesWithdrawnWorksOutOfTheScore() throws Exception {
+		long creator = creator("cr-withdrawn");
+		eligible(creator, 1_000_000L);
+		eligible(creator, 1_000_000L);
+		artworkWith(creator, 1_900_000L, "WITHDRAWN", false, 20, 0);
+
+		mockMvc.perform(get("/api/rankings/creators").param("style", String.valueOf(styleTagId)))
+				.andExpect(status().isOk())
+				// 공개·숨김 작품이 2개뿐이므로 3작 미만으로 목록에서 빠진다.
+				.andExpect(jsonPath("$.data.items", hasSize(0)))
+				.andExpect(jsonPath("$.data.total").value(0));
+	}
+
+	/** 자격 작품이 전부 숨김이면 대표 작품이 없다. 점수는 그대로 나온다. */
 	@Test
 	void leavesTheCoverEmptyWhenEveryWorkIsHidden() throws Exception {
 		long creator = creator("cr-allhid");
 		artworkWith(creator, 1_300_000L, "ACTIVE", true, 20, 0);
 		artworkWith(creator, 1_300_000L, "ACTIVE", true, 20, 0);
-		artworkWith(creator, 1_300_000L, "WITHDRAWN", false, 20, 0);
+		artworkWith(creator, 1_300_000L, "ACTIVE", true, 20, 0);
 
 		mockMvc.perform(get("/api/rankings/creators").param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())
@@ -232,6 +251,55 @@ class CreatorRankingApiTests {
 				.andExpect(jsonPath("$.data.items[0].score").value(1000));
 	}
 
+	/**
+	 * 3으로 나뉘지 않는 동률 점수를 여럿 두고 끝까지 페이징한다. 받은 항목 수의 합이 `total`과 같아야 하고
+	 * `rank`가 1..N 연속이어야 한다.
+	 *
+	 * <p>`SUM(rating_milli)`은 PostgreSQL에서 numeric이다. bigint로 캐스트하지 않으면 cursor에 실린
+	 * 절단 정수와 DB 안의 소수가 어긋나 같은 점수대의 창작자가 영구히 누락되고 `rank`가 부풀려진다.
+	 * 동률만 있거나 비정수 점수만 있는 테스트로는 잡히지 않는다 — 둘이 만나야 드러난다.
+	 */
+	@Test
+	void pagesThroughTiedCreatorsWhoseAverageIsNotAWholeNumber() throws Exception {
+		int creatorCount = 4;
+		for (int index = 0; index < creatorCount; index++) {
+			long creator = creator("cr-frac" + index);
+			// 합 3001000은 3으로 나뉘지 않는다 → score_milli 1000333, 네 창작자가 모두 동률이다.
+			eligible(creator, 1_000_000L);
+			eligible(creator, 1_000_000L);
+			eligible(creator, 1_001_000L);
+		}
+
+		List<String> seen = new ArrayList<>();
+		List<Integer> ranks = new ArrayList<>();
+		String cursor = null;
+		for (int page = 0; page < creatorCount + 1; page++) {
+			var request = get("/api/rankings/creators")
+					.param("style", String.valueOf(styleTagId))
+					.param("limit", "2");
+			if (cursor != null) {
+				request = request.param("cursor", cursor);
+			}
+			MvcResult result = mockMvc.perform(request)
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.data.total").value(creatorCount))
+					.andReturn();
+			String body = result.getResponse().getContentAsString();
+			List<String> ids = JsonPath.read(body, "$.data.items[*].creator.userId");
+			ranks.addAll(JsonPath.read(body, "$.data.items[*].rank"));
+			seen.addAll(ids);
+			boolean hasNext = JsonPath.read(body, "$.data.hasNext");
+			if (!hasNext) {
+				break;
+			}
+			cursor = JsonPath.read(body, "$.data.nextCursor");
+		}
+
+		// 누락도 중복도 없어야 한다.
+		assertThat(seen).hasSize(creatorCount).doesNotHaveDuplicates();
+		assertThat(ranks).containsExactly(1, 2, 3, 4);
+	}
+
 	@Test
 	void rejectsAStyleThatDoesNotExist() throws Exception {
 		long missing = jdbc.sql("SELECT MAX(id) + 1000 FROM tags").query(Long.class).single();
@@ -274,7 +342,7 @@ class CreatorRankingApiTests {
 				SELECT COUNT(*) FROM (
 					SELECT a.creator_id
 					FROM artwork_ratings r
-					JOIN artworks a ON a.id = r.artwork_id AND a.status IN ('ACTIVE', 'WITHDRAWN')
+					JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
 					JOIN artwork_tags t ON t.artwork_id = a.id AND t.primary_style = true AND t.tag_id = :style
 					WHERE r.comparison_count >= 20
 					GROUP BY a.creator_id

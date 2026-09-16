@@ -102,8 +102,9 @@
 | 측정 중 | 경기 10회 미만은 `rating = null` | RTG-02 |
 | 랭킹 노출 | 경기 20회 이상만 | RTG-04 |
 | 티어 | 1000 / 1200 / 1400 / 1600 경계, 5단 | RTG-06, 체인 4-1 |
-| 창작자 점수 | 해당 스타일 20회 이상 작품 중 상위 3작 Rating 평균. 3장 미만은 측정 중 | RTG-05 |
+| 창작자 점수 | 해당 스타일 20회 이상 작품 중 상위 3작 Rating 평균. 3작 미만은 목록에서 제외 | RTG-05 |
 | 숨긴 작품 | 랭킹 표시에서 제외, 창작자 점수 계산에는 포함 | 체인 3-3 |
+| 내려간 작품(`WITHDRAWN`) | 랭킹 표시·창작자 점수 모두 제외 | 커밋 7-3 검수 |
 | 응답 `rating` | 1/1000 정수를 0 방향 절단한 점수 정수. 정밀값은 검증 export에서만 | 프론트 `rating.ts` |
 
 ### 3.6 시즌 Snapshot
@@ -446,8 +447,8 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 6 | ✨ 투표 세션 API (완료) | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, `PlayService`·`PlayFinishService`·`PlaySessionGuard`·`RewardPort`·`StyleCatalog`·`RatingDisclosure`, Security 목록. 세부는 [artwork-integration.md](artwork-integration.md) 10절 | MockMvc 46건: 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details, finish 멱등과 보상 1회 청구 | 5 |
 | 7-1 | ✨ 작품 Rating 조회 (완료) | `RatingQueryService`, `RatingController`, `ArtworkStatusLookup` 포트, `ArtworkRatingView` | MockMvc 11건: 9/10/19/20회 경계, 티어 4경계, WITHDRAWN·숨김 200, UPLOAD_PENDING·EXPIRED 404, 조회가 행을 만들지 않음 | 6 |
 | 7-2 | ✨ 작품 랭킹 (완료) | `ArtworkRankingSource` 포트, `RankingQueryService`, `RankingCursor`, `RankingController` | MockMvc 12건: 정렬·동률, 20회 미만 제외, 숨김·내려간 작품 제외, 스타일 분리, cursor 페이지 rank 연속, 페이지 사이 Rating 변동 시 rank 재계산, limit·cursor 검증 | 7-1 |
-| 7-3 | ✨ 창작자 랭킹 (완료) | `CreatorRankingSource` 포트, `RankingQueryService.creators`, `handle` → `creator` 객체 문서 정정 | MockMvc 10건: 상위 3작 평균(4작 중 하위 제외), 3작 미만 제외, 20회 미만 제외, **숨김·내려간 작품 점수 포함 + 대표 작품은 공개만**, 전부 비공개면 대표 null, 동률 정렬, cursor rank 연속, 평균 절단 | 7-2 |
-| 7-4 | ✨ 내 위치 + Security | `/api/rankings/me`, `GET /api/rankings/me`를 공개 목록에서 제외 | 통합: 자격 작품 없으면 `best null`, `pending` 집계, 비로그인 401 | 7-3 |
+| 7-3 | ✨ 창작자 랭킹 (완료, 검수 반영) | `CreatorRankingSource` 포트, `RankingQueryService.creators`, `handle` → `creator` 객체 문서 정정 | MockMvc 11건: 상위 3작 평균(4작 중 하위 제외), 3작 미만 제외, 20회 미만 제외, **숨김·내려간 작품 점수 포함 + 대표 작품은 공개만**, 전부 비공개면 대표 null, 동률 정렬, cursor rank 연속, 평균 절단, **동률×비정수 점수 전체 페이징(누락·중복 0)** | 7-2 |
+| 7-4 | ✨ 내 위치 + Security (완료) | `/api/rankings/me`, `ArtworkRankingSource.findBestOf`·`countPending`, Security 공개 목록 앞에 `authenticated()` | MockMvc 10건: 타인 작품 포함 순위·total, 자격 없으면 `best null`, `pending` 집계(행 없는 작품 20회), 숨긴 작품 양쪽 제외, 스타일 분리, **비로그인 401(규칙 제거 시 500 재현 확인)**, 목록 두 개는 공개 유지 | 7-3 |
 | 7-5 | ✨ gallery 연동 (`ArtworkRatingLookup`) | `WorkDetailResponse` Rating 필드, `sort=rating`, D19 | 통합: 상세 응답 Rating 채움, 정렬, 첫 경기 후 대표 스타일 변경 거부 | 7-2 |
 | 8 | ✨ 시즌 Snapshot | V9 SQL, `SeasonCloseService`, 스케줄러 또는 관리자 트리거, `SeasonController` | 통합: cutoff 이후 표 제외, 자격 미달 `rank null`, 재실행 시 새 version, payload hash 재현 | 7 |
 | 9 | ✨ 안목 게임 | V10 SQL, `GameService`, `GameController` | 통합: 확정 Snapshot 없으면 409, 정답 판정, 중복 답변 409, finish 멱등, PROMPT는 PUBLIC만 | 8 |

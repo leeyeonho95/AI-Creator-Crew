@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.evaluation.application.ArtworkRankingSource.PendingWorks;
 import com.ssafy.aicc.evaluation.application.ArtworkRankingSource.RankedArtwork;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
@@ -131,6 +133,42 @@ public class RankingQueryService {
 			nextCursor = RankingCursor.encode(last.scoreMilli(), last.creatorId());
 		}
 		return new RankingPage<>(items, nextCursor, hasNext, counts.total());
+	}
+
+	/**
+	 * 내 위치와 남은 경기 수(api.md 3.4). `rank`는 3.2와 같은 정렬 기준이며, 내 최고 작품을 cursor 위치로
+	 * 넘겨 집계를 재사용한다 — `beforeCursor`가 자기 자신을 포함하므로 그 값이 곧 순위다.
+	 *
+	 * <p>`delta`는 직전 Snapshot entries와 비교해야 하는데 `ranking_snapshots`가 커밋 8이라 아직 없다.
+	 * 그래서 현재는 항상 null이다. 명세 3.4도 "Snapshot이 없으면 null"이라 계약은 지켜진다.
+	 */
+	@Transactional(readOnly = true)
+	public MyRanking me(long styleTagId, long userId) {
+		if (!styleCatalog.isActiveStyle(styleTagId)) {
+			throw new BusinessException(EvaluationErrorCode.STYLE_NOT_FOUND);
+		}
+		PendingWorks pending = rankingSource.countPending(styleTagId, userId);
+		Optional<RankedArtwork> best = rankingSource.findBestOf(styleTagId, userId);
+		if (best.isEmpty()) {
+			return new MyRanking(null, pending);
+		}
+
+		RankedArtwork row = best.get();
+		RankingCounts counts = rankingSource.count(styleTagId, new Position(row.ratingMilli(), row.artworkId()));
+		Integer points = RatingDisclosure.publicPoints(row.ratingMilli(), row.matchCount());
+		if (points == null) {
+			throw new IllegalStateException("best artwork must be past the disclosure threshold: " + row.artworkId());
+		}
+		ArtworkSummary summary = summaryLookup.findByIds(Set.of(row.artworkId())).get(row.artworkId());
+		return new MyRanking(
+				new MyRanking.BestWork(
+						row.artworkId(),
+						summary == null ? null : summary.mediumUrl(),
+						counts.beforeCursor(),
+						counts.total(),
+						points,
+						null),
+				pending);
 	}
 
 	private RankedWork toRankedWork(long rank, RankedArtwork row, ArtworkSummary summary) {

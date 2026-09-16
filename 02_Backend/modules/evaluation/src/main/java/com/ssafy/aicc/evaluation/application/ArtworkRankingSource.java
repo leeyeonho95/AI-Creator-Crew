@@ -1,6 +1,7 @@
 package com.ssafy.aicc.evaluation.application;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 
@@ -21,6 +22,26 @@ public interface ArtworkRankingSource {
 	 */
 	RankingCounts count(long styleTagId, Position after);
 
+	/**
+	 * 이 스타일에서 해당 창작자의 최고 자격 작품. 자격 조건은 {@link #findPage}와 같아야 한다 —
+	 * 다르면 `rank`를 매길 수 없는 작품이 `best`로 나온다(api.md 3.4).
+	 */
+	Optional<RankedArtwork> findBestOf(long styleTagId, long creatorId);
+
+	/** 아직 20회를 못 채워 랭킹에 오르지 못한 그 창작자의 공개 작품 집계. */
+	PendingWorks countPending(long styleTagId, long creatorId);
+
 	record RankedArtwork(long artworkId, long ratingMilli, long wins, long losses, long matchCount) {
+	}
+
+	/**
+	 * @param works          20회 미만인 공개 작품 수
+	 * @param matchesNeeded  각 작품의 `20 - matchCount` 합. 경기가 없는 작품은 20으로 센다
+	 */
+	record PendingWorks(int works, long matchesNeeded) {
+
+		static PendingWorks none() {
+			return new PendingWorks(0, 0L);
+		}
 	}
 }

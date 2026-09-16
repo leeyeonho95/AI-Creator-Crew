@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3.1(작품 Rating 조회)은 커밋 7-1, 3.2(작품 랭킹)는 7-2, 3.3(창작자 랭킹)은 7-3으로 구현 완료다. 3.4와 4·5절은 **구현 예정**이며 커밋 7-4~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
+2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3절(Rating·랭킹)은 커밋 7-1~7-4로 **구현 완료**다. 4·5절(시즌, 안목 게임)은 **구현 예정**이며 커밋 8~9다. gallery 상세·정렬에 Rating을 채우는 연동은 커밋 7-5로 남아 있다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
 
 ## 1. 공통 규칙
 
@@ -291,15 +291,23 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 | | 작품 랭킹(3.2) | 창작자 랭킹(3.3) |
 | --- | --- | --- |
 | `hidden = true` | 제외 | **점수에 포함** |
-| `status = 'WITHDRAWN'` | 제외 | **점수에 포함** |
+| `status = 'WITHDRAWN'` | 제외 | 제외 |
 | 경기 수 | 20회 이상 | 20회 이상 |
 | 최소 작품 수 | — | 3작 |
 
-숨기거나 내려서 점수를 세탁하지 못하게 하려는 것이다(체인 3-3). 명세 초안은 숨긴 작품만 언급했으나 `WITHDRAWN`도 같은 이유로 포함한다 — 3.1이 내려간 작품의 Rating도 돌려주는 것과 일관된다.
+숨긴 작품 포함은 README 3.5 정책표(체인 3-3)가 정본이다.
+
+내려간 작품은 처음에 같은 이유로 넣었다가 검수에서 근거가 반대임을 지적받아 되돌렸다. 점수가 **상위 3작 평균**이라 작품을 더 넣으면 점수는 오르기만 한다 — 숨기거나 내려서 점수를 올릴 수는 없으므로 "세탁 방지"는 이 지표에 성립하지 않는다. 내린 작품을 포함하면 오히려 그 성적이 공개 점수에 영구히 남아 뺄 방법이 없다(저작권 신고로 내린 경우 등). 정본에 없는 확장이므로 `ACTIVE`만 둔다.
+
+> 기획 확인 필요: "숨긴 작품을 점수에 포함한다"(체인 3-3)는 규칙도 상위 3작 평균에서는 세탁을 막는 효과가 없다. 오히려 숨긴 작품 덕에 3작 최소 조건을 채우거나 점수가 오를 수 있다. 전 작품 평균을 전제로 쓴 규칙으로 보이며, 지표가 바뀐 만큼 재확인이 필요하다.
 
 **대표 작품(`topWorkId`)은 공개 작품에서만 고른다.** 자격 작품 중 `ACTIVE AND hidden = false`인 최고 점수 작품이며, 전부 비공개면 `topWorkId`·`topThumbUrl`이 null이다. 숨긴 작품의 썸네일을 내보내면 창작자가 숨긴 의도를 깨기 때문이다. 그래서 점수 1위 작품과 대표 작품이 다를 수 있다.
 
-처리: 창작자별 자격 작품에 `ROW_NUMBER()`로 순번을 매기고 상위 3작만 남겨 `SUM(rating_milli) / 3`으로 평균을 낸다. 정수 나눗셈이라 0 방향 절단이며 부동소수를 쓰지 않아 cursor 위치가 흔들리지 않는다. 3작 미만은 `HAVING`에서 걸러진다. 정렬은 `score_milli DESC, user_id ASC`. `rank`는 3.2와 같이 페이지마다 집계로 구한다.
+처리: 창작자별 자격 작품에 `ROW_NUMBER()`로 순번을 매기고 상위 3작만 남겨 평균을 낸다. 3작 미만은 `HAVING`에서 걸러진다. 정렬은 `score_milli DESC, user_id ASC`. `rank`는 3.2와 같이 페이지마다 집계로 구한다.
+
+평균은 `CAST(SUM(rating_milli) AS bigint) / CAST(3 AS bigint)`로 낸다. **두 캐스트가 꼭 필요하다** — PostgreSQL의 `sum(bigint)`는 bigint가 아니라 `numeric`을 반환하므로 캐스트 없이 나누면 소수가 남고, Java가 절단한 정수로 만든 cursor와 DB 안의 소수 값이 어긋나 같은 점수대의 창작자가 페이지에서 **영구히 누락**되고 `rank`가 부풀려진다(커밋 7-3 검수에서 발견). `(SUM(...) / 3)::bigint`로는 고칠 수 없다 — numeric을 bigint로 캐스트하면 절단이 아니라 반올림이다.
+
+> 성능: 창작자 랭킹은 window function 뒤에 `LIMIT`이 오므로 인덱스로 줄일 수 없고, `count`와 `findPage`가 CTE를 각각 실행한다. 자격 작품 5만 건에서 쿼리당 약 100ms(측정), 요청당 약 200ms다. `scored`에 `COUNT(*) OVER ()`와 `ROW_NUMBER() OVER (...)`를 붙여 한 쿼리로 합치면 절반이 된다. 명세가 예고한 Snapshot 집계 테이블로 옮기기 전의 중간 개선안이다.
 
 요청 시 계산한다. 느려지면 Snapshot 마감 시 집계 테이블로 옮긴다.
 
@@ -318,14 +326,18 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 
 ### 3.4 `GET /api/rankings/me?style=3` — USER
 
-내 위치와 변화량이다(RTG-08).
+구현 완료(커밋 7-4). 내 위치와 변화량이다(RTG-08).
+
+**Security 주의**: GET 공개 목록의 `/api/rankings/**`가 이 경로도 덮어 비로그인 호출이 통과했고, 인증 주체가 null이 되어 500이 나갔다. 공개 목록보다 **앞에** `GET /api/rankings/me`를 `authenticated()`로 잡아 401이 되게 고쳤다(커밋 7-4). 매처는 순서대로 평가되므로 순서가 규칙의 일부다.
 
 처리:
 
-1. 내 작품 중 이 스타일에서 20회 이상인 것의 최고 Rating 작품을 찾는다. 없으면 `best = null`.
-2. `rank`는 3.2와 같은 정렬에서의 위치, `total`은 자격 작품 수.
-3. `delta`는 현재 `rating`에서 직전 Snapshot entries의 같은 작품 `rating`을 뺀 값. Snapshot이 없거나 그 작품이 없으면 `null`.
-4. `pending.works`는 20회 미만인 내 `ACTIVE` 작품 수, `matchesNeeded`는 각 작품의 `20 − matchCount` 합.
+1. 내 작품 중 이 스타일에서 20회 이상이고 **공개 상태(`ACTIVE`, 비숨김)** 인 것의 최고 Rating 작품을 찾는다. 없으면 `best = null`. 3.2의 자격 조건과 같아야 `rank`를 매길 수 있다.
+2. `rank`는 3.2와 같은 정렬에서의 위치, `total`은 자격 작품 수. 내 최고 작품을 cursor 위치로 넘겨 3.2의 집계 쿼리를 재사용한다 — `beforeCursor`가 자기 자신을 포함하므로 그 값이 곧 순위다.
+3. `delta`는 현재 `rating`에서 직전 Snapshot entries의 같은 작품 `rating`을 뺀 값. **`ranking_snapshots`가 커밋 8이라 현재는 항상 `null`이다.** 명세도 "Snapshot이 없으면 null"이라 계약은 지켜진다.
+4. `pending.works`는 20회 미만인 내 **공개** 작품 수, `matchesNeeded`는 각 작품의 `20 − matchCount` 합이다. `artwork_ratings` 행이 없는 작품은 0회로 세어 20이 필요하다. 숨긴 작품은 애초에 랭킹에 오르지 못하므로 양쪽 모두에서 빼 — "몇 경기 더 필요한가"가 오해를 주지 않게 한다.
+
+자격을 채운 작품은 `pending`에 없고, 못 채운 작품은 `best`가 될 수 없다. 두 값이 같은 작품을 두 번 세지 않는다.
 
 응답 `200`:
 
@@ -490,6 +502,7 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 | 경로 | 변경 |
 | --- | --- |
 | `GET /api/works/*/rating` | 공개 목록에 추가(커밋 6에서 반영). 기존 `/api/works/*` 패턴은 두 segment를 매칭하지 않는다 |
+| `GET /api/rankings/me` | 공개 목록 **앞에** `authenticated()` 추가(커밋 7-4). `/api/rankings/**`가 이 경로까지 열어 두면 인증 주체가 null이 되어 500이 샌다 |
 | `GET /api/rankings/**`, `/api/seasons/**`, `/api/play/demo` | 이미 공개 목록에 있음 |
 | `/api/games/**`, 나머지 `/api/play/**` | 기본 규칙(인증 필수) |
 | `POST /api/admin/seasons/close` | 기존 `/api/admin/**` ADMIN 규칙 |
@@ -501,8 +514,8 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 | `/api/play/availability`, `/today`, `/start`, `/{sid}/next`, `/demo` | `PlayController` (구현) | `PlayService` |
 | `/api/play/{sid}/pick` | `PlayController` (구현) | `VotePickService` → `VotePickTransaction` |
 | `/api/play/{sid}/finish` | `PlayController` (구현) | `PlayFinishService` → `PlayFinishTransaction` |
-| `/api/works/{id}/rating` | `RatingController` | `RatingQueryService` |
-| `/api/rankings/*` | `RankingController` | `RankingQueryService` |
+| `/api/works/{id}/rating` | `RatingController` (구현) | `RatingQueryService` |
+| `/api/rankings/works`, `/creators`, `/me` | `RankingController` (구현) | `RankingQueryService` |
 | `/api/seasons/*`, `/api/admin/seasons/close` | `SeasonController`, `AdminSeasonController` | `SeasonQueryService`, `SeasonCloseService` |
 | `/api/games/*` | `GameController` | `GameService` → `GameSetTransaction` |
 
