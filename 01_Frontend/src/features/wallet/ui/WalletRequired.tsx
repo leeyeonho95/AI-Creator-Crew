@@ -14,14 +14,25 @@ import { useWalletConnection } from '../model/useWalletConnection'
  *   ① 설치        window.ethereum 이 있는가
  *   ② 연결        주소를 실제로 얻었는가 — 계정에 묶을 값이다 (Jira -219)
  *
- * ②를 여기서 끝내는 이유는 OAuth 때문이다. 소셜 로그인은 리다이렉트로 나갔다
- * 돌아오는데, 그 와중에 지갑 팝업을 띄우면 흐름이 끊긴다. 나가기 전에 주소를
- * 확보해두면 OAuth 요청에 그대로 실어 보낼 수 있다.
+ * ②를 여기서 끝내는 이유는 **지갑 없는 계정이 만들어지면 그 계정은 토큰을 한 개도
+ * 받을 수 없기 때문**이다. `claimSessionReward(address voter, ...)` 처럼 컨트랙트가
+ * 주소를 인자로 받아서, 주소가 없으면 호출 자체가 성립하지 않는다.
+ *
+ * ⚠ 2026-09-15 정정 (가상용님 지적). 예전 주석은 "나가기 전에 주소를 확보해두면
+ *   OAuth 요청에 실어 보낼 수 있다" 고 적었는데 **틀렸다.** 실제 OAuth 는
+ *   `GET /api/auth/{provider}/login` 으로 브라우저를 통째로 보내는 리다이렉트라
+ *   요청 본문이 없다 — 실어 보낼 자리가 없다.
+ *
+ *   주소는 복귀한 뒤에 따로 보낸다. 리다이렉트로 돌아오면 페이지가 새로 뜨지만
+ *   `eth_accounts` 가 팝업 없이 주소를 복원하므로(getConnectedAddress) 사용자를
+ *   다시 귀찮게 하지 않는다.
  *
  * 데스크톱 웹만 대상으로 한다 (2026-09-14 결정).
  *
- * ⚠ 이건 안내일 뿐이다. 진짜 보장은 BE 가 walletAddress 없는 계정 생성을
- *    거부하는 것이다 — Jira -219.
+ * ⚠ 이건 안내일 뿐이다. 브라우저에서 우회할 수 있다. 진짜 보장은 BE 가
+ *    walletAddress 를 받아 저장하는 것이다 — Jira -219.
+ *    현재 `GET /api/users/me` 응답에 walletAddress 가 없어서(백엔드 계약 확인,
+ *    2026-09-15) 게이트가 받아낸 주소를 보낼 곳이 아직 없다.
  */
 
 export function WalletRequired({ children }: { children: ReactNode }) {
@@ -76,7 +87,7 @@ function ConnectGuide({ wallet }: { wallet: ReturnType<typeof useWalletConnectio
 function Shell({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-sm text-center">
-      <h1 className="mb-1 text-2xl text-ink">{title}</h1>
+      <h1 className="mb-1 font-display text-3xl text-ink">{title}</h1>
       <p className="mb-8 text-sm text-ink-2">{lead}</p>
       <div className="space-y-3">{children}</div>
       <p className="mt-8 text-xs text-mute">

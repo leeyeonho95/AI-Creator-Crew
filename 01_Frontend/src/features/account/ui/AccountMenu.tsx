@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
+import { useLogout } from '../api/auth'
 import type { Me } from '@/shared/api/schema'
 
 /* 계정 메뉴.
@@ -10,6 +11,8 @@ import type { Me } from '@/shared/api/schema'
  *
  * **관리자면 「운영 콘솔」이 여기에 생긴다.** 네브바에는 안 넣는다.
  * 서비스를 쓰다가 실수로 운영 화면에 들어가는 경로를 만들지 않기 위해서다.
+ *
+ * 로그아웃은 **맨 아래 따로** 둔다. 다른 항목 사이에 끼워 두면 잘못 누른다.
  */
 
 interface AccountMenuProps {
@@ -19,6 +22,7 @@ interface AccountMenuProps {
 }
 
 export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
+  const logout = useLogout()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -47,7 +51,7 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="계정 메뉴"
-        className="relative block size-8 rounded-full bg-sand ring-2 ring-ink/0 transition hover:ring-ink/100"
+        className="relative block size-8 rounded-full bg-sunken ring-2 ring-ink/0 transition hover:ring-ink/100"
       >
         {me.profileImage && (
           <img src={me.profileImage} alt="" className="size-full rounded-full object-cover" />
@@ -60,7 +64,7 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-10 z-20 w-56 overflow-hidden rounded-sm border border-line-2 bg-surface shadow-lg"
+          className="absolute right-0 top-10 z-[var(--z-menu)] w-56 overflow-hidden border border-ink bg-surface"
         >
           <div className="border-b border-line px-4 py-3">
             <p className="text-ink">{me.nickname}</p>
@@ -79,7 +83,12 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
           </Group>
 
           <Group>
-            <Item to={PATH.ME_WALLET} trailing={`${me.tokenBalance.toLocaleString()} T`}>
+            <Item
+              to={PATH.ME_WALLET}
+              trailing={
+                me.tokenBalance === undefined ? undefined : `${me.tokenBalance.toLocaleString()} T`
+              }
+            >
               토큰 내역
             </Item>
             <Item to={PATH.ME_SETTINGS}>내 정보</Item>
@@ -90,6 +99,22 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
               <Item to={PATH.ADMIN}>운영 콘솔</Item>
             </Group>
           )}
+
+          {/* 메뉴의 맨 아래. 다른 항목과 붙여 두면 잘못 누른다 */}
+          <Group>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                logout.mutate()
+              }}
+              disabled={logout.isPending}
+              className="block w-full px-4 py-2 text-left text-sm text-ink-2 transition hover:bg-sunken hover:text-ink disabled:opacity-50"
+            >
+              {logout.isPending ? '로그아웃 중' : '로그아웃'}
+            </button>
+          </Group>
         </div>
       )}
     </div>
@@ -119,7 +144,7 @@ function Item({
     >
       <span>{children}</span>
       {badge !== undefined && badge > 0 && (
-        <span className="rounded-full bg-accent px-1.5 py-0.5 font-mono text-[10px] leading-none text-accent-fg">
+        <span className="bg-accent px-1.5 py-0.5 font-mono text-[10px] leading-none text-accent-fg">
           {badge}
         </span>
       )}

@@ -17,6 +17,10 @@ import { VoteArena } from './VoteArena'
  * 그래서 서버로 선택을 보내지도 않는다 — 화면 안에서만 산다.
  */
 
+/** 체험판 높이. 랜딩 한복판에 끼는 것이라 화면 높이로 재면 안 된다 —
+ *  스크롤 위치에 따라 이미지 크기가 달라진다 */
+const DEMO_HEIGHT = 460
+
 export function DemoVote() {
   const { data } = useQuery({
     queryKey: ['play', 'demo'],
@@ -34,7 +38,7 @@ export function DemoVote() {
     return (
       <div className="space-y-6 text-center">
         <div>
-          <p className="font-mono text-xs tracking-widest text-mute">체험 종료</p>
+          <p className="font-mono text-xs text-mute">체험 종료</p>
           <h3 className="mt-2 text-xl text-ink">이게 당신이 고른 것들입니다</h3>
         </div>
 
@@ -83,6 +87,7 @@ export function DemoVote() {
       <VoteArena
         pair={current}
         onPick={(id) => setPicks((p) => [...p, id === current.a.workId ? current.a : current.b])}
+        maxHeight={DEMO_HEIGHT}
       />
     </div>
   )

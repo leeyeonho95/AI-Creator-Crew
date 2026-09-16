@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from 'react-router'
 import { router } from './app/router'
+import { setAuthLostHandler } from './shared/api/client'
+import { meQueryKey } from './features/account/model/session'
+import { ThemeSwitch } from './shared/ui/ThemeSwitch'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -44,6 +47,19 @@ async function prepare() {
   }
 }
 
+/* 토큰 갱신까지 실패했을 때.
+ *
+ * **여기서 캐시를 통째로 비우면 안 된다.** clear() 는 붙어 있는 쿼리까지
+ * 지우고, 지워진 쿼리는 곧바로 다시 부른다. 그 요청이 또 401 이라 여기로
+ * 돌아오고 다시 비운다 — 실제로 /users/me 를 8 초에 197 번 불렀다.
+ * 남의 데이터를 치우는 건 로그아웃 뮤테이션이 이미 하고 있다.
+ *
+ * 화면을 강제로 옮기지도 않는다. 보호된 경로는 라우터 가드가 비로그인을
+ * 보고 알아서 로그인으로 보낸다 — 두 군데서 밀면 뒤로가기가 꼬인다. */
+setAuthLostHandler(() => {
+  queryClient.setQueryData(meQueryKey, null)
+})
+
 const root = document.getElementById('root')
 if (!root) throw new Error('#root 를 찾을 수 없다')
 
@@ -53,6 +69,8 @@ prepare().then(() => {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
+        {/* 시안 전환기. 목과 같이 개발 빌드에만 붙는다 */}
+        {import.meta.env.DEV && <ThemeSwitch />}
       </QueryClientProvider>
     </StrictMode>,
   )

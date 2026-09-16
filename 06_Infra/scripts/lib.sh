@@ -21,7 +21,18 @@ REPO_ROOT="$(dirname "$INFRA_DIR")"
 DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
-APP_SERVICES="frontend backend ml chain-listener"
+# chain-listener 는 2026-09-16 현재 일시 제외다.
+#
+# 리스너가 기동 시 ADMIN_PRIVATE_KEY 형식을 검증하고 즉시 종료하는데,
+# 아직 정산용 지갑이 정해지지 않아 .env 가 자리표시자다. restart: unless-stopped
+# 와 겹쳐 무한 재시작이 되고, Verify 가 실패해 backend·frontend 배포까지
+# 통째로 롤백된다. 리스너 하나 때문에 나머지가 못 나가는 상황을 막는다.
+#
+# 재개 조건 — 아래 둘이 끝나면 목록에 다시 넣는다.
+#   1. 정산용 지갑 생성 후 /srv/a302/{dev,prod}/.env 의 ADMIN_PRIVATE_KEY 설정
+#   2. SeasonRegistry 의 sealer 권한을 그 주소에 부여 (현재는 배포자 지갑)
+# docker-compose.yml 의 chain-listener profiles 도 함께 되돌려야 한다.
+APP_SERVICES="frontend backend ml"
 
 # 배포하지 않고 테스트만 돌리는 대상.
 #
@@ -162,7 +173,7 @@ validate_env() {
     local errors=0 v key
 
     # 비어 있으면 안 되는 것들
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD; do
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -181,12 +192,21 @@ validate_env() {
         errors=$((errors + 1))
     fi
 
-    # HS256 서명은 256비트 미만이면 jjwt 가 WeakKeyException 을 던진다.
-    v="$(env_value JWT_SECRET)"
-    if [ -n "$v" ] && [ "${#v}" -lt 32 ]; then
-        warn "${ENV_FILE}: JWT_SECRET 은 32자 이상이어야 한다 (현재 ${#v}자)"
+    # HS256 서명 키. 백엔드가 Base64 로 디코딩한 뒤 32바이트 이상인지 본다.
+    # 32바이트를 Base64 로 담으려면 44자가 필요하다. hex 를 그냥 넣으면 여기서 걸린다.
+    #   openssl rand -base64 48
+    v="$(env_value JWT_SECRET_BASE64)"
+    if [ -n "$v" ] && [ "${#v}" -lt 44 ]; then
+        warn "${ENV_FILE}: JWT_SECRET_BASE64 는 Base64 44자 이상이어야 한다 (현재 ${#v}자). openssl rand -base64 48"
         errors=$((errors + 1))
     fi
+
+    # 끝에 슬래시가 있으면 compose 가 "//" 나 "//login" 을 만든다.
+    v="$(env_value PUBLIC_BASE_URL)"
+    case "$v" in
+        */) warn "${ENV_FILE}: PUBLIC_BASE_URL 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
 
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.

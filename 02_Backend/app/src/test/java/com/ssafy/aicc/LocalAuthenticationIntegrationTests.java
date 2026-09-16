@@ -24,7 +24,11 @@ import com.ssafy.aicc.identity.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "aicc.security.local-auth.key=integration-test-key")
+// 닉네임을 명시해 로컬 .env(LOCAL_AUTH_NICKNAME)가 테스트 결과에 섞이지 않게 한다.
+@SpringBootTest(properties = {
+		"aicc.security.local-auth.key=integration-test-key",
+		"aicc.security.local-auth.nickname=로컬 개발자"
+})
 @AutoConfigureMockMvc
 class LocalAuthenticationIntegrationTests {
 

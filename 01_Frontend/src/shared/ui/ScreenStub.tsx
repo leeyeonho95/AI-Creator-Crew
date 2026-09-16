@@ -12,9 +12,9 @@ interface ScreenStubProps {
 export function ScreenStub({ sc, title, path }: ScreenStubProps) {
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
-      <span className="font-mono text-xs tracking-widest text-mute">{sc}</span>
-      <h1 className="text-2xl text-ink">{title}</h1>
-      <code className="rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs text-ink-2">
+      <span className="font-mono text-xs text-mute">{sc}</span>
+      <h1 className="font-display text-3xl text-ink">{title}</h1>
+      <code className="border border-line bg-surface px-3 py-1 font-mono text-xs text-ink-2">
         {path}
       </code>
       <p className="mt-2 text-sm text-mute">아직 만들지 않았다</p>

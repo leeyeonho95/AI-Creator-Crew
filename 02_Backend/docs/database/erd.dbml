@@ -1,6 +1,6 @@
 Project aicc_backend {
   database_type: 'PostgreSQL'
-  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 자유 투표, Rating/Ranking, 퀘스트 진행, 블록체인 봉인. Topic은 후순위 확장이다.'
+  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 자유 투표, Rating/Ranking, 투표 세션, 시즌 Snapshot, 안목 게임, 블록체인 봉인. Topic은 후순위 확장으로 정의만 보존한다.'
 }
 
 Enum user_role {
@@ -33,10 +33,12 @@ Enum vote_result {
   SKIPPED
 }
 
-Enum mission_status {
-  IN_PROGRESS
-  COMPLETED
-  REWARDED
+Enum topic_status {
+  DRAFT
+  PUBLISHED
+  FINALIZING
+  CLOSED
+  CANCELLED
 }
 
 Enum snapshot_status {
@@ -101,6 +103,27 @@ Table auth_identities {
   indexes {
     (provider, provider_user_id) [unique, name: 'uk_auth_provider_user']
   }
+}
+
+Table topics {
+  id bigint [pk, increment]
+  created_by bigint [not null]
+  title varchar(150) [not null]
+  description text [not null]
+  evaluation_criteria text [not null]
+  status topic_status [not null, default: 'DRAFT']
+  submission_start_at timestamptz [not null]
+  submission_end_at timestamptz [not null]
+  vote_start_at timestamptz [not null]
+  vote_end_at timestamptz [not null]
+  max_file_size_bytes bigint [not null]
+  allowed_file_types jsonb [not null]
+  policy_version varchar(50) [not null]
+  status_reason varchar(500)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  Note: '후순위 확장(2026-09-14 결정). 정의만 보존하며 migration·FK·API는 만들지 않는다. artworks.topic_id도 없다.'
 }
 
 Table artworks {
@@ -196,77 +219,88 @@ Table artwork_tags {
   }
 }
 
+Table play_sessions {
+  id bigint [pk, increment]
+  session_key varchar(64) [not null, unique, note: 'Redis 세션 식별자. start 응답의 sessionId']
+  user_id bigint [not null]
+  style_tag_id bigint [not null]
+  mode varchar(20) [not null, note: 'RECOMMENDED, RECENT, TOP']
+  target_pairs int [note: 'null이면 계속 모드']
+  completed_pairs int [not null, default: 0]
+  status varchar(20) [not null, default: 'IN_PROGRESS', note: 'IN_PROGRESS, COMPLETED']
+  reward_claim_id bigint [unique, note: '보상 요청 시 reward_claim_id_seq에서 발급. 온체인 멱등키. game_sets와 공유']
+  started_at timestamptz [not null]
+  finished_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (user_id, started_at)
+    (style_tag_id, finished_at)
+  }
+  Note: '첫 pick에서 생성한다. 화면 진입·새로고침만으로는 만들지 않는다.'
+}
+
 Table votes {
   id bigint [pk, increment]
+  play_session_id bigint [not null]
   voter_id bigint [not null]
   style_tag_id bigint [not null, note: '발급 당시 대표 STYLE 범위']
-  artwork_a_id bigint [not null]
-  artwork_b_id bigint [not null]
+  artwork_a_id bigint [not null, note: '화면 왼쪽']
+  artwork_b_id bigint [not null, note: '화면 오른쪽']
   selected_artwork_id bigint
   result vote_result [not null]
-  pair_token_hash char(64) [not null, unique, note: 'Redis pair 1회 소비와 멱등성 검증용']
-  processing_sequence bigint [not null, unique]
-  vote_batch_id bigint
-  leaf_index int
-  leaf_hash char(64)
+  pair_token_hash char(64) [not null, unique, note: 'SHA-256(pairId). 멱등 재전송 방지']
+  processing_sequence bigint [unique, note: 'Rating 적용 순서. vote_processing_seq. SKIPPED는 null']
+  response_time_ms int
+  gold_standard boolean [not null, default: false]
+  vote_batch_id bigint [note: 'Stage 6에서 nullable ALTER로 추가']
+  leaf_index int [note: 'Stage 6']
+  leaf_hash char(64) [note: 'Stage 6']
   voted_at timestamptz [not null]
   indexes {
     (voter_id, voted_at)
-    (style_tag_id, voted_at)
-    (vote_batch_id, leaf_index) [unique]
+    (style_tag_id, processing_sequence)
     (artwork_a_id, voted_at)
     (artwork_b_id, voted_at)
+    (play_session_id, voted_at)
+    (vote_batch_id, leaf_index) [unique]
   }
-  Note: '미완료 pair는 Redis TTL로 관리하고 제출된 결과만 영구 저장한다.'
+  Note: '불변 이벤트. updated_at 없음. 노출 순서 그대로 저장하고 export 시 작은 ID를 A로 정규화한다.'
 }
 
 Table artwork_ratings {
   artwork_id bigint [pk]
-  rating decimal(12,4) [not null]
+  rating_milli bigint [not null, default: 1000000, note: '1/1000 단위 정수. 하한 0. 기술 스펙 4-2']
   wins bigint [not null, default: 0]
   losses bigint [not null, default: 0]
   comparison_count bigint [not null, default: 0]
   algorithm_version varchar(50) [not null]
   updated_at timestamptz [not null]
-  version bigint [not null, default: 0]
-  Note: '작품별 현재값. 일반 작품은 대표 STYLE 범위에서 동일 초기값으로 시작한다.'
+  indexes {
+    (rating_milli, artwork_id)
+    comparison_count
+  }
+  Note: '첫 경기 트랜잭션에서 지연 생성. SELECT FOR UPDATE 잠금. 스타일은 artwork_tags.primary_style로 join한다.'
 }
 
 Table rating_history {
   id bigint [pk, increment]
   vote_id bigint [not null]
   artwork_id bigint [not null]
-  rating_before decimal(12,4) [not null]
-  rating_after decimal(12,4) [not null]
-  rating_delta decimal(12,4) [not null]
-  outcome varchar(10) [not null]
+  rating_before_milli bigint [not null]
+  rating_after_milli bigint [not null]
+  rating_delta_milli bigint [not null]
+  outcome varchar(10) [not null, note: 'WIN, LOSS']
+  k_factor_milli int [not null, note: '32000 또는 16000']
+  match_count_before bigint [not null]
   algorithm_version varchar(50) [not null]
   processing_sequence bigint [not null]
   created_at timestamptz [not null]
   indexes {
     (vote_id, artwork_id) [unique, name: 'uk_rating_history_vote_artwork']
-    (artwork_id, created_at)
+    (artwork_id, processing_sequence)
   }
-}
-
-Table user_mission_progress {
-  id bigint [pk, increment]
-  user_id bigint [not null]
-  mission_code varchar(50) [not null]
-  period_date date [not null]
-  progress_count int [not null, default: 0]
-  target_count int [not null]
-  status mission_status [not null, default: 'IN_PROGRESS']
-  completed_at timestamptz
-  rewarded_at timestamptz
-  created_at timestamptz [not null]
-  updated_at timestamptz [not null]
-  version bigint [not null, default: 0]
-  indexes {
-    (user_id, mission_code, period_date) [unique, name: 'uk_user_mission_period']
-    (status, period_date)
-  }
-  Note: '매일 미리 만들지 않고 해당 기간 첫 유효 행동에서 지연 생성한다.'
 }
 
 Table ranking_snapshots {
@@ -274,10 +308,14 @@ Table ranking_snapshots {
   style_tag_id bigint [not null]
   snapshot_version int [not null]
   status snapshot_status [not null, default: 'CREATED']
+  period_start_at timestamptz [not null]
+  period_end_at timestamptz [not null]
   cutoff_sequence bigint [not null]
   algorithm_version varchar(50) [not null]
   ranking_policy_version varchar(50) [not null]
   eligible_count int [not null]
+  match_count int [not null]
+  work_count int [not null]
   canonical_payload text [not null]
   payload_hash char(64) [not null]
   created_at timestamptz [not null]
@@ -285,21 +323,58 @@ Table ranking_snapshots {
     (style_tag_id, snapshot_version) [unique, name: 'uk_snapshot_style_version']
     payload_hash
   }
+  Note: 'period_*, match_count, work_count는 SeasonRegistry.sealSeason 인자와 1:1. 정정은 새 snapshot_version으로만.'
 }
 
 Table ranking_snapshot_entries {
   snapshot_id bigint [not null]
   artwork_id bigint [not null]
-  rank int
+  rank int [note: 'eligible=false면 null']
   percentile decimal(7,4)
-  rating decimal(12,4) [not null]
+  rating_milli bigint [not null]
   wins bigint [not null]
   losses bigint [not null]
   comparison_count bigint [not null]
   eligible boolean [not null]
   indexes {
     (snapshot_id, artwork_id) [pk]
-    (snapshot_id, rank)
+    (snapshot_id, rank) [unique, note: 'rank IS NOT NULL 부분 인덱스']
+  }
+}
+
+Table game_sets {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  game_type varchar(20) [not null, note: 'RATING, PROMPT']
+  source_snapshot_id bigint [not null, note: '문항의 정답 근거. 확정 Snapshot만']
+  status varchar(20) [not null, default: 'IN_PROGRESS', note: 'IN_PROGRESS, COMPLETED']
+  question_count int [not null]
+  correct_count int [not null, default: 0]
+  reward_claim_id bigint [unique, note: 'play_sessions와 같은 시퀀스']
+  started_at timestamptz [not null]
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (user_id, started_at)
+  }
+}
+
+Table game_questions {
+  id bigint [pk, increment]
+  game_set_id bigint [not null]
+  question_no int [not null]
+  artwork_a_id bigint [not null]
+  artwork_b_id bigint [not null]
+  prompt_artwork_id bigint [note: 'PROMPT 게임에서 프롬프트를 보여준 작품. RATING은 null']
+  correct_artwork_id bigint [not null]
+  rating_gap_milli bigint [not null, note: 'Snapshot 기준 두 작품 Rating 차. 보상 차등']
+  user_answer_artwork_id bigint
+  is_correct boolean
+  answered_at timestamptz
+  indexes {
+    (game_set_id, question_no) [unique, name: 'uk_game_question_no']
   }
 }
 
@@ -372,6 +447,10 @@ Ref: artwork_generation_metadata.artwork_id - artworks.id
 Ref: ai_analysis_jobs.artwork_id > artworks.id
 Ref: artwork_tags.artwork_id > artworks.id
 Ref: artwork_tags.tag_id > tags.id
+Ref: topics.created_by > users.id
+Ref: play_sessions.user_id > users.id
+Ref: play_sessions.style_tag_id > tags.id
+Ref: votes.play_session_id > play_sessions.id
 Ref: votes.voter_id > users.id
 Ref: votes.style_tag_id > tags.id
 Ref: votes.artwork_a_id > artworks.id
@@ -381,10 +460,14 @@ Ref: votes.vote_batch_id > vote_batches.id
 Ref: artwork_ratings.artwork_id - artworks.id
 Ref: rating_history.vote_id > votes.id
 Ref: rating_history.artwork_id > artworks.id
-Ref: user_mission_progress.user_id > users.id
 Ref: ranking_snapshots.style_tag_id > tags.id
 Ref: ranking_snapshot_entries.snapshot_id > ranking_snapshots.id
 Ref: ranking_snapshot_entries.artwork_id > artworks.id
+Ref: game_sets.user_id > users.id
+Ref: game_sets.source_snapshot_id > ranking_snapshots.id
+Ref: game_questions.game_set_id > game_sets.id
+Ref: game_questions.artwork_a_id > artworks.id
+Ref: game_questions.artwork_b_id > artworks.id
 Ref: vote_batches.style_tag_id > tags.id
 Ref: blockchain_requests.vote_batch_id - vote_batches.id
 Ref: blockchain_requests.ranking_snapshot_id - ranking_snapshots.id
