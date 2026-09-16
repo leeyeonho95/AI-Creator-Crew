@@ -7,8 +7,11 @@ import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
 /**
- * 작품 랭킹의 cursor. 정렬 키 `rating_milli:artwork_id`를 패딩 없는 base64url로 인코딩한다(api.md 3.2).
- * 정렬이 `rating_milli DESC, artwork_id ASC`이므로 이 두 값이 위치를 유일하게 정한다.
+ * 랭킹 cursor. 정렬 키 두 개를 `정렬값:동률키` 형태로 이어 패딩 없는 base64url로 인코딩한다(api.md 3.2).
+ * 정렬이 항상 `정렬값 DESC, 동률키 ASC`이므로 이 둘이 위치를 유일하게 정한다.
+ *
+ * <p>작품 랭킹은 `rating_milli:artwork_id`, 창작자 랭킹은 `score_milli:user_id`다. 점수는 표시용
+ * 정수가 아니라 1/1000 단위 원값을 쓴다 — 절단한 값으로는 같은 점수 구간에서 위치가 갈리지 않는다.
  */
 public final class RankingCursor {
 
@@ -17,8 +20,8 @@ public final class RankingCursor {
 	private RankingCursor() {
 	}
 
-	public static String encode(long ratingMilli, long artworkId) {
-		String raw = ratingMilli + SEPARATOR + artworkId;
+	public static String encode(long sortValue, long tieBreaker) {
+		String raw = sortValue + SEPARATOR + tieBreaker;
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
 	}
 
@@ -39,7 +42,12 @@ public final class RankingCursor {
 		}
 	}
 
-	/** 이 위치 "다음"부터 읽는다. 위치 자체는 앞 페이지의 마지막 항목이다. */
-	public record Position(long ratingMilli, long artworkId) {
+	/**
+	 * 이 위치 "다음"부터 읽는다. 위치 자체는 앞 페이지의 마지막 항목이다.
+	 *
+	 * @param sortValue  내림차순 정렬 키. 작품은 `rating_milli`, 창작자는 `score_milli`
+	 * @param tieBreaker 오름차순 동률 키. 작품은 `artwork_id`, 창작자는 `user_id`
+	 */
+	public record Position(long sortValue, long tieBreaker) {
 	}
 }

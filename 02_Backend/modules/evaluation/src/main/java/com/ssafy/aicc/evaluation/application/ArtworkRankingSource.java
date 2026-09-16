@@ -23,8 +23,4 @@ public interface ArtworkRankingSource {
 
 	record RankedArtwork(long artworkId, long ratingMilli, long wins, long losses, long matchCount) {
 	}
-
-	/** @param beforeCursor 이 페이지 첫 항목의 `rank`는 이 값 + 1이다 */
-	record RankingCounts(long total, long beforeCursor) {
-	}
 }

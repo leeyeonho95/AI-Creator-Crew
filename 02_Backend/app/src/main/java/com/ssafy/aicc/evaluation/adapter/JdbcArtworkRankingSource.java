@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.application.ArtworkRankingSource;
+import com.ssafy.aicc.evaluation.application.RankingCounts;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
@@ -66,8 +67,8 @@ class JdbcArtworkRankingSource implements ArtworkRankingSource {
 		return jdbcClient.sql(PAGE_SQL)
 				.param("styleTagId", styleTagId)
 				.param("minMatches", RatingDisclosure.RANK_ELIGIBLE_FROM)
-				.param("cursorRating", after == null ? null : after.ratingMilli())
-				.param("cursorArtworkId", after == null ? null : after.artworkId())
+				.param("cursorRating", after == null ? null : after.sortValue())
+				.param("cursorArtworkId", after == null ? null : after.tieBreaker())
 				.param("limit", limit)
 				.query((rs, rowNum) -> new RankedArtwork(
 						rs.getLong("artwork_id"),
@@ -83,8 +84,8 @@ class JdbcArtworkRankingSource implements ArtworkRankingSource {
 		return jdbcClient.sql(COUNT_SQL)
 				.param("styleTagId", styleTagId)
 				.param("minMatches", RatingDisclosure.RANK_ELIGIBLE_FROM)
-				.param("cursorRating", after == null ? null : after.ratingMilli())
-				.param("cursorArtworkId", after == null ? null : after.artworkId())
+				.param("cursorRating", after == null ? null : after.sortValue())
+				.param("cursorArtworkId", after == null ? null : after.tieBreaker())
 				.query((rs, rowNum) -> new RankingCounts(rs.getLong("total"), rs.getLong("before_cursor")))
 				.single();
 	}

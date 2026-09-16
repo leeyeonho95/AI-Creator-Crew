@@ -9,9 +9,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.api.CursorPageResponse;
+import com.ssafy.aicc.evaluation.application.RankedCreator;
 import com.ssafy.aicc.evaluation.application.RankedWork;
 import com.ssafy.aicc.evaluation.application.RankingPage;
 import com.ssafy.aicc.evaluation.application.RankingQueryService;
+import com.ssafy.aicc.evaluation.dto.RankedCreatorResponse;
 import com.ssafy.aicc.evaluation.dto.RankedWorkResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +42,19 @@ public class RankingController {
 	) {
 		RankingPage<RankedWork> page = rankingQueryService.works(style, cursor, limit);
 		List<RankedWorkResponse> items = page.items().stream().map(RankedWorkResponse::from).toList();
+		return ApiResponse.of(
+				CursorPageResponse.withTotal(items, page.nextCursor(), page.hasNext(), page.total()));
+	}
+
+	@Operation(summary = "스타일별 창작자 랭킹")
+	@GetMapping("/creators")
+	public ApiResponse<CursorPageResponse<RankedCreatorResponse>> creators(
+			@RequestParam long style,
+			@RequestParam(required = false) String cursor,
+			@RequestParam(required = false) Integer limit
+	) {
+		RankingPage<RankedCreator> page = rankingQueryService.creators(style, cursor, limit);
+		List<RankedCreatorResponse> items = page.items().stream().map(RankedCreatorResponse::from).toList();
 		return ApiResponse.of(
 				CursorPageResponse.withTotal(items, page.nextCursor(), page.hasNext(), page.total()));
 	}

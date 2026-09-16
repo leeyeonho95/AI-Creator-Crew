@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3.1(작품 Rating 조회)은 커밋 7-1, 3.2(작품 랭킹)는 7-2로 구현 완료다. 3.3~3.4와 4·5절은 **구현 예정**이며 커밋 7-3~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
+2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3.1(작품 Rating 조회)은 커밋 7-1, 3.2(작품 랭킹)는 7-2, 3.3(창작자 랭킹)은 7-3으로 구현 완료다. 3.4와 4·5절은 **구현 예정**이며 커밋 7-4~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
 
 ## 1. 공통 규칙
 
@@ -280,18 +280,41 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 
 ### 3.3 `GET /api/rankings/creators?style=3&cursor=&limit=20` — 공개
 
-창작자 랭킹이다. 점수는 해당 스타일에서 경기 20회 이상인 작품 중 상위 3작 Rating의 평균이다. 3장 미만은 목록에서 제외한다. 숨긴 작품도 계산에 포함한다(성적 세탁 방지).
+구현 완료(커밋 7-3). `CreatorRankingSource` 포트 → `RankingQueryService.creators` → `RankingController`.
 
-처리: 스타일별 자격 작품을 창작자로 묶어 상위 3작 평균을 구한다. 초기 구현은 요청 시 계산하고, 느려지면 Snapshot 마감 시 집계 테이블로 옮긴다. 정렬은 `score DESC, user_id ASC`.
+창작자 랭킹이다. 점수는 해당 스타일에서 경기 20회 이상인 작품 중 상위 3작 Rating의 평균이다. 3장 미만은 목록에서 제외한다(RTG-05).
+
+요청 규칙과 오류는 3.2와 같다. cursor는 `score_milli:user_id`를 base64url로 인코딩한 값이다. 점수는 표시용 정수가 아니라 1/1000 단위 원값을 쓴다 — 절단한 값으로는 같은 점수 구간에서 위치가 갈리지 않는다.
+
+**자격 조건이 3.2와 다르다.**
+
+| | 작품 랭킹(3.2) | 창작자 랭킹(3.3) |
+| --- | --- | --- |
+| `hidden = true` | 제외 | **점수에 포함** |
+| `status = 'WITHDRAWN'` | 제외 | **점수에 포함** |
+| 경기 수 | 20회 이상 | 20회 이상 |
+| 최소 작품 수 | — | 3작 |
+
+숨기거나 내려서 점수를 세탁하지 못하게 하려는 것이다(체인 3-3). 명세 초안은 숨긴 작품만 언급했으나 `WITHDRAWN`도 같은 이유로 포함한다 — 3.1이 내려간 작품의 Rating도 돌려주는 것과 일관된다.
+
+**대표 작품(`topWorkId`)은 공개 작품에서만 고른다.** 자격 작품 중 `ACTIVE AND hidden = false`인 최고 점수 작품이며, 전부 비공개면 `topWorkId`·`topThumbUrl`이 null이다. 숨긴 작품의 썸네일을 내보내면 창작자가 숨긴 의도를 깨기 때문이다. 그래서 점수 1위 작품과 대표 작품이 다를 수 있다.
+
+처리: 창작자별 자격 작품에 `ROW_NUMBER()`로 순번을 매기고 상위 3작만 남겨 `SUM(rating_milli) / 3`으로 평균을 낸다. 정수 나눗셈이라 0 방향 절단이며 부동소수를 쓰지 않아 cursor 위치가 흔들리지 않는다. 3작 미만은 `HAVING`에서 걸러진다. 정렬은 `score_milli DESC, user_id ASC`. `rank`는 3.2와 같이 페이지마다 집계로 구한다.
+
+요청 시 계산한다. 느려지면 Snapshot 마감 시 집계 테이블로 옮긴다.
 
 응답 `200`:
 
 ```json
 {"data": {"items": [
-  {"rank": 1, "handle": "dawnlight", "nickname": "빛나는새벽", "score": 1751, "tier": "DIAMOND",
-   "countedWorks": 3, "topWorkId": "203", "topThumbUrl": "…"}
+  {"rank": 1, "creator": {"userId": "11", "nickname": "빛나는새벽", "isMentor": true},
+   "score": 1751, "tier": "DIAMOND", "countedWorks": 3, "topWorkId": "203", "topThumbUrl": "…"}
 ], "nextCursor": null, "hasNext": false, "total": 12}}
 ```
+
+`countedWorks`는 평균에 들어간 작품 수다. 현재 규칙(상위 3작, 3작 미만 제외)에서는 항상 3이다.
+
+초안은 `handle`과 `nickname`을 평면 필드로 두었으나 `users`에 `handle` 컬럼이 없다. artwork-integration.md 1.1의 조정에 따라 1절 정의·2.6·3.2와 같은 `creator` 객체로 맞췄다(커밋 7-3).
 
 ### 3.4 `GET /api/rankings/me?style=3` — USER
 

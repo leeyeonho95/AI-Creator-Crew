@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.application.ArtworkRankingSource.RankedArtwork;
-import com.ssafy.aicc.evaluation.application.ArtworkRankingSource.RankingCounts;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
@@ -29,16 +28,21 @@ public class RankingQueryService {
 	public static final int DEFAULT_LIMIT = 20;
 	public static final int MAX_LIMIT = 50;
 
+	private static final long MILLI_PER_POINT = 1_000L;
+
 	private final ArtworkRankingSource rankingSource;
+	private final CreatorRankingSource creatorRankingSource;
 	private final ArtworkSummaryLookup summaryLookup;
 	private final StyleCatalog styleCatalog;
 
 	public RankingQueryService(
 			ArtworkRankingSource rankingSource,
+			CreatorRankingSource creatorRankingSource,
 			ArtworkSummaryLookup summaryLookup,
 			StyleCatalog styleCatalog
 	) {
 		this.rankingSource = rankingSource;
+		this.creatorRankingSource = creatorRankingSource;
 		this.summaryLookup = summaryLookup;
 		this.styleCatalog = styleCatalog;
 	}
@@ -82,6 +86,53 @@ public class RankingQueryService {
 		return new RankingPage<>(items, nextCursor, hasNext, counts.total());
 	}
 
+	/**
+	 * 창작자 랭킹 한 페이지(api.md 3.3). 점수는 상위 3작 평균이며 3작 미만인 창작자는 목록에 없다.
+	 *
+	 * <p>점수 계산에는 숨긴 작품과 내려간 작품도 들어간다(성적 세탁 방지). 다만 대표 작품은 공개 작품에서만
+	 * 고르므로, 최고 점수 작품이 숨겨져 있으면 `topWorkId`가 그 아래 공개 작품을 가리키거나 null이 된다.
+	 */
+	@Transactional(readOnly = true)
+	public RankingPage<RankedCreator> creators(long styleTagId, String cursor, Integer limit) {
+		if (!styleCatalog.isActiveStyle(styleTagId)) {
+			throw new BusinessException(EvaluationErrorCode.STYLE_NOT_FOUND);
+		}
+		int pageSize = requireLimit(limit);
+		Position after = RankingCursor.decode(cursor);
+
+		RankingCounts counts = creatorRankingSource.count(styleTagId, after);
+		List<CreatorRankingSource.RankedCreator> rows =
+				creatorRankingSource.findPage(styleTagId, after, pageSize + 1);
+		boolean hasNext = rows.size() > pageSize;
+		List<CreatorRankingSource.RankedCreator> page = hasNext ? rows.subList(0, pageSize) : rows;
+
+		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(topArtworkIds(page));
+		List<RankedCreator> items = new ArrayList<>(page.size());
+		for (int index = 0; index < page.size(); index++) {
+			CreatorRankingSource.RankedCreator row = page.get(index);
+			int score = Math.toIntExact(row.scoreMilli() / MILLI_PER_POINT);
+			ArtworkSummary top = row.topPublicArtworkId() == null
+					? null : summaries.get(row.topPublicArtworkId());
+			items.add(new RankedCreator(
+					counts.beforeCursor() + index + 1,
+					row.creatorId(),
+					row.nickname(),
+					row.isMentor(),
+					score,
+					RatingTier.ofPoints(score).name(),
+					row.countedWorks(),
+					top == null ? null : top.artworkId(),
+					top == null ? null : top.mediumUrl()));
+		}
+
+		String nextCursor = null;
+		if (hasNext) {
+			CreatorRankingSource.RankedCreator last = page.get(page.size() - 1);
+			nextCursor = RankingCursor.encode(last.scoreMilli(), last.creatorId());
+		}
+		return new RankingPage<>(items, nextCursor, hasNext, counts.total());
+	}
+
 	private RankedWork toRankedWork(long rank, RankedArtwork row, ArtworkSummary summary) {
 		Integer points = RatingDisclosure.publicPoints(row.ratingMilli(), row.matchCount());
 		if (points == null) {
@@ -112,6 +163,17 @@ public class RankingQueryService {
 					"limit은 1부터 " + MAX_LIMIT + " 사이여야 합니다.");
 		}
 		return limit;
+	}
+
+	/** 대표 작품이 없는 창작자는 조회 대상에서 빠진다. 전부 숨김·내려간 경우다. */
+	private static Set<Long> topArtworkIds(List<CreatorRankingSource.RankedCreator> rows) {
+		Set<Long> ids = new LinkedHashSet<>(rows.size());
+		for (CreatorRankingSource.RankedCreator row : rows) {
+			if (row.topPublicArtworkId() != null) {
+				ids.add(row.topPublicArtworkId());
+			}
+		}
+		return ids;
 	}
 
 	private static Set<Long> artworkIds(List<RankedArtwork> rows) {

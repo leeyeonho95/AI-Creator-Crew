@@ -446,7 +446,7 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 6 | ✨ 투표 세션 API (완료) | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, `PlayService`·`PlayFinishService`·`PlaySessionGuard`·`RewardPort`·`StyleCatalog`·`RatingDisclosure`, Security 목록. 세부는 [artwork-integration.md](artwork-integration.md) 10절 | MockMvc 46건: 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details, finish 멱등과 보상 1회 청구 | 5 |
 | 7-1 | ✨ 작품 Rating 조회 (완료) | `RatingQueryService`, `RatingController`, `ArtworkStatusLookup` 포트, `ArtworkRatingView` | MockMvc 11건: 9/10/19/20회 경계, 티어 4경계, WITHDRAWN·숨김 200, UPLOAD_PENDING·EXPIRED 404, 조회가 행을 만들지 않음 | 6 |
 | 7-2 | ✨ 작품 랭킹 (완료) | `ArtworkRankingSource` 포트, `RankingQueryService`, `RankingCursor`, `RankingController` | MockMvc 12건: 정렬·동률, 20회 미만 제외, 숨김·내려간 작품 제외, 스타일 분리, cursor 페이지 rank 연속, 페이지 사이 Rating 변동 시 rank 재계산, limit·cursor 검증 | 7-1 |
-| 7-3 | ✨ 창작자 랭킹 | 상위 3작 평균 집계 | 통합: 3작 미만 제외, **숨긴 작품 포함**, 정렬 동률 처리 | 7-2 |
+| 7-3 | ✨ 창작자 랭킹 (완료) | `CreatorRankingSource` 포트, `RankingQueryService.creators`, `handle` → `creator` 객체 문서 정정 | MockMvc 10건: 상위 3작 평균(4작 중 하위 제외), 3작 미만 제외, 20회 미만 제외, **숨김·내려간 작품 점수 포함 + 대표 작품은 공개만**, 전부 비공개면 대표 null, 동률 정렬, cursor rank 연속, 평균 절단 | 7-2 |
 | 7-4 | ✨ 내 위치 + Security | `/api/rankings/me`, `GET /api/rankings/me`를 공개 목록에서 제외 | 통합: 자격 작품 없으면 `best null`, `pending` 집계, 비로그인 401 | 7-3 |
 | 7-5 | ✨ gallery 연동 (`ArtworkRatingLookup`) | `WorkDetailResponse` Rating 필드, `sort=rating`, D19 | 통합: 상세 응답 Rating 채움, 정렬, 첫 경기 후 대표 스타일 변경 거부 | 7-2 |
 | 8 | ✨ 시즌 Snapshot | V9 SQL, `SeasonCloseService`, 스케줄러 또는 관리자 트리거, `SeasonController` | 통합: cutoff 이후 표 제외, 자격 미달 `rank null`, 재실행 시 새 version, payload hash 재현 | 7 |
