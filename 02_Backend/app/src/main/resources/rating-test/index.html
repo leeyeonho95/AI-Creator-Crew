@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rating Local Test</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, Pretendard, system-ui, sans-serif; background: #eef1f5; color: #172033; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { max-width: 1040px; margin: 0 auto; padding: 48px 20px 72px; }
+    h1, h2, p { margin-top: 0; }
+    h1 { margin-bottom: 8px; font-size: 30px; }
+    h2 { margin-bottom: 8px; font-size: 21px; }
+    .subtitle { color: #667085; margin-bottom: 28px; }
+    .panel { background: #fff; border: 1px solid #dfe4eb; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(23,32,51,.06); margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .field { display: grid; gap: 7px; margin: 12px 0; }
+    label { color: #475467; font-size: 14px; font-weight: 600; }
+    input, textarea { width: 100%; border: 1px solid #cbd3df; border-radius: 9px; padding: 11px 12px; background: #fff; color: #172033; font-size: 14px; font-family: inherit; }
+    textarea { min-height: 120px; font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    input:focus, textarea:focus { outline: 3px solid rgba(79,92,229,.15); border-color: #4f5ce5; }
+    button { display: inline-flex; justify-content: center; align-items: center; border: 0; border-radius: 9px; padding: 11px 16px; background: #4f5ce5; color: white; cursor: pointer; font-weight: 700; font-size: 14px; }
+    button:hover { filter: brightness(.96); }
+    button.secondary { background: #eef1f5; color: #344054; }
+    .actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 14px; }
+    .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 18px; font-size: 14px; }
+    .params div { display: grid; gap: 3px; }
+    .params span { color: #667085; font-size: 12px; }
+    .params strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid #e6eaf0; }
+    th:first-child, td:first-child { text-align: left; }
+    thead th { color: #475467; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    .delta-up { color: #16794a; font-weight: 700; }
+    .delta-down { color: #c43245; font-weight: 700; }
+    .tier { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eef1f5; color: #344054; }
+    .tier.GOLD { background: #fff4d6; color: #8a5a00; }
+    .tier.PLATINUM { background: #e6f4ff; color: #0b5cad; }
+    .tier.DIAMOND { background: #efe9ff; color: #5b34c4; }
+    .tier.SILVER { background: #f1f3f6; color: #4b5563; }
+    .tier.BRONZE { background: #f7ebe3; color: #8a4b1f; }
+    .note { color: #667085; font-size: 13px; margin: 8px 0 0; line-height: 1.5; }
+    .feedback { min-height: 20px; margin: 10px 0 0; color: #c43245; font-size: 13px; }
+    .verdict { border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-weight: 650; }
+    .verdict.ok { color: #126b40; background: #e9f8f0; border: 1px solid #bde7ce; }
+    .verdict.fail { color: #a62d3f; background: #fff0f2; border: 1px solid #f3c4cb; }
+    pre { min-height: 92px; margin: 10px 0 0; padding: 14px; border-radius: 9px; background: #111827; color: #d7e0ec; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Rating 로컬 검증</h1>
+  <p class="subtitle">실제 <code>RatingCalculator</code> 빈을 호출해 정수 Elo 계산이 기술 스펙 4-1·4-2와 맞는지 확인합니다. local 프로필에서만 열립니다.</p>
+
+  <section class="panel">
+    <h2>파라미터</h2>
+    <div id="params" class="params">불러오는 중입니다.</div>
+    <p class="note">테이블 해시는 파싱된 값의 정규 직렬화 기준입니다. Blockchain 담당의 참조 테이블과 대조할 때 이 값을 씁니다.</p>
+  </section>
+
+  <section class="panel">
+    <h2>단일 경기 시뮬레이션</h2>
+    <div class="grid">
+      <div>
+        <div class="field"><label for="w-rating">승자 Rating (milli)</label><input id="w-rating" type="number" min="0" value="1000000"></div>
+        <div class="field"><label for="w-matches">승자 경기 수 (이 경기 이전)</label><input id="w-matches" type="number" min="0" value="0"></div>
+      </div>
+      <div>
+        <div class="field"><label for="l-rating">패자 Rating (milli)</label><input id="l-rating" type="number" min="0" value="1600000"></div>
+        <div class="field"><label for="l-matches">패자 경기 수 (이 경기 이전)</label><input id="l-matches" type="number" min="0" value="200"></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="simulate">계산</button>
+      <button class="secondary" data-preset="spec">스펙 예시 (1000/0 vs 1600/200)</button>
+      <button class="secondary" data-preset="equal">동급 첫 경기</button>
+      <button class="secondary" data-preset="boundary">K 경계 (19 vs 20경기)</button>
+      <button class="secondary" data-preset="floor">하한 (0점이 5점을 이김)</button>
+      <button class="secondary" data-preset="truncate">절단 (7 milli 차이)</button>
+    </div>
+    <div id="simulate-feedback" class="feedback"></div>
+    <div id="verdict" class="verdict" hidden></div>
+    <table id="simulate-table" hidden>
+      <thead><tr><th>구분</th><th>이전</th><th>이후</th><th>변화</th><th>K</th><th>경기 수</th><th>점수차</th><th>기대승률</th><th>티어</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>기대승률 조회</h2>
+    <div class="actions" style="align-items: end; margin-top: 0;">
+      <div class="field" style="flex: 1 1 220px; margin: 0;"><label for="diff">점수차 (상대 − 자신)</label><input id="diff" type="number" value="600"></div>
+      <button id="lookup">조회</button>
+    </div>
+    <p id="lookup-result" class="note">±800을 넘는 값은 양 끝으로 포화합니다. 600 → 30653 ppm, 400 → 90909 ppm(91:9)이어야 합니다.</p>
+  </section>
+
+  <section class="panel">
+    <h2>연속 경기 재계산</h2>
+    <p class="note">한 줄에 <code>승자,패자</code>를 적습니다. 모든 작품은 1000000에서 시작하고 순서대로 적용됩니다. 같은 입력을 다시 보내면 결과가 바이트 단위로 같아야 합니다.</p>
+    <div class="field"><label for="replay-input">경기 목록</label><textarea id="replay-input">A,B
+A,C
+B,C
+A,B
+C,A</textarea></div>
+    <div class="actions">
+      <button id="replay">재계산</button>
+      <button class="secondary" id="replay-twice">두 번 실행해 동일성 확인</button>
+    </div>
+    <div id="replay-feedback" class="feedback"></div>
+    <table id="replay-table" hidden>
+      <thead><tr><th>작품</th><th>Rating</th><th>점수</th><th>경기</th><th>승</th><th>패</th><th>티어</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="log-head"><strong>API 응답</strong><button class="secondary" id="copy-log">복사</button></div>
+    <pre id="api-result">아직 요청이 없습니다.</pre>
+  </section>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const SPEC = { winner: 31019, loser: -15509 };
+
+    function cookie(name) {
+      return document.cookie.split('; ').find((row) => row.startsWith(name + '='))?.split('=').slice(1).join('=') ?? '';
+    }
+
+    function showApiResult(output, ok) {
+      const element = $('#api-result');
+      element.textContent = JSON.stringify(output, null, 2);
+      element.style.color = ok ? '#b9f6d1' : '#ffb7c1';
+    }
+
+    async function callApi(url, options = {}) {
+      const started = performance.now();
+      const method = options.method ?? 'GET';
+      const headers = new Headers(options.headers ?? {});
+      if (!['GET', 'HEAD'].includes(method)) {
+        headers.set('Content-Type', 'application/json');
+        const csrf = cookie('AICC_XSRF_TOKEN');
+        if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf));
+      }
+      try {
+        const response = await fetch(url, { ...options, method, headers, credentials: 'include', cache: 'no-store' });
+        const text = await response.text();
+        let body = null;
+        if (text) { try { body = JSON.parse(text); } catch { body = text; } }
+        const output = { method, url, status: response.status, traceId: response.headers.get('X-Trace-Id'), elapsedMs: Math.round(performance.now() - started), body };
+        showApiResult(output, response.ok);
+        return { ok: response.ok, ...output };
+      } catch (error) {
+        const output = { method, url, message: error.message };
+        showApiResult(output, false);
+        return { ok: false, ...output };
+      }
+    }
+
+    const fmt = (n) => Number(n).toLocaleString('ko-KR');
+    const delta = (n) => `<span class="${n >= 0 ? 'delta-up' : 'delta-down'}">${n >= 0 ? '+' : ''}${fmt(n)}</span>`;
+    const tier = (t) => `<span class="tier ${t}">${t}</span>`;
+
+    async function loadParameters() {
+      const result = await callApi('/dev/rating/parameters');
+      const box = $('#params');
+      if (!result.ok) { box.textContent = '파라미터를 불러오지 못했습니다.'; return; }
+      const p = result.body.data;
+      const rows = [
+        ['알고리즘', p.algorithmVersion], ['초기 Rating', fmt(p.initialRatingMilli)],
+        ['K (20회 미만)', fmt(p.newKFactorMilli)], ['K (20회 이상)', fmt(p.establishedKFactorMilli)],
+        ['K 경계 경기 수', p.establishedMatchCount], ['점수차 포화', '±' + p.maxDiffPoints],
+        ['하한', p.floorMilli], ['테이블 항목 수', p.expectedScoreTableSize], ['테이블 SHA-256', p.expectedScoreTableSha256],
+      ];
+      box.innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join('');
+    }
+
+    const presets = {
+      spec: [1000000, 0, 1600000, 200],
+      equal: [1000000, 0, 1000000, 0],
+      boundary: [1000000, 19, 1000000, 20],
+      floor: [0, 0, 5000, 0],
+      truncate: [1000007, 0, 1000000, 0],
+    };
+    document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => {
+      const [wr, wm, lr, lm] = presets[button.dataset.preset];
+      $('#w-rating').value = wr; $('#w-matches').value = wm; $('#l-rating').value = lr; $('#l-matches').value = lm;
+      simulate();
+    }));
+
+    async function simulate() {
+      $('#simulate-feedback').textContent = '';
+      $('#verdict').hidden = true;
+      const body = {
+        winnerRatingMilli: Number($('#w-rating').value), winnerMatchCount: Number($('#w-matches').value),
+        loserRatingMilli: Number($('#l-rating').value), loserMatchCount: Number($('#l-matches').value),
+      };
+      const result = await callApi('/dev/rating/simulate', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { $('#simulate-feedback').textContent = result.body?.message ?? '요청이 실패했습니다.'; $('#simulate-table').hidden = true; return; }
+      const { winner, loser } = result.body.data;
+      const row = (label, s) => `<tr><td>${label}</td><td>${fmt(s.ratingBeforeMilli)}</td><td>${fmt(s.ratingAfterMilli)}</td><td>${delta(s.ratingDeltaMilli)}</td><td>${fmt(s.kFactorMilli)}</td><td>${s.matchCountBefore} → ${s.matchCountAfter}</td><td>${s.diffPoints}</td><td>${(s.expectedPpm / 10000).toFixed(4)}%</td><td>${tier(s.tierBefore)} → ${tier(s.tierAfter)}</td></tr>`;
+      $('#simulate-table tbody').innerHTML = row('승자', winner) + row('패자', loser);
+      $('#simulate-table').hidden = false;
+      const isSpec = body.winnerRatingMilli === 1000000 && body.winnerMatchCount === 0 && body.loserRatingMilli === 1600000 && body.loserMatchCount === 200;
+      if (isSpec) {
+        const ok = winner.ratingDeltaMilli === SPEC.winner && loser.ratingDeltaMilli === SPEC.loser;
+        const verdict = $('#verdict');
+        verdict.hidden = false;
+        verdict.className = 'verdict ' + (ok ? 'ok' : 'fail');
+        verdict.textContent = ok
+          ? `기술 스펙 실측 예시와 일치합니다. (+${SPEC.winner} / ${SPEC.loser})`
+          : `기술 스펙 실측 예시와 다릅니다. 기대 +${SPEC.winner} / ${SPEC.loser}, 실제 ${winner.ratingDeltaMilli} / ${loser.ratingDeltaMilli}`;
+      }
+    }
+    $('#simulate').addEventListener('click', simulate);
+
+    $('#lookup').addEventListener('click', async () => {
+      const result = await callApi('/dev/rating/expected?diffPoints=' + encodeURIComponent($('#diff').value));
+      if (!result.ok) { $('#lookup-result').textContent = '조회에 실패했습니다.'; return; }
+      const d = result.body.data;
+      $('#lookup-result').textContent = `점수차 ${d.diffPoints} (적용 ${d.clampedDiffPoints}) → ${fmt(d.expectedPpm)} ppm = ${d.expectedPercent.toFixed(4)}%`;
+    });
+
+    function parseMatches() {
+      return $('#replay-input').value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+        const [winnerId, loserId] = line.split(',').map((v) => v.trim());
+        return { winnerId, loserId };
+      });
+    }
+
+    async function replay() {
+      $('#replay-feedback').textContent = '';
+      const result = await callApi('/dev/rating/replay', { method: 'POST', body: JSON.stringify({ matches: parseMatches() }) });
+      if (!result.ok) { $('#replay-feedback').textContent = result.body?.message ?? '요청이 실패했습니다.'; $('#replay-table').hidden = true; return null; }
+      const works = result.body.data.works;
+      $('#replay-table tbody').innerHTML = works.map((w) => `<tr><td>${w.workId}</td><td>${fmt(w.ratingMilli)}</td><td>${w.points}</td><td>${w.matchCount}</td><td>${w.wins}</td><td>${w.losses}</td><td>${tier(w.tier)}</td></tr>`).join('');
+      $('#replay-table').hidden = false;
+      return JSON.stringify(works);
+    }
+    $('#replay').addEventListener('click', replay);
+    $('#replay-twice').addEventListener('click', async () => {
+      const first = await replay();
+      const second = await replay();
+      if (first && second) $('#replay-feedback').textContent = first === second ? '두 실행 결과가 동일합니다.' : '두 실행 결과가 다릅니다. 결정론이 깨졌습니다.';
+      if (first === second) $('#replay-feedback').style.color = '#16794a'; else $('#replay-feedback').style.color = '#c43245';
+    });
+
+    $('#copy-log').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('#api-result').textContent); } catch { /* 클립보드 권한이 없으면 무시 */ }
+    });
+
+    loadParameters().then(simulate);
+  </script>
+</body>
+</html>

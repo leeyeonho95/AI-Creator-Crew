@@ -33,7 +33,7 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 
 완료 조건:
 
-- 빈 PostgreSQL에 V1~V4가 순서대로 적용된다.
+- 빈 PostgreSQL에 V1~V5가 순서대로 적용된다.
 - 같은 migration을 다시 확인해도 이미 성공한 버전은 건너뛴다.
 - JPA `ddl-auto=validate`가 통과한다.
 - 사용자·Artwork, Artwork·Metadata, Artwork·Tag 관계가 FK로 보호된다.
@@ -47,52 +47,76 @@ AI 담당과 Tag taxonomy 및 요청 계약이 정해진 뒤 추가한다.
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V4__create_ai_analysis_jobs.sql` | ai_analysis_jobs 및 분석 revision과 Tag 근거 연결 |
+| `V<다음 번호>__create_ai_analysis_jobs.sql` | ai_analysis_jobs 및 분석 revision과 Tag 근거 연결. V4는 STYLE seed에 이미 쓰였다 |
 
 AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관리한다. 처음부터 범용 `outbox_jobs`를 추가하지 않고 `ai_analysis_jobs`가 재시도 큐 역할을 맡는다. 외부 작업 종류가 늘어나면 공통 Outbox 전환을 다시 검토한다.
 
-## Stage 3 — 자유 A/B Vote
+## Stage 3 — 투표 세션과 Vote (Evaluation 커밋 4~6, V6·V7 적용 완료)
 
-자기 작품 투표, Pair 재노출 기간과 Redis TTL 정책이 정해진 뒤 추가한다.
+설계는 [Evaluation 설계](../features/evaluation/README.md) 5절, 구현 계획은 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. Rating 계산기·추첨기·Redis 저장소는 이미 구현됐다.
 
-| Flyway 파일 제안 | 생성 대상 |
+| Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V6__create_votes.sql` | votes |
+| `V6__create_play_sessions_and_votes.sql` | `reward_claim_id_seq`, `vote_processing_seq`, play_sessions, votes |
+| `V7__create_artwork_ratings_and_history.sql` | artwork_ratings(1/1000 정수), rating_history |
 
-`vote_sessions`와 영구 `vote_pairs`는 만들지 않는다. 미완료 Pair는 Redis에 사용자·범위별 TTL로 저장하고 새로고침에는 같은 Pair를 돌려준다. 제출 시 token을 검증·원자적으로 소비하고 실제 결과만 `votes`에 저장한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token은 DB에 저장하지 않는다.
+미완료 Pair와 세션 진행 상태는 Redis TTL이고 `play_sessions`는 첫 pick에서만 생성한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token(pairId)은 DB에 저장하지 않는다. Batch 컬럼(`vote_batch_id`, `leaf_index`, `leaf_hash`)은 Stage 6에서 nullable ALTER로 추가한다. 일일 미션 테이블(`user_mission_progress`)은 기능목록 TKN-02/03이 대체해 만들지 않는다.
 
-## Stage 4 — Rating과 Ranking
+Vote·보상 후속 migration에는 다음 항목을 Evaluation·Blockchain 담당자가 함께 반영한다.
 
-알고리즘, 초기값, 최소 비교 수, 동률과 상위 퍼센트 정책이 확정된 뒤 추가한다.
+- `votes.season_id`: 시간 범위로 시즌을 추론하지 않고 명시적 FK로 고정한다.
+- `votes.response_time_ms`: Pair 발급 시각과 서버 수신 시각으로 Backend가 계산하며 클라이언트 입력을 신뢰하지 않는다.
+- `selected_artwork_id`: 정규화 후 Chain 입력의 choice를 유도하는 정본으로 사용한다.
+- `SKIPPED`: DB 기록은 유지하지만 Rating, 보상 pairCount, Merkle/CSV에서는 제외한다.
+- `reward_claims`: 투표와 게임이 공유하는 영구 Chain reward ID를 발급하고 지급 자격을 기록한다.
+- Vote와 Claim 관계는 전역 `processing_sequence`의 시작·끝 범위로 표현하지 않는다. 동시 사용자 Vote가 범위에 섞일 수 있으므로 `votes.reward_claim_id` 또는 별도 연결 테이블을 사용한다.
+- `chain_reward_id_seq`는 테스트로 이미 소진된 900,000,001 이상을 사용하지 않도록 운영 범위를 분리한다.
 
-| Flyway 파일 제안 | 생성 대상 |
+### Blockchain 공통 요청 상태 (V7.1)
+
+| Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V7__create_artwork_ratings.sql` | artwork_ratings |
-| `V8__create_rating_history.sql` | rating_history |
+| `V7_1__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
 
-모든 일반 작품은 대표 STYLE 범위에서 같은 초기 Rating으로 시작한다. 현재값은 고빈도 갱신 대상인 `artwork_ratings`, Vote별 적용 결과는 `rating_history`에 분리한다. 실시간 Ranking 테이블은 만들지 않고 현재 Rating 정렬로 조회한다.
+가입 보상, Vote Batch, Ranking Snapshot 등 Chain 업무는 범용 Request에 멱등 key와 불변 payload를 저장하고,
+Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
-## Stage 5 — 일일 투표 Mission
+## 사용자 지갑 주소 — V8
 
-| Flyway 파일 제안 | 생성 대상 |
+로그인 이후 연결한 EVM 주소를 사용자와 1:1로 연결한다. 기존 사용자와 OAuth 완료 직후의 미연결 상태를 허용하기 위해 nullable로 추가하며, 소문자 42자 형식 CHECK와 NULL 제외 unique index를 적용한다.
+
+| Flyway 파일 | 변경 대상 |
 | --- | --- |
-| `V9__create_user_mission_progress.sql` | user_mission_progress |
+| `V8__add_user_wallet_address.sql` | `users.wallet_address`와 형식·유일성 제약 |
 
-행은 매일 전체 사용자에게 생성하지 않는다. 사용자의 해당 날짜 첫 유효 투표에서 지연 생성하고 `(user_id, mission_code, period_date)`로 중복을 방지한다. 목표 달성 후에도 자유 투표는 계속 허용하며 보상은 한 번만 지급한다.
+## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
-## Stage 6 — 주기별 Ranking과 Blockchain 봉인
+| Flyway 파일 | 생성 대상 |
+| --- | --- |
+| `V9__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+
+스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
+
+## Stage 5 — 안목 게임 (Evaluation 커밋 9)
+
+| Flyway 파일 | 생성 대상 |
+| --- | --- |
+| `V10__create_game_sets.sql` | game_sets, game_questions |
+
+문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
+
+## Stage 6 — Blockchain 봉인
 
 Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockchain 담당과 테스트 벡터로 합의한 뒤 추가한다.
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V10__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 | `V11__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
-| `V11__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
+| 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
-한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. Blockchain Request는 논리적 봉인 의도와 최종 상태, Attempt는 실제 전송 이력을 나타낸다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
+한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
 
-Flyway SQL에서는 Request 대상 FK 두 개 중 `request_type`에 맞는 하나만 존재하게 CHECK하고, `CONFIRMED`이면 `final_attempt_id`가 필수이도록 보강한다. Request와 Attempt가 서로 참조하므로 Attempt 생성 후 Request에 final FK를 추가하거나 DEFERRABLE 제약을 사용하는 순서를 결정한다.
+범용 참조는 다형 관계라 DB FK 대신 `(request_type, reference_type, reference_id)` unique와 Service 검증을 사용한다. `CONFIRMED`이면 `final_attempt_id`가 필수이며, 순환 참조를 피하기 위해 Attempt 테이블 생성 후 Request의 final FK를 추가한다.
 
 ## Stage 7 — Token과 Prompt 열람
 
@@ -100,19 +124,19 @@ ERC-20/DB Token, 잔액 정본, 거래 단위와 구매·환불 정책이 확정
 
 | Provider 선택 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- | --- |
-| 공통 | `V12__create_token_transactions.sql` | token_transactions |
-| DB Token일 때만 | `V13__create_token_wallets.sql` | token_wallets |
-| 공통 | `V14__create_prompt_purchases.sql` | prompt_purchases, prompt_access |
+| 공통 | `V{NEXT}__create_token_transactions.sql` | token_transactions |
+| DB Token일 때만 | `V{NEXT}__create_token_wallets.sql` | token_wallets |
+| 공통 | `V{NEXT}__create_prompt_purchases.sql` | prompt_purchases, prompt_access |
 
 ERC-20을 잔액 정본으로 선택하면 `token_wallets`는 생성하지 않는다. Purchase가 먼저 생성되고 Token transaction이 Purchase를 참조하는 단방향 관계를 권장한다. 두 테이블이 서로 FK를 가지는 순환 참조는 피한다. 확정된 거래만 PromptAccess를 생성한다.
 
 ## Stage 7 이후
 
-Topic, Round, Season, Mentoring, Creator Portfolio, 안목 Game, AI Mentoring, AI Studio는 해당 Story가 Sprint에 들어갈 때 별도 ERD 검토와 migration 번호를 배정한다. 테이블 이름만 미리 예약하지 않는다.
+Topic, Mentoring, Creator Portfolio, AI Mentoring, AI Studio는 해당 Story가 Sprint에 들어갈 때 별도 ERD 검토와 migration 번호를 배정한다. 테이블 이름만 미리 예약하지 않는다.
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. V1~V4는 현재 적용 순서이며 V5 이후 번호는 후속 기능 착수 시 최신 상태를 다시 확인한다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 현재 실행 migration은 V1~V7.1이며 V8~V10은 Evaluation 후속 단계에 예약되어 있다. 이후 기능은 착수 시 최신 상태를 다시 확인한다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.
 - 테이블 생성 SQL에는 PK, FK, Unique, CHECK와 필수 인덱스를 함께 넣는다.
 - 데이터가 있는 테이블에 NOT NULL 컬럼을 추가할 때는 nullable 추가 → backfill → 검증 → NOT NULL 순서로 나눈다.
@@ -122,6 +146,8 @@ Topic, Round, Season, Mentoring, Creator Portfolio, 안목 Game, AI Mentoring, A
 - ERD, Entity, migration, 통합 테스트를 같은 변경 묶음으로 리뷰한다.
 
 ## 단계 착수 체크리스트
+
+Blockchain 관련 Vote·Reward·Season 단계는 [블록체인 연동 후속 확인 사항](../features/blockchain-open-items.md)을 먼저 확인한다.
 
 1. 해당 단계의 미정 정책이 결정됐는가?
 2. 현재 DB의 최신 Flyway 버전을 확인했는가?

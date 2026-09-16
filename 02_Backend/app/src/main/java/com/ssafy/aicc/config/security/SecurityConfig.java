@@ -67,7 +67,7 @@ public class SecurityConfig {
 				.addFilterBefore(jwtCookieAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-						.requestMatchers("/dev/auth-test").permitAll()
+						.requestMatchers("/dev/auth-test", "/dev/blockchain-test", "/dev/rating-test", "/dev/rating/**", "/dev/play-test", "/dev/play/**").permitAll()
 						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -80,6 +80,7 @@ public class SecurityConfig {
 								"/api/works",
 								"/api/works/*",
 								"/api/works/*/download",
+								"/api/works/*/rating",
 								"/api/rankings/**",
 								"/api/play/demo",
 								"/api/seasons/**"

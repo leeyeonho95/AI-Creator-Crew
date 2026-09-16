@@ -885,27 +885,15 @@ export type PromptAnswer = z.infer<typeof PromptAnswerSchema>
  * 돈만 받고 잠수해도 못 막고, 응답률 지표도 안 쌓인다. SC-20
  */
 
-/** 월별 배지 하나. 그 달 스타일 랭킹 상위 10% 에 들면 받는다 */
-export const MentorBadgeSchema = z.object({
-  /** `YYYY-MM` */
-  month: z.string(),
-  /** 그 달 순위와 모수. 「24명 중 2위」 */
-  rank: z.number(),
-  total: z.number(),
-})
-export type MentorBadge = z.infer<typeof MentorBadgeSchema>
-
 /** 멘토 자격 근거. **숫자로 보여준다** — 「고수입니다」는 아무 말도 아니다 */
 export const MentorCredentialSchema = z.object({
   styleId: z.string(),
   tier: TierSchema,
-  /** 최근 1년에 받은 월별 배지. 최신이 앞이다. **이게 자격의 근거다** */
-  badges: z.array(MentorBadgeSchema),
-  /** 지금 이 스타일에서의 순위. 자격은 지난 배지로 나지만
-   *  돈을 내는 쪽은 **지금** 잘하는지를 본다 */
-  rank: z.number(),
-  total: z.number(),
-  /** 상위 3작 평균. §6.4 의 점수 계산은 그대로 쓴다 */
+  /** 이 스타일 작품 수 */
+  works: z.number(),
+  /** 최근 12개 시즌 동안 받은 배지 수 (-167 확정). 같은 작품이 여러 시즌 받아도 각각 센다 */
+  badges: z.number(),
+  /** 상위 3작 평균. §6.4 와 같은 계산 */
   score: z.number(),
 })
 export type MentorCredential = z.infer<typeof MentorCredentialSchema>
@@ -969,16 +957,10 @@ export const MentorProfileSchema = z.object({
   answered: z.number(),
   /** 자격 근거. 스타일별로 한 줄씩 */
   credentials: z.array(MentorCredentialSchema),
-  /** 자격 규칙. **프론트에 박지 않는다** — 10% 나 3개가 바뀔 때마다
-   *  배포하게 된다. 화면은 받은 숫자를 그대로 읽는다 */
-  rule: z.object({
-    /** 그 달 배지를 받는 상위 비율. 0.1 = 10% */
-    topPercentile: z.number(),
-    /** 자격에 필요한 배지 수 */
-    badgesRequired: z.number(),
-    /** 배지를 세는 기간(개월) */
-    windowMonths: z.number(),
-  }),
+  /** 자격을 볼 때 거슬러 보는 시즌 수 (-167 확정) */
+  badgeWindow: z.number(),
+  /** 그 안에서 필요한 배지 수 */
+  badgesRequired: z.number(),
   bestWorks: z.array(
     z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string(), rating: z.number() }),
   ),

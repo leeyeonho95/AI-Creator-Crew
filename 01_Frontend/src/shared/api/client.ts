@@ -26,6 +26,10 @@ export type ApiErrorCode =
   | 'DAILY_QUOTA_EXCEEDED'
   | 'NOT_ENOUGH_WORKS'
   | 'MENTORING_EXPIRED'
+  /** 지갑 연결 (Jira -219) — 다른 계정이 쓰는 주소 */
+  | 'WALLET_ALREADY_LINKED'
+  /** 지갑 연결 — 이 계정에 이미 다른 주소가 있다 */
+  | 'WALLET_MISMATCH'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
@@ -60,6 +64,9 @@ const KNOWN = new Set<string>([
   'DAILY_QUOTA_EXCEEDED',
   'NOT_ENOUGH_WORKS',
   'MENTORING_EXPIRED',
+  // 지갑 연결 (Jira -219). 서버가 이 이름 그대로 내려주므로 CODE_MAP 이 아니라 여기다
+  'WALLET_ALREADY_LINKED',
+  'WALLET_MISMATCH',
   'UNAUTHORIZED',
   'FORBIDDEN',
   'NOT_FOUND',

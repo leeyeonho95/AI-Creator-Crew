@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Play Session Local Test</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, Pretendard, system-ui, sans-serif; background: #eef1f5; color: #172033; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { max-width: 1080px; margin: 0 auto; padding: 48px 20px 72px; }
+    h1, h2, p { margin-top: 0; }
+    h1 { margin-bottom: 8px; font-size: 30px; }
+    h2 { margin-bottom: 8px; font-size: 21px; }
+    .subtitle { color: #667085; margin-bottom: 28px; }
+    .panel { background: #fff; border: 1px solid #dfe4eb; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(23,32,51,.06); margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+    .field { display: grid; gap: 7px; }
+    label { color: #475467; font-size: 14px; font-weight: 600; }
+    input, select { width: 100%; border: 1px solid #cbd3df; border-radius: 9px; padding: 11px 12px; background: #fff; color: #172033; font-size: 14px; font-family: inherit; }
+    button { display: inline-flex; justify-content: center; align-items: center; border: 0; border-radius: 9px; padding: 11px 16px; background: #4f5ce5; color: white; cursor: pointer; font-weight: 700; font-size: 14px; }
+    button:hover { filter: brightness(.96); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.secondary { background: #eef1f5; color: #344054; }
+    button.danger { background: #d6455d; }
+    .actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 14px; }
+    .status { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; font-size: 14px; }
+    .status div { display: grid; gap: 3px; }
+    .status span { color: #667085; font-size: 12px; }
+    .status strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e6eaf0; vertical-align: top; }
+    thead th { color: #475467; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    code { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eef1f5; color: #344054; }
+    .pill.NEAR { background: #e9f8f0; color: #126b40; }
+    .pill.MID { background: #fff4d6; color: #8a5a00; }
+    .pill.FAR { background: #fff0f2; color: #a62d3f; }
+    .pill.gold { background: #fde68a; color: #7a4d00; }
+    .pill.reused { background: #e6f4ff; color: #0b5cad; }
+    .note { color: #667085; font-size: 13px; margin: 8px 0 0; line-height: 1.5; }
+    .feedback { min-height: 20px; margin: 10px 0 0; font-size: 13px; font-weight: 650; }
+    .feedback.ok { color: #16794a; }
+    .feedback.fail { color: #c43245; }
+    pre { min-height: 92px; margin: 10px 0 0; padding: 14px; border-radius: 9px; background: #111827; color: #d7e0ec; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Play Session 로컬 검증</h1>
+  <p class="subtitle">실제 Redis 세션 저장소와 Pair 추첨기를 PostgreSQL의 공개 작품(ACTIVE·비숨김·대표 스타일 일치)으로 돌려 봅니다. 이미지는 MinIO Presigned URL로 불러옵니다. 새로고침 복원, 1회 소비, 완료 차단, 격차 분포를 눈으로 확인합니다. local 프로필에서만 열립니다.</p>
+
+  <section class="panel">
+    <h2>1. 세션 시작</h2>
+    <div class="grid">
+      <div class="field"><label for="user-id">투표자 (본인 작품은 후보에서 제외됨)</label><select id="user-id"><option value="">불러오는 중…</option></select></div>
+      <div class="field"><label for="style-id">styleTagId (tags.id, STYLE 8종은 보통 1~8)</label><input id="style-id" type="number" min="1" value="1"></div>
+      <div class="field"><label for="mode">mode</label><select id="mode"><option>RECOMMENDED</option><option>RECENT</option><option>TOP</option></select></div>
+      <div class="field"><label for="target">targetPairs (빈칸이면 계속)</label><input id="target" type="number" min="1" value="10"></div>
+    </div>
+    <div class="actions">
+      <button id="start">세션 시작</button>
+      <button class="secondary" id="refresh-session">상태 새로 읽기</button>
+      <button class="secondary" id="keys">Redis 키 덤프</button>
+      <button class="secondary" id="candidates">후보 작품 보기</button>
+    </div>
+    <p id="candidates-summary" class="note"></p>
+    <div id="start-feedback" class="feedback"></div>
+    <div id="session" class="status" style="margin-top: 14px;"></div>
+  </section>
+
+  <section class="panel">
+    <h2>2. Pair 발급과 소비</h2>
+    <p class="note">「다음 3쌍」을 두 번 누르면 두 번째는 전부 <span class="pill reused">reused</span>여야 합니다(새로고침 복원). 「왼쪽(A) 선택」은 실제 <code>votes</code> 행을 저장하고 두 작품의 Rating을 갱신합니다. 같은 Pair를 다시 제출하면 새로 저장하지 않고 같은 결과를 돌려줍니다(<code>idempotent</code>).</p>
+    <div class="actions" style="margin-top: 0;">
+      <button id="next" disabled>다음 3쌍</button>
+      <button class="secondary" id="next-again" disabled>같은 요청 다시 (복원 확인)</button>
+      <button id="pick-a" disabled>왼쪽(A) 선택</button>
+      <button id="pick-b" disabled>오른쪽(B) 선택</button>
+      <button class="secondary" id="pick-again" disabled>같은 Pair 다시 제출 (멱등 확인)</button>
+      <button class="danger" id="complete" disabled>세션 완료</button>
+    </div>
+    <div id="pair-feedback" class="feedback"></div>
+    <table id="pairs" hidden>
+      <thead><tr><th>#</th><th>pairId</th><th>구간</th><th>격차</th><th>왼쪽 (a)</th><th>오른쪽 (b)</th><th>표시</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>3. 추첨 분포 확인 (Redis 미사용)</h2>
+    <p class="note">위 styleTagId의 실제 후보로 세션 여러 개를 새로 만들어 10쌍씩 뽑고 구간 비율과 골드 스탠다드 위치를 셉니다. 기대는 NEAR 70% · MID 20% · FAR 10%, 골드 위치는 블록 내 3~9번째(0 기반 2~8)에만 나타나야 합니다.</p>
+    <div class="actions" style="margin-top: 0; align-items: end;">
+      <div class="field" style="flex: 0 1 160px;"><label for="dist-sessions">세션 수</label><input id="dist-sessions" type="number" min="1" max="500" value="200"></div>
+      <div class="field" style="flex: 0 1 160px;"><label for="dist-seed">seed</label><input id="dist-seed" type="number" value="2026"></div>
+      <button id="distribution">분포 확인</button>
+    </div>
+    <div id="dist-result" class="note"></div>
+  </section>
+
+  <section class="panel">
+    <div class="log-head"><strong>API 응답</strong><button class="secondary" id="copy-log">복사</button></div>
+    <pre id="api-result">아직 요청이 없습니다.</pre>
+  </section>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    let sessionId = null;
+    let lastPairs = [];
+    let lastPick = null;
+
+    function cookie(name) {
+      return document.cookie.split('; ').find((row) => row.startsWith(name + '='))?.split('=').slice(1).join('=') ?? '';
+    }
+
+    function showApiResult(output, ok) {
+      const element = $('#api-result');
+      element.textContent = JSON.stringify(output, null, 2);
+      element.style.color = ok ? '#b9f6d1' : '#ffb7c1';
+    }
+
+    async function callApi(url, options = {}) {
+      const started = performance.now();
+      const method = options.method ?? 'GET';
+      const headers = new Headers(options.headers ?? {});
+      if (!['GET', 'HEAD'].includes(method)) {
+        headers.set('Content-Type', 'application/json');
+        const csrf = cookie('AICC_XSRF_TOKEN');
+        if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf));
+      }
+      try {
+        const response = await fetch(url, { ...options, method, headers, credentials: 'include', cache: 'no-store' });
+        const text = await response.text();
+        let body = null;
+        if (text) { try { body = JSON.parse(text); } catch { body = text; } }
+        const output = { method, url, status: response.status, traceId: response.headers.get('X-Trace-Id'), elapsedMs: Math.round(performance.now() - started), body };
+        showApiResult(output, response.ok);
+        return { ok: response.ok, ...output };
+      } catch (error) {
+        const output = { method, url, message: error.message };
+        showApiResult(output, false);
+        return { ok: false, ...output };
+      }
+    }
+
+    function feedback(selector, text, ok) {
+      const element = $(selector);
+      element.textContent = text;
+      element.className = 'feedback ' + (ok ? 'ok' : 'fail');
+    }
+
+    const fmt = (n) => Number(n).toLocaleString('ko-KR');
+
+    async function loadVoters() {
+      const select = $('#user-id');
+      const result = await callApi('/dev/play/voters');
+      if (!result.ok || !result.body.data.length) {
+        select.innerHTML = '<option value="">사용자가 없습니다 — /dev/auth-test에서 로그인하세요</option>';
+        feedback('#start-feedback', '투표자로 쓸 사용자가 없습니다. /dev/auth-test에서 먼저 로그인해 users 행을 만드세요.', false);
+        return;
+      }
+      // 본인 작품은 후보에서 빠지므로, 보유 작품이 적은 사용자일수록 투표자로 적합하다.
+      const voters = [...result.body.data].sort((a, b) => a.ownedWorks - b.ownedWorks);
+      select.innerHTML = voters
+        .map((v) => `<option value="${v.userId}">${v.nickname} (id ${v.userId}, 보유 작품 ${v.ownedWorks})</option>`)
+        .join('');
+    }
+
+    function setButtons(active) {
+      ['#next', '#next-again', '#pick-a', '#pick-b', '#complete'].forEach((id) => { $(id).disabled = !active; });
+      $('#pick-again').disabled = !active || !lastPick;
+    }
+
+    function renderSession(s) {
+      const rows = [
+        ['sessionId', s.sessionId], ['status', s.status], ['mode', s.mode], ['targetPairs', s.targetPairs ?? '계속'],
+        ['issuedPairs', s.issuedPairs], ['donePairs', s.donePairs], ['queueLength', s.queueLength], ['shownCount', s.shownCount], ['TTL(초)', s.ttlSeconds],
+      ];
+      $('#session').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join('');
+    }
+
+    async function refreshSession() {
+      if (!sessionId) return;
+      const result = await callApi('/dev/play/sessions/' + sessionId);
+      if (result.ok) renderSession(result.body.data);
+    }
+
+    $('#start').addEventListener('click', async () => {
+      const target = $('#target').value.trim();
+      const body = { userId: Number($('#user-id').value), styleTagId: Number($('#style-id').value), mode: $('#mode').value, targetPairs: target === '' ? null : Number(target) };
+      const result = await callApi('/dev/play/sessions', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { feedback('#start-feedback', result.body?.message ?? '세션 생성 실패', false); return; }
+      sessionId = result.body.data.sessionId;
+      lastPairs = []; lastPick = null;
+      $('#pairs').hidden = true;
+      renderSession(result.body.data);
+      feedback('#start-feedback', '세션이 생성되었습니다. Redis 키를 덤프해 TTL을 확인해 보세요.', true);
+      setButtons(true);
+    });
+    $('#refresh-session').addEventListener('click', refreshSession);
+
+    $('#candidates').addEventListener('click', async () => {
+      const result = await callApi('/dev/play/candidates?styleTagId=' + encodeURIComponent($('#style-id').value));
+      if (!result.ok) { $('#candidates-summary').textContent = '후보 조회 실패'; return; }
+      const list = result.body.data;
+      const withImage = list.filter((c) => c.mediumUrl).length;
+      $('#candidates-summary').textContent = `후보 ${list.length}개 (이미지 URL 있음 ${withImage}개). 8개 미만이면 세션을 시작할 수 없습니다. /dev/auth-test에서 작품을 업로드해 채우세요.`;
+    });
+
+    $('#keys').addEventListener('click', async () => {
+      if (!sessionId) { feedback('#start-feedback', '먼저 세션을 시작하세요.', false); return; }
+      await callApi('/dev/play/sessions/' + sessionId + '/keys');
+    });
+
+    const side = (s) => `${s.mediumUrl ? `<img src="${s.mediumUrl}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px">` : ""}<code>${s.workId}</code> · ${s.creatorNickname ?? "창작자 " + s.creatorId}<br>${s.ratingPoints}점 · ${s.matchCount}경기${s.width ? ` · ${s.width}×${s.height}` : ""}`;
+
+    function renderPairs(pairs) {
+      $('#pairs tbody').innerHTML = pairs.map((p) => `<tr>
+        <td>${p.position}</td><td><code>${p.pairId.slice(0, 12)}…</code></td>
+        <td><span class="pill ${p.band}">${p.band}</span></td><td>${p.gapPoints}</td>
+        <td>${side(p.a)}</td><td>${side(p.b)}</td>
+        <td>${p.goldStandard ? '<span class="pill gold">GOLD</span> ' : ''}${p.reused ? '<span class="pill reused">reused</span>' : '<span class="pill">new</span>'}</td>
+      </tr>`).join('');
+      $('#pairs').hidden = false;
+    }
+
+    async function next(expectAllReused) {
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/next?count=3');
+      if (!result.ok) { feedback('#pair-feedback', result.body?.message ?? '발급 실패', false); return; }
+      const data = result.body.data;
+      lastPairs = data.pairs;
+      renderPairs(data.pairs);
+      if (expectAllReused) {
+        const allReused = data.pairs.length > 0 && data.pairs.every((p) => p.reused);
+        feedback('#pair-feedback', allReused ? `같은 Pair ${data.pairs.length}개가 그대로 돌아왔습니다. 새로고침 복원이 동작합니다.` : `재사용되지 않은 Pair가 있습니다. reused=${data.reusedCount}, issued=${data.issuedCount}, status=${data.issueStatus}`, allReused);
+      } else {
+        feedback('#pair-feedback', `재사용 ${data.reusedCount}개 + 신규 ${data.issuedCount}개 (${data.issueStatus})`, true);
+      }
+      await refreshSession();
+    }
+    $('#next').addEventListener('click', () => next(false));
+    $('#next-again').addEventListener('click', () => next(true));
+
+    const change = (c) => c ? `<code>${c.workId}</code> ${c.outcome} ${c.pointsBefore}점 → ${c.pointsAfter}점 (${c.deltaMilli >= 0 ? '+' : ''}${fmt(c.deltaMilli)} milli, K=${fmt(c.kFactorMilli)}, ${c.matchCountAfter}경기)` : '';
+
+    async function submitPick(side) {
+      if (!lastPairs.length) { feedback('#pair-feedback', '먼저 Pair를 발급하세요.', false); return; }
+      const pair = lastPairs[0];
+      const winnerId = side === 'a' ? pair.a.workId : pair.b.workId;
+      const body = { userId: Number($('#user-id').value), pairId: pair.pairId, winnerId: Number(winnerId), elapsedMs: 2140 };
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/pick', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { feedback('#pair-feedback', `${result.body?.code ?? ''} ${result.body?.message ?? '제출 실패'}`, false); return; }
+      const d = result.body.data;
+      lastPick = { pairId: pair.pairId, winnerId: Number(winnerId) };
+      $('#pick-again').disabled = false;
+      const element = $('#pair-feedback');
+      element.className = 'feedback ok';
+      element.innerHTML = `vote ${d.voteId} 저장. donePairs=${d.donePairs}<br>${change(d.winner)}<br>${change(d.loser)}`;
+      lastPairs = lastPairs.slice(1);
+      await refreshSession();
+    }
+    $('#pick-a').addEventListener('click', () => submitPick('a'));
+    $('#pick-b').addEventListener('click', () => submitPick('b'));
+
+    $('#pick-again').addEventListener('click', async () => {
+      const body = { userId: Number($('#user-id').value), pairId: lastPick.pairId, winnerId: lastPick.winnerId, elapsedMs: 2140 };
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/pick', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { feedback('#pair-feedback', `${result.body?.code ?? ''} ${result.body?.message ?? '제출 실패'}`, false); return; }
+      const d = result.body.data;
+      feedback('#pair-feedback', d.idempotent
+        ? `같은 Pair 재제출이 새 투표를 만들지 않았습니다. vote ${d.voteId}, donePairs=${d.donePairs}`
+        : `재제출이 새 투표를 만들었습니다. 멱등이 깨졌습니다.`, d.idempotent);
+    });
+
+    $('#complete').addEventListener('click', async () => {
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/complete', { method: 'POST' });
+      if (!result.ok) return;
+      feedback('#pair-feedback', `complete → ${result.body.data.result}, status=${result.body.data.status}. 이제 「다음 3쌍」은 409가 나와야 합니다.`, true);
+      await refreshSession();
+    });
+
+    $('#distribution').addEventListener('click', async () => {
+      const body = { styleTagId: Number($('#style-id').value), sessions: Number($('#dist-sessions').value), pairsPerSession: 10, seed: Number($('#dist-seed').value) };
+      const result = await callApi('/dev/play/distribution', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { $('#dist-result').textContent = '분포 확인 실패'; return; }
+      const d = result.body.data;
+      const pct = (n) => ((n ?? 0) / d.totalPairs * 100).toFixed(1) + '%';
+      const positions = Object.keys(d.goldPositionsInBlock).map(Number).sort((a, b) => a - b);
+      const positionsOk = positions.every((p) => p >= 2 && p <= 8);
+      $('#dist-result').innerHTML = `후보 ${d.candidateCount}개 · 총 ${d.totalPairs}쌍 · NEAR ${pct(d.bands.NEAR)} · MID ${pct(d.bands.MID)} · FAR ${pct(d.bands.FAR)} · 골드 ${d.goldPairs}쌍<br>골드 위치(0 기반): ${positions.join(', ') || '없음'} → ${positionsOk ? '<strong style="color:#16794a">전부 2~8 범위</strong>' : '<strong style="color:#c43245">범위 밖 위치가 있습니다</strong>'}`;
+    });
+
+    loadVoters();
+
+    $('#copy-log').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('#api-result').textContent); } catch { /* 클립보드 권한이 없으면 무시 */ }
+    });
+  </script>
+</body>
+</html>
