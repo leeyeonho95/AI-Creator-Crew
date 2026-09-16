@@ -81,11 +81,19 @@ Vote·보상 후속 migration에는 다음 항목을 Evaluation·Blockchain 담�
 가입 보상, Vote Batch, Ranking Snapshot 등 Chain 업무는 범용 Request에 멱등 key와 불변 payload를 저장하고,
 Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
+## 사용자 지갑 주소 — V8
+
+로그인 이후 연결한 EVM 주소를 사용자와 1:1로 연결한다. 기존 사용자와 OAuth 완료 직후의 미연결 상태를 허용하기 위해 nullable로 추가하며, 소문자 42자 형식 CHECK와 NULL 제외 unique index를 적용한다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V8__add_user_wallet_address.sql` | `users.wallet_address`와 형식·유일성 제약 |
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V8__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V9__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -93,7 +101,7 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V9__create_game_sets.sql` | game_sets, game_questions |
+| `V10__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -103,7 +111,7 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V10__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V11__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.

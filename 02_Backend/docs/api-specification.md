@@ -73,7 +73,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 500 | `INTERNAL_SERVER_ERROR` | 처리되지 않은 서버 오류 |
 | 503 | `EXTERNAL_SERVICE_UNAVAILABLE` | OAuth 등 외부 서비스 연결 실패 |
 
-현재 인증 도메인 오류는 `NICKNAME_ALREADY_EXISTS`(409), `INVALID_OAUTH_STATE`(400), `SSAFY_AUTHENTICATION_FAILED`(401), `GOOGLE_AUTHENTICATION_FAILED`(401), `KAKAO_AUTHENTICATION_FAILED`(401)이다.
+현재 인증 도메인 오류는 `NICKNAME_ALREADY_EXISTS`(409), `WALLET_ALREADY_LINKED`(409), `WALLET_MISMATCH`(409), `INVALID_OAUTH_STATE`(400), `SSAFY_AUTHENTICATION_FAILED`(401), `GOOGLE_AUTHENTICATION_FAILED`(401), `KAKAO_AUTHENTICATION_FAILED`(401)이다.
 
 현재 작품 도메인 오류는 다음과 같다.
 
@@ -115,6 +115,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/auth/logout` | 공개, Cookie 선택 | Refresh Session 폐기와 Cookie 만료 |
 | 구현 | GET | `/api/users/me` | USER | 현재 사용자 조회 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 수정 |
+| 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 지갑 주소 연결 |
 | 로컬 전용 | POST | `/api/auth/local/login` | 개발 key + CSRF | 로컬 개발 로그인 |
 | 구현 | GET | `/api/auth/ssafy/login` | 공개 | SSAFY OAuth 시작 |
 | 구현 | GET | `/api/auth/ssafy/callback` | 공개 + state | SSAFY OAuth callback |
@@ -123,6 +124,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/auth/kakao/login` | 공개 | Kakao OAuth 시작 |
 | 구현 | GET | `/api/auth/kakao/callback` | 공개 + state | Kakao OAuth callback |
 | 로컬 전용 | GET | `/dev/auth-test` | 공개 | 인증과 작품 업로드·조회 확인 화면 |
+| 로컬 전용 | GET | `/dev/blockchain-test` | 공개 | MetaMask와 사용자 지갑 연결 검증 화면 |
 | 구현 | GET | `/api/styles` | 공개 | Style 목록과 공개 작품 수 |
 | 구현 | GET | `/api/tags/suggest` | 공개 | Hashtag 추천 |
 | 구현 | GET | `/api/works` | 공개 | 최신순 공개 작품 목록 |
@@ -202,7 +204,8 @@ DB까지 연결되는 smoke API다.
     "id": "2",
     "nickname": "새닉네임",
     "role": "USER",
-    "status": "ACTIVE"
+    "status": "ACTIVE",
+    "walletAddress": "0x1234567890abcdef1234567890abcdef12345678"
   }
 }
 ```
@@ -221,12 +224,25 @@ DB까지 연결되는 smoke API다.
     "id": "2",
     "nickname": "서동호",
     "role": "USER",
-    "status": "ACTIVE"
+    "status": "ACTIVE",
+    "walletAddress": null
   }
 }
 ```
 
 인증 Cookie가 없거나 만료되면 `401 UNAUTHENTICATED`다.
+
+#### `PATCH /api/users/me/wallet`
+
+로그인과 CSRF header가 필요하다. `0x` prefix를 포함한 42자 EVM 주소를 받으며 소문자로 정규화해 저장한다. 최초 연결만 허용하고 변경·해제는 지원하지 않는다.
+
+```json
+{
+  "walletAddress": "0x1234567890abcdef1234567890abcdef12345678"
+}
+```
+
+성공과 같은 주소 재요청은 모두 `204 No Content`다. 현재 계정에 다른 주소가 있으면 `409 WALLET_MISMATCH`, 다른 계정이 사용 중이면 `409 WALLET_ALREADY_LINKED`, 형식 오류는 `400 VALIDATION_FAILED`를 반환한다.
 
 ### 2.5 토큰 갱신과 로그아웃
 
@@ -327,6 +343,10 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 #### `GET /dev/auth-test`
 
 `local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃, 작품 업로드·조회와 진단 로그 복사를 지원한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
+
+#### `GET /dev/blockchain-test`
+
+`local` profile에서만 제공한다. 로그인 사용자 조회, MetaMask 계정 연결, `PATCH /api/users/me/wallet` 호출, 저장 결과 재조회와 진단 로그 복사를 지원한다. 보상·트랜잭션과 작품 온체인 등록 탭은 후속 연동 기능을 위한 자리이며 현재 동작하지 않는다.
 
 #### `GET /dev/rating-test`
 

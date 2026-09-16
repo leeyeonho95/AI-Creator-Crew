@@ -19,7 +19,23 @@ JWT는 HttpOnly Cookie에 있으므로 JavaScript에서 읽거나 localStorage�
 - `401 UNAUTHENTICATED`: 비로그인 상태로 갱신
 - `role=ADMIN`: 관리자 UI 노출 가능. Backend 권한 검사는 별도로 수행
 
-Frontend의 기존 `/api/me` mock과 `handle`, `tokenBalance`, `profileImage`, `walletAddress`는 현재 Backend 사용자 계약이 아니다.
+Frontend의 기존 `/api/me` mock과 `handle`, `tokenBalance`, `profileImage`는 현재 Backend 사용자 계약이 아니다. `walletAddress`는 `/api/users/me`에서 nullable 문자열로 제공한다.
+
+## 지갑 연결
+
+OAuth 흐름 자체에는 지갑 주소를 포함하지 않는다. 로그인 후 `/api/users/me`의 `walletAddress`가 `null`이면 MetaMask에서 선택한 주소를 다음 API로 전달한다.
+
+```http
+PATCH /api/users/me/wallet
+Content-Type: application/json
+X-XSRF-TOKEN: <csrf-cookie-value>
+```
+
+```json
+{"walletAddress":"0x1234567890abcdef1234567890abcdef12345678"}
+```
+
+성공 응답은 JSON body가 없는 `204 No Content`다. 같은 주소 재전송도 성공으로 처리한다. `WALLET_MISMATCH`는 현재 계정에 다른 주소가 이미 연결된 경우, `WALLET_ALREADY_LINKED`는 다른 계정이 해당 주소를 사용하는 경우다. 주소 변경·해제와 서명 기반 소유권 검증은 현재 범위가 아니다.
 
 OAuth 로그인은 브라우저를 다음 주소로 이동해 시작한다.
 
@@ -119,6 +135,7 @@ Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presign
 | Frontend 초안 | 사용할 계약 |
 | --- | --- |
 | `/api/me` | `/api/users/me` |
+| 사용자 지갑 저장 mock | `PATCH /api/users/me/wallet` |
 | `/api/artworks` 또는 기존 `/api/works` mock | `/api/works` 실제 계약으로 통일 |
 | `/api/me/works` | 내 작품 API 구현 시 `/api/users/me/works`로 확정 |
 | `POST /api/auth/oauth/{provider}` | `GET /api/auth/{provider}/login`으로 브라우저 이동 |
