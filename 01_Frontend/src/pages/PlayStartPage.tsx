@@ -106,7 +106,9 @@ export default function PlayStartPage() {
       </header>
 
       {step === 1 ? (
-        <section>
+        /* 뒤로 왔을 때도 올라온다. 같은 자리에 툭 나타나면 돌아온 건지
+           아무 일도 안 일어난 건지 구분이 안 된다 */
+        <section key="styles" className="arc-rise">
           <p className="border-b border-line pb-2 text-xs uppercase text-ink-2">
             어떤 그림을 볼까요
           </p>
@@ -126,8 +128,11 @@ export default function PlayStartPage() {
                       /* **칸을 크게 잡는다.** 납작하면 여덟 개가 위쪽에 몰려서
                          화면 아래 절반이 죽고, 고르는 화면이 아니라 목록으로
                          읽힌다. 이름을 칸 아래쪽에 붙이면 벽에 걸린 문처럼 보인다 */
-                      'flex h-full min-h-[8.5rem] w-full flex-col items-start justify-end gap-1 bg-bg px-5 pb-5 pt-8 text-left transition',
-                      playable ? 'hover:bg-accent-soft/40' : 'cursor-not-allowed opacity-45',
+                      'flex h-full min-h-[8.5rem] w-full flex-col items-start justify-end gap-1 bg-bg px-5 pb-5 pt-8 text-left',
+                      'transition duration-150 ease-out',
+                      playable
+                        ? 'hover:-translate-y-0.5 hover:bg-accent-soft/40'
+                        : 'cursor-not-allowed opacity-45',
                     ].join(' ')}
                   >
                     <span className="font-display text-xl leading-tight text-ink">{s.name}</span>
@@ -154,8 +159,11 @@ export default function PlayStartPage() {
           title={step === 2 ? '어떻게 섞을까요' : '몇 쌍 볼까요'}
           onBack={() => (step === 3 ? setMode(null) : setStyleId(null))}
         >
+          {/* **걸음이 바뀔 때마다 다시 올라온다.** key 가 바뀌면서 다시 마운트되기
+              때문이다. 없으면 카드 안 내용만 소리 없이 갈아끼워져서, 방금 누른
+              것이 먹혔는지 알 수가 없다 */}
           {step === 2 ? (
-            <ul className="grid gap-px bg-line sm:grid-cols-3">
+            <ul key="modes" className="arc-rise grid gap-px bg-line sm:grid-cols-3">
               {MODES.map((m) => (
                 <li key={m.key}>
                   <Choice label={m.label} desc={m.desc} onClick={() => setMode(m.key)} />
@@ -163,7 +171,7 @@ export default function PlayStartPage() {
               ))}
             </ul>
           ) : (
-            <ul className="grid gap-px bg-line sm:grid-cols-3">
+            <ul key="counts" className="arc-rise grid gap-px bg-line sm:grid-cols-3">
               {COUNTS.map((c) => {
                 /* 스타일마다 만들 수 있는 쌍이 다르다. 넘는 선택지는 막고
                    그 자리에서 왜인지 말한다 */
@@ -271,8 +279,11 @@ function Choice({
       onClick={onClick}
       disabled={disabled}
       className={[
-        'flex h-full w-full flex-col items-start justify-end gap-1 bg-bg px-5 pb-5 pt-8 text-left transition',
-        disabled ? 'cursor-not-allowed opacity-45' : 'hover:bg-accent-soft/40',
+        'flex h-full w-full flex-col items-start justify-end gap-1 bg-bg px-5 pb-5 pt-8 text-left',
+        'transition duration-150 ease-out',
+        disabled
+          ? 'cursor-not-allowed opacity-45'
+          : 'hover:-translate-y-0.5 hover:bg-accent-soft/40',
       ].join(' ')}
     >
       <span className="font-display text-xl leading-tight text-ink">{label}</span>
