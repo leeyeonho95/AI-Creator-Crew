@@ -58,17 +58,38 @@ describe('SC-06 투표 시작', () => {
     expect(container.querySelectorAll('img')).toHaveLength(0)
   })
 
-  it('스타일을 누르면 그 자리에서 세션이 시작된다', async () => {
+  it('스타일 → 방식 → 횟수 세 걸음으로 시작한다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<PlayStartPage />)
+
+    // ① 스타일. 누르면 다음 걸음이 올라온다
+    await user.click(await screen.findByRole('button', { name: /사실적/ }))
+    expect(await screen.findByRole('heading', { name: '어떻게 섞을까요' })).toBeInTheDocument()
+
+    // ② 방식
+    await user.click(screen.getByRole('button', { name: /추천/ }))
+    expect(await screen.findByRole('heading', { name: '몇 쌍 볼까요' })).toBeInTheDocument()
+
+    // ③ 횟수 — 고르는 순간 시작한다. 따로 시작 버튼이 없다
+    await user.click(screen.getByRole('button', { name: /10쌍/ }))
+
+    await waitFor(() => expect(usePlayStore.getState().session).not.toBeNull(), { timeout: 4000 })
+    expect(usePlayStore.getState().session!.mode).toBe('recommended')
+    expect(usePlayStore.getState().session!.targetPairs).toBe(10)
+  })
+
+  it('뒤로 누르면 앞 걸음으로 돌아간다 — 잘못 눌러도 막히지 않는다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<PlayStartPage />)
 
     await user.click(await screen.findByRole('button', { name: /사실적/ }))
+    await screen.findByRole('heading', { name: '어떻게 섞을까요' })
 
-    // 고르기와 시작을 두 단계로 나누지 않는다
-    await waitFor(() => expect(usePlayStore.getState().session).not.toBeNull(), { timeout: 4000 })
-    // 펼치지 않아도 쓸 만한 기본값이 실린다 — 추천 · 10쌍
-    expect(usePlayStore.getState().session!.mode).toBe('recommended')
-    expect(usePlayStore.getState().session!.targetPairs).toBe(10)
+    await user.click(screen.getByRole('button', { name: '← 뒤로' }))
+
+    // 스타일 고르는 자리로 돌아온다
+    expect(await screen.findByRole('button', { name: /일러스트/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '어떻게 섞을까요' })).not.toBeInTheDocument()
   })
 
   it('남은 한도를 토큰으로 센다 — 투표와 게임이 합산되므로 쌍으로 말하면 어긋난다', async () => {
