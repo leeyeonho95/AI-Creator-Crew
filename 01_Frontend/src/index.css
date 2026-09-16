@@ -3,6 +3,23 @@
 /* 시안. tokens.css 를 덮어쓰므로 반드시 뒤에 온다 */
 @import './shared/styles/themes.css';
 
+/* 본문 서체. 로컬 파일이라 여기서 선언한다.
+ *
+ * 원본이 5.1MB TTF 라 그대로 쓰면 글자가 한참 안 뜬다. woff2 로 바꿔 2.25MB.
+ * 한글 폰트는 음절 11,172 자를 다 들고 있어서 이보다 더 줄이려면 글자를
+ * 골라내야 하는데, 닉네임·해시태그·작품 설명이 사용자 입력이라 무엇이
+ * 나올지 모른다. 골라내면 언젠가 누군가의 이름에서 글자가 빠진다.
+ *
+ * `swap` 이라 받는 동안에는 대체 서체로 먼저 읽힌다 — 빈 화면은 안 나온다.
+ * 굵기는 Regular 하나뿐이다. */
+@font-face {
+  font-family: 'Memoment Kkukkukk';
+  src: url('/fonts/MemomentKkukkukk.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 html,
 body,
 #root {
@@ -18,9 +35,10 @@ body {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  /* **가볍게 간다.** 세리프를 400 으로 깔면 지면이 무거워져서 인쇄물이 아니라
-     문서가 된다. 라틴은 300 을 받고, 한글은 없는 굵기라 400 으로 떨어진다 */
-  font-weight: 300;
+  /* 꾹꾹체는 Regular 한 벌뿐이라 굵기로 위계를 만들지 않는다.
+     300 을 적어도 400 이 그려진다 — 없는 굵기를 억지로 합성하지 않게
+     그냥 400 으로 둔다. 위계는 크기와 색이 맡는다 */
+  font-weight: 400;
   /* **자간은 건드리지 않는다.** 참조한 브랜드 사이트는 −0.02em 을 쓰지만
      그건 라틴 전용 값이다. 한글은 글자 자체가 정사각에 꽉 차 있어서
      좁히면 「사이버·SF」가 「사이버SF」로 붙어버린다. 넓히는 것도 안 된다 —
@@ -36,12 +54,13 @@ body {
   outline-offset: 2px;
 }
 
-/* 제목도 같은 세리프다. 본문과 한 벌이라 따로 지정할 것이 굵기뿐이다 */
+/* 제목도 같은 서체다. 본문과 한 벌이라 따로 지정할 것이 없다 —
+   굵기도 한 벌뿐이라 크기로만 갈린다 */
 h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  font-weight: 300;
+  font-weight: 400;
   letter-spacing: normal;
   /* 제목 마지막 줄에 한 단어만 남는 것을 막는다. 줄 수를 맞춰 나눈다 */
   text-wrap: balance;
