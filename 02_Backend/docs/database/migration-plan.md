@@ -62,11 +62,19 @@ AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관�
 
 미완료 Pair와 세션 진행 상태는 Redis TTL이고 `play_sessions`는 첫 pick에서만 생성한다. `pair_token_hash` unique로 재전송 중복을 막되 원문 token(pairId)은 DB에 저장하지 않는다. Batch 컬럼(`vote_batch_id`, `leaf_index`, `leaf_hash`)은 Stage 6에서 nullable ALTER로 추가한다. 일일 미션 테이블(`user_mission_progress`)은 기능목록 TKN-02/03이 대체해 만들지 않는다.
 
+## 사용자 지갑 주소 — V8
+
+로그인 이후 연결한 EVM 주소를 사용자와 1:1로 연결한다. 기존 사용자와 OAuth 완료 직후의 미연결 상태를 허용하기 위해 nullable로 추가하며, 소문자 42자 형식 CHECK와 NULL 제외 unique index를 적용한다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V8__add_user_wallet_address.sql` | `users.wallet_address`와 형식·유일성 제약 |
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V8__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V9__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -74,7 +82,7 @@ AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관�
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V9__create_game_sets.sql` | game_sets, game_questions |
+| `V10__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -84,8 +92,8 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V10__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
-| `V11__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
+| `V11__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V12__create_blockchain_requests.sql` | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. Blockchain Request는 논리적 봉인 의도와 최종 상태, Attempt는 실제 전송 이력을 나타낸다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
 
@@ -97,9 +105,9 @@ ERC-20/DB Token, 잔액 정본, 거래 단위와 구매·환불 정책이 확정
 
 | Provider 선택 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- | --- |
-| 공통 | `V12__create_token_transactions.sql` | token_transactions |
-| DB Token일 때만 | `V13__create_token_wallets.sql` | token_wallets |
-| 공통 | `V14__create_prompt_purchases.sql` | prompt_purchases, prompt_access |
+| 공통 | `V13__create_token_transactions.sql` | token_transactions |
+| DB Token일 때만 | `V14__create_token_wallets.sql` | token_wallets |
+| 공통 | `V15__create_prompt_purchases.sql` | prompt_purchases, prompt_access |
 
 ERC-20을 잔액 정본으로 선택하면 `token_wallets`는 생성하지 않는다. Purchase가 먼저 생성되고 Token transaction이 Purchase를 참조하는 단방향 관계를 권장한다. 두 테이블이 서로 FK를 가지는 순환 참조는 피한다. 확정된 거래만 PromptAccess를 생성한다.
 

@@ -190,7 +190,7 @@ public void linkWallet(
 파일명:
 
 ```text
-app/src/main/resources/db/migration/V1_2__add_user_wallet_address.sql
+app/src/main/resources/db/migration/V8__add_user_wallet_address.sql
 ```
 
 SQL 초안:
@@ -500,7 +500,7 @@ Spring nonce 발급
 ### 15.1 신규 파일
 
 ```text
-02_Backend/app/src/main/resources/db/migration/V1_2__add_user_wallet_address.sql
+02_Backend/app/src/main/resources/db/migration/V8__add_user_wallet_address.sql
 02_Backend/app/src/main/java/com/ssafy/aicc/identity/dto/LinkWalletRequest.java
 02_Backend/modules/identity/src/main/java/com/ssafy/aicc/identity/domain/WalletAddress.java
 02_Backend/modules/identity/src/main/java/com/ssafy/aicc/identity/application/WalletLinkService.java
@@ -534,7 +534,7 @@ HTTP·DB 테스트는 기존 테스트 클래스에 추가하거나 책임이 �
 
 ## 16. 구현 순서
 
-1. `V1_2__add_user_wallet_address.sql`을 작성하고 DB 제약 테스트를 추가한다.
+1. `V8__add_user_wallet_address.sql`을 작성하고 DB 제약을 수동으로 확인한다.
 2. `WalletAddress` 정규화·검증과 단위 테스트를 작성한다.
 3. `User.walletAddress`, getter, `linkWallet`을 추가한다.
 4. Repository에 중복 검사와 잠금 조회를 추가한다.
@@ -582,4 +582,3 @@ HTTP·DB 테스트는 기존 테스트 클래스에 추가하거나 책임이 �
 - DB Migration 계획: `02_Backend/docs/database/migration-plan.md`
 - Frontend 계약: `02_Backend/docs/frontend-api-contract.md`
 - 공통 오류·응답: `02_Backend/docs/common-api.md`
-

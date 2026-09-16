@@ -33,8 +33,8 @@ Jira 번호·Epic·Sprint 정보는 사용자 첨부 `ai_love_it_springboot_back
 | 투표 제출·Rating 갱신 | pick 트랜잭션, 후보 쿼리 어댑터 | DB 기반 | 같은 pairId 멱등, 다른 선택 409, 동시 pick 누락 없음, History 2행 |
 | 투표 세션 API | availability·start·next·pick·finish·demo·today | 위 전체 | 블라인드 DTO 검증, 완료 세션 409, 후보 부족 409 details, 미투표 시 DB 행 없음 |
 | Rating·랭킹 조회 | 작품·창작자·내 랭킹, 작품 Rating | DB 기반 | 10회 미만 null, 20회 미만 제외, 상위 3작 평균, cursor 안정 |
-| 시즌 Snapshot | V8, 스타일별 마감, 시즌 조회 API | 조회 | cutoff 이후 표 제외, 자격 미달 rank null, 재실행 시 새 version |
-| 안목 게임 | V9, 출제·채점·완료 API | Snapshot | 확정 Snapshot에서만 출제, PROMPT는 PUBLIC만, finish 멱등 |
+| 시즌 Snapshot | V9, 스타일별 마감, 시즌 조회 API | 조회 | cutoff 이후 표 제외, 자격 미달 rank null, 재실행 시 새 version |
+| 안목 게임 | V10, 출제·채점·완료 API | Snapshot | 확정 Snapshot에서만 출제, PROMPT는 PUBLIC만, finish 멱등 |
 
 토큰 지급은 `RewardPort`로 요청 경계만 만들고 실제 mint는 Token 담당 범위다. 미결 수치(D15~D19)는 `decisions.md`의 임시값으로 진행하고 확정 시 설정값만 바꾼다.
 

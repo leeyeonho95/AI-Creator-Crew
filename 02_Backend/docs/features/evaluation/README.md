@@ -150,8 +150,8 @@ Flyway 번호는 gallery의 최신 V5 다음이다. gallery가 더 진행되면 
 | --- | --- |
 | `V6__create_play_sessions_and_votes.sql` | `reward_claim_id_seq`, `vote_processing_seq`, `play_sessions`, `votes` |
 | `V7__create_artwork_ratings_and_history.sql` | `artwork_ratings`, `rating_history` |
-| `V8__create_ranking_snapshots.sql` | `ranking_snapshots`, `ranking_snapshot_entries` |
-| `V9__create_game_sets.sql` | `game_sets`, `game_questions` |
+| `V9__create_ranking_snapshots.sql` | `ranking_snapshots`, `ranking_snapshot_entries` |
+| `V10__create_game_sets.sql` | `game_sets`, `game_questions` |
 
 ### 5.2 DBML
 
@@ -445,8 +445,8 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 5 | ✨ 투표 제출과 Rating 갱신 | `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
 | 6 | ✨ 투표 세션 API | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, Security 목록 | MockMvc: 쿠키 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details | 5 |
 | 7 | ✨ Rating·랭킹 조회 API | `RatingQueryService`, `RankingQueryService`, 컨트롤러 3종 | 통합: 10회 미만 null, 20회 미만 제외, 상위 3작 평균, 숨긴 작품 처리, cursor 안정성 | 5 |
-| 8 | ✨ 시즌 Snapshot | V8 SQL, `SeasonCloseService`, 스케줄러 또는 관리자 트리거, `SeasonController` | 통합: cutoff 이후 표 제외, 자격 미달 `rank null`, 재실행 시 새 version, payload hash 재현 | 7 |
-| 9 | ✨ 안목 게임 | V9 SQL, `GameService`, `GameController` | 통합: 확정 Snapshot 없으면 409, 정답 판정, 중복 답변 409, finish 멱등, PROMPT는 PUBLIC만 | 8 |
+| 8 | ✨ 시즌 Snapshot | V9 SQL, `SeasonCloseService`, 스케줄러 또는 관리자 트리거, `SeasonController` | 통합: cutoff 이후 표 제외, 자격 미달 `rank null`, 재실행 시 새 version, payload hash 재현 | 7 |
+| 9 | ✨ 안목 게임 | V10 SQL, `GameService`, `GameController` | 통합: 확정 Snapshot 없으면 409, 정답 판정, 중복 답변 409, finish 멱등, PROMPT는 PUBLIC만 | 8 |
 | 10 | 📝 검증 기록 | `verification/S15P21A302-<번호>.md` | 전체 `gradlew test`, 로컬 bootRun 왕복 | 9 |
 
 2·3은 artwork 테이블이 없어도 진행할 수 있으므로 gallery 머지를 기다리지 않는다. 4부터는 `artworks`, `tags`, `artwork_tags`가 필요하다.

@@ -2,7 +2,7 @@
 
 [erd.dbml](erd.dbml)은 **핵심 기능 완료 시점의 목표 누적 스키마**다. 실제 DB는 [단계별 DB 확장 및 Flyway 계획](migration-plan.md)에 따라 기능 개발 순서로 확장한다. ERD에 보인다는 이유만으로 모든 테이블을 첫 migration에서 한꺼번에 생성하지 않는다.
 
-DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V5는 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog와 Mentor 표시 여부를 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 테이블(V6~V9)의 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
+DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V5는 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog와 Mentor 표시 여부를 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 테이블(V6, V7, V9, V10)의 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. V8은 사용자 지갑 주소를 추가한다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
 
 ## 핵심 테이블과 책임
 
@@ -47,12 +47,14 @@ erDiagram
 
 ```text
 V1__create_users_and_auth_identities.sql
+V1_1__enforce_unique_user_nickname.sql
 V2__create_artworks.sql
 V3__create_tags_and_artwork_tags.sql
 V4__add_style_catalog_fields.sql
 V5__add_user_mentor_flag.sql
 V6__create_play_sessions_and_votes.sql
 V7__create_artwork_ratings_and_history.sql
+V8__add_user_wallet_address.sql
 ```
 
 DBML 파일 하나와 SQL 파일 하나가 대응하지 않는다. ERD는 핵심 기능 완료 시점의 목표 모습이고, 각 SQL은 그 구조까지 순차 확장하는 기능 단위 변경 이력이다. V1은 변경하지 않으며 V2는 작품·생성 Metadata, V3는 STYLE·HASHTAG와 작품 연결을 추가한다.
@@ -75,7 +77,7 @@ DBML 도구가 모든 PostgreSQL 제약을 표현하지 못하므로 Flyway SQL�
 | Game | `correct_count BETWEEN 0 AND question_count`, 정답·답변은 문항의 두 작품 중 하나, `(game_set_id, question_no)` unique |
 | Blockchain | Request 대상은 정확히 하나, CONFIRMED이면 final Attempt 필수, Request별 attempt_no unique |
 
-이 CHECK들은 V6~V9 SQL에 넣는다. 투표 Pair의 두 작품이 발급 당시 같은 대표 STYLE인지 Service 통합 테스트로 보강한다.
+이 CHECK들은 각 평가 기능의 Flyway SQL에 넣는다. 투표 Pair의 두 작품이 발급 당시 같은 대표 STYLE인지 Service 통합 테스트로 보강한다.
 
 User 삭제는 `RESTRICT`로 보호한다. Artwork 삭제와 S3 객체 삭제는 한 DB cascade로 묶을 수 없으므로 상태 변경 후 별도 정리 작업으로 처리한다. 계정 탈퇴, 이미지 원본과 Prompt 보존 기간은 정책 확정 후 추가한다.
 
