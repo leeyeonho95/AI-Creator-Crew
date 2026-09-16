@@ -41,17 +41,7 @@ export default function GamePromptPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart
-          title="이 프롬프트의 결과는"
-          lead="프롬프트를 읽고 그 결과물을 네 장 중에서 고릅니다. 프롬프트와 그림의 대응 감각이 붙습니다."
-          rules={[
-            ['문제', '5문제'],
-            ['보상', '맞히면 5 T'],
-            ['보기', '정답 1장 + 같은 스타일 3장'],
-            ['출제', '프롬프트를 공개한 작품만'],
-          ]}
-          onBegin={game.begin}
-        />
+        <GameStart current="prompt" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -221,7 +211,7 @@ function Reveal({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <GameTabs />
       {children}
     </div>

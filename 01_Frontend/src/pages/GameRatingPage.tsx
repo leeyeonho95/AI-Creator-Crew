@@ -50,17 +50,7 @@ export default function GameRatingPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart
-          title="어느 쪽이 레이팅이 높을까"
-          lead="두 작품 중 블라인드 평가에서 더 높은 쪽을 고릅니다. 작품이 없어도 보는 눈으로 토큰을 법니다."
-          rules={[
-            ['문제', '7문제'],
-            ['보상', '레이팅 차가 작을수록 많이 — 2 · 5 · 9 T'],
-            ['출제', '경기 20회를 채워 레이팅이 확정된 작품만'],
-            ['한도', '일일 보상은 투표와 합산합니다'],
-          ]}
-          onBegin={game.begin}
-        />
+        <GameStart current="rating" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -245,7 +235,7 @@ function Reveal({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <GameTabs />
       {children}
     </div>
