@@ -109,6 +109,8 @@ resolve_env() {
     ENV_FILE="${DEPLOY_DIR}/.env"
     TAGS_FILE="${DEPLOY_DIR}/.tags"
     STATE_FILE="${DEPLOY_DIR}/.deploy-state"
+    # 마지막 배포가 본 .env 의 해시. 값이 바뀌었는지 판단하는 데 쓴다.
+    ENV_HASH_FILE="${DEPLOY_DIR}/.env-hash"
     OVERRIDE="docker-compose.${ENV_NAME}.yml"
 }
 
@@ -216,6 +218,25 @@ validate_env() {
     fi
 
     [ "$errors" -eq 0 ] || die "${ENV_FILE} 을 고치고 다시 실행할 것 (문제 ${errors}건)"
+}
+
+# 이번 배포에서 교체되지 않는데 이미 떠 있는 앱 서비스를 찾는다.
+#
+# deploy.sh 는 변경된 서비스만 up 한다. 그런데 .env 가 바뀌면 교체 대상이
+# 아닌 컨테이너도 옛 환경변수를 그대로 들고 계속 돈다.
+# health-check.sh 는 배포 여부와 무관하게 전부 검사하므로,
+# 낡은 컨테이너 하나 때문에 Verify 가 실패하고 전체가 롤백된다.
+#
+# 실제로 backend 가 이 상황이었다. .env 에 JWT_SECRET_BASE64 를 넣었는데
+# 그 빌드에서 backend 가 교체 대상이 아니어서 옛 컨테이너가 남았고,
+# "JWT_SECRET_BASE64 is required in prod" 가 반복됐다.
+running_app_services() {
+    local svc out=''
+    for svc in $APP_SERVICES; do
+        [ -n "$(compose_deploy ps -q "$svc" 2>/dev/null || true)" ] || continue
+        out="${out}${out:+ }${svc}"
+    done
+    echo "$out"
 }
 
 # 환경별 공개 포트. nginx 설정과 반드시 같은 값이어야 한다.
