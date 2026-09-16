@@ -10,7 +10,9 @@ import MentorAskPage from '@/pages/MentorAskPage'
 import MentorInboxPage from '@/pages/MentorInboxPage'
 import MentorThreadPage from '@/pages/MentorThreadPage'
 import {
-  MENTOR_THRESHOLD,
+  MENTOR_BADGE_MIN,
+  MENTOR_MIN_WORKS,
+  seasonBadges,
   MY_HANDLE,
   STYLES,
   WORKS,
@@ -39,28 +41,53 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 describe('SC-19 멘토 자격', () => {
-  it('명세의 세 조건을 그대로 건다', () => {
+  it('두 조건을 그대로 건다 (-167 확정)', () => {
     for (const h of mentorHandles()) {
       for (const c of mentorCredentials(h)) {
         // 해당 스타일에 작품 3장 이상
-        expect(c.works).toBeGreaterThanOrEqual(3)
-        // 그중 2장 이상이 기준 레이팅 이상
-        expect(c.qualified).toBeGreaterThanOrEqual(2)
-        expect(c.qualified).toBeLessThanOrEqual(c.works)
+        expect(c.works).toBeGreaterThanOrEqual(MENTOR_MIN_WORKS)
+        // 최근 12개 시즌 중 배지 3개 이상
+        expect(c.badges).toBeGreaterThanOrEqual(MENTOR_BADGE_MIN)
       }
     }
   })
 
-  it('각 작품이 20경기 이상이다 — 측정 중인 작품으로 자격을 얻을 수 없다', () => {
+  it('배지 수가 그 스타일 작품들의 배지 합과 같다', () => {
     const h = mentorHandles()[0]!
     const c = mentorCredentials(h)[0]!
 
     const counted = WORKS.filter(
       (w) => workDetail(w.workId)!.creator.handle === h && w.styleId === c.styleId,
-    ).filter((w) => w.matchCount >= RANKING_THRESHOLD)
+    )
 
     expect(counted).toHaveLength(c.works)
-    expect(counted.filter((w) => w.rating >= MENTOR_THRESHOLD)).toHaveLength(c.qualified)
+    expect(counted.reduce((sum, w) => sum + seasonBadges(w.workId), 0)).toBe(c.badges)
+  })
+
+  /* **배지는 스타일 안에서만 센다.** 3D 에서 2개, 사실적에서 1개면 합쳐서 3개지만
+     어느 쪽도 멘토가 아니다 — 멘토는 「그 스타일을 잘한다」는 자격이라 섞으면 뜻이 깨진다.
+     규칙 문구가 「배지 3개 이상」이라 합산으로 읽힐 여지가 있어 여기서 못 박는다. */
+  it('다른 스타일의 배지를 합치지 않는다', () => {
+    for (const h of mentorHandles()) {
+      const granted = new Set(mentorCredentials(h).map((c) => c.styleId))
+      const mine = WORKS.filter((w) => workDetail(w.workId)!.creator.handle === h)
+
+      for (const s of STYLES) {
+        const inStyle = mine.filter((w) => w.styleId === s.id)
+        const badges = inStyle.reduce((sum, w) => sum + seasonBadges(w.workId), 0)
+        // 그 스타일 배지만으로 기준을 못 넘으면 자격이 없어야 한다
+        if (badges < MENTOR_BADGE_MIN) expect(granted.has(s.id)).toBe(false)
+      }
+    }
+  })
+
+  /* 배지는 **그 시즌 경기 20회 이상**인 작품에만 간다. 측정 중인 작품을 아무리
+     모아도 자격이 생기면 안 된다 — 예전 규칙에서 이 조건이 자격 쪽에 있었는데,
+     이제는 배지 쪽에 있다. 옮겨 갔을 뿐 사라지지 않았는지 본다 */
+  it('측정 중인 작품에는 배지가 없다', () => {
+    const measuring = WORKS.filter((w) => w.matchCount < RANKING_THRESHOLD)
+    expect(measuring.length).toBeGreaterThan(0)
+    for (const w of measuring) expect(seasonBadges(w.workId)).toBe(0)
   })
 
   it('멘토 여부가 사람 단위로 한결같다', () => {
@@ -294,14 +321,12 @@ describe('SC-19 화면', () => {
     })
 
     await screen.findByText('멘토 자격', {}, { timeout: 4000 })
-    expect(screen.getByText(new RegExp(`기준 레이팅 ${MENTOR_THRESHOLD}`))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`배지 ${MENTOR_BADGE_MIN}개 이상`))).toBeInTheDocument()
 
     // 스타일마다 한 줄씩 나온다. 같은 문구가 겹칠 수 있어 수로 센다
     const creds = mentorCredentials('creator2')
     for (const c of creds) {
-      expect(
-        screen.getAllByText(`${c.works}작 중 ${c.qualified}작 기준 이상`).length,
-      ).toBeGreaterThan(0)
+      expect(screen.getAllByText(`${c.works}작 · 배지 ${c.badges}개`).length).toBeGreaterThan(0)
     }
 
     // 과거 답변이 가장 설득력 있는 칸이다. 레이팅은 그림 실력이지 가르치는 실력이 아니다

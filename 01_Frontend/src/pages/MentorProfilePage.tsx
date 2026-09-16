@@ -4,7 +4,6 @@ import { BackButton } from '@/shared/ui/BackButton'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { PATH, to } from '@/shared/config/routes'
-import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMentorProfile } from '@/features/mentor/api/queries'
 import type { MentorAnswerPreview, MentorCredential } from '@/shared/api/schema'
@@ -68,7 +67,7 @@ export default function MentorProfilePage() {
         <div className="space-y-6">
           <Section
             title="멘토 자격"
-            hint={`기준 레이팅 ${m.threshold} · 각 작품 ${RANKING_THRESHOLD}경기 이상`}
+            hint={`최근 ${m.badgeWindow}시즌 중 배지 ${m.badgesRequired}개 이상 · 배지는 시즌 상위 10%`}
           >
             <ul className="space-y-1.5">
               {m.credentials.map((c) => (
@@ -154,14 +153,14 @@ export default function MentorProfilePage() {
   )
 }
 
-/** 자격 한 줄. **조건을 그대로 읽히게 쓴다** — 「3작 중 2작이 기준 이상」 */
+/** 자격 한 줄. **조건을 그대로 읽히게 쓴다** — 「3작 · 배지 4개」 */
 function Credential({ row, name }: { row: MentorCredential; name: string }) {
   return (
     <div className="flex items-center gap-3 rounded-sm border border-line-2 bg-surface px-3 py-2">
       <span className="min-w-0 flex-1 truncate text-sm text-ink">{name}</span>
       <TierBadge tier={row.tier} />
       <span className="font-mono text-xs tabular-nums text-mute">
-        {row.works}작 중 {row.qualified}작 기준 이상
+        {row.works}작 · 배지 {row.badges}개
       </span>
       <span className="font-mono text-sm tabular-nums text-ink-2">
         {row.score.toLocaleString()}
