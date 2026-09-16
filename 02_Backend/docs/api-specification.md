@@ -127,8 +127,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 로컬 전용 | GET | `/dev/blockchain-test` | 공개 | MetaMask와 사용자 지갑 연결 검증 화면 |
 | 구현 | GET | `/api/styles` | 공개 | Style 목록과 공개 작품 수 |
 | 구현 | GET | `/api/tags/suggest` | 공개 | Hashtag 추천 |
-| 구현 | GET | `/api/works` | 공개 | 최신순 공개 작품 목록 |
-| 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부 |
+| 구현 | GET | `/api/works` | 공개 | 공개 작품 목록. `sort=recent`(기본) 또는 `sort=rating`(경기 20회 이상만) |
+| 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부. Rating·경기 수·승률·스타일 순위 포함(커밋 7-5) |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |

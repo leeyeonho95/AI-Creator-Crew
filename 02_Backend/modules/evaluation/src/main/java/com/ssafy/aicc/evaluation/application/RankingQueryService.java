@@ -185,7 +185,7 @@ public class RankingQueryService {
 				summary.height(),
 				points,
 				row.matchCount(),
-				winRate(row.wins(), row.matchCount()),
+				RatingDisclosure.publicWinRate(row.wins(), row.matchCount()),
 				summary.creatorId(),
 				summary.creatorNickname(),
 				summary.creatorIsMentor(),
@@ -220,10 +220,5 @@ public class RankingQueryService {
 			ids.add(row.artworkId());
 		}
 		return ids;
-	}
-
-	/** 표시용이라 소수점 넷째 자리 반올림이다. 봉인 대상이 아니다. */
-	private static double winRate(long wins, long matchCount) {
-		return Math.round((double) wins / matchCount * 10_000) / 10_000d;
 	}
 }

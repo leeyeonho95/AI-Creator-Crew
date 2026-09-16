@@ -88,7 +88,7 @@ JSON 성공 응답은 최상위 `data`를 사용한다.
 
 작품 API의 외부 경로는 `/api/artworks`가 아니라 `/api/works`다.
 
-`GET /api/works/{workId}`의 창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인 `isMentor`를 제공한다. `handle`과 `tier`는 포함하지 않는다. Rating 서비스 연결 전에는 `rating`, `winRate`, `styleRank`가 `null`, `matchCount`가 `0`이다.
+`GET /api/works/{workId}`의 창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인 `isMentor`를 제공한다. `handle`과 `tier`는 포함하지 않는다. Rating은 커밋 7-5에서 연결됐다 — 경기 10회 미만이면 `rating`·`winRate`·`styleRank`가 `null`, 10~19회면 `styleRank`만 `null`, 20회 이상이면 전부 값이다. 경기가 없으면 `matchCount`가 `0`이다.
 
 ## Artwork Presigned upload
 

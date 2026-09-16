@@ -26,8 +26,6 @@ public record ArtworkRatingView(
 		String algorithmVersion
 ) {
 
-	private static final int WIN_RATE_SCALE = 10_000;
-
 	/** 저장된 Rating이 있는 작품. */
 	public static ArtworkRatingView of(ArtworkRating rating) {
 		long matchCount = rating.getComparisonCount();
@@ -38,7 +36,7 @@ public record ArtworkRatingView(
 				matchCount,
 				rating.getWins(),
 				rating.getLosses(),
-				points == null ? null : winRate(rating.getWins(), matchCount),
+				RatingDisclosure.publicWinRate(rating.getWins(), matchCount),
 				RatingDisclosure.measuring(matchCount),
 				RatingDisclosure.rankEligible(matchCount),
 				points == null ? null : RatingTier.ofPoints(points),
@@ -51,10 +49,5 @@ public record ArtworkRatingView(
 	 */
 	public static ArtworkRatingView measuring(long artworkId, String algorithmVersion) {
 		return new ArtworkRatingView(artworkId, null, 0L, 0L, 0L, null, true, false, null, algorithmVersion);
-	}
-
-	/** 0 방향 절단이 아니라 반올림이다. 표시용 값이고 봉인 대상이 아니다. */
-	private static double winRate(long wins, long matchCount) {
-		return Math.round((double) wins / matchCount * WIN_RATE_SCALE) / (double) WIN_RATE_SCALE;
 	}
 }
