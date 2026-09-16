@@ -1,0 +1,14 @@
+{
+  "name": "aicc-chain-verify",
+  "version": "0.1.0",
+  "private": true,
+  "description": "봉인된 시즌을 누구나 혼자 재계산해 대조하는 CLI (S15P21A302-162)",
+  "main": "verify.js",
+  "scripts": {
+    "test": "node --test",
+    "verify": "node verify.js"
+  },
+  "dependencies": {
+    "ethers": "^6.13.4"
+  }
+}
