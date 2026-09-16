@@ -7,6 +7,7 @@ public record CurrentUserResult(
 		Long userId,
 		String nickname,
 		UserRole role,
-		UserStatus status
+		UserStatus status,
+		String walletAddress
 ) {
 }
