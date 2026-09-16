@@ -29,7 +29,7 @@ export default function RankMonthlyUsersPage() {
     <RankShell
       styleId={styleId}
       onStyle={setStyle}
-      lead={first && <MonthLead month={first.month} ongoing={first.ongoing} />}
+      lead={first && <MonthLead month={first.month} />}
     >
       {rank.isPending ? (
         <div className="h-80 animate-pulse rounded-sm bg-sunken" />

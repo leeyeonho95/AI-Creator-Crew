@@ -5,6 +5,7 @@ import { useStyles } from '@/features/gallery/api/queries'
 import { useAvailability, useStartPlay, useTodayStat } from '@/features/vote/api/queries'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import type { PlayMode } from '@/shared/api/schema'
+import { PLAY_MODE_LABEL } from '@/features/vote/model/labels'
 
 /* SC-06 투표 시작.
  *
@@ -30,16 +31,21 @@ import type { PlayMode } from '@/shared/api/schema'
  * 뒤로 갈 수 있고, 지나온 선택은 카드 머리에 남아 있다.
  */
 
-const MODES: Array<{ key: PlayMode; label: string; desc: string }> = [
-  { key: 'recommended', label: '추천', desc: '새 작품과 상위 작품을 고르게 섞습니다' },
-  { key: 'recent', label: '최신', desc: '최근 30일 안에 올라온 작품 위주' },
-  { key: 'top', label: '상위', desc: '레이팅 상위 작품 위주' },
+/* **설명을 붙이지 않는다.** 「최근 30일 안에 올라온 작품 위주」,「5분쯤」 같은
+   줄을 칸마다 달아뒀었는데, 고르는 데 도움이 안 되면서 자리만 먹었다.
+   이름이 이미 그 뜻이다 — 「최신」이 무엇인지 설명이 필요하면 이름이 틀린 것이다.
+
+   못 고르는 칸만 예외다. 왜 막혔는지는 그 자리에서 말해야 한다 */
+const MODES: Array<{ key: PlayMode; label: string }> = [
+  { key: 'recommended', label: PLAY_MODE_LABEL.recommended },
+  { key: 'recent', label: PLAY_MODE_LABEL.recent },
+  { key: 'top', label: PLAY_MODE_LABEL.top },
 ]
 
-const COUNTS: Array<{ label: string; value: number | null; desc: string }> = [
-  { label: '10쌍', value: 10, desc: '5분쯤' },
-  { label: '20쌍', value: 20, desc: '10분쯤' },
-  { label: '계속', value: null, desc: '그만할 때까지' },
+const COUNTS: Array<{ label: string; value: number | null }> = [
+  { label: '10쌍', value: 10 },
+  { label: '20쌍', value: 20 },
+  { label: '계속', value: null },
 ]
 
 export default function PlayStartPage() {
@@ -166,7 +172,7 @@ export default function PlayStartPage() {
             <ul key="modes" className="arc-rise grid gap-px bg-line sm:grid-cols-3">
               {MODES.map((m) => (
                 <li key={m.key}>
-                  <Choice label={m.label} desc={m.desc} onClick={() => setMode(m.key)} />
+                  <Choice label={m.label} onClick={() => setMode(m.key)} />
                 </li>
               ))}
             </ul>
@@ -180,7 +186,7 @@ export default function PlayStartPage() {
                   <li key={c.label}>
                     <Choice
                       label={c.label}
-                      desc={tooMany ? `이 스타일은 최대 ${chosen.maxPairs}쌍` : c.desc}
+                      desc={tooMany ? `이 스타일은 최대 ${chosen.maxPairs}쌍` : undefined}
                       disabled={tooMany || start.isPending}
                       busy={start.isPending}
                       onClick={() => void begin(c.value)}
@@ -268,7 +274,8 @@ function Choice({
   onClick,
 }: {
   label: string
-  desc: string
+  /** 못 고르는 칸이 왜인지 말할 때만. 평소에는 없다 */
+  desc?: string
   disabled?: boolean
   busy?: boolean
   onClick: () => void
@@ -287,7 +294,9 @@ function Choice({
       ].join(' ')}
     >
       <span className="font-display text-xl leading-tight text-ink">{label}</span>
-      <span className="font-mono text-xs text-mute">{busy ? '준비 중' : desc}</span>
+      {(busy || desc) && (
+        <span className="font-mono text-xs text-mute">{busy ? '준비 중' : desc}</span>
+      )}
     </button>
   )
 }

@@ -77,14 +77,10 @@ export function ServiceLayout() {
               <WalletConnectNudge />
 
               {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
-                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다.
-
-                  **무엇의 숫자인지 적는다.** 「240 T」만 있으면 내 잔액인지
-                  어디 총합인지 알 수 없다. 좁은 화면에서는 라벨만 접는다 */}
+                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
               {me.tokenBalance !== undefined && (
-                <span className="whitespace-nowrap text-base text-ink-2">
-                  <span className="hidden text-mute sm:inline">내 토큰 </span>
-                  <span className="font-mono">{me.tokenBalance.toLocaleString()} T</span>
+                <span className="whitespace-nowrap font-mono text-base text-ink-2">
+                  {me.tokenBalance.toLocaleString()} T
                 </span>
               )}
               <AccountMenu me={me} />

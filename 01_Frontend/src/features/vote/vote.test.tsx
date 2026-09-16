@@ -174,7 +174,38 @@ describe('SC-07 투표 진행 — 동작', () => {
   it('진행 표시가 나온다', async () => {
     await startSession(10)
     renderWithProviders(<PlayRunPage />)
-    expect(await screen.findByText(/1번째 · 10쌍 중/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByText('1번째', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  /* **시작에서 고른 조건은 보여준다.** 지금까지 고른 작품과는 다르다 —
+     저쪽은 이전 선택과 맞추려는 압력을 만들지만, 이건 지금 무엇을 보고
+     있는지다. 몰입 레이아웃이라 네브바가 없어서 이게 없으면 어떤 판을
+     돌리는 중인지 화면 어디에도 안 남는다 */
+  it('고른 조건이 왼쪽 위에 남는다 — 스타일·방식·횟수', async () => {
+    await startSession(10)
+    const { container } = renderWithProviders(<PlayRunPage />)
+    // 스타일 이름은 목록이 따로 온다. 그게 도착해야 줄이 완성된다
+    await screen.findByText(/사실적/, {}, { timeout: 4000 })
+
+    const line = container.textContent ?? ''
+    expect(line).toContain('추천')
+    expect(line).toContain('10쌍')
+    expect(line).toContain('1번째')
+  })
+
+  /* 「계속」은 목을 거치면 안 나온다 — 서버가 그 스타일 최대치로 바꿔서
+     돌려준다(15쌍). 세션을 직접 세워서 표기만 본다 */
+  it('「계속」이면 쌍 수 대신 계속이라고 쓴다', async () => {
+    usePlayStore.getState().start({
+      sessionId: 'continuous',
+      styleId: '1',
+      mode: 'recommended',
+      targetPairs: null,
+      donePairs: 0,
+    })
+    const { container } = renderWithProviders(<PlayRunPage />)
+    await screen.findByText(/사실적/, {}, { timeout: 4000 })
+    expect(container.textContent).toContain('계속')
   })
 
   it('고르면 즉시 다음 쌍으로 넘어간다', async () => {

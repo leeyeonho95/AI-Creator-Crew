@@ -33,7 +33,7 @@ export default function RankMonthlyWorksPage() {
     <RankShell
       styleId={styleId}
       onStyle={setStyle}
-      lead={first && <MonthLead month={first.month} ongoing={first.ongoing} />}
+      lead={first && <MonthLead month={first.month} />}
     >
       {rank.isPending ? (
         <Skeleton />
