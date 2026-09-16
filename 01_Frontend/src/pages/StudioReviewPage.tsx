@@ -4,6 +4,7 @@ import { Button } from '@/shared/ui/Button'
 import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { PATH, to } from '@/shared/config/routes'
+import { StudioFlow } from '@/features/studio/ui/StudioFlow'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import { useClassification, useSubmitWork } from '@/features/studio/api/mutations'
 
@@ -84,137 +85,132 @@ export default function StudioReviewPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      {/* 유해 검사 결과는 폭을 다 쓴다. 맨 위에서 먼저 읽혀야 한다 */}
-      <Safety verdict={c.safety.verdict} reason={c.safety.reason} />
+    <StudioFlow>
+      <div className="space-y-6">
+        {/* 유해 검사 결과는 폭을 다 쓴다. 맨 위에서 먼저 읽혀야 한다 */}
+        <Safety verdict={c.safety.verdict} reason={c.safety.reason} />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        {/* **그림이 왼쪽에 붙어 있는다.** 스타일이 맞는지 태그가 맞는지
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {/* **그림이 왼쪽에 붙어 있는다.** 스타일이 맞는지 태그가 맞는지
             판단하려면 내려쓰는 동안에도 그림이 보여야 한다 */}
-        {work.data && (
-          <div className="lg:sticky lg:top-6 lg:self-start">
-            <img
-              src={work.data.mediumUrl}
-              alt="확인할 작품"
-              width={work.data.width}
-              height={work.data.height}
-              style={{ aspectRatio: `${work.data.width} / ${work.data.height}` }}
-              className="max-h-[70vh] w-full rounded-sm bg-sunken object-contain"
-            />
-          </div>
-        )}
-
-        <div className="space-y-7">
-          <Field label="대표 스타일">
-            {mode === 'fixed' ? (
-              <>
-                <Chip selected>{nameOf(styleId!)}</Chip>
-                <p className="mt-2 text-xs text-mute">
-                  AI 판정 · 확신도 {Math.round((c.primary?.confidence ?? 0) * 100)}%
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="mb-2 text-sm text-ink-2">
-                  {mode === 'candidates'
-                    ? '어느 쪽인지 확실하지 않습니다. 맞는 것을 골라주세요'
-                    : 'AI 가 판단하지 못했습니다. 직접 골라주세요'}
-                </p>
-
-                <div className="flex flex-wrap gap-2">
-                  {options.map((id) => (
-                    <Chip key={id} selected={styleId === id} onClick={() => setPickedStyle(id)}>
-                      {nameOf(id)}
-                    </Chip>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {/* 여기서 바꾸는 게 아니라, 나중에 틀린 걸 알았을 때 한 번 고칠 수 있다는 뜻이다 */}
-            <p className="mt-3 text-xs text-mute">
-              {mode === 'manual'
-                ? '직접 고른 것은 변경 횟수에 포함되지 않습니다'
-                : c.styleChangeLeft > 0
-                  ? `레이팅이 쌓이는 곳입니다. 잘못 분류됐다면 내 작품에서 ${c.styleChangeLeft}번 고칠 수 있습니다`
-                  : '대표 스타일 변경 횟수를 다 썼습니다'}
-            </p>
-          </Field>
-
-          {c.secondary.length > 0 && (
-            <Field label="보조 스타일">
-              <div className="flex flex-wrap gap-2">
-                {c.secondary.map((id) => (
-                  <Chip key={id}>{nameOf(id)}</Chip>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-mute">
-                표시용입니다. 레이팅은 대표 스타일에만 쌓입니다
-              </p>
-            </Field>
+          {work.data && (
+            <div className="lg:sticky lg:top-6 lg:self-start">
+              <img
+                src={work.data.mediumUrl}
+                alt="확인할 작품"
+                width={work.data.width}
+                height={work.data.height}
+                style={{ aspectRatio: `${work.data.width} / ${work.data.height}` }}
+                className="max-h-[70vh] w-full rounded-sm bg-sunken object-contain"
+              />
+            </div>
           )}
 
-          <Field label="해시태그">
-            <div className="flex flex-wrap gap-2">
-              {list.map((t) => (
-                <Chip key={t} onRemove={() => setTags(list.filter((x) => x !== t))}>
-                  #{t}
-                </Chip>
-              ))}
-            </div>
+          <div className="space-y-7">
+            <Field label="대표 스타일">
+              {mode === 'fixed' ? (
+                <>
+                  <Chip selected>{nameOf(styleId!)}</Chip>
+                  <p className="mt-2 text-xs text-mute">
+                    AI 판정 · 확신도 {Math.round((c.primary?.confidence ?? 0) * 100)}%
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="mb-2 text-sm text-ink-2">
+                    {mode === 'candidates'
+                      ? '어느 쪽인지 확실하지 않습니다. 맞는 것을 골라주세요'
+                      : 'AI 가 판단하지 못했습니다. 직접 골라주세요'}
+                  </p>
 
-            {list.length < TAG_MAX && (
-              <input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addTag()
-                  }
-                }}
-                placeholder="태그를 쓰고 Enter"
-                className="mt-2 w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
-              />
+                  <div className="flex flex-wrap gap-2">
+                    {options.map((id) => (
+                      <Chip key={id} selected={styleId === id} onClick={() => setPickedStyle(id)}>
+                        {nameOf(id)}
+                      </Chip>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {/* 여기서 바꾸는 게 아니라, 나중에 틀린 걸 알았을 때 한 번 고칠 수 있다는 뜻이다 */}
+              <p className="mt-3 text-xs text-mute">
+                {mode === 'manual'
+                  ? '직접 고른 것은 변경 횟수에 포함되지 않습니다'
+                  : c.styleChangeLeft > 0
+                    ? `레이팅이 쌓이는 곳입니다. 잘못 분류됐다면 내 작품에서 ${c.styleChangeLeft}번 고칠 수 있습니다`
+                    : '대표 스타일 변경 횟수를 다 썼습니다'}
+              </p>
+            </Field>
+
+            {c.secondary.length > 0 && (
+              <Field label="보조 스타일">
+                <div className="flex flex-wrap gap-2">
+                  {c.secondary.map((id) => (
+                    <Chip key={id}>{nameOf(id)}</Chip>
+                  ))}
+                </div>
+              </Field>
             )}
 
-            {/* 도배해도 이득이 없다는 걸 말해둔다. 안 그러면 태그를 채워 넣는다 */}
-            <p className="mt-2 text-xs text-mute">
-              {list.length} / {TAG_MAX} · 검색에만 쓰입니다. 쌍 뽑기에는 영향이 없습니다
-            </p>
-          </Field>
+            <Field label="해시태그">
+              <div className="flex flex-wrap gap-2">
+                {list.map((t) => (
+                  <Chip key={t} onRemove={() => setTags(list.filter((x) => x !== t))}>
+                    #{t}
+                  </Chip>
+                ))}
+              </div>
 
-          <Field label="설명" hint="선택">
-            <textarea
-              value={desc}
-              onChange={(e) => setDesc(e.target.value.slice(0, DESC_MAX))}
-              rows={3}
-              placeholder="무엇을 해보고 싶었는지"
-              className="w-full resize-y rounded-sm border border-line-2 bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
-            />
-            <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
-              {desc.length} / {DESC_MAX}
-            </p>
-          </Field>
+              {list.length < TAG_MAX && (
+                <input
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addTag()
+                    }
+                  }}
+                  placeholder="태그를 쓰고 Enter"
+                  className="mt-2 w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
+                />
+              )}
 
-          <div className="border-t border-line pt-5">
-            <Button
-              block
-              disabled={blocked || submit.isPending}
-              onClick={() => {
-                void submit.mutateAsync(workId).then(() => navigate(to.work(workId)))
-              }}
-            >
-              {submit.isPending ? '올리는 중' : '리그에 올리기'}
-            </Button>
+              {/* 도배해도 이득이 없다는 걸 말해둔다. 안 그러면 태그를 채워 넣는다 */}
+              <p className="mt-2 text-xs text-mute">
+                {list.length} / {TAG_MAX} · 검색에만 쓰입니다. 쌍 뽑기에는 영향이 없습니다
+              </p>
+            </Field>
 
-            <p className="mt-2 text-center text-xs text-mute">
-              올리면 다른 사람의 작품과 1대1로 붙습니다
-            </p>
+            <Field label="설명" hint="선택">
+              <textarea
+                value={desc}
+                onChange={(e) => setDesc(e.target.value.slice(0, DESC_MAX))}
+                rows={3}
+                placeholder="무엇을 해보고 싶었는지"
+                className="w-full resize-y rounded-sm border border-line-2 bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
+              />
+              <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
+                {desc.length} / {DESC_MAX}
+              </p>
+            </Field>
+
+            <div className="border-t border-line pt-5">
+              <Button
+                block
+                disabled={blocked || submit.isPending}
+                onClick={() => {
+                  void submit.mutateAsync(workId).then(() => navigate(to.work(workId)))
+                }}
+              >
+                {submit.isPending ? '올리는 중' : '리그에 올리기'}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </StudioFlow>
   )
 }
 
@@ -285,16 +281,20 @@ function Field({
 
 function Skeleton() {
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="h-11 animate-pulse rounded-sm bg-sunken" />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="aspect-[4/5] animate-pulse rounded-sm bg-sunken" />
-        <div className="space-y-5">
-          {[90, 70, 110, 120].map((h, i) => (
-            <div key={i} className="animate-pulse rounded-sm bg-sunken" style={{ height: h }} />
-          ))}
+    /* 걸음 표시까지 같이 그린다. 로딩 중에만 머리가 없으면
+       화면이 한 번 덜컥인다 */
+    <StudioFlow>
+      <div className="space-y-6">
+        <div className="h-11 animate-pulse rounded-sm bg-sunken" />
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div className="aspect-[4/5] animate-pulse rounded-sm bg-sunken" />
+          <div className="space-y-5">
+            {[90, 70, 110, 120].map((h, i) => (
+              <div key={i} className="animate-pulse rounded-sm bg-sunken" style={{ height: h }} />
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+    </StudioFlow>
   )
 }

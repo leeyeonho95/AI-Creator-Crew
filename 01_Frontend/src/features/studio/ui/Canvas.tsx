@@ -131,7 +131,6 @@ function Result({
       </div>
 
       {/* 만든 걸 전부 리그에 올리게 강제하면 실험을 안 하게 된다. §8.5 SC-13 */}
-      <p className="text-xs text-mute">출품하지 않아도 보관함에 남습니다</p>
     </div>
   )
 }

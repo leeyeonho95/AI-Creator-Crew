@@ -6,7 +6,7 @@ import { useSession } from '@/features/account/model/session'
 import { useStudioModels } from '@/features/studio/api/queries'
 import { useCreations, useSubmitWork } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
-import { StudioTabs } from '@/features/studio/ui/StudioTabs'
+import { StudioFlow } from '@/features/studio/ui/StudioFlow'
 import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
 import { PromptBar } from '@/features/studio/ui/PromptBar'
@@ -14,7 +14,6 @@ import { Canvas } from '@/features/studio/ui/Canvas'
 import { HistoryStrip } from '@/features/studio/ui/HistoryStrip'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
-import { PageMast } from '@/shared/ui/PageMast'
 
 /* SC-12 스튜디오 · 만들기.
  *
@@ -76,18 +75,8 @@ export default function StudioCreatePage() {
   const blocked = !model ? '모델을 고르세요' : after < 0 ? `토큰 ${price - balance} 개 부족` : null
 
   return (
-    <div>
-      <PageMast
-        eyebrow="작업실"
-        title="만들고 낸다"
-        lead="여기서 만든 것과 밖에서 만들어 온 것이 같은 자리에서 출품됩니다"
-      />
-
-      <div className="pt-5">
-        <StudioTabs />
-      </div>
-
-      <div className="grid gap-6 pt-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <StudioFlow tabs>
+      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         {/* ── 설정 레일 ─────────────────────────────── */}
         <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
           <Field label="모델">
@@ -232,7 +221,7 @@ export default function StudioCreatePage() {
           </div>
         </section>
       </div>
-    </div>
+    </StudioFlow>
   )
 }
 
