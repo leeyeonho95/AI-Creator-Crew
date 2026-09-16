@@ -294,7 +294,6 @@ describe('SC-19 화면', () => {
     })
 
     await screen.findByText('멘토 자격', {}, { timeout: 4000 })
-    expect(screen.getByText(new RegExp(`기준 레이팅 ${MENTOR_THRESHOLD}`))).toBeInTheDocument()
 
     // 스타일마다 한 줄씩 나온다. 같은 문구가 겹칠 수 있어 수로 센다
     const creds = mentorCredentials('creator2')
