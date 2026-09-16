@@ -1,9 +1,13 @@
 package com.ssafy.aicc.blockchain.repository;
 
+import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +16,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.ssafy.aicc.blockchain.domain.BlockchainReferenceType;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequest;
+import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestType;
 
 public interface BlockchainRequestRepository extends JpaRepository<BlockchainRequest, Long> {
@@ -56,5 +61,33 @@ public interface BlockchainRequestRepository extends JpaRepository<BlockchainReq
 			BlockchainRequestType requestType,
 			BlockchainReferenceType referenceType,
 			String referenceId
+	);
+
+	@Query("""
+			SELECT request.requestId
+			FROM BlockchainRequest request
+			WHERE request.status IN :statuses
+			  AND (request.nextRetryAt IS NULL OR request.nextRetryAt <= :now)
+			ORDER BY request.updatedAt ASC
+			""")
+	List<String> findReceiptPollCandidates(
+			@Param("statuses") Collection<BlockchainRequestStatus> statuses,
+			@Param("now") OffsetDateTime now,
+			Pageable pageable
+	);
+
+	@Modifying
+	@Query("""
+			UPDATE BlockchainRequest request
+			SET request.nextRetryAt = :nextRetryAt
+			WHERE request.requestId = :requestId
+			  AND request.status IN :statuses
+			  AND (request.nextRetryAt IS NULL OR request.nextRetryAt <= :now)
+			""")
+	int reserveReceiptPoll(
+			@Param("requestId") String requestId,
+			@Param("statuses") Collection<BlockchainRequestStatus> statuses,
+			@Param("now") OffsetDateTime now,
+			@Param("nextRetryAt") OffsetDateTime nextRetryAt
 	);
 }

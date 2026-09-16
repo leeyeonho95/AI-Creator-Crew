@@ -39,6 +39,7 @@ public class BlockchainClientConfiguration {
 		BlockchainProperties.Rpc rpc = properties.rpc();
 		validateRpc(properties);
 		validateContracts(properties);
+		validatePolling(properties);
 
 		return RestClient.builder()
 				.baseUrl(rpc.url().toString())
@@ -90,6 +91,17 @@ public class BlockchainClientConfiguration {
 		if (contracts == null || contracts.crewTokenAddress() == null
 				|| !CONTRACT_ADDRESS.matcher(contracts.crewTokenAddress()).matches()) {
 			throw new IllegalStateException("CONTRACT_TOKEN_ADDRESS must be an Ethereum address");
+		}
+	}
+
+	private static void validatePolling(BlockchainProperties properties) {
+		BlockchainProperties.Polling polling = properties.polling();
+		if (polling == null) {
+			throw new IllegalStateException("Blockchain polling configuration is required");
+		}
+		validatePositiveDuration(polling.fixedDelay(), "CHAIN_RECEIPT_POLL_DELAY");
+		if (polling.batchSize() <= 0) {
+			throw new IllegalStateException("CHAIN_RECEIPT_POLL_BATCH_SIZE must be greater than zero");
 		}
 	}
 

@@ -408,12 +408,16 @@ aicc:
       url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
       connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
       read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
+    polling:
+      enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
+      fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
+      batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
 ```
 
 정책:
 
 - local에서는 `BLOCKCHAIN_ENABLED=false`로 애플리케이션을 실행할 수 있다.
-- `enabled=true`일 때 base URL, RPC URL, API key, chain ID, CrewToken 주소를 검증한다.
+- `enabled=true`일 때 base URL, RPC URL, API key, chain ID, CrewToken 주소와 polling 설정을 검증한다.
 - 블록체인 연동이 활성화된 상태에서 `INTERNAL_KEY`가 비어 있으면 시작을 실패시킨다.
 - 설정과 로그 어디에도 relayer private key를 추가하지 않는다.
 - API key와 Authorization 계열 Header를 로그에 출력하지 않는다.
@@ -579,7 +583,7 @@ aicc:
 - [ ] 가입 보상 금액은 서버 고정값 `40`이며 클라이언트 입력을 받지 않는다.
 - [ ] HTTP 202를 최종 성공으로 처리하지 않는다.
 - [ ] txHash와 Request/Attempt 상태가 PostgreSQL에 저장된다.
-- [ ] 공개 RPC receipt로 `CONFIRMING`, `CONFIRMED`, `VOIDED`를 구분한다.
+- [x] 공개 RPC receipt로 `CONFIRMING`, `CONFIRMED`, `VOIDED`를 구분한다.
 - [ ] 동일 지갑의 가입 보상 요청이 멱등하게 처리된다.
 - [ ] timeout 시 중복 전송하지 않고 결과 불명 상태를 보존한다.
 - [ ] listener와 RPC 장애가 계정 생성을 롤백하지 않는다.
@@ -591,8 +595,10 @@ aicc:
 
 1. `wallet-address` 계정 생성 트랜잭션에서 가입 보상 Request를 함께 저장하는 실제 모듈 연결 방식
 2. listener timeout으로 `UNKNOWN`이 된 요청의 운영 대조 방식. listener에 requestId 기반 조회가 생기기 전에는 자동 재전송하지 않는다.
-3. receipt polling을 이 브랜치에서 Scheduler로 실행할지, 다음 기능 브랜치에서 활성화할지
-4. `409 ALREADY_SETTLED`를 온체인 확인 후 어떤 최종 상태로 기록할지
+3. `409 ALREADY_SETTLED`를 온체인 확인 후 어떤 최종 상태로 기록할지
+
+receipt polling은 이 브랜치에서 활성화한다. `SUBMITTED`, `CONFIRMING`만 조회하고
+`next_retry_at` 예약에 성공한 Worker만 RPC를 호출한다. 이 작업은 receipt 조회만 반복하며 listener로 거래를 재전송하지 않는다.
 
 ### 17.3 향후 확장
 

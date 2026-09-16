@@ -12,7 +12,8 @@ public record BlockchainProperties(
 		int confirmations,
 		Contracts contracts,
 		Listener listener,
-		Rpc rpc
+		Rpc rpc,
+		Polling polling
 ) {
 	public record Contracts(String crewTokenAddress) {
 	}
@@ -29,6 +30,13 @@ public record BlockchainProperties(
 			URI url,
 			Duration connectTimeout,
 			Duration readTimeout
+	) {
+	}
+
+	public record Polling(
+			boolean enabled,
+			Duration fixedDelay,
+			int batchSize
 	) {
 	}
 }

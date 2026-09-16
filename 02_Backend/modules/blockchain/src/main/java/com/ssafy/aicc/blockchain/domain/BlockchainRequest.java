@@ -181,6 +181,7 @@ public class BlockchainRequest {
 		markConfirming();
 		this.finalAttemptId = requireValue(finalAttemptId, "finalAttemptId");
 		this.completedAt = requireValue(completedAt, "completedAt");
+		this.nextRetryAt = null;
 		this.status = BlockchainRequestStatus.CONFIRMED;
 	}
 
@@ -190,6 +191,7 @@ public class BlockchainRequest {
 					"blockchain request status must be SUBMITTED or CONFIRMING but was " + status);
 		}
 		this.completedAt = requireValue(completedAt, "completedAt");
+		this.nextRetryAt = null;
 		this.status = BlockchainRequestStatus.VOIDED;
 	}
 
