@@ -314,9 +314,7 @@ function AnswerForm({ threadId, price }: { threadId: string; price: number }) {
 
       {/* 🟡 파생 이미지 첨부는 스튜디오 업로드와 같은 경로를 써야 한다.
           목에는 올리는 길이 없어서 읽기만 된다 */}
-      <p className="text-xs text-mute">
-        고친 그림을 붙이면 말보다 빠릅니다. 이미지 첨부는 스튜디오 연동 후에 열립니다
-      </p>
+      <p className="text-xs text-mute">이미지 첨부는 스튜디오 연동 후에 열립니다</p>
     </div>
   )
 }

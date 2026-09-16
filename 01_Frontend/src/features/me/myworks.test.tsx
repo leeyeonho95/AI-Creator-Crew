@@ -184,14 +184,3 @@ describe('쪽 넘기기', () => {
     expect(router.state.location.search).not.toContain('page')
   })
 })
-
-describe('숨김', () => {
-  it('무엇이 멈추는지 알려준다 — 갤러리에서만 감추는 게 아니다', async () => {
-    open('/me/works?filter=hidden')
-    const ul = await list()
-
-    expect(within(ul).getAllByText('남에게 안 보이고 투표에도 안 나옵니다').length).toBeGreaterThan(
-      0,
-    )
-  })
-})

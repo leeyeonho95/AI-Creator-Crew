@@ -80,14 +80,12 @@ export default function SettingsPage() {
           <Group title="공개 범위">
             <Toggle
               label="공개 프로필"
-              hint="끄면 링크를 받은 사람도 볼 수 없습니다"
               on={s.publicProfile}
               busy={busy}
               onChange={(v) => patch({ publicProfile: v })}
             />
             <Toggle
               label="랭킹 노출"
-              hint="꺼도 레이팅은 그대로 쌓입니다. 순위표에서 이름만 빠집니다"
               on={s.rankVisible}
               busy={busy}
               onChange={(v) => patch({ rankVisible: v })}

@@ -169,13 +169,6 @@ describe('SC-26 토큰 내역', () => {
 describe('SC-27 내 정보', () => {
   const open = () => renderWithProviders(<SettingsPage />, { route: '/me/settings' })
 
-  it('랭킹 노출을 꺼도 레이팅은 쌓인다고 적는다', async () => {
-    open()
-    expect(
-      await screen.findByText(/꺼도 레이팅은 그대로 쌓입니다/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
-  })
-
   it('계정을 삭제해도 기록이 남는다고 버튼 옆에 적는다 — 나중에 분쟁이 된다', async () => {
     open()
     const note = await screen.findByText(/작품과 경기 기록은 남습니다/, {}, { timeout: 4000 })

@@ -22,11 +22,6 @@ export default function RankUsersPage() {
 
   return (
     <RankShell styleId={styleId} onStyle={setStyle}>
-      <p className="text-xs text-mute">
-        상위 3개 작품 레이팅의 평균입니다 · 20경기 이상인 작품만 세고, 3장이 안 되면 순위에 오르지
-        않습니다
-      </p>
-
       {rank.isPending ? (
         <div className="h-80 animate-pulse rounded-sm bg-sunken" />
       ) : rows.length === 0 ? (

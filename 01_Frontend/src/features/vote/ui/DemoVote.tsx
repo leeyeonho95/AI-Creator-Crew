@@ -39,7 +39,7 @@ export function DemoVote() {
       <div className="space-y-6 text-center">
         <div>
           <p className="font-mono text-xs text-mute">체험 종료</p>
-          <h3 className="mt-2 text-xl text-ink">이게 당신이 고른 것들입니다</h3>
+          <h3 className="mt-2 text-xl text-ink">내가 고른 것</h3>
         </div>
 
         <div className="mx-auto grid max-w-lg grid-cols-5 gap-2">

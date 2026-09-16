@@ -127,7 +127,7 @@ describe('SC-01 랜딩', () => {
       await user.click(btns[0]!)
     }
 
-    expect(await screen.findByText('이게 당신이 고른 것들입니다')).toBeInTheDocument()
+    expect(await screen.findByText('내가 고른 것')).toBeInTheDocument()
     expect(screen.getByText(/체험 결과는 레이팅에 반영되지 않습니다/)).toBeInTheDocument()
   })
 })
