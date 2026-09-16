@@ -35,6 +35,8 @@ import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.application.ArtworkSummary;
+import com.ssafy.aicc.evaluation.application.PlayFinishResult;
+import com.ssafy.aicc.evaluation.application.PlayFinishService;
 import com.ssafy.aicc.evaluation.application.ArtworkSummaryLookup;
 import com.ssafy.aicc.evaluation.application.RatingChange;
 import com.ssafy.aicc.evaluation.application.VotePickCommand;
@@ -54,7 +56,6 @@ import com.ssafy.aicc.evaluation.session.PlaySessionProperties;
 import com.ssafy.aicc.evaluation.session.PlaySessionState;
 import com.ssafy.aicc.evaluation.session.PlaySessionStatus;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore;
-import com.ssafy.aicc.evaluation.session.PlaySessionStore.CompleteResult;
 import com.ssafy.aicc.evaluation.session.PlaySessionStore.IssueResult;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -78,6 +79,7 @@ class LocalPlaySessionTestController {
 	private final PlaySessionStore store;
 	private final PairDrawer drawer;
 	private final VotePickService votePickService;
+	private final PlayFinishService playFinishService;
 	private final PairCandidateSource candidateSource;
 	private final ArtworkSummaryLookup summaryLookup;
 	private final PlaySessionProperties properties;
@@ -89,6 +91,7 @@ class LocalPlaySessionTestController {
 			PlaySessionStore store,
 			PairDrawer drawer,
 			VotePickService votePickService,
+			PlayFinishService playFinishService,
 			PairCandidateSource candidateSource,
 			ArtworkSummaryLookup summaryLookup,
 			PlaySessionProperties properties,
@@ -99,6 +102,7 @@ class LocalPlaySessionTestController {
 		this.store = store;
 		this.drawer = drawer;
 		this.votePickService = votePickService;
+		this.playFinishService = playFinishService;
 		this.candidateSource = candidateSource;
 		this.summaryLookup = summaryLookup;
 		this.properties = properties;
@@ -232,12 +236,48 @@ class LocalPlaySessionTestController {
 		));
 	}
 
-	@Operation(summary = "세션 완료")
+	/**
+	 * 세션 완료. 업무 API와 같은 {@link PlayFinishService}를 호출하므로 Redis뿐 아니라 `play_sessions`
+	 * 행까지 갱신되고 보상 멱등키가 발급된다.
+	 *
+	 * <p>이 endpoint는 커밋 3에서 Redis만 정리하도록 만들었고, 커밋 6에서 업무 `finish`가 생긴 뒤에도
+	 * 그대로였다. 그래서 페이지로 완료해도 DB는 `IN_PROGRESS`로 남아 있었다. 응답에 Redis 상태와 DB 행을
+	 * 나란히 실어 둘이 어긋나면 바로 보이게 한다.
+	 */
+	@Operation(summary = "세션 완료 — 업무 finish와 같은 경로로 DB까지 갱신")
 	@PostMapping("/dev/play/sessions/{sessionId}/complete")
-	ApiResponse<CompleteResponse> complete(@PathVariable String sessionId) {
-		CompleteResult result = store.complete(sessionId);
-		PlaySessionStatus status = store.find(sessionId).map(PlaySessionState::status).orElse(null);
-		return ApiResponse.of(new CompleteResponse(result, status));
+	ApiResponse<CompleteResponse> complete(
+			@PathVariable String sessionId,
+			@Valid @RequestBody CompleteRequest request
+	) {
+		PlayFinishResult result = playFinishService.finish(sessionId, request.userId());
+		PlaySessionStatus redisStatus = store.find(sessionId).map(PlaySessionState::status).orElse(null);
+		return ApiResponse.of(new CompleteResponse(
+				result.pairsDone(),
+				result.withheldReason(),
+				result.picked().stream().map(PickedView::of).toList(),
+				redisStatus,
+				dbSession(sessionId)));
+	}
+
+	/** 완료가 DB에 반영됐는지 페이지에서 바로 확인하기 위한 조회. 행이 없으면 null이다(pick 0건 세션). */
+	private DbSessionView dbSession(String sessionId) {
+		return jdbcClient.sql("""
+				SELECT id, status, completed_pairs, finished_at, reward_claim_id
+				FROM play_sessions
+				WHERE session_key = :key
+				""")
+				.param("key", sessionId)
+				.query((rs, rowNum) -> new DbSessionView(
+						String.valueOf(rs.getLong("id")),
+						rs.getString("status"),
+						rs.getInt("completed_pairs"),
+						rs.getObject("finished_at", java.time.OffsetDateTime.class) == null ? null
+								: rs.getObject("finished_at", java.time.OffsetDateTime.class).toInstant().toString(),
+						rs.getObject("reward_claim_id") == null ? null
+								: String.valueOf(rs.getLong("reward_claim_id"))))
+				.optional()
+				.orElse(null);
 	}
 
 	@Operation(summary = "세션의 Redis 키 덤프")
@@ -486,7 +526,38 @@ class LocalPlaySessionTestController {
 	) {
 	}
 
-	record CompleteResponse(CompleteResult result, PlaySessionStatus status) {
+	/**
+	 * @param redisStatus Redis 세션 상태. 세션 Hash가 이미 만료됐으면 null이다
+	 * @param db          `play_sessions` 행. pick이 0건이면 행이 없어 null이다
+	 */
+	record CompleteResponse(
+			int pairsDone,
+			String withheldReason,
+			List<PickedView> picked,
+			PlaySessionStatus redisStatus,
+			DbSessionView db
+	) {
+	}
+
+	/** 완료 결과에 공개되는 작품. 업무 API의 `picked`와 같은 값이다. */
+	record PickedView(String workId, String thumbUrl, String creatorNickname, Integer rating) {
+
+		static PickedView of(PlayFinishResult.PickedArtwork artwork) {
+			return new PickedView(String.valueOf(artwork.artworkId()), artwork.thumbUrl(),
+					artwork.creatorNickname(), artwork.rating());
+		}
+	}
+
+	record DbSessionView(
+			String playSessionId,
+			String status,
+			int completedPairs,
+			String finishedAt,
+			String rewardClaimId
+	) {
+	}
+
+	record CompleteRequest(@Min(1) long userId) {
 	}
 
 	record KeyView(String key, String type, boolean exists, long ttlSeconds, long size) {

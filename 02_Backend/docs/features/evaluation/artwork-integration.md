@@ -228,6 +228,8 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | 소 | api.md 1절 정의가 2.6과 어긋남(`creatorHandle`) | 1절과 3.2 예시를 `creator` 객체로 |
 | 소 | `@Min`/`@Max` 위반 메시지가 영어 | 한국어 `message` |
 | 소 | pick 0건 세션에 `REWARD_NOT_CONNECTED` | `withheldReason = null` |
+| 중 | `/dev/play-test`의 완료 버튼이 Redis만 정리해 DB가 `IN_PROGRESS`로 남음 | `PlayFinishService.finish()` 호출로 변경. 응답에 Redis 상태와 DB 행을 나란히 실어 어긋남이 보이게 함 |
+| 중대 | dev 병합 후 `blockchain_requests.payload_hash`(`char(64)`)의 엔티티 매핑이 varchar라 `ddl-auto=validate`가 실패해 모든 `@SpringBootTest`가 죽음 | `@JdbcTypeCode(SqlTypes.CHAR)` 추가. `votes.pair_token_hash`와 같은 처리 |
 
 검수에서 확인된 안전 항목: finish 동시 요청에서 보상 중복 청구 없음(`nextval` 1회), demo의 `voterId 0` 충돌 없음, `candidateCounts` SQL이 api.md 2.1 조건과 일치, 블라인드 DTO 4필드 유지, 마이그레이션 추가 불필요.
 

@@ -151,7 +151,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 로컬 전용 | GET | `/dev/play/sessions/{sid}` | 공개 | 세션 상태, 큐 길이, TTL |
 | 로컬 전용 | GET | `/dev/play/sessions/{sid}/next` | 공개 | 미소비 Pair 재사용 + 부족분 발급 |
 | 로컬 전용 | POST | `/dev/play/sessions/{sid}/pick` | CSRF | 선택 제출. 실제 Vote 저장과 Rating 갱신 |
-| 로컬 전용 | POST | `/dev/play/sessions/{sid}/complete` | CSRF | 세션 완료 |
+| 로컬 전용 | POST | `/dev/play/sessions/{sid}/complete` | CSRF | 세션 완료 — 업무 finish와 같은 경로로 DB까지 갱신 |
 | 로컬 전용 | GET | `/dev/play/sessions/{sid}/keys` | 공개 | 세션 Redis 키 덤프 |
 | 로컬 전용 | POST | `/dev/play/distribution` | CSRF | 추첨 구간 분포와 골드 위치 집계 |
 

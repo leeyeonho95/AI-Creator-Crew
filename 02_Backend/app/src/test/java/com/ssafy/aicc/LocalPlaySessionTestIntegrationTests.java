@@ -172,14 +172,33 @@ class LocalPlaySessionTestIntegrationTests {
 				.andExpect(jsonPath("$.data[1].type").value("list"))
 				.andExpect(jsonPath("$.data[2].type").value("set"));
 
-		// 완료 후 차단
-		mockMvc.perform(post("/dev/play/sessions/{sid}/complete", sessionId).with(csrf()))
+		// 완료는 업무 finish와 같은 경로를 태우므로 Redis뿐 아니라 DB 행까지 갱신돼야 한다.
+		mockMvc.perform(completeRequest(sessionId, voterId))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.result").value("COMPLETED"))
-				.andExpect(jsonPath("$.data.status").value("COMPLETED"));
-		mockMvc.perform(post("/dev/play/sessions/{sid}/complete", sessionId).with(csrf()))
+				.andExpect(jsonPath("$.data.redisStatus").value("COMPLETED"))
+				.andExpect(jsonPath("$.data.pairsDone").value(1))
+				.andExpect(jsonPath("$.data.db.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.data.db.completedPairs").value(1))
+				.andExpect(jsonPath("$.data.db.finishedAt", not(is((Object) null))))
+				.andExpect(jsonPath("$.data.db.rewardClaimId", not(is((Object) null))))
+				// 고른 작품이 공개된다. 경기 1회짜리는 측정 중이라 점수가 null이다.
+				.andExpect(jsonPath("$.data.picked", hasSize(1)))
+				.andExpect(jsonPath("$.data.picked[0].workId").value(leftWork))
+				.andExpect(jsonPath("$.data.picked[0].rating").doesNotExist());
+
+		// DB에 직접 확인한다. 페이지 응답만 믿지 않는다.
+		org.assertj.core.api.Assertions.assertThat(
+				jdbc.sql("SELECT status FROM play_sessions WHERE session_key = :k")
+						.param("k", sessionId).query(String.class).single())
+				.isEqualTo("COMPLETED");
+
+		// 재요청은 멱등이다. 보상 멱등키가 새로 발급되지 않는다.
+		Long claimId = jdbc.sql("SELECT reward_claim_id FROM play_sessions WHERE session_key = :k")
+				.param("k", sessionId).query(Long.class).single();
+		mockMvc.perform(completeRequest(sessionId, voterId))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.result").value("ALREADY_COMPLETED"));
+				.andExpect(jsonPath("$.data.db.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.data.db.rewardClaimId").value(String.valueOf(claimId)));
 		mockMvc.perform(get("/dev/play/sessions/{sid}/next", sessionId))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("VOTE_SESSION_COMPLETED"));
@@ -258,6 +277,41 @@ class LocalPlaySessionTestIntegrationTests {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
 				.andExpect(jsonPath("$.message", containsString("/dev/play/voters")));
+	}
+
+	/** pick이 0건인 세션은 DB 행이 없어 완료해도 행이 생기지 않는다. 설계상 정상이다. */
+	@Test
+	void completesASessionWithoutAnyPickAndLeavesNoRow() throws Exception {
+		String sessionId = startSession(style1, 10);
+
+		mockMvc.perform(completeRequest(sessionId, voterId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.redisStatus").value("COMPLETED"))
+				.andExpect(jsonPath("$.data.pairsDone").value(0))
+				.andExpect(jsonPath("$.data.db").doesNotExist())
+				.andExpect(jsonPath("$.data.withheldReason").doesNotExist());
+
+		org.assertj.core.api.Assertions.assertThat(
+				jdbc.sql("SELECT COUNT(*) FROM play_sessions WHERE session_key = :k")
+						.param("k", sessionId).query(Long.class).single())
+				.isZero();
+	}
+
+	@Test
+	void forbidsCompletingAnotherUsersSession() throws Exception {
+		String sessionId = startSession(style1, 10);
+		long intruder = EvaluationFixtures.insertUser(jdbc, "seed-x");
+
+		mockMvc.perform(completeRequest(sessionId, intruder))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder completeRequest(
+			String sessionId, long userId) {
+		return post("/dev/play/sessions/{sid}/complete", sessionId).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"userId\":" + userId + "}");
 	}
 
 	private String startSession(long styleTagId, int targetPairs) throws Exception {

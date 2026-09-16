@@ -273,9 +273,21 @@
     });
 
     $('#complete').addEventListener('click', async () => {
-      const result = await callApi('/dev/play/sessions/' + sessionId + '/complete', { method: 'POST' });
-      if (!result.ok) return;
-      feedback('#pair-feedback', `complete → ${result.body.data.result}, status=${result.body.data.status}. 이제 「다음 3쌍」은 409가 나와야 합니다.`, true);
+      const body = { userId: Number($('#user-id').value) };
+      const result = await callApi('/dev/play/sessions/' + sessionId + '/complete', { method: 'POST', body: JSON.stringify(body) });
+      if (!result.ok) { feedback('#pair-feedback', result.body?.message ?? '세션 완료 실패', false); return; }
+      const d = result.body.data;
+      // 업무 finish와 같은 경로를 태우므로 Redis와 DB가 함께 완료돼야 한다. 어긋나면 그대로 보인다.
+      const dbText = d.db
+        ? `DB ${d.db.status} (id ${d.db.playSessionId}, completedPairs=${d.db.completedPairs}, rewardClaimId=${d.db.rewardClaimId ?? '없음'})`
+        : 'DB 행 없음 — pick이 0건인 세션은 행을 만들지 않습니다';
+      const consistent = d.redisStatus === 'COMPLETED' && (!d.db || d.db.status === 'COMPLETED');
+      const names = d.picked.map((p) => `${p.workId}${p.rating == null ? '(측정 중)' : '(' + p.rating + '점)'}`).join(', ');
+      feedback('#pair-feedback',
+        `complete → Redis ${d.redisStatus}, ${dbText} · pairsDone=${d.pairsDone}`
+        + (names ? ` · 고른 작품 ${names}` : '')
+        + `. ${consistent ? '이제 「다음 3쌍」은 409가 나와야 합니다.' : 'Redis와 DB가 어긋났습니다.'}`,
+        consistent);
       await refreshSession();
     });
 

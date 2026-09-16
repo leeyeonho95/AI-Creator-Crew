@@ -750,11 +750,32 @@ Redis 세션을 만든다. DB는 쓰지 않는다.
 
 ### 12.8 `POST /dev/play/sessions/{sid}/complete` — CSRF
 
-응답 `200`. `result`는 `COMPLETED`, `ALREADY_COMPLETED`, `SESSION_NOT_FOUND`. 완료 후 세션 TTL은 `completed-ttl`(10분)이고 큐와 미소비 Pair Hash가 삭제된다.
+업무 API 2.6과 같은 `PlayFinishService`를 호출한다. Redis 세션 정리뿐 아니라 `play_sessions` 행의
+`status`·`finished_at`·`reward_claim_id`까지 갱신되고 보상이 한 번 청구된다. 개발 도구라 인증 대신
+`userId`를 본문으로 받는다.
 
 ```json
-{"data": {"result": "COMPLETED", "status": "COMPLETED"}}
+{"userId": 2}
 ```
+
+응답 `200`:
+
+```json
+{"data": {"pairsDone": 1, "withheldReason": "REWARD_NOT_CONNECTED",
+  "picked": [{"workId": "12", "thumbUrl": "http://…", "creatorNickname": "밤바다", "rating": null}],
+  "redisStatus": "COMPLETED",
+  "db": {"playSessionId": "7", "status": "COMPLETED", "completedPairs": 1,
+         "finishedAt": "2026-09-16T05:12:00Z", "rewardClaimId": "3"}}}
+```
+
+`redisStatus`와 `db`를 나란히 싣는다. 둘이 어긋나면 페이지가 바로 알려 준다. `db`가 null이면 pick이
+0건이어서 행이 없는 것이며(설계상 정상), 이때 `withheldReason`도 null이다.
+
+멱등이다. 다시 호출해도 `reward_claim_id`가 새로 발급되지 않는다. 남의 세션이면 `FORBIDDEN`(403),
+Redis 세션과 DB 행이 모두 없으면 `VOTE_SESSION_EXPIRED`(410)다.
+
+이 endpoint는 커밋 3에서 Redis만 정리하도록 만들었고, 커밋 6에서 업무 `finish`가 생긴 뒤에도
+그대로여서 페이지로 완료해도 DB가 `IN_PROGRESS`로 남아 있었다. 검수에서 발견해 고쳤다.
 
 ### 12.9 `GET /dev/play/sessions/{sid}/keys` — 공개
 
