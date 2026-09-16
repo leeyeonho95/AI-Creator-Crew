@@ -30,10 +30,10 @@ export function FocusLayout() {
           title="나가기 — 갤러리로"
         >
           <img
-            src="/brand/arkk-logo.png"
+            src="/brand/arkk-logo.gif"
             alt="아크크 — 나가기"
-            width={1324}
-            height={623}
+            width={800}
+            height={533}
             className="h-6 w-auto select-none"
           />
         </NavLink>

@@ -50,10 +50,10 @@ export function ServiceLayout() {
             아치와 글자가 한 덩어리라 링크 이름은 alt 가 맡는다 */}
         <NavLink to={PATH.HOME} className="shrink-0">
           <img
-            src="/brand/arkk-logo.png"
+            src="/brand/arkk-logo.gif"
             alt="아크크"
-            width={1324}
-            height={623}
+            width={800}
+            height={533}
             className="h-9 w-auto select-none"
           />
         </NavLink>

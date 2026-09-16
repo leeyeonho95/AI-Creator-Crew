@@ -15,6 +15,10 @@ import type { RankRow } from '@/shared/api/schema'
  *
  * **자르지 않는다.** 비율이 다르면 매트가 넓어질 뿐이다. SC-04
  *
+ * **벽 라벨을 안 단다.** 순위·창작자·레이팅을 액자 밑에 적었었는데, 랜딩에
+ * 처음 온 사람에게 그 숫자들은 아직 뜻이 없다. 여기서 보여줄 것은
+ * 「이런 그림들이 걸려 있다」 하나다 — 숫자는 순위표가 할 일이다.
+ *
  * ── 저 혼자 흐른다 ────────────────────────────────────────
  *
  * 목록을 두 벌 이어 붙이고 절반만큼 미는 방식이라 이음매가 없다.
@@ -103,14 +107,6 @@ function Hung({
             style={{ width: fit.width, height: fit.height }}
           />
         </Frame>
-
-        {/* 벽 라벨. 제목 대신 순위와 창작자, 그리고 그 숫자가 몇 판에서 나왔는지 */}
-        <p className="mt-3 font-display text-xs tracking-wide text-ink">
-          <span className="text-ink-2">{work.rank}</span> {work.creatorNickname}
-        </p>
-        <p className="font-mono text-xs text-mute">
-          {work.rating.toLocaleString()} · {work.matchCount.toLocaleString()}판
-        </p>
       </Link>
     </li>
   )

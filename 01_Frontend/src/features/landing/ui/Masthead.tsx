@@ -22,10 +22,10 @@ export function Masthead() {
     <header className="grid items-center gap-8 py-8 sm:grid-cols-2 sm:gap-12">
       {/* alt 에 부제까지 넣는다. 이미지가 못 뜨면 여기가 제호를 대신한다 */}
       <img
-        src="/brand/arkk-logo.png"
+        src="/brand/arkk-logo.gif"
         alt="아크크 — AI CREATOR CREW"
-        width={1324}
-        height={623}
+        width={800}
+        height={533}
         className="block w-full max-w-lg select-none"
         // 첫 화면의 가장 큰 그림이다. 늦게 뜨면 제호가 비어 보인다
         fetchPriority="high"
