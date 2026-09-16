@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import './shared/styles/tokens.css';
+/* 시안. tokens.css 를 덮어쓰므로 반드시 뒤에 온다 */
+@import './shared/styles/themes.css';
 
 html,
 body,
@@ -7,16 +9,70 @@ body,
   height: 100%;
 }
 
+/* 앵커로 뛸 때 뚝 끊기지 않는다. 움직임을 끈 사람에게는 아래 블록이 되돌린다 */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  /* **가볍게 간다.** 세리프를 400 으로 깔면 지면이 무거워져서 인쇄물이 아니라
+     문서가 된다. 라틴은 300 을 받고, 한글은 없는 굵기라 400 으로 떨어진다 */
+  font-weight: 300;
+  /* **자간은 건드리지 않는다.** 참조한 브랜드 사이트는 −0.02em 을 쓰지만
+     그건 라틴 전용 값이다. 한글은 글자 자체가 정사각에 꽉 차 있어서
+     좁히면 「사이버·SF」가 「사이버SF」로 붙어버린다. 넓히는 것도 안 된다 —
+     자간을 넓힌 한글은 표지판처럼 읽힌다. 기본값이 맞다 */
+  letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
 }
 
-/* 포커스 링은 크림 배경에서 유일하게 대비가 나오는 색으로 고정한다.
+/* 포커스 링은 회벽에서 대비가 가장 큰 색으로 고정한다.
  * 브라우저 기본값은 팔레트와 안 맞아서 눈에 안 띈다. */
 :focus-visible {
-  outline: 2px solid var(--color-wine);
+  outline: 2px solid var(--color-oak);
   outline-offset: 2px;
+}
+
+/* 제목도 같은 세리프다. 본문과 한 벌이라 따로 지정할 것이 굵기뿐이다 */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 300;
+  letter-spacing: normal;
+  /* 제목 마지막 줄에 한 단어만 남는 것을 막는다. 줄 수를 맞춰 나눈다 */
+  text-wrap: balance;
+}
+
+/* 본문은 고아 단어만 피한다. balance 는 긴 글에서 비싸고 브라우저가 포기한다 */
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+/* 숫자와 해시는 모노로 남는다. 자리를 세는 글자라 자간을 좁히지 않는다 */
+.font-mono,
+code,
+kbd,
+samp {
+  letter-spacing: 0;
+}
+
+/* 움직임을 끈 사람에게는 끈 대로 보여준다 */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

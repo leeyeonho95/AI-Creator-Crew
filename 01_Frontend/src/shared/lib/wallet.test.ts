@@ -3,9 +3,14 @@ import type { Address } from 'viem'
 import {
   SSAFY_CHAIN_ID_DECIMAL,
   SSAFY_CHAIN_ID_HEX,
+  SPEND_REASON,
   buildAddSsafyChainParams,
   buildWatchCrewAssetParams,
   buildSwitchSsafyChainParams,
+  buildSpendTransaction,
+  buildBalanceOfCalldata,
+  shortenAddress,
+  parseBalanceResult,
   addSsafyChain,
   watchCrewAsset,
   switchToSsafyChain,
@@ -39,6 +44,76 @@ describe('buildAddSsafyChainParams', () => {
   it('블록 탐색기가 없다 — blockExplorerUrls는 빈 배열이다 (결정 1)', () => {
     const params = buildAddSsafyChainParams(RPC_URL)
     expect(params.blockExplorerUrls).toEqual([])
+  })
+})
+
+describe('buildSpendTransaction', () => {
+  const FROM = '0xe03bE19371afD140FAF246f8E4E16D898965cA73' as Address
+
+  it('CrewToken.spend 셀렉터로 시작한다', () => {
+    // 0xc1955e62 = keccak256("spend(uint256,bytes32)")[0:4].
+    // 온체인 실측으로 확인한 값이다(2026-09-15 소각 2건)
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx.data.slice(0, 10)).toBe('0xc1955e62')
+  })
+
+  it('reason 은 AI_STUDIO_GENERATE 하나로 고정된다', () => {
+    // 컨트랙트가 받는 유일한 값. 다른 값이면 InvalidSpendReason 으로 revert 한다
+    expect(SPEND_REASON).toBe('0xa6684b9296befc89dc8f19f5068b8b62918ae71f385c8e3414500f0a357961de')
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx.data.endsWith(SPEND_REASON.slice(2))).toBe(true)
+  })
+
+  it('사람이 읽는 수량을 18자리 wei 로 바꾼다', () => {
+    // 25 CREW = 25e18. 소수점을 잘못 다루면 엉뚱한 금액이 영구히 태워진다
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    const amountWord = tx.data.slice(10, 10 + 64)
+    expect(BigInt('0x' + amountWord)).toBe(25_000_000_000_000_000_000n)
+  })
+
+  it('소수점이 있는 수량도 정확히 실린다', () => {
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 0.5)
+    const amountWord = tx.data.slice(10, 10 + 64)
+    expect(BigInt('0x' + amountWord)).toBe(500_000_000_000_000_000n)
+  })
+
+  it('토큰 컨트랙트로 보내고 from 은 보유자다', () => {
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx.to).toBe(TOKEN_ADDRESS)
+    expect(tx.from).toBe(FROM)
+  })
+
+  it('gasPrice 를 싣지 않는다 — 이 체인은 0 을 요구하고 값을 넣으면 거부한다', () => {
+    const tx = buildSpendTransaction(TOKEN_ADDRESS, FROM, 25)
+    expect(tx).not.toHaveProperty('gasPrice')
+    expect(tx).not.toHaveProperty('maxFeePerGas')
+  })
+})
+
+describe('balanceOf 인코딩·디코딩', () => {
+  const OWNER = '0xe03bE19371afD140FAF246f8E4E16D898965cA73' as Address
+
+  it('balanceOf 셀렉터로 시작하고 주소가 32바이트로 채워진다', () => {
+    const data = buildBalanceOfCalldata(OWNER)
+    expect(data.slice(0, 10)).toBe('0x70a08231')
+    expect(data.slice(10).toLowerCase()).toBe(
+      '000000000000000000000000' + OWNER.slice(2).toLowerCase(),
+    )
+  })
+
+  it('18자리를 잘라 사람이 읽는 수량으로 만든다', () => {
+    // 2026-09-15 온체인 실측: 소각 직전 차민지 지갑 잔액이 55 CREW 였다
+    const fiftyFive = ('0x' + (55n * 10n ** 18n).toString(16).padStart(64, '0')) as `0x${string}`
+    expect(parseBalanceResult(fiftyFive)).toBe(55)
+  })
+
+  it('잔액 0 을 0 으로 읽는다', () => {
+    expect(parseBalanceResult(('0x' + '0'.repeat(64)) as `0x${string}`)).toBe(0)
+  })
+
+  it('소수 자리가 있는 잔액도 읽는다', () => {
+    const half = ('0x' + (5n * 10n ** 17n).toString(16).padStart(64, '0')) as `0x${string}`
+    expect(parseBalanceResult(half)).toBe(0.5)
   })
 })
 
@@ -278,5 +353,15 @@ describe('설치 감지와 계정 연결', () => {
     unsubscribe()
 
     expect(removeListenerMock).toHaveBeenCalledWith('accountsChanged', handler)
+  })
+})
+
+describe('shortenAddress', () => {
+  it('앞 6 자와 뒤 4 자를 남긴다', () => {
+    expect(shortenAddress('0x2364449C3B15644e1196e63e6D563999fD077104')).toBe('0x2364…7104')
+  })
+
+  it('줄일 것이 없으면 그대로 둔다 — 잘라서 더 길어지면 안 된다', () => {
+    expect(shortenAddress('0x1234')).toBe('0x1234')
   })
 })

@@ -27,12 +27,13 @@ export function WalletNotice({ wallet }: { wallet: Wallet }) {
     )
   }
 
-  if (wallet.address && !wallet.onSepolia) {
-    return <Bar>다른 네트워크에 연결돼 있습니다. 만들 때 Sepolia 로 전환을 요청합니다</Bar>
+  if (wallet.address && !wallet.onSsafyChain) {
+    return <Bar>다른 네트워크에 연결돼 있습니다. 만들 때 SSAFY 로 전환을 요청합니다</Bar>
   }
 
   if (!wallet.address) {
-    // 가스비 얘기를 먼저 한다. 「지갑 연결」이라고만 하면 돈이 든다고 생각한다
+    // 가스비 얘기를 먼저 한다. 「지갑 연결」이라고만 하면 돈이 든다고 생각한다.
+    // 싸피 체인은 gasPrice 가 0 이라 정말로 들지 않는다 — 실측으로 확인했다
     return <Bar>만들 때 지갑 서명을 한 번 합니다. 수수료는 들지 않습니다</Bar>
   }
 

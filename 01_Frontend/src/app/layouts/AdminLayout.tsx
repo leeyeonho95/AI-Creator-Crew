@@ -11,9 +11,7 @@ export function AdminLayout() {
       <nav className="flex items-center gap-6 bg-admin-bg px-6 py-3 text-admin-fg">
         <div className="flex items-center gap-2">
           <span className="text-lg tracking-tight">아크크</span>
-          <span className="rounded-full bg-accent px-2 py-0.5 font-mono text-[10px] text-accent-fg">
-            ADMIN
-          </span>
+          <span className="bg-accent px-2 py-0.5 font-mono text-[10px] text-accent-fg">ADMIN</span>
         </div>
 
         <div className="flex items-center gap-5">
