@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router'
 import { PATH, SERVICE_NAV } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
+import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
 
 /** 서비스 레이아웃.
  *
@@ -62,11 +63,19 @@ export function ServiceLayout() {
 
           {me ? (
             <>
+              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
+                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다 */}
+              <WalletConnectNudge />
+
               {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
-                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
+                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다.
+
+                  **무엇의 숫자인지 적는다.** 「240 T」만 있으면 내 잔액인지
+                  어디 총합인지 알 수 없다. 좁은 화면에서는 라벨만 접는다 */}
               {me.tokenBalance !== undefined && (
-                <span className="font-mono text-base text-ink-2">
-                  {me.tokenBalance.toLocaleString()} T
+                <span className="whitespace-nowrap text-base text-ink-2">
+                  <span className="hidden text-mute sm:inline">내 토큰 </span>
+                  <span className="font-mono">{me.tokenBalance.toLocaleString()} T</span>
                 </span>
               )}
               <AccountMenu me={me} />
