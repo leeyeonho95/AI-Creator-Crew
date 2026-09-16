@@ -7,6 +7,7 @@ import { PATH, to } from '@/shared/config/routes'
 import { MEASURING_THRESHOLD } from '@/shared/lib/rating'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import { PromptBlock } from '@/features/gallery/ui/PromptBlock'
+import { usePurchasePrompt } from '@/features/gallery/model/usePurchasePrompt'
 import NotFoundPage from './NotFoundPage'
 
 /* SC-05 작품 상세.
@@ -19,6 +20,9 @@ export default function WorkDetailPage() {
   const { id } = useParams()
   const work = useWorkDetail(id)
   const styles = useStyles()
+  /* 구매는 지갑 서명 두 번과 확정 대기다. PromptBlock 은 표시만 하고
+     로직은 여기 둔다 — 화면을 고칠 때 로직이 딸려오지 않게 */
+  const buy = usePurchasePrompt()
 
   if (work.isPending) return <Skeleton />
   if (work.isError || !work.data) return <NotFoundPage />
@@ -26,6 +30,11 @@ export default function WorkDetailPage() {
   const w = work.data
   const styleName = (sid: string) => styles.data?.find((s) => s.id === sid)?.name ?? sid
   const measuring = w.rating === null
+
+  /* 판매 중일 때만 살 수 있다. 여기서 한 번 좁혀둬야 price 를 꺼낼 수 있다 —
+     JSX 안에서 좁히면 클로저를 건너면서 타입이 풀린다 */
+  const forSale = w.prompt.visibility === 'for_sale' ? w.prompt : null
+  const onPurchase = forSale ? () => void buy.purchase(w.workId, forSale.price) : undefined
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -122,7 +131,12 @@ export default function WorkDetailPage() {
             )}
           </Section>
 
-          <PromptBlock prompt={w.prompt} />
+          <PromptBlock
+            prompt={w.prompt}
+            onPurchase={onPurchase}
+            busy={buy.phase !== 'idle' && buy.phase !== 'failed' && buy.phase !== 'done'}
+            error={buy.error}
+          />
 
           {w.creator.isMentor && (
             <Link to={to.mentorAsk(w.creator.handle)} className="block">
