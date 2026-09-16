@@ -503,7 +503,7 @@ aicc:
 
 ## 16. 구현 대상 파일 및 순서
 
-### 16.1 새 파일
+### 16.1 실제 구현 파일
 
 ```text
 02_Backend/app/src/main/resources/db/migration/
@@ -512,10 +512,13 @@ aicc:
 02_Backend/modules/blockchain/src/main/java/com/ssafy/aicc/blockchain/
   application/
     AccruedRewardService.java
-    BlockchainCommandGateway.java
-    BlockchainRequestService.java
-    BlockchainSubmission.java
-    TransactionReceiptResult.java
+    DefaultAccruedRewardService.java
+    AccruedRewardSubmissionService.java
+    BlockchainSubmissionTransaction.java
+    BlockchainReceiptService.java
+    BlockchainReceiptTransaction.java
+    BlockchainReceiptPollingService.java
+    BlockchainReceiptPollingTransaction.java
   domain/
     BlockchainRequest.java
     BlockchainRequestStatus.java
@@ -526,79 +529,78 @@ aicc:
   repository/
     BlockchainRequestRepository.java
     BlockchainTransactionAttemptRepository.java
-  listener/
+  client/
     ChainListenerClient.java
     RestChainListenerClient.java
     AccruedRewardRequest.java
     ListenerSubmissionResponse.java
-    ListenerErrorResponse.java
-  rpc/
     ChainRpcClient.java
     JsonRpcChainRpcClient.java
-    JsonRpcRequest.java
-    JsonRpcResponse.java
     RpcTransactionReceipt.java
   config/
     BlockchainProperties.java
-    BlockchainConfiguration.java
-  error/
-    BlockchainErrorCode.java
-    BlockchainException.java
+    BlockchainClientConfiguration.java
+    BlockchainSchedulingConfiguration.java
 ```
 
-테스트는 같은 패키지 구조를 따른다.
+요청·응답 record와 연동 전용 예외는 각 `application`, `client` 패키지에 함께 둔다.
+현재 작업 방침에 따라 자동 테스트 파일은 추가하지 않고 수동 검증 항목을 검증 문서에 기록한다.
 
 ### 16.2 변경 파일
 
-- `02_Backend/modules/blockchain/build.gradle`
+- `02_Backend/.env.example`
 - `02_Backend/app/src/main/resources/application.yml`
-- `02_Backend/app/src/main/resources/application-local.yml`
-- `02_Backend/app/src/main/resources/application-prod.yml`
-- `02_Backend/docs/integration-design.md`
-- `02_Backend/docs/api-specification.md` — 외부 API가 추가되는 경우에만 변경
-- `06_Infra/.env.example` — 필요한 환경변수가 없을 때만 변경
-- `06_Infra/docker-compose.yml` — Backend에 설정이 전달되지 않는 경우에만 변경
+- `02_Backend/docs/verification/S15P21A302-221.md`
+- `06_Infra/.env.example`
+- `06_Infra/docker-compose.yml`
+- `06_Infra/README.md`
 
 ### 16.3 구현 순서
 
 ```text
-설정 Properties와 검증
-→ Listener Client와 오류 변환
-→ RPC Receipt Client
-→ DB migration과 Request/Attempt Entity
-→ 멱등 Request 저장 Service
-→ listener 제출 처리
-→ receipt 갱신 처리
-→ 가입 보상 Service
-→ wallet-address 기능과 연결
-→ 통합 테스트
-→ 기존 문서 갱신
+[완료] 설정 Properties와 검증
+→ [완료] Listener Client와 오류 변환
+→ [완료] RPC Receipt Client
+→ [완료] DB migration과 Request/Attempt Entity
+→ [완료] 멱등 가입 보상 Request 저장 Service
+→ [완료] listener 제출 처리
+→ [완료] receipt 갱신 및 polling 처리
+→ [완료] 배포 환경변수 연결
+→ [대기] wallet-address 신규 사용자 생성 흐름과 연결
+→ [대기] 실제 listener/RPC 수동 통합 검증
 ```
 
 ## 17. 완료 조건과 미결정 사항
 
 ### 17.1 완료 조건
 
-- [ ] Spring이 내부 API key를 포함해 `/ops/reward/accrued`를 호출한다.
-- [ ] 가입 보상 금액은 서버 고정값 `40`이며 클라이언트 입력을 받지 않는다.
-- [ ] HTTP 202를 최종 성공으로 처리하지 않는다.
-- [ ] txHash와 Request/Attempt 상태가 PostgreSQL에 저장된다.
+- [x] Spring이 내부 API key를 포함해 `/ops/reward/accrued`를 호출한다.
+- [x] 가입 보상 금액은 서버 고정값 `40`이며 클라이언트 입력을 받지 않는다.
+- [x] HTTP 202를 최종 성공으로 처리하지 않는다.
+- [x] txHash와 Request/Attempt 상태가 PostgreSQL에 저장된다.
 - [x] 공개 RPC receipt로 `CONFIRMING`, `CONFIRMED`, `VOIDED`를 구분한다.
-- [ ] 동일 지갑의 가입 보상 요청이 멱등하게 처리된다.
-- [ ] timeout 시 중복 전송하지 않고 결과 불명 상태를 보존한다.
+- [x] 동일 지갑의 가입 보상 요청이 멱등하게 처리된다.
+- [x] timeout 시 중복 전송하지 않고 결과 불명 상태를 보존한다.
 - [ ] listener와 RPC 장애가 계정 생성을 롤백하지 않는다.
-- [ ] API key와 개인키가 로그·응답·저장소에 노출되지 않는다.
-- [ ] 단위 테스트와 DB 통합 테스트가 통과한다.
-- [ ] 설정 및 연동 문서가 실제 코드와 일치한다.
+- [x] API key와 개인키가 로그·응답·저장소에 노출되지 않는다.
+- [ ] 실제 listener, RPC, PostgreSQL을 사용한 수동 통합 검증이 통과한다.
+- [x] 설정 및 연동 문서가 실제 코드와 일치한다.
+
+체크된 항목은 코드 구현과 정적 대조가 완료됐다는 의미다. 실제 네트워크와 DB를 사용하는 결과는
+`docs/verification/S15P21A302-221.md`의 수동 검증 항목을 완료한 뒤 최종 확정한다.
 
 ### 17.2 미결정 사항
 
-1. `wallet-address` 계정 생성 트랜잭션에서 가입 보상 Request를 함께 저장하는 실제 모듈 연결 방식
+1. `wallet-address` 구현 병합 후 계정 생성 트랜잭션에서 가입 보상 Request를 함께 저장하는 실제 모듈 연결 방식
 2. listener timeout으로 `UNKNOWN`이 된 요청의 운영 대조 방식. listener에 requestId 기반 조회가 생기기 전에는 자동 재전송하지 않는다.
 3. `409 ALREADY_SETTLED`를 온체인 확인 후 어떤 최종 상태로 기록할지
 
 receipt polling은 이 브랜치에서 활성화한다. `SUBMITTED`, `CONFIRMING`만 조회하고
 `next_retry_at` 예약에 성공한 Worker만 RPC를 호출한다. 이 작업은 receipt 조회만 반복하며 listener로 거래를 재전송하지 않는다.
+
+현재 `feat/BE/wallet-address`에는 설계 문서만 있고 지갑 저장·신규 사용자 생성 연동 코드가 없다.
+따라서 이 브랜치에서는 Identity 코드를 추측해 수정하지 않는다. 구현이 병합된 뒤 Request 저장은 사용자 생성 트랜잭션 안에서,
+listener 제출은 커밋 이후에 실행되도록 연결한다.
 
 ### 17.3 향후 확장
 
