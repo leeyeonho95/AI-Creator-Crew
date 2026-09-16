@@ -1,0 +1,129 @@
+package com.ssafy.aicc.evaluation.application;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.evaluation.application.ArtworkRankingSource.RankedArtwork;
+import com.ssafy.aicc.evaluation.application.ArtworkRankingSource.RankingCounts;
+import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
+import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
+import com.ssafy.aicc.evaluation.rating.RatingTier;
+
+/**
+ * 스타일별 랭킹 조회(api.md 3.2~3.4). 별도 랭킹 테이블을 두지 않고 `artwork_ratings` 정렬로 계산한다
+ * (설계 문서 3절의 결정). 캐시는 조회 성능 문제가 실측될 때 넣는다.
+ */
+@Service
+public class RankingQueryService {
+
+	/** api.md 3.2의 요청 규칙. 설정값이 아니라 명세에 박힌 값이므로 벗어나면 거절한다. */
+	public static final int DEFAULT_LIMIT = 20;
+	public static final int MAX_LIMIT = 50;
+
+	private final ArtworkRankingSource rankingSource;
+	private final ArtworkSummaryLookup summaryLookup;
+	private final StyleCatalog styleCatalog;
+
+	public RankingQueryService(
+			ArtworkRankingSource rankingSource,
+			ArtworkSummaryLookup summaryLookup,
+			StyleCatalog styleCatalog
+	) {
+		this.rankingSource = rankingSource;
+		this.summaryLookup = summaryLookup;
+		this.styleCatalog = styleCatalog;
+	}
+
+	/**
+	 * 작품 랭킹 한 페이지. `rank`는 cursor에 실어 두지 않고 매번 집계로 구한다. 페이지 사이에 Rating이
+	 * 바뀌어도 표시된 순위가 실제 정렬과 어긋나지 않게 하려는 것이다.
+	 */
+	@Transactional(readOnly = true)
+	public RankingPage<RankedWork> works(long styleTagId, String cursor, Integer limit) {
+		if (!styleCatalog.isActiveStyle(styleTagId)) {
+			throw new BusinessException(EvaluationErrorCode.STYLE_NOT_FOUND);
+		}
+		int pageSize = requireLimit(limit);
+		Position after = RankingCursor.decode(cursor);
+
+		RankingCounts counts = rankingSource.count(styleTagId, after);
+		// 한 건 더 읽어 다음 페이지 유무를 판단한다.
+		List<RankedArtwork> rows = rankingSource.findPage(styleTagId, after, pageSize + 1);
+		boolean hasNext = rows.size() > pageSize;
+		List<RankedArtwork> page = hasNext ? rows.subList(0, pageSize) : rows;
+
+		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(artworkIds(page));
+		List<RankedWork> items = new ArrayList<>(page.size());
+		for (int index = 0; index < page.size(); index++) {
+			RankedArtwork row = page.get(index);
+			ArtworkSummary summary = summaries.get(row.artworkId());
+			if (summary == null) {
+				// 집계와 목록 사이에 숨겨진 작품. 순위는 위치로 정하므로 빼면 그 번호가 비고, 남은 항목의
+				// 순위는 흔들리지 않는다.
+				continue;
+			}
+			items.add(toRankedWork(counts.beforeCursor() + index + 1, row, summary));
+		}
+
+		String nextCursor = null;
+		if (hasNext) {
+			RankedArtwork last = page.get(page.size() - 1);
+			nextCursor = RankingCursor.encode(last.ratingMilli(), last.artworkId());
+		}
+		return new RankingPage<>(items, nextCursor, hasNext, counts.total());
+	}
+
+	private RankedWork toRankedWork(long rank, RankedArtwork row, ArtworkSummary summary) {
+		Integer points = RatingDisclosure.publicPoints(row.ratingMilli(), row.matchCount());
+		if (points == null) {
+			// 자격 조건이 20회 이상이므로 여기에 오면 조회 조건이 깨진 것이다.
+			throw new IllegalStateException("ranked artwork must be past the disclosure threshold: " + row.artworkId());
+		}
+		return new RankedWork(
+				rank,
+				row.artworkId(),
+				summary.mediumUrl(),
+				summary.width(),
+				summary.height(),
+				points,
+				row.matchCount(),
+				winRate(row.wins(), row.matchCount()),
+				summary.creatorId(),
+				summary.creatorNickname(),
+				summary.creatorIsMentor(),
+				RatingTier.ofPoints(points).name());
+	}
+
+	private int requireLimit(Integer limit) {
+		if (limit == null) {
+			return DEFAULT_LIMIT;
+		}
+		if (limit < 1 || limit > MAX_LIMIT) {
+			throw new BusinessException(CommonErrorCode.INVALID_REQUEST,
+					"limit은 1부터 " + MAX_LIMIT + " 사이여야 합니다.");
+		}
+		return limit;
+	}
+
+	private static Set<Long> artworkIds(List<RankedArtwork> rows) {
+		Set<Long> ids = new LinkedHashSet<>(rows.size());
+		for (RankedArtwork row : rows) {
+			ids.add(row.artworkId());
+		}
+		return ids;
+	}
+
+	/** 표시용이라 소수점 넷째 자리 반올림이다. 봉인 대상이 아니다. */
+	private static double winRate(long wins, long matchCount) {
+		return Math.round((double) wins / matchCount * 10_000) / 10_000d;
+	}
+}

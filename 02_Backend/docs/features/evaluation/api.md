@@ -2,7 +2,7 @@
 
 투표 세션, Rating·랭킹, 시즌, 안목 게임 API의 상세 계약이다. 경로 목록과 상태 표기는 [전체 API 명세](../../api-specification.md) 4.5·4.6절이 정본이고, 이 문서는 각 endpoint의 요청·처리·응답·오류를 구현 수준으로 적는다. 정책과 데이터 모델의 근거는 [Evaluation 설계](README.md)다.
 
-2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3.1(작품 Rating 조회)은 커밋 7-1로 구현 완료다. 3.2~3.4와 4·5절은 **구현 예정**이며 커밋 7-2~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
+2절(투표 세션)은 커밋 6으로 **구현 완료**다. 3.1(작품 Rating 조회)은 커밋 7-1, 3.2(작품 랭킹)는 7-2로 구현 완료다. 3.3~3.4와 4·5절은 **구현 예정**이며 커밋 7-3~9다. 11절(Rating)과 12절(Play Session)의 local 전용 검증 API도 구현 완료다.
 
 ## 1. 공통 규칙
 
@@ -256,18 +256,24 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 
 ### 3.2 `GET /api/rankings/works?style=3&cursor=&limit=20` — 공개
 
-스타일별 작품 랭킹이다. 경기 20회 이상, `ACTIVE`, `hidden = false`만 포함한다.
+구현 완료(커밋 7-2). `ArtworkRankingSource` 포트 → `RankingQueryService` → `RankingController`.
 
-요청: `style` 필수. `limit` 1~50, 기본 20. `cursor`는 이전 응답의 `nextCursor`.
+스타일별 작품 랭킹이다. 경기 20회 이상, `ACTIVE`, `hidden = false`만 포함한다. 없거나 비활성인 스타일은 `STYLE_NOT_FOUND`(404)다.
 
-처리: `artwork_ratings`를 `rating_milli DESC, artwork_id ASC`로 정렬해 `artwork_tags(primary_style)`, `artworks`와 join한다. `rank`는 정렬 위치다. cursor는 `rating_milli:artwork_id`를 base64url로 인코딩한 값이다.
+요청: `style` 필수. `limit` 1~50, 기본 20 — **범위를 벗어나면 `INVALID_REQUEST`(400)로 거절한다**(갤러리 목록과 같은 관례). `cursor`는 이전 응답의 `nextCursor`이며 형식이 깨지면 400이다.
+
+처리: `artwork_ratings`를 `rating_milli DESC, artwork_id ASC`로 정렬해 `artwork_tags(primary_style)`, `artworks`와 join한다. `idx_artwork_ratings_rating`이 이 정렬을 그대로 받는다. cursor는 `rating_milli:artwork_id`를 패딩 없는 base64url로 인코딩한 값이다. 점수가 같으면 `artwork_id` 오름차순이라 cursor가 위치를 유일하게 정한다.
+
+**`rank`는 cursor에 실지 않고 페이지마다 집계로 구한다.** `total`과 "cursor까지의 개수"를 `COUNT(*) FILTER`로 한 쿼리에서 뽑고, 첫 항목의 `rank`는 후자 + 1이다. 순위를 cursor에 담아 두면 페이지 사이에 Rating이 바뀌었을 때 표시된 순위가 실제 정렬과 어긋난다. 요청당 쿼리는 목록 1 + 집계 1 + 작품 요약 1이다. 데이터가 커져 느려지면 설계 문서 3절이 예고한 Redis Sorted Set 캐시로 옮긴다.
+
+목록 조회와 요약 조회 사이에 작품이 숨겨지면 그 항목만 빠지고 나머지 순위는 흔들리지 않는다(`rank`가 위치에서 나오므로 번호가 빈다).
 
 응답 `200` (cursor 목록, `total`은 자격 작품 수):
 
 ```json
 {"data": {"items": [
   {"rank": 1, "workId": "203", "thumbUrl": "…", "width": 1024, "height": 1536, "rating": 1842,
-   "matchCount": 310, "winRate": 0.7129, "creator": {"userId": "11", "nickname": "빛나는새벽", "isMentor": true},
+   "matchCount": 435, "winRate": 0.7126, "creator": {"userId": "11", "nickname": "빛나는새벽", "isMentor": true},
    "tier": "DIAMOND"}
 ], "nextCursor": "MTg0MjM3NToyMDM", "hasNext": true, "total": 96}}
 ```

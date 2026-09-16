@@ -445,7 +445,7 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 5 | ✨ 투표 제출과 Rating 갱신 (완료) | Entity 4개, Repository 4개, `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource`, `JdbcArtworkSummaryLookup` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
 | 6 | ✨ 투표 세션 API (완료) | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, `PlayService`·`PlayFinishService`·`PlaySessionGuard`·`RewardPort`·`StyleCatalog`·`RatingDisclosure`, Security 목록. 세부는 [artwork-integration.md](artwork-integration.md) 10절 | MockMvc 46건: 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details, finish 멱등과 보상 1회 청구 | 5 |
 | 7-1 | ✨ 작품 Rating 조회 (완료) | `RatingQueryService`, `RatingController`, `ArtworkStatusLookup` 포트, `ArtworkRatingView` | MockMvc 11건: 9/10/19/20회 경계, 티어 4경계, WITHDRAWN·숨김 200, UPLOAD_PENDING·EXPIRED 404, 조회가 행을 만들지 않음 | 6 |
-| 7-2 | ✨ 작품 랭킹 | `RankingQueryService`, cursor 코덱 | 통합: 20회 미만 제외, 숨긴 작품 제외, cursor 안정성, `total` | 7-1 |
+| 7-2 | ✨ 작품 랭킹 (완료) | `ArtworkRankingSource` 포트, `RankingQueryService`, `RankingCursor`, `RankingController` | MockMvc 12건: 정렬·동률, 20회 미만 제외, 숨김·내려간 작품 제외, 스타일 분리, cursor 페이지 rank 연속, 페이지 사이 Rating 변동 시 rank 재계산, limit·cursor 검증 | 7-1 |
 | 7-3 | ✨ 창작자 랭킹 | 상위 3작 평균 집계 | 통합: 3작 미만 제외, **숨긴 작품 포함**, 정렬 동률 처리 | 7-2 |
 | 7-4 | ✨ 내 위치 + Security | `/api/rankings/me`, `GET /api/rankings/me`를 공개 목록에서 제외 | 통합: 자격 작품 없으면 `best null`, `pending` 집계, 비로그인 401 | 7-3 |
 | 7-5 | ✨ gallery 연동 (`ArtworkRatingLookup`) | `WorkDetailResponse` Rating 필드, `sort=rating`, D19 | 통합: 상세 응답 Rating 채움, 정렬, 첫 경기 후 대표 스타일 변경 거부 | 7-2 |
