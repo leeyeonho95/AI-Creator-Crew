@@ -28,17 +28,27 @@ export default function WorkDetailPage() {
   const measuring = w.rating === null
 
   return (
-    <div className="mx-auto max-w-6xl">
+    /* **폭을 묶지 않는다.** max-w-6xl(1152) 에 가둬 두면 작품 열이 734px 에서
+       막혀서, 1440 화면에서도 작품이 화면의 28% 밖에 안 됐다. 읽는 화면이면
+       긴 줄을 막으려고 폭을 묶는 게 맞지만 여기 주인공은 그림이다 */
+    <div>
       <BackButton />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+        {/* **작품이 화면 세로를 쓴다.** 전에는 폭에만 맞춰서, 가로로 긴 작품이
+            1440×900 화면에서 689×459 — 절반만 차지했다. 작품 상세인데
+            작품이 제일 큰 물건이 아니었다.
+
+            폭과 높이에 각각 한계를 주고 비율은 브라우저가 맞춘다.
+            가로 작품은 폭이 먼저 차고, 세로 작품은 높이가 먼저 차서
+            둘 다 남는 자리를 끝까지 쓴다. 잘리지는 않는다 — 크롭 금지 SC-04 */}
         <img
           src={w.mediumUrl}
           alt=""
           width={w.width}
           height={w.height}
           style={{ aspectRatio: `${w.width} / ${w.height}` }}
-          className="h-auto w-full rounded-sm bg-surface"
+          className="max-h-[calc(100dvh-11rem)] w-auto max-w-full self-start justify-self-start rounded-sm bg-surface object-contain"
         />
 
         <div className="space-y-7">
@@ -70,11 +80,6 @@ export default function WorkDetailPage() {
                 <Chip key={s}>{styleName(s)}</Chip>
               ))}
             </div>
-            {w.subStyleIds.length > 0 && (
-              <p className="mt-2 text-xs text-mute">
-                레이팅은 대표 스타일에만 쌓입니다. 보조는 표시용입니다
-              </p>
-            )}
           </Section>
 
           {w.hashtags.length > 0 && (
@@ -157,9 +162,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function Skeleton() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <BackButton />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
         <div className="aspect-[4/3] w-full animate-pulse rounded-sm bg-sunken" />
         <div className="space-y-4">
           {[40, 90, 70, 120].map((h, i) => (

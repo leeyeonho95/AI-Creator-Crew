@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
-import { Band, PageMast } from '@/shared/ui/PageMast'
+import { ExhibitBar, ExhibitHead, ExhibitNote } from '@/shared/ui/Exhibit'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
 import { useGalleryParams } from '@/features/gallery/model/useGalleryParams'
@@ -15,6 +15,15 @@ import { WorkGrid } from '@/features/gallery/ui/WorkGrid'
  * 메인이다. 들어오면 먼저 둘러본다.
  * **카드에는 사진만 있다.** 창작자도 레이팅도 티어도 없다.
  * 숫자가 붙는 순간 그림이 아니라 순위를 보게 된다. 정보는 눌렀을 때 나온다.
+ *
+ * ── 지면 ──────────────────────────────────────────────────
+ *
+ * 전에는 제호 · 찾기 띠 · 분류 띠로 상단 440px 을 쓰고 작품이 첫 화면
+ * 밖으로 밀려 있었다. 도구가 작품보다 무거웠다.
+ *
+ * 지금은 제목 줄에 검색을 같이 얹고, 분류와 정렬은 **따라오는 한 줄**로
+ * 합쳤다. 고른 태그와 제안은 있을 때만 한 줄 더 나온다.
+ * 도구가 96px, 작품이 그 아래 전부다.
  */
 
 export default function GalleryPage() {
@@ -33,37 +42,16 @@ export default function GalleryPage() {
 
   return (
     <div>
-      {/* 전시실에 들어서면 먼저 이름과 규모가 있다. 도구는 그 아래 띠로 내린다 */}
-      <PageMast
-        eyebrow="상설 전시"
+      <ExhibitHead
         title="지금 걸려 있는 것"
+        count={total}
         aside={
-          total !== undefined && (
-            <span className="font-mono text-sm tabular-nums text-ink-2">
-              {total.toLocaleString()}점
-            </span>
-          )
+          // 검색은 제호 줄 오른쪽 끝이다. 아래로 내리면 그 높이만큼 작품이 밀린다
+          <SearchBar tags={tags} onAdd={addTag} onRemove={removeTag} className="w-full sm:w-64" />
         }
       />
 
-      <Band label="찾기">
-        <SearchBar tags={tags} onAdd={addTag} onRemove={removeTag} />
-
-        {/* 함께 쓰인 태그. 사용자가 태그를 외우고 있지 않아도 좁혀갈 수 있게 한다 */}
-        {(suggestions.data?.length ?? 0) > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs text-mute">함께 쓰인</span>
-            {suggestions.data?.map((s) => (
-              <Chip key={s.tag} count={s.count} onClick={() => addTag(s.tag)}>
-                #{s.tag}
-              </Chip>
-            ))}
-          </div>
-        )}
-      </Band>
-
-      <Band
-        label="분류"
+      <ExhibitBar
         aside={
           <div className="flex items-center gap-1">
             <SortButton active={sort === 'recent'} onClick={() => setSort('recent')}>
@@ -76,24 +64,46 @@ export default function GalleryPage() {
           </div>
         }
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip selected={styleId === null} onClick={() => setStyle(null)}>
-            전체
+        <Chip selected={styleId === null} onClick={() => setStyle(null)}>
+          전체
+        </Chip>
+        {styles.data?.map((s) => (
+          <Chip
+            key={s.id}
+            selected={styleId === s.id}
+            count={s.workCount}
+            onClick={() => setStyle(styleId === s.id ? null : s.id)}
+          >
+            {s.name}
           </Chip>
-          {styles.data?.map((s) => (
-            <Chip
-              key={s.id}
-              selected={styleId === s.id}
-              count={s.workCount}
-              onClick={() => setStyle(styleId === s.id ? null : s.id)}
-            >
-              {s.name}
+        ))}
+      </ExhibitBar>
+
+      {/* **태그를 하나라도 골랐을 때만** 나온다. 아무것도 안 골랐을 때
+          인기 태그를 늘 펼쳐두면 그 줄만큼 작품이 영영 내려간다.
+          좁혀가는 건 첫 태그를 넣은 다음부터 필요해지는 일이다 */}
+      {tags.length > 0 && (
+        <ExhibitNote>
+          {tags.map((t) => (
+            <Chip key={t} selected onRemove={() => removeTag(t)}>
+              #{t}
             </Chip>
           ))}
-        </div>
-      </Band>
 
-      <div className="pt-8">
+          {(suggestions.data?.length ?? 0) > 0 && (
+            <>
+              <span className="ml-2 font-mono text-xs text-mute">함께 쓰인</span>
+              {suggestions.data?.map((s) => (
+                <Chip key={s.tag} count={s.count} onClick={() => addTag(s.tag)}>
+                  #{s.tag}
+                </Chip>
+              ))}
+            </>
+          )}
+        </ExhibitNote>
+      )}
+
+      <div className="pt-6">
         {works.isPending ? (
           <GridSkeleton />
         ) : items.length === 0 ? (
@@ -124,7 +134,7 @@ function SortButton({
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`px-1 text-sm ${active ? 'text-ink' : 'text-mute hover:text-ink-2'}`}
+      className={`whitespace-nowrap px-1 text-sm ${active ? 'text-ink' : 'text-mute hover:text-ink-2'}`}
     >
       {children}
     </button>

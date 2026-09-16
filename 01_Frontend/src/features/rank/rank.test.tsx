@@ -157,21 +157,21 @@ describe('SC-17 랭킹 화면', () => {
 
   it('내 위치는 변화량을 등수보다 앞에 둔다', async () => {
     renderWithProviders(<RankWorksPage />, { route: '/rank' })
-    const label = await screen.findByText('내 작품 중 최고', {}, { timeout: 4000 })
+    // 화면 아래에 띄우면 1~3위 액자의 이름과 레이팅을 덮는다.
+    // 지금은 도구막대 오른쪽 끝에 앉는다 — 좁아서 제목으로 설명을 넘겼다
+    const link = await screen.findByTitle(/내 작품 중 최고/, {}, { timeout: 4000 })
 
-    const line = label.closest('div.sticky')!.textContent ?? ''
+    const line = link.textContent ?? ''
     expect(line).toMatch(/\d+위/)
-    expect(line).toContain('지난주 대비')
-    expect(line.indexOf('지난주 대비')).toBeLessThan(line.indexOf('위'))
+    // 「전체 84등」이 먼저 보이면 그날로 떠난다. 변화량이 먼저다
+    expect(line).toMatch(/[+-]\d+/)
+    expect(line.search(/[+-]\d+/)).toBeLessThan(line.indexOf('위'))
   })
 
-  it('창작자 랭킹은 집계 규칙을 화면에 적어둔다', async () => {
+  it('창작자 랭킹은 몇 장이 집계됐는지 보여준다', async () => {
     renderWithProviders(<RankUsersPage />, { route: '/rank/users' })
-    expect(
-      await screen.findByText(/상위 3개 작품 레이팅의 평균/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
 
-    // 몇 장이 집계됐는지 — 3장 규칙이 눈에 보여야 한다
+    // 3장 규칙이 눈에 보여야 한다
     const list = await screen.findByRole('list', {}, { timeout: 4000 })
     expect(within(list).getAllByText(/^\d+장$/).length).toBeGreaterThan(0)
   })

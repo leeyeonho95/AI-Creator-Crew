@@ -24,6 +24,10 @@ export function Chip({ children, selected, count, onRemove, onClick, disabled }:
         /* 알약이 아니라 **납작한 딱지**다. 각진 지면에 원형이 섞이면
            그것만 튀어서 화면이 두 개의 언어를 쓰게 된다 */
         'inline-flex items-center gap-1.5 border px-3 py-1 text-sm transition-colors',
+        /* **줄이지도 접지도 않는다.** 가로로 미는 도구막대에 열넷쯤 들어가면
+           flex 가 칩을 줄여서 「빈티지·레트로」가 두 줄로 접혔다.
+           딱지 안에서 줄이 바뀌면 그건 더 이상 딱지로 안 읽힌다 */
+        'shrink-0 whitespace-nowrap',
         selected
           ? 'border-ink bg-ink text-bg'
           : 'border-line-2 bg-surface text-ink-2 hover:border-ink hover:text-ink',
