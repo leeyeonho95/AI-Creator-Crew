@@ -1,6 +1,6 @@
 # AICC 전체 API 명세
 
-작성 기준일: 2026-09-14
+작성 기준일: 2026-09-16
 업무 API Base URL: `http://localhost:8080` (local), 배포 환경은 동일한 `/api` 경로 사용
 
 이 문서는 현재 Backend 코드와 프로젝트 설계 문서를 합친 전체 API 목록이다. 상태가 **구현**인 항목만 지금 호출할 수 있다. **로컬 전용**은 `local` profile에서만 제공하며, **구현 예정** 항목의 경로와 필드는 구현 과정에서 변경될 수 있다.
@@ -16,7 +16,7 @@
 | 구현 예정 | 설계 또는 Frontend 계약 초안만 있고 Backend Controller는 없음 |
 
 - 외부 업무 API prefix는 `/api`이며 `/api/v1`을 사용하지 않는다.
-- JSON의 ID와 토큰 금액은 정밀도 손실을 막기 위해 문자열로 표현하는 것을 원칙으로 한다.
+- 응답의 영속 ID는 문자열로 표현한다. 일부 등록 요청의 ID는 현재 DTO 계약에 따라 JSON number이며, 토큰 보상 값도 현재 `long` DTO에 따라 JSON number다.
 - 시간은 UTC ISO-8601 문자열을 사용한다. 예: `2026-09-14T02:25:19.949Z`
 - 목록 API는 가능한 한 cursor pagination을 사용한다.
 
@@ -88,7 +88,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 413 | `FILE_TOO_LARGE` | 이미지가 10MB를 초과함 |
 | 415 | `UNSUPPORTED_IMAGE_TYPE` | PNG, JPEG, WebP가 아닌 이미지 |
 
-예정 도메인 오류는 `INVALID_PAIR_SELECTION`, `VOTE_SESSION_COMPLETED`, `NOT_ENOUGH_ARTWORKS`, `PAIR_ALREADY_ANSWERED`, `VOTE_SESSION_EXPIRED`, `PAIR_EXPIRED`, `DAILY_CAP_REACHED`, `INSUFFICIENT_BALANCE`이다. HTTP 상태와 `details` 구조는 구현 전에 별도 확정한다.
+현재 평가 도메인 오류는 `STYLE_NOT_FOUND`(404), `NOT_ENOUGH_ARTWORKS`(409), `VOTE_SESSION_EXPIRED`(410), `VOTE_SESSION_COMPLETED`(409), `PAIR_EXPIRED`(410), `INVALID_PAIR_SELECTION`(400), `PAIR_ALREADY_ANSWERED`(409)이다. 게임 관련 오류와 `INSUFFICIENT_BALANCE`는 해당 기능 구현 전까지 예정 계약이다.
 
 ### 1.4 인증, Cookie, CSRF
 
@@ -346,7 +346,81 @@ Callback 성공 시 환경변수의 로그인 성공 URI로 다음 query를 붙�
 
 Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `error`, `error_description`이다. callback은 브라우저 왕복용이므로 Frontend가 직접 호출하지 않는다.
 
-### 2.8 로컬 Mock Frontend
+### 2.8 작품 카탈로그와 업로드
+
+#### 공개 조회
+
+| Method | Path | Query | 응답 요약 |
+|---|---|---|---|
+| GET | `/api/styles` | 없음 | 활성 Style의 `id`, `name`, `slug`, `sortOrder`, `isActive`, 공개 `workCount` |
+| GET | `/api/tags/suggest` | `with` 선택, 쉼표 구분 | 최대 5개의 `{tag,count}` 추천 |
+| GET | `/api/works` | `style`, `tags`, `sort`, `cursor`, `limit` 선택 | 공개 작품 cursor 페이지 |
+| GET | `/api/works/{workId}` | 없음 | 작품 상세. 로그인 Cookie가 있으면 `isMine` 계산 |
+| GET | `/api/works/{workId}/download` | 없음 | 원본 다운로드 Presigned URL로 `302` redirect |
+
+`GET /api/works`는 현재 `sort=recent`만 지원하며 기본 `limit=20`, 허용 범위는 1~100이다. `tags`는 쉼표로 구분하고 최대 10개까지 지정할 수 있다. 응답은 `items`, `nextCursor`, `hasNext`, `total`을 포함한다.
+
+상세 조회는 `ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. Prompt는 공개 범위에 따라 `public`, `for_sale`, `private` 형태로 제한하며 객체 저장소 key는 노출하지 않는다.
+
+#### `POST /api/works`
+
+로그인과 CSRF header가 필요하다. DB에 `UPLOAD_PENDING` 작품을 만들고 15분 동안 유효한 Presigned PUT URL을 반환한다.
+
+```json
+{
+  "title": "작품 제목",
+  "description": "작품 설명",
+  "prompt": "generation prompt",
+  "model": "model-name",
+  "seed": "42",
+  "promptVisibility": "PRIVATE",
+  "promptPriceRaw": null,
+  "primaryStyleId": 1,
+  "subStyleIds": [2],
+  "hashtags": ["portrait"],
+  "file": {
+    "filename": "work.png",
+    "contentType": "image/png",
+    "sizeBytes": 1048576
+  }
+}
+```
+
+`promptVisibility`는 `PUBLIC`, `FOR_SALE`, `PRIVATE` 중 하나다. `FOR_SALE`일 때만 `promptPriceRaw`에 양의 정수 문자열을 넣는다. 보조 Style은 최대 2개, Hashtag는 최대 10개다. 파일은 PNG, JPEG, WebP만 허용하며 최대 10MB다.
+
+#### `POST /api/works/{workId}/upload-complete`
+
+작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ACTIVE`로 전환한다. 같은 요청을 이미 활성화된 작품에 다시 보내면 기존 완료 응답을 반환한다.
+
+```json
+{
+  "data": {
+    "workId": "15",
+    "status": "ACTIVE",
+    "mediumUrl": "https://storage.example/presigned-get",
+    "width": 1536,
+    "height": 1536
+  }
+}
+```
+
+### 2.9 평가와 세션 보상
+
+| Method | Path | 입력·응답 요약 |
+|---|---|---|
+| GET | `/api/play/demo?count=3` | 공개 체험 Pair. DB 세션과 Vote를 만들지 않음 |
+| GET | `/api/play/availability` | 스타일별 후보 수, 최대 Pair, 가능 여부 |
+| GET | `/api/play/today` | KST 기준 오늘 저장된 Pair와 보상 현황 |
+| POST | `/api/play/start` | `{styleId,mode,targetPairs}`로 Redis TTL 세션 시작 |
+| GET | `/api/play/{sessionId}/next?count=3` | 미소비 Pair를 재사용한 뒤 부족분 발급 |
+| POST | `/api/play/{sessionId}/pick` | `{pairId,winnerId,elapsedMs}` 저장과 Rating 반영 |
+| POST | `/api/play/{sessionId}/finish` | 세션 완료, 선택 작품 공개, 보상 요청 |
+
+`start`의 `mode`는 `RECOMMENDED`, `RECENT`, `TOP`이고 `targetPairs`는 10, 20 또는 `null`이다. `sessionId`는 UUID v4다. `next`의 블라인드 작품은 `workId`, `mediumUrl`, `width`, `height`만 포함한다. `pick` 응답은 `{donePairs}`뿐이다.
+
+`finish`는 `pairsDone`, `tokensEarned`, `tokenBalance`, `withheldReason`, `picked`를 반환한다. 현재 Reward adapter는 미연동 상태이므로 `tokensEarned=0`, `tokenBalance=0`, `withheldReason=REWARD_NOT_CONNECTED`다. 상세 요청·응답과 상태 전이는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+
+### 2.10 로컬 Mock Frontend
 
 #### `GET /dev/auth-test`
 
@@ -424,25 +498,16 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 
 지원 비율 초안은 `1:1`, `4:5`, `3:2`, `16:9`, `9:16`, 해상도는 `1024`, `1536`, `2048`이다. 모델별 지원 조합과 가격은 서버가 반환한다.
 
-### 4.5 평가와 보상
+### 4.5 평가 후속 기능과 게임 보상
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/play/demo` | 공개 | 로그인 전 체험용 블라인드 Pair |
-| GET | `/api/play/availability` | USER | 스타일별 작품 수, 최대 Pair, 가능 여부와 사유 |
-| GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수, 획득 토큰, 일일 한도 |
-| POST | `/api/play/start` | USER + CSRF | `{styleId,mode,targetPairs}` → Redis TTL session |
-| GET | `/api/play/{sessionId}/next?count=3` | USER | 미완료 Pair 재사용 또는 다음 블라인드 Pair 묶음 |
-| POST | `/api/play/{sessionId}/pick` | USER + CSRF | `{pairId,winnerId,elapsedMs}` → `{donePairs}` |
-| POST | `/api/play/{sessionId}/finish` | USER + CSRF | 완료 조건 검증, 결과와 멱등 보상 |
 | GET | `/api/works/{workId}/rating` | 공개 | Rating, 비교 수, 알고리즘 버전 |
 | POST | `/api/games/sets` | USER + CSRF | `{gameType,styleId}` → 확정 Snapshot 기반 안목 게임 세트와 문항 |
 | POST | `/api/games/sets/{setId}/answers` | USER + CSRF | `{questionNo,answerWorkId}` → 정답 여부와 실제 Rating |
 | POST | `/api/games/sets/{setId}/finish` | USER + CSRF | 세트 완료, 정답 수, 멱등 보상 요청 |
 
-`next` 응답의 작품에는 `workId`, `mediumUrl`, `width`, `height`만 포함해 창작자·rating·tag·prompt를 투표 종료 전 노출하지 않는다. `pick` 응답도 `{donePairs}`뿐이며 갱신된 Rating을 싣지 않는다. `finish`에서 완료 Pair 수, 획득 토큰, 잔액, 보상 보류 사유, 선택한 작품과 창작자 정보를 반환하고, 창작자는 gallery와 같은 `creator: {userId, nickname, isMentor}` 객체다. Token 연동 전까지 획득 토큰과 잔액은 0이고 보류 사유는 `REWARD_NOT_CONNECTED`다.
-
-작품 경로는 갤러리가 확정한 `/api/works`를 따르므로 Rating 조회도 `/api/works/{workId}/rating`이다. 일일 미션 API는 기능목록의 TKN-02·TKN-03이 대체했으므로 두지 않는다. 요청·응답 JSON, 오류 코드, Redis·DB 모델은 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+투표 세션 API는 2.9에 구현 계약을 기록한다. 이 절에는 아직 Controller가 없는 Rating 조회와 안목 게임만 둔다. 세션 보상 Chain 연동은 기존 `/api/play/{sessionId}/finish` 계약을 유지하면서 내부 Reward adapter를 교체한다.
 
 ### 4.6 랭킹과 시즌
 
@@ -505,23 +570,22 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 | 기능 | Backend 설계 | Frontend 초안 | 권장 기준 |
 |---|---|---|---|
 | 내 정보 | `/api/users/me` | `/api/me` | 이미 구현된 `/api/users/me` |
-| 작품 | `/api/artworks` | `/api/works` | 도메인 명칭인 `/api/artworks` |
-| 내 작품 | `/api/users/me/artworks` | `/api/me/works` | `/api/users/me/artworks` |
+| 작품 | `/api/artworks` | `/api/works` | 이미 구현된 `/api/works` |
+| 내 작품 | `/api/users/me/artworks` | `/api/me/works` | 작품 경로와 맞춘 `/api/users/me/works` 제안 |
 | 작품 랭킹 | `/api/topics/{id}/rankings` | `/api/rank/works` | 전체/Topic 범위를 분리해 최종 결정 |
 | 창작자 랭킹 | 미정 | `/api/rank/users` | `/api/rankings/creators` 제안 |
 | 내 랭킹 | 미정 | `/api/rank/me` | `/api/rankings/me` 제안 |
 | OAuth | `/api/auth/{provider}/login` GET | `/api/auth/oauth/{provider}` POST | 이미 구현된 GET redirect 흐름 |
 
-Ranking의 전체·Topic 범위와 최종 경로는 Rating 구현 전에 결정한다.
+Ranking의 전체·Topic 범위와 최종 경로는 Ranking 구현 전에 결정한다.
 
 ## 6. 구현 순서
 
-1. 기존 로컬 인증 확인 화면에 작품 업로드·조회 흐름을 연결한다.
-2. Topic 조회와 Topic 작품 출품 계약을 확정한다.
-3. 평가 session, Pair 소비, Rating과 일일 보상을 구현한다.
-4. 랭킹·시즌과 token 원장을 구현한다.
-5. Prompt 구매, 멘토링, Portfolio를 구현한다.
+1. 투표 세션 완료 보상과 가입 누적 보상을 Chain listener에 연결한다.
+2. 작품 지문 생성과 WorkRegistry 등록 상태를 작품 API에 연결한다.
+3. AI Studio 생성·분류가 준비되면 생성 비용 hold와 정산 계약을 확정한다.
+4. Rating 조회, 랭킹 Snapshot과 시즌 봉인을 구현한다.
+5. 안목 게임, Prompt 구매, 멘토링, Portfolio를 구현한다.
 6. Snapshot과 Vote proof 등 블록체인 검증 API를 구현한다.
-7. AI Studio 생성·분류 API와 관리자 운영 API를 확정한다.
 
 관련 설계 문서: [API 설계](api-design.md), [Frontend 계약](frontend-api-contract.md), [공통 API](common-api.md), [Sprint 계획](sprint-plan.md)
