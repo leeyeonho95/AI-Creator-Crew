@@ -2,6 +2,8 @@
 
 아래 경로·필드·처리 방식은 담당자 합의를 위한 초안이다. 실제 FastAPI/Blockchain Service 코드는 현재 체크아웃에 없다.
 
+Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 연동 후속 확인 사항](features/blockchain-open-items.md)에서 관리한다.
+
 ## 공통 신뢰성
 
 외부 HTTP 호출을 긴 DB 트랜잭션 안에서 기다리지 않는다. 업무 변경과 Job/Outbox 저장을 한 DB 트랜잭션에서 커밋하고 Worker가 전달한다. Job에는 requestId, payload version/hash, attempt, timeout, nextRetryAt, leaseUntil, error를 저장한다. 횟수·backoff는 외부 SLA 합의 후 설정한다.

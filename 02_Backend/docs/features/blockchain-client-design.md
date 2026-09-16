@@ -598,6 +598,7 @@ listener가 nonce, contract address 또는 replacement 정보를 응답하기 �
 
 ## 18. 관련 문서
 
+- [블록체인 연동 후속 확인 사항](blockchain-open-items.md)
 - [Backend 외부 서비스 연동 설계](../integration-design.md)
 - [Backend API 명세](../api-specification.md)
 - [Backend DB migration 계획](../database/migration-plan.md)

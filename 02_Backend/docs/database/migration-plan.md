@@ -134,6 +134,8 @@ Topic, Round, Season, Mentoring, Creator Portfolio, 안목 Game, AI Mentoring, A
 
 ## 단계 착수 체크리스트
 
+Blockchain 관련 Vote·Reward·Season 단계는 [블록체인 연동 후속 확인 사항](../features/blockchain-open-items.md)을 먼저 확인한다.
+
 1. 해당 단계의 미정 정책이 결정됐는가?
 2. 현재 DB의 최신 Flyway 버전을 확인했는가?
 3. `erd.dbml`에 변경 후 누적 구조를 반영했는가?
