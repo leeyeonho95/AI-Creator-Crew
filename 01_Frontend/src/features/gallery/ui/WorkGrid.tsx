@@ -24,10 +24,20 @@ const GAP = 13
 /** 이 비율보다 가로로 길면 두 칸을 쓴다. 1536:1024 = 1.5 가 경계 안쪽이다 */
 const WIDE = 1.5
 
+/* 넓은 화면에서 노리는 한 칸 폭.
+ *
+ * **넷으로 고정돼 있었다.** 1600 짜리 화면에서 한 칸이 338px, 가로로 긴
+ * 작품은 690px 이라 한 화면에 여섯 점밖에 안 들어왔다. 갤러리인데 한 점씩
+ * 보는 화면이 됐다 — 크게 보는 자리는 작품 상세다.
+ *
+ * 좁은 쪽은 건드리지 않는다. 900 미만에서 칸이 더 늘면 휴대폰에서
+ * 그림이 우표만 해진다. 넓어질 때만 칸이 늘어난다. */
+const TARGET_CELL = 220
+
 function columnsFor(width: number) {
   if (width < 520) return 2
   if (width < 900) return 3
-  return 4
+  return Math.min(7, Math.max(4, Math.round((width + GAP) / (TARGET_CELL + GAP))))
 }
 
 interface WorkGridProps {
