@@ -19,10 +19,11 @@ const { parseMatchesCsv } = require("./lib/csv");
 const { recompute } = require("./lib/recompute");
 const prove = require("./commands/prove");
 const check = require("./commands/check");
+const badges = require("./commands/badges");
 
 const DEPLOYMENTS = path.join(__dirname, "..", "contracts", "deployments", "ssafy.json");
 
-const COMMANDS = ["verify", "prove", "check"];
+const COMMANDS = ["verify", "prove", "check", "badges"];
 
 function parseArgs(argv) {
   const out = { rpc: DEFAULT_RPC, cmd: "verify" };
@@ -64,6 +65,7 @@ const USAGE = `
   node verify.js         [옵션]     시즌 전체 대조
   node verify.js prove   [옵션]     작품 하나의 경기 증명 묶음을 만든다
   node verify.js check   [옵션]     증명 묶음을 대조한다 (경기 로그 불필요)
+  node verify.js badges  [옵션]     그 시즌 배지를 받은 작품을 확인한다
 
 전체 대조
   --csv <경로>      경기 로그 CSV (match_id,work_a,work_b,choice,voted_at)
@@ -79,6 +81,11 @@ prove — 증명 만들기 (전체 경기 로그가 있어야 한다)
   --style --season --csv 에 더해
   --work <n>        작품 id
   --out <경로>      증명 묶음을 파일로 저장한다
+
+badges — 배지 확인하기 (그 시즌 표 수 상위 10%)
+  --style --season --csv
+  체인의 datasetRoot 와 CSV 의 머클루트가 같은지 먼저 보고,
+  같을 때만 표를 센다. Elo 를 쓰지 않는다
 
 check — 증명 확인하기 (경기 로그가 필요 없다)
   --proof <경로>    prove 로 만든 증명 묶음
@@ -221,6 +228,21 @@ async function main() {
       process.exit(2);
     }
     await check.run(opts);
+    return;
+  }
+
+  if (opts.cmd === "badges") {
+    for (const [k, label] of [["style", "--style"], ["season", "--season"], ["csv", "--csv"]]) {
+      if (opts[k] === undefined) {
+        console.error(`오류: badges 에는 ${label} 이 필요하다`);
+        process.exit(2);
+      }
+    }
+    if (!fs.existsSync(opts.csv)) {
+      console.error(`오류: CSV 를 찾을 수 없다 — ${path.resolve(opts.csv)}`);
+      process.exit(2);
+    }
+    await badges.run(opts, registryAddress(opts.address));
     return;
   }
 
