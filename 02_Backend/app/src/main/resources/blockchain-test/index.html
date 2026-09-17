@@ -41,24 +41,20 @@
     code { padding: 2px 5px; border-radius: 4px; background: #eef1f5; }
     @media (max-width: 720px) { .status-grid, .logs { grid-template-columns: 1fr; } }
   </style>
+  <link rel="stylesheet" href="/dev/assets/test-ui.css">
 </head>
 <body>
   <h1>지갑·블록체인 검증</h1>
   <p class="subtitle">로그인한 AICC 사용자와 실제 MetaMask 계정 주소의 연결 상태를 수동으로 확인합니다.</p>
-  <nav class="nav">
-    <a class="button secondary" href="/dev/auth-test">로그인·작품 검증</a>
-    <a class="button secondary" href="/dev/play-test">투표→보상 E2E</a>
-    <a class="button secondary" href="/dev/rating-test">Rating 검증</a>
+  <nav class="dev-nav" aria-label="로컬 검증 페이지">
+    <a class="dev-nav-link" href="/dev/auth-test"><span>01</span>로그인·작품</a>
+    <a class="dev-nav-link active" href="/dev/blockchain-test" aria-current="page"><span>02</span>지갑·블록체인</a>
+    <a class="dev-nav-link" href="/dev/play-test"><span>03</span>투표→보상 E2E</a>
+    <a class="dev-nav-link" href="/dev/rating-test"><span>04</span>Rating</a>
   </nav>
 
-  <div class="tabs" role="tablist" aria-label="블록체인 검증 기능">
-    <button class="tab active" type="button" role="tab" aria-selected="true">지갑 연결</button>
-    <button class="tab" type="button">세션 보상 전송</button>
-    <button class="tab" type="button" disabled>작품 온체인 등록 (후속)</button>
-  </div>
-
-  <section class="panel">
-    <h2>1. 현재 상태</h2>
+  <section class="panel" data-test="검증 01 · 연결 준비">
+    <h2>현재 상태</h2>
     <p class="hint">Backend 로그인과 MetaMask 연결은 서로 독립적입니다. 두 주소를 확인한 뒤 명시적으로 연결합니다.</p>
     <div class="status-grid">
       <div class="status"><strong>AICC 사용자</strong><span id="backend-status">조회 중...</span></div>
@@ -70,8 +66,8 @@
     </div>
   </section>
 
-  <section class="panel">
-    <h2>2. 사용자 계정에 지갑 연결</h2>
+  <section class="panel" data-test="검증 02 · 지갑 저장 및 가입 보상">
+    <h2>사용자 계정에 지갑 연결</h2>
     <p class="notice">현재 정책상 한 번 연결한 주소는 화면에서 변경하거나 해제할 수 없습니다. 실제로 사용할 MetaMask 계정인지 확인하세요.</p>
     <div class="field">
       <label for="wallet-address">연결할 지갑 주소</label>
@@ -84,8 +80,8 @@
     <div id="feedback" class="result">아직 연결 요청을 보내지 않았습니다.</div>
   </section>
 
-  <section class="panel">
-    <h2>3. 세션 보상 listener 연결 확인</h2>
+  <section class="panel" data-test="검증 03 · 세션 보상 단독 호출">
+    <h2>세션 보상 listener 연결 확인</h2>
     <p class="notice"><strong>두 버튼의 동작이 다릅니다.</strong> 「DB 요청만 저장」은 체인을 호출하지 않고 멱등 기록만 확인합니다. 「실제 세션 보상 전송」은 DB를 거치지 않고 listener를 직접 호출해 실제 체인 트랜잭션을 발생시킵니다.</p>
     <div class="field">
       <label for="reward-wallet-address">보상받을 지갑 주소</label>
@@ -108,11 +104,11 @@
   </section>
 
   <section class="logs">
-    <div class="panel">
+    <div class="panel diagnostics" data-test="진단 · 마지막 응답">
       <div class="log-head"><strong>마지막 API 응답</strong></div>
       <pre id="api-result">아직 호출하지 않음</pre>
     </div>
-    <div class="panel">
+    <div class="panel diagnostics" data-test="진단 · 복사용 로그">
       <div class="log-head"><strong>복사용 진단 로그</strong><button class="secondary" id="copy-log">로그 복사</button></div>
       <pre id="diagnostics"></pre>
     </div>
