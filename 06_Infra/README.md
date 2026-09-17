@@ -230,6 +230,180 @@ Jenkins 이미지를 파이프라인이 다시 만들면 배포 중 자기 자�
 `jenkins/Dockerfile` 은 **재시작이 아니라 재빌드**여야 한다.
 `DOCKER_GID` 같은 값은 build arg 라 컨테이너를 다시 띄우는 것만으로는 바뀌지 않는다.
 
+### MinIO — 이미지 저장소
+
+브라우저가 MinIO 와 **직접** 이미지를 주고받는다. 파일 바이트가 백엔드를 거치지 않는다
+(`02_Backend/docs/decisions.md` 2026-09-15). 백엔드는 presigned URL 만 발급한다.
+
+```
+업로드   브라우저 ──presigned PUT──▶ nginx ──▶ MinIO
+조회     브라우저 ──presigned GET──▶ nginx ──▶ MinIO
+발급     브라우저 ──▶ 백엔드 (URL 만 받는다)
+```
+
+그래서 주소가 **두 개**다. 헷갈리면 이미지가 통째로 안 보인다.
+
+| | 값 | 누가 쓰나 |
+| --- | --- | --- |
+| `MINIO_INTERNAL_ENDPOINT` | `http://minio:9000` | 백엔드 → MinIO. 컨테이너 네트워크 |
+| `MINIO_PUBLIC_ENDPOINT` | `https://j15a302.p.ssafy.io` | **브라우저.** presigned URL 에 박혀 나간다 |
+
+`MINIO_PUBLIC_ENDPOINT` 에 `http://minio:9000` 을 넣으면 백엔드도 MinIO 도 에러를
+내지 않는다. 브라우저만 호스트를 못 찾고 이미지가 전부 깨진다.
+`validate_env` 가 이 값을 검사한다.
+
+#### 버킷 이름이 곧 경로다
+
+path-style 접근이라 URL 이 `https://<도메인>/<버킷>/<키>` 형태다.
+nginx 는 그 경로로 어느 스택의 MinIO 인지 가른다.
+
+| 스택 | 버킷 | nginx location | 호스트 포트 |
+| --- | --- | --- | --- |
+| prod | `aicc-artworks` | `/aicc-artworks/` | `127.0.0.1:9000` |
+| dev | `aicc-artworks-dev` | `/aicc-artworks-dev/` | `127.0.0.1:9010` |
+
+**dev 와 prod 의 `MINIO_BUCKET` 이 같으면 한쪽으로만 라우팅된다.**
+이름을 바꾸면 `nginx/conf.d/app.conf` 의 `location` 도 같이 고쳐야 한다.
+
+`proxy_pass` 뒤에 URI 를 붙이지 않는 것이 중요하다. SigV4 presigned 서명은
+**경로와 Host 를 함께 서명**하므로, 접두사를 떼거나 Host 를 바꾸면
+MinIO 가 `SignatureDoesNotMatch` 로 403 을 돌려준다.
+
+객체는 private 이다. 서명 없는 요청은 MinIO 가 거절하므로 경로가 열려 있어도
+버킷이 공개되는 것은 아니다.
+
+#### 버킷은 `deploy.sh` 가 만든다
+
+없으면 업로드가 `NoSuchBucket` 으로 실패한다. 콘솔에서 손으로 만들면
+서버를 새로 세울 때마다 잊는다.
+
+```yaml
+# docker-compose.yml
+minio-init:
+  profiles: ["init"]      # 일반 up 에서는 뜨지 않는다
+```
+
+`profiles` 로 묶은 이유가 있다. 한 번 돌고 끝나는 컨테이너라
+`BASE_SERVICES` 에 넣으면 `health-check.sh` 의 `check_running` 이
+`exited` 를 보고 **정상 종료를 장애로 판정한다.**
+대신 `deploy.sh` 가 데이터 계층을 올린 뒤 명시적으로 한 번 실행한다.
+
+#### 버전을 내릴 때
+
+`minio/minio:latest` 로 돌던 것을 `RELEASE.2025-07-23T15-54-02Z` 로 고정했다.
+`02_Backend/infra/compose.yml` 과 같은 릴리스에 맞추기 위해서다.
+
+**이건 다운그레이드다.** 서버에서 돌던 `latest` 가 1년 이상 최신이었다.
+MinIO 는 `.minio.sys/format.json` 에 포맷 버전을 적고, 새 버전이 올려놓은 포맷을
+옛 바이너리가 거부하면 기동에 실패한다. 재시작 루프에 빠지면 로그에 이렇게 뜬다.
+
+```
+Unable to initialize backend: format.json version not supported
+```
+
+다행히 지금까지 **배포된 백엔드는 MinIO 에 한 번도 쓴 적이 없다.**
+환경변수 이름이 어긋나 백엔드가 `localhost:9000` 을 보고 있었고 버킷도 없었다.
+그래서 버릴 데이터가 없다. 지금이 내리기 가장 쉬운 시점이다.
+
+```bash
+cd /srv/a302/dev
+
+# 1. 새 이미지를 먼저 받아둔다. 여기서 실패하면 태그가 잘못된 것이다
+docker pull minio/minio:RELEASE.2025-07-23T15-54-02Z
+
+# 2. 교체
+docker compose --env-file .env --env-file .tags -p a302-dev   -f docker-compose.yml -f docker-compose.dev.yml   up -d --no-deps --force-recreate minio
+
+# 3. 30초쯤 뒤 상태 확인
+docker ps --filter name=minio --format '{{.Names}}	{{.Status}}'
+docker logs --tail 30 a302-dev-minio-1
+```
+
+`Restarting` 이면 포맷 거부다. 데이터가 없으므로 볼륨을 새로 만들면 된다.
+
+```bash
+docker rm -f a302-dev-minio-1
+docker volume rm a302-dev_miniodata
+bash ~/S15P21A302/06_Infra/scripts/deploy.sh --env dev --base
+```
+
+prod 도 같은 절차를 밟는다. 볼륨 이름만 `a302-prod_miniodata` 다.
+
+**데이터가 쌓인 뒤에는 이 방법을 쓸 수 없다.** 그때는 `mc mirror` 로 객체를
+먼저 빼내야 하고, 내리는 것 자체를 다시 생각해야 한다.
+
+#### ⚠️ 아직 백엔드가 읽지 않는다
+
+`02_Backend/app/src/main/resources/application-prod.yml` 에 `aicc.storage`
+블록이 없다. `application-local.yml` 에만 있다.
+그래서 위 환경변수를 주입해도 Spring 이 읽지 않고
+`ArtworkStorageConfiguration` 의 기본값이 그대로 쓰인다.
+
+```java
+@Value("${aicc.storage.public-endpoint:http://localhost:9000}")
+@Value("${aicc.storage.access-key:aicc}")
+@Value("${aicc.storage.secret-key:aicc-local-password}")
+```
+
+**기동은 성공하고 업로드만 실패한다.** 헬스체크로는 잡히지 않는다.
+02_Backend 가 `application-prod.yml` 에 아래를 추가해야 살아난다.
+
+```yaml
+aicc:
+  storage:
+    internal-endpoint: ${MINIO_INTERNAL_ENDPOINT}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+```
+
+인프라에서 `AICC_STORAGE_PUBLIC_ENDPOINT` 같은 이름으로 우회 주입할 수도 있지만
+그러지 않는다. yml 안의 `${MINIO_*}` 가 영영 해석되지 않는 죽은 설정으로 남아
+나중에 추적이 어려워진다. `DB_*` 때와 같은 원칙이다.
+
+### PostgreSQL 메이저 버전을 올렸을 때
+
+**`postgres:16` → `17` 같은 메이저 변경은 볼륨을 그대로 쓸 수 없다.**
+데이터 디렉터리 형식이 달라 새 버전이 옛 pgdata 를 거부한다.
+
+```
+FATAL: database files are incompatible with server
+The data directory was initialized by PostgreSQL 16.x, which is not compatible
+with this version 17.x
+```
+
+컨테이너가 재시작 루프에 빠지고, 백엔드는 DB 를 못 찾아 같이 죽는다.
+**이미지만 바꾸고 배포하면 반드시 이 상태가 된다.**
+
+배포 전에 사람이 먼저 옮겨야 한다. dev 를 예로 들면 —
+
+```bash
+cd /srv/a302/dev
+U=$(sed -n 's/^POSTGRES_USER=//p' .env); D=$(sed -n 's/^POSTGRES_DB=//p' .env)
+
+# 1. 옛 버전이 떠 있는 동안 받는다. 이 순서가 아니면 받을 방법이 없다
+docker exec a302-dev-postgres-1 pg_dumpall -U "$U" | gzip > pg16-$(date +%F).sql.gz
+
+# 2. 컨테이너와 볼륨을 지운다. 위 덤프가 있는지 다시 확인하고 할 것
+docker rm -f a302-dev-postgres-1
+docker volume rm a302-dev_pgdata
+
+# 3. 새 버전으로 빈 DB 를 만든다
+bash ~/S15P21A302/06_Infra/scripts/deploy.sh --env dev --base
+
+# 4. 복원
+gunzip -c pg16-$(date +%F).sql.gz | docker exec -i a302-dev-postgres-1 psql -U "$U" -d postgres
+```
+
+`prod` 는 `dev` 를 바꿔 같은 절차를 밟는다. **볼륨 이름의 접두사가 프로젝트명이라
+`a302-prod_pgdata` 가 된다.** 정확한 이름은 `docker volume ls` 로 확인할 것.
+
+데이터가 없는 단계라면 1·4 를 건너뛰고 볼륨만 지워도 된다.
+스키마는 백엔드가 뜰 때 Flyway 가 다시 만든다.
+
+Redis 는 해당 없다. 8 이 7 의 RDB/AOF 를 그대로 읽어서 컨테이너 재생성으로 끝난다.
+
 ### 체인 설정이 바뀌었을 때
 
 `03_Chain` 이 배포 네트워크를 옮기거나 컨트랙트를 새로 배포하면

@@ -175,7 +175,9 @@ validate_env() {
     local errors=0 v key
 
     # 비어 있으면 안 되는 것들
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
+    # MINIO_BUCKET 이 비면 compose 가 빈 문자열로 치환하고 minio-init 이
+    # "local/" 을 만들려다 실패한다. MINIO_PUBLIC_ENDPOINT 는 아래에서 형식까지 본다.
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -202,6 +204,25 @@ validate_env() {
         warn "${ENV_FILE}: JWT_SECRET_BASE64 는 Base64 44자 이상이어야 한다 (현재 ${#v}자). openssl rand -base64 48"
         errors=$((errors + 1))
     fi
+
+    # presigned URL 은 브라우저가 직접 친다. 컨테이너 이름이나 루프백을 넣으면
+    # 이미지가 전부 깨지는데, 백엔드도 MinIO 도 에러를 내지 않아
+    # "이미지만 안 보인다"로 끝나서 원인을 찾기가 매우 어렵다.
+    v="$(env_value MINIO_PUBLIC_ENDPOINT)"
+    case "$v" in
+        ''|http://*|https://*) ;;
+        *)  warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 는 http(s):// 로 시작해야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+    case "$v" in
+        *//minio*|*localhost*|*127.0.0.1*)
+            warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 가 '${v}' 다 — 브라우저가 닿는 주소여야 한다"
+            errors=$((errors + 1)) ;;
+    esac
+    case "$v" in
+        */) warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
 
     # 끝에 슬래시가 있으면 compose 가 "//" 나 "//login" 을 만든다.
     v="$(env_value PUBLIC_BASE_URL)"
