@@ -49,6 +49,10 @@ services:
         limits: { memory: 512M }
 
   minio:
+    # presigned URL 을 브라우저가 직접 친다. nginx 가 받아 넘기도록 루프백에 게시한다.
+    # dev 는 9010 이다. 두 스택이 같은 호스트 포트를 쓰면 나중에 뜨는 쪽이 실패한다.
+    ports:
+      - "127.0.0.1:9000:9000"
     deploy:
       resources:
         limits: { memory: 1G }

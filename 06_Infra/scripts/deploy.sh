@@ -103,18 +103,57 @@ ensure_tags_file
 # 컨테이너만 재시작 루프에 빠진다. 여기서 멈춰야 원인이 보인다.
 validate_env
 
+# .env 가 지난 배포 이후 바뀌었는지 본다.
+#
+# compose 는 서비스별 설정 해시로 재생성 여부를 정하는데, 애초에 그 서비스에
+# compose 를 실행하지 않으면 판단 기회조차 없다. deploy.sh 는 변경된 서비스만
+# up 하므로, .env 만 고치고 재배포하면 나머지 컨테이너는 옛 값을 계속 들고 돈다.
+ENV_CHANGED=0
+CUR_ENV_HASH="$(sha256sum "$ENV_FILE" | cut -d' ' -f1)"
+if [ "$CUR_ENV_HASH" != "$(cat "$ENV_HASH_FILE" 2>/dev/null || true)" ]; then
+    ENV_CHANGED=1
+    log '.env 가 지난 배포 이후 바뀌었다. 떠 있는 컨테이너를 모두 새 값으로 다시 만든다'
+fi
+
 # 데이터 계층은 항상 떠 있어야 한다. 이미 떠 있으면 compose 가 아무것도 하지 않는다.
 log "데이터 계층 확인 (${BASE_SERVICES})"
 compose_deploy up -d --no-deps $BASE_SERVICES
 
+# MinIO 버킷이 없으면 업로드가 NoSuchBucket 으로 실패한다.
+# 컨테이너는 정상이고 헬스체크도 통과하므로 기능을 써보기 전까지 드러나지 않는다.
+#
+# minio-init 은 profiles: ["init"] 이라 위 `up` 으로는 뜨지 않는다.
+# 일회성 작업이라 BASE_SERVICES 에 넣으면 health-check 가 "exited" 를 장애로 본다.
+# -T 는 TTY 할당을 끈다 — Jenkins 에는 TTY 가 없어 빼면 실패한다.
+log 'MinIO 버킷 확인'
+compose_deploy --profile init run --rm -T minio-init
+
+# .env 가 바뀌었을 때, 이번에 교체하지 않은 앱 컨테이너도 새 값으로 다시 만든다.
+# 인자로 "방금 교체한 서비스 목록"을 받아 중복 재생성을 피한다.
+apply_env_to_stale() {
+    local already="${1:-}" svc
+    [ "$ENV_CHANGED" -eq 1 ] || return 0
+    for svc in $(running_app_services); do
+        case " ${already} " in
+            *" ${svc} "*) continue ;;
+        esac
+        log ".env 변경 반영 ${svc}"
+        compose_deploy up -d --no-deps --force-recreate "$svc"
+    done
+}
+
 if [ "$MODE" = base ]; then
+    apply_env_to_stale
+    echo "$CUR_ENV_HASH" > "$ENV_HASH_FILE"
     log '데이터 계층만 기동했다'
     exit 0
 fi
 
 # ---------------------------------------------------------------- 앱 배포
 if [ -z "${SERVICES// /}" ]; then
-    log '배포할 애플리케이션 서비스가 없다 (인프라 변경만). 데이터 계층만 확인하고 끝낸다'
+    log '배포할 애플리케이션 서비스가 없다 (인프라 변경만)'
+    apply_env_to_stale
+    echo "$CUR_ENV_HASH" > "$ENV_HASH_FILE"
     exit 0
 fi
 
@@ -145,6 +184,8 @@ done
 
 if [ -z "$deployed" ]; then
     rm -f "$STATE_FILE"
+    apply_env_to_stale
+    echo "$CUR_ENV_HASH" > "$ENV_HASH_FILE"
     log '실제로 배포할 서비스가 없었다'
     exit 0
 fi
@@ -154,6 +195,14 @@ for svc in $deployed; do
     # --no-deps: 이 서비스만 갈아끼운다. 빼면 postgres 까지 재시작된다.
     compose_deploy up -d --no-deps "$svc"
 done
+
+# .env 가 바뀌었는데 이번에 교체하지 않은 서비스가 있으면 그것도 새로 만든다.
+# 안 하면 옛 환경변수를 든 컨테이너가 남아 health-check 에서 걸리고,
+# 멀쩡히 배포된 나머지까지 롤백된다.
+apply_env_to_stale "$deployed"
+
+# 여기까지 왔으면 모든 컨테이너가 현재 .env 를 반영한다.
+echo "$CUR_ENV_HASH" > "$ENV_HASH_FILE"
 
 log '컨테이너 상태:'
 compose_deploy ps

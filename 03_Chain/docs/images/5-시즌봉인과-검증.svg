@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="452" viewBox="0 0 680 452" role="img">
+  <title>시즌 봉인과 검증 과정</title>
+  <style>
+    .t  { font: 400 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .ts { font: 400 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #57606A }
+    .th { font: 500 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .box   { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: .5 }
+    .blue  { fill: #DDF4FF; stroke: #54AEFF; stroke-width: .5 }
+    .teal  { fill: #D3F4E6; stroke: #3FB980; stroke-width: .5 }
+    .green { fill: #DAFBE1; stroke: #4AC26B; stroke-width: .5 }
+    .amber { fill: #FFF8C5; stroke: #D4A72C; stroke-width: .5 }
+    .coral { fill: #FFEBE9; stroke: #FF8182; stroke-width: .5 }
+    .purp  { fill: #FBEFFF; stroke: #C297FF; stroke-width: .5 }
+    .dash  { fill: none; stroke: #8C959F; stroke-width: .5; stroke-dasharray: 4 4 }
+    .arr   { stroke: #57606A; stroke-width: 1.5; fill: none }
+    .arrd  { stroke: #8C959F; stroke-width: 1.5; fill: none; stroke-dasharray: 4 4 }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <rect x="40" y="40" width="200" height="64" rx="4" class="box"/>
+  <text class="th" x="140" y="66" text-anchor="middle">경기 로그 1000건</text>
+  <text class="ts" x="140" y="88" text-anchor="middle">우리 DB · 공개 CSV</text>
+
+  <line class="arr" x1="240" y1="72" x2="288" y2="72" marker-end="url(#a)"/>
+
+  <rect x="296" y="40" width="184" height="64" rx="4" class="dash"/>
+  <text class="th" x="388" y="66" text-anchor="middle">머클 계산</text>
+  <text class="ts" x="388" y="88" text-anchor="middle">둘씩 합치기 반복</text>
+
+  <line class="arr" x1="480" y1="72" x2="528" y2="72" marker-end="url(#a)"/>
+
+  <rect x="536" y="40" width="104" height="64" rx="4" class="teal"/>
+  <text class="th" x="588" y="66" text-anchor="middle">루트 1개</text>
+  <text class="ts" x="588" y="88" text-anchor="middle">32바이트</text>
+
+  <text class="ts" x="296" y="126">계산 과정은 저장하지 않는다 — 필요하면 로그에서 다시 만든다</text>
+
+  <line class="arr" x1="588" y1="140" x2="588" y2="172" marker-end="url(#a)"/>
+
+  <rect x="300" y="180" width="340" height="86" rx="4" class="blue"/>
+  <text class="th" x="470" y="206" text-anchor="middle">SeasonRegistry</text>
+  <text class="ts" x="470" y="228" text-anchor="middle">datasetRoot 0xe20cb4c2…</text>
+  <text class="ts" x="470" y="250" text-anchor="middle">한 번 박히면 아무도 못 고친다</text>
+
+  <rect x="40" y="300" width="200" height="64" rx="4" class="amber"/>
+  <text class="th" x="140" y="326" text-anchor="middle">심사위원</text>
+  <text class="ts" x="140" y="348" text-anchor="middle">CSV 를 받는다</text>
+
+  <path class="arrd" d="M140 104 L140 292" marker-end="url(#a)"/>
+  <line class="arr" x1="240" y1="332" x2="288" y2="332" marker-end="url(#a)"/>
+
+  <rect x="296" y="300" width="344" height="64" rx="4" class="green"/>
+  <text class="th" x="468" y="326" text-anchor="middle">자기 컴퓨터에서 다시 계산</text>
+  <text class="ts" x="468" y="348" text-anchor="middle">같은 66글자가 나오면 우리가 안 고친 것</text>
+
+  <path class="arr" d="M640 332 L660 332 L660 223 L648 223" marker-end="url(#a)"/>
+
+  <text class="ts" x="40" y="400">우리 서버를 한 번도 부르지 않는다 — 봉인값은 공개 RPC 에서 직접 읽는다</text>
+  <text class="ts" x="40" y="422">경기가 48,204건으로 늘어도 체인에 올라가는 것은 여전히 32바이트</text>
+</svg>

@@ -29,7 +29,7 @@ export function PromptBlock({ prompt }: { prompt: Prompt }) {
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-ink-2">
               창작자가 판매 중입니다 ·{' '}
-              <b className="font-mono text-ink">{prompt.price.toLocaleString()} T</b>
+              <b className="font-mono text-ink">{Number(prompt.price).toLocaleString()} T</b>
             </span>
             <Button size="sm">열람하기</Button>
           </div>
@@ -51,7 +51,7 @@ export function PromptBlock({ prompt }: { prompt: Prompt }) {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 font-mono text-[11px] tracking-widest text-mute">{label}</h3>
+      <h3 className="mb-2 text-xs uppercase text-ink-2">{label}</h3>
       {children}
     </section>
   )

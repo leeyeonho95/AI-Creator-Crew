@@ -78,9 +78,14 @@ done
 
 # 06_Infra 의 compose / Dockerfile 이 바뀌면 이미지 구성이 달라진 것이다.
 # 어느 서비스가 영향받는지 알 수 없으므로 전부 다시 빌드한다.
+#
+# APP_SERVICES 가 아니라 TARGETS 다. --kind check 로 불렀을 때도 APP_SERVICES 를
+# 넣으면 contracts 가 빠지고 프론트·리스너가 대신 들어간다. Jenkinsfile 이
+# BUILD_SERVICES 와 CHECK_SERVICES 를 합쳐 test.sh 에 넘기므로 그 둘은 테스트가
+# 두 번 돌고, 컨트랙트 테스트는 조용히 건너뛰어진다.
 if printf '%s\n' "$CHANGED" | grep -qE '^06_Infra/(docker-compose|Jenkinsfile)'; then
     warn '인프라 정의가 바뀌었다. 전체를 다시 빌드한다'
-    selected="$APP_SERVICES"
+    selected="$TARGETS"
 fi
 
 emit $selected

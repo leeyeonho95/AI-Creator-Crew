@@ -15,12 +15,47 @@ import {
   maxPairsFor,
   myWorks,
   workReport,
+  myProfile,
+  publicProfile,
+  ledger,
+  settings,
+  MY_HANDLE,
+  seasons,
+  seasonLogCsv,
+  startRatingGame,
+  ratingQuiz,
+  answerRating,
+  startPromptGame,
+  promptQuiz,
+  answerPrompt,
+  currentMonth,
   rankCreators,
+  rankMonthlyCreators,
+  rankMonthlyWorks,
   rankWorks,
   studioCreations,
   STYLES,
   WORKS,
   workDetail,
+  mentorList,
+  mentorProfile,
+  mentorInbox,
+  mentoringThread,
+  myMentorings,
+  askMentor,
+  respondToRequest,
+  answerThread,
+  rateThread,
+  setThreadArchived,
+  adminDashboard,
+  reviewQueue,
+  decideReview,
+  adminUsers,
+  sanctionUser,
+  adminStyles,
+  setStyleActive,
+  addStyle,
+  resolveStyleAppeal,
 } from './fixtures'
 
 /* 목 핸들러.
@@ -39,16 +74,97 @@ const url = (path: string) => `${BASE}${path}`
 const PAGE_SIZE = 24
 
 /** 목 안에서만 움직이는 값. 홀드가 잔액에 반영되는 걸 보려면 어딘가 들고 있어야 한다 */
-let mockBalance = 1240
-let mockNonce = 7
+/* 잔액은 한 군데서만 센다.
+ *
+ * 토큰 내역이 240 인데 네브바가 1,240 이면 어느 쪽을 믿어야 할지 알 수 없다.
+ * 원장의 마지막 잔액에서 시작해서, 생성으로 차감되면 여기가 같이 줄어든다. */
+let mockBalance = ledger[0]?.balanceAfter ?? 0
+
+/* 로그인한 사람의 역할.
+ *
+ * 운영 화면(§8.10)은 관리자로 들어가야 보인다. 파일을 고쳐 다시 띄우면
+ * 확인할 때마다 서버를 재시작해야 하므로 **런타임에 바꾼다.**
+ * 목에만 있는 스위치다 — 목 자체가 개발 빌드에만 붙는다. */
+const ROLE_KEY = 'mock:role'
+
+/** 처음 들어왔을 때의 역할. 운영 화면을 보려면 아래 `POST /__dev/role` 로
+ *  ADMIN 으로 바꾼다 — 세션 저장소에 남아서 새로고침을 넘긴다 */
+const DEFAULT_ROLE: Me['role'] = 'USER'
+
+/** 새로고침을 넘겨야 쓸모가 있다. 관리자로 바꾼 뒤 화면을 다시 그리려면
+ *  어차피 한 번 새로 뜨는데, 그때 되돌아가면 영영 못 들어간다 */
+function storedRole(): Me['role'] {
+  try {
+    const saved = globalThis.sessionStorage?.getItem(ROLE_KEY)
+    return saved === 'ADMIN' || saved === 'USER' ? saved : DEFAULT_ROLE
+  } catch {
+    return DEFAULT_ROLE
+  }
+}
+
+let mockRole: Me['role'] = storedRole()
+
+/* 로그인 상태.
+ *
+ * ── 브라우저에서는 **로그아웃이 기본이다** ────────────────
+ *
+ * 처음 온 사람이 보는 화면이 기본이어야 한다. 전에는 주소를 치면 곧바로
+ * 로그인 상태였는데, 그러면 랜딩의 「계정 만들기」도 네브바의 「로그인」도
+ * 영영 안 보인다 — 실제로 못 보고 지나쳤다.
+ *
+ * **테스트에서는 반대로 로그인이 기본이다.** 400개가 넘는 테스트가 그 전제
+ * 위에 서 있고, 로그인 흐름을 보는 테스트는 제가 알아서 로그아웃시킨다.
+ * `import.meta.env.TEST` 는 vitest 가 넣어준다.
+ *
+ * **새로고침을 넘겨야 한다.** 모듈 변수로만 들고 있으면 목이 다시 뜨면서
+ * 상태가 되돌아간다 — 로그인하고 새로고침했더니 다시 나가 있는 꼴이라,
+ * 확인할 수가 없다. 그래서 sessionStorage 에 적는다(탭을 닫으면 사라진다).
+ *
+ * ⚠ 지갑 없는 브라우저에서는 로그아웃하면 다시 못 들어온다 — 로그인 화면이
+ *   WalletRequired 에 막히기 때문이다. 콘솔에서 아래 한 줄이면 돌아온다.
+ *
+ *     sessionStorage.setItem('mock:loggedIn','1'); location.reload()
+ */
+const IN_KEY = 'mock:loggedIn'
+
+/** 테스트는 로그인, 브라우저는 로그아웃이 기본이다 */
+const DEFAULT_LOGGED_OUT = !import.meta.env.TEST
+
+function readLoggedOut() {
+  try {
+    const v = globalThis.sessionStorage?.getItem(IN_KEY)
+    if (v === '1') return false
+    if (v === '0') return true
+    return DEFAULT_LOGGED_OUT
+  } catch {
+    return DEFAULT_LOGGED_OUT
+  }
+}
+
+let loggedOut = readLoggedOut()
+
+function setLoggedOut(v: boolean) {
+  loggedOut = v
+  try {
+    // 기본값과 같아도 **적어 둔다.** 안 적으면 새로고침에 되돌아간다
+    globalThis.sessionStorage?.setItem(IN_KEY, v ? '0' : '1')
+  } catch {
+    // 저장소가 막혀 있으면 이번 탭에서만 산다
+  }
+}
+
+/** 목에서도 "저장 → 다시 읽기" 흐름을 재현한다. 연결 전에는 null 이다 (Jira -219) */
+let mockWalletAddress: string | null = null
 
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
   id: '1',
-  handle: 'nightwalker',
-  nickname: '도시산책',
+  // 로그인한 사람은 MY_HANDLE 한 명이다. 네브바는 「도시산책」인데 내 프로필은
+  // 「레인」이면 같은 화면 안에서 사람이 둘이 된다
+  handle: MY_HANDLE,
+  nickname: '레인',
   role: 'USER',
-  tokenBalance: 1240,
+  tokenBalance: 0,
   profileImage: null,
   walletAddress: null,
 }
@@ -57,15 +173,34 @@ function notFound() {
   return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작품입니다' }, { status: 404 })
 }
 
+/** 운영 API 는 권한이 없으면 **404** 다. 403 은 화면의 존재를 알려준다 */
+function adminNotFound() {
+  return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 경로입니다' }, { status: 404 })
+}
+
 export const handlers = [
-  http.get(url('/me'), () => {
-    if (!MOCK_ME) {
+  /* 로그인 상태의 기준. MR !23 계약대로 {data} 로 감싸고 코드도 서버 이름을 쓴다.
+     나머지 목은 아직 껍데기가 없는데, 클라이언트가 data 키가 있을 때만 벗기므로
+     둘 다 통과한다. 여기만 실제 모양으로 둬서 껍데기 경로를 실제로 태운다 */
+  http.get(url('/users/me'), () => {
+    if (!MOCK_ME || loggedOut) {
       return HttpResponse.json(
-        { code: 'UNAUTHORIZED', message: '로그인이 필요합니다' },
+        { code: 'UNAUTHENTICATED', message: '로그인이 필요합니다', traceId: 'mock', fields: [] },
         { status: 401 },
       )
     }
-    return HttpResponse.json({ ...MOCK_ME, tokenBalance: mockBalance })
+    return HttpResponse.json({
+      /* 사진은 설정에서 읽는다. 여기 따로 들고 있으면 프로필 사진을 바꿔도
+         네브바 아바타만 옛것으로 남는다 — 실서버는 한 곳에서 오는 값이다 */
+      data: {
+        ...MOCK_ME,
+        role: mockRole,
+        tokenBalance: mockBalance,
+        status: 'ACTIVE',
+        profileImage: settings.profileImage,
+        walletAddress: mockWalletAddress,
+      },
+    })
   }),
 
   http.get(url('/styles'), () => HttpResponse.json(STYLES)),
@@ -222,44 +357,19 @@ export const handlers = [
     HttpResponse.json([...STUDIO_MODELS].sort((a, b) => a.sortOrder - b.sortOrder)),
   ),
 
-  /** 서버가 완성된 EIP-712 payload 를 내려준다. 프론트는 조립하지 않는다.
-   *  블록체인 2차 회신 B-1·B-3 */
-  http.get(url('/chain/sign-payload'), async ({ request }) => {
-    const q = new URL(request.url).searchParams
-    const action = q.get('action') ?? 'STUDIO_GENERATE'
-    const amount = Number(q.get('amount') ?? 0)
-    await delay(200)
-
-    return HttpResponse.json({
-      domain: {
-        name: 'ARKK',
-        version: '1',
-        chainId: 11155111,
-        verifyingContract: '0x0000000000000000000000000000000000000001',
-      },
-      types: {
-        Spend: [
-          { name: 'action', type: 'string' },
-          { name: 'amount', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-          { name: 'deadline', type: 'uint256' },
-        ],
-      },
-      primaryType: 'Spend',
-      message: {
-        action,
-        amount,
-        nonce: mockNonce++,
-        deadline: Math.floor(Date.now() / 1000) + 600,
-      },
-    })
-  }),
-
-  /** 항상 Spring 으로 온다. Node 는 컨테이너 안에서만 붙는다 */
-  http.post(url('/chain/relay'), async () => {
-    await delay(400)
-    // 즉시 확정이 아니다. 화면은 낙관적으로 반영하고 나중에 정정한다
-    return HttpResponse.json({ status: 'TX_PENDING', txHash: `0x${'ab'.repeat(32)}` })
+  /* 소각 확정. 실서버는 txHash 로 영수증을 확인하고 pending 홀드를 확정 차감으로
+   * 바꾼다(기술 스펙 6-3-1 의 4a). 목에서는 홀드 시점에 이미 잔액을 뺐으므로
+   * 확인만 하고 같은 잔액을 돌려준다 — 두 번 빼면 화면이 어긋난다 */
+  http.post(url('/studio/jobs/:id/settle'), async ({ request }) => {
+    const b = (await request.json()) as { txHash?: string }
+    if (!b.txHash?.startsWith('0x')) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: 'txHash 가 필요합니다' },
+        { status: 400 },
+      )
+    }
+    await delay(300)
+    return HttpResponse.json({ status: 'CONFIRMED', balanceAfterSpend: mockBalance })
   }),
 
   http.post(url('/studio/generate'), async ({ request }) => {
@@ -299,6 +409,40 @@ export const handlers = [
       return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작업입니다' }, { status: 404 })
     }
     return HttpResponse.json(s)
+  }),
+
+  // 소각 확정. 실서버는 txHash 로 영수증을 확인하고 pending 홀드를 확정 차감으로
+  // 바꾼다(기술 스펙 6-3-1 의 4a). 목에서는 홀드 시점에 이미 잔액을 뺐으므로
+  // 확인만 하고 같은 잔액을 돌려준다 — 두 번 빼면 화면이 어긋난다
+  // 지갑 주소 연결 (Jira -219). 실서버 계약은
+  // 02_Backend/docs/features/wallet-address-design.md §6 이다.
+  // 성공은 204, 본문 없음. 같은 주소 재요청도 204(멱등)
+  http.patch(url('/users/me/wallet'), async ({ request }) => {
+    const b = (await request.json()) as { walletAddress?: string }
+    const addr = b.walletAddress ?? ''
+
+    if (!/^0x[0-9a-f]{40}$/.test(addr)) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: '지갑 주소 형식이 올바르지 않습니다' },
+        { status: 400 },
+      )
+    }
+
+    await delay(200)
+    mockWalletAddress = addr
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.post(url('/studio/jobs/:id/settle'), async ({ request }) => {
+    const b = (await request.json()) as { txHash?: string }
+    if (!b.txHash?.startsWith('0x')) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: 'txHash 가 필요합니다' },
+        { status: 400 },
+      )
+    }
+    await delay(300)
+    return HttpResponse.json({ status: 'CONFIRMED', balanceAfterSpend: mockBalance })
   }),
 
   http.get(url('/studio/creations'), () => HttpResponse.json(studioCreations)),
@@ -365,27 +509,21 @@ export const handlers = [
    *  실서버에서는 제공자로 리다이렉트하고 콜백에서 세션이 만들어진다.
    *  목에서는 화면 흐름만 볼 수 있으면 되므로 바로 로그인 상태를 준다.
    *  BE-협의사항 참고 — 토큰은 프론트로 내려오지 않고 httpOnly 쿠키여야 한다. */
-  http.post(url('/auth/oauth/:provider'), async ({ params }) => {
+  /* OAuth 시작. 실서버는 제공자로 리다이렉트하고 콜백 뒤 우리 주소로 돌려보낸다.
+     목에는 제공자가 없으므로 곧바로 로그인 상태로 만들고 성공 쿼리를 붙여 되돌린다 */
+  http.get(url('/auth/:provider/login'), ({ params }) => {
     const provider = String(params['provider'])
-    await delay(500)
-    return HttpResponse.json({
-      me: {
-        id: '98',
-        handle: `${provider}_user`,
-        nickname: provider === 'kakao' ? '카카오사용자' : '구글사용자',
-        role: 'USER',
-        tokenBalance: 100,
-        profileImage: null,
-        walletAddress: null,
-      },
-      grantedTokens: 100,
-      isNewAccount: true,
+    setLoggedOut(false)
+    return new HttpResponse(null, {
+      status: 302,
+      headers: { Location: `/login?result=success&provider=${provider}` },
     })
   }),
 
   http.post(url('/auth/signup'), async ({ request }) => {
     const b = (await request.json()) as { handle: string; nickname: string }
     await delay(300)
+    setLoggedOut(false)
     return HttpResponse.json({
       me: {
         id: '99',
@@ -409,7 +547,18 @@ export const handlers = [
         { status: 401 },
       )
     }
+    setLoggedOut(false)
     return HttpResponse.json({ me: { ...MOCK_ME, handle: b.handle }, grantedTokens: null })
+  }),
+
+  /* 로그아웃.
+   *
+   * **실서버에서는 서버가 세션 쿠키를 지운다.** 프론트가 토큰을 들고
+   * 있지 않으므로 지울 것도 프론트에는 없다. 목은 로그인 상태만 끈다 */
+  http.post(url('/auth/logout'), async () => {
+    setLoggedOut(true)
+    await delay(150)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   /* ── 체험 투표 ─────────────────────────────────────────
@@ -455,7 +604,7 @@ export const handlers = [
           rating: w.rating,
           matchCount: w.matchCount,
           winRate: d.winRate,
-          creatorHandle: d.creator.handle,
+          creatorHandle: d.creator.userId,
           creatorNickname: d.creator.nickname,
           tier: tierOf(w.rating),
         }
@@ -474,6 +623,57 @@ export const handlers = [
     await delay(150)
 
     return HttpResponse.json({
+      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
+      hasNext: cursor + PAGE_SIZE < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
+     어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
+     자격을 말하면 내일 바뀐다 */
+  http.get(url('/rank/monthly/works'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const limit = Number(q.get('limit') ?? PAGE_SIZE)
+    const cursor = Number(q.get('cursor') ?? 0)
+
+    const rows = rankMonthlyWorks(q.get('style'))
+    const slice = rows.slice(cursor, cursor + limit)
+    const next = cursor + limit
+    await delay(150)
+
+    return HttpResponse.json({
+      ...currentMonth(),
+      items: slice.map(({ work, votes, matches }, i) => {
+        const d = workDetail(work.workId)!
+        return {
+          rank: cursor + i + 1,
+          workId: work.workId,
+          thumbUrl: work.thumbUrl,
+          width: work.width,
+          height: work.height,
+          votes,
+          matches,
+          creatorHandle: d.creator.userId,
+          creatorNickname: d.creator.nickname,
+        }
+      }),
+      nextCursor: next < rows.length ? String(next) : null,
+      hasNext: next < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  http.get(url('/rank/monthly/users'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const rows = rankMonthlyCreators(q.get('style'))
+    const cursor = Number(q.get('cursor') ?? 0)
+    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
+    await delay(150)
+
+    return HttpResponse.json({
+      ...currentMonth(),
       items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
       nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
       hasNext: cursor + PAGE_SIZE < rows.length,
@@ -521,7 +721,7 @@ export const handlers = [
 
   /* 내 작품. **여기만 번호 페이지다** — 남이 끼어들지 않는 목록이라 offset 이 안전하다.
    * 상태와 스타일로 거를 수 있다. §8.5 SC-15 */
-  http.get(url('/me/works'), async ({ request }) => {
+  http.get(url('/users/me/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const tab = q.get('tab') === 'archive' ? 'archive' : 'submitted'
     // 보관함은 아직 출품 전이라 상태가 하나뿐이다. 걸러봐야 의미가 없고,
@@ -593,15 +793,393 @@ export const handlers = [
   }),
 
   /** SC-16 성적 리포트. 계산은 전부 서버 몫이다 — 프론트가 경기 로그를 집계하지 않는다 */
-  http.get(url('/me/works/:id/report'), async ({ params }) => {
+  http.get(url('/users/me/works/:id/report'), async ({ params }) => {
     const r = workReport(String(params['id']))
     await delay(250)
     return r ? HttpResponse.json(r) : notFound()
   }),
 
-  http.post(url('/me/works/:id/hidden'), async ({ request }) => {
+  /* ── 계정 · 프로필 · 토큰 ─────────────────────────────── */
+
+  /* ── 안목 게임 ───────────────────────────────────────
+   *
+   * **확정된 과거 데이터로만 출제한다.** 진행 중인 투표를 맞히는 게임이
+   * 아니다 — 그렇게 만들면 사람들이 취향이 아니라 다수를 찍는다. §8.4
+   *
+   * 정답은 내려주지 않는다. 채점은 서버가 한다 */
+
+  http.post(url('/game/rating/start'), async () => {
+    const g = startRatingGame()
+    await delay(200)
+    return HttpResponse.json({ gameId: g.gameId, total: g.pairs.length })
+  }),
+
+  http.get(url('/game/rating/:id/quiz'), async ({ params }) => {
+    const q = ratingQuiz(String(params['id']))
+    await delay(150)
+    return q
+      ? HttpResponse.json(q)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '끝난 게임입니다' }, { status: 404 })
+  }),
+
+  http.post(url('/game/rating/:id/answer'), async ({ params, request }) => {
+    const b = (await request.json()) as { workId: string }
+    const r = answerRating(String(params['id']), b.workId)
+    await delay(200)
+    if (!r) {
+      return HttpResponse.json({ code: 'NOT_FOUND', message: '끝난 게임입니다' }, { status: 404 })
+    }
+    // 번 만큼 잔액이 는다. 일일 한도는 투표와 합산한다 §6.8
+    mockBalance += r.earned
+    return HttpResponse.json(r)
+  }),
+
+  http.post(url('/game/prompt/start'), async () => {
+    const g = startPromptGame()
+    await delay(200)
+    // 공개된 프롬프트가 모자라면 출제가 안 된다. 화면이 다른 게임을 안내한다
+    return HttpResponse.json({ gameId: g.gameId, total: g.items.length })
+  }),
+
+  http.get(url('/game/prompt/:id/quiz'), async ({ params }) => {
+    const q = promptQuiz(String(params['id']))
+    await delay(150)
+    return q
+      ? HttpResponse.json(q)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '끝난 게임입니다' }, { status: 404 })
+  }),
+
+  http.post(url('/game/prompt/:id/answer'), async ({ params, request }) => {
+    const b = (await request.json()) as { workId: string }
+    const r = answerPrompt(String(params['id']), b.workId)
+    await delay(200)
+    if (!r) {
+      return HttpResponse.json({ code: 'NOT_FOUND', message: '끝난 게임입니다' }, { status: 404 })
+    }
+    mockBalance += r.earned
+    return HttpResponse.json(r)
+  }),
+
+  /* ── 투명성 검증 ─────────────────────────────────────── */
+
+  http.get(url('/verify/seasons'), async () => {
+    await delay(150)
+    return HttpResponse.json(seasons())
+  }),
+
+  /** 경기 로그. **JSON 이 아니라 CSV 다** — 내려받아서 직접 돌려볼 파일이다.
+   *  BE 계약 §2 의 「파일 다운로드는 envelope 대상이 아니다」에 해당한다 */
+  http.get(url('/verify/:slug/:no/log'), async ({ params }) => {
+    const csv = seasonLogCsv(String(params['slug']))
+    await delay(300)
+    if (!csv) return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 시즌' }, { status: 404 })
+    return new HttpResponse(csv, {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${String(params['slug'])}-season${String(params['no'])}.csv"`,
+      },
+    })
+  }),
+
+  http.get(url('/me/profile'), async () => {
+    await delay(180)
+    return HttpResponse.json({
+      ...myProfile(),
+      tokenBalance: mockBalance,
+      profileImage: settings.profileImage,
+    })
+  }),
+
+  /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
+  http.get(url('/users/:handle'), async ({ params }) => {
+    const p = publicProfile(String(params['handle']))
+    await delay(180)
+    return p
+      ? HttpResponse.json(p)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '없는 사용자입니다' }, { status: 404 })
+  }),
+
+  /** SC-26 토큰 내역. 내 작품과 같은 번호 쪽이다 */
+  http.get(url('/me/wallet'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const reason = q.get('reason')
+    const size = Math.min(Number(q.get('size') ?? 10), 50)
+    const page = Math.max(1, Number(q.get('page') ?? 1))
+
+    const rows = reason ? ledger.filter((r) => r.reason === reason) : ledger
+    const last = Math.max(1, Math.ceil(rows.length / size))
+    const at = Math.min(page, last)
+
+    await delay(180)
+    return HttpResponse.json({
+      balance: mockBalance,
+      earned: ledger.filter((r) => r.amount > 0).reduce((n, r) => n + r.amount, 0),
+      spent: ledger.filter((r) => r.amount < 0).reduce((n, r) => n - r.amount, 0),
+      walletAddress: '0x8f2a19c4b7e35d016a4f9c2e8b1d7053ac6e4f92',
+      items: rows.slice((at - 1) * size, at * size),
+      total: rows.length,
+      page: at,
+      size,
+    })
+  }),
+
+  http.get(url('/me/settings'), async () => {
+    await delay(150)
+    return HttpResponse.json(settings)
+  }),
+
+  http.patch(url('/me/settings'), async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>
+    // 목이라 얕게 덮는다. 중첩 객체는 통째로 받는다
+    Object.assign(settings, body)
+    await delay(250)
+    return HttpResponse.json(settings)
+  }),
+
+  /* 프로필 사진. 고른 파일을 그대로 data URI 로 돌려준다 —
+     저장소가 없는 목에서도 **올린 사진이 실제로 화면에 붙는 것**까지 봐야
+     한다. 주소만 가짜로 주면 「올라갔다」는 글자만 보고 끝난다 */
+  http.post(url('/me/profile-image'), async ({ request }) => {
+    const form = await request.formData()
+    const file = form.get('file')
+
+    if (file instanceof File) {
+      const buf = await file.arrayBuffer()
+      let bin = ''
+      const bytes = new Uint8Array(buf)
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!)
+      settings.profileImage = `data:${file.type};base64,${btoa(bin)}`
+    }
+
+    await delay(400)
+    return HttpResponse.json(settings)
+  }),
+
+  http.post(url('/users/me/works/:id/hidden'), async ({ request }) => {
     const b = (await request.json()) as { isHidden: boolean }
     await delay(250)
     return HttpResponse.json({ isHidden: b.isHidden })
+  }),
+
+  /* ── 멘토링 ──────────────────────────────────────────── */
+
+  http.get(url('/mentors'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const sort = q.get('sort')
+    await delay(200)
+    return HttpResponse.json(
+      mentorList(q.get('style'), sort === 'response' || sort === 'price' ? sort : 'rating'),
+    )
+  }),
+
+  http.get(url('/mentors/:userId'), async ({ params }) => {
+    const p = mentorProfile(String(params['userId']))
+    await delay(200)
+    return p
+      ? HttpResponse.json(p)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '멘토가 아닙니다' }, { status: 404 })
+  }),
+
+  /* 요청하면 토큰을 **예치**한다. 멘토에게 바로 가지 않는다 —
+     답변이 끝나야 넘어가고, 거절이나 72시간 초과면 돌아온다. SC-20 */
+  http.post(url('/mentorings'), async ({ request }) => {
+    const b = (await request.json()) as {
+      mentorId: string
+      workId: string | null
+      question: string
+      styleId: string
+    }
+
+    const mentor = mentorProfile(b.mentorId)
+    if (!mentor) {
+      return HttpResponse.json({ code: 'NOT_FOUND', message: '멘토가 아닙니다' }, { status: 404 })
+    }
+    if (mentor.price > mockBalance) {
+      return HttpResponse.json(
+        {
+          code: 'INSUFFICIENT_TOKEN',
+          message: '토큰이 모자랍니다',
+          detail: { required: mentor.price, balance: mockBalance },
+        },
+        { status: 402 },
+      )
+    }
+
+    const r = askMentor(b)
+    mockBalance -= r.escrowed
+    await delay(300)
+    return HttpResponse.json({ ...r, balanceAfter: mockBalance })
+  }),
+
+  http.get(url('/mentorings/inbox'), async () => {
+    await delay(200)
+    return HttpResponse.json(mentorInbox())
+  }),
+
+  http.get(url('/mentorings/mine'), async () => {
+    await delay(200)
+    return HttpResponse.json({ items: myMentorings() })
+  }),
+
+  http.get(url('/mentorings/:id'), async ({ params }) => {
+    const t = mentoringThread(String(params['id']))
+    await delay(200)
+    return t
+      ? HttpResponse.json(t)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '없는 대화입니다' }, { status: 404 })
+  }),
+
+  http.post(url('/mentorings/:id/respond'), async ({ params, request }) => {
+    const b = (await request.json()) as { accept: boolean }
+    const t = respondToRequest(String(params['id']), b.accept)
+    await delay(250)
+    if (!t) {
+      return HttpResponse.json(
+        { code: 'MENTORING_EXPIRED', message: '이미 처리된 요청입니다' },
+        { status: 409 },
+      )
+    }
+    // 거절하면 예치가 요청자에게 바로 돌아간다. 여기서는 남의 지갑이라 잔액이 안 변한다
+    return HttpResponse.json(t)
+  }),
+
+  http.post(url('/mentorings/:id/answer'), async ({ params, request }) => {
+    const b = (await request.json()) as { text: string }
+    const t = answerThread(String(params['id']), b.text)
+    await delay(300)
+    if (!t) {
+      return HttpResponse.json(
+        { code: 'MENTORING_EXPIRED', message: '답변할 수 없는 상태입니다' },
+        { status: 409 },
+      )
+    }
+    // 답변이 끝나면 예치가 멘토에게 넘어온다
+    mockBalance += t.price
+    return HttpResponse.json(t)
+  }),
+
+  http.post(url('/mentorings/:id/rate'), async ({ params, request }) => {
+    const b = (await request.json()) as { helpful: boolean }
+    const t = rateThread(String(params['id']), b.helpful)
+    await delay(200)
+    return t
+      ? HttpResponse.json(t)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '평가할 수 없습니다' }, { status: 409 })
+  }),
+
+  http.post(url('/mentorings/:id/archive'), async ({ params, request }) => {
+    const b = (await request.json()) as { archived: boolean }
+    const t = setThreadArchived(String(params['id']), b.archived)
+    await delay(250)
+    return t
+      ? HttpResponse.json(t)
+      : HttpResponse.json({ code: 'NOT_FOUND', message: '바꿀 수 없습니다' }, { status: 409 })
+  }),
+
+  /** 목 전용 역할 전환. 운영 화면을 확인할 때 쓴다 */
+  http.post(url('/__dev/role'), async ({ request }) => {
+    const b = (await request.json()) as { role: Me['role'] }
+    mockRole = b.role === 'ADMIN' ? 'ADMIN' : 'USER'
+    try {
+      globalThis.sessionStorage?.setItem(ROLE_KEY, mockRole)
+    } catch {
+      // 세션 저장소가 막힌 환경이면 이번 세션에만 산다
+    }
+    return HttpResponse.json({ role: mockRole })
+  }),
+
+  /* ── 운영 ────────────────────────────────────────────
+   *
+   * **권한 없으면 404 다. 403 이 아니다.** 403 은 「그 화면이 존재한다」를
+   * 알려준다. 운영 화면의 목록이 노출될 이유가 없다. BE 협의 F-2 */
+
+  http.get(url('/admin/dashboard'), async () => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    await delay(250)
+    return HttpResponse.json(adminDashboard())
+  }),
+
+  http.get(url('/admin/works'), async ({ request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const tab = new URL(request.url).searchParams.get('tab')
+    await delay(200)
+    return HttpResponse.json(reviewQueue(tab === 'appeal' || tab === 'done' ? tab : 'pending'))
+  }),
+
+  http.post(url('/admin/works/:id/decide'), async ({ params, request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const b = (await request.json()) as {
+      approved: boolean
+      reason: string | null
+      note: string
+    }
+
+    const r = decideReview(
+      String(params['id']),
+      b.approved,
+      (b.reason ?? null) as never,
+      b.note ?? '',
+    )
+    await delay(250)
+
+    // 반려에 사유가 없으면 거절한다. 화면이 막고 있어도 서버가 다시 막는다
+    return r
+      ? HttpResponse.json(r)
+      : HttpResponse.json(
+          { code: 'VALIDATION_ERROR', message: '반려 사유가 필요합니다' },
+          { status: 400 },
+        )
+  }),
+
+  http.get(url('/admin/users'), async ({ request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const q = new URL(request.url).searchParams
+    const f = q.get('filter')
+    await delay(200)
+    return HttpResponse.json(
+      adminUsers(
+        q.get('q') ?? '',
+        f === 'review' || f === 'blocked' || f === 'suspended' ? f : 'all',
+      ),
+    )
+  }),
+
+  /* 제재는 앞으로를 막는 것이다.
+   **집계를 고치는 엔드포인트는 없다.** 컨트랙트에 함수가 없다 */
+  http.post(url('/admin/users/:handle/sanction'), async ({ params, request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const b = (await request.json()) as { status: string }
+    const u = sanctionUser(String(params['handle']), b.status as never)
+    await delay(250)
+    return u ? HttpResponse.json(u) : adminNotFound()
+  }),
+
+  http.get(url('/admin/styles'), async () => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    await delay(200)
+    return HttpResponse.json(adminStyles())
+  }),
+
+  http.post(url('/admin/styles/:id/active'), async ({ params, request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const b = (await request.json()) as { isActive: boolean }
+    const s = setStyleActive(String(params['id']), b.isActive)
+    await delay(250)
+    return s ? HttpResponse.json(s) : adminNotFound()
+  }),
+
+  http.post(url('/admin/styles'), async ({ request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const b = (await request.json()) as { name: string }
+    await delay(300)
+    return HttpResponse.json(addStyle(b.name))
+  }),
+
+  http.post(url('/admin/style-appeals/:id'), async ({ params, request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const b = (await request.json()) as { accept: boolean }
+    const r = resolveStyleAppeal(String(params['id']), b.accept)
+    await delay(250)
+    return r ? HttpResponse.json(r) : adminNotFound()
   }),
 ]

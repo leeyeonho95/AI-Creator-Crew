@@ -29,7 +29,8 @@ public class CurrentUserQueryService {
 				user.getId(),
 				user.getNickname(),
 				user.getRole(),
-				user.getStatus()
+				user.getStatus(),
+				user.getWalletAddress()
 		);
 	}
 }

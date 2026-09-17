@@ -38,59 +38,60 @@ export default function StudioResultPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    /* 한 장을 크게 보러 오는 화면이라 작품 상세와 같은 모양으로 둔다 —
+       왼쪽에 그림, 오른쪽에 프롬프트와 다음 행동. 768px 에 묶여 있을 때는
+       만든 그림이 화면의 사분의 일밖에 안 됐다 */
+    <div>
       <BackButton />
 
-      <img
-        src={item.mediumUrl}
-        alt={item.prompt}
-        width={item.width}
-        height={item.height}
-        style={{ aspectRatio: `${item.width} / ${item.height}` }}
-        className="max-h-[60vh] w-auto rounded-sm bg-sunken object-contain"
-      />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+        <img
+          src={item.mediumUrl}
+          alt={item.prompt}
+          width={item.width}
+          height={item.height}
+          style={{ aspectRatio: `${item.width} / ${item.height}` }}
+          className="max-h-[calc(100dvh-11rem)] w-auto max-w-full self-start justify-self-start rounded-sm bg-sunken object-contain"
+        />
 
-      <dl className="mt-6 space-y-4">
         <div>
-          <dt className="font-mono text-[11px] tracking-widest text-mute">프롬프트</dt>
-          <dd className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">
-            {item.prompt}
-          </dd>
-        </div>
+          <dl className="space-y-4">
+            <div>
+              <dt className="text-xs uppercase text-ink-2">프롬프트</dt>
+              <dd className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                {item.prompt}
+              </dd>
+            </div>
 
-        <div className="flex gap-8">
-          <div>
-            <dt className="font-mono text-[11px] tracking-widest text-mute">모델</dt>
-            <dd className="mt-1 text-sm text-ink-2">{item.modelName}</dd>
+            <div className="flex gap-8">
+              <div>
+                <dt className="text-xs uppercase text-ink-2">모델</dt>
+                <dd className="mt-1 text-sm text-ink-2">{item.modelName}</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase text-ink-2">만든 때</dt>
+                <dd className="mt-1 font-mono text-sm text-ink-2">
+                  {new Date(item.createdAt).toLocaleString('ko-KR')}
+                </dd>
+              </div>
+            </div>
+          </dl>
+
+          <div className="mt-7 flex gap-2 border-t border-line pt-6">
+            {item.submitted ? (
+              <Link to={to.work(item.workId)}>
+                <Button variant="ghost">작품 보기</Button>
+              </Link>
+            ) : (
+              <Link to={`${PATH.UPLOAD}?work=${item.workId}`}>
+                <Button>올리기</Button>
+              </Link>
+            )}
+            <Link to={PATH.STUDIO}>
+              <Button variant="ghost">또 만들기</Button>
+            </Link>
           </div>
-          <div>
-            <dt className="font-mono text-[11px] tracking-widest text-mute">만든 때</dt>
-            <dd className="mt-1 font-mono text-sm text-ink-2">
-              {new Date(item.createdAt).toLocaleString('ko-KR')}
-            </dd>
-          </div>
         </div>
-      </dl>
-
-      {/* 스튜디오에서 만든 것은 모델·프롬프트를 서버가 안다.
-          자진 신고인 업로드 작품과 근거의 무게가 다르다 */}
-      <p className="mt-4 text-xs text-mute">
-        스튜디오에서 만든 작품이라 모델과 프롬프트가 서버에 자동으로 기록됐습니다
-      </p>
-
-      <div className="mt-7 flex gap-2 border-t border-line pt-6">
-        {item.submitted ? (
-          <Link to={to.work(item.workId)}>
-            <Button variant="ghost">작품 보기</Button>
-          </Link>
-        ) : (
-          <Link to={`${PATH.STUDIO_REVIEW}?work=${item.workId}`}>
-            <Button>출품하기</Button>
-          </Link>
-        )}
-        <Link to={PATH.STUDIO}>
-          <Button variant="ghost">또 만들기</Button>
-        </Link>
       </div>
     </div>
   )

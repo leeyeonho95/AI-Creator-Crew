@@ -79,15 +79,22 @@ node_modules_volume() { echo "a302-node-modules-$1"; }
 # 컨테이너 안에서 돌릴 때는 호스트 절대경로를 넘겨야 한다.
 # Jenkins 컨테이너에서 실행되더라도 /var/jenkins_home 이 동일 경로로
 # 마운트돼 있어 호스트 도커 데몬이 같은 경로를 찾는다.
+# 서비스 디렉터리가 아니라 저장소 전체를 마운트한다.
+#
+# 01_Frontend 만 넣으면 서비스 경계를 넘는 import 가 해석되지 않는다.
+# merkle.crosscheck.test.ts 가 03_Chain 의 픽스처를 상대경로로 직접 가져온다
+# (사본을 두면 원본이 바뀌어도 테스트가 통과해버리므로 의도적으로 그렇게 짰다).
+#   import vectorJson from '../../../../03_Chain/listener/test/fixtures/merkle-vector.json'
+# 작업 디렉터리만 서비스 쪽으로 옮기고 경로 구조는 저장소와 같게 둔다.
 run_in() {
     local image="$1" dir="$2" cmd="$3" nm_vol="${4:-}"
     local extra=()
     if [ -n "$nm_vol" ]; then
         ensure_cache_volume "$nm_vol"
-        extra=(-v "${nm_vol}:/app/node_modules")
+        extra=(-v "${nm_vol}:/repo/${dir}/node_modules")
     fi
     docker run --rm \
-        -v "${REPO_ROOT}/${dir}:/app" -w /app \
+        -v "${REPO_ROOT}:/repo" -w "/repo/${dir}" \
         -v "${NPM_CACHE_VOL}:/npm-cache" \
         -v "${PIP_CACHE_VOL}:/pip-cache" \
         -v "${HOME_CACHE_VOL}:/home/ci" \

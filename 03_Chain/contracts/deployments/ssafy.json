@@ -39,6 +39,8 @@
   },
   "roles": {
     "admin": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
-    "rewardMinter": "0x9ffC18d0557db038d54BF9858675CA76Ba934796"
+    "relayer": "0x03A8cB3Fe15B48F5f8A9d21077144F0B215E3cBd",
+    "note": "2026-09-16 권한 분리. relayer 는 sealer·rewardMinter·oracle x2 를 갖고 admin 은 없다. 배포자는 admin 에 더해 운영 권한 4종도 그대로 갖고 있다(빼지 않았다). 컨트랙트별 권한 표는 03_Chain/docs/컨트랙트_구조.md 2장.",
+    "grantedAt": "2026-09-16"
   }
 }

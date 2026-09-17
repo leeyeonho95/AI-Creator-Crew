@@ -28,6 +28,24 @@
 - CORS는 profile별 origin allowlist로 제한하고 credential 허용 시 wildcard origin을 사용하지 않는다.
 - Style은 별도 테이블이 아니라 `tags.category = 'STYLE'`인 Tag로 관리한다.
 
+## 2026-09-14: Topic 후순위 보류
+
+- 상태: 사용자 결정
+- 결정: Topic은 기획 방향이 바뀌어 핵심 흐름에서 빠졌다. `topics` 테이블 정의는 나중에 쓸 수 있으므로 `erd.dbml`에 남기되, 이를 참조하는 FK·API·상태 머신은 구현하지 않는다.
+- 영향: 평가 범위는 `topic_id`가 아니라 대표 STYLE 태그(`style_tag_id`)다. `artworks.topic_id`, `votes.topic_id`, `ranking_snapshots.topic_id`는 만들지 않는다. Topic이 되살아나면 nullable 컬럼을 ALTER로 추가하고 기존 데이터는 전부 일반 범위로 해석한다.
+- 문서: `domain-policy.md`, `state-machine.md`의 Topic 절은 "후순위" 표기만 하고 내용은 보존한다. `feat/BE/artwork-gallery`가 ERD에서 `topics`를 삭제했으므로 머지 시 정의를 복원한다.
+
+## 2026-09-14: Evaluation 설계 기준
+
+- 상태: 설계 결정. 세부는 [Evaluation 설계](features/evaluation/README.md)
+- Rating 수치 규약은 [블록체인 기술 스펙](../../03_Chain/docs/블록체인_기술_스펙.md) 4-1·4-2를 채택한다. 1/1000 단위 `bigint`, 초기 1000000, K 32000/16000(경기 20회 기준), 룩업테이블 기대승률, 0 방향 절단, 하한 0, 무승부 없음. 기존 ERD의 `decimal(12,4)`는 폐기한다. D08은 이 결정으로 종결한다.
+- 시스템 아키텍처 그림의 서비스·DB 분리와 Kafka는 목표 그림이다. 현재는 단일 애플리케이션·단일 DB를 유지하고, `modules/evaluation`은 다른 모듈에 Gradle 의존성을 갖지 않으며 필요한 데이터는 포트 인터페이스로 받아 `app`이 어댑터를 구현한다. Ranking은 evaluation 안의 조회 모델이다.
+- `play_sessions`를 첫 pick 시점에 영속한다(D18 승인 대기). 화면 진입·새로고침만으로 DB 행을 만들지 않는다는 2026-09-08 결정은 유지된다. 보상 멱등키와 일일 한도의 오프체인 정본이 필요하기 때문이다.
+- `pairId`가 곧 1회용 token이다. 별도 token 필드를 두지 않고 DB에는 SHA-256만 저장한다.
+- `user_mission_progress`는 기능목록의 TKN-02(세션 완주 보상)·TKN-03(일일 한도)으로 대체됐으므로 이 Epic에서 생성하지 않는다. D07은 Token 담당 범위로 이관한다.
+- Skip 선택은 API에 두지 않는다. `votes.result`의 `SKIPPED`는 스키마에만 남긴다.
+- 토큰 지급은 evaluation이 `RewardPort`로 요청만 하고 Token(Node) 담당이 소유한다.
+
 **확정 방향**은 첨부에서 명시된 기획, **유지**는 기존 기술 결정, **설계 제안**은 이번에 보완한 검토안, **미정**은 담당자 합의가 필요한 값이다. 제안된 Enum·API·제약도 구현 완료나 팀 승인으로 해석하지 않는다.
 
 ## 2026-09-07: 공모전에서 Creator 성장 플랫폼으로 전환
@@ -51,6 +69,17 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 
 외부 로그인 식별자와 User는 분리하고 AICC JWT를 발급한다. SSAFY, Google, Kakao를 지원하며 제공자별 계정을 이메일로 자동 병합하지 않는다. Access Token은 15분, Refresh Token은 기본 1일·로그인 유지 시 14일이고 회전 방식으로 갱신한다. 로그아웃은 AICC Refresh Session과 인증 Cookie를 폐기하며 외부 제공자 세션은 종료하지 않는다. 개발 로그인은 local 전용이며 운영에서 비활성화한다.
 
+## 2026-09-15: 현재 Backend는 모듈러 모놀리스로 운영
+
+- 상태: 현재 구현 기준
+- 결정: `identity`, `artwork`, `evaluation`, `blockchain`을 Gradle 모듈로 분리하되 `app` 하나가 모든 모듈을 조립해 하나의 Spring Boot 프로세스와 Backend 컨테이너로 실행한다. 현재는 하나의 PostgreSQL을 사용하고 Flyway migration도 `app`에서 함께 적용한다.
+- 이유: 아직 팀과 기능 규모가 서비스별 독립 배포, 장애 격리와 개별 확장을 요구하지 않는다. 도메인 경계는 코드로 유지하면서 인증, 트랜잭션, 로컬 실행과 배포 복잡도를 낮출 수 있다.
+- 고려한 대안:
+  - 서비스별 Spring Boot와 DB를 즉시 분리하는 MSA: 독립 배포와 확장에는 유리하지만 서비스 간 인증, API·이벤트 계약, 분산 트랜잭션, 관측성과 운영 부담이 추가된다.
+  - 패키지 구분만 있는 단일 Gradle 프로젝트: 가장 단순하지만 모듈 의존 방향과 도메인 경계를 강제하기 어렵다.
+- 영향: 현재 시스템 아키텍처 그림의 여러 Spring Boot와 서비스별 DB는 현행 배포도가 아니라 목표 구조로 해석해야 한다. Gradle module은 독립 실행 서비스가 아니다.
+- 재검토: 특정 도메인의 부하·배포 주기·장애 경계가 실제로 달라질 때 해당 모듈을 별도 애플리케이션으로 추출한다. 이때 DB 소유권, 내부 인증, 동기 API와 Kafka 이벤트 계약을 먼저 확정한다.
+
 ## 2026-09-07: 개발 단계에 맞춰 DB를 점진 확장
 
 - 상태: 사용자 결정 — 2026-09-08 목표 ERD 표현 방식 보완
@@ -67,6 +96,60 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 - 영향: 이미지 객체 키·MIME·크기·해상도·hash·만료·완료 시각을 Artwork가 가진다. 만료된 미완성 Artwork와 S3 객체를 정리해야 한다.
 - 재검토: 작품당 여러 이미지, 원본/썸네일 별도 관리, Mentoring 첨부 등 공용 파일 기능이 필요해지면 `artwork_assets` 또는 범용 Asset 모델을 새 migration으로 분리한다.
 
+## 2026-09-15: private MinIO와 Presigned URL 사용
+
+- 상태: 구현 완료
+- 결정: Artwork bucket은 private으로 유지한다. Backend가 인증·공개 상태·소유권을 판단한 뒤 업로드에는 Presigned PUT, 화면 표시와 다운로드에는 Presigned GET URL을 발급한다. 브라우저는 이미지 byte를 Backend가 아니라 MinIO와 직접 주고받는다.
+- 이유: bucket을 public으로 만들면 object key를 아는 사용자가 접근 정책을 우회할 수 있다. 반대로 Backend가 모든 이미지 byte를 proxy하면 애플리케이션 서버의 네트워크와 메모리 부하가 커진다. 만료되는 Presigned URL은 접근 정책과 직접 전송을 함께 만족한다.
+- 고려한 대안:
+  - public bucket 또는 public CDN URL: 조회가 단순하지만 원본 공개 범위 제어와 비공개 전환이 어렵다.
+  - Backend media proxy: 세밀한 접근 제어가 가능하지만 이미지 트래픽이 Backend를 통과한다.
+  - CDN + signed URL/cookie: 운영 트래픽에는 유리하지만 현재 로컬 MVP에 별도 CDN 운영 복잡도를 추가한다.
+- 영향: API 응답 URL은 영구 식별자가 아니며 만료 후 다시 조회해야 한다. 내부 object key는 공개 DTO로 반환하지 않는다. MinIO에는 원본을 저장하고 DB에는 소유권·상태·메타데이터와 object key를 저장한다.
+- 재검토: 이미지 트래픽 증가, 전 세계 배포 또는 캐시 적중률 요구가 생기면 CDN signed URL을 도입한다.
+
+## 2026-09-15: 현재 `thumbUrl`은 원본 객체를 가리킨다
+
+- 상태: MVP 구현 결정
+- 결정: 갤러리 계약에는 `thumbUrl`을 제공하지만 현재는 별도 thumbnail 파일을 만들지 않고 업로드 원본 객체의 Presigned GET URL을 반환한다.
+- 이유: thumbnail 생성에는 resize worker, object variant 규칙, 재처리와 실패 상태가 필요하다. 우선 갤러리·상세·업로드의 사용자 흐름을 완성하고 실제 성능 요구를 확인한다.
+- 고려한 대안:
+  - 업로드 완료 요청 안에서 동기 resize: 단순하지만 완료 응답이 느려지고 큰 이미지 처리 실패가 업로드 전체를 막는다.
+  - 비동기 worker 또는 Storage event resize: 확장성이 좋지만 Queue와 작업 상태 관리가 필요하다.
+  - 브라우저 CSS 축소: 현재 방식과 같으며 전송 byte를 줄이지 못한다.
+- 영향: 고해상도 이미지가 많아지면 갤러리 로딩 시간과 네트워크 사용량이 증가한다.
+- 재검토: 실제 갤러리 성능 측정 후 thumbnail·medium variant를 비동기로 생성하고, 준비 전 fallback 정책을 정의한다.
+
+## 2026-09-15: 원본 다운로드는 Backend redirect로 제공
+
+- 상태: 구현 완료
+- 결정: `GET /api/works/{workId}/download`에서 공개 가능 여부를 확인하고, 원본 파일명과 `Content-Disposition: attachment`가 포함된 Presigned GET URL로 `302` redirect한다.
+- 이유: Frontend가 Storage object key를 알 필요가 없고 Backend가 다운로드 정책을 판단할 수 있으며, 파일 byte는 MinIO가 직접 전송한다.
+- 고려한 대안:
+  - API JSON으로 URL 반환: Frontend 처리는 명시적이지만 URL을 다시 열어야 하고 일반 링크 다운로드가 복잡해진다.
+  - Backend streaming: 응답 제어는 쉽지만 큰 파일 트래픽이 Backend를 통과한다.
+- 영향: 브라우저의 일반 링크 이동으로 동작하므로 로컬 확인 화면의 `fetch` 진단 로그에는 자동으로 남지 않는다. 실제 파일 저장 또는 Network 탭에서 확인한다.
+
+## 2026-09-15: 작품 목록에는 표시용 요약 정보를 포함
+
+- 상태: 사용자 결정·구현 완료
+- 결정: `GalleryWorkResponse`에 `title`과 창작자의 `userId`, `nickname`을 포함한다. 상세 응답은 창작자의 `profileImage`, `isMentor`까지 포함한다. 별도 상세 호출 없이 갤러리 카드를 그릴 수 있게 한다.
+- 이유: 목록 카드마다 상세 API를 추가 호출하면 N+1 HTTP 요청이 발생하고 초기 화면 표시가 늦어진다.
+- 고려한 대안:
+  - 목록에는 ID와 이미지만 반환하고 카드별 상세 호출: 목록 응답은 작지만 요청 수가 작품 수만큼 증가한다.
+  - 창작자 전체 프로필 포함: 추가 요청은 줄지만 목록에 필요 없는 정보와 변경 가능성이 큰 계약이 섞인다.
+- 영향: 목록은 화면에 필요한 최소 요약만 제공하며 Prompt, 내부 object key, Rating 이력 같은 상세·내부 정보는 제외한다.
+
+## 2026-09-15: Rating 미구현 값을 최신순으로 위장하지 않는다
+
+- 상태: 후속 연동 결정
+- 결정: Vote/Evaluation/Rating 구현 전에는 `rating`, `winRate`, `styleRank`를 `null`, `matchCount`를 `0`으로 반환한다. `sort=rating`을 최신순 결과로 조용히 대체하지 않는다.
+- 이유: 존재하지 않는 평가 데이터를 임의 값으로 채우거나 다른 정렬로 대체하면 Frontend와 사용자에게 잘못된 의미를 전달한다.
+- 고려한 대안:
+  - 초기 Rating 상수를 Artwork 생성과 동시에 저장: Rating 도메인 정책과 테이블 소유권이 확정되기 전에 데이터 의미가 굳는다.
+  - 최신순 fallback: API는 성공하지만 사용자가 요청한 순서와 실제 결과가 달라진다.
+- 영향: S15P21A302-176은 최신순 갤러리·상세 범위로 완료하고 Rating 관련 항목은 Evaluation/Rating 이슈 이후 연결한다.
+
 ## 구현 전 결정 목록
 
 | ID | 결정할 내용 | 담당 | 결정 시점 / 현재 제안 |
@@ -77,9 +160,14 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 | D03 | Topic 생성 주체, 등록/투표 기간 겹침 | 기획·BE | Topic 구현 전; 관리자 생성, 독립 기간 제안 |
 | D04 | 파일 크기·형식·해상도, Storage, 썸네일 | BE·Infra·FE | 업로드 구현 전 |
 | D05 | Tag 스키마, 장애 시 투표 풀 진입 | AI·BE | Tagging 전; 성공한 작품만 진입 제안 |
-| D06 | 자기 작품, Pair 재노출·만료, 태그 유사도, 신규 노출 | 기획·BE | Vote 전; 자기 작품 제외, 미완료 Pair는 Redis TTL 보관 |
-| D07 | 일일 유효 투표 목표·보상량·지급 한도 | 기획·BE | 자유 투표와 분리된 지연 생성 MissionProgress; Skip 제외 제안 |
-| D08 | Rating 알고리즘·초기값·정밀도, 최소 표수·동점·상위 % | 기획·BE | Rating 전; 버전 저장, 수치 미확정 |
+| D06 | 자기 작품, Pair 재노출·만료, 태그 유사도, 신규 노출 | 기획·BE | 결정: 본인 제외(VOT-07), 세션 내 중복 금지(VOT-08), 가중 추첨(VOT-04), 격차 분포 7/2/1; 수치는 D15 |
+| D07 | 일일 유효 투표 목표·보상량·지급 한도 | 기획·Token | TKN-02/03으로 대체. Token 담당 범위로 이관 |
+| D08 | Rating 알고리즘·초기값·정밀도, 최소 표수·동점·상위 % | 기획·BE | 결정 완료: 체인 스펙 4-1·4-2 채택. `features/evaluation/README.md` 6절 |
+| D15 | Pair 정책 수치: 최소 작품 수, 세션 TTL, TOP 구간, RECENT 기간, 가중 상수 | 기획·BE | 임시 8장·6시간·상위 30%·30일·+10 |
+| D16 | 보상 경계: `RewardPort` 계약, `reward_claim_id` 공용 시퀀스, finish 임시 응답 | BE·Token·Blockchain | no-op 어댑터, 시퀀스 공유, `tokensEarned 0` + `REWARD_NOT_CONNECTED` |
+| D17 | 시즌 개폐 주체·주기, 게임 출제에 CREATED Snapshot 허용 | 기획·BE | 스타일별 4주 스케줄러 + 관리자 수동 마감, 데모 기간 허용 제안 |
+| D18 | `play_sessions` 첫 pick 시점 영속 | BE | 승인 대기 |
+| D19 | 대표 스타일 변경을 첫 경기 후 금지 | BE(artwork) | 요청 |
 | D09 | ERC-20 또는 DB, 잔액 정본, 가스·지갑·토큰 단위 | 기획·Blockchain·BE | Token 전; 어느 Provider도 운영 기본값으로 확정하지 않음 |
 | D10 | Prompt/답변 가격·분배·환불·재열람 | 기획·BE | 학습 거래 전; 동일 작품 재구매 방지 제안 |
 | D11 | Batch 크기·주기, Leaf·Hash·Snapshot 직렬화, Chain·컨펌 | Blockchain·BE | 봉인 연동 전; 공동 테스트 벡터 필수 |

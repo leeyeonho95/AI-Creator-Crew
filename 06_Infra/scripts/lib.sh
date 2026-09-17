@@ -21,7 +21,9 @@ REPO_ROOT="$(dirname "$INFRA_DIR")"
 DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
-APP_SERVICES="frontend backend ml chain-listener"
+#
+# ml 은 여기 없다. 아래 CHECK_SERVICES 를 볼 것.
+APP_SERVICES="frontend backend chain-listener"
 
 # 배포하지 않고 테스트만 돌리는 대상.
 #
@@ -29,7 +31,12 @@ APP_SERVICES="frontend backend ml chain-listener"
 # Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 hardhat test 를 돌려
 # "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 # 배포는 사람이 hardhat 으로 직접 한다 (가스비가 든다).
-CHECK_SERVICES="contracts"
+#
+# 05_ML 은 사정이 다르다. Dockerfile 이 있어서 그대로 두면 파이프라인이 자동으로
+# 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
+# (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
+# 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
+CHECK_SERVICES="contracts ml"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
 BASE_SERVICES="postgres redis minio"
 
@@ -79,10 +86,14 @@ service_exists() {
     [ -f "${REPO_ROOT}/${dir}/Dockerfile" ]
 }
 
-# 검사 전용 대상은 Dockerfile 이 없다. package.json 으로 판정한다.
+# 검사 전용 대상은 Dockerfile 로 판정하지 않는다.
+#
+# contracts 는 Dockerfile 이 있으면 안 되는 쪽이고(온체인 코드),
+# ml 은 Dockerfile 이 있는데도 배포하지 않는 쪽이다. 판정 기준이 같을 수 없다.
+# 각 언어의 의존성 선언 파일을 본다.
 check_service_exists() {
     local dir; dir="$(service_dir "$1")"
-    [ -f "${REPO_ROOT}/${dir}/package.json" ]
+    [ -f "${REPO_ROOT}/${dir}/package.json" ] || [ -f "${REPO_ROOT}/${dir}/requirements.txt" ]
 }
 
 # ENV_NAME(dev|prod)을 받아 배포에 필요한 경로/이름을 전역으로 세팅한다.
@@ -98,6 +109,8 @@ resolve_env() {
     ENV_FILE="${DEPLOY_DIR}/.env"
     TAGS_FILE="${DEPLOY_DIR}/.tags"
     STATE_FILE="${DEPLOY_DIR}/.deploy-state"
+    # 마지막 배포가 본 .env 의 해시. 값이 바뀌었는지 판단하는 데 쓴다.
+    ENV_HASH_FILE="${DEPLOY_DIR}/.env-hash"
     OVERRIDE="docker-compose.${ENV_NAME}.yml"
 }
 
@@ -162,7 +175,9 @@ validate_env() {
     local errors=0 v key
 
     # 비어 있으면 안 되는 것들
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD; do
+    # MINIO_BUCKET 이 비면 compose 가 빈 문자열로 치환하고 minio-init 이
+    # "local/" 을 만들려다 실패한다. MINIO_PUBLIC_ENDPOINT 는 아래에서 형식까지 본다.
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -181,12 +196,40 @@ validate_env() {
         errors=$((errors + 1))
     fi
 
-    # HS256 서명은 256비트 미만이면 jjwt 가 WeakKeyException 을 던진다.
-    v="$(env_value JWT_SECRET)"
-    if [ -n "$v" ] && [ "${#v}" -lt 32 ]; then
-        warn "${ENV_FILE}: JWT_SECRET 은 32자 이상이어야 한다 (현재 ${#v}자)"
+    # HS256 서명 키. 백엔드가 Base64 로 디코딩한 뒤 32바이트 이상인지 본다.
+    # 32바이트를 Base64 로 담으려면 44자가 필요하다. hex 를 그냥 넣으면 여기서 걸린다.
+    #   openssl rand -base64 48
+    v="$(env_value JWT_SECRET_BASE64)"
+    if [ -n "$v" ] && [ "${#v}" -lt 44 ]; then
+        warn "${ENV_FILE}: JWT_SECRET_BASE64 는 Base64 44자 이상이어야 한다 (현재 ${#v}자). openssl rand -base64 48"
         errors=$((errors + 1))
     fi
+
+    # presigned URL 은 브라우저가 직접 친다. 컨테이너 이름이나 루프백을 넣으면
+    # 이미지가 전부 깨지는데, 백엔드도 MinIO 도 에러를 내지 않아
+    # "이미지만 안 보인다"로 끝나서 원인을 찾기가 매우 어렵다.
+    v="$(env_value MINIO_PUBLIC_ENDPOINT)"
+    case "$v" in
+        ''|http://*|https://*) ;;
+        *)  warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 는 http(s):// 로 시작해야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+    case "$v" in
+        *//minio*|*localhost*|*127.0.0.1*)
+            warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 가 '${v}' 다 — 브라우저가 닿는 주소여야 한다"
+            errors=$((errors + 1)) ;;
+    esac
+    case "$v" in
+        */) warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+
+    # 끝에 슬래시가 있으면 compose 가 "//" 나 "//login" 을 만든다.
+    v="$(env_value PUBLIC_BASE_URL)"
+    case "$v" in
+        */) warn "${ENV_FILE}: PUBLIC_BASE_URL 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
 
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.
@@ -196,6 +239,25 @@ validate_env() {
     fi
 
     [ "$errors" -eq 0 ] || die "${ENV_FILE} 을 고치고 다시 실행할 것 (문제 ${errors}건)"
+}
+
+# 이번 배포에서 교체되지 않는데 이미 떠 있는 앱 서비스를 찾는다.
+#
+# deploy.sh 는 변경된 서비스만 up 한다. 그런데 .env 가 바뀌면 교체 대상이
+# 아닌 컨테이너도 옛 환경변수를 그대로 들고 계속 돈다.
+# health-check.sh 는 배포 여부와 무관하게 전부 검사하므로,
+# 낡은 컨테이너 하나 때문에 Verify 가 실패하고 전체가 롤백된다.
+#
+# 실제로 backend 가 이 상황이었다. .env 에 JWT_SECRET_BASE64 를 넣었는데
+# 그 빌드에서 backend 가 교체 대상이 아니어서 옛 컨테이너가 남았고,
+# "JWT_SECRET_BASE64 is required in prod" 가 반복됐다.
+running_app_services() {
+    local svc out=''
+    for svc in $APP_SERVICES; do
+        [ -n "$(compose_deploy ps -q "$svc" 2>/dev/null || true)" ] || continue
+        out="${out}${out:+ }${svc}"
+    done
+    echo "$out"
 }
 
 # 환경별 공개 포트. nginx 설정과 반드시 같은 값이어야 한다.

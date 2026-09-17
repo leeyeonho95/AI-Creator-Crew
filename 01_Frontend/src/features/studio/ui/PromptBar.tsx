@@ -59,7 +59,7 @@ export function PromptBar({
       />
 
       <div className="mt-2 flex items-center justify-between">
-        <span className="font-mono text-[11px] tabular-nums text-mute">
+        <span className="font-mono text-xs tabular-nums text-mute">
           {value.length} / {max}
         </span>
 

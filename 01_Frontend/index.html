@@ -4,14 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="AI 이미지를 블라인드로 겨루고 레이팅으로 실력을 확인한다"
-    />
+    <meta name="description" content="AI 이미지를 블라인드로 겨루고 레이팅으로 실력을 확인한다" />
 
-    <!-- tokens.css 의 --font-sans / --font-mono 가 이 둘을 참조한다.
-         선언만 하고 안 불러오면 조용히 시스템 폰트로 떨어진다.
-         Pretendard 는 동적 서브셋이라 실제로 쓰인 글자만 받는다. -->
+    <!-- 본문 서체(꾹꾹체)는 로컬 파일이라 src/index.css 의 @font-face 에 있다.
+         여기서는 그 둘레만 받는다.
+
+         Gowun Batang  꾹꾹체에 없는 글자를 메운다. 가운뎃점 `·` 이 그것이다
+         IBM Plex Mono 레이팅·순위처럼 자리를 세는 숫자 전용
+
+         Instrument Serif 는 뺐다 — 꾹꾹체로 바꾸면서 참조하는 곳이 없어졌다.
+         Pretendard 는 원래부터 tokens 어디서도 안 쓴다. 지우진 않았다. -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,7 +22,7 @@
     />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
     />
 
     <title>아크크</title>

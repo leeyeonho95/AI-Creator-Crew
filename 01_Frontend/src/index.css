@@ -1,5 +1,24 @@
 @import 'tailwindcss';
 @import './shared/styles/tokens.css';
+/* 시안. tokens.css 를 덮어쓰므로 반드시 뒤에 온다 */
+@import './shared/styles/themes.css';
+
+/* 본문 서체. 로컬 파일이라 여기서 선언한다.
+ *
+ * 원본이 5.1MB TTF 라 그대로 쓰면 글자가 한참 안 뜬다. woff2 로 바꿔 2.25MB.
+ * 한글 폰트는 음절 11,172 자를 다 들고 있어서 이보다 더 줄이려면 글자를
+ * 골라내야 하는데, 닉네임·해시태그·작품 설명이 사용자 입력이라 무엇이
+ * 나올지 모른다. 골라내면 언젠가 누군가의 이름에서 글자가 빠진다.
+ *
+ * `swap` 이라 받는 동안에는 대체 서체로 먼저 읽힌다 — 빈 화면은 안 나온다.
+ * 굵기는 Regular 하나뿐이다. */
+@font-face {
+  font-family: 'Memoment Kkukkukk';
+  src: url('/fonts/MemomentKkukkukk.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
 html,
 body,
@@ -7,16 +26,163 @@ body,
   height: 100%;
 }
 
+/* 앵커로 뛸 때 뚝 끊기지 않는다. 움직임을 끈 사람에게는 아래 블록이 되돌린다 */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  /* 꾹꾹체는 Regular 한 벌뿐이라 굵기로 위계를 만들지 않는다.
+     300 을 적어도 400 이 그려진다 — 없는 굵기를 억지로 합성하지 않게
+     그냥 400 으로 둔다. 위계는 크기와 색이 맡는다 */
+  font-weight: 400;
+  /* **자간은 건드리지 않는다.** 참조한 브랜드 사이트는 −0.02em 을 쓰지만
+     그건 라틴 전용 값이다. 한글은 글자 자체가 정사각에 꽉 차 있어서
+     좁히면 「사이버·SF」가 「사이버SF」로 붙어버린다. 넓히는 것도 안 된다 —
+     자간을 넓힌 한글은 표지판처럼 읽힌다. 기본값이 맞다 */
+  letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
+
+  /* **어절째 넘긴다.**
+   *
+   * 브라우저 기본값(word-break: normal)은 한글을 아무 글자 사이에서나 자른다.
+   * 영어는 띄어쓰기가 줄바꿈 자리를 알려주지만 한글은 안 그렇다고 보기 때문이다.
+   * 그래서 「아니라」가 「아니 / 라」로 갈렸다. 읽다가 걸린다.
+   *
+   * keep-all 이면 띄어쓰기에서만 넘어간다. 한글 지면의 기본값이어야 한다.
+   *
+   * 다만 띄어쓰기 없는 긴 덩어리(주소·해시·영문 한 단어)는 칸을 넘칠 수 있다.
+   * 그건 anywhere 가 받는다 — 넘칠 때만 끼어들고 평소에는 안 건드린다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
-/* 포커스 링은 크림 배경에서 유일하게 대비가 나오는 색으로 고정한다.
+/* 포커스 링은 회벽에서 대비가 가장 큰 색으로 고정한다.
  * 브라우저 기본값은 팔레트와 안 맞아서 눈에 안 띈다. */
 :focus-visible {
-  outline: 2px solid var(--color-wine);
+  outline: 2px solid var(--color-oak);
   outline-offset: 2px;
+}
+
+/* 제목도 같은 서체다. 본문과 한 벌이라 따로 지정할 것이 없다 —
+   굵기도 한 벌뿐이라 크기로만 갈린다 */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: normal;
+  /* 제목 마지막 줄에 한 단어만 남는 것을 막는다. 줄 수를 맞춰 나눈다 */
+  text-wrap: balance;
+}
+
+/* 본문은 고아 단어만 피한다. balance 는 긴 글에서 비싸고 브라우저가 포기한다 */
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+/* 숫자와 해시는 모노로 남는다. 자리를 세는 글자라 자간을 좁히지 않는다 */
+.font-mono,
+code,
+kbd,
+samp {
+  letter-spacing: 0;
+}
+
+/* 누르는 반응.
+ *
+ * **한 군데서 정하고 화면 전체가 같이 쓴다.** 전에는 버튼·칩·큰 칸이 각자
+ * 따로 정해서, 어떤 것은 눌리고 어떤 것은 아무 일도 안 일어났다.
+ * 눌러도 반응이 없으면 먹혔는지 확인하려고 결과를 기다리게 된다.
+ *
+ * 1px 이면 충분하다. 크게 움직이면 글자가 흔들려 보인다.
+ * 트랜지션을 안 건다 — 누르는 순간은 즉시여야 눌렀다는 느낌이 난다.
+ * 떼는 쪽은 각 요소가 이미 가진 transition 이 맡는다.
+ *
+ * `:not(:disabled)` 이 특이도를 한 단계 올려 준다. 이게 없으면 hover 로
+ * 떠 있는 요소(투표 아레나·선택 칸)에서 hover 변형이 이겨서 안 눌린다.
+ *
+ * ⚠ 안 움직여야 하는 것에는 `.no-press` 를 준다. transform 은 그 안의
+ *   position:fixed 를 가둔다 — 열리는 메뉴를 품은 버튼이 그렇다. */
+button:not(:disabled):not(.no-press):active,
+a:not(.no-press):active,
+[role='button']:not([aria-disabled='true']):not(.no-press):active {
+  transform: translateY(1px);
+}
+
+/* 다음 단계가 아래에서 올라온다.
+ *
+ * 자리에서 툭 나타나면 화면이 갈아끼워진 것처럼 보이고, 방금 무엇을 눌러서
+ * 이게 나왔는지가 끊긴다. 짧게 밀어 올리면 눌러서 나온 것으로 읽힌다. */
+@keyframes arc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.arc-rise {
+  animation: arc-rise 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-rise {
+    animation: none;
+  }
+}
+
+/* 걸린 줄이 저 혼자 흐른다.
+ *
+ * 목록을 두 벌 이어 붙이고 절반만큼 밀면 끝이 처음과 이어져 이음매가 안 보인다.
+ * 폭이 아니라 transform 을 움직인다 — 레이아웃을 다시 계산하지 않는다. */
+@keyframes arc-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.arc-marquee {
+  animation: arc-marquee var(--arc-marquee-duration, 60s) linear infinite;
+}
+
+/* 손이 올라가면 멈춘다. 보고 싶은 것을 잡아두려면 멈출 수 있어야 한다 */
+.arc-marquee-hold:hover .arc-marquee,
+.arc-marquee-hold:focus-within .arc-marquee {
+  animation-play-state: paused;
+}
+
+/* **움직임을 끈 사람에게는 아예 안 돌린다.**
+   아래 전역 규칙이 지속시간을 0.01ms 로 만드는데, 그대로 두면 끝 지점으로
+   순간이동해 줄이 절반 밀린 채 멈춘다. 여기서 먼저 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  .arc-marquee {
+    animation: none;
+  }
+}
+
+/* 움직임을 끈 사람에게는 끈 대로 보여준다 */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

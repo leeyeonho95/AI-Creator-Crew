@@ -6,7 +6,11 @@
 
 /** 라우터에 등록하는 패턴. */
 export const PATH = {
+  /** 랜딩. **로그인 여부와 무관하게 같은 화면이다.**
+   *  전에는 이 주소 하나에 랜딩과 갤러리를 걸어 로그인 상태로 갈랐는데,
+   *  로그인한 사람은 랜딩을 영영 못 봤고 로고를 눌러도 갈 곳이 없었다 */
   HOME: '/',
+  GALLERY: '/gallery',
   LOGIN: '/login',
   SIGNUP: '/signup',
 
@@ -21,16 +25,39 @@ export const PATH = {
 
   STUDIO: '/studio',
   STUDIO_RESULT: '/studio/result',
-  STUDIO_UPLOAD: '/studio/upload',
-  STUDIO_REVIEW: '/studio/review',
 
+  /* 업로드는 **스튜디오 밖이다.**
+   *
+   * 원래는 `/studio/upload` 로 스튜디오 두 번째 탭이었다. 그런데 스튜디오가
+   * 「만드는 곳」과 「올리는 곳」을 겸하면서 무슨 화면인지가 흐려졌고,
+   * 밖에서 만든 파일을 올리러 오는 사람도 「스튜디오」를 눌러야 했다.
+   *
+   * 지금은 갈라져 있다 — 스튜디오는 만들기만, 업로드가 **올리는 창구**다.
+   * 분류 확인과 출품도 여기 딸린다. 스튜디오에서 만든 것은 「올리기」를
+   * 누르면 `?work=` 를 달고 여기로 넘어온다. */
+  UPLOAD: '/upload',
+  UPLOAD_REVIEW: '/upload/review',
+
+  /* 랭킹은 두 갈래다. **세는 값이 달라서 화면도 나뉜다.**
+       월별  그 달에 받은 표. 달이 바뀌면 0부터 다시 센다
+       누적  지금까지 쌓인 레이팅 전부
+
+     **월별이 기본이다.** `/rank` 가 월별이고 누적이 `/rank/total` 이다.
+     이번 달에 무슨 일이 벌어지는지가 먼저 보여야 사람이 다시 온다 —
+     누적은 한 번 굳으면 잘 안 바뀌어서 매일 볼 이유가 없다.
+
+     ⚠ 팀에서는 이걸 「시즌1·시즌2」라고 부르는데 **화면에는 안 쓴다.**
+       시즌은 이미 온체인 용어다 — keccak256(styleId, seasonNo) 로 스타일마다
+       순번이 돌고 끝나면 봉인된다(VERIFY_SEASON). 같은 단어를 랭킹 종류에도
+       쓰면 /verify 와 섞인다. */
   RANK: '/rank',
   RANK_USERS: '/rank/users',
+  RANK_TOTAL: '/rank/total',
+  RANK_TOTAL_USERS: '/rank/total/users',
 
   MENTOR: '/mentor',
   MENTOR_ASK: '/mentor/ask',
   MENTOR_INBOX: '/mentor/inbox',
-  MENTOR_AI: '/mentor/ai',
   MENTOR_THREAD: '/mentor/thread/:id',
   MENTOR_PROFILE: '/mentor/:userId',
 
@@ -56,6 +83,15 @@ export const PATH = {
 /** 링크를 만들 때 쓴다. 파라미터가 있는 경로만 있다. */
 export const to = {
   work: (id: string) => `/works/${id}`,
+  /** 로그인 화면으로. 끝나고 돌아올 자리를 들려 보낸다.
+   *
+   *  **우리 주소만 실어 보낸다.** `/` 로 시작하고 `//` 가 아닌 것만 통과시킨다 —
+   *  `//evil.com` 은 브라우저가 다른 사이트로 읽는다. 바깥에서 들어온 값이
+   *  섞일 자리라 여기서 한 번 거른다 */
+  login: (next?: string) =>
+    next && next.startsWith('/') && !next.startsWith('//')
+      ? `/login?next=${encodeURIComponent(next)}`
+      : '/login',
   mentorProfile: (userId: string) => `/mentor/${userId}`,
   mentorThread: (id: string) => `/mentor/thread/${id}`,
   workReport: (id: string) => `/me/works/${id}/report`,
@@ -68,12 +104,13 @@ export const to = {
 
 /** 네브바. 명세 §5 「네비게이션」 */
 export const SERVICE_NAV = [
-  { label: '갤러리', path: PATH.HOME },
+  { label: '갤러리', path: PATH.GALLERY },
   { label: '투표', path: PATH.PLAY },
   { label: '게임', path: PATH.GAME_RATING },
   { label: '랭킹', path: PATH.RANK },
   { label: '멘토', path: PATH.MENTOR },
   { label: '스튜디오', path: PATH.STUDIO },
+  { label: '업로드', path: PATH.UPLOAD },
 ] as const
 
 export const ADMIN_NAV = [

@@ -162,7 +162,7 @@ class SsafyOAuthIntegrationTests {
 		mockMvc.perform(get("/dev/auth-test"))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith("text/html"))
-				.andExpect(content().string(org.hamcrest.Matchers.containsString("인증 로컬 검증")));
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("AICC 로컬 기능 확인")));
 	}
 
 	@Test
