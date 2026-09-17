@@ -6,6 +6,9 @@ CLAUDE.md
 .env.local
 06_Infra/.env
 
+samples/
+__pycache__/
+
 # 블록체인
 03_Chain/contracts/artifacts/
 03_Chain/contracts/cache/
