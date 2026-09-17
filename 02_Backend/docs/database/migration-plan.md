@@ -89,6 +89,20 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 | --- | --- |
 | `V8__add_user_wallet_address.sql` | `users.wallet_address`와 형식·유일성 제약 |
 
+### 해시 컬럼 타입 정정 (V8_1, 적용 완료)
+
+`votes.pair_token_hash`(V6)와 `blockchain_requests.payload_hash`(V7_1)를 `char(64)`로 만들었는데, char(n)은 blank-padded 타입이라 Hibernate가 String 필드를 varchar로 매핑하는 것과 맞지 않았다. 엔티티마다 `@JdbcTypeCode(SqlTypes.CHAR)`를 붙여야 `ddl-auto=validate`를 통과했고, 빠뜨리면 기동이 실패했다(실제로 V7_1 병합 직후 모든 통합 테스트가 죽었다).
+
+길이와 형식은 이미 CHECK 제약(`^[0-9a-f]{64}$`)이 강제하므로 고정 길이 타입으로 얻는 것이 없다. 두 컬럼을 `varchar(64)`로 바꾸고 애너테이션을 제거했다.
+
+기존 파일을 고치지 않고 새 번호로 추가했다. V9는 Stage 4가 예약해 두었으므로 V1_1·V7_1과 같은 `_1` 관례를 따랐다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V8_1__use_varchar_for_hash_columns.sql` | `blockchain_requests.payload_hash`, `votes.pair_token_hash` → `varchar(64)` |
+
+운영 DB에는 같은 ALTER를 손으로 먼저 적용했다. 같은 타입으로 다시 바꾸는 것은 무해하므로 이 마이그레이션은 어느 환경에서 돌아도 같은 상태로 수렴한다. unique 인덱스와 CHECK 제약은 타입 변경 시 유지된다.
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |

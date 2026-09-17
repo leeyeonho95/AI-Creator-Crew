@@ -3,9 +3,7 @@ package com.ssafy.aicc.blockchain.domain;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,9 +40,9 @@ public class BlockchainRequest {
 	@Column(name = "canonical_payload", nullable = false, columnDefinition = "text")
 	private String canonicalPayload;
 
-	// V7_1은 고정 길이 char(64)다. columnDefinition은 DDL 생성용이라 ddl-auto=validate의 타입 비교에는
-	// 영향이 없다. JdbcTypeCode로 CHAR을 지정해야 bpchar과 맞는다(votes.pair_token_hash와 같은 처리).
-	@JdbcTypeCode(SqlTypes.CHAR)
+	// V8_1에서 varchar(64)로 바꿨다. char(64)는 blank-padded라 String 기본 매핑과 맞지 않았고
+	// @JdbcTypeCode(SqlTypes.CHAR)를 붙여야 했다. 길이·형식은
+	// ck_blockchain_requests_payload_hash가 지킨다.
 	@Column(name = "payload_hash", nullable = false, length = 64)
 	private String payloadHash;
 

@@ -190,7 +190,7 @@ Table votes {
   artwork_b_id bigint [not null, note: '화면 오른쪽']
   selected_artwork_id bigint
   result varchar(20) [not null, note: 'SELECTED, SKIPPED']
-  pair_token_hash char(64) [not null, unique, note: 'SHA-256(pairId). 멱등 재전송 방지']
+  pair_token_hash varchar(64) [not null, unique, note: 'SHA-256(pairId). 멱등 재전송 방지. V8_1에서 char(64)→varchar']
   processing_sequence bigint [unique, note: 'Rating 적용 순서. vote_processing_seq. SKIPPED는 null']
   response_time_ms int
   gold_standard boolean [not null, default: false]
@@ -253,7 +253,7 @@ Table ranking_snapshots {
   match_count int [not null]
   work_count int [not null]
   canonical_payload text [not null]
-  payload_hash char(64) [not null]
+  payload_hash varchar(64) [not null] // V8_1에서 char(64)→varchar
   created_at timestamptz [not null]
   indexes {
     (style_tag_id, snapshot_version) [unique, name: 'uk_snapshot_style_version']

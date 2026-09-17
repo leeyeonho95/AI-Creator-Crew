@@ -194,7 +194,7 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | Pair 조회 | `PlaySessionStore`의 기존 연산으로 충분 | `findPair(pairId)`와 `StoredPair` record 추가 | `peek`는 큐 앞쪽만 읽는다. 특정 Pair를 ID로 찾고 소유 세션까지 알아야 세션 불일치를 "없음"과 구분한다 |
 | 세션 행 생성 | `findBySessionKey` 후 없으면 저장 | `INSERT ... ON CONFLICT (session_key) DO NOTHING` 후 `SELECT ... FOR UPDATE` | 같은 세션의 동시 첫 pick에서 unique 충돌이 나지 않는다. 잠금은 같은 세션의 동시 pick도 직렬화한다 |
 | 잠금 범위 | `artwork_ratings` 두 행 | 세션 행 → `artwork_ratings` 두 행(ID 오름차순) | `completed_pairs` 증가가 낙관적 잠금 충돌을 일으키지 않게 한다. 순서를 고정해 교착을 막는다 |
-| `pair_token_hash` 매핑 | 명시 없음 | `@JdbcTypeCode(SqlTypes.CHAR)` | V6이 `char(64)`라 기본 varchar 매핑으로는 `ddl-auto=validate`가 실패한다(구현 중 확인) |
+| `pair_token_hash` 매핑 | 명시 없음 | 처음에는 `@JdbcTypeCode(SqlTypes.CHAR)`, **V8_1에서 컬럼을 `varchar(64)`로 바꾸고 애너테이션 제거** | V6이 `char(64)`라 기본 varchar 매핑으로는 `ddl-auto=validate`가 실패했다. char(n)은 blank-padded라 String 매핑과 맞지 않고, 길이·형식은 이미 CHECK가 지키므로 고정 길이로 얻는 것이 없다 |
 | DB status enum | 언급 없음 | `PlaySessionProgress`(IN_PROGRESS/COMPLETED) 신설 | Redis의 `PlaySessionStatus`(ACTIVE/COMPLETED)와 값이 달라 한 enum으로 합칠 수 없다 |
 | 검증 페이지 | `consume` 유지 | `POST /dev/play/sessions/{sid}/pick`으로 교체 | 실제 저장과 Rating 변화를 눈으로 확인하려면 저장소 직접 호출이 아니라 서비스를 거쳐야 한다 |
 | `dbSessionId` 세션 필드 | 커밋 5-2에서 Redis Hash에 추가 예정 | 추가하지 않음 | `session_key`로 조회하면 충분하다. Redis와 DB가 어긋날 여지를 없앤다 |
@@ -248,7 +248,7 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | 소 | `@Min`/`@Max` 위반 메시지가 영어 | 한국어 `message` |
 | 소 | pick 0건 세션에 `REWARD_NOT_CONNECTED` | `withheldReason = null` |
 | 중 | `/dev/play-test`의 완료 버튼이 Redis만 정리해 DB가 `IN_PROGRESS`로 남음 | `PlayFinishService.finish()` 호출로 변경. 응답에 Redis 상태와 DB 행을 나란히 실어 어긋남이 보이게 함 |
-| 중대 | dev 병합 후 `blockchain_requests.payload_hash`(`char(64)`)의 엔티티 매핑이 varchar라 `ddl-auto=validate`가 실패해 모든 `@SpringBootTest`가 죽음 | `@JdbcTypeCode(SqlTypes.CHAR)` 추가. `votes.pair_token_hash`와 같은 처리 |
+| 중대 | dev 병합 후 `blockchain_requests.payload_hash`(`char(64)`)의 엔티티 매핑이 varchar라 `ddl-auto=validate`가 실패해 모든 `@SpringBootTest`가 죽음 | 우선 `@JdbcTypeCode(SqlTypes.CHAR)`로 막았고, 이후 **V8_1에서 두 해시 컬럼을 `varchar(64)`로 바꾸고 애너테이션을 제거**해 근본 원인을 없앴다 |
 
 검수에서 확인된 안전 항목: finish 동시 요청에서 보상 중복 청구 없음(`nextval` 1회), demo의 `voterId 0` 충돌 없음, `candidateCounts` SQL이 api.md 2.1 조건과 일치, 블라인드 DTO 4필드 유지, 마이그레이션 추가 불필요.
 
