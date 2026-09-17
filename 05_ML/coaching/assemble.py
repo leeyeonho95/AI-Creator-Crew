@@ -88,7 +88,10 @@ def _narrative(parts: Dict[str, dict], style: Optional[dict]):
         v = parts.get(ax)
         if not v:
             return None
-        return v["clause"] + ((" " + v["extra"]) if v["extra"] else "")
+        # strip 이 없으면 clause 가 빈 기준(extra 만 있는 것)에서 앞에 공백이 붙고,
+        # 그 공백 때문에 **대문자화가 헛돈다** — "...night.  wet asphalt" 처럼 나왔다.
+        # 원본 JS 에도 있던 결함이라 골든 기대값도 같이 고쳤다.
+        return (v["clause"] + " " + v["extra"]).strip()
 
     buckets: Dict[int, List[str]] = {}
     unslotted: List[str] = []

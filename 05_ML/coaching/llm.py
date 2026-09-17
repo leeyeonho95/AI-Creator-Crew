@@ -262,20 +262,27 @@ def verify_classify(out: dict, text: str, asked_axis: Optional[str],
 
     if not r["direction"] and allow_askback:
         ab = out.get("askback") or {}
-        opts = [o for o in (ab.get("options") or [])
-                if isinstance(o, dict) and o.get("ko") and o.get("en")
-                and not HANGUL.search(o["en"]) and not NEGATIVE.search(o["en"])][:12]
-        if ab.get("question") and len(opts) >= 3:
-            r["askback"] = {"label": ab.get("label", ""),
-                            "question": ab["question"], "options": opts,
-                            "source": "llm"}
+        # 기준을 알면 **선택지는 사전에서** 쓴다. 모델이 지어낸 것보다 낫다 —
+        # 검증됐고, 어휘가 우리 것이고, 실측에서 「在线咨询(live chat)」 같은
+        # 엉뚱한 항목이 섞여 나왔다. 질문은 모델 것이 더 맥락에 맞으므로 그건 살린다.
+        fallback = askback_from_dict(ax)
+        if fallback:
+            # 질문은 모델 것이 맥락에 맞다. 다만 **한국어일 때만** 쓴다 —
+            # 모델이 영어로 답할 때가 있고("How would you like it to be stylish?"),
+            # 화면이 한국어라 그대로 내보내면 어색하다. 그때는 기준의 기본 질문을 쓴다
+            if ab.get("question") and HANGUL.search(ab["question"]):
+                fallback["question"] = ab["question"]      # 질문은 모델, 선택지는 사전
+            notes.append("askback 선택지를 사전에서 씀 (%s)" % ax)
+            r["askback"] = fallback
         else:
-            # 모델이 선택지를 못 만들었으면 **사전에서 만든다.**
-            # 되물어야 한다는 걸 알면서 물어볼 말이 없으면 사용자는 아까와 똑같이 막막하다
-            fallback = askback_from_dict(ax)
-            if fallback:
-                notes.append("askback 을 사전에서 채움 (%s)" % ax)
-                r["askback"] = fallback
+            opts = [o for o in (ab.get("options") or [])
+                    if isinstance(o, dict) and o.get("ko") and o.get("en")
+                    and HANGUL.search(o["ko"])          # 한글 없는 라벨은 화면에 못 쓴다
+                    and not HANGUL.search(o["en"]) and not NEGATIVE.search(o["en"])][:12]
+            if ab.get("question") and len(opts) >= 3:
+                r["askback"] = {"label": ab.get("label", ""),
+                                "question": ab["question"], "options": opts,
+                                "source": "llm"}
             else:
                 notes.append("askback 스키마 위반 -> 자유 입력만")
 
