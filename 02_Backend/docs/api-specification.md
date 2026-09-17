@@ -139,21 +139,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/play/{sessionId}/next` | USER | 미소비 Pair 재사용 + 부족분 발급 |
 | 구현 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | 선택 저장과 양쪽 Rating 갱신 |
 | 구현 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 세션 완료, 결과 공개, 멱등 보상 청구 |
-| 로컬 전용 | GET | `/dev/rating-test` | 공개 | Rating 계산기 검증 페이지 |
-| 로컬 전용 | GET | `/dev/rating/parameters` | 공개 | Elo 파라미터와 룩업테이블 해시 |
-| 로컬 전용 | GET | `/dev/rating/expected` | 공개 | 점수차별 기대승률 조회 |
-| 로컬 전용 | POST | `/dev/rating/simulate` | CSRF | 단일 경기 Rating 시뮬레이션 |
-| 로컬 전용 | POST | `/dev/rating/replay` | CSRF | 연속 경기 재계산 |
-| 로컬 전용 | GET | `/dev/play-test` | 공개 | 투표 세션·Pair 저장소 검증 페이지 |
-| 로컬 전용 | GET | `/dev/play/voters` | 공개 | 투표자로 쓸 수 있는 ACTIVE 사용자와 보유 작품 수 |
-| 로컬 전용 | GET | `/dev/play/candidates` | 공개 | 스타일의 실제 후보 작품과 현재 Rating |
-| 로컬 전용 | POST | `/dev/play/sessions` | CSRF | Redis 세션 생성 |
-| 로컬 전용 | GET | `/dev/play/sessions/{sid}` | 공개 | 세션 상태, 큐 길이, TTL |
-| 로컬 전용 | GET | `/dev/play/sessions/{sid}/next` | 공개 | 미소비 Pair 재사용 + 부족분 발급 |
-| 로컬 전용 | POST | `/dev/play/sessions/{sid}/pick` | CSRF | 선택 제출. 실제 Vote 저장과 Rating 갱신 |
-| 로컬 전용 | POST | `/dev/play/sessions/{sid}/complete` | CSRF | 세션 완료 |
-| 로컬 전용 | GET | `/dev/play/sessions/{sid}/keys` | 공개 | 세션 Redis 키 덤프 |
-| 로컬 전용 | POST | `/dev/play/distribution` | CSRF | 추첨 구간 분포와 골드 위치 집계 |
+| 로컬 전용 | GET | `/dev/play-test` | 공개 | 실제 투표→완료→보상 업무 API 수동 검증 페이지 |
 
 투표 세션 업무 API(`/api/play/**`)는 커밋 6으로 구현됐다. `GET /api/works/{workId}/rating`과 `/api/rankings/**`는 커밋 7이라 아직 없으며, Security 공개 목록에는 `GET /api/works/*/rating`을 미리 넣어 두었다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
@@ -424,19 +410,15 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/auth-test`
 
-`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃, 작품 업로드·조회와 진단 로그 복사를 지원한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
+`local` profile에서만 제공한다. 로컬·SSAFY·Google·Kakao 로그인, 현재 사용자 조회, 닉네임 확인·수정, 토큰 갱신, 로그아웃, 작품 업로드·조회를 지원한다. 로그인 뒤에는 공개 갤러리 최근 100개에서 현재 사용자의 작품 수와 스타일별 수를 요약하고, 상세 입력은 접힌 상태로 제공한다. 테스트 로그에는 개발 진단 정보가 포함될 수 있으므로 운영 profile에는 경로가 등록되지 않는다.
 
 #### `GET /dev/blockchain-test`
 
-`local` profile에서만 제공한다. 로그인 사용자 조회, MetaMask 계정 연결, `PATCH /api/users/me/wallet` 호출, 가입 보상, 세션 보상 Request 저장과 listener 직접 전송 검증을 지원한다. 직접 세션 보상 전송은 업무 DB 파이프라인을 우회하므로 전체 흐름 검증은 `/dev/play-test`를 사용한다. 작품 온체인 등록은 후속 범위다.
-
-#### `GET /dev/rating-test`
-
-`local` profile에서만 제공한다. 실제 `RatingCalculator` 빈을 호출해 Elo 파라미터와 테이블 해시, 단일 경기 시뮬레이션(기술 스펙 실측 예시 프리셋 포함), 점수차별 기대승률, 연속 경기 재계산과 동일성 확인을 제공한다. 뒷단 JSON API 4개는 2.1 목록에 있고 요청·응답은 [Evaluation API 명세 11절](features/evaluation/api.md)에 있다.
+`local` profile에서만 제공한다. 로그인 사용자 조회, MetaMask 계정 연결, 실제 `PATCH /api/users/me/wallet` 호출과 그에 따른 가입 보상 요청 흐름만 확인한다. 업무 흐름을 우회하던 세션 보상 DB 단독 저장 및 listener 직접 호출 API는 제거했다.
 
 #### `GET /dev/play-test`
 
-`local` profile에서만 제공한다. 상단 빠른 검증은 현재 로그인 사용자의 실제 `/api/play/start`, `next`, `pick`, `finish`를 순서대로 호출해 10쌍 투표와 블록체인 보상 요청 전체 흐름을 확인한다. 블록체인 연동이 활성화돼 있으면 20 CREW 실제 지급을 요청하므로 실행 전 확인창을 표시한다. 같은 `finish`를 다시 호출하는 보상 상태 확인도 제공한다. 하단 상세 도구는 PostgreSQL의 실제 공개 작품과 `RedisPlaySessionStore`, `PairDrawer`를 사용해 Pair 복원·멱등 소비, Rating 갱신, Redis 키·TTL, 추첨 분포를 별도로 확인한다. 개발용 Pair 응답은 진단을 위해 Rating·창작자를 노출하므로 업무 API의 블라인드 응답과 다르다.
+`local` profile에서만 제공한다. 현재 로그인 사용자의 실제 `/api/play/availability`, `today`, `start`, `next`, `pick`, `finish`만 호출한다. 스타일별 공개 작품 수와 가능한 최대 쌍 수를 먼저 표시하고 사용자가 1쌍 이상 원하는 수를 정해 작품을 직접 선택한다. 세션은 계속 모드로 시작하며 정한 수를 투표한 뒤 `finish`를 호출해 Vote DB 저장, Redis 완료, 지갑 조회, 멱등 보상 요청의 실제 배포 파이프라인을 확인한다. Redis 단독 완료, 내부 Pair 정보 노출, 추첨 분포 등 업무 흐름을 우회하는 개발 API는 제공하지 않는다.
 
 ## 3. 운영·문서 Endpoint
 

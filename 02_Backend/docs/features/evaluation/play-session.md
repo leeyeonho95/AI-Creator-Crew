@@ -197,7 +197,7 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 
 ## 7. local 전용 검증 페이지
 
-`/dev/rating-test`와 같은 목적이다. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 쓰고, 후보는 커밋 5-1부터 PostgreSQL의 공개 작품을 `JdbcPairCandidateSource`로 읽는다(처음 계획은 가짜 후보 40개였다). 요청자 ID는 임의 값이며 인증을 요구하지 않는다.
+아래 API는 Redis와 Pair 알고리즘을 단독 진단하던 과거 local 도구의 기록이다. 현재 Controller는 제거됐고 `/dev/play-test`는 인증된 사용자의 실제 `/api/play/**` 업무 API만 호출한다.
 
 | Method | Path | 설명 |
 | --- | --- | --- |

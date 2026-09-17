@@ -31,7 +31,7 @@ h2 { margin: 0 0 8px !important; font-size: 21px !important; }
 
 .dev-nav {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px !important;
   margin: 24px 0 28px !important;
 }
@@ -74,6 +74,22 @@ h2 { margin: 0 0 8px !important; font-size: 21px !important; }
   background: var(--test-surface) !important;
   box-shadow: 0 5px 18px rgba(23,32,51,.05) !important;
 }
+
+.compact-panel { padding: 18px 20px !important; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.summary-item { padding: 14px; border: 1px solid var(--test-border); border-radius: 10px; background: #f8fafc; }
+.summary-item span { display: block; margin-bottom: 5px; color: var(--test-muted); font-size: 12px; }
+.summary-item strong { font-size: 20px; overflow-wrap: anywhere; }
+.collapsible { margin-top: 14px; border: 1px solid var(--test-border); border-radius: 10px; background: #fbfcfd; }
+.collapsible > summary { padding: 14px 16px; color: #344054; font-weight: 750; cursor: pointer; }
+.collapsible > .collapsible-body { padding: 0 16px 16px; }
+.pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.pair-choice { padding: 0 !important; overflow: hidden; border: 2px solid var(--test-border) !important; background: #fff !important; color: var(--test-text) !important; }
+.pair-choice:hover { border-color: var(--test-primary) !important; }
+.pair-choice img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #eef1f5; }
+.pair-choice span { display: block; padding: 12px; }
+.progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--test-neutral); }
+.progress-track > span { display: block; height: 100%; background: var(--test-primary); transition: width .2s ease; }
 
 .panel[data-test]::before {
   content: attr(data-test);
@@ -122,6 +138,7 @@ pre { border: 1px solid #253044; }
   .dev-nav { grid-template-columns: 1fr 1fr; }
   .dev-nav-link { padding: 9px 10px; }
   .panel { padding: 19px !important; }
+  .pair-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 460px) {

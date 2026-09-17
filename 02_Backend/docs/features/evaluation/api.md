@@ -496,7 +496,9 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | `/api/rankings/*` 응답 | `pageOf` 번호 페이지 | cursor 목록 | 프론트 `RankPageSchema`를 cursor envelope로 바꾼다 |
 | 세션 자동 완료 | mock은 target 도달 시 자동 | 프론트가 `finish` 호출 | 프론트 `playStore`가 빈 `pairs`나 target 도달 시 `finish` |
 
-## 11. 구현 완료 — local 전용 Rating 검증 API
+## 11. 삭제된 local 전용 Rating 진단 API 기록
+
+> 현재 구현에서는 제거됐다. Rating은 실제 투표의 `pick` 처리와 결과에서 검증하며 아래 경로는 제공하지 않는다. 이 절은 과거 진단 계약을 추적하기 위한 기록이다.
 
 커밋 계획 2번(Rating 정수 Elo 계산기)과 함께 구현됐다. 실제 `RatingCalculator` 빈을 호출하므로 업무 API가 나중에 같은 빈으로 계산한 값과 항상 같다. `@Profile("local")`이라 prod에는 Controller가 등록되지 않고 경로는 404(`RESOURCE_NOT_FOUND`)다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다.
 
@@ -657,7 +659,9 @@ GET /dev/rating/expected?diffPoints=5000
 | 1000.007 vs 1000.000 | 양쪽 `diffPoints = 0` | 0 방향 절단 |
 | 테이블 해시 | `9cc5b651…6cf5` | `EloParameters.V1` |
 
-## 12. 구현 완료 — local 전용 Play Session 검증 API
+## 12. 삭제된 local 전용 Play Session 진단 API 기록
+
+> 현재 구현에서는 `/dev/play-test` HTML만 남고 아래 `/dev/play/**` 우회 API는 제거됐다. 화면은 인증된 사용자의 실제 `/api/play/**` 업무 API만 호출한다. 이 절은 과거 진단 계약을 추적하기 위한 기록이다.
 
 커밋 계획 3번(Redis Play Session·Pair 저장소)과 5-1(실제 후보 조회)로 구현됐다. `RedisPlaySessionStore`, `PairDrawer`, 그리고 PostgreSQL의 공개 작품(`ACTIVE`, 비숨김, 대표 스타일 일치)을 읽는 `JdbcPairCandidateSource`·`JdbcArtworkSummaryLookup`을 쓴다. 가짜 후보는 없다. 이미지 URL은 artwork 모듈의 Presigned GET URL(10분)이며 응답마다 새로 발급한다. `@Profile("local")`이라 prod에는 등록되지 않는다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다. 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다. 업무 API의 블라인드 규칙(1절)과 다르다.
 
