@@ -61,22 +61,20 @@ function sortForBadge(rows) {
  * 인원은 `ceil(전체 × ratio)` 이고 최소 1명이다 — 작품이 적은 시즌에서 0명이 되면
  * 그 스타일은 영영 멘토가 안 생긴다.
  *
- * **컷에 걸친 동점은 함께 받는다.** 표와 경기 수가 똑같은데 workId 가 작다는 이유로
- * 한쪽만 주면 설명할 수 없다. 그래서 배지 수가 10% 를 넘을 수 있다.
+ * **정확히 cut 명이다.** sortForBadge 가 workId 까지 세 단계로 가르므로 동점이
+ * 남지 않는다 — 표와 경기 수가 같아도 순서가 정해지고, 컷 아래는 받지 못한다.
+ *
+ * 2026-09-17 결정. 그 전에는 컷에 걸친 동점을 함께 줘서 배지가 10% 를 넘을 수
+ * 있었다. 「표 → 경기 → workId」 로 동점을 처리하기로 하면서 걷어냈다.
+ * 표·경기가 같은데 6위는 받고 7위는 못 받는 경우가 생기는데, 순서 규칙이
+ * 공개돼 있고 CSV 로 재현되므로 설명할 수 있다.
  */
 function badgeList(rows, ratio = BADGE_TOP_RATIO) {
   const sorted = sortForBadge(rows);
-  if (sorted.length === 0) return { sorted, cut: 0, badges: [], tied: 0 };
+  if (sorted.length === 0) return { sorted, cut: 0, badges: [] };
 
   const cut = Math.max(1, Math.ceil(sorted.length * ratio));
-  const last = sorted[cut - 1];
-
-  let end = cut;
-  while (end < sorted.length && sorted[end].votes === last.votes && sorted[end].matches === last.matches) {
-    end += 1;
-  }
-
-  return { sorted, cut, badges: sorted.slice(0, end), tied: end - cut };
+  return { sorted, cut, badges: sorted.slice(0, cut) };
 }
 
 module.exports = { BADGE_TOP_RATIO, voteCounts, sortForBadge, badgeList };
