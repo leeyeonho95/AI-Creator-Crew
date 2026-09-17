@@ -1,0 +1,30 @@
+# -*- coding: utf-8 -*-
+"""공용 설정 — 환경변수 한 곳.
+
+**배포처가 정해지지 않아도 코드가 안 바뀌게** 하는 것이 목적이다.
+GPU 가 있는 별도 서버든, ml 컨테이너(CPU 2GB)든, 여기 값만 달라진다.
+"""
+import os
+
+SCHEMA_VERSION = "0.2"
+
+# backend 만 부르게 한다. 빈 값이면 인증이 꺼진다 — **운영에서는 반드시 채운다.**
+# AI 서버를 별도 호스트에 두면 컨테이너 네트워크가 막아주지 않으므로 더 중요해진다.
+INTERNAL_KEY = os.getenv("INTERNAL_KEY", "")
+
+MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "")
+DOWNLOAD_TIMEOUT = float(os.getenv("DOWNLOAD_TIMEOUT", "10"))
+
+# mock | clip
+#
+# ⚠️ compose 의 기본값은 **mock** 이어야 한다. clip 으로 두면 2GB 컨테이너에서
+#    ViT-L/14(1.7GB)를 받다 죽고, 배포 Verify 가 실패해 자동 롤백이 돈다.
+BACKEND = os.getenv("MODEL_BACKEND", "clip")
+
+# AI 서버에 GPU 가 있으므로 큰 쪽을 기본으로 둔다.
+# CPU 로 옮길 일이 생기면 openai/clip-vit-base-patch32 (350MB) 로 내린다 — 코드는 그대로다.
+CLIP_MODEL = os.getenv("CLIP_MODEL", "openai/clip-vit-large-patch14")
+
+# 운영에서는 backend 가 컨테이너 네트워크로만 부르므로 CORS 가 필요 없다.
+# 프로토타입 페이지를 file:// 로 열면 Origin 이 null 이라 막히므로 개발에서만 연다.
+ALLOW_CORS = os.getenv("ALLOW_CORS") == "1"

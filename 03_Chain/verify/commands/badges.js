@@ -91,10 +91,10 @@ async function run(opts, address) {
 
   // ── 2단계. 표를 센다 ──────────────────────────────────────
   const rows = voteCounts(computed.normalized);
-  const { sorted, cut, badges, tied } = badgeList(rows, BADGE_TOP_RATIO);
+  const { sorted, cut, badges } = badgeList(rows, BADGE_TOP_RATIO);
 
   console.log(`  ✅ 봉인된 로그와 같다. 아래는 이 로그에서 직접 센 결과다.\n`);
-  console.log(`  작품 ${sorted.length} · 배지 ${badges.length} (상위 ${Math.round(BADGE_TOP_RATIO * 100)}% = ${cut}${tied > 0 ? `, 동점 ${tied} 포함` : ""})\n`);
+  console.log(`  작품 ${sorted.length} · 배지 ${badges.length} (상위 ${Math.round(BADGE_TOP_RATIO * 100)}% → 올림 = ${cut})\n`);
 
   console.log(`  순위  작품      표    경기   배지`);
   console.log(`  ──────────────────────────────────`);

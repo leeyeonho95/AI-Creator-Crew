@@ -18,19 +18,19 @@
   <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
   <rect x="60" y="40" width="120" height="48" rx="4" class="box"/>
   <text class="th" x="120" y="60" text-anchor="middle">차민지</text>
-  <text class="ts" x="120" y="78" text-anchor="middle">0xe03bE1…</text>
+  <text class="ts" x="120" y="78" text-anchor="middle">0xAA11bb…</text>
 
   <rect x="200" y="40" width="120" height="48" rx="4" class="box"/>
   <text class="th" x="260" y="60" text-anchor="middle">이연호</text>
-  <text class="ts" x="260" y="78" text-anchor="middle">0x08a36f…</text>
+  <text class="ts" x="260" y="78" text-anchor="middle">0xBB22cc…</text>
 
   <rect x="340" y="40" width="120" height="48" rx="4" class="box"/>
   <text class="th" x="400" y="60" text-anchor="middle">멘티 A</text>
-  <text class="ts" x="400" y="78" text-anchor="middle">0x5a9852…</text>
+  <text class="ts" x="400" y="78" text-anchor="middle">0xCC33dd…</text>
 
   <rect x="480" y="40" width="120" height="48" rx="4" class="box"/>
   <text class="th" x="540" y="60" text-anchor="middle">멘토 B</text>
-  <text class="ts" x="540" y="78" text-anchor="middle">0x82ABC7…</text>
+  <text class="ts" x="540" y="78" text-anchor="middle">0xDD44ee…</text>
 
   <line class="arr" x1="120" y1="96" x2="260" y2="140" marker-end="url(#a)"/>
   <line class="arr" x1="260" y1="96" x2="300" y2="140" marker-end="url(#a)"/>
@@ -43,11 +43,11 @@
 
   <rect x="200" y="210" width="260" height="96" rx="4" class="box"/>
   <text class="ts" x="216" y="232">컨트랙트 안의 장부</text>
-  <text class="ts" x="216" y="256">0xe03bE1…</text>
+  <text class="ts" x="216" y="256">0xAA11bb…</text>
   <text class="ts" x="444" y="256" text-anchor="end">0 CREW</text>
-  <text class="ts" x="216" y="276">0x08a36f…</text>
+  <text class="ts" x="216" y="276">0xBB22cc…</text>
   <text class="ts" x="444" y="276" text-anchor="end">66 CREW</text>
-  <text class="ts" x="216" y="296">0x82ABC7…</text>
+  <text class="ts" x="216" y="296">0xDD44ee…</text>
   <text class="ts" x="444" y="296" text-anchor="end">39 CREW</text>
 
   <text class="th" x="40" y="348">블록체인 하나 위에 컨트랙트 5개</text>

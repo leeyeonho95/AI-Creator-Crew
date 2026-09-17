@@ -74,7 +74,7 @@ test("인원은 ceil(전체 × 10%) 이고 최소 1명이다", () => {
 
 /* 컷에 걸친 동점은 함께 받는다. 표와 경기 수가 똑같은데 workId 가 작다는 이유로
    한쪽만 주면 설명할 수 없다 — 배지는 멘토 자격으로 이어지고 거기엔 돈이 걸린다. */
-test("컷에 걸친 동점은 함께 받는다", () => {
+test("컷에 걸친 동점도 workId 로 가른다 — 함께 주지 않는다", () => {
   const rows = [
     { workId: "1", votes: 10, matches: 20 },
     { workId: "2", votes: 9, matches: 20 },
@@ -82,11 +82,13 @@ test("컷에 걸친 동점은 함께 받는다", () => {
     { workId: "4", votes: 8, matches: 20 },
     ...Array.from({ length: 16 }, (_, i) => ({ workId: String(100 + i), votes: 1, matches: 20 })),
   ];
-  const { cut, badges, tied } = badgeList(rows); // 20작품 → 컷 2
+  const { cut, badges } = badgeList(rows); // 20작품 → 컷 2
 
   assert.equal(cut, 2);
-  assert.equal(tied, 1);
-  assert.deepEqual(badges.map((b) => b.workId), ["1", "2", "3"]);
+  // 표·경기가 완전히 같아도 workId 가 가른다. 3번은 못 받는다.
+  // 2026-09-17 결정 — 예전에는 컷에 걸친 동점을 함께 줬다.
+  assert.equal(badges.length, 2);
+  assert.deepEqual(badges.map((b) => b.workId), ["1", "2"]);
 });
 
 test("경기 수가 다르면 동점이 아니다 — 컷에서 갈린다", () => {
@@ -96,9 +98,8 @@ test("경기 수가 다르면 동점이 아니다 — 컷에서 갈린다", () =
     { workId: "3", votes: 9, matches: 20 }, // 표는 같지만 경기가 적다
     ...Array.from({ length: 17 }, (_, i) => ({ workId: String(100 + i), votes: 1, matches: 20 })),
   ];
-  const { badges, tied } = badgeList(rows);
+  const { badges } = badgeList(rows);
 
-  assert.equal(tied, 0);
   assert.deepEqual(badges.map((b) => b.workId), ["1", "2"]);
 });
 
@@ -112,11 +113,10 @@ test("빈 시즌이면 배지가 없다", () => {
    보여줄 결과가 달라진다는 뜻이라 고정한다. */
 test("골든 픽스처의 배지 — 60작품 중 6개", () => {
   const c = golden();
-  const { sorted, cut, badges, tied } = badgeList(voteCounts(c.normalized), BADGE_TOP_RATIO);
+  const { sorted, cut, badges } = badgeList(voteCounts(c.normalized), BADGE_TOP_RATIO);
 
   assert.equal(sorted.length, 60);
   assert.equal(cut, 6);
-  assert.equal(tied, 0);
   assert.deepEqual(badges.map((b) => b.workId), ["46", "41", "38", "13", "19", "25"]);
 });
 
