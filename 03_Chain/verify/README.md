@@ -280,6 +280,69 @@ node scripts/seal-season.js --style 1 --season 1 --csv <경로>   무엇을 봉�
 영구히 검증 불능이 되므로 `--send` 만으로는 안 되고 `--i-know-its-real` 을 같이
 줘야 한다. 데모 번호에는 요구하지 않는다.
 
+## 봉인된 시즌 목록은 체인에서 읽는다 — 백엔드 API 가 필요 없다
+
+`SeasonSealed` 이벤트에 봉인값이 **그대로 들어 있다.** 목록을 긁으면 `getSeason` 을
+따로 부를 것도 없다.
+
+```solidity
+event SeasonSealed(
+    bytes32 indexed seasonKey, uint8 indexed styleId, uint32 seasonNo,
+    bytes32 datasetRoot, bytes32 eloParamsHash, bytes32 rankingHash, uint40 sealedAt
+);
+```
+
+```js
+const { deployBlocks, contracts } = require("../contracts/deployments/ssafy.json");
+provider.getLogs({
+  address: contracts.SeasonRegistry,
+  topics: [ethers.id("SeasonSealed(bytes32,uint8,uint32,bytes32,bytes32,bytes32,uint40)")],
+  fromBlock: deployBlocks.SeasonRegistry,   // ★ 0 을 쓰지 말 것
+  toBlock: "latest",
+});
+```
+
+### ★ `fromBlock` 을 0 으로 두면 브라우저에서 못 쓴다
+
+2026-09-17 실측 (봉인 5건, 싸피 체인 11,295,715 블록 시점):
+
+```
+fromBlock: 0                    35,562 ms     ← 사용자는 멈춘 줄 안다
+fromBlock: 11235380 (실측 배포)      362 ms
+```
+
+**느린 원인은 로그 개수가 아니라 스캔 범위다.** 같은 5건인데 100배 차이가 난다.
+`styleId` 로 필터를 걸어도 35,070 ms 였다 — 인덱스 필터는 결과를 거를 뿐
+스캔 범위를 줄이지 않는다.
+
+### 🔴 값을 추측하지 말 것 — 틀려도 에러가 안 난다
+
+```
+너무 작게    느려질 뿐. 결과는 맞다
+너무 크게    앞쪽 시즌이 목록에서 사라진다 — 에러가 아니라 빈 칸
+```
+
+실제로 이 문서를 쓰면서 `11269000` 으로 짐작했는데 실측값보다 **33,620 블록 높았다.**
+그 사이에 봉인된 시즌이 없어서 우연히 맞았을 뿐이다.
+
+그래서 `deployments/ssafy.json` 의 `deployBlocks` 를 쓴다. 프론트도 리스너도 같은
+값을 보게 하려는 것이다. **재배포하면 그 값도 같이 고쳐야 한다.**
+
+> `deployedAt` 은 마지막 배포 **실행** 시각이라 이 블록들과 맞지 않는다. 컨트랙트가
+> 9/10 ~ 9/14 에 걸쳐 따로 올라갔는데 그 필드는 매번 덮어써진다. 스캔 시작점으로
+> `deployedAt` 을 쓰면 안 된다.
+
+### 그래서 백엔드에 요청할 것은 경기 데이터뿐이다
+
+```
+봉인된 시즌 목록          체인      이벤트로 읽는다
+datasetRoot 등 봉인값 7종  체인      이벤트에 들어 있다
+경기 로그 (투표 기록)      백엔드    체인에 없다 — 머클루트만 박혀 있다
+```
+
+검증 화면이 **우리 서버가 준 `datasetRoot`** 를 쓰면 안 된다. 우리가 보낸 값과
+우리가 보낸 CSV 를 비교하는 꼴이라 아무것도 증명하지 못한다. 체인에서 읽어야 한다.
+
 ## 봉인 3건 한 번에 확인 — 언제 돌려야 하나
 
 ```bash
