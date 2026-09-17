@@ -21,7 +21,9 @@ REPO_ROOT="$(dirname "$INFRA_DIR")"
 DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
-APP_SERVICES="frontend backend ml chain-listener"
+#
+# ml 은 여기 없다. 아래 CHECK_SERVICES 를 볼 것.
+APP_SERVICES="frontend backend chain-listener"
 
 # 배포하지 않고 테스트만 돌리는 대상.
 #
@@ -29,7 +31,12 @@ APP_SERVICES="frontend backend ml chain-listener"
 # Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 hardhat test 를 돌려
 # "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 # 배포는 사람이 hardhat 으로 직접 한다 (가스비가 든다).
-CHECK_SERVICES="contracts"
+#
+# 05_ML 은 사정이 다르다. Dockerfile 이 있어서 그대로 두면 파이프라인이 자동으로
+# 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
+# (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
+# 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
+CHECK_SERVICES="contracts ml"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
 BASE_SERVICES="postgres redis minio"
 
@@ -79,10 +86,14 @@ service_exists() {
     [ -f "${REPO_ROOT}/${dir}/Dockerfile" ]
 }
 
-# 검사 전용 대상은 Dockerfile 이 없다. package.json 으로 판정한다.
+# 검사 전용 대상은 Dockerfile 로 판정하지 않는다.
+#
+# contracts 는 Dockerfile 이 있으면 안 되는 쪽이고(온체인 코드),
+# ml 은 Dockerfile 이 있는데도 배포하지 않는 쪽이다. 판정 기준이 같을 수 없다.
+# 각 언어의 의존성 선언 파일을 본다.
 check_service_exists() {
     local dir; dir="$(service_dir "$1")"
-    [ -f "${REPO_ROOT}/${dir}/package.json" ]
+    [ -f "${REPO_ROOT}/${dir}/package.json" ] || [ -f "${REPO_ROOT}/${dir}/requirements.txt" ]
 }
 
 # ENV_NAME(dev|prod)을 받아 배포에 필요한 경로/이름을 전역으로 세팅한다.

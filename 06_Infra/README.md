@@ -148,23 +148,35 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | --- | --- |
 | `01_Frontend/**` | frontend |
 | `02_Backend/**` | backend |
-| `05_ML/**` | ml |
 | `03_Chain/listener/**` | chain-listener |
+| **`05_ML/**`** | **테스트만** — 배포하지 않는다 |
 | **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
 
 ### 배포하지 않고 검사만 하는 대상
 
-`03_Chain/contracts` 는 컨테이너가 아니라 **온체인에 배포되는 코드**다.
+둘이다. 이유가 서로 다르다.
+
+**`03_Chain/contracts`** 는 컨테이너가 아니라 **온체인에 배포되는 코드**다.
 Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 `hardhat test` 를 돌려
 "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 
 로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로 개인키도 가스비도 필요 없다.
 실제 배포는 사람이 `03_Chain/contracts` 에서 직접 한다.
 
+**`05_ML`** 은 반대다. Dockerfile 이 **있는데도** 배포하지 않는다.
+AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계이기 때문이다 (2026-09-17).
+그냥 두면 Dockerfile 이 있다는 이유만으로 파이프라인이 자동으로 집어가므로
+명시적으로 `CHECK_SERVICES` 에 넣어 막는다. `pytest` 는 그대로 돈다.
+
+> 별도 호스트 계획에는 아직 **확인되지 않은 전제**가 있다. 교육망 GPU 서버는
+> EC2 에서 `Connection timed out` 으로 실측됐다 (`05_ML/README.md`).
+> 배포처가 이 서버로 정해지면 `CHECK_SERVICES` 에서 `APP_SERVICES` 로 옮긴다.
+
 `scripts/lib.sh` 의 `CHECK_SERVICES` 가 이 목록이다.
-판정 기준도 다르다 — 배포 대상은 `Dockerfile`, 검사 대상은 `package.json` 이다.
+판정 기준도 다르다 — 배포 대상은 `Dockerfile`, 검사 대상은
+`package.json` 또는 `requirements.txt` 다.
 
 `Dockerfile` 이 없는 서비스는 자동으로 제외된다.
 그래서 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돈다.
@@ -299,7 +311,7 @@ bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
 | --- | --- | --- |
 | frontend | `01_Frontend/Dockerfile` | 빌드 인자 `BASE_PATH`, `VITE_API_BASE` 를 받을 것. 결과물을 nginx로 **80 포트**에 서빙 |
 | backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /actuator/health` 가 200 (actuator 는 nginx 로 외부에 열지 않는다) |
-| ml | `05_ML/Dockerfile` | 8000 포트. 호스트에 노출되지 않는다 |
+| ml | `05_ML/` | **배포하지 않는다.** 별도 호스트 예정. `pytest` 만 돈다 |
 | chain-listener | `03_Chain/listener/Dockerfile` | 포트 없음 |
 | contracts | `03_Chain/contracts/` | **Dockerfile 을 만들지 않는다.** `npm test` 가 통과하면 된다 |
 
