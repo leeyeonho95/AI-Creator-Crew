@@ -451,6 +451,63 @@ DEV_ONLY_SERVICES="test"
 `ENV_NAME` 이 정해지기 전(`changed-services.sh`)에는 통과시킨다.
 그 단계는 환경을 모르고, 실제 차단은 `resolve_env` 이후에 일어난다.
 
+### OAuth 로그인이 안 될 때
+
+배포 스택에는 로컬 전용 로그인(`/api/auth/local/login`)이 없다. `@Profile("local")` 이라
+`SPRING_PROFILES_ACTIVE=prod` 로 뜨는 dev·prod 어디에도 존재하지 않는다.
+**실제 OAuth 만 쓸 수 있다.**
+
+백엔드가 제공자마다 세 개씩, 모두 아홉 개를 요구한다.
+
+```yaml
+# application.yml
+client-id:     ${SSAFY_CLIENT_ID:}                                    # 기본값이 빈 문자열
+client-secret: ${SSAFY_CLIENT_SECRET:}
+redirect-uri:  ${SSAFY_REDIRECT_URI:http://localhost:8080/...}        # 기본값이 localhost
+```
+
+2026-09-17까지 compose 는 `*_LOGIN_SUCCESS_URI` 만 넘기고 이 아홉 개를 하나도 주지 않았다.
+그래서 배포 환경의 로그인은 **시작조차 되지 않았다.**
+
+```java
+// SsafyOAuthController
+private void requireConfigured() {
+    if (!properties.configured()) {
+        throw new IllegalStateException("SSAFY OAuth credentials are not configured");
+    }
+}
+```
+
+`GET /api/auth/{provider}/login` 이 500 으로 끝난다. 제공자 화면까지 가지도 못한다.
+**컨테이너는 healthy 하고 다른 API 도 전부 멀쩡하다.** 헬스체크로는 절대 잡히지 않는 종류다.
+
+이제 compose 가 아홉 개를 모두 넘긴다. `.env` 에는 여섯 개만 채우면 된다 —
+`redirect-uri` 는 `PUBLIC_BASE_URL` 에서 만든다.
+
+```bash
+SSAFY_CLIENT_ID=...
+SSAFY_CLIENT_SECRET=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+KAKAO_CLIENT_ID=...
+KAKAO_CLIENT_SECRET=...
+```
+
+손으로 여섯 줄을 적으면 dev 와 prod 중 한쪽이 반드시 어긋나기 때문이다.
+
+| | redirect_uri |
+| --- | --- |
+| dev | `https://j15a302.p.ssafy.io/dev/api/auth/<제공자>/callback` |
+| prod | `https://j15a302.p.ssafy.io/api/auth/<제공자>/callback` |
+
+nginx 가 `/dev` 를 떼고 넘기므로 백엔드는 양쪽 모두 `/api/auth/...` 로 받는다.
+
+**이 주소가 각 제공자 콘솔에도 똑같이 등록돼 있어야 한다.** 한 글자만 달라도
+`redirect_uri_mismatch` 로 거부된다. 인프라 설정만으로 끝나지 않는 부분이다.
+
+쓰지 않는 제공자는 비워 둔다. 그 제공자 로그인만 500 이 나고 나머지는 동작한다.
+셋 다 비면 `validate_env` 가 경고한다(배포는 막지 않는다).
+
 ### 체인 설정이 바뀌었을 때
 
 `03_Chain` 이 배포 네트워크를 옮기거나 컨트랙트를 새로 배포하면

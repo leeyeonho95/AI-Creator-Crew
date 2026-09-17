@@ -255,6 +255,15 @@ validate_env() {
             errors=$((errors + 1)) ;;
     esac
 
+    # OAuth 자격증명. 배포를 막지는 않는다 — 제공자를 하나만 쓰는 구성도 정상이다.
+    # 다만 셋 다 비면 로그인이 아예 불가능하고, 그 상태로도 컨테이너는 healthy 하며
+    # 다른 API 도 멀쩡해서 "왜 로그인만 안 되지"로 한참 헤매게 된다.
+    # 그 경우는 반드시 눈에 띄게 알린다.
+    if [ -z "$(env_value SSAFY_CLIENT_ID)$(env_value GOOGLE_CLIENT_ID)$(env_value KAKAO_CLIENT_ID)" ]; then
+        warn "${ENV_FILE}: OAuth CLIENT_ID 가 셋 다 비어 있다 — 로그인이 동작하지 않는다"
+        warn "    GET /api/auth/<제공자>/login 이 500 으로 끝난다 (requireConfigured)"
+    fi
+
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.
     if grep -q 'change-me' "$ENV_FILE" 2>/dev/null; then

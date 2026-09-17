@@ -201,6 +201,33 @@ services:
       #   dev  : https://j15a302.p.ssafy.io/dev
       #   prod : https://j15a302.p.ssafy.io
       # 경로는 01_Frontend/src/shared/config/routes.ts 에 실재하는 것만 쓴다.
+      # OAuth 제공자 자격증명.
+      #
+      # 이 아홉 개가 없으면 로그인이 **시작조차 되지 않는다.**
+      # application.yml 의 기본값이 client-id 는 빈 문자열,
+      # redirect-uri 는 http://localhost:8080/... 이라서
+      # SsafyOAuthController.requireConfigured() 가 IllegalStateException 을 던지고
+      # GET /api/auth/{provider}/login 이 500 으로 끝난다.
+      # 컨테이너는 healthy 하고 다른 API 도 멀쩡해서 원인이 잘 안 보인다.
+      #
+      # redirect-uri 는 PUBLIC_BASE_URL 에서 만든다. 손으로 여섯 줄을 적으면
+      # dev 와 prod 중 한쪽이 반드시 어긋난다.
+      #   dev  : https://j15a302.p.ssafy.io/dev/api/auth/ssafy/callback
+      #   prod : https://j15a302.p.ssafy.io/api/auth/ssafy/callback
+      # nginx 가 /dev 를 떼고 넘기므로 백엔드는 양쪽 모두 /api/auth/... 로 받는다.
+      #
+      # **이 주소는 각 제공자 콘솔에도 똑같이 등록돼 있어야 한다.**
+      # 한 글자라도 다르면 redirect_uri_mismatch 로 거부된다. 인프라만으로 끝나지 않는다.
+      SSAFY_CLIENT_ID: ${SSAFY_CLIENT_ID:-}
+      SSAFY_CLIENT_SECRET: ${SSAFY_CLIENT_SECRET:-}
+      SSAFY_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/ssafy/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/google/callback
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      KAKAO_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/kakao/callback
+
       SSAFY_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
       SSAFY_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
       GOOGLE_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
