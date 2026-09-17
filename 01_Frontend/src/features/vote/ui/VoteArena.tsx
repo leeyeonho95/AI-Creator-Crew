@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MIN_RATIO, commonArea, fitToArea } from '@/shared/lib/fitArea'
-import { Frame } from '@/shared/ui/Frame'
+import { FRAME_CHROME, Frame } from '@/shared/ui/Frame'
 import type { Pair } from '@/shared/api/schema'
 
 /* 두 장을 나란히 놓는다.
@@ -30,15 +30,30 @@ interface VoteArenaProps {
   /** 화면 한복판이 아니라 긴 페이지 중간에 끼워 넣을 때 쓸 높이.
    *  안 주면 「여기서 화면 아래까지」를 다 쓴다 — 투표 화면의 동작이다 */
   maxHeight?: number
+  /** 아래 화살표 버튼을 뺀다.
+   *
+   *  이건 **그림을 누르는 것과 똑같은 일을 하는 두 번째 버튼**이다
+   *  (`aria-hidden`, `tabIndex=-1`). 투표 화면에서는 시선이 두 장 사이를
+   *  오가느라 어디를 눌러야 할지가 안 보여서 과녁을 하나 더 둔다.
+   *
+   *  랜딩 체험판은 다르다. 「어느 쪽이 더 마음에 드나요」를 바로 위에
+   *  적어두고, 화면을 훑어 내려가는 중이라 과녁이 두 개면 그만큼만
+   *  길어진다. 거기서는 그림을 누르게 둔다. */
+  hidePicker?: boolean
 }
 
-export function VoteArena({ pair, onPick, disabled, maxHeight }: VoteArenaProps) {
+export function VoteArena({ pair, onPick, disabled, maxHeight, hidePicker }: VoteArenaProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const box = useArenaBox(wrapRef, maxHeight)
   const [hover, setHover] = useState<'a' | 'b' | null>(null)
 
-  // 두 작품이 같은 면적으로, 각자 비율을 지킨 채 상자에 들어가는 값
-  const area = commonArea(pair.a, pair.b, box)
+  /* 두 작품이 같은 면적으로, 각자 비율을 지킨 채 들어가는 값.
+   *
+   * **액자 안쪽으로 잰다.** 바깥 치수로 재면 몰딩과 매트가 먹는 62px 만큼
+   * 넘쳐서, 가로로 긴 작품만 상자에 눌린다. 실제로 그랬다 —
+   * 680×453 으로 계산된 것이 618 로 찌그러져 면적이 10% 작아졌고,
+   * 그 차이가 그대로 승패에 섞이고 있었다. */
+  const area = commonArea(pair.a, pair.b, { width: box.innerWidth, height: box.innerHeight })
   const fitA = fitToArea(pair.a, area)
   const fitB = fitToArea(pair.b, area)
 
@@ -99,30 +114,33 @@ export function VoteArena({ pair, onPick, disabled, maxHeight }: VoteArenaProps)
         </Slot>
       </div>
 
-      <div className="flex justify-center gap-4 sm:gap-8" style={{ marginTop: BUTTON_GAP }}>
-        <Slot width={box.width}>
-          <PickButton
-            side="a"
-            dimmed={hover === 'b'}
-            active={hover === 'a'}
-            onEnter={() => setHover('a')}
-            onLeave={() => setHover(null)}
-            onClick={() => !disabled && onPick(pair.a.workId)}
-            disabled={disabled}
-          />
-        </Slot>
-        <Slot width={box.width}>
-          <PickButton
-            side="b"
-            dimmed={hover === 'a'}
-            active={hover === 'b'}
-            onEnter={() => setHover('b')}
-            onLeave={() => setHover(null)}
-            onClick={() => !disabled && onPick(pair.b.workId)}
-            disabled={disabled}
-          />
-        </Slot>
-      </div>
+      {/* 없앨 때는 줄째로 없앤다. 버튼만 감추면 그 높이가 빈칸으로 남는다 */}
+      {!hidePicker && (
+        <div className="flex justify-center gap-4 sm:gap-8" style={{ marginTop: BUTTON_GAP }}>
+          <Slot width={box.width}>
+            <PickButton
+              side="a"
+              dimmed={hover === 'b'}
+              active={hover === 'a'}
+              onEnter={() => setHover('a')}
+              onLeave={() => setHover(null)}
+              onClick={() => !disabled && onPick(pair.a.workId)}
+              disabled={disabled}
+            />
+          </Slot>
+          <Slot width={box.width}>
+            <PickButton
+              side="b"
+              dimmed={hover === 'a'}
+              active={hover === 'b'}
+              onEnter={() => setHover('b')}
+              onLeave={() => setHover(null)}
+              onClick={() => !disabled && onPick(pair.b.workId)}
+              disabled={disabled}
+            />
+          </Slot>
+        </div>
+      )}
     </div>
   )
 }
@@ -255,7 +273,9 @@ function PickButton({
  *  ResizeObserver 를 쓰는 이유는 observe() 하는 순간 한 번 발화해서
  *  마운트 직후 값을 확실히 잡아주기 때문이다. */
 function useArenaBox(ref: React.RefObject<HTMLDivElement | null>, maxHeight?: number) {
-  const [box, setBox] = useState({ width: 420, height: 480 })
+  /* width/height 는 **액자 바깥**, innerWidth/innerHeight 는 **작품이 놓이는 안쪽**.
+     둘을 같이 돌려주는 이유는 쓰는 쪽에서 빼먹지 않게 하기 위해서다 */
+  const [box, setBox] = useState({ width: 420, height: 480, innerWidth: 374, innerHeight: 434 })
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -274,9 +294,18 @@ function useArenaBox(ref: React.RefObject<HTMLDivElement | null>, maxHeight?: nu
       // 남는 세로를 그대로 잡아두면 좁은 화면에서 이미지 위로 빈 공간만 길어진다.
       const height = Math.max(160, Math.min(usable, width / MIN_RATIO))
 
+      // 매트 폭이 sm 에서 넓어진다. 화면 폭으로 갈린다
+      const chrome = window.innerWidth < 640 ? FRAME_CHROME.wall.base : FRAME_CHROME.wall.sm
+      const innerWidth = Math.max(40, width - chrome)
+      const innerHeight = Math.max(40, height - chrome)
+
       // 같은 값이면 상태를 안 바꾼다. 상자 높이가 컨테이너 높이를 정하므로
       // 매번 새 객체를 주면 ResizeObserver 와 물려서 계속 돈다
-      setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
+      setBox((prev) =>
+        prev.width === width && prev.height === height
+          ? prev
+          : { width, height, innerWidth, innerHeight },
+      )
     }
 
     measure()

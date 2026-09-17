@@ -172,7 +172,7 @@ function Review({
       </div>
 
       <div className="space-y-4">
-        <Section title="자동 판정" hint="경계 구간만 사람에게 옵니다">
+        <Section title="자동 판정">
           <div className="space-y-1.5">
             <Score label="선정성" value={item.scores.sexual} />
             <Score label="폭력성" value={item.scores.violence} />

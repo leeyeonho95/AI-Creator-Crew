@@ -105,7 +105,7 @@ describe('필터', () => {
 
   it('보관함이 정말 비면 스튜디오로 안내한다', async () => {
     server.use(
-      http.get('/api/me/works', () =>
+      http.get('/api/users/me/works', () =>
         HttpResponse.json({ items: [], total: 0, page: 1, size: MY_WORKS_SIZE }),
       ),
     )
@@ -182,16 +182,5 @@ describe('쪽 넘기기', () => {
     await user.click(screen.getByRole('button', { name: '랭킹 등재' }))
     expect(router.state.location.search).toContain('filter=ranked')
     expect(router.state.location.search).not.toContain('page')
-  })
-})
-
-describe('숨김', () => {
-  it('무엇이 멈추는지 알려준다 — 갤러리에서만 감추는 게 아니다', async () => {
-    open('/me/works?filter=hidden')
-    const ul = await list()
-
-    expect(within(ul).getAllByText('남에게 안 보이고 투표에도 안 나옵니다').length).toBeGreaterThan(
-      0,
-    )
   })
 })

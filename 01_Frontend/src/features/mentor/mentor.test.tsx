@@ -57,7 +57,7 @@ describe('SC-19 멘토 자격', () => {
     const c = mentorCredentials(h)[0]!
 
     const counted = WORKS.filter(
-      (w) => workDetail(w.workId)!.creator.handle === h && w.styleId === c.styleId,
+      (w) => workDetail(w.workId)!.creator.userId === h && w.styleId === c.styleId,
     )
 
     expect(counted).toHaveLength(c.works)
@@ -70,7 +70,7 @@ describe('SC-19 멘토 자격', () => {
   it('다른 스타일의 배지를 합치지 않는다', () => {
     for (const h of mentorHandles()) {
       const granted = new Set(mentorCredentials(h).map((c) => c.styleId))
-      const mine = WORKS.filter((w) => workDetail(w.workId)!.creator.handle === h)
+      const mine = WORKS.filter((w) => workDetail(w.workId)!.creator.userId === h)
 
       for (const s of STYLES) {
         const inStyle = mine.filter((w) => w.styleId === s.id)
@@ -96,9 +96,9 @@ describe('SC-19 멘토 자격', () => {
     const seen = new Map<string, boolean>()
     for (const w of WORKS) {
       const d = workDetail(w.workId)!
-      const before = seen.get(d.creator.handle)
+      const before = seen.get(d.creator.userId)
       if (before !== undefined) expect(d.creator.isMentor).toBe(before)
-      seen.set(d.creator.handle, d.creator.isMentor)
+      seen.set(d.creator.userId, d.creator.isMentor)
     }
 
     for (const [handle, flag] of seen) expect(flag).toBe(isMentorHandle(handle))

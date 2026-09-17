@@ -77,7 +77,7 @@ export default function SignupPage() {
     // 가입 즉시 로그인 상태다. **갤러리로 보낸다.**
     // 전에는 업로드로 보냈는데, 아무것도 못 본 사람에게 빈 업로드 폼부터
     // 들이미는 꼴이었다. 명세도 「들어오면 먼저 둘러보고」다
-    navigate(PATH.HOME, { replace: true })
+    navigate(PATH.GALLERY, { replace: true })
   }
 
   return (

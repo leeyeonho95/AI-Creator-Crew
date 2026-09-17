@@ -2,6 +2,7 @@ import {
   decodeFunctionResult,
   encodeFunctionData,
   formatUnits,
+  getAddress,
   keccak256,
   parseUnits,
   toHex,
@@ -259,6 +260,28 @@ export function isUserRejectedError(error: unknown): error is ProviderRpcError {
   )
 }
 
+/* 표시용 주소 — EIP-55 체크섬.
+ *
+ * **서버와 지갑이 같은 주소를 다르게 적는다.** 백엔드는 소문자로 정규화해서
+ * 저장하고(대소문자만 다른 값이 중복으로 잡히지 않게), MetaMask 는 EIP-55
+ * 체크섬(대소문자 섞인 형태)으로 보여준다. 같은 주소인데 화면에서 달라 보이면
+ * 사용자는 「내 지갑이 아닌가」로 읽는다.
+ *
+ * 그래서 **그리기 직전에 한 번 체크섬으로 되돌린다.** 서버로 보낼 때는
+ * 그대로 소문자다 — 저장 형식은 저장하는 쪽이 정한다(linkWallet).
+ *
+ * 체크섬은 덤으로 오타도 잡는다. 한 글자가 바뀌면 대소문자 패턴이 어긋난다.
+ *
+ * 주소가 아닌 값이 들어오면 손대지 않고 돌려준다 — 여기서 던지면
+ * 주소 한 줄 때문에 화면이 통째로 빈다. */
+export function toDisplayAddress(address: string): string {
+  try {
+    return getAddress(address)
+  } catch {
+    return address
+  }
+}
+
 /* 주소를 줄여 쓴다.
  *
  * 42 자를 그대로 두면 줄을 넘기거나 옆 값을 밀어낸다. 앞 6 자와 뒤 4 자면
@@ -267,8 +290,9 @@ export function isUserRejectedError(error: unknown): error is ProviderRpcError {
  * **대조용으로 쓰라고 만든 게 아니다.** 같은 앞뒤를 가진 주소를 만드는 건
  * 어렵지 않으므로, 확인이 필요한 자리에는 전체를 복사하게 한다. */
 export function shortenAddress(address: string, lead = 6, tail = 4): string {
-  if (address.length <= lead + tail + 1) return address
-  return `${address.slice(0, lead)}…${address.slice(-tail)}`
+  const shown = toDisplayAddress(address)
+  if (shown.length <= lead + tail + 1) return shown
+  return `${shown.slice(0, lead)}…${shown.slice(-tail)}`
 }
 
 /* 연결 해제.

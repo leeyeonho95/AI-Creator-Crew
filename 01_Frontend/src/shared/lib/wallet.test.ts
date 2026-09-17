@@ -10,6 +10,7 @@ import {
   buildSpendTransaction,
   buildBalanceOfCalldata,
   shortenAddress,
+  toDisplayAddress,
   parseBalanceResult,
   addSsafyChain,
   watchCrewAsset,
@@ -353,6 +354,33 @@ describe('설치 감지와 계정 연결', () => {
     unsubscribe()
 
     expect(removeListenerMock).toHaveBeenCalledWith('accountsChanged', handler)
+  })
+})
+
+describe('toDisplayAddress — EIP-55 체크섬', () => {
+  /* 백엔드는 소문자로 저장하고 MetaMask 는 체크섬으로 보여준다.
+     그대로 두면 같은 주소가 화면에서 달라 보여 사용자가 의심한다.
+     차민지 공유 (2026-09-16) */
+  const lower = '0x2364449c3b15644e1196e63e6d563999fd077104'
+  const checksum = '0x2364449C3B15644e1196e63e6D563999fD077104'
+
+  it('소문자로 저장된 주소를 체크섬 형태로 되돌린다', () => {
+    expect(toDisplayAddress(lower)).toBe(checksum)
+  })
+
+  it('이미 체크섬이면 그대로다', () => {
+    expect(toDisplayAddress(checksum)).toBe(checksum)
+  })
+
+  it('주소가 아니면 손대지 않는다 — 여기서 던지면 화면이 통째로 빈다', () => {
+    expect(toDisplayAddress('')).toBe('')
+    expect(toDisplayAddress('0x123')).toBe('0x123')
+    expect(toDisplayAddress('아직 없음')).toBe('아직 없음')
+  })
+
+  it('줄인 주소도 체크섬을 따른다 — 전체와 앞뒤가 어긋나면 안 된다', () => {
+    expect(shortenAddress(lower)).toBe('0x2364…7104')
+    expect(shortenAddress(lower)).toBe(shortenAddress(checksum))
   })
 })
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { Field } from '@/shared/ui/Field'
 import { Button } from '@/shared/ui/Button'
@@ -27,7 +27,14 @@ interface Form {
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const login = useLogin()
+
+  /* 어디로 가려다 막혔는지. LoginRequired 가 들려 보낸다.
+     **우리 주소만 받는다** — `//evil.com` 은 브라우저가 다른 사이트로 읽는다.
+     to.login 이 이미 한 번 걸렀지만 주소창은 누구나 고칠 수 있다 */
+  const raw = params.get('next')
+  const next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : PATH.GALLERY
   const { register, handleSubmit } = useForm<Form>({ defaultValues: { remember: true } })
 
   const [failed, setFailed] = useState(false)
@@ -54,7 +61,8 @@ export default function LoginPage() {
     try {
       await login.mutateAsync(v)
       fails.current = 0
-      navigate(PATH.HOME, { replace: true })
+      // 막혔던 자리로 되돌려 보낸다. 없으면 갤러리
+      navigate(next, { replace: true })
     } catch {
       setFailed(true)
       fails.current += 1

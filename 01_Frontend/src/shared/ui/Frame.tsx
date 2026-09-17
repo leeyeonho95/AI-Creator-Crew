@@ -23,6 +23,19 @@ import type { CSSProperties, ReactNode } from 'react'
  *
  * 세로 작품이 정사각 액자에 들어가면 좌우 매트가 넓어진다. **그건 정상이다** —
  * 실제 미술관이 그렇게 건다. 매트가 매트로 보이기만 하면 어색하지 않다.
+ *
+ * ── exhibit 은 장식 액자다 ────────────────────────────────
+ *
+ * 걸어놓고 보라고 만든 자리에만 쓴다(이번 주 전시·랭킹 1~3위). 3px 테
+ * 하나로는 흰 벽에서 액자로 안 읽혀서 네 겹을 얹었다.
+ *
+ *   단면  몰딩을 10px 로 키우고 위에서 빛을 받게 한다. 두께가 생긴다
+ *   금테  매트 바깥 2px. 몰딩과 매트 사이를 갈라주는 얇은 금선
+ *   룰선  매트 안쪽 9px 자리의 헤어라인. 프렌치 매트의 그 선이다
+ *   그늘  벽에서 더 떨어뜨린다
+ *
+ * **wall 에는 얹지 않는다.** 투표는 두 장을 견주는 화면이라 액자가 눈에
+ * 들어오면 안 되고, 몰딩·매트 두께를 바꾸면 면적 정규화까지 다시 재야 한다.
  */
 
 export type FrameSize = 'wall' | 'exhibit' | 'plate' | 'index'
@@ -42,12 +55,29 @@ const MAT: Record<FrameSize, string> = {
   index: 'p-0',
 }
 
-/** 몰딩 두께 */
+/** 몰딩 두께. exhibit 만 두껍다 — 단면에 명암을 주려면 3px 로는 자리가 없다 */
 const MOLDING: Record<FrameSize, string> = {
   wall: 'p-[3px]',
-  exhibit: 'p-[3px]',
+  exhibit: 'p-[10px]',
   plate: 'p-px',
   index: 'p-px',
+}
+
+/* 몰딩 + 매트가 먹는 두께. 바깥 치수에서 이만큼 뺀 것이 작품 자리다.
+ *
+ * **투표는 이 값을 알아야 한다.** 두 작품의 표시 면적을 같게 맞추는 계산을
+ * 바깥 치수로 하고 있었는데, 그림이 실제로 놓이는 곳은 매트 안쪽이라
+ * 가로로 긴 작품만 62px 넘쳐서 눌렸다. 면적이 10% 어긋났고, 그 차이는
+ * 승패에 섞여 Elo 에 작품 실력으로 기록된다. 블록체인 스펙 v8 §5
+ *
+ * ⚠ 위 MOLDING·MAT 을 고치면 여기도 같이 고친다. 숫자가 갈라지면
+ *   조용히 다시 어긋난다 — 화면은 멀쩡해 보인다.
+ */
+export const FRAME_CHROME: Record<FrameSize, { base: number; sm: number }> = {
+  wall: { base: 2 * 3 + 2 * 20, sm: 2 * 3 + 2 * 28 }, // p-[3px] + p-5 / sm:p-7
+  exhibit: { base: 2 * 10 + 2 * 16, sm: 2 * 10 + 2 * 16 }, // p-[10px] + p-4
+  plate: { base: 2, sm: 2 }, // p-px, 매트 없음
+  index: { base: 2, sm: 2 },
 }
 
 interface FrameProps {
@@ -81,6 +111,8 @@ export function Frame({
   const fixed = FIXED[size]
   const box: CSSProperties = fixed ? { width: fixed, height: fixed } : { width, height }
   const big = size === 'wall' || size === 'exhibit'
+  // 장식 액자. 걸어놓고 보는 자리에만 — 위 주석 참조
+  const ornate = size === 'exhibit'
 
   return (
     <div
@@ -88,7 +120,12 @@ export function Frame({
         // 몰딩. 짙은 참나무라 회벽에서 작품이 떨어져 보인다
         'relative bg-molding',
         MOLDING[size],
-        big ? 'rounded-[3px] shadow-[0_3px_14px_rgba(46,37,33,0.16)]' : 'rounded-sm',
+        big ? 'rounded-[3px]' : 'rounded-sm',
+        ornate
+          ? 'bg-[image:var(--molding-face)] shadow-[0_0_0_1px_rgba(46,37,33,0.4),0_12px_30px_rgba(46,37,33,0.22)]'
+          : big
+            ? 'shadow-[0_3px_14px_rgba(46,37,33,0.16)]'
+            : '',
         'transition-[opacity,box-shadow,transform] duration-200 ease-out',
         lit ? 'shadow-[0_0_0_2px_var(--color-light),0_10px_30px_rgba(242,217,160,0.6)]' : '',
         dimmed ? 'opacity-40' : 'opacity-100',
@@ -96,8 +133,14 @@ export function Frame({
       ].join(' ')}
       style={{ ...box, ...style }}
     >
-      {/* 매트. 벽보다 밝은 보드 */}
-      <div className={`flex h-full w-full items-center justify-center bg-mat ${MAT[size]}`}>
+      {/* 매트. 벽보다 밝은 보드. 장식 액자는 여기에 금테와 룰선이 같이 그려진다 */}
+      <div
+        className={[
+          'flex h-full w-full items-center justify-center bg-mat',
+          MAT[size],
+          ornate ? 'shadow-[var(--mat-ornate)]' : '',
+        ].join(' ')}
+      >
         {/* 베벨. 매트가 잘린 단면이라 종이 두께가 보인다 */}
         <div
           className={[

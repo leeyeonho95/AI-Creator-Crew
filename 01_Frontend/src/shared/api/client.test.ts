@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { z } from 'zod'
 import { ApiError, request, setAuthLostHandler } from './client'
+import { pageOf } from './schema'
 
 /* API 클라이언트가 MR !23 계약을 지키는지.
  *
@@ -228,5 +229,30 @@ describe('401 처리', () => {
     expect(lost).toBe(1)
 
     setAuthLostHandler(() => {})
+  })
+})
+
+/* 커서 페이지 껍데기.
+ *
+ * 서버의 `CursorPageResponse` 는 `total` 에 `@JsonInclude(NON_NULL)` 이 걸려
+ * 있어서 세지 않은 응답에는 **키가 통째로 빠진다.** 목은 늘 채워 보내므로
+ * 목만 보고는 이걸 못 잡는다 — 여기서 직접 없는 응답을 만들어 본다.
+ */
+describe('pageOf', () => {
+  const Page = pageOf(z.object({ id: z.string() }))
+
+  it('total 이 없어도 통과한다 — 서버가 안 셀 때가 있다', () => {
+    const r = Page.safeParse({ items: [{ id: 'a' }], nextCursor: null, hasNext: false })
+    expect(r.success).toBe(true)
+    expect(r.data?.total).toBeUndefined()
+  })
+
+  it('있으면 그대로 받는다', () => {
+    const r = Page.parse({ items: [], nextCursor: null, hasNext: false, total: 12 })
+    expect(r.total).toBe(12)
+  })
+
+  it('나머지 셋은 여전히 필수다 — 껍데기가 바뀌면 알아야 한다', () => {
+    expect(Page.safeParse({ items: [], nextCursor: null }).success).toBe(false)
   })
 })

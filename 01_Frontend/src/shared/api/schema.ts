@@ -57,7 +57,13 @@ export type BlindWork = z.infer<typeof BlindWorkSchema>
 /** 프롬프트 공개 정책. 판매 중이면 값 대신 가격만 온다. */
 export const PromptSchema = z.discriminatedUnion('visibility', [
   z.object({ visibility: z.literal('public'), text: z.string(), model: z.string().nullable() }),
-  z.object({ visibility: z.literal('for_sale'), price: z.number() }),
+  /* **가격은 문자열이다.** 계약 「bigint ID와 token 최소 단위 값은 JSON에서
+     문자열로 취급한다」 — 숫자로 받으면 JSON.parse 단계에서 이미 정밀도가
+     깨져서 우리가 손쓸 수가 없다(2^53 초과).
+
+     🟡 서버가 **최소 단위**(1e18)로 주는지 **T 단위**로 주는지는 미결이다.
+        지금은 받은 숫자를 그대로 T 로 읽는다. BE-협의사항 T 절 */
+  z.object({ visibility: z.literal('for_sale'), price: z.string() }),
   z.object({ visibility: z.literal('private') }),
 ])
 export type Prompt = z.infer<typeof PromptSchema>
@@ -70,11 +76,18 @@ export const WorkDetailSchema = z.object({
   width: z.number(),
   height: z.number(),
 
+  /* **계약이 정한 넷뿐이다.** `02_Backend/docs/frontend-api-contract.md`
+     「공개 작품 계약」—
+
+       창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인
+       `isMentor` 를 제공한다. **`handle` 과 `tier` 는 포함하지 않는다.**
+
+     전에는 `handle` 과 `tier` 로 짜여 있었다. 프론트 목에만 있던 값이라
+     실서버에 붙는 순간 공개 프로필 링크가 `/u/undefined` 가 됐을 것이다 */
   creator: z.object({
-    handle: z.string(),
+    userId: z.string(),
     nickname: z.string(),
     profileImage: z.string().nullable(),
-    tier: TierSchema.nullable(),
     isMentor: z.boolean(),
   }),
 
@@ -110,8 +123,13 @@ export function pageOf<T extends z.ZodTypeAny>(item: T) {
     items: z.array(item),
     nextCursor: z.string().nullable(),
     hasNext: z.boolean(),
-    /** 검색바 우측에 상시 표시한다. SC-04 */
-    total: z.number(),
+    /** 검색바 우측에 상시 표시한다. SC-04
+     *
+     *  **선택이다.** 서버의 `CursorPageResponse` 가 `total` 에
+     *  `@JsonInclude(NON_NULL)` 을 걸어서, 세지 않은 응답에는 **키가 통째로
+     *  빠진다.** 필수로 두면 그때마다 스키마 경고가 뜨고 개수만 못 그리면
+     *  되는 자리에서 콘솔이 오염된다. 쓰는 쪽은 이미 없는 경우를 받는다 */
+    total: z.number().optional(),
   })
 }
 
@@ -410,6 +428,59 @@ export const CreatorRankRowSchema = z.object({
 })
 export const CreatorRankPageSchema = pageOf(CreatorRankRowSchema)
 export type CreatorRankRow = z.infer<typeof CreatorRankRowSchema>
+
+/* ── 월별 랭킹 ───────────────────────────────────────────────
+ *
+ * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은
+ * 표다. 달이 바뀌면 0부터 다시 센다. 그래서 행 모양도 따로 둔다 —
+ * `rating` 을 그대로 쓰면 두 랭킹이 같은 것처럼 읽힌다.
+ *
+ * ⚠ **「표」는 그 작품이 선택된 횟수다.** 등장한 경기 수가 아니다.
+ *   등장 수로 세면 많이 노출된 작품이 올라가는데, 노출은 1/(경기+1) 로
+ *   일부러 고르게 뿌리고 있어서 그건 실력이 아니라 참가량이 된다.
+ *   🟡 서버와 확정 필요 — docs/design/FE-협의사항.md
+ */
+
+export const MonthlyRankRowSchema = z.object({
+  rank: z.number(),
+  workId: z.string(),
+  thumbUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+  /** 이 달에 받은 표. **정렬 기준이다** */
+  votes: z.number(),
+  /** 이 달에 치른 경기. 표/경기 가 그 달 승률 */
+  matches: z.number(),
+  creatorHandle: z.string(),
+  creatorNickname: z.string(),
+})
+export type MonthlyRankRow = z.infer<typeof MonthlyRankRowSchema>
+
+export const MonthlyCreatorRankRowSchema = z.object({
+  rank: z.number(),
+  handle: z.string(),
+  nickname: z.string(),
+  /** 이 달에 그 사람 작품들이 받은 표의 합 */
+  votes: z.number(),
+  matches: z.number(),
+  /** 집계에 들어간 작품 수 */
+  works: z.number(),
+  topWorkId: z.string(),
+  topThumbUrl: z.string(),
+})
+export type MonthlyCreatorRankRow = z.infer<typeof MonthlyCreatorRankRowSchema>
+
+/** 어느 달인지를 같이 내려준다. **끝난 달인지가 중요하다** —
+ *  집계 중인 달의 순위로 자격을 말하면 내일 바뀐다 */
+const monthlyMeta = {
+  /** 집계 월. `YYYY-MM` */
+  month: z.string(),
+  /** 아직 진행 중인 달인가. 달이 끝나 확정되면 false */
+  ongoing: z.boolean(),
+}
+
+export const MonthlyRankPageSchema = pageOf(MonthlyRankRowSchema).extend(monthlyMeta)
+export const MonthlyCreatorRankPageSchema = pageOf(MonthlyCreatorRankRowSchema).extend(monthlyMeta)
 
 /** 올라운더. §6.6
  *
@@ -886,7 +957,6 @@ export const MentorProfileSchema = z.object({
   answered: z.number(),
   /** 자격 근거. 스타일별로 한 줄씩 */
   credentials: z.array(MentorCredentialSchema),
-  /** 기준 레이팅. 🟡 미결 12 — 값이 확정되면 서버가 내려준다 */
   /** 자격을 볼 때 거슬러 보는 시즌 수 (-167 확정) */
   badgeWindow: z.number(),
   /** 그 안에서 필요한 배지 수 */

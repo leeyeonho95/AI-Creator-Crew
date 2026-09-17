@@ -6,6 +6,7 @@ import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import RankWorksPage from '@/pages/RankWorksPage'
 import RankUsersPage from '@/pages/RankUsersPage'
+import RankMonthlyWorksPage from '@/pages/RankMonthlyWorksPage'
 import MyWorksPage from '@/pages/MyWorksPage'
 import { myWorks, rankAllround, rankCreators, rankWorks, workDetail } from '@/mocks/fixtures'
 import { MEASURING_THRESHOLD, RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
@@ -44,7 +45,7 @@ describe('§6.4 · §6.6 집계 규칙', () => {
     let differs = false
 
     for (const c of rows) {
-      const mine = ranked.filter((w) => workDetail(w.workId)!.creator.handle === c.handle)
+      const mine = ranked.filter((w) => workDetail(w.workId)!.creator.userId === c.handle)
       expect(mine).toHaveLength(c.countedWorks)
       expect(c.countedWorks).toBeGreaterThanOrEqual(3)
 
@@ -98,7 +99,7 @@ describe('§6.4 · §6.6 집계 규칙', () => {
 
 describe('SC-17 랭킹 화면', () => {
   it('상위 3작만 액자, 나머지는 표', async () => {
-    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
     await screen.findByRole('table', {}, { timeout: 4000 })
 
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
@@ -106,7 +107,7 @@ describe('SC-17 랭킹 화면', () => {
   })
 
   it('승률 열은 있지만 정렬은 레이팅으로 한다', async () => {
-    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
     const table = await screen.findByRole('table', {}, { timeout: 4000 })
     expect(within(table).getByText('승률')).toBeInTheDocument()
 
@@ -122,7 +123,7 @@ describe('SC-17 랭킹 화면', () => {
   })
 
   it('「전체」가 없다 — 스타일이 항상 하나 골라져 있다', async () => {
-    renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
     await screen.findByRole('table', {}, { timeout: 4000 })
 
     expect(screen.queryByRole('button', { name: '전체' })).toBeNull()
@@ -132,7 +133,7 @@ describe('SC-17 랭킹 화면', () => {
 
   it('스타일을 고르면 주소에 남는다 — 링크로 넘길 수 있어야 한다', async () => {
     const user = userEvent.setup()
-    const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank' })
+    const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
     await screen.findByRole('table', {}, { timeout: 4000 })
 
     await user.click(screen.getByRole('button', { name: '사이버·SF' }))
@@ -141,7 +142,7 @@ describe('SC-17 랭킹 화면', () => {
 
   it('고른 스타일을 다시 눌러도 해제되지 않는다 — 빈 상태가 없는 필터다', async () => {
     const user = userEvent.setup()
-    const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank?style=3' })
+    const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank/total?style=3' })
     await screen.findByRole('table', {}, { timeout: 4000 })
 
     await user.click(screen.getByRole('button', { name: '애니메이션풍' }))
@@ -149,29 +150,54 @@ describe('SC-17 랭킹 화면', () => {
   })
 
   it('주소에 없는 스타일 id 가 박혀 있어도 첫 스타일로 흘려보낸다', async () => {
-    renderWithProviders(<RankWorksPage />, { route: '/rank?style=999' })
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total?style=999' })
     await screen.findByRole('table', {}, { timeout: 4000 })
 
     expect(screen.getByRole('button', { name: '사실적' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('내 위치는 변화량을 등수보다 앞에 둔다', async () => {
-    renderWithProviders(<RankWorksPage />, { route: '/rank' })
-    const label = await screen.findByText('내 작품 중 최고', {}, { timeout: 4000 })
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
+    // 화면 아래에 띄우면 1~3위 액자의 이름과 레이팅을 덮는다.
+    // 지금은 도구막대 오른쪽 끝에 앉는다 — 좁아서 제목으로 설명을 넘겼다
+    const link = await screen.findByTitle(/내 작품 중 최고/, {}, { timeout: 4000 })
 
-    const line = label.closest('div.sticky')!.textContent ?? ''
+    const line = link.textContent ?? ''
     expect(line).toMatch(/\d+위/)
-    expect(line).toContain('지난주 대비')
-    expect(line.indexOf('지난주 대비')).toBeLessThan(line.indexOf('위'))
+    // 「전체 84등」이 먼저 보이면 그날로 떠난다. 변화량이 먼저다
+    expect(line).toMatch(/[+-]\d+/)
+    expect(line.search(/[+-]\d+/)).toBeLessThan(line.indexOf('위'))
   })
 
-  it('창작자 랭킹은 집계 규칙을 화면에 적어둔다', async () => {
-    renderWithProviders(<RankUsersPage />, { route: '/rank/users' })
-    expect(
-      await screen.findByText(/상위 3개 작품 레이팅의 평균/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
+  /* **기본 주소가 월별이다.** `/rank` 로 들어오면 그 달 표 수가 먼저 나온다.
+     누적은 `/rank/total` 이다. 이번 달에 무슨 일이 벌어지는지가 먼저 보여야
+     다시 올 이유가 생긴다 — 누적은 한 번 굳으면 잘 안 바뀐다. */
+  it('/rank 는 월별이다 — 누적이 아니다', async () => {
+    renderWithProviders(<RankMonthlyWorksPage />, { route: '/rank' })
+    await screen.findByText('순위표', {}, { timeout: 4000 })
 
-    // 몇 장이 집계됐는지 — 3장 규칙이 눈에 보여야 한다
+    // 월별 탭이 골라져 있다
+    const monthly = screen.getByRole('link', { name: '월별' })
+    expect(monthly).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: '누적' })).not.toHaveAttribute('aria-current')
+
+    // 표 열이 레이팅이 아니라 표 수다
+    expect(await screen.findByText('표', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.queryByText('레이팅')).toBeNull()
+  })
+
+  /* 내 위치는 **누적에만** 붙는다. /rank/me 가 누적 레이팅 순위라
+     월별 옆에 두면 월별 순위인 줄로 읽힌다 */
+  it('월별에는 내 위치를 안 붙인다', async () => {
+    renderWithProviders(<RankMonthlyWorksPage />, { route: '/rank' })
+    await screen.findByText('순위표', {}, { timeout: 4000 })
+    expect(screen.queryByTitle(/내 작품 중 최고/)).toBeNull()
+  })
+
+  it('창작자 랭킹은 몇 장이 집계됐는지 보여준다', async () => {
+    renderWithProviders(<RankUsersPage />, { route: '/rank/total/users' })
+
+    // 3장 규칙이 눈에 보여야 한다
     const list = await screen.findByRole('list', {}, { timeout: 4000 })
     expect(within(list).getAllByText(/^\d+장$/).length).toBeGreaterThan(0)
   })

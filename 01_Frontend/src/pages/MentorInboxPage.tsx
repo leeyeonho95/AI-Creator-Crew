@@ -5,7 +5,7 @@ import { EmptyState } from '@/shared/ui/EmptyState'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMentorInbox, useRespondToRequest } from '@/features/mentor/api/queries'
-import { MentorTabs } from '@/features/mentor/ui/MentorTabs'
+import { SentRequests } from '@/features/mentor/ui/SentRequests'
 import type { MentoringRequest } from '@/shared/api/schema'
 
 /* SC-21 받은 요청함. 멘토 입장이다.
@@ -45,7 +45,6 @@ export default function MentorInboxPage() {
         <h1 className="font-display text-2xl text-ink">받은 요청</h1>
         <EmptyState
           title="아직 받은 요청이 없습니다"
-          hint="멘토 프로필을 채우면 찾아오는 사람이 늡니다. 대표작과 가격을 확인해보세요"
           action={
             <Link to={PATH.ME_SETTINGS}>
               <Button size="sm">멘토 설정</Button>
@@ -176,9 +175,13 @@ function Detail({ req, styleName }: { req: MentoringRequest; styleName: string }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <MentorTabs />
+    <div className="mx-auto max-w-5xl space-y-6">
       {children}
+
+      {/* 보낸 것은 받은 것 아래에 둔다. 받은 요청은 72시간 시계가 돌아서
+          먼저 봐야 하고, 보낸 것은 기다리는 쪽이라 급하지 않다.
+          요청이 없으면 이 블록은 아예 안 나온다 */}
+      <SentRequests />
     </div>
   )
 }

@@ -279,7 +279,7 @@ function Nemeses({ rows }: { rows: WorkReport['nemeses'] }) {
   if (rows.length === 0) return null
 
   return (
-    <Section title="천적" hint="세 번 이상 붙어서 많이 진 상대입니다">
+    <Section title="천적">
       <ul className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
         {rows.map((n) => (
           <li key={n.workId} className="flex items-center gap-2.5 px-3 py-2">

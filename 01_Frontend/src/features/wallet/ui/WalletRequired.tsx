@@ -90,9 +90,7 @@ function Shell({ title, lead, children }: { title: string; lead: string; childre
       <h1 className="mb-1 font-display text-3xl text-ink">{title}</h1>
       <p className="mb-8 text-sm text-ink-2">{lead}</p>
       <div className="space-y-3">{children}</div>
-      <p className="mt-8 text-xs text-mute">
-        지갑 없이도 갤러리 둘러보기와 투표는 로그인 없이 할 수 있습니다.
-      </p>
+      <p className="mt-8 text-xs text-mute">둘러보기와 투표는 지갑 없이 됩니다</p>
     </div>
   )
 }
