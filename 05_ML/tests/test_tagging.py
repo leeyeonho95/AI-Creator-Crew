@@ -28,7 +28,7 @@ PNG = bytes.fromhex(
 
 
 # ── 어휘 ─────────────────────────────────────────────────────
-def test_어휘_개수가_유지된다():
+def test_vocabulary_counts_are_locked():
     """옮기거나 고치다 **조용히 잃는 것**을 막는다.
 
     실제로 겪은 사고다 — 정규식 하나 때문에 기준 6개가 사라졌는데
@@ -37,20 +37,20 @@ def test_어휘_개수가_유지된다():
     assert len(T.SUBJECT) == 9, "주제 9개"
 
 
-def test_코드가_중복되지_않는다():
+def test_codes_are_unique():
     for entries in (T.STYLE, T.SUBJECT):
         codes = [e.code for e in entries]
         assert len(codes) == len(set(codes))
 
 
-def test_모든_항목에_분류_문장이_있다():
+def test_every_entry_has_prompts():
     for ax in T.AXES.values():
         for e in ax.entries:
             assert e.prompts, "%s 에 문장이 없다" % e.code
             assert e.ko
 
 
-def test_주제_문장에_매체_어휘가_없다():
+def test_subject_prompts_are_medium_neutral():
     """주제 문장에 photo/photography 가 들어가면 사진 쪽으로 쏠려서
     **그림으로 그린 음식·풍경이 제 칸을 못 찾는다.**
 
@@ -62,7 +62,7 @@ def test_주제_문장에_매체_어휘가_없다():
 
 
 # ── 축 규칙 ──────────────────────────────────────────────────
-def test_화풍은_수정_불가_최소_1개():
+def test_style_axis_is_locked_and_required():
     """매칭 기준이라 사용자가 바꾸면 **유리한 칸으로 옮길 수 있다.**
     비어도 안 된다 — 겨룰 상대가 없어진다."""
     ax = T.AXES["style"]
@@ -71,13 +71,13 @@ def test_화풍은_수정_불가_최소_1개():
     assert ax.max_tags == 1 and ax.min_tags == 1
 
 
-def test_추천_축은_수정_가능():
+def test_recommend_axes_are_editable():
     for n in ("subject", "mood"):
         assert T.AXES[n].purpose == "recommend"
         assert T.AXES[n].editable is True
 
 
-def test_vocabulary_가_축_규칙을_실어_보낸다():
+def test_vocabulary_carries_axis_rules():
     """BE 가 이걸로 편집 화면을 그린다. 빠지면 화풍이 편집 가능해진다."""
     v = c.get("/vocabulary").json()
     axes = {a["name"]: a for a in v["axes"]}
@@ -92,7 +92,7 @@ def test_vocabulary_가_축_규칙을_실어_보낸다():
 
 
 # ── 응답 ─────────────────────────────────────────────────────
-def test_분석_응답이_규칙을_지킨다():
+def test_analyze_response_follows_rules():
     o = c.post("/analyze", files={"file": ("x.png", PNG, "image/png")}).json()
     assert set(o["tags"]) == set(T.AXIS_ORDER)
     assert len(o["tags"]["style"]) == 1, "화풍은 정확히 1개"
@@ -104,11 +104,11 @@ def test_분석_응답이_규칙을_지킨다():
             assert 0 <= t["confidence"] <= 1
 
 
-def test_인자가_없으면_400():
+def test_missing_image_is_400():
     assert c.post("/analyze").status_code == 400
 
 
-def test_태깅이_실패해도_유해는_통과시키지_않는다():
+def test_tagging_failure_does_not_allow_image():
     """티켓(-178)의 「AI 오류가 등록을 막지 않는다」는 **태그에만** 맞는 말이다.
     유해에 그대로 적용하면 판별이 죽은 동안 유해물이 공개된다."""
     o = c.post("/analyze?_fail=tagging",
@@ -118,7 +118,7 @@ def test_태깅이_실패해도_유해는_통과시키지_않는다():
     assert o["moderation"]["decision"] in ("review", "block")
 
 
-def test_유해_판별이_실패해도_판정은_채워_보낸다():
+def test_moderation_failure_still_has_decision():
     """BE 가 빈 값을 만나 어떻게 할지 고민하지 않게 한다."""
     o = c.post("/analyze?_fail=moderation",
                files={"file": ("x.png", PNG, "image/png")}).json()
@@ -126,12 +126,12 @@ def test_유해_판별이_실패해도_판정은_채워_보낸다():
     assert o["moderation"]["decision"] == "review"
 
 
-def test_유해_임계값_순서():
+def test_moderation_thresholds_are_ordered():
     assert 0 < T.MOD_REVIEW_THRESHOLD < T.MOD_BLOCK_THRESHOLD <= 1
 
 
 # ── 인증 ─────────────────────────────────────────────────────
-def test_키가_설정되면_막는다(monkeypatch):
+def test_internal_key_is_enforced(monkeypatch):
     import config
     monkeypatch.setattr(config, "INTERNAL_KEY", "secret")
     r = c.post("/analyze", files={"file": ("x.png", PNG, "image/png")})
