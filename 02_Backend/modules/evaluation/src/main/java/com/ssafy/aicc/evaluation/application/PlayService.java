@@ -81,7 +81,7 @@ public class PlayService {
 	 */
 	public List<StyleAvailability> availability(long userId) {
 		Map<Long, Integer> counts = candidateSource.candidateCounts(userId);
-		int minimum = properties.draw().minCandidates();
+		int minimum = 2;
 		List<StyleAvailability> availability = new ArrayList<>();
 		for (StyleCatalog.Style style : styleCatalog.activeStyles()) {
 			int workCount = counts.getOrDefault(style.tagId(), 0);
@@ -123,7 +123,7 @@ public class PlayService {
 		PlaySessionState state = PlaySessionState.start(userId, styleTagId, mode, targetPairs, now);
 		int eligible = eligibleCount(state, now);
 		int minimum = properties.draw().minCandidates();
-		int required = targetPairs == null ? minimum : Math.max(minimum, targetPairs * 2);
+		int required = targetPairs == null ? minimum : targetPairs * 2;
 		if (eligible < required) {
 			throw new BusinessException(
 					EvaluationErrorCode.NOT_ENOUGH_ARTWORKS,

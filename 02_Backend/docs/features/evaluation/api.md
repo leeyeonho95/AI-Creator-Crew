@@ -78,7 +78,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | --- | --- | --- |
 | `styleId` | string | 필수. 활성 STYLE 태그 |
 | `mode` | string | 필수. `RECOMMENDED`, `RECENT`, `TOP` |
-| `targetPairs` | int \| null | `10`, `20`, `null`(계속). 다른 값은 `VALIDATION_FAILED` |
+| `targetPairs` | int \| null | `1`~`20`, `null`(계속). 범위를 벗어나면 `VALIDATION_FAILED` |
 
 ```json
 {"styleId": "3", "mode": "RECOMMENDED", "targetPairs": 10}
@@ -86,7 +86,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 처리:
 
-1. 스타일 존재와 후보 수를 확인한다. `workCount < 8`이거나 `targetPairs > maxPairs`면 `NOT_ENOUGH_ARTWORKS`.
+1. 스타일 존재와 후보 수를 확인한다. 횟수를 지정한 세션은 `targetPairs × 2`개보다 후보가 적으면, 계속 모드는 설정된 최소 후보 수(기본 8개)보다 적으면 `NOT_ENOUGH_ARTWORKS`.
 2. `sessionId`를 UUID로 만들고 `aicc:play:session:{sid}` Hash를 TTL 6시간으로 저장한다. `userId`, `styleTagId`, `mode`, `targetPairs`, `donePairs = 0`, `status = ACTIVE`, `startedAt`.
 3. Pair는 여기서 뽑지 않는다. `next`가 뽑는다.
 
@@ -102,10 +102,10 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | --- | --- | --- | --- |
 | `STYLE_NOT_FOUND` | 404 | 없거나 비활성인 스타일 | — |
 | `NOT_ENOUGH_ARTWORKS` | 409 | 후보 부족 | `{"styleTagId": "3", "currentCount": 5, "requiredCount": 8}` |
-| `VALIDATION_FAILED` | 400 | `targetPairs`가 10·20·null이 아님 | 필드 목록 |
+| `VALIDATION_FAILED` | 400 | `targetPairs`가 1~20·null 범위를 벗어남 | 필드 목록 |
 | `INVALID_REQUEST` | 400 | `mode`가 enum 값이 아님 | — |
 
-`requiredCount`는 `max(8, targetPairs × 2)`다. 한 세션은 같은 작품을 다시 보여주지 않으므로 10쌍에는 서로 다른 작품 20개가 필요하다. 후보 수는 모드 필터를 적용한 뒤 센다(2.1과 다른 점).
+횟수를 지정한 세션의 `requiredCount`는 `targetPairs × 2`다. 한 세션은 같은 작품을 다시 보여주지 않으므로 2쌍에는 서로 다른 작품 4개가 필요하다. `targetPairs = null`인 계속 모드는 설정된 최소 후보 수(기본 8개)를 적용한다. 후보 수는 모드 필터를 적용한 뒤 센다(2.1과 다른 점).
 
 같은 사용자가 세션을 여러 개 열 수 있다. 세션끼리는 독립이다.
 

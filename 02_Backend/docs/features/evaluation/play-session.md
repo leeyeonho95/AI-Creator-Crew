@@ -110,7 +110,7 @@ record DrawContext(long voterId, long styleTagId, PlayMode mode, Set<Long> shown
 | `session-ttl` | `PT6H` | 활동 시 연장되는 세션 TTL |
 | `completed-ttl` | `PT10M` | 완료 후 남기는 시간 |
 | `max-prefetch` | `3` | `next` 요청당 최대 발급·큐 상한 |
-| `draw.min-candidates` | `8` | 시작 가능 최소 후보 수 |
+| `draw.min-candidates` | `8` | 목표 횟수가 없는 계속 모드의 시작 가능 최소 후보 수. 목표 횟수를 지정하면 `targetPairs × 2` 적용 |
 | `draw.weight-offset` | `10` | `1 / (matchCount + offset)` |
 | `draw.recent-window` | `P30D` | `RECENT` 모드 범위 |
 | `draw.top-fraction` | `0.3` | `TOP` 모드 상위 비율 |
