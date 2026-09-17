@@ -18,6 +18,13 @@ from config import SCHEMA_VERSION
 class Tag(BaseModel):
     code: str = Field(..., description="어휘 목록 안의 코드. 닫힌 집합이다")
     confidence: float = Field(..., ge=0, le=1)
+    # 하위 태그면 상위 코드. 「동물」로 분류되면 「고양이」가 **같은 배열에 나란히**
+    # 들어오고, 이 값으로 어디에 붙은 건지 알 수 있다.
+    # 코드에도 계층이 담겨 있다 — subject-4-2 의 상위는 subject-4 다.
+    #
+    # 중첩(sub) 대신 평평하게 두는 이유: BE 는 ArtworkTag 에 **행으로** 저장하고
+    # 화면도 같은 자격으로 보여준다. 중첩이면 양쪽에서 펼치는 코드가 한 번씩 더 든다.
+    parent: Optional[str] = None
 
 
 class Tagging(BaseModel):
@@ -40,5 +47,8 @@ class AnalysisResult(BaseModel):
     tagging: Tagging
     moderation: Moderation
     model: Dict[str, str]
+    # VLM 이 낸 **사전 밖** 태그. 코드가 없어 필터·매칭에는 못 쓰고 검색에만 쓴다.
+    # 자주 나오면 사전에 넣을 후보다 — 손으로 짜내는 것보다 데이터가 알려주는 게 낫다
+    free_tags: List[str] = []
     elapsed_ms: int
     mock: bool = Field(False, description="가짜 응답이면 true")

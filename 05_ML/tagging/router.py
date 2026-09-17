@@ -5,7 +5,7 @@ Spring 이 Artwork 등록 뒤에 부른다. 이미지 한 장을 받아 화풍·
 유해 판정을 돌려준다. 경계는 **HTTP 응답 한 줄**이고, 저장·재시도·상태 관리는 BE 다.
 """
 import time
-from typing import Optional
+from typing import Dict, List, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -15,7 +15,7 @@ from auth import require_key
 
 from . import taxonomy as T
 from .clip import ClipTagger, MockTagger
-from .schema import AnalysisResult, Moderation, Tagging
+from .schema import AnalysisResult, Moderation, Tag, Tagging
 
 router = APIRouter(tags=["tagging"])
 
@@ -47,6 +47,40 @@ def moderate(data: bytes) -> Moderation:
     """
     return Moderation(status="failed", decision="review",
                       error="moderator not configured")
+
+
+async def run_vlm(data: bytes):
+    """VLM 으로 한 번에 셋을 받아 **같은 응답 모양**으로 맞춘다.
+
+    ⚠️ VLM 은 신뢰도를 주지 않는다. 자기가 얼마나 확신하는지 계산해서 내는 게 아니라
+       말로 지어낼 뿐이다. 그래서 1.0 으로 채운다 — **화면에서 막대가 꽉 차 보여도
+       「확실하다」는 뜻이 아니다.** CLIP 의 숫자와 같은 것으로 읽으면 안 된다.
+    """
+    from . import vlm
+
+    raw, meter = await vlm.ask(data)
+    v = vlm.verify(raw)
+
+    tags: Dict[str, List[Tag]] = {n: [] for n in T.AXIS_ORDER}
+    if v["style"]:
+        tags["style"] = [Tag(code=v["style"], confidence=1.0)]
+    subs = [Tag(code=c, confidence=1.0) for c in v["subject_main"]]
+    for w in v["known_detail"]:
+        e = vlm.KNOWN_SUB[w]
+        subs.append(Tag(code=e.code, confidence=1.0, parent=e.parent))
+    tags["subject"] = subs
+    tags["mood"] = [Tag(code=c, confidence=1.0) for c in v.get("mood", [])]
+
+    # 유해 — VLM 은 점수를 준다. **임계값과 판정은 우리가 정한다.**
+    # 모델이 판정까지 하게 두면 기준이 두 곳으로 흩어진다
+    sc = v["moderation"]
+    top = max(sc.values()) if sc else 0.0
+    dec = ("block" if top >= T.MOD_BLOCK_THRESHOLD else
+           "review" if top >= T.MOD_REVIEW_THRESHOLD else "allow")
+    mod = Moderation(status="ok" if sc else "failed", decision=dec if sc else "review",
+                     scores=sc, flags=[k for k, x in sc.items() if x >= T.MOD_REVIEW_THRESHOLD],
+                     error=None if sc else "VLM 이 유해 점수를 안 냈다")
+    return tags, v["free_detail"], mod, (meter.get("model") or "vlm")
 
 
 @router.get("/vocabulary")
@@ -81,8 +115,12 @@ async def analyze(
     _fail: Optional[str] = Query(None, pattern="^(tagging|moderation)$",
                                  description="실패를 강제한다. BE 오류 경로 테스트용"),
     _delay_ms: int = Query(0, ge=0, le=60000),
+    engine: str = Query("clip", pattern="^(clip|vlm)$",
+                        description="clip=닫힌 집합 분류 · vlm=자유 태그"),
 ):
     t0 = time.time()
+    free: List[str] = []
+    vmod = None
     if _delay_ms:
         time.sleep(_delay_ms / 1000)
 
@@ -106,6 +144,14 @@ async def analyze(
         tags = {n: [] for n in T.AXIS_ORDER}
         tagging = Tagging(status="failed", error="tagger unavailable (forced)")
         tagger_name = "n/a"
+    elif engine == "vlm":
+        try:
+            tags, free, vmod, tagger_name = await run_vlm(data)
+            tagging = Tagging(status="ok")
+        except Exception as e:
+            tags, free, vmod = {n: [] for n in T.AXIS_ORDER}, [], None
+            tagging = Tagging(status="failed", error=str(e)[:200])
+            tagger_name = "n/a"
     else:
         try:
             tg = tagger()
@@ -117,12 +163,18 @@ async def analyze(
             tagging = Tagging(status="failed", error=str(e)[:200])
             tagger_name = "n/a"
 
-    mod = (Moderation(status="failed", decision="review", error="forced")
-           if _fail == "moderation" else moderate(data))
+    if _fail == "moderation":
+        mod = Moderation(status="failed", decision="review", error="forced")
+    elif engine == "vlm" and vmod is not None:
+        mod = vmod
+    else:
+        mod = moderate(data)
 
     return AnalysisResult(
         artwork_id=artwork_id, tags=tags, tagging=tagging, moderation=mod,
-        model={"tagger": tagger_name, "moderator": "none"},
+        model={"tagger": tagger_name,
+               "moderator": config.VLM_MODEL if engine == "vlm" else "none"},
+        free_tags=free if engine == "vlm" else [],
         elapsed_ms=int((time.time() - t0) * 1000),
         mock=(config.BACKEND == "mock"),
     )

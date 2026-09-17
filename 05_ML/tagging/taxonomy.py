@@ -20,6 +20,7 @@ class Entry(NamedTuple):
     code: str
     ko: str                 # 화면에 보이는 이름
     prompts: List[str]      # CLIP 에 넣을 영어 문장. 여럿을 평균 낸다
+    parent: str = ""        # 하위 태그면 상위 코드. 코드 접두사로도 알 수 있다
 
 
 class Axis(NamedTuple):
@@ -106,7 +107,7 @@ SUBJECT = [
     Entry("subject-3", "패션·뷰티", [
         "fashion clothing and style", "makeup and cosmetics",
         "a model wearing an outfit"]),
-    Entry("subject-4", "반려동물·생물", [
+    Entry("subject-4", "동물", [
         "an animal", "a pet dog or a cat", "a wild animal"]),
     Entry("subject-5", "여행·풍경", [
         "a landscape", "a scenic outdoor view", "mountains, sea or nature"]),
@@ -175,6 +176,70 @@ MOOD = [
         "futuristic sci-fi gear, cybernetics and high tech equipment"]),
 ]
 
+# ── 주제의 하위 태그 ─────────────────────────────────────────
+# **검색을 위해서다.** 사람은 「인물」이라고 치지 않고 「여자」라고 친다.
+#
+# 다만 닫힌 집합으로는 검색어를 다 못 담는다 — 「노을 지는 바다」·「파란 드레스」는
+# 아무리 늘려도 안 걸린다. 그건 **임베딩 검색**이 풀 문제이고(별도 과제),
+# 여기 하위 태그는 **자주 쓰는 말과 필터 칩**까지만 맡는다.
+#
+# 코드에 계층을 담는다 — subject-1-1 의 상위는 접두사로 알 수 있어
+# BE 가 「인물 전체」를 고를 때 따로 조인할 필요가 없다.
+#
+# 상위 1등에 대해서만 하위를 판정한다. 실측에서 1등이 압도적이라
+# (2·3등이 대부분 0.2 미만) 셋 다 파면 소음만 는다.
+SUBJECT_SUB = [
+    # 인물 — 성별과 나이. 검색에서 가장 많이 쓰인다
+    Entry("subject-1-1", "여자", ["a woman", "a female person"], "subject-1"),
+    Entry("subject-1-2", "남자", ["a man", "a male person"], "subject-1"),
+    Entry("subject-1-3", "노인", ["an elderly person", "an old man or woman"], "subject-1"),
+    Entry("subject-1-4", "어린이", ["a child", "a young kid"], "subject-1"),
+    Entry("subject-1-5", "아기", ["a baby", "an infant"], "subject-1"),
+
+    # 캐릭터 — 스튜디오 이름은 **상표**라 「~풍」으로 적는다.
+    # 출처가 아니라 닮은 결을 가리킨다는 뜻이고, 사용자가 실제로 그렇게 검색한다.
+    Entry("subject-2-1", "지브리풍", [
+        "a Studio Ghibli style character", "a soft hand-painted anime character"], "subject-2"),
+    Entry("subject-2-2", "디즈니풍", [
+        "a Disney style character", "a classic western animation character"], "subject-2"),
+    Entry("subject-2-3", "픽사풍", [
+        "a Pixar style 3d character", "a rounded 3d animated character"], "subject-2"),
+    Entry("subject-2-4", "판타지 생물", [
+        "a dragon or a mythical beast", "a fantasy monster creature"], "subject-2"),
+    Entry("subject-2-5", "로봇·메카", [
+        "a robot or a mecha", "a humanoid machine"], "subject-2"),
+
+    # 동물 — 검색에서 실제로 쓰이는 이름으로 넓혔다.
+    #
+    # 「그 외」 칸(subject-4-13)의 문장은 **구체적인 동물 이름**으로 썼다.
+    # 「기타 야생동물」처럼 추상적으로 쓰면 CLIP 이 뜻을 못 잡고 아무거나 빨아들인다 —
+    # 주제 축의 「그 외·추상」이 그래서 오답 12장 중 6장을 가져갔었다.
+    Entry("subject-4-1", "강아지", ["a dog", "a puppy"], "subject-4"),
+    Entry("subject-4-2", "고양이", ["a cat", "a kitten"], "subject-4"),
+    Entry("subject-4-3", "토끼", ["a rabbit", "a bunny"], "subject-4"),
+    Entry("subject-4-4", "새", ["a bird", "a parrot or an owl"], "subject-4"),
+    Entry("subject-4-5", "말", ["a horse", "a galloping horse"], "subject-4"),
+    Entry("subject-4-6", "여우", ["a fox"], "subject-4"),
+    Entry("subject-4-7", "늑대", ["a wolf"], "subject-4"),
+    Entry("subject-4-8", "곰", ["a bear", "a grizzly bear"], "subject-4"),
+    Entry("subject-4-9", "판다", ["a panda", "a giant panda bear"], "subject-4"),
+    Entry("subject-4-10", "사자·호랑이", ["a lion", "a tiger", "a big cat predator"], "subject-4"),
+    Entry("subject-4-11", "물고기·바다생물", [
+        "a fish", "an underwater sea creature", "a whale or a dolphin"], "subject-4"),
+    Entry("subject-4-12", "곤충·나비", ["a butterfly", "an insect", "a bee or a beetle"], "subject-4"),
+    Entry("subject-4-13", "그 외 동물", [
+        "an elephant, a giraffe or a zebra", "a deer, a sheep or a cow",
+        "a monkey, a penguin or a turtle"], "subject-4"),
+]
+
+# 상위 코드 -> 하위 목록
+SUB_OF: Dict[str, List[Entry]] = {}
+for _e in SUBJECT_SUB:
+    SUB_OF.setdefault(_e.parent, []).append(_e)
+
+# 하위는 최대 2개. 상위(3개)와 따로 센다
+MAX_SUB_TAGS = 2
+
 AXES: Dict[str, Axis] = {
     "style": Axis("style", "화풍", "matching", editable=False,
                   max_tags=1, min_tags=1, min_confidence=0.0, entries=STYLE),
@@ -227,11 +292,16 @@ def vocabulary() -> dict:
                 "name": ax.name, "ko": ax.ko, "purpose": ax.purpose,
                 "editable": ax.editable, "max_tags": ax.max_tags,
                 "min_tags": ax.min_tags, "min_confidence": ax.min_confidence,
-                "entries": [{"code": e.code, "ko": e.ko, "order": i}
+                # 하위를 같이 실어 보낸다 — BE 가 Tag 테이블을 한 번에 채우고
+                # FE 가 필터 칩(「인물」 누르면 여자·남자·…)을 그릴 수 있다
+                "entries": [{"code": e.code, "ko": e.ko, "order": i,
+                             "sub": [{"code": c.code, "ko": c.ko, "order": j}
+                                     for j, c in enumerate(SUB_OF.get(e.code, []))]}
                             for i, e in enumerate(ax.entries)],
             }
             for ax in (AXES[n] for n in AXIS_ORDER)
         ],
+        "max_sub_tags": MAX_SUB_TAGS,
         "moderation": {
             "categories": [{"code": c, "ko": MOD_KO[c]} for c in MOD_CATEGORIES],
             "decisions": ["allow", "review", "block"],

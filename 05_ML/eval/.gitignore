@@ -2,3 +2,5 @@
 # gen_samples.py 를 다시 돌리면 만들어진다.
 samples/
 samples_edge/
+samples_animal/
+samples_mod/

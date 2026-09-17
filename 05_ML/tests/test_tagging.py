@@ -98,7 +98,13 @@ def test_analyze_response_follows_rules():
     o = c.post("/analyze", files={"file": ("x.png", PNG, "image/png")}).json()
     assert set(o["tags"]) == set(T.AXIS_ORDER)
     assert len(o["tags"]["style"]) == 1, "화풍은 정확히 1개"
-    assert len(o["tags"]["subject"]) <= T.AXES["subject"].max_tags
+    # 상한은 상위에만 걸린다. 하위는 같은 배열에 나란히 들어오되 따로 센다
+    parents = [t for t in o["tags"]["subject"] if not t.get("parent")]
+    subs = [t for t in o["tags"]["subject"] if t.get("parent")]
+    assert len(parents) <= T.AXES["subject"].max_tags
+    assert len(subs) <= T.MAX_SUB_TAGS
+    for t in subs:
+        assert t["code"].startswith(t["parent"] + "-"), "코드 계층이 안 맞는다"
     codes = {e.code for ax in T.AXES.values() for e in ax.entries}
     for ts in o["tags"].values():
         for t in ts:
