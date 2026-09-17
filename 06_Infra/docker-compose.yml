@@ -64,13 +64,19 @@ services:
     # 02_Backend/infra/compose.yml 과 같은 릴리스로 고정한다.
     # latest 로 두면 컨테이너를 재생성할 때마다 예고 없이 다른 버전이 온다.
     #
-    # ⚠️ 서버에서 돌던 latest 는 이 태그보다 1년 이상 최신이었다. 즉 이 핀은
-    #    다운그레이드다. MinIO 는 .minio.sys/format.json 에 포맷 버전을 적는데,
-    #    새 버전이 올려놓은 포맷을 옛 바이너리가 거부하면 기동에 실패한다.
-    #    적용 전 README.md 의 "MinIO 버전을 내릴 때" 절차를 따를 것.
+    # **레지스트리가 quay.io 다. Docker Hub 가 아니다.**
+    # docker.io/minio/minio 는 익명 pull 이 막혔다 — RELEASE 태그는 물론
+    # latest 까지 거부한다 (2026-09-17 서버에서 실측).
+    #   denied: requested access to the resource is denied
+    #   unauthorized: authentication required
+    # 같은 시점에 hello-world 는 정상이었으므로 레이트리밋이 아니다.
+    # quay.io 는 같은 태그가 익명으로 열려 있다. MinIO 공식 배포처가 여기다.
     #
-    # mc 는 minio-init 에서 RELEASE.2025-08-13T08-35-41Z 를 쓴다. 역시 백엔드와 같다.
-    image: minio/minio:RELEASE.2025-07-23T15-54-02Z
+    # ⚠️ 서버에서 돌던 것은 RELEASE.2025-09-07 이었다. 즉 이 핀은 6주 다운그레이드다.
+    #    MinIO 는 .minio.sys/format.json 에 포맷 버전을 적고, 새 버전이 올려놓은
+    #    포맷을 옛 바이너리가 거부하면 기동에 실패한다. 6주 차이면 가능성은 낮지만
+    #    처음 적용할 때는 로그를 확인할 것. README.md 의 "버전을 내릴 때" 참고.
+    image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -97,7 +103,8 @@ services:
   #
   # mc mb --ignore-existing 이라 몇 번을 돌려도 안전하다.
   minio-init:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+    # minio 와 같은 이유로 quay.io 를 쓴다. docker.io/minio/mc 도 막혀 있다.
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
     profiles: ["init"]
     restart: "no"
     depends_on:

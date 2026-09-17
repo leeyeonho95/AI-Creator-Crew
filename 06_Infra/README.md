@@ -288,9 +288,34 @@ minio-init:
 `exited` 를 보고 **정상 종료를 장애로 판정한다.**
 대신 `deploy.sh` 가 데이터 계층을 올린 뒤 명시적으로 한 번 실행한다.
 
+#### 레지스트리가 quay.io 다
+
+**Docker Hub 의 `minio/minio` 는 익명 pull 이 막혀 있다.** RELEASE 태그뿐 아니라
+`latest` 도 거부한다. 2026-09-17 서버에서 실측했다.
+
+```
+$ docker manifest inspect minio/minio:latest
+denied: requested access to the resource is denied
+unauthorized: authentication required
+```
+
+같은 시점에 `docker pull hello-world` 는 정상이었으므로 레이트리밋이 아니다.
+`minio/mc` 도 같다. quay.io 에는 같은 태그가 익명으로 열려 있다.
+
+```yaml
+image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+```
+
+기존에 서버에서 돌던 `minio/minio:latest` 는 예전에 받아둔 것이라 살아 있었을 뿐이다.
+**한 번 지우면 다시 받을 수 없다.** `docker system prune -a` 를 쓰지 않는 이유가 하나 더 있는 셈이다.
+
+> `02_Backend/infra/compose.yml` 도 같이 고쳤다. 백엔드 팀 PC 에는 예전 이미지가
+> 남아 있어 드러나지 않았을 뿐이고, 새로 합류하는 사람은 로컬 환경이 뜨지 않았다.
+
 #### 버전을 내릴 때
 
-`minio/minio:latest` 로 돌던 것을 `RELEASE.2025-07-23T15-54-02Z` 로 고정했다.
+`minio/minio:latest` 로 돌던 것을 `quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z` 로 고정했다.
 `02_Backend/infra/compose.yml` 과 같은 릴리스에 맞추기 위해서다.
 
 **이건 다운그레이드다.** 서버에서 돌던 `latest` 가 1년 이상 최신이었다.
@@ -309,7 +334,7 @@ Unable to initialize backend: format.json version not supported
 cd /srv/a302/dev
 
 # 1. 새 이미지를 먼저 받아둔다. 여기서 실패하면 태그가 잘못된 것이다
-docker pull minio/minio:RELEASE.2025-07-23T15-54-02Z
+docker pull quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
 
 # 2. 교체
 docker compose --env-file .env --env-file .tags -p a302-dev   -f docker-compose.yml -f docker-compose.dev.yml   up -d --no-deps --force-recreate minio
