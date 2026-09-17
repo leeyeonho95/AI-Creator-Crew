@@ -33,8 +33,10 @@ def test_vocabulary_counts_are_locked():
 
     실제로 겪은 사고다 — 정규식 하나 때문에 기준 6개가 사라졌는데
     아무 에러도 안 났다."""
-    assert len(T.STYLE) == 8, "화풍 8개"
+    # 2026-09-17 에 사이버·SF 와 빈티지·레트로를 뺐다 (taxonomy 주석 참고)
+    assert len(T.STYLE) == 7, "화풍 7개"
     assert len(T.SUBJECT) == 9, "주제 9개"
+    assert len(T.MOOD) == 9, "분위기 9개"
 
 
 def test_codes_are_unique():

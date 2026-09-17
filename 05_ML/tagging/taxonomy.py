@@ -61,12 +61,27 @@ STYLE = [
         "a minimalist flat vector poster with solid colors",
         "a simple graphic design with geometric shapes on a plain background",
         "flat illustration with no shading or texture"]),
-    Entry("style-7", "사이버·SF", [
-        "a cyberpunk artwork", "a science fiction concept art", "a futuristic neon scene"]),
-    Entry("style-8", "빈티지·레트로", [
-        "a faded vintage photograph with film grain",
-        "an old analog photo from decades ago with washed out colors",
-        "a nostalgic retro image with aged paper texture"]),
+    # 픽셀 아트는 시각적으로 압도적으로 구별된다 — 네모 픽셀이 눈에 보인다.
+    # 매체·기법이라 이 축의 결에도 맞는다. 번호는 **9 부터 이어 붙인다** (아래 참고).
+    Entry("style-9", "픽셀 아트", [
+        "pixel art",
+        "an image made of large visible square pixels",
+        "8-bit retro video game graphics"]),
+
+    # ⚠️ style-7(사이버·SF) · style-8(빈티지·레트로)을 뺐다 (2026-09-17).
+    #
+    # 실제 이미지에서 안 갈린다는 지적이 있었다. 생성 표본 48장으로는 각각 100%/83% 가
+    # 나왔지만 **그 표본이 너무 극단적이었다** — "neon-lit dystopian future, chrome and
+    # holograms" 로 주문한 그림은 누가 봐도 사이버펑크다. 실제 업로드는 그렇지 않다.
+    #
+    # 더 근본적으로는 **축이 섞여 있었다.**
+    #   사실적·일러스트·애니·3D·수채회화·미니멀  매체와 기법
+    #   사이버·SF                             장르 (네온 도시·로봇 = 주제)
+    #   빈티지·레트로                          색감 (바랜 색 = 분위기)
+    # 화풍 축이 「어떻게 그렸나」로 일관되면 사람도 모델도 가르기 쉬워진다.
+    #
+    # 뺀 둘의 행선지(주제 축 / 분위기 축)는 아직 미정이다.
+    # 코드는 재사용하지 않는다 — 옛 데이터에 style-7 이 남아 있을 수 있다.
 ]
 
 # ── 객체·용도 ────────────────────────────────────────────────
@@ -111,21 +126,66 @@ SUBJECT = [
 ]
 
 # ── 분위기 ───────────────────────────────────────────────────
-# **보류.** 셋 중 판정이 가장 안 미덥다 — 보는 사람마다 다르고,
-# 모델이 **밝기를 분위기로 착각**할 위험이 크다(어두운 사진 = 쓸쓸함?).
+# 형용사를 모으지 않고 **두 축의 칸을 채웠다** — 좋음↔무거움 / 가라앉음↔들뜸.
+# 모으기 시작하면 비슷한 게 섞이고 빈 구석이 생긴다.
 #
-# 화풍 정확도를 먼저 올리기로 해서 어휘를 비워 둔다. 자리만 남긴다.
-# 넣을 때는 감정을 두 축(좋음↔무거움, 가라앉음↔들뜸)에 놓고 칸을 채운다 —
-# 형용사를 모으면 비슷한 게 섞이고 빈 구석이 생긴다.
-MOOD: List[Entry] = []
+#            가라앉음        중간        들뜸
+#   좋음      평온·잔잔     따뜻·다정    활기·경쾌
+#   중립      몽환·신비                 웅장·장엄
+#   무거움    쓸쓸·적막                 긴장·불안
+#
+# mood-8·9 는 **화풍에서 옮겨 온 것**이다 (2026-09-17). 실제 이미지에서
+# 다른 화풍과 안 갈렸는데, 그건 매체·기법이 아니라 색감·세계관이어서였다.
+# 추천 축으로 오니 제자리를 찾았다 — 취향이 뚜렷이 갈리는 분야다.
+#
+# ⚠️ 셋 중 판정이 가장 안 미덥다. 모델이 **밝기를 분위기로 착각**할 수 있다
+#    (어두운 사진 = 쓸쓸함?). 추천 전용이고 사용자가 고칠 수 있어 대가는 작다.
+#
+# 색온도(따뜻한 색/차가운 색)와 밝기는 일부러 뺐다 — 그건 분위기가 아니라
+# 화풍이 이미 결정하는 것이라 두 축에서 같은 정보를 두 번 세게 된다.
+MOOD = [
+    Entry("mood-1", "평온·잔잔", [
+        "a calm and peaceful mood", "quiet and tranquil", "serene and still"]),
+    Entry("mood-2", "따뜻·다정", [
+        "a warm and tender mood", "cozy and affectionate", "gentle and heartwarming"]),
+    Entry("mood-3", "활기·경쾌", [
+        "a lively and cheerful mood", "energetic and playful", "bright and upbeat"]),
+    Entry("mood-4", "웅장·장엄", [
+        "an epic and majestic mood", "grand and awe-inspiring", "monumental in scale"]),
+    Entry("mood-5", "몽환·신비", [
+        "a dreamy and mysterious mood", "surreal and ethereal",
+        "enigmatic and otherworldly"]),
+    # lonely·desolate 만 두면 **사람 없는 쓸쓸함**에 치우친다.
+    # moody 는 「어둡고 무거운」 쪽이라 그 빈자리를 메운다.
+    Entry("mood-6", "쓸쓸·적막", [
+        "a lonely and melancholic mood", "moody and somber",
+        "desolate and quietly sad"]),
+    Entry("mood-7", "긴장·불안", [
+        "a tense and uneasy mood", "ominous and threatening", "anxious and unsettling"]),
+    Entry("mood-8", "빈티지·레트로", [
+        "a vintage nostalgic retro mood",
+        "faded aged colors from decades ago",
+        # 소재 단서("old-fashioned clothing and objects")를 넣어봤더니
+        # 66% -> 50% 로 떨어졌다. 되돌린다 — 빈티지는 색감이 본질이라
+        # 소재를 가리키면 오히려 「옛 물건이 있는 현대 사진」까지 끌어온다
+        "an old-fashioned bygone era feel"]),
+    Entry("mood-9", "사이버·미래적", [
+        "a cyberpunk futuristic mood",
+        "a neon-lit high tech atmosphere",
+        "futuristic sci-fi gear, cybernetics and high tech equipment"]),
+]
 
 AXES: Dict[str, Axis] = {
     "style": Axis("style", "화풍", "matching", editable=False,
                   max_tags=1, min_tags=1, min_confidence=0.0, entries=STYLE),
+    # 추천 축은 **상위 N개를 그대로 보낸다.** 하한을 0 으로 둔 이유 —
+    # 추천은 태그를 가중치로 섞어 쓰므로 약한 신호도 쓸모가 있고,
+    # 하한에 걸려 한 개만 오면 「이 그림에 다른 후보가 뭐였나」를 알 수 없다.
+    # 매칭(화풍)은 반대다 — 틀린 태그 하나가 엉뚱한 대진을 만든다.
     "subject": Axis("subject", "주제", "recommend", editable=True,
-                    max_tags=5, min_tags=0, min_confidence=0.25, entries=SUBJECT),
+                    max_tags=3, min_tags=0, min_confidence=0.0, entries=SUBJECT),
     "mood": Axis("mood", "분위기", "recommend", editable=True,
-                 max_tags=2, min_tags=0, min_confidence=0.30, entries=MOOD),
+                 max_tags=2, min_tags=0, min_confidence=0.0, entries=MOOD),
 }
 
 # 축 이름은 **고정 목록**이다. 늘리려면 여기와 스펙 문서를 같이 고친다.

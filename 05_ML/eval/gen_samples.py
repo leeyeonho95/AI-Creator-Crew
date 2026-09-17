@@ -41,6 +41,7 @@ GEN_STYLE = {
     "style-6": "flat design, bold simple shapes, limited palette, vector poster",
     "style-7": "neon-lit dystopian future, chrome and holograms, rain-slick streets",
     "style-8": "1970s film grain, faded colours, analog kodachrome photo",
+    "style-9": "16-bit pixel art sprite, chunky square pixels, limited palette, retro game screen",
 }
 
 # 주제는 **화풍을 가리지 않는 것**으로 고른다. 어느 화풍으로도 그릴 수 있어야
