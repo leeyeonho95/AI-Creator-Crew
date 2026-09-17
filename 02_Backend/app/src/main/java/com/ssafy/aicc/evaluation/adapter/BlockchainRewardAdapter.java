@@ -61,15 +61,6 @@ class BlockchainRewardAdapter implements RewardPort {
 	}
 
 	private static RewardOutcome mapSubmission(SessionRewardSubmission submission, int completedPairs) {
-		if (submission.status() == BlockchainRequestStatus.REJECTED) {
-			if (ALREADY_REWARDED.equals(submission.errorCode())) {
-				return RewardOutcome.confirmed(completedPairs);
-			}
-			if (DAILY_CAP_EXCEEDED.equals(submission.errorCode())) {
-				return RewardOutcome.dailyCapExceeded();
-			}
-			return RewardOutcome.failed();
-		}
 		return mapStoredStatus(submission.status(), submission.errorCode(), completedPairs);
 	}
 

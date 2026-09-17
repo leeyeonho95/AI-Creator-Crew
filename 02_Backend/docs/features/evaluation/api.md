@@ -194,8 +194,8 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 1. `play_sessions`를 `session_key`로 조회한다. 없으면 Redis 세션을 본다. Redis에도 없으면 `VOTE_SESSION_EXPIRED`. Redis에만 있고 DB에 없으면 pick이 0건인 세션이므로 Redis만 `COMPLETED`로 바꾸고 빈 결과를 돌려준다.
 2. DB 세션의 `userId`가 다르면 `FORBIDDEN`.
-3. 이미 `COMPLETED`면 저장된 결과를 다시 만들어 돌려준다(보상 재요청 없음).
-4. 트랜잭션: `status = COMPLETED`, `finished_at`, `reward_claim_id`를 `reward_claim_id_seq`에서 발급. 커밋 후 `RewardPort.requestSessionReward(claimId, userId, completedPairs)`를 호출한다. Token 연동 전 어댑터는 no-op이다.
+3. 이미 `COMPLETED`면 저장된 `reward_claim_id`로 기존 블록체인 보상 상태를 조회하고 결과를 다시 만들어 돌려준다. listener에 중복 제출하지 않는다.
+4. 최초 완료 트랜잭션에서 `status = COMPLETED`, `finished_at`, `reward_claim_id`를 `reward_claim_id_seq`에서 발급한다. 커밋 후 `RewardPort.requestSessionReward(claimId, userId, completedPairs)`가 지갑 조회, 멱등 Request 저장, listener 제출을 수행한다. 블록체인 비활성 환경에서는 no-op 어댑터를 사용한다.
 5. Redis 세션 `status = COMPLETED`, `queue` 삭제, TTL 10분으로 단축.
 6. 이 세션의 `votes`에서 `selected_artwork_id` 목록을 `voted_at` 순으로 모아 `ArtworkSummaryLookup`으로 공개 작품 요약을 만든다.
 
@@ -203,7 +203,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 ```json
 {"data": {
-  "pairsDone": 10, "tokensEarned": 0, "tokenBalance": 0, "withheldReason": "REWARD_NOT_CONNECTED",
+  "pairsDone": 10, "tokensEarned": 0, "tokenBalance": 0, "withheldReason": "REWARD_PENDING",
   "picked": [
     {"workId": "57", "thumbUrl": "…", "width": 1024, "height": 1536,
      "creator": {"userId": "7", "nickname": "밤바다", "isMentor": false}, "rating": 1284}
@@ -215,7 +215,21 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 `rating`은 10회 미만이면 `null`이다(RTG-02, `RatingDisclosure`). 투표 뒤에 숨겨지거나 내려간 작품은 `picked`에서 빠지므로 `picked.length`가 `pairsDone`보다 작을 수 있다.
 
-Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`은 지급 보류 시에만 값이 있다. 보상은 첫 완료에만 청구한다. 재요청은 `reward_claim_id`를 새로 발급하지 않고 저장된 결과를 다시 만든다.
+`tokensEarned`는 트랜잭션 확정 또는 `ALREADY_REWARDED`가 확인된 경우에만 `pairsDone * 2`다. 제출 직후에는 지급을 확정하지 않고 0과 `REWARD_PENDING`을 반환한다. 현재 `CrewToken.balanceOf`가 Spring RPC Client에 연결되지 않아 `tokenBalance`는 0이다.
+
+`withheldReason` 값:
+
+| 값 | 의미 |
+| --- | --- |
+| `null` | 보상 확정 또는 보상을 청구하지 않는 빈 세션 |
+| `REWARD_NOT_CONNECTED` | 블록체인 연동 비활성 |
+| `WALLET_NOT_LINKED` | 사용자 지갑 미연결. Chain Request를 만들지 않음 |
+| `REWARD_PENDING` | Request 저장·제출·confirmation 진행 중 |
+| `DAILY_REWARD_CAP_EXCEEDED` | 컨트랙트 일일 지급 한도 초과 |
+| `REWARD_FAILED` | listener 영구 거절 또는 트랜잭션 실패 |
+| `REWARD_STATUS_UNKNOWN` | timeout 또는 listener 장애로 제출 여부가 불명확함. 자동 재전송하지 않음 |
+
+최초 요청과 반복 요청 모두 같은 `reward_claim_id`로 RewardPort를 호출한다. Request/Attempt 상태와 DB 잠금으로 실제 listener 제출은 한 번만 수행하며, 반복 요청은 저장된 보상 상태를 반환한다.
 
 ### 2.7 `GET /api/play/demo` — 공개
 

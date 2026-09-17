@@ -1,10 +1,10 @@
 # 블록체인 보상 연동 설계
 
-- 상태: Draft
+- 상태: 구현 중
 - Jira: [S15P21A302-220](https://ssafy.atlassian.net/browse/S15P21A302-220)
 - 브랜치: `feat/BE/blockchain-reward`
 - 담당: 서동호
-- 최종 수정일: 2026-09-16
+- 최종 수정일: 2026-09-17
 
 ## 1. 목적
 
@@ -40,7 +40,7 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 - 세션 최초 완료 시 공용 시퀀스 `reward_claim_id_seq`에서 청구 ID를 발급한다.
 - 발급한 ID는 `play_sessions.reward_claim_id`에 유일하게 저장된다.
 - 완료 트랜잭션 커밋 후 `RewardPort.requestSessionReward(claimId, userId, completedPairs)`를 호출한다.
-- 동시 `finish` 요청에서도 최초 완료 요청 하나만 보상 포트를 호출한다.
+- 동시 `finish` 요청은 같은 보상 포트를 호출하되, 동일 `reward_claim_id`의 Request와 제출은 하나만 유지한다.
 - Blockchain DB는 `SESSION_REWARD`와 `REWARD_CLAIM` 타입을 이미 허용한다.
 - listener 인증, timeout 분류, 트랜잭션 영수증 확인과 confirmation polling이 구현되어 있다.
 - Listener와 컨트랙트에는 세션 보상 API가 구현되어 있다.
@@ -49,11 +49,8 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 
 ### 3.2 아직 연결되지 않음
 
-- `RewardPort`의 실제 구현은 `NoopRewardPort`다.
-- 사용자 ID로 지갑 주소를 조회하여 보상 명령에 전달하는 app 어댑터가 없다.
-- 반복 `finish` 요청이 기존 블록체인 요청 상태를 읽지 않는다.
-- `finish`의 보상 필드는 항상 `0`, `REWARD_NOT_CONNECTED`다.
 - 가입 보상 Request 서비스는 있으나 지갑 연결 완료 흐름과 실제 제출 흐름에 연결되어 있지 않다.
+- Spring의 `CrewToken.balanceOf` 조회가 없어 `tokenBalance`는 현재 0이다.
 
 ## 4. 범위
 
@@ -423,7 +420,7 @@ modules/evaluation/src/main/java/.../
 3. session 제출 처리를 기존 `BlockchainSubmissionTransaction`에 연결한다. (완료)
 4. app의 `BlockchainRewardAdapter`에서 사용자 지갑 조회를 연결한다. (완료)
 5. `PlayFinishService` 반복 호출이 기존 보상 상태를 읽도록 수정한다. (완료)
-6. 상태별 `RewardOutcome`과 API 문서를 갱신한다.
+6. 상태별 `RewardOutcome`과 API 문서를 갱신한다. (완료)
 7. 지갑 연결 orchestration에 가입 보상 생성·제출을 연결한다.
 8. 단위·통합·동시성 테스트를 추가한다.
 9. 실제 listener와 테스트 체인에서 end-to-end 검증한다.
