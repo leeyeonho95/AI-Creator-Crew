@@ -250,7 +250,7 @@ DB까지 연결되는 smoke API다.
 }
 ```
 
-성공과 같은 주소 재요청은 모두 `204 No Content`다. 현재 계정에 다른 주소가 있으면 `409 WALLET_MISMATCH`, 다른 계정이 사용 중이면 `409 WALLET_ALREADY_LINKED`, 형식 오류는 `400 VALIDATION_FAILED`를 반환한다.
+성공과 같은 주소 재요청은 모두 `204 No Content`다. 블록체인 연동이 활성화된 환경에서는 지갑 저장이 커밋된 뒤 주소당 한 번의 가입 보상 40 CREW Request를 만들고 listener에 제출한다. 가입 보상 처리 실패는 이미 성공한 지갑 연결을 롤백하거나 API를 실패로 바꾸지 않으며 `blockchain_requests`와 Attempt 상태 및 서버 로그로 추적한다. 현재 계정에 다른 주소가 있으면 `409 WALLET_MISMATCH`, 다른 계정이 사용 중이면 `409 WALLET_ALREADY_LINKED`, 형식 오류는 `400 VALIDATION_FAILED`를 반환한다.
 
 ### 2.5 토큰 갱신과 로그아웃
 

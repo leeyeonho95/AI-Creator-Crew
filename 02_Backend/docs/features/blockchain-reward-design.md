@@ -49,7 +49,6 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 
 ### 3.2 아직 연결되지 않음
 
-- 가입 보상 Request 서비스는 있으나 지갑 연결 완료 흐름과 실제 제출 흐름에 연결되어 있지 않다.
 - Spring의 `CrewToken.balanceOf` 조회가 없어 `tokenBalance`는 현재 0이다.
 
 ## 4. 범위
@@ -421,7 +420,7 @@ modules/evaluation/src/main/java/.../
 4. app의 `BlockchainRewardAdapter`에서 사용자 지갑 조회를 연결한다. (완료)
 5. `PlayFinishService` 반복 호출이 기존 보상 상태를 읽도록 수정한다. (완료)
 6. 상태별 `RewardOutcome`과 API 문서를 갱신한다. (완료)
-7. 지갑 연결 orchestration에 가입 보상 생성·제출을 연결한다.
+7. 지갑 연결 orchestration에 가입 보상 생성·제출을 연결한다. (완료)
 8. 단위·통합·동시성 테스트를 추가한다.
 9. 실제 listener와 테스트 체인에서 end-to-end 검증한다.
 
