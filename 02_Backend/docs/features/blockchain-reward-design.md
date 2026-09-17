@@ -44,12 +44,12 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 - Blockchain DB는 `SESSION_REWARD`와 `REWARD_CLAIM` 타입을 이미 허용한다.
 - listener 인증, timeout 분류, 트랜잭션 영수증 확인과 confirmation polling이 구현되어 있다.
 - Listener와 컨트랙트에는 세션 보상 API가 구현되어 있다.
+- `ChainListenerClient`가 `/ops/reward/session-claim`을 호출할 수 있다.
+- 세션 보상 canonical payload를 만들고 `blockchain_requests`에 멱등하게 저장할 수 있다.
 
 ### 3.2 아직 연결되지 않음
 
 - `RewardPort`의 실제 구현은 `NoopRewardPort`다.
-- `ChainListenerClient`는 accrued 보상만 지원하고 session 보상 메서드가 없다.
-- 세션 보상용 canonical payload 생성·검증 로직이 없다.
 - 사용자 ID로 지갑 주소를 조회하여 보상 명령에 전달하는 app 어댑터가 없다.
 - 반복 `finish` 요청이 기존 블록체인 요청 상태를 읽지 않는다.
 - `finish`의 보상 필드는 항상 `0`, `REWARD_NOT_CONNECTED`다.
@@ -388,34 +388,25 @@ modules/evaluation/src/main/java/.../
 
 기존 구조를 재사용할 수 없는 명확한 이유가 나오기 전에는 보상 전용 새 테이블을 추가하지 않는다.
 
-## 12. 테스트 설계
+## 12. 검증 설계
 
-### 12.1 단위 테스트
+이 기능은 프로젝트 작업 지침에 따라 자동 테스트를 새로 추가하지 않고, 변경 모듈 컴파일과 local 검증 화면, DB 및 txHash 확인으로 검증한다.
 
-- 올바른 session request body와 `/ops/reward/session-claim` 경로를 사용한다.
-- 내부 API 키가 공통 RestClient를 통해 첨부된다.
-- 잘못된 txHash 또는 `status` 응답을 거부한다.
-- `claimId`, 지갑 주소, pair 수를 canonical payload로 고정한다.
-- 동일 payload 재요청은 기존 Request를 반환한다.
-- 동일 `claimId`의 다른 payload는 멱등 충돌이다.
-- listener 202/400/409/5xx/timeout을 올바른 상태로 변환한다.
-- `ALREADY_REWARDED`와 `DAILY_CAP_EXCEEDED`를 구분한다.
-- 지갑 미연결 사용자는 listener를 호출하지 않는다.
-- 블록체인 비활성 시 no-op 어댑터만 등록된다.
+### 12.1 멱등 Request 저장 확인
 
-### 12.2 통합 테스트
+1. `/dev/blockchain-test`에서 테스트 전용 청구 ID `9,000,000,000,000~9,999,999,999,999`를 입력한다.
+2. `DB 요청만 저장`을 누르고 응답의 `created=true`, `status=REQUESTED`를 확인한다.
+3. 같은 값을 다시 저장해 `created=false`인지 확인한다.
+4. `blockchain_requests`에서 동일 `request_id`가 한 행뿐인지 확인한다.
+5. 같은 청구 ID의 지갑 주소나 pair 수를 바꾸면 멱등 충돌로 거부되는지 확인한다.
 
-- 최초 `finish`가 `SESSION_REWARD` Request 한 건과 Attempt 한 건을 만든다.
-- 반복 `finish`는 Request와 Attempt를 추가 생성하지 않는다.
-- 동시 `finish` 두 건도 listener 제출은 한 번만 발생한다.
-- 세션 완료가 커밋된 뒤 listener가 호출된다.
-- listener 장애가 발생해도 세션은 `COMPLETED`로 유지된다.
-- receipt confirmation 수가 기준에 도달하면 `CONFIRMED`가 된다.
-- reverted receipt는 `VOIDED`가 된다.
-- 지갑 연결 시 accrued 가입 보상 Request가 한 건만 생성된다.
-- 지갑 연결 API 성공 여부가 listener 장애에 영향받지 않는다.
+### 12.2 listener 직접 연결 확인
 
-### 12.3 수동 연동 확인
+1. 테스트 전용 청구 ID를 입력한다.
+2. `실제 세션 보상 전송`을 눌러 `202`, `txHash`, `pending`을 확인한다.
+3. 동일 청구 ID 재호출이 `ALREADY_REWARDED`로 거부되는지 확인한다.
+
+### 12.3 실제 업무 흐름 확인
 
 1. `BLOCKCHAIN_ENABLED=true`와 listener/RPC/contract 환경 변수를 설정한다.
 2. 테스트 사용자에게 지갑을 연결한다.
@@ -427,8 +418,8 @@ modules/evaluation/src/main/java/.../
 
 ## 13. 구현 순서
 
-1. `SessionRewardRequest`와 listener Client 호출을 추가한다.
-2. `SessionRewardPayload`와 Request 멱등 저장을 구현한다.
+1. `SessionRewardRequest`와 listener Client 호출을 추가한다. (완료)
+2. `SessionRewardPayload`와 Request 멱등 저장을 구현한다. (완료)
 3. session 제출 처리를 기존 `BlockchainSubmissionTransaction`에 연결한다.
 4. app의 `BlockchainRewardAdapter`에서 사용자 지갑 조회를 연결한다.
 5. `PlayFinishService` 반복 호출이 기존 보상 상태를 읽도록 수정한다.
@@ -449,7 +440,7 @@ modules/evaluation/src/main/java/.../
 - [ ] 반복 `finish`가 저장된 보상 상태를 반환한다.
 - [ ] 지갑 연결 시 가입 보상 40 CREW 흐름이 실제 제출까지 연결된다.
 - [ ] 블록체인 비활성 로컬 환경에서 애플리케이션이 정상 기동한다.
-- [ ] 신규 단위·통합 테스트가 통과한다.
+- [ ] 변경 모듈 컴파일과 local 화면·DB·txHash 수동 검증이 완료된다.
 
 ## 15. 후속 결정이 필요한 항목
 
@@ -460,4 +451,3 @@ modules/evaluation/src/main/java/.../
 | `UNKNOWN` 자동 복구 | 재전송하지 않음 | listener requestId 멱등/조회 API 이후 재시도 |
 | 보상 상태 조회 API | 반복 `finish`에서 조회 | 별도 reward status endpoint 필요 여부 |
 | 게임 보상 | 범위 제외 | 게임 API 구현 시 같은 claim 시퀀스로 확장 |
-
