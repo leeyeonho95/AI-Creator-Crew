@@ -69,6 +69,22 @@ record SessionRewardPayload(
 		return expected;
 	}
 
+	static SessionRewardPayload verify(BlockchainRequest request) {
+		try {
+			String[] fields = request.getCanonicalPayload().split("\\|", -1);
+			if (fields.length != 5
+					|| !BlockchainRequestType.SESSION_REWARD.name().equals(fields[0])
+					|| !PAYLOAD_VERSION.equals(fields[1])) {
+				throw new BlockchainIdempotencyConflictException();
+			}
+			long claimId = Long.parseLong(fields[2]);
+			int completedPairs = Integer.parseInt(fields[4]);
+			return verify(request, claimId, fields[3], completedPairs);
+		} catch (NumberFormatException exception) {
+			throw new BlockchainIdempotencyConflictException();
+		}
+	}
+
 	private static String normalizeWalletAddress(String walletAddress) {
 		if (walletAddress == null || !WALLET_ADDRESS.matcher(walletAddress).matches()) {
 			throw new IllegalArgumentException("walletAddress must be a 20-byte hexadecimal address");

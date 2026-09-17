@@ -420,7 +420,7 @@ modules/evaluation/src/main/java/.../
 
 1. `SessionRewardRequest`와 listener Client 호출을 추가한다. (완료)
 2. `SessionRewardPayload`와 Request 멱등 저장을 구현한다. (완료)
-3. session 제출 처리를 기존 `BlockchainSubmissionTransaction`에 연결한다.
+3. session 제출 처리를 기존 `BlockchainSubmissionTransaction`에 연결한다. (완료)
 4. app의 `BlockchainRewardAdapter`에서 사용자 지갑 조회를 연결한다.
 5. `PlayFinishService` 반복 호출이 기존 보상 상태를 읽도록 수정한다.
 6. 상태별 `RewardOutcome`과 API 문서를 갱신한다.
