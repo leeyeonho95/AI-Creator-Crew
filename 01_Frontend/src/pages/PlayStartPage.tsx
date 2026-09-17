@@ -35,7 +35,9 @@ import { PLAY_MODE_LABEL } from '@/features/vote/model/labels'
    줄을 칸마다 달아뒀었는데, 고르는 데 도움이 안 되면서 자리만 먹었다.
    이름이 이미 그 뜻이다 — 「최신」이 무엇인지 설명이 필요하면 이름이 틀린 것이다.
 
-   못 고르는 칸만 예외다. 왜 막혔는지는 그 자리에서 말해야 한다 */
+   못 고르는 칸도 예외가 아니다. 「이 스타일은 최대 15쌍」을 20쌍 밑에 달아
+   뒀었는데, 칸이 흐려진 것만으로 못 고른다는 건 이미 읽힌다 — 그 아래 한 줄이
+   더 붙으면 고르는 자리가 설명하는 자리가 된다. 흐린 칸으로만 말한다 */
 const MODES: Array<{ key: PlayMode; label: string }> = [
   { key: 'recommended', label: PLAY_MODE_LABEL.recommended },
   { key: 'recent', label: PLAY_MODE_LABEL.recent },
@@ -133,8 +135,14 @@ export default function PlayStartPage() {
                     className={[
                       /* **칸을 크게 잡는다.** 납작하면 여덟 개가 위쪽에 몰려서
                          화면 아래 절반이 죽고, 고르는 화면이 아니라 목록으로
-                         읽힌다. 이름을 칸 아래쪽에 붙이면 벽에 걸린 문처럼 보인다 */
-                      'flex h-full min-h-[8.5rem] w-full flex-col items-start justify-end gap-1 bg-bg px-5 pb-5 pt-8 text-left',
+                         읽힌다.
+
+                         **이름을 한가운데 세운다.** 전에는 왼쪽 아래에 붙이고
+                         그 밑에 「30장 · 최대 15쌍」을 달았는데, 그 숫자가
+                         고르는 데 쓰이질 않았다 — 스타일을 고르는 자리지 재고를
+                         세는 자리가 아니다. 숫자가 빠지니 왼쪽 아래에 이름
+                         한 줄만 남아 칸이 비어 보였다. 가운데가 맞다 */
+                      'flex h-full min-h-[8.5rem] w-full flex-col items-center justify-center gap-1 bg-bg px-5 py-6 text-center',
                       'transition duration-150 ease-out',
                       playable
                         ? 'hover:-translate-y-0.5 hover:bg-accent-soft/40'
@@ -143,13 +151,9 @@ export default function PlayStartPage() {
                   >
                     <span className="font-display text-xl leading-tight text-ink">{s.name}</span>
 
-                    {playable && a ? (
-                      <span className="font-mono text-xs text-mute">
-                        {a.workCount}장 · 최대 {a.maxPairs}쌍
-                      </span>
-                    ) : (
-                      /* 못 누르는 칸이 스스로 왜인지 말한다. 비활성 버튼 하나만
-                         두면 사용자가 그 앞에서 멈춘다 */
+                    {/* 못 누르는 칸만 한 줄 더 쓴다. 왜 막혔는지는 그 자리에서
+                        말해야 한다 — 비활성 버튼 하나만 두면 그 앞에서 멈춘다 */}
+                    {!playable && (
                       <span className="font-mono text-xs text-ink-2">{a?.reason ?? '준비 중'}</span>
                     )}
                   </button>
@@ -186,7 +190,6 @@ export default function PlayStartPage() {
                   <li key={c.label}>
                     <Choice
                       label={c.label}
-                      desc={tooMany ? `이 스타일은 최대 ${chosen.maxPairs}쌍` : undefined}
                       disabled={tooMany || start.isPending}
                       busy={start.isPending}
                       onClick={() => void begin(c.value)}
@@ -268,14 +271,11 @@ function Card({
 /** 고르는 칸 하나. 누르면 다음 걸음으로 간다 */
 function Choice({
   label,
-  desc,
   disabled,
   busy,
   onClick,
 }: {
   label: string
-  /** 못 고르는 칸이 왜인지 말할 때만. 평소에는 없다 */
-  desc?: string
   disabled?: boolean
   busy?: boolean
   onClick: () => void
@@ -294,9 +294,7 @@ function Choice({
       ].join(' ')}
     >
       <span className="font-display text-xl leading-tight text-ink">{label}</span>
-      {(busy || desc) && (
-        <span className="font-mono text-xs text-mute">{busy ? '준비 중' : desc}</span>
-      )}
+      {busy && <span className="font-mono text-xs text-mute">준비 중</span>}
     </button>
   )
 }

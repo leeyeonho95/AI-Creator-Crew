@@ -50,7 +50,9 @@ export default function MentorFindPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <ExhibitHead title="멘토 찾기" count={list.data?.total} unit="명" />
+      {/* 인원 수를 안 적는다. 몇 명인지가 고르는 데 도움이 안 되고,
+          적어두면 적을 때 그 숫자가 먼저 눈에 걸린다 */}
+      <ExhibitHead title="멘토 찾기" />
 
       <ExhibitBar
         aside={
