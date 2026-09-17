@@ -19,8 +19,8 @@ import GameRatingPage from '@/pages/GameRatingPage'
 import GamePromptPage from '@/pages/GamePromptPage'
 import StudioCreatePage from '@/pages/StudioCreatePage'
 import StudioResultPage from '@/pages/StudioResultPage'
-import StudioUploadPage from '@/pages/StudioUploadPage'
-import StudioReviewPage from '@/pages/StudioReviewPage'
+import UploadPage from '@/pages/UploadPage'
+import UploadReviewPage from '@/pages/UploadReviewPage'
 import RankWorksPage from '@/pages/RankWorksPage'
 import RankUsersPage from '@/pages/RankUsersPage'
 import RankMonthlyWorksPage from '@/pages/RankMonthlyWorksPage'
@@ -90,8 +90,8 @@ export const router = createBrowserRouter(
 
         { path: PATH.STUDIO, element: <StudioCreatePage /> },
         { path: PATH.STUDIO_RESULT, element: <StudioResultPage /> },
-        { path: PATH.STUDIO_UPLOAD, element: <StudioUploadPage /> },
-        { path: PATH.STUDIO_REVIEW, element: <StudioReviewPage /> },
+        { path: PATH.UPLOAD, element: <UploadPage /> },
+        { path: PATH.UPLOAD_REVIEW, element: <UploadReviewPage /> },
 
         /* 랭킹은 기간 × 대상 = 네 화면이다. 월별은 그 달에 받은 표,
            누적은 쌓인 레이팅 — 세는 값이 달라서 표의 열까지 바뀐다.

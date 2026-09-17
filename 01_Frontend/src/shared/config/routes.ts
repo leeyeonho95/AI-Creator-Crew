@@ -25,8 +25,18 @@ export const PATH = {
 
   STUDIO: '/studio',
   STUDIO_RESULT: '/studio/result',
-  STUDIO_UPLOAD: '/studio/upload',
-  STUDIO_REVIEW: '/studio/review',
+
+  /* 업로드는 **스튜디오 밖이다.**
+   *
+   * 원래는 `/studio/upload` 로 스튜디오 두 번째 탭이었다. 그런데 스튜디오가
+   * 「만드는 곳」과 「올리는 곳」을 겸하면서 무슨 화면인지가 흐려졌고,
+   * 밖에서 만든 파일을 올리러 오는 사람도 「스튜디오」를 눌러야 했다.
+   *
+   * 지금은 갈라져 있다 — 스튜디오는 만들기만, 업로드가 **올리는 창구**다.
+   * 분류 확인과 출품도 여기 딸린다. 스튜디오에서 만든 것은 「올리기」를
+   * 누르면 `?work=` 를 달고 여기로 넘어온다. */
+  UPLOAD: '/upload',
+  UPLOAD_REVIEW: '/upload/review',
 
   /* 랭킹은 두 갈래다. **세는 값이 달라서 화면도 나뉜다.**
        월별  그 달에 받은 표. 달이 바뀌면 0부터 다시 센다
@@ -91,6 +101,7 @@ export const SERVICE_NAV = [
   { label: '랭킹', path: PATH.RANK },
   { label: '멘토', path: PATH.MENTOR },
   { label: '스튜디오', path: PATH.STUDIO },
+  { label: '업로드', path: PATH.UPLOAD },
 ] as const
 
 export const ADMIN_NAV = [

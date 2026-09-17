@@ -4,9 +4,8 @@ import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { useStudioModels } from '@/features/studio/api/queries'
-import { useCreations, useSubmitWork } from '@/features/studio/api/mutations'
+import { useCreations } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
-import { StudioFlow } from '@/features/studio/ui/StudioFlow'
 import { StudioGate } from '@/features/studio/ui/StudioGate'
 import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
@@ -19,6 +18,15 @@ import type { Aspect, Resolution } from '@/shared/api/schema'
 /* SC-12 스튜디오 · 만들기.
  *
  * 외부 툴이 없는 사람도 작품을 만들 수 있게 한다.
+ *
+ * **여기는 만드는 곳뿐이다.** 원래는 「올리기」 탭을 하나 더 달고 있었는데,
+ * 그러면 스튜디오가 무슨 화면인지가 흐려진다 — 밖에서 만든 파일을 올리러
+ * 오는 사람도 「스튜디오」를 눌러야 했다. 올리는 일은 업로드 탭(`/upload`)이
+ * 통째로 맡는다. 만든 것을 올리기로 하면 그쪽으로 넘어간다.
+ *
+ * **걸음 표시를 안 단다.** 여기는 거쳐 가는 화면이 아니라 **머무는 화면**이다.
+ * 프롬프트를 고쳐가며 몇 번이고 다시 만드는 자리라 「3걸음 중 1」이 틀린 말이
+ * 된다. 걸음은 업로드 탭에서 시작한다.
  *
  * **설정은 왼쪽, 결과와 프롬프트는 오른쪽.** 명세는 만들기(SC-12)와 생성
  * 결과(SC-13)를 다른 주소로 나눠놨는데 한 화면으로 합쳤다. SC-13 이 요구한
@@ -42,7 +50,6 @@ export default function StudioCreatePage() {
   const navigate = useNavigate()
   const models = useStudioModels()
   const creations = useCreations()
-  const submit = useSubmitWork()
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
@@ -79,7 +86,7 @@ export default function StudioCreatePage() {
     /* 문은 만들기 화면에만 둔다. 올리기와 분류 확인은 토큰이 안 나가서
        확인할 것이 없다 */
     <StudioGate>
-      <StudioFlow tabs>
+      <div className="mx-auto max-w-7xl">
         <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
           {/* ── 설정 레일 ─────────────────────────────── */}
           <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
@@ -188,11 +195,11 @@ export default function StudioCreatePage() {
               error={gen.error}
               result={gen.result}
               onRetry={gen.reset}
-              submitting={submit.isPending}
-              onSubmit={() => {
+              onPublish={() => {
                 if (!gen.result) return
-                // 출품하면 분류 확인으로 간다. 만들기와 올리기가 여기서 합류한다
-                navigate(`${PATH.STUDIO_REVIEW}?work=${gen.result.workId}`)
+                /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
+                   거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
+                navigate(`${PATH.UPLOAD}?work=${gen.result.workId}`)
               }}
             />
 
@@ -219,13 +226,13 @@ export default function StudioCreatePage() {
               <Link to={PATH.PLAY} className="text-accent underline underline-offset-4">
                 투표하러 가기
               </Link>
-              <Link to={PATH.STUDIO_UPLOAD} className="text-ink-2 underline underline-offset-4">
+              <Link to={PATH.UPLOAD} className="text-ink-2 underline underline-offset-4">
                 만든 파일 올리기
               </Link>
             </div>
           </section>
         </div>
-      </StudioFlow>
+      </div>
     </StudioGate>
   )
 }

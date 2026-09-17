@@ -83,8 +83,8 @@ export default function StudioResultPage() {
                 <Button variant="ghost">작품 보기</Button>
               </Link>
             ) : (
-              <Link to={`${PATH.STUDIO_REVIEW}?work=${item.workId}`}>
-                <Button>출품하기</Button>
+              <Link to={`${PATH.UPLOAD}?work=${item.workId}`}>
+                <Button>올리기</Button>
               </Link>
             )}
             <Link to={PATH.STUDIO}>

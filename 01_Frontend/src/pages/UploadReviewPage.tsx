@@ -4,13 +4,13 @@ import { Button } from '@/shared/ui/Button'
 import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { PATH, to } from '@/shared/config/routes'
-import { StudioFlow } from '@/features/studio/ui/StudioFlow'
+import { UploadFlow } from '@/features/studio/ui/UploadFlow'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import { useClassification, useSubmitWork } from '@/features/studio/api/mutations'
 
-/* SC-14 스타일 분류 확인.
+/* SC-14 스타일 분류 확인. 올리기 두 번째 걸음.
  *
- * **만들기와 올리기가 여기서 합류한다.** 두 경로 모두 `?work=` 를 달고 온다.
+ * **파일과 스튜디오가 여기서 합류한다.** 두 경로 모두 `?work=` 를 달고 온다.
  *
  * **유해 요소 검사를 여기서 끝낸다.** 리그에 들어간 뒤에 걸리면 그 작품과
  * 붙은 경기들의 레이팅을 전부 되돌려야 한다. 업로드 단계에서 끝내야 하는 이유다.
@@ -38,10 +38,10 @@ export default function StudioReviewPage() {
     return (
       <EmptyState
         title="확인할 작품이 없습니다"
-        hint="스튜디오에서 만들거나 올린 뒤에 여기로 옵니다"
+        hint="올릴 그림을 먼저 고른 뒤에 여기로 옵니다"
         action={
-          <Link to={PATH.STUDIO}>
-            <Button size="sm">스튜디오로</Button>
+          <Link to={PATH.UPLOAD}>
+            <Button size="sm">올리기로</Button>
           </Link>
         }
       />
@@ -85,7 +85,7 @@ export default function StudioReviewPage() {
   }
 
   return (
-    <StudioFlow>
+    <UploadFlow>
       <div className="space-y-6">
         {/* 유해 검사 결과는 폭을 다 쓴다. 맨 위에서 먼저 읽혀야 한다 */}
         <Safety verdict={c.safety.verdict} reason={c.safety.reason} />
@@ -210,7 +210,7 @@ export default function StudioReviewPage() {
           </div>
         </div>
       </div>
-    </StudioFlow>
+    </UploadFlow>
   )
 }
 
@@ -283,7 +283,7 @@ function Skeleton() {
   return (
     /* 걸음 표시까지 같이 그린다. 로딩 중에만 머리가 없으면
        화면이 한 번 덜컥인다 */
-    <StudioFlow>
+    <UploadFlow>
       <div className="space-y-6">
         <div className="h-11 animate-pulse rounded-sm bg-sunken" />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -295,6 +295,6 @@ function Skeleton() {
           </div>
         </div>
       </div>
-    </StudioFlow>
+    </UploadFlow>
   )
 }
