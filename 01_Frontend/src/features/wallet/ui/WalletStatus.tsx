@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/shared/ui/Button'
-import { shortenAddress } from '@/shared/lib/wallet'
+import { shortenAddress, toDisplayAddress } from '@/shared/lib/wallet'
 import { useWalletInstalled } from '../model/useWalletInstalled'
 import { useWalletConnection } from '../model/useWalletConnection'
 
@@ -120,9 +120,15 @@ function Row({
 function AddressLine({ address }: { address: string }) {
   const [copied, setCopied] = useState(false)
 
+  /* **보여주는 것도 복사하는 것도 체크섬 형태다.**
+     서버는 소문자로 저장하고 지갑은 체크섬으로 보여줘서, 두 값을 그대로
+     나란히 두면 같은 주소가 달라 보인다. 그릴 때 한 번 맞춘다.
+     체크섬은 대소문자만 다를 뿐 같은 주소라 어디에 붙여도 통한다 */
+  const shown = toDisplayAddress(address)
+
   async function copy() {
     try {
-      await navigator.clipboard.writeText(address)
+      await navigator.clipboard.writeText(shown)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -133,7 +139,7 @@ function AddressLine({ address }: { address: string }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <code className="font-mono text-sm text-ink" title={address}>
+      <code className="font-mono text-sm text-ink" title={shown}>
         {shortenAddress(address)}
       </code>
       <button

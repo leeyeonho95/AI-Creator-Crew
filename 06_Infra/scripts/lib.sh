@@ -21,18 +21,9 @@ REPO_ROOT="$(dirname "$INFRA_DIR")"
 DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
-# chain-listener 는 2026-09-16 현재 일시 제외다.
 #
-# 리스너가 기동 시 ADMIN_PRIVATE_KEY 형식을 검증하고 즉시 종료하는데,
-# 아직 정산용 지갑이 정해지지 않아 .env 가 자리표시자다. restart: unless-stopped
-# 와 겹쳐 무한 재시작이 되고, Verify 가 실패해 backend·frontend 배포까지
-# 통째로 롤백된다. 리스너 하나 때문에 나머지가 못 나가는 상황을 막는다.
-#
-# 재개 조건 — 아래 둘이 끝나면 목록에 다시 넣는다.
-#   1. 정산용 지갑 생성 후 /srv/a302/{dev,prod}/.env 의 ADMIN_PRIVATE_KEY 설정
-#   2. SeasonRegistry 의 sealer 권한을 그 주소에 부여 (현재는 배포자 지갑)
-# docker-compose.yml 의 chain-listener profiles 도 함께 되돌려야 한다.
-APP_SERVICES="frontend backend ml"
+# ml 은 여기 없다. 아래 CHECK_SERVICES 를 볼 것.
+APP_SERVICES="frontend backend chain-listener"
 
 # 배포하지 않고 테스트만 돌리는 대상.
 #
@@ -40,7 +31,12 @@ APP_SERVICES="frontend backend ml"
 # Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 hardhat test 를 돌려
 # "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 # 배포는 사람이 hardhat 으로 직접 한다 (가스비가 든다).
-CHECK_SERVICES="contracts"
+#
+# 05_ML 은 사정이 다르다. Dockerfile 이 있어서 그대로 두면 파이프라인이 자동으로
+# 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
+# (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
+# 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
+CHECK_SERVICES="contracts ml"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
 BASE_SERVICES="postgres redis minio"
 
@@ -90,10 +86,14 @@ service_exists() {
     [ -f "${REPO_ROOT}/${dir}/Dockerfile" ]
 }
 
-# 검사 전용 대상은 Dockerfile 이 없다. package.json 으로 판정한다.
+# 검사 전용 대상은 Dockerfile 로 판정하지 않는다.
+#
+# contracts 는 Dockerfile 이 있으면 안 되는 쪽이고(온체인 코드),
+# ml 은 Dockerfile 이 있는데도 배포하지 않는 쪽이다. 판정 기준이 같을 수 없다.
+# 각 언어의 의존성 선언 파일을 본다.
 check_service_exists() {
     local dir; dir="$(service_dir "$1")"
-    [ -f "${REPO_ROOT}/${dir}/package.json" ]
+    [ -f "${REPO_ROOT}/${dir}/package.json" ] || [ -f "${REPO_ROOT}/${dir}/requirements.txt" ]
 }
 
 # ENV_NAME(dev|prod)을 받아 배포에 필요한 경로/이름을 전역으로 세팅한다.

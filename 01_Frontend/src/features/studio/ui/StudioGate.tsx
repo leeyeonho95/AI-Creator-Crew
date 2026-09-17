@@ -1,0 +1,183 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Button } from '@/shared/ui/Button'
+import { PATH } from '@/shared/config/routes'
+import { useSession } from '@/features/account/model/session'
+import { useStudioModels } from '@/features/studio/api/queries'
+import { useWalletInstalled } from '@/features/wallet/model/useWalletInstalled'
+import { useWalletConnection } from '@/features/wallet/model/useWalletConnection'
+import { METAMASK_DOWNLOAD_URL } from '@/shared/lib/wallet'
+
+/* 작업실 문.
+ *
+ * **다른 화면과 성격이 다르다 — 여기서만 토큰이 나간다.**
+ * 그냥 들어가서 프롬프트를 쓰고 보내면 그제야 「10 T 부족」이 뜬다.
+ * 지갑이 없으면 거기서 또 막힌다. 들어가기 전에 셋을 한 번 보여준다 —
+ * 잔액, 한 장 값, 지갑.
+ *
+ * ── 장애물이 되지 않게 ────────────────────────────────────
+ *
+ * 매번 뜨면 두 번째부터는 연출이 아니라 방해물이다. 그래서 조건을 건다.
+ *
+ *   한 세션에 한 번    랜딩 입장과 같은 방식이다
+ *   들어가기는 항상     막지 않는다. 지갑 없이도 지난 생성은 볼 수 있다
+ *   움직임을 끈 사람    연출 목적이면 건너뛴다
+ *
+ * **막힌 상태는 예외다.** 지갑이 없거나 잔액이 모자라면 매번 보여준다.
+ * 그건 연출이 아니라 「지금 만들 수 없는 이유」라서, 한 번 보고 잊으면
+ * 안으로 들어가 같은 벽에 다시 부딪친다.
+ */
+
+const SEEN_KEY = 'arc:studio-entered'
+
+function alreadyEntered() {
+  try {
+    return globalThis.sessionStorage?.getItem(SEEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function prefersReducedMotion() {
+  try {
+    return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  } catch {
+    return false
+  }
+}
+
+export function StudioGate({ children }: { children: ReactNode }) {
+  const { me } = useSession()
+  const models = useStudioModels()
+  const installed = useWalletInstalled()
+  const wallet = useWalletConnection(installed === true)
+
+  /* 두 가지를 갈라 둔다.
+     passed  이번에 「들어가기」를 눌렀는가 — 누르면 무조건 통과한다
+     seen    이 세션에 이미 지난 적이 있는가 — 막힌 게 없을 때만 통과 근거다 */
+  const [passed, setPassed] = useState(false)
+  const seen = alreadyEntered()
+
+  const balance = me?.tokenBalance
+  /* 가장 싼 모델 값을 쓴다. 「한 장에 얼마」를 묻는 사람에게는 최저가가
+     답이다 — 비싼 모델을 기준으로 「모자라다」고 하면 만들 수 있는데도 막힌다 */
+  const cheapest = models.data?.reduce<number | null>(
+    (min, m) => (min === null || m.priceToken < min ? m.priceToken : min),
+    null,
+  )
+
+  const noWallet =
+    installed === false || (installed === true && !wallet.restoring && !wallet.address)
+  const poor =
+    balance !== undefined && cheapest !== null && cheapest !== undefined && balance < cheapest
+  const blocked = noWallet || poor
+
+  /* 판정이 끝나기 전에 문을 그리면, 이미 갖춘 사람에게 한 번 번쩍인다.
+     지갑 설치 여부는 처음에 null 이다 */
+  if (installed === null) return null
+
+  /* **누른 사람은 언제나 들어간다.** 막힌 상태여도 막지 않는다 —
+     지갑이 없어도 지난 생성은 볼 수 있고, 안에서 다시 안내한다 */
+  if (passed) return <>{children}</>
+
+  // 막힌 게 없으면 이 세션에 한 번 지난 것으로 충분하다
+  if (!blocked && (seen || prefersReducedMotion())) return <>{children}</>
+
+  function enter() {
+    try {
+      globalThis.sessionStorage?.setItem(SEEN_KEY, '1')
+    } catch {
+      // 저장이 막혀 있어도 들어가는 것은 된다. 다음에 한 번 더 볼 뿐이다
+    }
+    setPassed(true)
+  }
+
+  return (
+    <div className="arc-rise mx-auto max-w-lg pt-10">
+      <div className="border border-line-2 bg-surface">
+        <header className="border-b border-line px-6 py-4">
+          <h1 className="font-display text-2xl text-ink">작업실</h1>
+          <p className="mt-1 text-sm text-ink-2">들어가기 전에 확인해주세요</p>
+        </header>
+
+        <dl className="divide-y divide-line">
+          <Row label="잔액">
+            {balance === undefined ? (
+              // 서버가 아직 안 내려준다. 0 을 그리면 없는 것과 빈 것이 구분되지 않는다
+              <span className="text-mute">—</span>
+            ) : (
+              <span className={poor ? 'text-accent' : ''}>{balance.toLocaleString()} T</span>
+            )}
+          </Row>
+
+          <Row label="한 장 만들기">
+            {cheapest === null || cheapest === undefined ? (
+              <span className="text-mute">—</span>
+            ) : (
+              <span>{cheapest} T 부터</span>
+            )}
+          </Row>
+
+          <Row label="지갑">
+            {installed === false ? (
+              <span className="text-accent">설치되지 않았습니다</span>
+            ) : wallet.restoring ? (
+              <span className="text-mute">확인 중</span>
+            ) : !wallet.address ? (
+              <span className="text-accent">연결되지 않았습니다</span>
+            ) : !wallet.onSsafyChain ? (
+              <span className="text-accent">다른 네트워크</span>
+            ) : (
+              <span className="text-ok">연결됨</span>
+            )}
+          </Row>
+        </dl>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-line px-6 py-4">
+          <Button onClick={enter}>들어가기</Button>
+
+          {/* 막힌 게 있으면 푸는 길을 같이 둔다. 「부족합니다」만 두면
+              어디로 가야 할지 모른다 */}
+          {poor && (
+            <Link to={PATH.PLAY} className="text-sm text-accent underline underline-offset-4">
+              투표해서 토큰 벌기
+            </Link>
+          )}
+          {installed === false && (
+            <a
+              href={METAMASK_DOWNLOAD_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm text-accent underline underline-offset-4"
+            >
+              MetaMask 설치
+            </a>
+          )}
+          {installed === true && !wallet.restoring && !wallet.address && (
+            <button
+              type="button"
+              onClick={() => void wallet.connect()}
+              disabled={wallet.busy}
+              className="text-sm text-accent underline underline-offset-4 disabled:opacity-50"
+            >
+              {wallet.busy ? '지갑 창을 확인해주세요' : '지갑 연결'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <p className="pt-3 text-xs text-mute">
+        만들지 않고 둘러보기만 해도 됩니다. 지난 생성과 올리기는 지갑 없이 열립니다
+      </p>
+    </div>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 px-6 py-3">
+      <dt className="text-sm text-ink-2">{label}</dt>
+      <dd className="font-mono text-sm tabular-nums text-ink">{children}</dd>
+    </div>
+  )
+}

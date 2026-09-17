@@ -18,6 +18,7 @@ const THEMES = [
   { id: 'night', label: '야간', hint: '어두운 전시실. 그림에 조명만' },
   { id: 'linen', label: '마', hint: '따뜻한 벽 + 세이지 강조' },
   { id: 'plate', label: '도판', hint: '도록. 색을 빼고 검정 하나' },
+  { id: 'salon', label: '살롱', hint: '아주 옅은 버건디 벽' },
 ] as const
 
 const KEY = 'arc:theme'

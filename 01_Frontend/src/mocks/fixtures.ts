@@ -185,16 +185,44 @@ function creatorAt(i: number): number {
   return SHARE.length
 }
 
-/** 멘토 자격 기준 레이팅.
+/* 배지·멘토 자격 (-167 확정, 2026-09-16).
  *
- *  🟡 미결 12. **골드 하한(1200)을 그대로 쓴다** — 임의의 숫자보다 설명이
- *  된다. 「골드 이상 작품이 두 장」이면 화면에도 그대로 쓸 수 있다. */
-export const MENTOR_THRESHOLD = 1200
+ * 예전에는 「누적 레이팅 1200 이상 작품이 두 장」이었다. 누적값은 그 시즌
+ * 로그만으로 재계산할 수 없어서, 봉인된 데이터로 자격을 검증한다는 전제가
+ * 시즌 2부터 깨진다. 그래서 시즌별 상위 비율로 바꿨다. */
+
+/** 배지는 랭킹 대상의 상위 10% 에게 준다 */
+export const BADGE_TOP_RATIO = 0.1
+/** 자격을 볼 때 거슬러 보는 시즌 수 */
+export const MENTOR_BADGE_WINDOW = 12
+/** 그 안에서 필요한 배지 수. **같은 스타일 안에서** 센다. 같은 작품이 여러 시즌 받아도 각각 센다 */
+export const MENTOR_BADGE_MIN = 3
+/** 해당 스타일 최소 작품 수 */
+export const MENTOR_MIN_WORKS = 3
 
 /** 인덱스로 작품을 모은다. `workDetail` 을 부르면 안 된다 — 그쪽이
  *  `isMentor` 를 물어보므로 서로를 부르게 된다 */
 function worksByCreatorIndex(c: number) {
   return WORKS.filter((_, i) => creatorAt(i) === c)
+}
+
+/** 작품이 누구 것인지. **`workDetail` 을 거치지 않는다** — 위와 같은 이유다.
+ *
+ *  랭킹 집계(byCreator·rankMonthlyCreators)가 창작자를 얻는 유일한 길이다.
+ *  workDetail 을 쓰면 isMentor → 멘토 자격 → 랭킹 → workDetail 로 돈다.
+ *
+ *  처음 물을 때 한 번 만든다. WORKS 보다 먼저 평가되면 안 되기 때문이다 */
+let creatorIndex: Map<string, { handle: string; nickname: string }> | null = null
+
+function creatorOfWork(workId: string) {
+  if (!creatorIndex) {
+    creatorIndex = new Map()
+    WORKS.forEach((w, i) => {
+      const c = creatorAt(i)
+      creatorIndex!.set(w.workId, { handle: `creator${c}`, nickname: CREATORS[c - 1]! })
+    })
+  }
+  return creatorIndex.get(workId)!
 }
 
 const credentialCache = new Map<string, MentorCredentialRow[]>()
@@ -203,16 +231,56 @@ interface MentorCredentialRow {
   styleId: string
   tier: ReturnType<typeof tierOf>
   works: number
-  qualified: number
+  /** 최근 MENTOR_BADGE_WINDOW 시즌 동안 이 스타일에서 받은 배지 수 */
+  badges: number
   score: number
 }
 
-/** 명세 §8.7 SC-19 의 세 줄을 그대로 옮긴 것.
+/* 작품이 최근 시즌들에서 받은 배지 수.
+ *
+ * **목에는 시즌이 없다.** 실제로는 시즌이 봉인될 때 「그 시즌 랭킹 대상의
+ * 상위 10%」 로 확정되는데, 목 데이터는 누적 레이팅 한 벌뿐이다. 그래서
+ * 현재 스타일 내 순위로 최근 시즌치를 결정적으로 지어낸다 — 위쪽일수록
+ * 여러 시즌 받은 것으로 둔다.
+ *
+ * 서버가 올라오면 이 함수는 통째로 없어진다. 지어낸 값이라는 것을 잊지 않도록
+ * 한 곳에 몰아둔다. */
+const badgeCache = new Map<string, number>()
+
+function buildBadges() {
+  for (const s of STYLES) {
+    const ranked = WORKS.filter((w) => w.styleId === s.id && w.matchCount >= RANKING_THRESHOLD)
+      .slice()
+      .sort((a, b) => b.rating - a.rating || Number(a.workId) - Number(b.workId))
+
+    const cut = Math.max(1, Math.ceil(ranked.length * BADGE_TOP_RATIO))
+    ranked.forEach((w, i) => {
+      const n = Number(w.workId)
+      let badges = 0
+      if (i < cut)
+        badges = 3 + (n % 3) // 3~5 — 꾸준히 상위권
+      else if (i < cut * 2) badges = 1 + (n % 2) // 1~2 — 몇 번 들었다
+      badgeCache.set(w.workId, Math.min(badges, MENTOR_BADGE_WINDOW))
+    })
+  }
+}
+
+export function seasonBadges(workId: string): number {
+  if (badgeCache.size === 0) buildBadges()
+  return badgeCache.get(workId) ?? 0
+}
+
+/** 멘토 자격 (-167 확정).
  *
  *      해당 스타일에 작품 3장 이상
- *      그중 2장 이상이 기준 레이팅 이상
- *      각 작품이 20경기 이상
- */
+ *      최근 12개 시즌 중 **그 스타일에서** 배지 3개 이상
+ *
+ *  배지 자체가 「그 시즌 경기 20회 이상」을 이미 요구하므로, 작품 3장에는
+ *  경기 수 조건을 걸지 않는다. 조건을 두 번 거는 셈이 된다.
+ *
+ *  **배지는 스타일 안에서만 센다.** 3D 에서 2개, 사실적에서 1개면 합쳐서 3개지만
+ *  어느 쪽도 멘토가 아니다 — 멘토는 「그 스타일을 잘한다」는 자격이라 섞으면
+ *  뜻이 깨진다. */
 export function mentorCredentials(handle: string): MentorCredentialRow[] {
   const cached = credentialCache.get(handle)
   if (cached) return cached
@@ -223,14 +291,14 @@ export function mentorCredentials(handle: string): MentorCredentialRow[] {
   if (Number.isFinite(c)) {
     const mine = worksByCreatorIndex(c)
     for (const s of STYLES) {
-      const pool = mine.filter((w) => w.styleId === s.id && w.matchCount >= RANKING_THRESHOLD)
-      if (pool.length < 3) continue
-      const qualified = pool.filter((w) => w.rating >= MENTOR_THRESHOLD).length
-      if (qualified < 2) continue
+      const pool = mine.filter((w) => w.styleId === s.id)
+      if (pool.length < MENTOR_MIN_WORKS) continue
+      const badges = pool.reduce((sum, w) => sum + seasonBadges(w.workId), 0)
+      if (badges < MENTOR_BADGE_MIN) continue
 
       const top = [...pool].sort((a, b) => b.rating - a.rating).slice(0, 3)
       const score = Math.round(top.reduce((sum, w) => sum + w.rating, 0) / top.length)
-      out.push({ styleId: s.id, tier: tierOf(score), works: pool.length, qualified, score })
+      out.push({ styleId: s.id, tier: tierOf(score), works: pool.length, badges, score })
     }
     out.sort((a, b) => b.score - a.score)
   }
@@ -293,11 +361,13 @@ export function workDetail(id: string): WorkDetail | null {
     originalUrl: w.thumbUrl,
     width: w.width,
     height: w.height,
+    /* **계약이 주는 넷만 담는다.** `handle` 과 `tier` 는 서버가 안 준다
+       (frontend-api-contract.md 「공개 작품 계약」). 목이 더 주고 있으면
+       화면이 그걸 쓰게 되고, 실서버에 붙는 날 조용히 빈다 */
     creator: {
-      handle: `creator${creatorAt(i)}`,
+      userId: `creator${creatorAt(i)}`,
       nickname: CREATORS[creatorAt(i) - 1]!,
       profileImage: null,
-      tier: measuring ? null : (['SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'] as const)[i % 4]!,
       isMentor: isMentorHandle(`creator${creatorAt(i)}`),
     },
     styleId: w.styleId,
@@ -317,7 +387,7 @@ export function workDetail(id: string): WorkDetail | null {
             model: 'FLUX.1 dev',
           }
         : i % 3 === 1
-          ? { visibility: 'for_sale', price: 80 }
+          ? { visibility: 'for_sale', price: '80' }
           : { visibility: 'private' },
     status: 'approved',
     isHidden: false,
@@ -430,7 +500,7 @@ export function finishSession(s: MockSession) {
       thumbUrl: w.thumbUrl,
       width: w.width,
       height: w.height,
-      creatorHandle: d.creator.handle,
+      creatorHandle: d.creator.userId,
       creatorNickname: d.creator.nickname,
       creatorIsMentor: d.creator.isMentor,
       rating: d.rating,
@@ -606,10 +676,10 @@ function byCreator(styleId: string | null) {
   for (const w of WORKS) {
     if (!ranked(w)) continue
     if (styleId && w.styleId !== styleId) continue
-    const d = workDetail(w.workId)!
-    const cur = map.get(d.creator.handle) ?? { nickname: d.creator.nickname, works: [] }
+    const { handle, nickname } = creatorOfWork(w.workId)
+    const cur = map.get(handle) ?? { nickname, works: [] }
     cur.works.push(w)
-    map.set(d.creator.handle, cur)
+    map.set(handle, cur)
   }
   return map
 }
@@ -627,7 +697,23 @@ export function rankWorks(styleId: string | null) {
   return [...rows].sort((a, b) => b.rating - a.rating)
 }
 
+/* **캐시가 필요하다.** 멘토 자격이 랭킹에서 나오게 되면서 호출이 폭증했다 —
+   자격 한 번 판정에 스타일 8종 × 지난 12달을 훑는데, 그 안쪽이 전부 이 함수다.
+   그냥 두면 목 응답이 5초를 넘겨서 테스트가 타임아웃으로 떨어진다.
+   입력이 고정 픽스처뿐이라 한 번 센 값은 안 바뀐다 */
+const creatorRankCache = new Map<string, ReturnType<typeof computeCreatorRank>>()
+
 export function rankCreators(styleId: string | null) {
+  const key = styleId ?? '*'
+  const cached = creatorRankCache.get(key)
+  if (cached) return cached
+
+  const out = computeCreatorRank(styleId)
+  creatorRankCache.set(key, out)
+  return out
+}
+
+function computeCreatorRank(styleId: string | null) {
   const out = []
   for (const [handle, { nickname, works }] of byCreator(styleId)) {
     const score = topThreeAverage(works)
@@ -644,6 +730,78 @@ export function rankCreators(styleId: string | null) {
     })
   }
   return out.sort((a, b) => b.score - a.score)
+}
+
+/* ── 월별 랭킹 ───────────────────────────────────────────────
+ *
+ * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은 표다.
+ *
+ * **누적 조건(20경기)을 안 건다.** 이 달에 나온 적이 있으면 센다 — 월별을
+ * 따로 만든 이유가 「이번 달에 잘한 사람」을 뽑는 것이라, 누적 문턱을 그대로
+ * 가져오면 누적 랭킹을 한 번 더 그리는 것밖에 안 된다.
+ *
+ * 목에서는 작품 번호로 만들어낸다. **레이팅 순서와 일부러 어긋나게 둔다** —
+ * 두 랭킹이 같은 순서로 나오면 화면을 둘로 나눈 의미가 화면에서 안 보인다.
+ */
+
+/** 이 달의 성적 한 벌. 경기 6~45, 승률 25~79% */
+export function monthlyOf(workId: string) {
+  const n = Number(workId)
+  const matches = ((n * 13) % 40) + 6
+  const votes = Math.round(matches * (0.25 + ((n * 7) % 55) / 100))
+  return { matches, votes }
+}
+
+/** 집계 월. 목이라 오늘이 속한 달이고, 그래서 늘 진행 중이다 */
+export function currentMonth() {
+  const now = new Date()
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  return { month, ongoing: true }
+}
+
+export function rankMonthlyWorks(styleId: string | null) {
+  const pool = styleId ? WORKS.filter((w) => w.styleId === styleId) : WORKS
+  return pool
+    .map((w) => ({ work: w, ...monthlyOf(w.workId) }))
+    .sort((a, b) => b.votes - a.votes || b.matches - a.matches)
+}
+
+export function rankMonthlyCreators(styleId: string | null) {
+  const map = new Map<
+    string,
+    { nickname: string; votes: number; matches: number; works: number; top: (typeof WORKS)[number] }
+  >()
+
+  for (const { work, votes, matches } of rankMonthlyWorks(styleId)) {
+    const { handle, nickname } = creatorOfWork(work.workId)
+    const cur = map.get(handle)
+    if (!cur) {
+      map.set(handle, {
+        nickname,
+        votes,
+        matches,
+        works: 1,
+        // 목록이 표 순으로 정렬돼 있으므로 처음 만난 것이 그 달 최고작이다
+        top: work,
+      })
+      continue
+    }
+    cur.votes += votes
+    cur.matches += matches
+    cur.works += 1
+  }
+
+  return [...map]
+    .map(([handle, v]) => ({
+      handle,
+      nickname: v.nickname,
+      votes: v.votes,
+      matches: v.matches,
+      works: v.works,
+      topWorkId: v.top.workId,
+      topThumbUrl: v.top.thumbUrl,
+    }))
+    .sort((a, b) => b.votes - a.votes || b.matches - a.matches)
 }
 
 /** 골드 이상 티어를 가진 스타일 개수로 센다. 동점이면 점수 합이 큰 쪽.
@@ -694,7 +852,7 @@ export function rankAllround() {
 export const MY_HANDLE = 'creator5'
 
 export function myWorks() {
-  return WORKS.filter((w) => workDetail(w.workId)!.creator.handle === MY_HANDLE)
+  return WORKS.filter((w) => workDetail(w.workId)!.creator.userId === MY_HANDLE)
 }
 
 /* 보관함에 몇 장 넣어둔다.
@@ -788,7 +946,7 @@ function asOpponent(w: (typeof WORKS)[number]) {
   return {
     workId: w.workId,
     thumbUrl: hidden ? null : w.thumbUrl,
-    creatorHandle: d.creator.handle,
+    creatorHandle: d.creator.userId,
     creatorNickname: d.creator.nickname,
   }
 }
@@ -972,7 +1130,7 @@ export function standingsOf(handle: string) {
 }
 
 function worksOf(handle: string) {
-  return WORKS.filter((w) => workDetail(w.workId)!.creator.handle === handle)
+  return WORKS.filter((w) => workDetail(w.workId)!.creator.userId === handle)
 }
 
 export function myProfile() {
@@ -1629,7 +1787,8 @@ export function mentorProfile(userId: string) {
     price: mentorPriceOf(userId),
     ...responseStatsOf(userId),
     credentials: creds,
-    threshold: MENTOR_THRESHOLD,
+    badgeWindow: MENTOR_BADGE_WINDOW,
+    badgesRequired: MENTOR_BADGE_MIN,
     bestWorks: [...mine]
       .filter((w) => creds.some((x) => x.styleId === w.styleId))
       .sort((a, b) => b.rating - a.rating)
@@ -2061,7 +2220,7 @@ function reviewView(r: Review) {
     mediumUrl: w.thumbUrl,
     width: w.width,
     height: w.height,
-    creator: { handle: d.creator.handle, nickname: d.creator.nickname },
+    creator: { handle: d.creator.userId, nickname: d.creator.nickname },
     styleId: w.styleId,
     source: r.source,
     scores: r.scores,

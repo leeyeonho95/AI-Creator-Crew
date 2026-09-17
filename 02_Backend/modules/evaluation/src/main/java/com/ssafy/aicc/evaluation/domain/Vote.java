@@ -2,9 +2,6 @@ package com.ssafy.aicc.evaluation.domain;
 
 import java.time.Instant;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -50,8 +47,8 @@ public class Vote {
 	@Column(nullable = false, length = 20, updatable = false)
 	private VoteResult result;
 
-	// V6은 고정 길이 char(64)다. 기본 varchar 매핑이면 ddl-auto=validate가 타입 불일치로 실패한다.
-	@JdbcTypeCode(SqlTypes.CHAR)
+	// V8_1에서 varchar(64)로 바꿨다. char(64)는 blank-padded라 String 기본 매핑과 맞지 않았고
+	// @JdbcTypeCode(SqlTypes.CHAR)를 붙여야 했다. 길이·형식은 ck_votes_pair_token_hash_format이 지킨다.
 	@Column(name = "pair_token_hash", nullable = false, length = 64, updatable = false)
 	private String pairTokenHash;
 

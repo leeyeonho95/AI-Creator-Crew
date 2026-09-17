@@ -1,6 +1,6 @@
 # Artwork 연동 계획 — 평가 DB 기반, 후보 조회, 투표 저장 (커밋 4~6)
 
-> 상태: 커밋 4·5·6 구현 완료. 남은 것은 커밋 7(Rating·랭킹 조회)이다. 계획과 달라진 점은 5-2가 9절, 6이 10절에 있다.
+> 상태: 커밋 4·5·6·7 구현 완료. 남은 것은 커밋 8(시즌 Snapshot)·9(안목 게임)다. 계획과 달라진 점은 5-2가 9절, 6이 10절, gallery 연동이 7절에 있다.
 
 `feat/BE/artwork-gallery`가 dev에 머지되어 `artworks`, `artwork_tags`, `tags`, `users.is_mentor`가 실제 DB에 있다. 이 문서는 gallery가 만든 것을 평가 기능이 어떻게 쓰는지와, [Evaluation 설계](README.md) 9절의 커밋 4·5·6을 gallery 코드에 맞춰 어떻게 구현할지 적는다. 앞 단계인 Rating 계산기, 추첨기, Redis 저장소는 이미 있다.
 
@@ -150,11 +150,30 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 
 머지 충돌 해결에서 `api-specification.md`의 평가 관련 행(로컬 전용 API 15개, 2.8 소절, 4.5 게임 행)이 dev 쪽으로 덮였다. 다시 넣었다. `erd.dbml`에는 `topics`를 복원하고 평가 테이블 8개를 반영했으며, `migration-plan.md`의 Stage 3~6 번호를 V6~V11로 맞췼다.
 
-## 7. gallery 쪽에 요청할 것
+## 7. gallery 연동 — 커밋 7-5로 구현
 
-- **D19**: `primary_style_override_count`가 1회 변경을 허용하는데, 첫 경기 후에는 대표 스타일이 바뀌면 스타일별 Rating 근거가 흔들린다. `artwork_ratings.comparison_count > 0`이면 변경을 거부하는 규칙이 필요하다. 평가 모듈이 `ArtworkRatingLookup` 포트를 제공하면 artwork 모듈이 확인할 수 있다.
-- **Rating 필드 채우기**: `WorkDetailResponse.rating`, `matchCount`, `winRate`, `styleRank`는 지금 null·0이다. artwork 모듈에 `ArtworkRatingLookup` 포트를 두고 app이 evaluation 조회로 구현하면 모듈 의존성 없이 채울 수 있다. 커밋 7(Rating·랭킹 조회)에서 함께 한다.
-- **`sort=rating` 갤러리 정렬**: 검증 기록 176의 미검증 항목. 같은 포트로 해결된다.
+`ArtworkRatingLookup` 포트를 artwork 모듈(`artwork/service`)에 두고 app의 `JdbcArtworkRatingLookup`이 구현한다. `ArtworkImageUrlResolver`와 같은 방향의 경계이며, 평가 쪽 `JdbcPairCandidateSource`가 반대 방향으로 `artworks`를 읽는 것과 대칭이다. artwork 모듈은 `artwork_ratings`를 직접 알지 않는다.
+
+공개 기준(`RatingDisclosure`)과 cursor 형식(`RankingCursor`)은 평가 모듈 것을 그대로 쓴다. 갤러리가 별도 기준을 가지면 같은 작품이 화면마다 다른 점수를 보인다.
+
+- **Rating 필드 채우기 (완료)**: `WorkDetailResponse.rating`·`matchCount`·`winRate`·`styleRank`를 채운다. 행이 없으면 경기 0회이고 나머지는 null이다. 10회 미만은 점수·승률·순위 전부 null, 10~19회는 순위만 null, 20회 이상은 전부 값이다. `styleRank`는 대표 스타일 안에서의 위치이며 `/api/rankings/works`와 같은 정렬·자격을 쓰므로 두 화면의 숫자가 어긋나지 않는다.
+- **`sort=rating` 갤러리 정렬 (완료)**: `GET /api/works?sort=rating`. **경기 20회 이상만 담는다.** 측정 중 작품을 순서에 넣으면 점수를 내려보내지 않아도 위치로 상대적 Rating이 드러나 RTG-02를 우회하기 때문이다. 스타일·해시태그 필터와 cursor·`total`은 최신순과 같은 규칙이다. 목록 DTO(`GalleryWorkResponse`)는 그대로이며 Rating을 싣지 않는다.
+- **D19 (포트 제공까지 완료)**: `ArtworkRatingLookup.hasAnyMatch(artworkId)`가 `comparison_count > 0`을 돌려준다. **대표 스타일을 바꾸는 API가 아직 없어 거부 로직은 붙일 자리가 없다.** `primary_style_override_count` 컬럼과 도메인 필드만 있는 상태다. gallery가 변경 API를 만들 때 이 포트로 거부하면 된다. 첫 투표 트랜잭션이 행을 먼저 만들 수 있으므로 "행 존재"가 아니라 `comparison_count > 0`으로 판정한다.
+
+### 7.1 랭킹 API와의 관계
+
+`GET /api/works?sort=rating`과 `GET /api/rankings/works`는 자격(20회 이상)·정렬·cursor 형식이 같다. 그러나 **계약이 네 곳 다르다** — 검수에서 처음 서술이 부정확하다는 지적을 받아 정정했다.
+
+| 항목 | `/api/rankings/works` | `/api/works?sort=rating` |
+| --- | --- | --- |
+| 응답 DTO | `RankedWorkResponse`(rank·rating·winRate·tier 포함) | `GalleryWorkResponse`(Rating 없음) |
+| 해시태그 필터 | 없음 | `tags` 지원 |
+| `style` | 필수. 없거나 비활성이면 `STYLE_NOT_FOUND`(404) | 선택. 없는 ID여도 200 빈 목록 |
+| `limit` | 1~50 | 1~100 |
+
+`style` 검증 차이는 `sort=recent`가 예전부터 검증하지 않던 것을 `sort=rating`이 물려받은 결과다. 갤러리 목록 전체의 계약이므로 바꾸려면 gallery 쪽 결정이 필요하다.
+
+지금 합치지 않는다. 소유 모듈·DTO·오류 계약이 다르고 프론트가 이미 갤러리 계약(`검증 기록 176`)에 붙어 있다. 합칠 시점은 "프론트가 갤러리 rating 탭을 랭킹 API로 대체한다"가 결정될 때다.
 
 ## 8. 커밋 단위와 순서
 
@@ -175,9 +194,9 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | Pair 조회 | `PlaySessionStore`의 기존 연산으로 충분 | `findPair(pairId)`와 `StoredPair` record 추가 | `peek`는 큐 앞쪽만 읽는다. 특정 Pair를 ID로 찾고 소유 세션까지 알아야 세션 불일치를 "없음"과 구분한다 |
 | 세션 행 생성 | `findBySessionKey` 후 없으면 저장 | `INSERT ... ON CONFLICT (session_key) DO NOTHING` 후 `SELECT ... FOR UPDATE` | 같은 세션의 동시 첫 pick에서 unique 충돌이 나지 않는다. 잠금은 같은 세션의 동시 pick도 직렬화한다 |
 | 잠금 범위 | `artwork_ratings` 두 행 | 세션 행 → `artwork_ratings` 두 행(ID 오름차순) | `completed_pairs` 증가가 낙관적 잠금 충돌을 일으키지 않게 한다. 순서를 고정해 교착을 막는다 |
-| `pair_token_hash` 매핑 | 명시 없음 | `@JdbcTypeCode(SqlTypes.CHAR)` | V6이 `char(64)`라 기본 varchar 매핑으로는 `ddl-auto=validate`가 실패한다(구현 중 확인) |
+| `pair_token_hash` 매핑 | 명시 없음 | 처음에는 `@JdbcTypeCode(SqlTypes.CHAR)`, **V8_1에서 컬럼을 `varchar(64)`로 바꾸고 애너테이션 제거** | V6이 `char(64)`라 기본 varchar 매핑으로는 `ddl-auto=validate`가 실패했다. char(n)은 blank-padded라 String 매핑과 맞지 않고, 길이·형식은 이미 CHECK가 지키므로 고정 길이로 얻는 것이 없다 |
 | DB status enum | 언급 없음 | `PlaySessionProgress`(IN_PROGRESS/COMPLETED) 신설 | Redis의 `PlaySessionStatus`(ACTIVE/COMPLETED)와 값이 달라 한 enum으로 합칠 수 없다 |
-| 검증 페이지 | `consume` 유지 | `POST /dev/play/sessions/{sid}/pick`으로 교체 | 실제 저장과 Rating 변화를 눈으로 확인하려면 저장소 직접 호출이 아니라 서비스를 거쳐야 한다 |
+| 검증 페이지 | 저장소 직접 호출 | 실제 `POST /api/play/{sid}/pick` 호출 | 인증·검증·Vote 저장과 Rating 변화를 운영 경로 그대로 확인한다 |
 | `dbSessionId` 세션 필드 | 커밋 5-2에서 Redis Hash에 추가 예정 | 추가하지 않음 | `session_key`로 조회하면 충분하다. Redis와 DB가 어긋날 여지를 없앤다 |
 | `RatingHistoryRepository` 조회 메서드 | 2개 | 제거 | 읽는 화면이 아직 없다. 필요할 때 추가한다 |
 | 재전송 응답 | 투표자·선택만 대조 | 소유 세션(`play_session_id`)도 대조 | 소비된 Pair를 다른 세션이 재전송하면 멱등 응답이 나갔다(검수 지적) |
@@ -228,12 +247,15 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | 소 | api.md 1절 정의가 2.6과 어긋남(`creatorHandle`) | 1절과 3.2 예시를 `creator` 객체로 |
 | 소 | `@Min`/`@Max` 위반 메시지가 영어 | 한국어 `message` |
 | 소 | pick 0건 세션에 `REWARD_NOT_CONNECTED` | `withheldReason = null` |
+| 중 | `/dev/play-test`의 완료 버튼이 Redis만 정리해 DB가 `IN_PROGRESS`로 남음 | `PlayFinishService.finish()` 호출로 변경. 응답에 Redis 상태와 DB 행을 나란히 실어 어긋남이 보이게 함 |
+| 중대 | dev 병합 후 `blockchain_requests.payload_hash`(`char(64)`)의 엔티티 매핑이 varchar라 `ddl-auto=validate`가 실패해 모든 `@SpringBootTest`가 죽음 | 우선 `@JdbcTypeCode(SqlTypes.CHAR)`로 막았고, 이후 **V8_1에서 두 해시 컬럼을 `varchar(64)`로 바꾸고 애너테이션을 제거**해 근본 원인을 없앴다 |
 
 검수에서 확인된 안전 항목: finish 동시 요청에서 보상 중복 청구 없음(`nextval` 1회), demo의 `voterId 0` 충돌 없음, `candidateCounts` SQL이 api.md 2.1 조건과 일치, 블라인드 DTO 4필드 유지, 마이그레이션 추가 불필요.
 
 ### 10.2 남겨 둔 것
 
 - **`finish`의 `picked`와 `pairsDone` 불일치.** 투표 뒤 숨겨진 작품은 `picked`에서 빠진다. 두 값이 세는 대상이 다르므로(저장된 투표 수 vs 지금 공개 가능한 작품) 의도된 동작이며 api.md 2.6에 적었다.
-- **버린 Pair가 목표 수를 갉아먹음.** `issuedPairs`가 줄지 않아 목표 10쌍 세션에서 Pair 하나를 버리면 9쌍으로 끝난다. Lua(`issue.lua`)를 `donePairs + 큐 길이` 기준으로 바꾸는 것은 커밋 3 범위라 명세를 코드에 맞추는 쪽을 택했다.
-- **`/api/play/demo`에 캐시·레이트 리밋 없음.** 비인증 공개인데 요청마다 전수 집계 2회다. 작품이 늘면 짧은 TTL 캐시가 필요하다.
+- ~~**버린 Pair가 목표 수를 갉아먹음.**~~ 해결했다. `issue.lua`의 목표 제한을 `donePairs + 큐 길이` 기준으로 바꿔 명세 2.4 처리 3과 맞췄다. 버린 Pair는 큐에서 빠지므로 목표 몫이 자동 회수되고, 투표로 소비한 Pair는 `donePairs`가 늘어 회수되지 않는다. `issuedPairs`는 추첨 위치 계산에만 쓴다.
+- **`/api/play/demo`에 캐시·레이트 리밋 없음.** 비인증 공개인데 요청마다 전수 집계 2회다. 작품이 늘면 짧은 TTL 캐시가 필요하다. 캐시는 무효화 정책(투표마다 Rating이 바뀐다)을 함께 정해야 해서 실측 부하가 나올 때 다룬다.
+- **`sort=rating`의 `total`이 요청마다 전수 집계.** 자격 작품 1만 건에서 11ms(측정). 랭킹 API의 `COUNT_SQL`과 같은 성질이며, 명세 3.2가 예고한 Redis Sorted Set 캐시 대상에 함께 넣는다.
 - **`GET /api/works/{workId}/rating`.** Security 공개 목록에는 넣었지만 컨트롤러는 커밋 7이다. 지금 호출하면 404다.

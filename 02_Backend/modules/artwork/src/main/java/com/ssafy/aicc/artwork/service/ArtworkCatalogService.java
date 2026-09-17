@@ -1,10 +1,14 @@
 package com.ssafy.aicc.artwork.service;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 
@@ -15,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.aicc.artwork.repository.TagRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkGalleryRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkDetailRepository;
+import com.ssafy.aicc.artwork.repository.GalleryArtworkRow;
 import com.ssafy.aicc.common.api.CursorPageResponse;
 import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
 import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
@@ -31,19 +36,24 @@ public class ArtworkCatalogService {
 	private static final int SUGGESTION_LIMIT = 5;
 	private static final int DEFAULT_PAGE_SIZE = 20;
 	private static final int MAX_PAGE_SIZE = 100;
+	private static final String SORT_RECENT = "recent";
+	private static final String SORT_RATING = "rating";
 
 	private final TagRepository tagRepository;
 	private final ArtworkGalleryRepository artworkGalleryRepository;
 	private final ArtworkDetailRepository artworkDetailRepository;
 	private final ArtworkImageUrlResolver artworkImageUrlResolver;
+	private final ArtworkRatingLookup artworkRatingLookup;
 
 	public ArtworkCatalogService(TagRepository tagRepository, ArtworkGalleryRepository artworkGalleryRepository,
 			ArtworkDetailRepository artworkDetailRepository,
-			ArtworkImageUrlResolver artworkImageUrlResolver) {
+			ArtworkImageUrlResolver artworkImageUrlResolver,
+			ArtworkRatingLookup artworkRatingLookup) {
 		this.tagRepository = tagRepository;
 		this.artworkGalleryRepository = artworkGalleryRepository;
 		this.artworkDetailRepository = artworkDetailRepository;
 		this.artworkImageUrlResolver = artworkImageUrlResolver;
+		this.artworkRatingLookup = artworkRatingLookup;
 	}
 
 	public WorkDetailResponse getWork(long artworkId, Long viewerId) {
@@ -56,6 +66,9 @@ public class ArtworkCatalogService {
 			case "FOR_SALE" -> WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
 			default -> WorkDetailResponse.PromptResponse.privatePrompt();
 		};
+		// 경기가 없으면 행이 없다. 그때는 경기 0회이고 점수·승률·순위가 없다.
+		var rating = artworkRatingLookup.findSummary(row.id())
+				.orElseGet(() -> new ArtworkRatingLookup.RatingSummary(null, 0L, null, null));
 		return new WorkDetailResponse(
 				String.valueOf(row.id()),
 				row.title(),
@@ -68,10 +81,10 @@ public class ArtworkCatalogService {
 				row.subStyleIds(),
 				row.hashtags(),
 				row.description(),
-				null,
-				0,
-				null,
-				null,
+				rating.rating(),
+				Math.toIntExact(rating.matchCount()),
+				rating.winRate(),
+				rating.styleRank(),
 				prompt,
 				"approved",
 				false,
@@ -88,8 +101,9 @@ public class ArtworkCatalogService {
 	}
 
 	public CursorPageResponse<GalleryWorkResponse> getWorks(Long styleId, String tags, String sort, String cursor, Integer limit) {
-		if (sort != null && !sort.equals("recent")) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "현재는 recent 정렬만 지원합니다.");
+		String order = sort == null ? SORT_RECENT : sort;
+		if (!order.equals(SORT_RECENT) && !order.equals(SORT_RATING)) {
+			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "정렬은 recent 또는 rating만 지원합니다.");
 		}
 		int pageSize = limit == null ? DEFAULT_PAGE_SIZE : limit;
 		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
@@ -99,24 +113,56 @@ public class ArtworkCatalogService {
 		if (tagCodes.size() > MAX_SELECTED_HASHTAGS) {
 			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "태그는 최대 10개까지 선택할 수 있습니다.");
 		}
+		if (order.equals(SORT_RATING)) {
+			return topRated(styleId, tagCodes, cursor, pageSize);
+		}
 		GalleryCursor decoded = decodeCursor(cursor);
 		var rows = artworkGalleryRepository.findNewest(styleId, tagCodes, decoded == null ? null : decoded.createdAt(), decoded == null ? null : decoded.id(), pageSize + 1);
 		boolean hasNext = rows.size() > pageSize;
 		var pageRows = hasNext ? rows.subList(0, pageSize) : rows;
 		String nextCursor = hasNext ? encodeCursor(pageRows.getLast().createdAt(), pageRows.getLast().id()) : null;
-		var items = pageRows.stream()
-				.map(row -> new GalleryWorkResponse(
-						String.valueOf(row.id()),
-						row.title(),
-						artworkImageUrlResolver.resolve(row.imageObjectKey()),
-						row.width(),
-						row.height(),
-						String.valueOf(row.styleId()),
-						new GalleryWorkResponse.CreatorSummaryResponse(
-								String.valueOf(row.creatorId()), row.creatorNickname())
-				))
-				.toList();
+		var items = pageRows.stream().map(this::toGalleryWork).toList();
 		return CursorPageResponse.withTotal(items, nextCursor, hasNext, artworkGalleryRepository.countPublic(styleId, tagCodes));
+	}
+
+	/**
+	 * Rating 내림차순 목록. 순서와 cursor는 평가 모듈이 정하고(`ArtworkRatingLookup`) 여기서는 작품 정보를
+	 * 채운다. 갤러리가 Rating 공개 기준을 따로 갖지 않게 하려는 것이다.
+	 *
+	 * <p>경기 20회 미만 작품은 들어오지 않는다. 근거는 두 가지다. 10회 미만은 점수를 공개하지 않는데
+	 * 순서에 넣으면 위치만으로 상대적 Rating이 드러나 RTG-02를 우회한다. 10~19회는 점수가 이미 공개되므로
+	 * RTG-02와는 무관하고, `/api/rankings/works`와 같은 집합을 보여 두 화면의 순위가 갈리지 않게 하려는
+	 * 것이다(RTG-04).
+	 */
+	private CursorPageResponse<GalleryWorkResponse> topRated(
+			Long styleId, List<String> tagCodes, String cursor, int pageSize) {
+		var page = artworkRatingLookup.findRankEligible(styleId, tagCodes, cursor, pageSize);
+		var rows = artworkGalleryRepository.findPublicByIds(page.artworkIds());
+		Map<Long, GalleryArtworkRow> byId = new HashMap<>(rows.size());
+		for (var row : rows) {
+			byId.put(row.id(), row);
+		}
+		// 평가 쪽이 준 순서를 지킨다. 조회 사이에 숨겨진 작품은 빠진다.
+		List<GalleryWorkResponse> items = new ArrayList<>(page.artworkIds().size());
+		for (Long artworkId : page.artworkIds()) {
+			GalleryArtworkRow row = byId.get(artworkId);
+			if (row != null) {
+				items.add(toGalleryWork(row));
+			}
+		}
+		return CursorPageResponse.withTotal(items, page.nextCursor(), page.hasNext(), page.total());
+	}
+
+	private GalleryWorkResponse toGalleryWork(GalleryArtworkRow row) {
+		return new GalleryWorkResponse(
+				String.valueOf(row.id()),
+				row.title(),
+				artworkImageUrlResolver.resolve(row.imageObjectKey()),
+				row.width(),
+				row.height(),
+				String.valueOf(row.styleId()),
+				new GalleryWorkResponse.CreatorSummaryResponse(
+						String.valueOf(row.creatorId()), row.creatorNickname()));
 	}
 
 	public List<StyleResponse> getStyles() {
@@ -171,7 +217,9 @@ public class ArtworkCatalogService {
 			String[] values = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", -1);
 			if (values.length != 2) throw new IllegalArgumentException();
 			return new GalleryCursor(OffsetDateTime.parse(values[0]), Long.parseLong(values[1]));
-		} catch (IllegalArgumentException exception) {
+		// OffsetDateTime.parse는 DateTimeParseException을 던진다. IllegalArgumentException이 아니므로
+		// 함께 잡지 않으면 전역 처리기의 catch-all로 흘러 500이 된다.
+		} catch (IllegalArgumentException | DateTimeException exception) {
 			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "cursor 형식이 올바르지 않습니다.");
 		}
 	}

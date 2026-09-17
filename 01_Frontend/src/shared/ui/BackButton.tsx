@@ -22,7 +22,8 @@ function fallbackFor(pathname: string): string {
   if (pathname.startsWith('/me')) return PATH.ME
   if (pathname.startsWith('/rank')) return PATH.RANK
   if (pathname.startsWith('/verify')) return PATH.VERIFY
-  return PATH.HOME
+  // 돌아갈 곳이 없으면 둘러볼 곳으로 보낸다. 랜딩은 소개 화면이라 막다른 길이다
+  return PATH.GALLERY
 }
 
 /** 머리말과 같은 줄에 놓을 때는 아래 여백을 뺀다.

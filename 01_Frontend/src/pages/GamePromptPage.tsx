@@ -41,17 +41,7 @@ export default function GamePromptPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart
-          title="이 프롬프트의 결과는"
-          lead="프롬프트를 읽고 그 결과물을 네 장 중에서 고릅니다. 프롬프트와 그림의 대응 감각이 붙습니다."
-          rules={[
-            ['문제', '5문제'],
-            ['보상', '맞히면 5 T'],
-            ['보기', '정답 1장 + 같은 스타일 3장'],
-            ['출제', '프롬프트를 공개한 작품만'],
-          ]}
-          onBegin={game.begin}
-        />
+        <GameStart current="prompt" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -118,13 +108,18 @@ export default function GamePromptPage() {
                 disabled={a !== null}
                 aria-label={`작품 ${c.workId} 고르기`}
                 className={[
-                  'block w-full overflow-hidden rounded-sm bg-sunken transition',
+                  'flex aspect-square w-full items-center justify-center overflow-hidden rounded-sm bg-sunken transition',
                   a === null ? 'hover:opacity-90' : '',
                   right ? 'ring-2 ring-ok' : '',
                   wrong ? 'opacity-40' : '',
                 ].join(' ')}
               >
-                <img src={c.thumbUrl} alt="" className="aspect-square w-full object-cover" />
+                {/* **자르지 않는다.** object-cover 로 정사각에 맞추고 있었는데,
+                    프롬프트와 맞춰볼 단서가 잘려 나간 자리에 있으면 문제 자체가
+                    성립하지 않는다. 칸은 넷 다 정사각이고 그림만 제 비율이다.
+                    보기에는 width/height 가 안 와서 면적까지는 못 맞춘다 —
+                    여기는 둘을 견주는 화면이 아니라 상관없다 */}
+                <img src={c.thumbUrl} alt="" className="max-h-full max-w-full object-contain" />
               </button>
             </li>
           )
@@ -221,7 +216,7 @@ function Reveal({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <GameTabs />
       {children}
     </div>

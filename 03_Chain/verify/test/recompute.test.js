@@ -158,3 +158,69 @@ test("순위 해시: 랭킹 대상이 없으면 빈 문자열의 해시", () => 
   assert.equal(ranked.length, 0);
   assert.equal(rankingPreimage(ranked), "");
 });
+
+/* ── 시즌 순위 임계값 ─────────────────────────────────────────
+ *
+ * `recompute()` 가 **어떤 임계값을 쓰는지** 고정한다.
+ *
+ * 골든 픽스처로는 이걸 못 잡는다. 1,000경기를 60작품이 나눠 가져서 전원이
+ * 20경기 이상이고(최소값이 정확히 20), 그래서 임계값이 10이든 20이든 순위
+ * 대상이 60개로 똑같다. 실제로 recompute.js 의 임계값을 바꿔도 이 파일의
+ * 나머지 테스트가 전부 통과한다 — 변경이 조용히 되돌아가도 아무도 못 잡는다.
+ * (이연호님 지적, 2026-09-17)
+ *
+ * 이 값은 온체인 rankingHash 를 정한다. 조용히 바뀌면 봉인값이 달라지는데
+ * 봉인은 되돌릴 수 없다. 그래서 10~19 구간 작품을 일부러 섞어 고정한다.
+ *
+ * ⚠ 기대값에 PARAMS 를 쓰지 않는다. 상수를 참조하면 상수가 바뀔 때 양쪽이
+ *   같이 움직여서 테스트가 통과해 버린다 — 잡으려는 것이 바로 그 경우다.
+ */
+
+/** work_a < work_b 로만 만든다 — 정규화가 끼어들 여지를 없앤다 */
+function pairCsv(pairs) {
+  const rows = [];
+  let id = 1;
+  let at = 1700000000;
+  for (const [a, b, n] of pairs) {
+    for (let i = 0; i < n; i++) {
+      rows.push(`${id},${a},${b},${i % 2},${at}`);
+      id += 1;
+      at += 60;
+    }
+  }
+  return [HEAD, ...rows].join("\n");
+}
+
+/** 1↔2 를 20경기, 2↔3 을 15경기 → 작품별 경기 수 1:20, 2:35, 3:15 */
+const THRESHOLD_CSV = pairCsv([
+  [1, 2, 20],
+  [2, 3, 15],
+]);
+
+test("★ recompute 는 랭킹 등재 기준(20경기)으로 시즌 순위를 낸다", () => {
+  const r = recompute(parseMatchesCsv(THRESHOLD_CSV));
+
+  const played = new Map(r.ratings.map((x) => [x.workId, x.matches]));
+  assert.equal(played.get(1), 20, "작품 1 은 20경기여야 한다");
+  assert.equal(played.get(2), 35, "작품 2 는 35경기여야 한다");
+  assert.equal(played.get(3), 15, "작품 3 은 15경기여야 한다");
+
+  // 15경기짜리는 순위에서 빠진다. 20 이 아닌 값을 쓰면 여기서 깨진다.
+  assert.deepEqual(
+    r.ranked.map((x) => x.workId).sort((a, b) => a - b),
+    [1, 2],
+  );
+});
+
+test("임계값이 순위를 실제로 가른다 — 위 테스트가 헛돌지 않는다는 증거", () => {
+  const r = recompute(parseMatchesCsv(THRESHOLD_CSV));
+
+  assert.equal(rankedList(r.ratings, 20).length, 2);
+  assert.equal(rankedList(r.ratings, 10).length, 3);
+
+  // 대상이 다르면 봉인되는 해시도 다르다 — 이 변경이 왜 위험한지의 근거
+  assert.notEqual(
+    rankingHash(rankedList(r.ratings, 20)),
+    rankingHash(rankedList(r.ratings, 10)),
+  );
+});

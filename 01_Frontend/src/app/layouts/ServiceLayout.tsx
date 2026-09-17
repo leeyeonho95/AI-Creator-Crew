@@ -3,6 +3,7 @@ import { PATH, SERVICE_NAV } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
 import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
+import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
 
 /** 서비스 레이아웃.
  *
@@ -25,8 +26,9 @@ import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
  *  **현재 위치는 색이 아니라 점으로 말한다.** 색으로 칠하면 팔레트에 색이
  *  하나 더 필요해지고, 그 색이 작품과 경쟁한다. 벽 라벨에 붙는 점 하나면 된다.
  *
- *  글자는 작고 자간이 넓은 명조다. 크게 쓰면 네브바가 주인공이 된다 —
- *  작품이 주인공이어야 한다. */
+ *  **글자는 본문보다 한 단 크다(21px).** 13px 로 깔았을 때는 작품을 방해하진
+ *  않았지만 읽히지도 않았다 — 눈이 먼저 지나쳤다. 무게는 굵기가 아니라
+ *  색으로 누른다. 고른 항목만 검정이고 나머지는 흐린 회색이다. */
 export function ServiceLayout() {
   const { me } = useSession()
 
@@ -40,17 +42,19 @@ export function ServiceLayout() {
 
   return (
     <div className="min-h-full">
-      <nav className="sticky top-0 z-[var(--z-nav)] flex items-center gap-4 border-b border-line bg-surface px-6 py-3">
+      {/* 높이를 토큰으로 못 박는다. 전시형 도구막대가 이 값만큼 띄워서 바로
+          아래 맞물리므로, 여기서만 높이가 바뀌면 사이가 벌어지거나 겹친다 */}
+      <nav className="sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-4 border-b border-line bg-surface px-6">
         {/* 로고는 왼쪽 끝이다. 읽는 순서가 시작하는 자리라 브랜드가 거기 있어야
             한다 — 가운데로 옮겨봤더니 이름이 눈에 안 걸렸다.
             아치와 글자가 한 덩어리라 링크 이름은 alt 가 맡는다 */}
         <NavLink to={PATH.HOME} className="shrink-0">
           <img
-            src="/brand/arkk-logo.png"
+            src="/brand/arkk-logo.gif"
             alt="아크크"
-            width={1324}
-            height={623}
-            className="h-8 w-auto select-none"
+            width={692}
+            height={322}
+            className="h-6 w-auto select-none"
           />
         </NavLink>
 
@@ -68,10 +72,14 @@ export function ServiceLayout() {
 
           {me ? (
             <>
+              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
+                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다 */}
+              <WalletConnectNudge />
+
               {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
                   0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
               {me.tokenBalance !== undefined && (
-                <span className="font-mono text-sm text-ink-2">
+                <span className="whitespace-nowrap font-mono text-base text-ink-2">
                   {me.tokenBalance.toLocaleString()} T
                 </span>
               )}
@@ -80,7 +88,8 @@ export function ServiceLayout() {
           ) : (
             <NavLink
               to={PATH.LOGIN}
-              className="whitespace-nowrap text-base text-ink-2 hover:text-ink sm:text-xl"
+              /* 이동 항목과 같은 크기로 둔다. 혼자 크면 그것만 눈에 걸린다 */
+              className="whitespace-nowrap text-lg text-ink-2 hover:text-ink"
             >
               로그인
             </NavLink>
@@ -102,15 +111,27 @@ function NavItem({ label, path }: { label: string; path: string }) {
       to={path}
       end={path === PATH.HOME}
       className={({ isActive }) =>
-        `shrink-0 whitespace-nowrap font-display text-xs tracking-[0.16em] ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`
+        /* 13px → 17px → 21px. 본문보다 한 단 크다.
+           네브바는 읽는 글이 아니라 **누르는 것**이라 본문 크기로는 여전히
+           눈에 안 걸렸다.
+
+           **자간은 거의 없앴다.** 0.16em 은 13px 짜리 라틴 라벨에서 쓰던
+           값이다. 한글을 21px 로 키운 채 그대로 두면 표지판처럼 벌어진다 */
+        `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`
       }
     >
       {({ isActive }) => (
         <>
-          {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다 */}
-          <span className={isActive ? '' : 'invisible'} aria-hidden="true">
-            •{' '}
-          </span>
+          {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다.
+
+              **글자 「•」 가 아니라 도형이다.** 본문 서체에 그 글리프가
+              폭 0 으로 들어 있어서 글자로 찍으면 아무것도 안 그려진다 */}
+          <span
+            aria-hidden="true"
+            className={`mr-1.5 inline-block size-1 rounded-full bg-current align-middle ${
+              isActive ? '' : 'invisible'
+            }`}
+          />
           {label}
         </>
       )}

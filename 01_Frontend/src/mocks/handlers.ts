@@ -28,7 +28,10 @@ import {
   startPromptGame,
   promptQuiz,
   answerPrompt,
+  currentMonth,
   rankCreators,
+  rankMonthlyCreators,
+  rankMonthlyWorks,
   rankWorks,
   studioCreations,
   STYLES,
@@ -101,18 +104,40 @@ function storedRole(): Me['role'] {
 
 let mockRole: Me['role'] = storedRole()
 
-/* 로그아웃 상태.
+/* 로그인 상태.
+ *
+ * ── 브라우저에서는 **로그아웃이 기본이다** ────────────────
+ *
+ * 처음 온 사람이 보는 화면이 기본이어야 한다. 전에는 주소를 치면 곧바로
+ * 로그인 상태였는데, 그러면 랜딩의 「계정 만들기」도 네브바의 「로그인」도
+ * 영영 안 보인다 — 실제로 못 보고 지나쳤다.
+ *
+ * **테스트에서는 반대로 로그인이 기본이다.** 400개가 넘는 테스트가 그 전제
+ * 위에 서 있고, 로그인 흐름을 보는 테스트는 제가 알아서 로그아웃시킨다.
+ * `import.meta.env.TEST` 는 vitest 가 넣어준다.
  *
  * **새로고침을 넘겨야 한다.** 모듈 변수로만 들고 있으면 목이 다시 뜨면서
- * 로그인 상태로 돌아간다 — 로그아웃을 누르고 새로고침했더니 다시 들어와
- * 있는 꼴이라, 확인할 수가 없다. */
-const OUT_KEY = 'mock:loggedOut'
+ * 상태가 되돌아간다 — 로그인하고 새로고침했더니 다시 나가 있는 꼴이라,
+ * 확인할 수가 없다. 그래서 sessionStorage 에 적는다(탭을 닫으면 사라진다).
+ *
+ * ⚠ 지갑 없는 브라우저에서는 로그아웃하면 다시 못 들어온다 — 로그인 화면이
+ *   WalletRequired 에 막히기 때문이다. 콘솔에서 아래 한 줄이면 돌아온다.
+ *
+ *     sessionStorage.setItem('mock:loggedIn','1'); location.reload()
+ */
+const IN_KEY = 'mock:loggedIn'
+
+/** 테스트는 로그인, 브라우저는 로그아웃이 기본이다 */
+const DEFAULT_LOGGED_OUT = !import.meta.env.TEST
 
 function readLoggedOut() {
   try {
-    return globalThis.sessionStorage?.getItem(OUT_KEY) === '1'
+    const v = globalThis.sessionStorage?.getItem(IN_KEY)
+    if (v === '1') return false
+    if (v === '0') return true
+    return DEFAULT_LOGGED_OUT
   } catch {
-    return false
+    return DEFAULT_LOGGED_OUT
   }
 }
 
@@ -121,8 +146,8 @@ let loggedOut = readLoggedOut()
 function setLoggedOut(v: boolean) {
   loggedOut = v
   try {
-    if (v) globalThis.sessionStorage?.setItem(OUT_KEY, '1')
-    else globalThis.sessionStorage?.removeItem(OUT_KEY)
+    // 기본값과 같아도 **적어 둔다.** 안 적으면 새로고침에 되돌아간다
+    globalThis.sessionStorage?.setItem(IN_KEY, v ? '0' : '1')
   } catch {
     // 저장소가 막혀 있으면 이번 탭에서만 산다
   }
@@ -165,11 +190,14 @@ export const handlers = [
       )
     }
     return HttpResponse.json({
+      /* 사진은 설정에서 읽는다. 여기 따로 들고 있으면 프로필 사진을 바꿔도
+         네브바 아바타만 옛것으로 남는다 — 실서버는 한 곳에서 오는 값이다 */
       data: {
         ...MOCK_ME,
         role: mockRole,
         tokenBalance: mockBalance,
         status: 'ACTIVE',
+        profileImage: settings.profileImage,
         walletAddress: mockWalletAddress,
       },
     })
@@ -576,7 +604,7 @@ export const handlers = [
           rating: w.rating,
           matchCount: w.matchCount,
           winRate: d.winRate,
-          creatorHandle: d.creator.handle,
+          creatorHandle: d.creator.userId,
           creatorNickname: d.creator.nickname,
           tier: tierOf(w.rating),
         }
@@ -595,6 +623,57 @@ export const handlers = [
     await delay(150)
 
     return HttpResponse.json({
+      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
+      hasNext: cursor + PAGE_SIZE < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
+     어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
+     자격을 말하면 내일 바뀐다 */
+  http.get(url('/rank/monthly/works'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const limit = Number(q.get('limit') ?? PAGE_SIZE)
+    const cursor = Number(q.get('cursor') ?? 0)
+
+    const rows = rankMonthlyWorks(q.get('style'))
+    const slice = rows.slice(cursor, cursor + limit)
+    const next = cursor + limit
+    await delay(150)
+
+    return HttpResponse.json({
+      ...currentMonth(),
+      items: slice.map(({ work, votes, matches }, i) => {
+        const d = workDetail(work.workId)!
+        return {
+          rank: cursor + i + 1,
+          workId: work.workId,
+          thumbUrl: work.thumbUrl,
+          width: work.width,
+          height: work.height,
+          votes,
+          matches,
+          creatorHandle: d.creator.userId,
+          creatorNickname: d.creator.nickname,
+        }
+      }),
+      nextCursor: next < rows.length ? String(next) : null,
+      hasNext: next < rows.length,
+      total: rows.length,
+    })
+  }),
+
+  http.get(url('/rank/monthly/users'), async ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const rows = rankMonthlyCreators(q.get('style'))
+    const cursor = Number(q.get('cursor') ?? 0)
+    const slice = rows.slice(cursor, cursor + PAGE_SIZE)
+    await delay(150)
+
+    return HttpResponse.json({
+      ...currentMonth(),
       items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
       nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
       hasNext: cursor + PAGE_SIZE < rows.length,
@@ -642,7 +721,7 @@ export const handlers = [
 
   /* 내 작품. **여기만 번호 페이지다** — 남이 끼어들지 않는 목록이라 offset 이 안전하다.
    * 상태와 스타일로 거를 수 있다. §8.5 SC-15 */
-  http.get(url('/me/works'), async ({ request }) => {
+  http.get(url('/users/me/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const tab = q.get('tab') === 'archive' ? 'archive' : 'submitted'
     // 보관함은 아직 출품 전이라 상태가 하나뿐이다. 걸러봐야 의미가 없고,
@@ -714,7 +793,7 @@ export const handlers = [
   }),
 
   /** SC-16 성적 리포트. 계산은 전부 서버 몫이다 — 프론트가 경기 로그를 집계하지 않는다 */
-  http.get(url('/me/works/:id/report'), async ({ params }) => {
+  http.get(url('/users/me/works/:id/report'), async ({ params }) => {
     const r = workReport(String(params['id']))
     await delay(250)
     return r ? HttpResponse.json(r) : notFound()
@@ -804,7 +883,11 @@ export const handlers = [
 
   http.get(url('/me/profile'), async () => {
     await delay(180)
-    return HttpResponse.json({ ...myProfile(), tokenBalance: mockBalance })
+    return HttpResponse.json({
+      ...myProfile(),
+      tokenBalance: mockBalance,
+      profileImage: settings.profileImage,
+    })
   }),
 
   /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
@@ -853,7 +936,26 @@ export const handlers = [
     return HttpResponse.json(settings)
   }),
 
-  http.post(url('/me/works/:id/hidden'), async ({ request }) => {
+  /* 프로필 사진. 고른 파일을 그대로 data URI 로 돌려준다 —
+     저장소가 없는 목에서도 **올린 사진이 실제로 화면에 붙는 것**까지 봐야
+     한다. 주소만 가짜로 주면 「올라갔다」는 글자만 보고 끝난다 */
+  http.post(url('/me/profile-image'), async ({ request }) => {
+    const form = await request.formData()
+    const file = form.get('file')
+
+    if (file instanceof File) {
+      const buf = await file.arrayBuffer()
+      let bin = ''
+      const bytes = new Uint8Array(buf)
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!)
+      settings.profileImage = `data:${file.type};base64,${btoa(bin)}`
+    }
+
+    await delay(400)
+    return HttpResponse.json(settings)
+  }),
+
+  http.post(url('/users/me/works/:id/hidden'), async ({ request }) => {
     const b = (await request.json()) as { isHidden: boolean }
     await delay(250)
     return HttpResponse.json({ isHidden: b.isHidden })

@@ -63,7 +63,7 @@ export default function AdminDashboardPage() {
             </div>
           </Section>
 
-          <Section title="시즌" hint="봉인되면 컨트랙트에 박힌다. 그 전에 분류를 바로잡아야 한다">
+          <Section title="시즌">
             <div className="flex flex-wrap items-baseline gap-4 rounded-sm border border-line-2 bg-surface px-4 py-3">
               <p className="font-mono text-lg tabular-nums text-ink">시즌 {d.season.no}</p>
               <p className="font-mono text-sm tabular-nums text-ink-2">
@@ -75,7 +75,7 @@ export default function AdminDashboardPage() {
             </div>
           </Section>
 
-          <Section title="어뷰징 의심" hint="라벨만으로는 판단을 못 한다. 근거를 문장으로 본다">
+          <Section title="어뷰징 의심">
             {d.abuse.length === 0 ? (
               <p className="text-sm text-mute">지금은 없습니다</p>
             ) : (

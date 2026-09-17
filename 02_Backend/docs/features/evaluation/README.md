@@ -102,8 +102,9 @@
 | 측정 중 | 경기 10회 미만은 `rating = null` | RTG-02 |
 | 랭킹 노출 | 경기 20회 이상만 | RTG-04 |
 | 티어 | 1000 / 1200 / 1400 / 1600 경계, 5단 | RTG-06, 체인 4-1 |
-| 창작자 점수 | 해당 스타일 20회 이상 작품 중 상위 3작 Rating 평균. 3장 미만은 측정 중 | RTG-05 |
+| 창작자 점수 | 해당 스타일 20회 이상 작품 중 상위 3작 Rating 평균. 3작 미만은 목록에서 제외 | RTG-05 |
 | 숨긴 작품 | 랭킹 표시에서 제외, 창작자 점수 계산에는 포함 | 체인 3-3 |
+| 내려간 작품(`WITHDRAWN`) | 랭킹 표시·창작자 점수 모두 제외 | 커밋 7-3 검수 |
 | 응답 `rating` | 1/1000 정수를 0 방향 절단한 점수 정수. 정밀값은 검증 export에서만 | 프론트 `rating.ts` |
 
 ### 3.6 시즌 Snapshot
@@ -189,7 +190,7 @@ Table votes {
   artwork_b_id bigint [not null, note: '화면 오른쪽']
   selected_artwork_id bigint
   result varchar(20) [not null, note: 'SELECTED, SKIPPED']
-  pair_token_hash char(64) [not null, unique, note: 'SHA-256(pairId). 멱등 재전송 방지']
+  pair_token_hash varchar(64) [not null, unique, note: 'SHA-256(pairId). 멱등 재전송 방지. V8_1에서 char(64)→varchar']
   processing_sequence bigint [unique, note: 'Rating 적용 순서. vote_processing_seq. SKIPPED는 null']
   response_time_ms int
   gold_standard boolean [not null, default: false]
@@ -252,7 +253,7 @@ Table ranking_snapshots {
   match_count int [not null]
   work_count int [not null]
   canonical_payload text [not null]
-  payload_hash char(64) [not null]
+  payload_hash varchar(64) [not null] // V8_1에서 char(64)→varchar
   created_at timestamptz [not null]
   indexes {
     (style_tag_id, snapshot_version) [unique, name: 'uk_snapshot_style_version']
@@ -444,7 +445,11 @@ identity 모듈과 같은 규칙을 적용한다. Entity는 Lombok 없이 정적
 | 4 | ✨ 평가 DB 기반 (완료) | V6·V7 SQL, ERD·migration-plan 반영 | `DatabaseMigrationTests` 확장: FK·CHECK·unique 위반 거부, 빈 DB에서 V1→V7 적용 | gallery 머지 |
 | 5 | ✨ 투표 제출과 Rating 갱신 (완료) | Entity 4개, Repository 4개, `VotePickService`, `VotePickTransaction`, `JdbcPairCandidateSource`, `JdbcArtworkSummaryLookup` | 통합: 같은 pairId 재전송 멱등, 다른 선택 409, 두 스레드 동시 pick에 누락 없음, History 2행, 초기 행 지연 생성 | 4 |
 | 6 | ✨ 투표 세션 API (완료) | `PlayController`, `availability`·`start`·`next`·`pick`·`finish`·`demo`·`today`, `PlayService`·`PlayFinishService`·`PlaySessionGuard`·`RewardPort`·`StyleCatalog`·`RatingDisclosure`, Security 목록. 세부는 [artwork-integration.md](artwork-integration.md) 10절 | MockMvc 46건: 인증·CSRF, 블라인드 DTO에 창작자 필드 부재, 완료 세션 409, 후보 부족 409 details, finish 멱등과 보상 1회 청구 | 5 |
-| 7 | ✨ Rating·랭킹 조회 API | `RatingQueryService`, `RankingQueryService`, 컨트롤러 3종 | 통합: 10회 미만 null, 20회 미만 제외, 상위 3작 평균, 숨긴 작품 처리, cursor 안정성 | 5 |
+| 7-1 | ✨ 작품 Rating 조회 (완료) | `RatingQueryService`, `RatingController`, `ArtworkStatusLookup` 포트, `ArtworkRatingView` | MockMvc 11건: 9/10/19/20회 경계, 티어 4경계, WITHDRAWN·숨김 200, UPLOAD_PENDING·EXPIRED 404, 조회가 행을 만들지 않음 | 6 |
+| 7-2 | ✨ 작품 랭킹 (완료) | `ArtworkRankingSource` 포트, `RankingQueryService`, `RankingCursor`, `RankingController` | MockMvc 12건: 정렬·동률, 20회 미만 제외, 숨김·내려간 작품 제외, 스타일 분리, cursor 페이지 rank 연속, 페이지 사이 Rating 변동 시 rank 재계산, limit·cursor 검증 | 7-1 |
+| 7-3 | ✨ 창작자 랭킹 (완료, 검수 반영) | `CreatorRankingSource` 포트, `RankingQueryService.creators`, `handle` → `creator` 객체 문서 정정 | MockMvc 11건: 상위 3작 평균(4작 중 하위 제외), 3작 미만 제외, 20회 미만 제외, **숨김·내려간 작품 점수 포함 + 대표 작품은 공개만**, 전부 비공개면 대표 null, 동률 정렬, cursor rank 연속, 평균 절단, **동률×비정수 점수 전체 페이징(누락·중복 0)** | 7-2 |
+| 7-4 | ✨ 내 위치 + Security (완료) | `/api/rankings/me`, `ArtworkRankingSource.findBestOf`·`countPending`, Security 공개 목록 앞에 `authenticated()` | MockMvc 10건: 타인 작품 포함 순위·total, 자격 없으면 `best null`, `pending` 집계(행 없는 작품 20회), 숨긴 작품 양쪽 제외, 스타일 분리, **비로그인 401(규칙 제거 시 500 재현 확인)**, 목록 두 개는 공개 유지 | 7-3 |
+| 7-5 | ✨ gallery 연동 (완료) | `ArtworkRatingLookup` 포트(artwork) + `JdbcArtworkRatingLookup`(app), `WorkDetailResponse` Rating 4필드, `sort=rating`, D19용 `hasAnyMatch`. 세부는 [artwork-integration.md](artwork-integration.md) 7절 | MockMvc 11건: 상세 Rating 채움과 10·20회 경계, `styleRank`는 대표 스타일 안에서만, `sort=rating` 순서·cursor·해시태그 필터, **측정 중 작품은 Rating 정렬에서 제외**, 스타일 미지정 시 전체 정렬, `hasAnyMatch` | 7-2 |
 | 8 | ✨ 시즌 Snapshot | V9 SQL, `SeasonCloseService`, 스케줄러 또는 관리자 트리거, `SeasonController` | 통합: cutoff 이후 표 제외, 자격 미달 `rank null`, 재실행 시 새 version, payload hash 재현 | 7 |
 | 9 | ✨ 안목 게임 | V10 SQL, `GameService`, `GameController` | 통합: 확정 Snapshot 없으면 409, 정답 판정, 중복 답변 409, finish 멱등, PROMPT는 PUBLIC만 | 8 |
 | 10 | 📝 검증 기록 | `verification/S15P21A302-<번호>.md` | 전체 `gradlew test`, 로컬 bootRun 왕복 | 9 |

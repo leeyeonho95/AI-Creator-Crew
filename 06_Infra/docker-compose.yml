@@ -166,6 +166,12 @@ services:
     restart: unless-stopped
     environment:
       # CLAUDE.md 규칙 1: FastAPI는 DB에 직접 붙지 않는다. DB 접속정보를 주지 않는다.
+      #
+      # mock = 모델을 올리지 않고 같은 모양의 응답만 낸다.
+      # 기본값을 clip 으로 두면 CLIP ViT-L/14(1.7GB)를 받다가 메모리 한도
+      # (dev 1500M · prod 2G)에 걸려 죽고, 배포 Verify 가 실패해 자동 롤백된다.
+      # AI 서버 배포처가 정해지면 ML_BACKEND=clip 으로 켠다.
+      MODEL_BACKEND: ${ML_BACKEND:-mock}
       INTERNAL_KEY: ${INTERNAL_KEY}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}

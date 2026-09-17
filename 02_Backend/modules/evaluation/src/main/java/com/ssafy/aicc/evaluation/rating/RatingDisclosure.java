@@ -13,6 +13,7 @@ public final class RatingDisclosure {
 	public static final int RANK_ELIGIBLE_FROM = 20;
 
 	private static final long MILLI_PER_POINT = 1_000L;
+	private static final int WIN_RATE_SCALE = 10_000;
 
 	private RatingDisclosure() {
 	}
@@ -31,5 +32,16 @@ public final class RatingDisclosure {
 			return null;
 		}
 		return Math.toIntExact(ratingMilli / MILLI_PER_POINT);
+	}
+
+	/**
+	 * 공개용 승률. 측정 중이면 null이다. 소수점 넷째 자리 반올림이며 표시용이라 봉인 대상이 아니다
+	 * (점수와 달리 0 방향 절단을 쓰지 않는다).
+	 */
+	public static Double publicWinRate(long wins, long matchCount) {
+		if (matchCount <= 0 || measuring(matchCount)) {
+			return null;
+		}
+		return Math.round((double) wins / matchCount * WIN_RATE_SCALE) / (double) WIN_RATE_SCALE;
 	}
 }

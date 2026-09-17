@@ -50,17 +50,7 @@ export default function GameRatingPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart
-          title="어느 쪽이 레이팅이 높을까"
-          lead="두 작품 중 블라인드 평가에서 더 높은 쪽을 고릅니다. 작품이 없어도 보는 눈으로 토큰을 법니다."
-          rules={[
-            ['문제', '7문제'],
-            ['보상', '레이팅 차가 작을수록 많이 — 2 · 5 · 9 T'],
-            ['출제', '경기 20회를 채워 레이팅이 확정된 작품만'],
-            ['한도', '일일 보상은 투표와 합산합니다'],
-          ]}
-          onBegin={game.begin}
-        />
+        <GameStart current="rating" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -122,7 +112,19 @@ export default function GameRatingPage() {
   )
 }
 
-/** 두 장을 같은 면적으로 놓는다. 투표 화면과 같은 계산이다 */
+/* 두 장을 겨루게 놓는다. 투표 화면과 같은 계산이다.
+ *
+ * **바깥 칸을 똑같이 두고 그 안에서 면적을 맞춘다.** 전에는 칸 자체가
+ * 작품 비율을 따라가서 194×291 과 291×194 가 나란히 섰다 — 면적은 같은데
+ * (56,454 로 정확히 같았다) **눈에는 다른 크기로 읽혔다.** 순위표 시상대에서
+ * 겪은 것과 같은 함정이다. 모양이 다르면 면적이 같아도 안 같아 보인다.
+ *
+ * 그리고 `object-cover` 라 비율이 범위 밖인 작품은 **잘려 나갔다.**
+ * 여기는 어느 쪽이 나은지 고르는 화면인데 잘린 그림으로 고르면 안 된다.
+ * 크롭 금지 SC-04
+ *
+ * 지금은 칸이 정사각으로 같고, 그 안에서 작품이 제 비율대로 눕는다.
+ * 두 작품의 **표시 면적은 여전히 같다** — 그래야 크기가 승패에 안 섞인다. */
 function Arena({
   quiz,
   answer,
@@ -133,26 +135,34 @@ function Arena({
   onPick: (id: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [half, setHalf] = useState({ width: 420, height: 420 })
+  /** 한 칸의 한 변. 둘 다 이 크기의 정사각이다 */
+  const [side, setSide] = useState(360)
 
   useEffect(() => {
     const el = box.current
     if (!el) return
     const measure = () => {
       const rect = el.getBoundingClientRect()
-      // 가운데 여백을 뺀 한 칸의 크기. 화면 높이도 넘지 않게 잡는다
-      const width = Math.max(160, (rect.width - 24) / 2)
-      const usable = window.innerHeight - rect.top - 220
-      setHalf({ width, height: Math.max(160, Math.min(usable, width / 0.5)) })
+      // 가운데 여백을 뺀 한 칸의 폭
+      const byWidth = (rect.width - 24) / 2
+      // 화면 아래로 넘치면 아무리 커도 못 본다. 남은 높이로도 한 번 깎는다
+      const byHeight = window.innerHeight - rect.top - 200
+      setSide(Math.max(160, Math.min(byWidth, byHeight)))
     }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
-    return () => ro.disconnect()
+    /* 창 크기만 바뀌어도 rect.top 이 달라진다. ResizeObserver 는 박스 폭만
+       보므로 세로로만 줄일 때를 놓친다 */
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [])
 
   const [x, y] = quiz.works
-  const area = commonArea(x, y, half)
+  const area = commonArea(x, y, { width: side, height: side })
 
   return (
     <div ref={box} className="flex items-center justify-center gap-6">
@@ -169,17 +179,19 @@ function Arena({
               disabled={answer !== null}
               aria-label={`작품 ${w.workId} 고르기`}
               className={[
-                'overflow-hidden rounded-sm bg-sunken transition',
+                'flex items-center justify-center overflow-hidden rounded-sm bg-sunken transition',
                 answer === null ? 'hover:opacity-90' : '',
                 picked ? 'ring-2 ring-ok' : '',
                 wrong ? 'opacity-45' : '',
               ].join(' ')}
-              style={{ width: size.width, height: size.height }}
+              style={{ width: side, height: side }}
             >
+              {/* 칸은 정사각, 작품은 제 비율. 자르지 않는다 */}
               <img
                 src={w.mediumUrl}
                 alt=""
-                className="size-full object-cover"
+                className="object-contain"
+                style={{ width: size.width, height: size.height }}
                 width={w.width}
                 height={w.height}
               />
@@ -245,7 +257,7 @@ function Reveal({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <GameTabs />
       {children}
     </div>

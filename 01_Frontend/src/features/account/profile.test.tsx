@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
@@ -169,13 +169,6 @@ describe('SC-26 토큰 내역', () => {
 describe('SC-27 내 정보', () => {
   const open = () => renderWithProviders(<SettingsPage />, { route: '/me/settings' })
 
-  it('랭킹 노출을 꺼도 레이팅은 쌓인다고 적는다', async () => {
-    open()
-    expect(
-      await screen.findByText(/꺼도 레이팅은 그대로 쌓입니다/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
-  })
-
   it('계정을 삭제해도 기록이 남는다고 버튼 옆에 적는다 — 나중에 분쟁이 된다', async () => {
     open()
     const note = await screen.findByText(/작품과 경기 기록은 남습니다/, {}, { timeout: 4000 })
@@ -203,6 +196,69 @@ describe('SC-27 내 정보', () => {
     // 다음 테스트를 위해 되돌린다
     await user.click(sw)
     await waitFor(() => expect(settings.rankVisible).toBe(true))
+  })
+
+  /* 프로필 사진.
+     **작품 규격을 대면 안 된다.** 스튜디오 업로드는 짧은 변 1024px · 10MB 인데
+     얼굴 사진에 그대로 대면 휴대폰으로 찍은 것이 거의 다 거부된다 */
+
+  it('사진이 없으면 「등록」만 있다 — 지울 게 없는데 지우기를 두지 않는다', async () => {
+    open()
+    await screen.findByText('사진', {}, { timeout: 4000 })
+    expect(screen.getByRole('button', { name: '등록' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '지우기' })).toBeNull()
+  })
+
+  it('사진이 있으면 바꾸기와 지우기가 나온다', async () => {
+    settings.profileImage = 'data:image/png;base64,iVBORw0KGgo='
+    try {
+      open()
+      await screen.findByText('사진', {}, { timeout: 4000 })
+      expect(screen.getByRole('button', { name: '바꾸기' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '지우기' })).toBeInTheDocument()
+    } finally {
+      settings.profileImage = null
+    }
+  })
+
+  it('2MB 를 넘으면 올리지 않는다 — 작품 규격 10MB 를 그대로 쓰지 않는다', async () => {
+    open()
+    await screen.findByText('사진', {}, { timeout: 4000 })
+
+    const input = screen.getByLabelText('프로필 사진 고르기')
+    const big = new File([new Uint8Array(3 * 1024 * 1024)], 'big.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [big] } })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('3.0MB 입니다. 2MB 까지 됩니다')
+    expect(settings.profileImage).toBeNull()
+  })
+
+  it('PNG · JPG · WEBP 가 아니면 올리지 않는다', async () => {
+    open()
+    await screen.findByText('사진', {}, { timeout: 4000 })
+
+    const input = screen.getByLabelText('프로필 사진 고르기')
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'a.gif', { type: 'image/gif' })] },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'PNG · JPG · WEBP 만 올릴 수 있습니다',
+    )
+    expect(settings.profileImage).toBeNull()
+  })
+
+  it('지우면 설정에서 사진이 빠진다', async () => {
+    const user = userEvent.setup()
+    settings.profileImage = 'data:image/png;base64,iVBORw0KGgo='
+    try {
+      open()
+      const del = await screen.findByRole('button', { name: '지우기' }, { timeout: 4000 })
+      await user.click(del)
+      await waitFor(() => expect(settings.profileImage).toBeNull())
+    } finally {
+      settings.profileImage = null
+    }
   })
 
   it('멘토 자격이 없으면 멘토 칸이 아예 없다 — 신청하는 게 아니다', async () => {

@@ -3,9 +3,7 @@ package com.ssafy.aicc.blockchain.domain;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,8 +40,9 @@ public class BlockchainRequest {
 	@Column(name = "canonical_payload", nullable = false, columnDefinition = "text")
 	private String canonicalPayload;
 
-	@Column(name = "payload_hash", nullable = false, length = 64, columnDefinition = "char(64)")
-	@JdbcTypeCode(SqlTypes.CHAR)
+	// V8_1에서 char(64)의 blank padding 문제를 피하려고 varchar(64)로 변경했다.
+	// 길이·형식은 ck_blockchain_requests_payload_hash가 지킨다.
+	@Column(name = "payload_hash", nullable = false, length = 64)
 	private String payloadHash;
 
 	@Enumerated(EnumType.STRING)

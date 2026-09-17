@@ -72,6 +72,9 @@ public class SecurityConfig {
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()
+						// /api/rankings/** 공개 목록보다 앞이어야 한다. 뒤에 두면 /me가 먼저 permitAll에
+						// 걸려 인증 주체가 null이 되고 500으로 새어 나간다.
+						.requestMatchers(HttpMethod.GET, "/api/rankings/me").authenticated()
 						.requestMatchers(HttpMethod.GET,
 								"/api/system/status",
 								"/api/styles",

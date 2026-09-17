@@ -145,7 +145,7 @@ modules/evaluation/src/main/java/com/ssafy/aicc/evaluation/
 
 app/src/main/java/com/ssafy/aicc/evaluation/
   config/EvaluationConfiguration.java   PlaySessionProperties 바인딩, Random·PairDrawer 빈
-  dev/LocalPlaySessionTestController.java   local 전용 검증 API (7절)
+  dev/LocalPlayTestPageController.java      local 전용 실제 API 검증 화면
   adapter/JdbcPairCandidateSource.java      실제 후보 조회 (커밋 5-1에서 가짜 후보를 대체)
   adapter/JdbcArtworkSummaryLookup.java     공개 작품 요약·이미지 URL
 app/src/main/resources/play-test/index.html
@@ -197,19 +197,9 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 
 ## 7. local 전용 검증 페이지
 
-아래 API는 Redis와 Pair 알고리즘을 단독 진단하던 과거 local 도구의 기록이다. 현재 Controller는 제거됐고 `/dev/play-test`는 인증된 사용자의 실제 `/api/play/**` 업무 API만 호출한다.
+`GET /dev/play-test`는 local 프로필에서만 제공하는 HTML 화면이다. 별도 개발용 업무 API를 만들지 않고 인증된 사용자의 실제 `/api/play/availability`, `/today`, `/start`, `/{sid}/next`, `/{sid}/pick`, `/{sid}/finish`를 호출한다.
 
-| Method | Path | 설명 |
-| --- | --- | --- |
-| GET | `/dev/play-test` | 페이지 |
-| POST | `/dev/play/sessions` | `{userId, styleTagId, mode, targetPairs}` → 세션 생성 |
-| GET | `/dev/play/sessions/{sid}` | 세션 상태와 큐, `shown` 크기, TTL |
-| GET | `/dev/play/sessions/{sid}/next?count=3` | 미소비 Pair 재사용 + 부족분 발급. 응답에 `gold`, `band`, 양쪽 Rating을 그대로 노출(개발 도구이므로 블라인드 아님) |
-| POST | `/dev/play/sessions/{sid}/consume` | `{pairId}` → `consume` 결과 코드와 갱신된 `donePairs` |
-| POST | `/dev/play/sessions/{sid}/complete` | 완료 |
-| GET | `/dev/play/sessions/{sid}/keys` | 네 키의 존재·TTL·크기 덤프 |
-
-페이지 버튼: 세션 시작, 다음 3쌍, 같은 요청 다시(같은 Pair가 오는지 표시), 첫 Pair 소비, 같은 Pair 다시 소비(0이 오는지 표시), 완료, 키 덤프. 30쌍을 연속으로 발급해 구간 비율과 골드 위치를 표로 보여주는 "분포 확인" 버튼을 둔다.
+화면에서 확인하는 범위는 실제 후보 수, Redis 세션 시작, Vote와 Rating 저장, 세션 완료, 멱등 보상 요청과 온체인 확정 상태다. Redis 키·내부 Pair 정보·추첨 분포를 직접 노출하던 `/dev/play/**` API는 제거했다.
 
 ## 8. 커밋 단위
 
@@ -219,7 +209,7 @@ docker exec aicc-local-redis-1 redis-cli -a aicc-local-password --no-auth-warnin
 | --- | --- | --- | --- |
 | 3-1 | ✨ Pair 추첨기와 격차 템플릿 | `pairing/*`, `EvaluationProperties`, 설정 기본값 | 6.1 전부 |
 | 3-2 | ✨ Redis Play Session 저장소 | `session/*`, Lua 3개, `EvaluationConfiguration` | `RedisPlaySessionStoreIntegrationTests` |
-| 3-3 | ✨ Play Session 로컬 검증 페이지 | `dev/*`, `play-test/index.html`, Security 허용 목록, API 명세 2.1·2.8과 `api.md` 갱신 | 검증·프로필 테스트 |
+| 3-3 | ✨ Play Session 로컬 검증 페이지 | `play-test/index.html`, 페이지 Controller, Security 허용 목록, API 명세 갱신 | 실제 `/api/play/**` 수동 검증 |
 
 3-1은 Redis 없이 끝나고, 3-2부터 Testcontainers Redis가 필요하다.
 

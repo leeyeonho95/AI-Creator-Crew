@@ -127,11 +127,15 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 로컬 전용 | GET | `/dev/blockchain-test` | 공개 | MetaMask와 사용자 지갑 연결 검증 화면 |
 | 구현 | GET | `/api/styles` | 공개 | Style 목록과 공개 작품 수 |
 | 구현 | GET | `/api/tags/suggest` | 공개 | Hashtag 추천 |
-| 구현 | GET | `/api/works` | 공개 | 최신순 공개 작품 목록 |
-| 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부 |
+| 구현 | GET | `/api/works` | 공개 | 공개 작품 목록. `sort=recent`(기본) 또는 `sort=rating`(경기 20회 이상만) |
+| 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부. Rating·경기 수·승률·스타일 순위 포함(커밋 7-5) |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
+| 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
+| 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
+| 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
+| 구현 | GET | `/api/rankings/me` | USER | 내 최고 작품 순위와 남은 경기 수. `delta`는 커밋 8까지 null |
 | 구현 | GET | `/api/play/availability` | USER | 스타일별 후보 수와 투표 가능 여부 |
 | 구현 | GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수와 토큰 현황 |
 | 구현 | GET | `/api/play/demo` | 공개 | 비로그인 체험용 블라인드 Pair |
@@ -141,7 +145,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 세션 완료, 결과 공개, 멱등 보상 청구 |
 | 로컬 전용 | GET | `/dev/play-test` | 공개 | 실제 투표→완료→보상 업무 API 수동 검증 페이지 |
 
-투표 세션 업무 API(`/api/play/**`)는 커밋 6으로 구현됐다. `GET /api/works/{workId}/rating`과 `/api/rankings/**`는 커밋 7이라 아직 없으며, Security 공개 목록에는 `GET /api/works/*/rating`을 미리 넣어 두었다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+투표 세션 업무 API(`/api/play/**`)는 커밋 6, Rating·랭킹 조회(`/api/works/{workId}/rating`, `/api/rankings/**`)는 커밋 7-1~7-4로 구현됐다. `GET /api/rankings/me`만 로그인이 필요하며 공개 목록보다 앞에서 잡는다. gallery 상세에 Rating을 채우는 연동은 커밋 7-5다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.2 시스템 상태
 

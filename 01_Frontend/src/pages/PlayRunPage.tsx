@@ -2,14 +2,20 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { usePlayStore } from '@/features/vote/model/playStore'
+import { PLAY_MODE_LABEL, pairsLabel } from '@/features/vote/model/labels'
+import { useStyles } from '@/features/gallery/api/queries'
 import { fetchPairs, sendPick } from '@/features/vote/api/queries'
 import { VoteArena } from '@/features/vote/ui/VoteArena'
 
 /* SC-07 투표 진행.
  *
- * 화면에 두 장과 진행률뿐이다. 받을 토큰·고른 것·남은 시간을 전부 뺐다.
- * 토큰을 보여주면 보상을 세면서 고르고, 고른 것을 보여주면 이전 선택과
+ * 화면에 두 장과 진행률뿐이다. 받을 토큰·**지금까지 고른 것**·남은 시간을 뺐다.
+ * 토큰을 보여주면 보상을 세면서 고르고, 고른 작품을 보여주면 이전 선택과
  * 맞추려는 압력이 생긴다. 둘 다 판단을 흐린다.
+ *
+ * **시작할 때 고른 조건은 다르다.** 「사실적 · 최신 · 10쌍」은 지금 무엇을
+ * 보고 있는지지 판단 재료가 아니다. 몰입 레이아웃이라 네브바가 없어서
+ * 이게 없으면 어떤 판을 돌리는 중인지 화면 어디에도 안 남는다.
  *
  * **되돌리기가 없다.** 결과를 보고 고칠 수 있으면 데이터가 오염된다.
  */
@@ -32,6 +38,7 @@ const BATCH = 5
 export default function PlayRunPage() {
   const navigate = useNavigate()
   const { session, queue, donePairs, shownAt, enqueue, advance, addPending } = usePlayStore()
+  const styles = useStyles()
 
   const fetching = useRef(false)
 
@@ -112,9 +119,16 @@ export default function PlayRunPage() {
     // 서로 물린다. 첫 측정값에 갇혀 이미지가 화면의 1/3 밖에 못 썼다
     <div>
       <div className="mb-5">
-        <div className="mb-2 flex items-baseline justify-between">
-          <span className="font-mono text-sm text-ink-2">
-            {donePairs + 1}번째{target !== null && ` · ${target}쌍 중`}
+        <div className="mb-2 flex items-baseline justify-between gap-4">
+          {/* 시작에서 고른 것. 몇 쌍인지가 여기 있으므로 진행은 「n번째」면 된다 */}
+          <span className="min-w-0 truncate font-mono text-sm text-ink-2">
+            {session && (
+              <span className="text-mute">
+                {styles.data?.find((s) => s.id === session.styleId)?.name ?? ''} ·{' '}
+                {PLAY_MODE_LABEL[session.mode]} · {pairsLabel(session.targetPairs)}
+              </span>
+            )}
+            <span className="ml-3">{donePairs + 1}번째</span>
           </span>
           {/* 중요한 탈출구다. mute(3.2:1) 로 두면 AA 미달이고 눈에도 안 띈다 */}
           <button onClick={quit} className="text-sm text-ink-2 underline-offset-4 hover:underline">

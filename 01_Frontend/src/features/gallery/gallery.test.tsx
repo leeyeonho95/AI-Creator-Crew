@@ -6,7 +6,7 @@ import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import GalleryPage from '@/pages/GalleryPage'
 import WorkDetailPage from '@/pages/WorkDetailPage'
-import { WORKS } from '@/mocks/fixtures'
+import { WORKS, workDetail } from '@/mocks/fixtures'
 
 /* 갤러리 통합 테스트.
  *
@@ -112,10 +112,28 @@ describe('SC-04 갤러리', () => {
 })
 
 describe('SC-05 작품 상세', () => {
-  it('갤러리에서 뺐던 정보가 여기서 나온다', async () => {
+  it('갤러리에서 뺐던 정보가 여기서 나온다 — 창작자와 성적', async () => {
     renderWithProviders(<WorkDetailPage />, { route: '/works/1005', path: '/works/:id' })
-    expect(await screen.findByText(/^@creator\d+$/, {}, { timeout: 4000 })).toBeInTheDocument()
+    // 닉네임으로 확인한다. 아래 테스트가 「아이디는 안 나온다」를 지킨다
+    const nickname = workDetail('1005')!.creator.nickname
+    expect(await screen.findByText(nickname, {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByText('성적')).toBeInTheDocument()
+  })
+
+  it('창작자 아이디와 티어는 안 나온다 — 서버 계약에 없는 값이다', async () => {
+    /* `frontend-api-contract.md` 「공개 작품 계약」 —
+         창작자는 `userId`·`nickname`·`isMentor` 셋만 제공한다.
+         **`handle` 과 `tier` 는 포함하지 않는다.**
+       전에는 목에만 있던 `handle`·`tier` 로 화면을 채우고 있었다.
+       실서버에 붙는 날 `@undefined` 가 뜰 자리였다 */
+    const { container } = renderWithProviders(<WorkDetailPage />, {
+      route: '/works/1005',
+      path: '/works/:id',
+    })
+    await screen.findByText('성적', {}, { timeout: 4000 })
+
+    expect(screen.queryByText(/^@creator\d+$/)).toBeNull()
+    expect(container.textContent).not.toMatch(/@creator/)
   })
 
   it('경기 10회 미만이면 레이팅 대신 측정 중이다', async () => {

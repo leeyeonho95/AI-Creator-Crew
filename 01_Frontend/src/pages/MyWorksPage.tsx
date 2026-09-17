@@ -10,7 +10,7 @@ import { MY_WORKS_SIZE, useMyWorks, useToggleHidden } from '@/features/me/api/qu
 import { useSubmitWork } from '@/features/studio/api/mutations'
 import { useMyWorksFilter } from '@/features/me/model/useMyWorksFilter'
 import type { MyWorkFilter, MyWorkRow, WorkStatus } from '@/shared/api/schema'
-import { PageMast } from '@/shared/ui/PageMast'
+import { ExhibitBar, ExhibitHead } from '@/shared/ui/Exhibit'
 
 /* SC-15 내 작품.
  *
@@ -59,57 +59,62 @@ export default function MyWorksPage() {
   const filtered = f.tab === 'submitted' && (f.filter !== 'all' || f.styleId !== null)
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageMast
-        eyebrow="내 것"
+    /* 목록 한 줄에 그림·성적·버튼 둘이 들어간다. 768px 로 묶으면 버튼이
+       성적을 밀어내서 줄이 두 겹이 됐다 */
+    <div className="mx-auto max-w-5xl">
+      <ExhibitHead
         title="내 작품"
-        lead="올린 것과 만든 것이 여기 모입니다. 성적은 20경기부터 나옵니다"
+        count={works.data ? total : undefined}
+        unit="작"
+        aside={
+          <div className="flex gap-5">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => f.setTab(t.key)}
+                aria-pressed={f.tab === t.key}
+                className={[
+                  'border-b-2 pb-0.5 text-sm transition',
+                  f.tab === t.key
+                    ? 'border-accent text-ink'
+                    : 'border-transparent text-ink-2 hover:text-ink',
+                ].join(' ')}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        }
       />
 
-      <div className="flex gap-6 border-b border-line pt-5">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => f.setTab(t.key)}
-            aria-pressed={f.tab === t.key}
-            className={[
-              '-mb-px border-b-2 px-1 pb-3 text-sm transition',
-              f.tab === t.key
-                ? 'border-accent text-ink'
-                : 'border-transparent text-ink-2 hover:text-ink',
-            ].join(' ')}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* 보관함은 아직 출품하지 않은 것이라 상태가 하나뿐이다. 거를 게 없다 */}
+      {/* 보관함은 아직 출품하지 않은 것이라 상태가 하나뿐이다. 거를 게 없다 —
+          막대째 안 그린다. 빈 막대를 두면 무엇을 고를 수 있는 줄 알고 찾는다 */}
       {f.tab === 'submitted' && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-2">
-            {FILTERS.map((x) => (
-              <Chip key={x.key} selected={f.filter === x.key} onClick={() => f.setFilter(x.key)}>
-                {x.label}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Chip selected={f.styleId === null} onClick={() => f.setStyle(null)}>
-              모든 스타일
+        <ExhibitBar>
+          {FILTERS.map((x) => (
+            <Chip key={x.key} selected={f.filter === x.key} onClick={() => f.setFilter(x.key)}>
+              {x.label}
             </Chip>
-            {styles.data?.map((s) => (
-              <Chip
-                key={s.id}
-                selected={f.styleId === s.id}
-                onClick={() => f.setStyle(f.styleId === s.id ? null : s.id)}
-              >
-                {s.name}
-              </Chip>
-            ))}
-          </div>
-        </div>
+          ))}
+
+          {/* 거르는 축이 둘이다. 상태와 스타일은 서로 곱해지므로 섞이면
+              무엇이 걸려 있는지 안 읽힌다. 세로줄로 갈라 둔다 */}
+          <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line-2" />
+
+          <Chip selected={f.styleId === null} onClick={() => f.setStyle(null)}>
+            모든 스타일
+          </Chip>
+          {styles.data?.map((s) => (
+            <Chip
+              key={s.id}
+              selected={f.styleId === s.id}
+              onClick={() => f.setStyle(f.styleId === s.id ? null : s.id)}
+            >
+              {s.name}
+            </Chip>
+          ))}
+        </ExhibitBar>
       )}
 
       {works.isPending ? (
@@ -122,13 +127,13 @@ export default function MyWorksPage() {
         <Empty tab={f.tab} filtered={filtered} onReset={() => f.setFilter('all')} />
       ) : (
         <>
-          <p className="font-mono text-xs text-mute">{total}작</p>
+          {/* 작품 수는 제호 옆에 있다. 여기 또 적으면 같은 말이 두 번 나온다 */}
 
           {/* 이전 쪽을 남겨둔 채 새 쪽을 가져오는 중이다. 그대로 두면 쪽 번호는
               바뀌었는데 내용은 그대로라 눌린 게 안 먹은 것처럼 보인다 */}
           <ul
             aria-busy={works.isPlaceholderData}
-            className={`divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface transition-opacity ${
+            className={`mt-6 divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface transition-opacity ${
               works.isPlaceholderData ? 'opacity-50' : ''
             }`}
           >
@@ -237,9 +242,7 @@ function Row({
 
         {/* 경기가 모자라면 숫자 대신 얼마나 남았는지를 말한다 */}
         {kept ? (
-          <p className="mt-0.5 text-xs text-mute">
-            아직 출품하지 않았습니다 · 출품해야 경기가 시작됩니다
-          </p>
+          <p className="mt-0.5 text-xs text-mute">아직 출품하지 않았습니다</p>
         ) : measuring ? (
           <p className="mt-0.5 font-mono text-xs text-mute">
             측정 중 · {MEASURING_THRESHOLD}경기 중 {work.matchCount}경기
@@ -250,12 +253,6 @@ function Row({
             <span className="text-mute">{work.matchCount}경기</span>
             {work.styleRank !== null && <span className="text-mute">{work.styleRank}위</span>}
           </p>
-        )}
-
-        {/* 숨김이 무엇을 멈추는지 적어둔다. 「숨기기」만 두면 갤러리에서만
-            감춘다고 오해한다. 실제로는 리그 참여도 멈춘다 §9 작품 상태 */}
-        {work.isHidden && (
-          <p className="mt-0.5 text-xs text-mute">남에게 안 보이고 투표에도 안 나옵니다</p>
         )}
       </div>
 

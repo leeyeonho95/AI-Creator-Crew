@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WalletRequired } from './ui/WalletRequired'
+import { WalletConnectNudge } from './ui/WalletConnectNudge'
 
 /* 가입·로그인 지갑 게이트 (B안, 2026-09-14 팀 결정).
  *
@@ -220,5 +221,49 @@ describe('WalletRequired — 연결 동작', () => {
     expect(await screen.findByText(/취소했습니다/)).toBeInTheDocument()
     expect(screen.queryByText('계정 만들기')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '지갑 연결하기' })).toBeEnabled()
+  })
+})
+
+/* 네브바 지갑 버튼.
+ *
+ * **왜 있어야 하나** — 로그인 뒤 계정에 주소를 붙이는 일은 자동이지만
+ * (`useLinkWallet`), 그건 **이미 연결해 둔** 지갑만 조용히 읽는다.
+ * 한 번도 연결한 적 없으면 아무 일도 안 일어나고, 사용자는 스튜디오에
+ * 들어가서야 막힌 걸 안다. 그 자리를 이 버튼이 메운다.
+ */
+describe('네브바 지갑 버튼', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    uninstallWallet()
+  })
+
+  it('지갑이 없으면 설치로 보낸다', async () => {
+    uninstallWallet()
+    render(<WalletConnectNudge />)
+
+    const link = await screen.findByRole('link', { name: '지갑 설치' })
+    expect(link).toHaveAttribute('href', expect.stringContaining('metamask.io'))
+  })
+
+  it('설치만 돼 있으면 연결 버튼이 선다', async () => {
+    installWallet()
+    render(<WalletConnectNudge />)
+    expect(await screen.findByRole('button', { name: '지갑 연결' })).toBeInTheDocument()
+  })
+
+  /* **이미 연결한 사람에게는 아무것도 안 보인다.** 다 된 일을 네브바에 계속
+     띄우면 여섯 화면 내내 자리만 먹는다 */
+  it('이미 연결돼 있으면 아무것도 안 그린다', async () => {
+    installConnectedWallet()
+    const { container } = render(<WalletConnectNudge />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('button', { name: '지갑 연결' })).toBeNull()
+    expect(container.textContent).toBe('')
   })
 })

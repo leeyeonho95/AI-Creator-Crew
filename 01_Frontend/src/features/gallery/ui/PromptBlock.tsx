@@ -29,7 +29,7 @@ export function PromptBlock({ prompt }: { prompt: Prompt }) {
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-ink-2">
               창작자가 판매 중입니다 ·{' '}
-              <b className="font-mono text-ink">{prompt.price.toLocaleString()} T</b>
+              <b className="font-mono text-ink">{Number(prompt.price).toLocaleString()} T</b>
             </span>
             <Button size="sm">열람하기</Button>
           </div>

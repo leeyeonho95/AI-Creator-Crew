@@ -48,8 +48,6 @@ export function HistoryStrip({ items, onReuse }: HistoryStripProps) {
           </li>
         ))}
       </ul>
-
-      <p className="mt-1.5 text-xs text-mute">누르면 그 프롬프트를 다시 불러옵니다</p>
     </section>
   )
 }
