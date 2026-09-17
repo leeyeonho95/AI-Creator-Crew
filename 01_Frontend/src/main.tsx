@@ -6,6 +6,7 @@ import { router } from './app/router'
 import { setAuthLostHandler } from './shared/api/client'
 import { meQueryKey } from './features/account/model/session'
 import { ThemeSwitch } from './shared/ui/ThemeSwitch'
+import { Entrance } from './features/landing/ui/Entrance'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -68,9 +69,16 @@ prepare().then(() => {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-        {/* 시안 전환기. 목과 같이 개발 빌드에만 붙는다 */}
-        {import.meta.env.DEV && <ThemeSwitch />}
+        {/* 입구.
+            **랜딩이 아니라 여기서 감싼다.** 랜딩에만 달아두면 `/gallery` 나
+            작품 링크로 바로 들어온 사람은 문을 못 지난다. 한 탭에 한 번만
+            돌고(sessionStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
+            다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
+        <Entrance>
+          <RouterProvider router={router} />
+          {/* 시안 전환기. 목과 같이 개발 빌드에만 붙는다 */}
+          {import.meta.env.DEV && <ThemeSwitch />}
+        </Entrance>
       </QueryClientProvider>
     </StrictMode>,
   )
