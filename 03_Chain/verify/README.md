@@ -282,8 +282,28 @@ node scripts/seal-season.js --style 1 --season 1 --csv <경로>   무엇을 봉�
 
 ## 봉인된 시즌 목록은 체인에서 읽는다 — 백엔드 API 가 필요 없다
 
-`SeasonSealed` 이벤트에 봉인값이 **그대로 들어 있다.** 목록을 긁으면 `getSeason` 을
-따로 부를 것도 없다.
+**목록은 이벤트, 상세는 `getSeason`.** 둘 다 체인이라 백엔드를 안 거치는 것은 같다.
+
+`SeasonSealed` 이벤트에 해시 3종과 봉인 시각이 들어 있어 목록을 긁는 데는 충분하다.
+다만 **`matchCount` 와 `workCount` 가 이벤트에 없다.** 그 둘은 `getSeason` 에만 있다.
+
+```
+                  이벤트   getSeason
+datasetRoot         ✓         ✓
+eloParamsHash       ✓         ✓
+rankingHash         ✓         ✓
+sealedAt            ✓         ✓
+matchCount          ✗         ✓
+workCount           ✗         ✓
+startsAt·endsAt     ✗         ✓
+```
+
+이벤트만 쓰면 **화면의 검증 항목이 5개에서 3개로 줄고, CLI 와 화면이 서로 다른 것을
+보여주게 된다.** 항목이 여러 개인 것 자체가 값이다 — 999001 에서 "루트는 맞는데 순위
+해시만 `0x0`" 을 짚어낼 수 있었던 것이 그래서다.
+
+개별 시즌을 열 때 `getSeason` 을 한 번 더 부르는 것은 부담이 아니다. 무거운 것은
+목록을 만드는 쪽이었고 그건 이벤트로 해결된다.
 
 ```solidity
 event SeasonSealed(
@@ -331,6 +351,21 @@ fromBlock: 11235380 (실측 배포)      362 ms
 > `deployedAt` 은 마지막 배포 **실행** 시각이라 이 블록들과 맞지 않는다. 컨트랙트가
 > 9/10 ~ 9/14 에 걸쳐 따로 올라갔는데 그 필드는 매번 덮어써진다. 스캔 시작점으로
 > `deployedAt` 을 쓰면 안 된다.
+
+### 프론트는 아직 백엔드를 부르고 있다 — 전환이 남아 있다
+
+2026-09-17 기준.
+
+```
+VerifyPage.tsx:42         request('/verify/seasons')        ← 이벤트 조회로 바꿔야 한다
+VerifySeasonPage.tsx:63   fetch('/api/verify/…/log')        ← 유지. 경기 로그는 백엔드에서 받는다
+features/verify/api/chain.ts:115  readSeason → getSeason    ← 이미 체인을 직접 읽는다
+```
+
+`chain.ts` 의 `SealedSeason` 이 `matchCount` · `workCount` 를 이미 들고 있다. 상세를
+`getSeason` 으로 읽는 구조는 그대로 두면 되고, **목록만 이벤트 조회로 바꾸면 된다.**
+
+프론트 작업이라 이 저장소 변경에는 들어 있지 않다.
 
 ### 그래서 백엔드에 요청할 것은 경기 데이터뿐이다
 
