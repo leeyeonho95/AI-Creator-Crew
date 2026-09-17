@@ -84,6 +84,31 @@ def test_meta_word_is_dropped():
     assert r["free_detail"] == ["안개 낀 골목"]
 
 
+def test_bare_color_is_dropped():
+    """「빨간색」으로 검색하면 절반이 걸린다. 색은 **가리키는 것과 붙어야** 좁혀진다."""
+    r = V(["빨간색", "분홍색", "금색", "빨간 조끼", "분홍빛 하늘"])
+    assert r["free_detail"] == ["빨간 조끼", "분홍빛 하늘"]
+
+
+def test_body_parts_are_dropped():
+    """실측에서 캐릭터의 드러난 상체가 「가슴」으로 태깅됐다.
+    검색에 쓸모가 없고 갤러리에서 보기도 나쁘다."""
+    r = V(["가슴", "허벅지", "밀짚모자"])
+    assert r["free_detail"] == ["밀짚모자"]
+
+
+def test_ambiguous_body_words_survive():
+    """⚠️ 목록을 넓히면 안 된다 — 「배」는 신체·선박·과일이고 「다리」는 신체·교량이다."""
+    keep = ["배", "다리", "목조 다리", "손"]
+    assert V(keep)["free_detail"] == keep
+
+
+def test_english_originals_come_back():
+    """**VLM 잘못과 번역 잘못을 가르는** 단서다. 없으면 어디를 고칠지 모른다."""
+    r = vlm.verify({"detail": ["밀짚모자"], "en": ["straw hat"], "moderation": {}})
+    assert r["en"] == ["straw hat"]
+
+
 def test_quality_word_is_dropped():
     """품질·감상은 태그가 아니다. 매뉴얼 §6 이 기각한 것들이다."""
     r = V(["아름다운 풍경", "고화질", "노을"])

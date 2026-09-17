@@ -130,7 +130,7 @@ async def run_hybrid(data: bytes, clock: "Clock"):
         v = vlm.verify(raw, top)
     except Exception as e:
         # 하위는 CLIP 것이 남고 유해는 못 낸다. **등록은 막지 않는다**
-        return tags, [], None, top, "%s (VLM 실패: %s)" % (name, str(e)[:60])
+        return tags, [], None, top, "%s (VLM 실패: %s)" % (name, str(e)[:60]), []
 
     if v["known_detail"] or v["free_detail"]:
         kids = [Tag(code=e.code, confidence=1.0, parent=e.parent)
@@ -138,7 +138,7 @@ async def run_hybrid(data: bytes, clock: "Clock"):
         tags["subject"] = mains[:1] + kids + mains[1:]
 
     return (tags, v["free_detail"], _mod_from(v["moderation"]), top,
-            "%s + %s" % (name, meter.get("model") or "vlm"))
+            "%s + %s" % (name, meter.get("model") or "vlm"), v.get("en") or [])
 
 
 def _note_load(clock: "Clock", meter: dict) -> None:
@@ -171,7 +171,7 @@ async def run_vlm(data: bytes, clock: "Clock"):
     tags["subject"] = [Tag(code=e.code, confidence=1.0, parent=e.parent)
                        for e in v["known_detail"]]
     return (tags, v["free_detail"], _mod_from(v["moderation"]), None,
-            meter.get("model") or "vlm")
+            meter.get("model") or "vlm", v.get("en") or [])
 
 
 @router.get("/vocabulary")
@@ -217,6 +217,7 @@ async def analyze(
     free: List[str] = []
     vmod = None
     free_parent = None
+    free_en: List[str] = []
     if _delay_ms:
         time.sleep(_delay_ms / 1000)
 
@@ -244,7 +245,7 @@ async def analyze(
     elif engine in ("vlm", "hybrid"):
         run = run_hybrid if engine == "hybrid" else run_vlm
         try:
-            tags, free, vmod, free_parent, tagger_name = await run(data, clock)
+            tags, free, vmod, free_parent, tagger_name, free_en = await run(data, clock)
             tagging = Tagging(status="ok")
         except Exception as e:
             tags, free, vmod = {n: [] for n in T.AXIS_ORDER}, [], None
@@ -273,7 +274,7 @@ async def analyze(
         artwork_id=artwork_id, tags=tags, tagging=tagging, moderation=mod,
         model={"tagger": tagger_name,
                "moderator": config.VLM_MODEL if vmod is not None else "none"},
-        free_tags=free, free_parent=free_parent,
+        free_tags=free, free_parent=free_parent, free_tags_en=free_en,
         elapsed_ms=int((time.time() - t0) * 1000), timings=clock.ms,
         mock=(config.BACKEND == "mock"),
     )

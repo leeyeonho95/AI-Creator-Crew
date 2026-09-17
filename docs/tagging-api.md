@@ -159,6 +159,7 @@ curl -X POST http://ml:8000/analyze \
             "moderator": "qwen2.5vl:7b"},
   "free_tags": ["삼색 고양이", "창가 햇살", "노을빛 하늘"],
   "free_parent": "subject-4",
+  "free_tags_en": ["calico cat", "sunlit window", "sunset sky"],
   "elapsed_ms": 8120,
   "timings": {"fetch": 12, "clip": 140, "vlm": 3260, "translate": 980, "vlm_mod": 3700},
   "mock": false
@@ -229,6 +230,11 @@ subject-1      인물·프로필  parent = null
 `free_parent` 는 그 말들이 나온 상위 코드다. **사전에 올릴 때 자리를 정하는 값**이라
 통계용으로 같이 저장해 두면 좋다 — 「토끼」가 `subject-4` 밑에서 37회 나왔다는 걸
 알아야 정식 하위 태그로 승격할 수 있다.
+
+`free_tags_en` 은 **진단용**이다. 자유 태그는 VLM 이 영어로 쓰고 다른 모델이 한국어로
+옮기는데, 이상한 태그가 나왔을 때 **어느 단계 잘못인지 가르는 단서**가 이것뿐이다
+(「모자」만 보면 `straw hat` 이 뭉개진 건지 VLM 이 `hat` 만 낸 건지 모른다).
+**저장할 필요는 없다.**
 
 ---
 

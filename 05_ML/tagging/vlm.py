@@ -62,6 +62,10 @@ Each tag is a **1-3 word noun phrase**. Cover different angles:
   - No sentences. No quality words (beautiful, high quality, stunning)
   - No art medium (watercolor, 3d render, pixel art) - style is judged separately
   - No mood words (lonely, dreamy) - mood is judged separately
+  - No bare color names (red, pink). A color is only a tag with a thing:
+    the thing it colors, not the color alone
+  - No body parts of people (chest, thigh, waist). Tag the clothing, the pose
+    or the person instead - body-part tags are useless for search and read badly
   - No duplicates, and no tag that contains another tag
 
 If you cannot reach 9, write fewer. **Never invent what you cannot see.**
@@ -193,6 +197,8 @@ TRANSLATE_SYS = """이미지 검색 태그를 한국어로 옮긴다. JSON 만 �
   · 들어온 **개수 그대로** 같은 순서로 돌려준다
   · **한글과 띄어쓰기만 쓴다.** 로마자·숫자·기호가 한 글자라도 섞이면 버려진다
   · 두 낱말이면 **띄어 쓴다**. 억지로 붙여 새말을 만들지 않는다
+  · **수식어를 떨어뜨리지 마라.** `straw hat` 은 「모자」가 아니라 「밀짚모자」다 —
+    꾸미는 말이 검색을 좁히는 핵심이고, 그게 빠지면 태그가 쓸모를 잃는다
 
 {"ko":["<한국어>","<한국어>"]}"""
 
@@ -277,6 +283,19 @@ META_WORDS = {"대상", "생김새", "배경", "장소", "시간대", "색", "�
               "구도", "시점", "거리", "소재", "질감", "계절", "상황", "분위기",
               "이미지", "사진", "그림", "태그", "화풍"}
 
+# 색 이름 **단독**은 태그가 못 된다 — 「빨간색」으로 검색하면 절반이 걸린다.
+# 「빨간 드레스」처럼 **가리키는 것과 붙어야** 좁혀진다.
+# 한 낱말이고 「색」으로 끝나면 색 이름으로 본다 (금색·원색·무채색도 같이 걸린다)
+COLOR_ONLY = re.compile(r"^[가-힣]{1,4}색$")
+
+# 사람 신체 부위. **검색에 쓸모가 없고 갤러리에서 보기도 나쁘다.**
+# 실측에서 「가슴」이 나왔다(캐릭터의 드러난 상체).
+#
+# ⚠️ 목록을 좁게 유지한다 — 「배」는 신체·선박·과일이고 「다리」는 신체·교량이다.
+#    동의어가 겹치는 낱말을 넣으면 멀쩡한 태그를 먹는다. 애매하면 안 넣는다.
+BODY_PARTS = {"가슴", "엉덩이", "허벅지", "겨드랑이", "골반", "아랫배",
+              "쇄골", "허리", "맨살", "상체", "하체"}
+
 MAX_TAG_CHARS = 14      # 이보다 길면 설명이지 태그가 아니다
 MAX_TAG_WORDS = 3
 
@@ -316,6 +335,12 @@ def verify(out: dict, scope: Optional[str] = None) -> dict:
             continue
         if w in META_WORDS:
             notes.append("결의 이름을 태그로 씀 -> 폐기 (%s)" % w)
+            continue
+        if COLOR_ONLY.match(w):
+            notes.append("색 이름 단독 -> 폐기 (%s)" % w)
+            continue
+        if w in BODY_PARTS:
+            notes.append("신체 부위 -> 폐기 (%s)" % w)
             continue
         if BAD_WORDS.search(w):
             # 품질·감상은 태그가 아니다. 매뉴얼 §6 이 기각한 것들이다
@@ -362,6 +387,9 @@ def verify(out: dict, scope: Optional[str] = None) -> dict:
             notes.append("유해 단계가 목록 밖 -> 폐기 (%s=%r)" % (k, v))
 
     return {"known_detail": known, "free_detail": free,
+            # 영어 원문. **VLM 잘못과 번역 잘못을 가르는** 유일한 단서다 —
+            # 「모자」만 보면 straw hat 이 뭉개진 건지 VLM 이 hat 만 낸 건지 모른다
+            "en": [str(w) for w in (out.get("en") or [])],
             "moderation": scores, "notes": notes}
 
 

@@ -264,6 +264,11 @@ function render(o){
         '<span class="chip added"><b>' + esc(w) + '</b>' +
         '<button data-ax="free" data-code="' + esc(w) + '">×</button></span>').join('')
         || '<span class="empty">없음</span>') + '</div>' +
+      // 영어 원문을 같이 보여줍니다. 태그가 이상할 때 **VLM 잘못인지 번역 잘못인지**
+      // 이것 없이는 못 가릅니다 — 「모자」만 보면 straw hat 이 뭉개진 건지 모릅니다
+      (o.free_tags_en && o.free_tags_en.length
+        ? '<div class="diff" style="opacity:.7">원문 ' +
+          o.free_tags_en.map(esc).join(' · ') + '</div>' : '') +
       '<div class="diff"><b>' + cur.length + '/' + (VOCAB.max_free_tags || 7) + '</b>' +
       (gone ? ' · ' + gone + '개 지움' : '') + ' — ' + (pko
         ? '「' + esc(pko) + '」 밑에서 나온 말입니다. 자주 나오면 그 아래 하위 태그로 올립니다'

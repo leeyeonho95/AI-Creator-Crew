@@ -54,6 +54,10 @@ class AnalysisResult(BaseModel):
     # 「토끼」가 subject-4 밑에서 37회면 subject-4-14 로 승격하면 된다.
     # 범위 없이 돌린 수확 모드에서는 null 이다
     free_parent: Optional[str] = None
+    # 자유 태그의 **영어 원문.** 태그 품질을 손볼 때 **VLM 잘못과 번역 잘못을
+    # 가르는 유일한 단서**다 — 「모자」만 보면 straw hat 이 뭉개진 건지
+    # VLM 이 hat 만 낸 건지 알 수 없다. BE 는 저장할 필요 없다(진단용)
+    free_tags_en: List[str] = []
     elapsed_ms: int
     # 단계별 소요. **어디가 느린지 합계만 보면 모른다** — VLM 첫 호출은 6GB 를
     # 올리느라 수십 초가 걸리는데, 그게 `vlm_load` 로 따로 잡혀야 「매번 이렇게
