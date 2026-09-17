@@ -119,6 +119,9 @@ export function DemoVote() {
         pair={current}
         onPick={(id) => setPicks((p) => [...p, id === current.a.workId ? current.a : current.b])}
         maxHeight={DEMO_HEIGHT}
+        /* 화살표는 그림을 누르는 것과 같은 일을 하는 두 번째 과녁이다.
+           훑어 내려가는 랜딩에서는 그만큼 길어지기만 한다 */
+        hidePicker
       />
     </div>
   )

@@ -16,16 +16,31 @@
  *
  * 가운데 정렬을 쓰지 않는다 — 양끝으로 밀어야 가로줄이 지면을 나누는
  * 구조로 읽힌다.
+ *
+ * ── 위아래 여백 ───────────────────────────────────────────
+ *
+ * **여백의 대부분은 패딩이 아니라 그림 안에 있었다.** 로고 GIF 가 800×533
+ * 인데 그림은 692×322 자리에만 있고 나머지는 투명이었다 — 위 19%, 아래 21%.
+ * 512px 폭으로 걸면 위아래로 **아무것도 없는 65px씩**이 생긴다. 패딩을
+ * 아무리 줄여도 안 없어지는 여백이었다.
+ *
+ * 그래서 GIF 를 그림 경계까지 잘랐다(692×322). 세 군데(여기·네브바·몰입
+ * 화면)가 같은 파일을 쓰므로 `width`/`height` 를 전부 새 치수로 바꿨고,
+ * 네브바 로고는 죽은 여백이 사라진 만큼 `h-9` → `h-6` 으로 낮췄다 —
+ * 안 낮추면 글자가 갑자기 1.7배로 커진다.
+ *
+ * ⚠ GIF 를 다시 만들 일이 생기면 **전체 프레임을 합성한 뒤에 자를 것.**
+ *   부분 프레임을 그냥 자르면 잔상이 남는다. disposal=2 도 같이.
  */
 export function Masthead() {
   return (
-    <header className="grid items-center gap-8 py-8 sm:grid-cols-2 sm:gap-12">
+    <header className="grid items-center gap-6 py-2 sm:grid-cols-2 sm:gap-12">
       {/* alt 에 부제까지 넣는다. 이미지가 못 뜨면 여기가 제호를 대신한다 */}
       <img
         src="/brand/arkk-logo.gif"
         alt="아크크 — AI CREATOR CREW"
-        width={800}
-        height={533}
+        width={692}
+        height={322}
         className="block w-full max-w-lg select-none"
         // 첫 화면의 가장 큰 그림이다. 늦게 뜨면 제호가 비어 보인다
         fetchPriority="high"

@@ -30,9 +30,19 @@ interface VoteArenaProps {
   /** 화면 한복판이 아니라 긴 페이지 중간에 끼워 넣을 때 쓸 높이.
    *  안 주면 「여기서 화면 아래까지」를 다 쓴다 — 투표 화면의 동작이다 */
   maxHeight?: number
+  /** 아래 화살표 버튼을 뺀다.
+   *
+   *  이건 **그림을 누르는 것과 똑같은 일을 하는 두 번째 버튼**이다
+   *  (`aria-hidden`, `tabIndex=-1`). 투표 화면에서는 시선이 두 장 사이를
+   *  오가느라 어디를 눌러야 할지가 안 보여서 과녁을 하나 더 둔다.
+   *
+   *  랜딩 체험판은 다르다. 「어느 쪽이 더 마음에 드나요」를 바로 위에
+   *  적어두고, 화면을 훑어 내려가는 중이라 과녁이 두 개면 그만큼만
+   *  길어진다. 거기서는 그림을 누르게 둔다. */
+  hidePicker?: boolean
 }
 
-export function VoteArena({ pair, onPick, disabled, maxHeight }: VoteArenaProps) {
+export function VoteArena({ pair, onPick, disabled, maxHeight, hidePicker }: VoteArenaProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const box = useArenaBox(wrapRef, maxHeight)
   const [hover, setHover] = useState<'a' | 'b' | null>(null)
@@ -104,30 +114,33 @@ export function VoteArena({ pair, onPick, disabled, maxHeight }: VoteArenaProps)
         </Slot>
       </div>
 
-      <div className="flex justify-center gap-4 sm:gap-8" style={{ marginTop: BUTTON_GAP }}>
-        <Slot width={box.width}>
-          <PickButton
-            side="a"
-            dimmed={hover === 'b'}
-            active={hover === 'a'}
-            onEnter={() => setHover('a')}
-            onLeave={() => setHover(null)}
-            onClick={() => !disabled && onPick(pair.a.workId)}
-            disabled={disabled}
-          />
-        </Slot>
-        <Slot width={box.width}>
-          <PickButton
-            side="b"
-            dimmed={hover === 'a'}
-            active={hover === 'b'}
-            onEnter={() => setHover('b')}
-            onLeave={() => setHover(null)}
-            onClick={() => !disabled && onPick(pair.b.workId)}
-            disabled={disabled}
-          />
-        </Slot>
-      </div>
+      {/* 없앨 때는 줄째로 없앤다. 버튼만 감추면 그 높이가 빈칸으로 남는다 */}
+      {!hidePicker && (
+        <div className="flex justify-center gap-4 sm:gap-8" style={{ marginTop: BUTTON_GAP }}>
+          <Slot width={box.width}>
+            <PickButton
+              side="a"
+              dimmed={hover === 'b'}
+              active={hover === 'a'}
+              onEnter={() => setHover('a')}
+              onLeave={() => setHover(null)}
+              onClick={() => !disabled && onPick(pair.a.workId)}
+              disabled={disabled}
+            />
+          </Slot>
+          <Slot width={box.width}>
+            <PickButton
+              side="b"
+              dimmed={hover === 'a'}
+              active={hover === 'b'}
+              onEnter={() => setHover('b')}
+              onLeave={() => setHover(null)}
+              onClick={() => !disabled && onPick(pair.b.workId)}
+              disabled={disabled}
+            />
+          </Slot>
+        </div>
+      )}
     </div>
   )
 }
