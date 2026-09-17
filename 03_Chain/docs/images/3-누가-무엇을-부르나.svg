@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="422" viewBox="0 0 680 422" role="img">
+  <title>사용자가 직접 부르는 함수와 서버가 부르는 함수</title>
+  <style>
+    .t  { font: 400 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .ts { font: 400 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #57606A }
+    .th { font: 500 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .box   { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: .5 }
+    .blue  { fill: #DDF4FF; stroke: #54AEFF; stroke-width: .5 }
+    .teal  { fill: #D3F4E6; stroke: #3FB980; stroke-width: .5 }
+    .green { fill: #DAFBE1; stroke: #4AC26B; stroke-width: .5 }
+    .amber { fill: #FFF8C5; stroke: #D4A72C; stroke-width: .5 }
+    .coral { fill: #FFEBE9; stroke: #FF8182; stroke-width: .5 }
+    .purp  { fill: #FBEFFF; stroke: #C297FF; stroke-width: .5 }
+    .dash  { fill: none; stroke: #8C959F; stroke-width: .5; stroke-dasharray: 4 4 }
+    .arr   { stroke: #57606A; stroke-width: 1.5; fill: none }
+    .arrd  { stroke: #8C959F; stroke-width: 1.5; fill: none; stroke-dasharray: 4 4 }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <rect x="40" y="40" width="180" height="48" rx="4" class="amber"/>
+  <text class="th" x="130" y="60" text-anchor="middle">사용자 MetaMask</text>
+  <text class="ts" x="130" y="78" text-anchor="middle">본인 서명</text>
+
+  <rect x="460" y="40" width="180" height="48" rx="4" class="box"/>
+  <text class="th" x="550" y="60" text-anchor="middle">Listener</text>
+  <text class="ts" x="550" y="78" text-anchor="middle">릴레이어 키</text>
+
+  <rect x="40" y="110" width="180" height="180" rx="4" class="box"/>
+  <text class="ts" x="56" y="132">쓰는 쪽 — 본인만</text>
+  <text class="ts" x="56" y="158">spend</text><text class="ts" x="204" y="158" text-anchor="end">소각</text>
+  <text class="ts" x="56" y="180">transfer</text><text class="ts" x="204" y="180" text-anchor="end">송금 · ERC-20 표준</text>
+  <text class="ts" x="56" y="202">request</text><text class="ts" x="204" y="202" text-anchor="end">멘토링 예치</text>
+  <text class="ts" x="56" y="224">decline</text><text class="ts" x="204" y="224" text-anchor="end">거절</text>
+  <text class="ts" x="56" y="246">refund</text><text class="ts" x="204" y="246" text-anchor="end">반환</text>
+  <text class="ts" x="56" y="268">purchase</text><text class="ts" x="204" y="268" text-anchor="end">프롬프트 구매</text>
+
+  <rect x="460" y="110" width="180" height="180" rx="4" class="box"/>
+  <text class="ts" x="476" y="132">주는 쪽 — 권한 필요</text>
+  <text class="ts" x="476" y="158">claimSessionReward</text>
+  <text class="ts" x="476" y="180">claimGameReward</text>
+  <text class="ts" x="476" y="202">claimAccruedReward</text>
+  <text class="ts" x="476" y="224">sealSeason</text>
+  <text class="ts" x="476" y="246">register</text>
+  <text class="ts" x="476" y="268">release</text>
+
+  <rect x="250" y="150" width="180" height="70" rx="4" class="blue"/>
+  <text class="th" x="340" y="180" text-anchor="middle">컨트랙트 5개</text>
+  <text class="ts" x="340" y="200" text-anchor="middle">블록체인 위</text>
+
+  <line class="arr" x1="222" y1="185" x2="242" y2="185" marker-end="url(#a)"/>
+  <line class="arr" x1="458" y1="185" x2="438" y2="185" marker-end="url(#a)"/>
+
+  <rect x="250" y="252" width="180" height="46" rx="4" class="teal"/>
+  <text class="th" x="340" y="272" text-anchor="middle">읽기</text>
+  <text class="ts" x="340" y="290" text-anchor="middle">누구나 · 권한 없음</text>
+  <line class="arrd" x1="340" y1="244" x2="340" y2="228" marker-end="url(#a)"/>
+
+  <text class="ts" x="40" y="336">소각은 _burn(msg.sender) 라 우리가 남의 토큰을 태울 수 없다</text>
+  <text class="ts" x="40" y="358">refund 는 권한을 안 본다 — 서버가 죽어도 멘티가 직접 돈을 꺼낸다</text>
+  <text class="ts" x="40" y="380">보상은 서버가 부른다 — 10쌍마다 팝업이 뜨면 투표가 굴러가지 않는다</text>
+  <text class="ts" x="40" y="402">transfer 만 ERC-20 표준이다 — 우리가 만들지도, 막지도 못한다</text>
+</svg>
