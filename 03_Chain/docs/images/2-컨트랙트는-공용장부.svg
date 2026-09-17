@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="420" viewBox="0 0 680 420" role="img">
+  <title>컨트랙트는 사람마다 있는 것이 아니라 하나뿐인 공용 장부</title>
+  <style>
+    .t  { font: 400 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .ts { font: 400 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #57606A }
+    .th { font: 500 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .box   { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: .5 }
+    .blue  { fill: #DDF4FF; stroke: #54AEFF; stroke-width: .5 }
+    .teal  { fill: #D3F4E6; stroke: #3FB980; stroke-width: .5 }
+    .green { fill: #DAFBE1; stroke: #4AC26B; stroke-width: .5 }
+    .amber { fill: #FFF8C5; stroke: #D4A72C; stroke-width: .5 }
+    .coral { fill: #FFEBE9; stroke: #FF8182; stroke-width: .5 }
+    .purp  { fill: #FBEFFF; stroke: #C297FF; stroke-width: .5 }
+    .dash  { fill: none; stroke: #8C959F; stroke-width: .5; stroke-dasharray: 4 4 }
+    .arr   { stroke: #57606A; stroke-width: 1.5; fill: none }
+    .arrd  { stroke: #8C959F; stroke-width: 1.5; fill: none; stroke-dasharray: 4 4 }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <rect x="60" y="40" width="120" height="48" rx="4" class="box"/>
+  <text class="th" x="120" y="60" text-anchor="middle">차민지</text>
+  <text class="ts" x="120" y="78" text-anchor="middle">0xe03bE1…</text>
+
+  <rect x="200" y="40" width="120" height="48" rx="4" class="box"/>
+  <text class="th" x="260" y="60" text-anchor="middle">이연호</text>
+  <text class="ts" x="260" y="78" text-anchor="middle">0x08a36f…</text>
+
+  <rect x="340" y="40" width="120" height="48" rx="4" class="box"/>
+  <text class="th" x="400" y="60" text-anchor="middle">멘티 A</text>
+  <text class="ts" x="400" y="78" text-anchor="middle">0x5a9852…</text>
+
+  <rect x="480" y="40" width="120" height="48" rx="4" class="box"/>
+  <text class="th" x="540" y="60" text-anchor="middle">멘토 B</text>
+  <text class="ts" x="540" y="78" text-anchor="middle">0x82ABC7…</text>
+
+  <line class="arr" x1="120" y1="96" x2="260" y2="140" marker-end="url(#a)"/>
+  <line class="arr" x1="260" y1="96" x2="300" y2="140" marker-end="url(#a)"/>
+  <line class="arr" x1="400" y1="96" x2="360" y2="140" marker-end="url(#a)"/>
+  <line class="arr" x1="540" y1="96" x2="400" y2="140" marker-end="url(#a)"/>
+
+  <rect x="200" y="148" width="260" height="46" rx="4" class="blue"/>
+  <text class="th" x="330" y="168" text-anchor="middle">CrewToken</text>
+  <text class="ts" x="330" y="186" text-anchor="middle">모두가 같은 하나를 쓴다</text>
+
+  <rect x="200" y="210" width="260" height="96" rx="4" class="box"/>
+  <text class="ts" x="216" y="232">컨트랙트 안의 장부</text>
+  <text class="ts" x="216" y="256">0xe03bE1…</text>
+  <text class="ts" x="444" y="256" text-anchor="end">0 CREW</text>
+  <text class="ts" x="216" y="276">0x08a36f…</text>
+  <text class="ts" x="444" y="276" text-anchor="end">66 CREW</text>
+  <text class="ts" x="216" y="296">0x82ABC7…</text>
+  <text class="ts" x="444" y="296" text-anchor="end">39 CREW</text>
+
+  <text class="th" x="40" y="348">블록체인 하나 위에 컨트랙트 5개</text>
+  <rect x="40" y="362" width="118" height="34" rx="4" class="teal"/>
+  <text class="ts" x="99" y="384" text-anchor="middle">CrewToken</text>
+  <rect x="166" y="362" width="118" height="34" rx="4" class="teal"/>
+  <text class="ts" x="225" y="384" text-anchor="middle">SeasonRegistry</text>
+  <rect x="292" y="362" width="118" height="34" rx="4" class="teal"/>
+  <text class="ts" x="351" y="384" text-anchor="middle">WorkRegistry</text>
+  <rect x="418" y="362" width="118" height="34" rx="4" class="teal"/>
+  <text class="ts" x="477" y="384" text-anchor="middle">MentoringEscrow</text>
+  <rect x="544" y="362" width="96" height="34" rx="4" class="teal"/>
+  <text class="ts" x="592" y="384" text-anchor="middle">PaidUnlock</text>
+</svg>
