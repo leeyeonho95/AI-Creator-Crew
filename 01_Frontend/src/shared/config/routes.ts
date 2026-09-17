@@ -83,6 +83,15 @@ export const PATH = {
 /** 링크를 만들 때 쓴다. 파라미터가 있는 경로만 있다. */
 export const to = {
   work: (id: string) => `/works/${id}`,
+  /** 로그인 화면으로. 끝나고 돌아올 자리를 들려 보낸다.
+   *
+   *  **우리 주소만 실어 보낸다.** `/` 로 시작하고 `//` 가 아닌 것만 통과시킨다 —
+   *  `//evil.com` 은 브라우저가 다른 사이트로 읽는다. 바깥에서 들어온 값이
+   *  섞일 자리라 여기서 한 번 거른다 */
+  login: (next?: string) =>
+    next && next.startsWith('/') && !next.startsWith('//')
+      ? `/login?next=${encodeURIComponent(next)}`
+      : '/login',
   mentorProfile: (userId: string) => `/mentor/${userId}`,
   mentorThread: (id: string) => `/mentor/thread/${id}`,
   workReport: (id: string) => `/me/works/${id}/report`,
