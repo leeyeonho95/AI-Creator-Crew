@@ -267,8 +267,18 @@ tx    0x4c59fc77…f74d6793        블록 11277122, 2026-09-15 12:49:55 KST
 진짜 스타일의 이력에 가짜 시즌을 끼워 넣지 않으려고 범위 밖 번호를 썼다.
 `SeasonSealed` 이벤트를 `styleId` 로 긁으면 실제 스타일의 목록에 데모가 섞여 보인다.
 
-봉인 스크립트는 `scripts/seal-demo-season.js` 다. 기본이 dry-run 이고 `--send` 를
+봉인 스크립트는 `scripts/seal-season.js` 다. 기본이 dry-run 이고 `--send` 를
 붙여야 트랜잭션을 보낸다 — 봉인은 되돌릴 수 없어서 실수로 나가면 안 된다.
+
+```
+node scripts/seal-season.js                                    데모 시즌(255/9999)
+node scripts/seal-season.js --style 1 --season 1 --csv <경로>   무엇을 봉인할지만 출력
+```
+
+실제 스타일(1~8)도 봉인할 수 있다 — 시연에서 멘토 자격을 보여주려면 진짜 스타일의
+시즌이 봉인돼 있어야 한다. 다만 실제 스타일은 틀린 값으로 한 번 나가면 그 시즌이
+영구히 검증 불능이 되므로 `--send` 만으로는 안 되고 `--i-know-its-real` 을 같이
+줘야 한다. 데모 번호에는 요구하지 않는다.
 
 ## 작품별 개별 증명 — prove / check
 
