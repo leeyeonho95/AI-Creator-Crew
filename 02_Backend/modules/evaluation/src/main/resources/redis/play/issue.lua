@@ -14,10 +14,15 @@ end
 local requested = #KEYS - 3
 local allowed = requested
 
+local queued = redis.call('LLEN', KEYS[2])
+
+-- 목표 제한은 donePairs + 큐 길이 기준이다(api.md 2.4 처리 3). issuedPairs는 줄지 않으므로
+-- 그것으로 제한하면 보여 줄 수 없어 버린 Pair가 목표 몫을 영구히 먹는다 — 목표 10쌍 세션이 9쌍에서 끝난다.
+-- issuedPairs는 추첨 위치(블록 템플릿) 계산용으로만 계속 누적한다.
 local target = redis.call('HGET', KEYS[1], 'targetPairs')
 if target and target ~= '' then
-  local issued = tonumber(redis.call('HGET', KEYS[1], 'issuedPairs') or '0')
-  local remaining = tonumber(target) - issued
+  local done = tonumber(redis.call('HGET', KEYS[1], 'donePairs') or '0')
+  local remaining = tonumber(target) - done - queued
   if remaining <= 0 then
     return -4
   end
@@ -26,7 +31,7 @@ if target and target ~= '' then
   end
 end
 
-local room = tonumber(ARGV[2]) - redis.call('LLEN', KEYS[2])
+local room = tonumber(ARGV[2]) - queued
 if room <= 0 then
   return 0
 end

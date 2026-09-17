@@ -65,4 +65,37 @@ public class ArtworkGalleryRepository {
 		if (!tagCodes.isEmpty()) statement.param("tagCodes", tagCodes).param("tagCount", tagCodes.size());
 		return statement.query(Long.class).single();
 	}
+
+	/**
+	 * ID 목록으로 공개 작품을 읽는다. Rating 정렬(`sort=rating`)은 순서를 평가 쪽에서 받아 오므로
+	 * 여기서는 정렬하지 않는다. 호출자가 받은 순서대로 다시 배열해야 한다.
+	 */
+	public List<GalleryArtworkRow> findPublicByIds(List<Long> artworkIds) {
+		if (artworkIds.isEmpty()) {
+			return List.of();
+		}
+		return jdbcClient.sql("""
+				SELECT a.id, a.title, a.image_object_key, a.image_width, a.image_height,
+				       primary_style.tag_id, a.creator_id, creator.nickname, a.created_at
+				FROM artworks a
+				JOIN users creator ON creator.id = a.creator_id
+				JOIN artwork_tags primary_style
+				  ON primary_style.artwork_id = a.id AND primary_style.primary_style = true
+				WHERE a.status = 'ACTIVE' AND a.hidden = false
+				  AND a.id IN (:artworkIds)
+				""")
+				.param("artworkIds", artworkIds)
+				.query((rs, rowNum) -> new GalleryArtworkRow(
+						rs.getLong("id"),
+						rs.getString("title"),
+						rs.getString("image_object_key"),
+						rs.getInt("image_width"),
+						rs.getInt("image_height"),
+						rs.getLong("tag_id"),
+						rs.getLong("creator_id"),
+						rs.getString("nickname"),
+						rs.getObject("created_at", OffsetDateTime.class)
+				))
+				.list();
+	}
 }

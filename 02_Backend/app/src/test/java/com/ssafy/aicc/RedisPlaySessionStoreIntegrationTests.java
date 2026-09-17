@@ -131,6 +131,43 @@ class RedisPlaySessionStoreIntegrationTests {
 		assertThat(store.find(endless.sessionId()).orElseThrow().issuedPairs()).isEqualTo(4);
 	}
 
+	/**
+	 * 보여 줄 수 없어 버린 Pair는 목표 몫을 돌려줘야 한다. 목표 제한이 `issuedPairs` 기준이면 버린 만큼
+	 * 목표가 깎여 10쌍 세션이 9쌍에서 끝난다. `donePairs + 큐 길이` 기준이어야 한다(api.md 2.4 처리 3).
+	 */
+	@Test
+	void refundsTheTargetBudgetWhenAPairIsDiscarded() {
+		PlaySessionState targeted = start(2);
+		assertThat(store.issue(targeted.sessionId(), pairs(0, 2)).issued()).hasSize(2);
+		assertThat(store.issue(targeted.sessionId(), pairs(2, 1)).status()).isEqualTo(IssueStatus.TARGET_REACHED);
+
+		String discarded = store.peek(targeted.sessionId(), 1).get(0).pairId();
+		store.discard(targeted.sessionId(), discarded);
+
+		// 버린 자리만큼 다시 발급할 수 있다.
+		assertThat(store.issue(targeted.sessionId(), pairs(2, 1)).issued()).hasSize(1);
+		// 그 뒤에는 다시 목표에 도달한다.
+		assertThat(store.issue(targeted.sessionId(), pairs(3, 1)).status())
+				.isEqualTo(IssueStatus.TARGET_REACHED);
+		// 버린 Pair는 큐에서 사라졌고 다시 나오지도 않는다.
+		assertThat(store.peek(targeted.sessionId(), 3))
+				.extracting(IssuedPair::pairId)
+				.doesNotContain(discarded);
+	}
+
+	/** 투표로 소비한 Pair는 목표 몫을 돌려주지 않는다. donePairs가 늘어 합이 유지된다. */
+	@Test
+	void doesNotRefundTheTargetBudgetForAConsumedPair() {
+		PlaySessionState targeted = start(2);
+		assertThat(store.issue(targeted.sessionId(), pairs(0, 2)).issued()).hasSize(2);
+
+		String consumed = store.peek(targeted.sessionId(), 1).get(0).pairId();
+		assertThat(store.consume(targeted.sessionId(), consumed)).isEqualTo(ConsumeResult.CONSUMED);
+
+		assertThat(store.issue(targeted.sessionId(), pairs(2, 1)).status())
+				.isEqualTo(IssueStatus.TARGET_REACHED);
+	}
+
 	@Test
 	void concurrentConsumeOfTheSamePairSucceedsExactlyOnce() throws Exception {
 		PlaySessionState state = start(null);

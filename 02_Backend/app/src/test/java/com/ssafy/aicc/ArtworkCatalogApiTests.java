@@ -120,12 +120,22 @@ class ArtworkCatalogApiTests {
 				.andExpect(jsonPath("$.data.hasNext").value(false));
 	}
 
+	/** `rating`은 커밋 7-5에서 지원 대상이 됐다. 그 외 값은 여전히 거절한다. */
 	@Test
 	void rejectsUnsupportedSortAndMalformedCursor() throws Exception {
-		mockMvc.perform(get("/api/works").param("sort", "rating"))
+		mockMvc.perform(get("/api/works").param("sort", "oldest"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 		mockMvc.perform(get("/api/works").param("cursor", "not-a-cursor"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		mockMvc.perform(get("/api/works").param("sort", "rating").param("cursor", "not-a-cursor"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		// "not-a-cursor"는 유효한 base64url이라 디코딩까지는 성공한다. 디코딩은 되지만 시각 파싱이
+		// 실패하는 값은 다른 경로를 타므로 따로 확인한다 — OffsetDateTime.parse는
+		// IllegalArgumentException이 아닌 DateTimeParseException을 던진다.
+		mockMvc.perform(get("/api/works").param("cursor", "enp6fDE"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
