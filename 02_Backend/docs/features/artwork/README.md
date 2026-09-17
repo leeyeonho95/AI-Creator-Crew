@@ -26,3 +26,4 @@
 
 - 브랜치 인수 문서: `docs/handoff/S15P21A302-176-next-session.md` (해당 브랜치)
 - 갤러리 API 초안: [api-specification.md](../../api-specification.md) 4.2, 4.3
+- 작품 지문 온체인 등록: [work-registry-design.md](../work-registry-design.md)
