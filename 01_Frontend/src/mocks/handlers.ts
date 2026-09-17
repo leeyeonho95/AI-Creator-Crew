@@ -104,18 +104,40 @@ function storedRole(): Me['role'] {
 
 let mockRole: Me['role'] = storedRole()
 
-/* 로그아웃 상태.
+/* 로그인 상태.
+ *
+ * ── 브라우저에서는 **로그아웃이 기본이다** ────────────────
+ *
+ * 처음 온 사람이 보는 화면이 기본이어야 한다. 전에는 주소를 치면 곧바로
+ * 로그인 상태였는데, 그러면 랜딩의 「계정 만들기」도 네브바의 「로그인」도
+ * 영영 안 보인다 — 실제로 못 보고 지나쳤다.
+ *
+ * **테스트에서는 반대로 로그인이 기본이다.** 400개가 넘는 테스트가 그 전제
+ * 위에 서 있고, 로그인 흐름을 보는 테스트는 제가 알아서 로그아웃시킨다.
+ * `import.meta.env.TEST` 는 vitest 가 넣어준다.
  *
  * **새로고침을 넘겨야 한다.** 모듈 변수로만 들고 있으면 목이 다시 뜨면서
- * 로그인 상태로 돌아간다 — 로그아웃을 누르고 새로고침했더니 다시 들어와
- * 있는 꼴이라, 확인할 수가 없다. */
-const OUT_KEY = 'mock:loggedOut'
+ * 상태가 되돌아간다 — 로그인하고 새로고침했더니 다시 나가 있는 꼴이라,
+ * 확인할 수가 없다. 그래서 sessionStorage 에 적는다(탭을 닫으면 사라진다).
+ *
+ * ⚠ 지갑 없는 브라우저에서는 로그아웃하면 다시 못 들어온다 — 로그인 화면이
+ *   WalletRequired 에 막히기 때문이다. 콘솔에서 아래 한 줄이면 돌아온다.
+ *
+ *     sessionStorage.setItem('mock:loggedIn','1'); location.reload()
+ */
+const IN_KEY = 'mock:loggedIn'
+
+/** 테스트는 로그인, 브라우저는 로그아웃이 기본이다 */
+const DEFAULT_LOGGED_OUT = !import.meta.env.TEST
 
 function readLoggedOut() {
   try {
-    return globalThis.sessionStorage?.getItem(OUT_KEY) === '1'
+    const v = globalThis.sessionStorage?.getItem(IN_KEY)
+    if (v === '1') return false
+    if (v === '0') return true
+    return DEFAULT_LOGGED_OUT
   } catch {
-    return false
+    return DEFAULT_LOGGED_OUT
   }
 }
 
@@ -124,8 +146,8 @@ let loggedOut = readLoggedOut()
 function setLoggedOut(v: boolean) {
   loggedOut = v
   try {
-    if (v) globalThis.sessionStorage?.setItem(OUT_KEY, '1')
-    else globalThis.sessionStorage?.removeItem(OUT_KEY)
+    // 기본값과 같아도 **적어 둔다.** 안 적으면 새로고침에 되돌아간다
+    globalThis.sessionStorage?.setItem(IN_KEY, v ? '0' : '1')
   } catch {
     // 저장소가 막혀 있으면 이번 탭에서만 산다
   }
