@@ -1,0 +1,336 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setupServer } from 'msw/node'
+import { handlers } from '@/mocks/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import MentorFindPage from '@/pages/MentorFindPage'
+import MentorProfilePage from '@/pages/MentorProfilePage'
+import MentorAskPage from '@/pages/MentorAskPage'
+import MentorInboxPage from '@/pages/MentorInboxPage'
+import MentorThreadPage from '@/pages/MentorThreadPage'
+import {
+  MENTOR_BADGE_MIN,
+  MENTOR_MIN_WORKS,
+  seasonBadges,
+  MY_HANDLE,
+  STYLES,
+  WORKS,
+  isMentorHandle,
+  mentorCredentials,
+  mentorHandles,
+  mentorInbox,
+  mentorList,
+  mentorProfile,
+  mentoringThread,
+  workDetail,
+} from '@/mocks/fixtures'
+import { RANKING_THRESHOLD } from '@/shared/lib/rating'
+
+/* SC-18 ~ SC-22 멘토링.
+ *
+ * 돈이 움직이는 유일한 화면이라 지켜야 할 것이 분명하다 —
+ * 자격을 숫자로 증명할 것, 예치한 토큰의 행방이 항상 보일 것,
+ * 연락이 밖으로 새지 않을 것, 거절이 벌이 되지 않을 것. §8.7
+ */
+
+const server = setupServer(...handlers)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+describe('SC-19 멘토 자격', () => {
+  it('두 조건을 그대로 건다 (-167 확정)', () => {
+    for (const h of mentorHandles()) {
+      for (const c of mentorCredentials(h)) {
+        // 해당 스타일에 작품 3장 이상
+        expect(c.works).toBeGreaterThanOrEqual(MENTOR_MIN_WORKS)
+        // 최근 12개 시즌 중 배지 3개 이상
+        expect(c.badges).toBeGreaterThanOrEqual(MENTOR_BADGE_MIN)
+      }
+    }
+  })
+
+  it('배지 수가 그 스타일 작품들의 배지 합과 같다', () => {
+    const h = mentorHandles()[0]!
+    const c = mentorCredentials(h)[0]!
+
+    const counted = WORKS.filter(
+      (w) => workDetail(w.workId)!.creator.handle === h && w.styleId === c.styleId,
+    )
+
+    expect(counted).toHaveLength(c.works)
+    expect(counted.reduce((sum, w) => sum + seasonBadges(w.workId), 0)).toBe(c.badges)
+  })
+
+  /* **배지는 스타일 안에서만 센다.** 3D 에서 2개, 사실적에서 1개면 합쳐서 3개지만
+     어느 쪽도 멘토가 아니다 — 멘토는 「그 스타일을 잘한다」는 자격이라 섞으면 뜻이 깨진다.
+     규칙 문구가 「배지 3개 이상」이라 합산으로 읽힐 여지가 있어 여기서 못 박는다. */
+  it('다른 스타일의 배지를 합치지 않는다', () => {
+    for (const h of mentorHandles()) {
+      const granted = new Set(mentorCredentials(h).map((c) => c.styleId))
+      const mine = WORKS.filter((w) => workDetail(w.workId)!.creator.handle === h)
+
+      for (const s of STYLES) {
+        const inStyle = mine.filter((w) => w.styleId === s.id)
+        const badges = inStyle.reduce((sum, w) => sum + seasonBadges(w.workId), 0)
+        // 그 스타일 배지만으로 기준을 못 넘으면 자격이 없어야 한다
+        if (badges < MENTOR_BADGE_MIN) expect(granted.has(s.id)).toBe(false)
+      }
+    }
+  })
+
+  /* 배지는 **그 시즌 경기 20회 이상**인 작품에만 간다. 측정 중인 작품을 아무리
+     모아도 자격이 생기면 안 된다 — 예전 규칙에서 이 조건이 자격 쪽에 있었는데,
+     이제는 배지 쪽에 있다. 옮겨 갔을 뿐 사라지지 않았는지 본다 */
+  it('측정 중인 작품에는 배지가 없다', () => {
+    const measuring = WORKS.filter((w) => w.matchCount < RANKING_THRESHOLD)
+    expect(measuring.length).toBeGreaterThan(0)
+    for (const w of measuring) expect(seasonBadges(w.workId)).toBe(0)
+  })
+
+  it('멘토 여부가 사람 단위로 한결같다', () => {
+    /* 예전에는 작품 번호로 `i % 5 === 0` 이라 **같은 사람이 작품마다 멘토였다
+       아니었다 했다.** 갤러리에서 작품을 넘길 때마다 배지가 깜빡였다 */
+    const seen = new Map<string, boolean>()
+    for (const w of WORKS) {
+      const d = workDetail(w.workId)!
+      const before = seen.get(d.creator.handle)
+      if (before !== undefined) expect(d.creator.isMentor).toBe(before)
+      seen.set(d.creator.handle, d.creator.isMentor)
+    }
+
+    for (const [handle, flag] of seen) expect(flag).toBe(isMentorHandle(handle))
+  })
+
+  it('자격이 없으면 프로필이 없다', () => {
+    const notMentor = ['creator14', 'creator13'].find((h) => !isMentorHandle(h))!
+    expect(mentorProfile(notMentor)).toBeNull()
+  })
+})
+
+describe('SC-18 목록', () => {
+  it('나는 목록에 없다 — 자기한테 물어볼 수는 없다', () => {
+    expect(mentorList(null, 'rating').items.map((m) => m.handle)).not.toContain(MY_HANDLE)
+  })
+
+  it('추천에는 이유가 붙어 있다', () => {
+    const l = mentorList(null, 'rating')
+    expect(l.recommended.length).toBeGreaterThan(0)
+    for (const m of l.recommended) expect(m.pickedByMe).toBeGreaterThan(0)
+    // 추천은 목록과 나눠서 내려준다. 섞으면 왜 위에 있는지가 안 보인다
+    for (const m of l.recommended) expect(l.items.some((x) => x.userId === m.userId)).toBe(true)
+  })
+
+  it('정렬 세 가지가 실제로 다르게 준다', () => {
+    const prices = mentorList(null, 'price').items.map((m) => m.price)
+    expect([...prices]).toEqual([...prices].sort((a, b) => a - b))
+
+    const rates = mentorList(null, 'response').items.map((m) => m.responseRate)
+    expect([...rates]).toEqual([...rates].sort((a, b) => b - a))
+
+    const byRating = mentorList(null, 'rating').items.map((m) => m.handle)
+    expect(byRating).not.toEqual(mentorList(null, 'price').items.map((m) => m.handle))
+  })
+
+  it('스타일로 거르면 그 스타일을 가르치는 사람만 남는다', () => {
+    for (const s of STYLES) {
+      for (const m of mentorList(s.id, 'rating').items) {
+        expect(m.styleIds).toContain(s.id)
+      }
+    }
+  })
+
+  it('대표작은 가르치는 스타일에서만 고른다 — 카드의 그림은 광고가 아니라 근거다', () => {
+    for (const m of mentorList(null, 'rating').items) {
+      for (const w of m.works) {
+        const styleId = WORKS.find((x) => x.workId === w.workId)!.styleId
+        expect(m.styleIds).toContain(styleId)
+      }
+    }
+  })
+
+  it('화면이 추천과 전체를 따로 보여준다', async () => {
+    renderWithProviders(<MentorFindPage />, { route: '/mentor' })
+
+    // 「전체」는 스타일 필터 칩에도 있다. 구획 제목만 본다
+    await screen.findByRole('heading', { level: 2, name: '추천' }, { timeout: 4000 })
+    expect(screen.getByRole('heading', { level: 2, name: '전체' })).toBeInTheDocument()
+    expect(screen.getAllByText(/최근 투표에서 \d+번 고른 창작자/).length).toBeGreaterThan(0)
+  })
+})
+
+describe('SC-21 받은 요청함', () => {
+  it('곧 사라지는 것이 위로 온다 — 72시간이 지나면 자동 반환이다', () => {
+    const left = mentorInbox().items.map((i) => i.minutesLeft)
+    expect([...left]).toEqual([...left].sort((a, b) => a - b))
+  })
+
+  it('거절한 것은 목록에서 빠진다', () => {
+    expect(mentorInbox().items.every((i) => i.status !== 'DECLINED')).toBe(true)
+  })
+
+  it('거절이 벌이 아니라는 것을 버튼 옆에서 말한다', async () => {
+    renderWithProviders(<MentorInboxPage />, { route: '/mentor/inbox' })
+
+    expect(
+      await screen.findByText(/거절해도 응답률은 깎이지 않습니다/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '거절' })).toBeInTheDocument()
+  })
+
+  it('한 시간 밑으로 떨어진 요청을 분 단위로 말한다', async () => {
+    renderWithProviders(<MentorInboxPage />, { route: '/mentor/inbox' })
+    expect(await screen.findByText(/\d+분 남음/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+})
+
+describe('SC-20 요청', () => {
+  const open = () => renderWithProviders(<MentorAskPage />, { route: '/mentor/ask?to=creator2' })
+
+  it('연락처가 들어 있으면 보낼 수 없다', async () => {
+    const user = userEvent.setup()
+    open()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '색이 탁합니다. 010-1234-5678 로 연락 주세요')
+
+    expect(await screen.findByText(/연락처가 들어 있어 보낼 수 없습니다/)).toBeInTheDocument()
+    // 무엇이 걸렸는지 같이 보여준다. 안 그러면 같은 것을 다시 붙여넣는다
+    expect(screen.getByText('010-1234-5678')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /예치하고 보내기/ })).toBeDisabled()
+  })
+
+  it('멀쩡한 질문은 막지 않는다', async () => {
+    const user = userEvent.setup()
+    open()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '수채 번짐이 지저분해집니다. 어느 단계에서 잡아야 하나요')
+
+    expect(screen.queryByText(/연락처가 들어 있어/)).toBeNull()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /예치하고 보내기/ })).toBeEnabled(),
+    )
+  })
+
+  it('보내기 전에 돈이 어디로 가는지 말한다', async () => {
+    open()
+    await screen.findByText('예치', {}, { timeout: 4000 })
+    expect(screen.getByText(/멘토에게 바로 가지 않습니다/)).toBeInTheDocument()
+    expect(screen.getByText(/72시간이 지나면 그대로 돌아옵니다/)).toBeInTheDocument()
+  })
+
+  it('요청하면 토큰이 예치되고 대화로 넘어간다', async () => {
+    const user = userEvent.setup()
+    const { router } = open()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
+
+    const send = await screen.findByRole('button', { name: /예치하고 보내기/ })
+    await waitFor(() => expect(send).toBeEnabled())
+    await user.click(send)
+
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/mentor\/thread\//), {
+      timeout: 4000,
+    })
+
+    const id = router.state.location.pathname.split('/').pop()!
+    const t = mentoringThread(id)!
+    expect(t.status).toBe('PENDING')
+    expect(t.myRole).toBe('asker')
+    expect(t.minutesLeft).toBe(72 * 60)
+  })
+})
+
+describe('SC-22 대화', () => {
+  const openThread = (id: string) =>
+    renderWithProviders(<MentorThreadPage />, {
+      route: `/mentor/thread/${id}`,
+      path: '/mentor/thread/:id',
+    })
+
+  it('답변에 파생 이미지가 붙는다 — 말보다 고친 그림이 빠르다', async () => {
+    const { container } = openThread('T1')
+    await screen.findByText('답변', {}, { timeout: 4000 })
+
+    const t = mentoringThread('T1')!
+    expect(t.answer!.images.length).toBeGreaterThan(0)
+    await waitFor(() =>
+      expect(container.querySelectorAll('img').length).toBeGreaterThanOrEqual(
+        t.answer!.images.length,
+      ),
+    )
+    expect(screen.getByText('주제만 +1스톱, 배경 그대로')).toBeInTheDocument()
+  })
+
+  it('공개 아카이브는 무엇이 공개되는지와 분배 비율을 같이 말한다', async () => {
+    openThread('T1')
+    const toggle = await screen.findByRole('switch', {}, { timeout: 4000 })
+
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(/수익은 멘토 \d+% · 나 \d+% 로 나눕니다/)).toBeInTheDocument()
+    expect(screen.getByText(/질문과 답변 전문이 그대로 공개됩니다/)).toBeInTheDocument()
+  })
+
+  it('요청자가 켜면 공개로 바뀐다', async () => {
+    const user = userEvent.setup()
+    openThread('T1')
+
+    const toggle = await screen.findByRole('switch', {}, { timeout: 4000 })
+    await user.click(toggle)
+
+    await waitFor(() => expect(mentoringThread('T1')!.archived).toBe(true))
+  })
+
+  it('거절된 대화는 토큰이 돌아갔다고 말한다', async () => {
+    openThread('T3')
+    expect(
+      await screen.findByText(/답변 없이 끝났습니다/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+  })
+
+  it('멘토 화면에는 평가 버튼이 없다 — 평가는 돈을 낸 쪽이 한다', async () => {
+    openThread('R1')
+    await screen.findByText('질문', {}, { timeout: 4000 })
+
+    expect(mentoringThread('R1')!.myRole).toBe('mentor')
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByText('도움이 됐습니까')).toBeNull()
+  })
+
+  it('멘토가 답을 쓸 때도 연락처를 막는다', async () => {
+    const user = userEvent.setup()
+    openThread('R1')
+
+    const box = await screen.findByLabelText('답변', {}, { timeout: 4000 })
+    await user.type(box, '자세한 건 디스코드로 알려드리겠습니다. 이쪽이 편합니다')
+
+    expect(await screen.findByText(/연락처가 들어 있어 보낼 수 없습니다/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /답변 올리고/ })).toBeDisabled()
+  })
+})
+
+describe('SC-19 화면', () => {
+  it('자격을 숫자로 보여준다 — 「고수입니다」는 아무 말도 아니다', async () => {
+    const { container } = renderWithProviders(<MentorProfilePage />, {
+      route: '/mentor/creator2',
+      path: '/mentor/:userId',
+    })
+
+    await screen.findByText('멘토 자격', {}, { timeout: 4000 })
+    expect(screen.getByText(new RegExp(`배지 ${MENTOR_BADGE_MIN}개 이상`))).toBeInTheDocument()
+
+    // 스타일마다 한 줄씩 나온다. 같은 문구가 겹칠 수 있어 수로 센다
+    const creds = mentorCredentials('creator2')
+    for (const c of creds) {
+      expect(screen.getAllByText(`${c.works}작 · 배지 ${c.badges}개`).length).toBeGreaterThan(0)
+    }
+
+    // 과거 답변이 가장 설득력 있는 칸이다. 레이팅은 그림 실력이지 가르치는 실력이 아니다
+    const answers = within(container).getByText('과거 답변')
+    expect(answers).toBeInTheDocument()
+  })
+})

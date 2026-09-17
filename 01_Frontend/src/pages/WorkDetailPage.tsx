@@ -44,7 +44,7 @@ export default function WorkDetailPage() {
         <div className="space-y-7">
           <div className="flex items-center gap-3">
             <Link to={to.publicProfile(w.creator.handle)} className="flex items-center gap-3">
-              <span className="size-9 shrink-0 rounded-full bg-sand" />
+              <span className="size-9 shrink-0 rounded-full bg-sunken" />
               <span>
                 <span className="block text-ink">{w.creator.nickname}</span>
                 <span className="block font-mono text-xs text-mute">@{w.creator.handle}</span>
@@ -125,7 +125,7 @@ export default function WorkDetailPage() {
           <PromptBlock prompt={w.prompt} />
 
           {w.creator.isMentor && (
-            <Link to={PATH.MENTOR_ASK} className="block">
+            <Link to={to.mentorAsk(w.creator.handle)} className="block">
               <Button variant="ghost" block>
                 이 창작자에게 멘토링 요청
               </Button>
@@ -140,7 +140,7 @@ export default function WorkDetailPage() {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 font-mono text-[11px] tracking-widest text-mute">{label}</h3>
+      <h3 className="mb-2 text-xs uppercase text-ink-2">{label}</h3>
       {children}
     </section>
   )

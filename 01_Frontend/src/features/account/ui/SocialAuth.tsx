@@ -1,14 +1,17 @@
 import type { OAuthProvider } from '@/shared/api/schema'
 
-/* 구글·카카오로 시작하기.
+/* 싸피·구글·카카오로 시작하기.
  *
  * 로그인과 가입에서 같은 것을 쓴다. **소셜은 둘을 구분하지 않는다** —
  * 처음이면 계정이 생기고 아니면 로그인이다. 그래서 「로그인」도 「가입」도
  * 아닌 「계속하기」라고 쓴다.
  *
- * 색은 우리 팔레트를 따르지 않는다. 두 회사가 버튼 색·로고·문구를
+ * 싸피가 맨 위다. 교육생 계정이 이미 있어서 가입 절차 없이 들어온다.
+ *
+ * 구글·카카오 색은 우리 팔레트를 따르지 않는다. 두 회사가 버튼 색·로고·문구를
  * 가이드라인으로 못 박아둬서 임의로 바꾸면 심사에서 걸린다.
  * 카카오 #FEE500 에 검은 글자, 구글 흰 바탕에 회색 테두리.
+ * 싸피는 그런 제약이 없으므로 우리 토큰을 쓴다.
  */
 
 const PROVIDERS: Array<{
@@ -17,6 +20,12 @@ const PROVIDERS: Array<{
   className: string
   icon: React.ReactNode
 }> = [
+  {
+    key: 'ssafy',
+    label: '싸피 계정으로 계속하기',
+    className: 'border-ink bg-ink text-bg hover:brightness-110',
+    icon: <SsafyMark />,
+  },
   {
     key: 'google',
     label: '구글로 계속하기',
@@ -43,7 +52,7 @@ export function SocialAuth({ onPick, disabled, pending }: SocialAuthProps) {
       {/* 구분선. 「또는」이 가운데 앉는다 */}
       <div className="flex items-center gap-3" aria-hidden="true">
         <span className="h-px flex-1 bg-line" />
-        <span className="font-mono text-[11px] tracking-widest text-mute">또는</span>
+        <span className="text-xs uppercase text-ink-2">또는</span>
         <span className="h-px flex-1 bg-line" />
       </div>
 
@@ -66,6 +75,32 @@ export function SocialAuth({ onPick, disabled, pending }: SocialAuthProps) {
         </button>
       ))}
     </div>
+  )
+}
+
+/* 싸피 공식 마크가 아니라 자리표시용 모노그램이다.
+ * 팀에서 실제 마크를 받으면 이 함수만 갈아끼운다 */
+function SsafyMark() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect
+        x="2.5"
+        y="2.5"
+        width="19"
+        height="19"
+        rx="4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M15.2 8.9c-.9-.7-2-1-3.2-1-1.7 0-2.9.7-2.9 1.9 0 1 .8 1.5 2.6 1.9 2.3.5 3.6 1.3 3.6 3.1 0 1.9-1.7 3-4.1 3-1.4 0-2.7-.4-3.6-1.1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
   )
 }
 

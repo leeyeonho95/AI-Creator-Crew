@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { Band, PageMast } from '@/shared/ui/PageMast'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
 import { useGalleryParams } from '@/features/gallery/model/useGalleryParams'
@@ -31,59 +32,81 @@ export default function GalleryPage() {
   }, [works])
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <SearchBar tags={tags} total={total} onAdd={addTag} onRemove={removeTag} />
+    <div>
+      {/* 전시실에 들어서면 먼저 이름과 규모가 있다. 도구는 그 아래 띠로 내린다 */}
+      <PageMast
+        eyebrow="상설 전시"
+        title="지금 걸려 있는 것"
+        aside={
+          total !== undefined && (
+            <span className="font-mono text-sm tabular-nums text-ink-2">
+              {total.toLocaleString()}점
+            </span>
+          )
+        }
+      />
 
-      {/* 함께 쓰인 태그. 사용자가 태그를 외우고 있지 않아도 좁혀갈 수 있게 한다 */}
-      {(suggestions.data?.length ?? 0) > 0 && (
+      <Band label="찾기">
+        <SearchBar tags={tags} onAdd={addTag} onRemove={removeTag} />
+
+        {/* 함께 쓰인 태그. 사용자가 태그를 외우고 있지 않아도 좁혀갈 수 있게 한다 */}
+        {(suggestions.data?.length ?? 0) > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs text-mute">함께 쓰인</span>
+            {suggestions.data?.map((s) => (
+              <Chip key={s.tag} count={s.count} onClick={() => addTag(s.tag)}>
+                #{s.tag}
+              </Chip>
+            ))}
+          </div>
+        )}
+      </Band>
+
+      <Band
+        label="분류"
+        aside={
+          <div className="flex items-center gap-1">
+            <SortButton active={sort === 'recent'} onClick={() => setSort('recent')}>
+              최신순
+            </SortButton>
+            <span className="text-line-2">·</span>
+            <SortButton active={sort === 'rating'} onClick={() => setSort('rating')}>
+              레이팅순
+            </SortButton>
+          </div>
+        }
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[11px] tracking-wider text-mute">함께 쓰인</span>
-          {suggestions.data?.map((s) => (
-            <Chip key={s.tag} count={s.count} onClick={() => addTag(s.tag)}>
-              #{s.tag}
+          <Chip selected={styleId === null} onClick={() => setStyle(null)}>
+            전체
+          </Chip>
+          {styles.data?.map((s) => (
+            <Chip
+              key={s.id}
+              selected={styleId === s.id}
+              count={s.workCount}
+              onClick={() => setStyle(styleId === s.id ? null : s.id)}
+            >
+              {s.name}
             </Chip>
           ))}
         </div>
-      )}
+      </Band>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <Chip selected={styleId === null} onClick={() => setStyle(null)}>
-          전체
-        </Chip>
-        {styles.data?.map((s) => (
-          <Chip
-            key={s.id}
-            selected={styleId === s.id}
-            count={s.workCount}
-            onClick={() => setStyle(styleId === s.id ? null : s.id)}
-          >
-            {s.name}
-          </Chip>
-        ))}
-
-        <div className="ml-auto flex items-center gap-1">
-          <SortButton active={sort === 'recent'} onClick={() => setSort('recent')}>
-            최신순
-          </SortButton>
-          <span className="text-line-2">·</span>
-          <SortButton active={sort === 'rating'} onClick={() => setSort('rating')}>
-            레이팅순
-          </SortButton>
-        </div>
+      <div className="pt-8">
+        {works.isPending ? (
+          <GridSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyResult hasFilter={tags.length > 0 || styleId !== null} />
+        ) : (
+          <WorkGrid
+            works={items}
+            hasNext={works.hasNextPage}
+            isFetchingNext={works.isFetchingNextPage}
+            onLoadMore={loadMore}
+          />
+        )}
       </div>
-
-      {works.isPending ? (
-        <GridSkeleton />
-      ) : items.length === 0 ? (
-        <EmptyResult hasFilter={tags.length > 0 || styleId !== null} />
-      ) : (
-        <WorkGrid
-          works={items}
-          hasNext={works.hasNextPage}
-          isFetchingNext={works.isFetchingNextPage}
-          onLoadMore={loadMore}
-        />
-      )}
     </div>
   )
 }

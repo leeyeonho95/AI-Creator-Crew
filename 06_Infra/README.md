@@ -242,9 +242,12 @@ nano /srv/a302/prod/.env
 
 | 키 | 값 | 비고 |
 | --- | --- | --- |
+| `BLOCKCHAIN_ENABLED` | `true` | Spring Backend의 listener/RPC 연동 활성화 |
 | `CHAIN_RPC_URL` | `https://rpc.ssafy-blockchain.com` | 조회·재동기화·트랜잭션 전송 |
 | `CHAIN_RPC_WS` | `wss://ws.ssafy-blockchain.com` | **호스트가 `ws.` 다.** `rpc.` 는 201 만 돌려준다 |
 | `CHAIN_ID` | `31221` | 리스너가 `eth_chainId` 와 대조 |
+| `CHAIN_CONFIRMATIONS` | `3` | Spring이 거래를 최종 확정하는 데 필요한 블록 수 |
+| `CHAIN_RECEIPT_POLL_*` | `.env.example` 기본값 참조 | Spring의 receipt 조회 활성화·주기·배치 크기 |
 | `VITE_CHAIN_ID` | `31221` | `CHAIN_ID` 와 같아야 한다 |
 | `CONTRACT_*_ADDRESS` | `03_Chain/contracts/deployments/ssafy.json` 참조 | |
 
@@ -252,7 +255,7 @@ nano /srv/a302/prod/.env
 
 | 키 | 반영 |
 | --- | --- |
-| `CHAIN_RPC_*`, `CHAIN_ID`, `CONTRACT_*` (backend·chain-listener) | 런타임 환경변수. **컨테이너 재생성으로 충분** |
+| `BLOCKCHAIN_*`, `CHAIN_RPC_*`, `CHAIN_ID`, `CHAIN_CONFIRMATIONS`, `CHAIN_RECEIPT_POLL_*`, `CONTRACT_*` (backend·chain-listener) | 런타임 환경변수. **컨테이너 재생성으로 충분** |
 | `VITE_*` (frontend) | **빌드 인자.** 이미지를 다시 구워야 반영된다 |
 
 프론트는 `FORCE_ALL` 을 켜고 빌드하거나 `01_Frontend/**` 를 건드려야 재빌드된다.

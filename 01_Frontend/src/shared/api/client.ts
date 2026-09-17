@@ -2,16 +2,21 @@ import type { ZodType } from 'zod'
 
 /* API 클라이언트.
  *
- * 두 가지를 강제한다.
- *   1. 실패는 code 로 분기한다. message 를 화면에 그대로 뿌리지 않는다.
- *   2. 응답은 Zod 로 검증한다. 모양이 다르면 화면이 깨지기 전에 콘솔에 찍힌다.
+ * 규격은 02_Backend/docs/frontend-api-contract.md (MR !23) 가 정본이다.
  *
- * 규격은 docs/design/BE-협의사항.md §2-5, §2-6 참조.
+ * 네 가지를 이 층에서 끝낸다. 화면은 아무것도 몰라도 된다.
+ *   1. 성공 응답의 `{data:…}` 껍데기를 벗긴다
+ *   2. 상태 변경 요청에 CSRF 헤더를 붙인다
+ *   3. 401 이면 토큰을 한 번 갱신하고 한 번만 재시도한다
+ *   4. 서버 오류 코드를 우리 코드로 옮긴다
  */
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
-/** BE 협의사항 §2-5 의 코드 목록. */
+/** 브라우저를 직접 보내야 하는 자리(OAuth 시작)에서 쓴다 */
+export const API_BASE = BASE
+
+/** 화면이 분기에 쓰는 코드. 서버 코드와 이름이 다르므로 아래에서 옮겨 적는다. */
 export type ApiErrorCode =
   | 'INSUFFICIENT_TOKEN'
   | 'DUPLICATE_IMAGE'
@@ -21,44 +26,173 @@ export type ApiErrorCode =
   | 'DAILY_QUOTA_EXCEEDED'
   | 'NOT_ENOUGH_WORKS'
   | 'MENTORING_EXPIRED'
+  /** 지갑 연결 (Jira -219) — 다른 계정이 쓰는 주소 */
+  | 'WALLET_ALREADY_LINKED'
+  /** 지갑 연결 — 이 계정에 이미 다른 주소가 있다 */
+  | 'WALLET_MISMATCH'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'VALIDATION_ERROR'
-  /** 위 목록에 없는 것. BE 가 새 코드를 추가하면 여기로 떨어진다 */
+  /** 위 목록에 없는 것. 서버가 새 코드를 추가하면 여기로 떨어진다 */
   | 'UNKNOWN'
+
+/* 서버 코드 → 화면 코드.
+ *
+ * **31 군데가 이미 왼쪽 이름으로 분기하고 있다.** 그 31 곳을 고치는 대신
+ * 경계에서 한 번 옮긴다. 이름이 달라진 것을 모르고 지나가면 조건문이
+ * 조용히 죽는다 — 화면은 멀쩡해 보이고 분기만 안 탄다.
+ *
+ * 새 코드가 생기면 여기 한 줄만 추가한다. */
+const CODE_MAP: Record<string, ApiErrorCode> = {
+  UNAUTHENTICATED: 'UNAUTHORIZED',
+  ACCESS_DENIED: 'FORBIDDEN',
+  RESOURCE_NOT_FOUND: 'NOT_FOUND',
+  VALIDATION_FAILED: 'VALIDATION_ERROR',
+  INVALID_REQUEST: 'VALIDATION_ERROR',
+  NICKNAME_ALREADY_EXISTS: 'VALIDATION_ERROR',
+  INSUFFICIENT_BALANCE: 'INSUFFICIENT_TOKEN',
+  VOTE_SESSION_EXPIRED: 'SESSION_EXPIRED',
+}
+
+const KNOWN = new Set<string>([
+  'INSUFFICIENT_TOKEN',
+  'DUPLICATE_IMAGE',
+  'SESSION_EXPIRED',
+  'SESSION_ALREADY_FINISHED',
+  'STYLE_CHANGE_USED',
+  'DAILY_QUOTA_EXCEEDED',
+  'NOT_ENOUGH_WORKS',
+  'MENTORING_EXPIRED',
+  // 지갑 연결 (Jira -219). 서버가 이 이름 그대로 내려주므로 CODE_MAP 이 아니라 여기다
+  'WALLET_ALREADY_LINKED',
+  'WALLET_MISMATCH',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'VALIDATION_ERROR',
+])
+
+function normalizeCode(raw: unknown): ApiErrorCode {
+  if (typeof raw !== 'string') return 'UNKNOWN'
+  if (raw in CODE_MAP) return CODE_MAP[raw]!
+  if (KNOWN.has(raw)) return raw as ApiErrorCode
+  return 'UNKNOWN'
+}
 
 export class ApiError extends Error {
   // erasableSyntaxOnly 때문에 생성자 파라미터 프로퍼티를 쓸 수 없다. 필드를 따로 선언한다.
   readonly status: number
   readonly code: ApiErrorCode
+  /** 서버가 실제로 보낸 코드. 옮겨 적기 전 값이라 문의·로그에 쓴다 */
+  readonly serverCode: string
+  /** 폼 입력 오류. 필드별 메시지를 그대로 화면에 붙일 수 있다 */
+  readonly fields: unknown[]
+  /** 백엔드 로그와 이어붙이는 값. 문의가 오면 이걸로 찾는다 */
+  readonly traceId?: string
   readonly detail?: unknown
 
-  constructor(status: number, code: ApiErrorCode, message: string, detail?: unknown) {
-    super(message)
+  constructor(init: {
+    status: number
+    code: ApiErrorCode
+    serverCode: string
+    message: string
+    fields?: unknown[]
+    traceId?: string
+    detail?: unknown
+  }) {
+    super(init.message)
     this.name = 'ApiError'
-    this.status = status
-    this.code = code
-    this.detail = detail
+    this.status = init.status
+    this.code = init.code
+    this.serverCode = init.serverCode
+    this.fields = init.fields ?? []
+    this.traceId = init.traceId
+    this.detail = init.detail
   }
 }
 
-/** 응답 본문이 협의된 에러 모양인지 본다. */
-function parseErrorBody(body: unknown): { code: ApiErrorCode; message: string; detail?: unknown } {
-  if (typeof body === 'object' && body !== null && 'code' in body) {
-    const b = body as { code: unknown; message?: unknown; detail?: unknown }
-    return {
-      code: typeof b.code === 'string' ? (b.code as ApiErrorCode) : 'UNKNOWN',
-      message: typeof b.message === 'string' ? b.message : '',
-      detail: b.detail,
-    }
+/** 오류 응답. **성공과 달리 껍데기가 없다** — 최상위에 code 가 온다 */
+function parseErrorBody(body: unknown) {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  return {
+    serverCode: typeof b['code'] === 'string' ? b['code'] : '',
+    code: normalizeCode(b['code']),
+    message: typeof b['message'] === 'string' ? b['message'] : '',
+    fields: Array.isArray(b['fields']) ? b['fields'] : [],
+    traceId: typeof b['traceId'] === 'string' ? b['traceId'] : undefined,
+    detail: b['details'] ?? b['detail'],
   }
-  return { code: 'UNKNOWN', message: '' }
+}
+
+/** 성공 응답은 `{data:…}` 로 감싸여 온다. 벗겨서 스키마에 넘긴다. */
+function unwrap(json: unknown): unknown {
+  if (typeof json === 'object' && json !== null && 'data' in json) {
+    return (json as { data: unknown }).data
+  }
+  return json
+}
+
+function readCookie(name: string): string | null {
+  const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='))
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null
+}
+
+/** 상태를 바꾸는 요청에만 CSRF 를 붙인다. 조회에 붙이면 캐시가 갈린다 */
+const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/* 토큰 갱신.
+ *
+ * **동시에 터진 401 을 하나로 합친다.** 화면 하나가 대여섯 개를 같이 부르는데
+ * 각자 refresh 를 쏘면 서버가 세션을 그만큼 회전시키고, 마지막 것만 살아남아
+ * 나머지가 다시 401 이 된다. */
+let refreshing: Promise<boolean> | null = null
+
+/* **한 번 실패하면 다시 두드리지 않는다.**
+ *
+ * 단일 비행은 동시에 터진 401 만 묶는다. 비로그인 상태로 화면을 돌아다니면
+ * 요청마다 401 → 갱신 → 401 이 새로 돈다. 실제로 재보니 232 번을 쐈다.
+ * 서버 입장에서는 로그인도 안 한 브라우저가 갱신을 난사하는 꼴이다.
+ *
+ * 성공한 응답이 하나라도 오면 푼다 — 로그인하면 저절로 풀린다는 뜻이라
+ * 로그인 성공 자리에 따로 배선할 게 없다. */
+let gaveUp = false
+
+function refreshOnce(): Promise<boolean> {
+  if (gaveUp) return Promise.resolve(false)
+
+  refreshing ??= (async () => {
+    try {
+      const csrf = readCookie('AICC_XSRF_TOKEN')
+      const res = await fetch(`${BASE}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: csrf ? { 'X-XSRF-TOKEN': csrf } : {},
+      })
+      if (!res.ok) gaveUp = true
+      return res.ok
+    } catch {
+      gaveUp = true
+      return false
+    } finally {
+      /* **바로 비운다.** setTimeout 으로 미루면 그 사이에 온 401 이 방금의
+         결과를 그대로 받아 간다. 성공을 물고 있으면 진짜로 만료된 다음 요청이
+         갱신을 건너뛰고, 실패를 물고 있으면 멀쩡한 세션을 버린다.
+         이미 기다리는 쪽은 약속을 들고 있으므로 변수를 비워도 안전하다 */
+      refreshing = null
+    }
+  })()
+  return refreshing
+}
+
+/** 갱신까지 실패했을 때 앱이 할 일. main 에서 캐시 비우기·로그인 이동을 꽂는다 */
+let onAuthLost: (() => void) | null = null
+export function setAuthLostHandler(fn: () => void) {
+  onAuthLost = fn
 }
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
-  /** 응답 스키마. 주면 검증하고, 안 주면 그대로 통과시킨다 */
   query?: Record<string, string | number | boolean | undefined>
 }
 
@@ -77,34 +211,64 @@ export async function request<T>(
   }
 
   const isFormData = body instanceof FormData
+  const method = (rest.method ?? 'GET').toUpperCase()
 
-  const res = await fetch(url.toString(), {
-    ...rest,
-    // 인증은 httpOnly 쿠키다. 토큰을 헤더에 싣지 않는다. BE 협의 §2-6
-    credentials: 'include',
-    headers: {
-      ...(isFormData ? {} : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...headers,
-    },
-    body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  async function send(): Promise<Response> {
+    const csrf = SAFE.has(method) ? null : readCookie('AICC_XSRF_TOKEN')
+    return fetch(url.toString(), {
+      ...rest,
+      // 인증은 httpOnly 쿠키다. 토큰을 자바스크립트로 읽거나 싣지 않는다
+      credentials: 'include',
+      headers: {
+        ...(isFormData ? {} : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(csrf ? { 'X-XSRF-TOKEN': csrf } : {}),
+        ...headers,
+      },
+      body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  }
+
+  let res = await send()
+
+  /* 401 이면 한 번만 갱신하고 한 번만 다시 보낸다.
+     갱신 요청 자체는 이 경로를 타지 않는다 — 무한 반복이 된다 */
+  if (res.status === 401 && !path.startsWith('/auth/refresh')) {
+    const ok = await refreshOnce()
+    if (ok) {
+      res = await send()
+    } else {
+      onAuthLost?.()
+    }
+  }
 
   if (!res.ok) {
-    const raw = await res.json().catch(() => null)
-    const { code, message, detail } = parseErrorBody(raw)
-    throw new ApiError(res.status, code, message || res.statusText, detail)
+    const raw: unknown = await res.json().catch(() => null)
+    const e = parseErrorBody(raw)
+    throw new ApiError({
+      status: res.status,
+      code: e.code,
+      serverCode: e.serverCode,
+      message: e.message || res.statusText,
+      fields: e.fields,
+      traceId: e.traceId ?? res.headers.get('X-Trace-Id') ?? undefined,
+      detail: e.detail,
+    })
   }
+
+  // 통하는 응답이 하나라도 오면 다시 갱신을 시도할 수 있게 푼다
+  gaveUp = false
 
   if (res.status === 204) return schema.parse(undefined)
 
   const json: unknown = await res.json()
-  const parsed = schema.safeParse(json)
+  const data = unwrap(json)
+  const parsed = schema.safeParse(data)
 
   if (!parsed.success) {
     // 던지지 않는다. 목 데이터로 작업하는 동안 화면이 멈추면 안 된다.
-    // BE 응답이 협의와 달라진 순간을 알아채는 게 목적이다.
-    console.error(`[schema] ${path} 응답이 스키마와 다르다`, parsed.error.issues, json)
-    return json as T
+    // 응답이 계약과 달라진 순간을 알아채는 게 목적이다.
+    console.error(`[schema] ${path} 응답이 스키마와 다르다`, parsed.error.issues, data)
+    return data as T
   }
 
   return parsed.data

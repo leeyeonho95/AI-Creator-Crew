@@ -109,6 +109,8 @@ resolve_env() {
     ENV_FILE="${DEPLOY_DIR}/.env"
     TAGS_FILE="${DEPLOY_DIR}/.tags"
     STATE_FILE="${DEPLOY_DIR}/.deploy-state"
+    # 마지막 배포가 본 .env 의 해시. 값이 바뀌었는지 판단하는 데 쓴다.
+    ENV_HASH_FILE="${DEPLOY_DIR}/.env-hash"
     OVERRIDE="docker-compose.${ENV_NAME}.yml"
 }
 
@@ -173,7 +175,7 @@ validate_env() {
     local errors=0 v key
 
     # 비어 있으면 안 되는 것들
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD; do
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -192,12 +194,21 @@ validate_env() {
         errors=$((errors + 1))
     fi
 
-    # HS256 서명은 256비트 미만이면 jjwt 가 WeakKeyException 을 던진다.
-    v="$(env_value JWT_SECRET)"
-    if [ -n "$v" ] && [ "${#v}" -lt 32 ]; then
-        warn "${ENV_FILE}: JWT_SECRET 은 32자 이상이어야 한다 (현재 ${#v}자)"
+    # HS256 서명 키. 백엔드가 Base64 로 디코딩한 뒤 32바이트 이상인지 본다.
+    # 32바이트를 Base64 로 담으려면 44자가 필요하다. hex 를 그냥 넣으면 여기서 걸린다.
+    #   openssl rand -base64 48
+    v="$(env_value JWT_SECRET_BASE64)"
+    if [ -n "$v" ] && [ "${#v}" -lt 44 ]; then
+        warn "${ENV_FILE}: JWT_SECRET_BASE64 는 Base64 44자 이상이어야 한다 (현재 ${#v}자). openssl rand -base64 48"
         errors=$((errors + 1))
     fi
+
+    # 끝에 슬래시가 있으면 compose 가 "//" 나 "//login" 을 만든다.
+    v="$(env_value PUBLIC_BASE_URL)"
+    case "$v" in
+        */) warn "${ENV_FILE}: PUBLIC_BASE_URL 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
 
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.
@@ -207,6 +218,25 @@ validate_env() {
     fi
 
     [ "$errors" -eq 0 ] || die "${ENV_FILE} 을 고치고 다시 실행할 것 (문제 ${errors}건)"
+}
+
+# 이번 배포에서 교체되지 않는데 이미 떠 있는 앱 서비스를 찾는다.
+#
+# deploy.sh 는 변경된 서비스만 up 한다. 그런데 .env 가 바뀌면 교체 대상이
+# 아닌 컨테이너도 옛 환경변수를 그대로 들고 계속 돈다.
+# health-check.sh 는 배포 여부와 무관하게 전부 검사하므로,
+# 낡은 컨테이너 하나 때문에 Verify 가 실패하고 전체가 롤백된다.
+#
+# 실제로 backend 가 이 상황이었다. .env 에 JWT_SECRET_BASE64 를 넣었는데
+# 그 빌드에서 backend 가 교체 대상이 아니어서 옛 컨테이너가 남았고,
+# "JWT_SECRET_BASE64 is required in prod" 가 반복됐다.
+running_app_services() {
+    local svc out=''
+    for svc in $APP_SERVICES; do
+        [ -n "$(compose_deploy ps -q "$svc" 2>/dev/null || true)" ] || continue
+        out="${out}${out:+ }${svc}"
+    done
+    echo "$out"
 }
 
 # 환경별 공개 포트. nginx 설정과 반드시 같은 값이어야 한다.

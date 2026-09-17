@@ -27,7 +27,7 @@ const COLOR: Record<Tier, string> = {
 export function TierBadge({ tier }: { tier: Tier }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border border-line px-1.5 py-0.5 font-mono text-[10px] leading-none tracking-wider ${COLOR[tier]}`}
+      className={`inline-flex items-center border border-line px-2 py-0.5 font-mono text-xs leading-none ${COLOR[tier]}`}
     >
       {LABEL[tier]}
     </span>

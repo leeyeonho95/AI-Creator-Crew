@@ -1,4 +1,13 @@
-import type { Address, Hex } from 'viem'
+import {
+  decodeFunctionResult,
+  encodeFunctionData,
+  formatUnits,
+  keccak256,
+  parseUnits,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem'
 
 /* 지갑 연결 — 싸피 체인 자동 추가/전환 + CREW 토큰 자동 등록. 기능명세서 §6-8, S15P21A302-155
  *
@@ -70,6 +79,109 @@ export function buildWatchCrewAssetParams(tokenAddress: Address): WatchAssetPara
   }
 }
 
+/** CREW 소수점. 컨트랙트 `decimals()` 와 같아야 한다 */
+export const CREW_DECIMALS = 18
+
+/** `CrewToken.spend()` 가 받는 유일한 reason. 다른 값을 넣으면 컨트랙트가
+ *  `InvalidSpendReason` 으로 거부한다. 열람·멘토링은 각자의 컨트랙트를 쓴다 */
+export const SPEND_REASON: Hex = keccak256(toHex('AI_STUDIO_GENERATE'))
+
+const SPEND_ABI = [
+  {
+    type: 'function',
+    name: 'spend',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'amount', type: 'uint256' },
+      { name: 'reason', type: 'bytes32' },
+    ],
+    outputs: [],
+  },
+] as const
+
+export interface SpendTransaction {
+  from: Address
+  to: Address
+  data: Hex
+}
+
+/** 스튜디오 생성 대금을 태우는 트랜잭션을 조립한다.
+ *
+ *  **소각이다.** 운영자에게 가는 게 아니라 총발행량에서 빠진다 — 스튜디오 생성은
+ *  받는 사람이 없는 소비라서 그렇다(기술 스펙 2-4).
+ *
+ *  gasPrice 를 싣지 않는다. 이 체인은 0 을 요구하고 값을 넣으면 거부한다.
+ *  amount 는 사람이 읽는 단위(25) 로 받아 여기서 wei 로 바꾼다. */
+export function buildSpendTransaction(
+  tokenAddress: Address,
+  from: Address,
+  amount: number,
+): SpendTransaction {
+  return {
+    from,
+    to: tokenAddress,
+    data: encodeFunctionData({
+      abi: SPEND_ABI,
+      functionName: 'spend',
+      args: [parseUnits(String(amount), CREW_DECIMALS), SPEND_REASON],
+    }),
+  }
+}
+
+const BALANCE_OF_ABI = [
+  {
+    type: 'function',
+    name: 'balanceOf',
+    stateMutability: 'view',
+    inputs: [{ name: 'owner', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+export function buildBalanceOfCalldata(owner: Address): Hex {
+  return encodeFunctionData({ abi: BALANCE_OF_ABI, functionName: 'balanceOf', args: [owner] })
+}
+
+/** 0x...(32바이트) → 사람이 읽는 수량. 18자리를 잘라 소수로 만든다 */
+export function parseBalanceResult(result: Hex): number {
+  const raw = decodeFunctionResult({ abi: BALANCE_OF_ABI, functionName: 'balanceOf', data: result })
+  return Number(formatUnits(raw, CREW_DECIMALS))
+}
+
+/** CREW 잔액을 체인에서 직접 읽는다.
+ *
+ *  **정본이 체인이라서 그렇다.** 백엔드에 잔액을 두지 않기로 했고(-221), 실제로
+ *  `GET /api/users/me` 계약에 `tokenBalance` 가 없다(2026-09-15 확인).
+ *
+ *  지갑이 없어도 된다 — 공개 RPC 로 읽기만 하므로 MetaMask 가 필요 없다.
+ *
+ *  ⚠ 이 값은 **확정 잔액**이다. 스튜디오 생성 중인 pending 홀드는 아직 체인에
+ *     반영되지 않아 여기 안 보인다. 화면에 쓸 값은
+ *         가용 잔액 = 이 값 − 그 유저의 pending 홀드 합계
+ *     이고, 홀드는 서버가 들고 있다(-222, 미구현). 그래서 아직 화면의
+ *     `me.tokenBalance` 를 이걸로 바꾸지 않았다 — 바꾸면 홀드를 무시한
+ *     숫자가 떠서 "잔액이 있는데 왜 안 되냐" 가 된다. */
+export async function readCrewBalance(
+  rpcUrl: string,
+  tokenAddress: Address,
+  owner: Address,
+): Promise<number> {
+  const res = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'eth_call',
+      params: [{ to: tokenAddress, data: buildBalanceOfCalldata(owner) }, 'latest'],
+    }),
+  })
+  const json = (await res.json()) as { result?: Hex; error?: { message?: string } }
+  if (json.error) throw new Error(json.error.message ?? 'RPC 오류')
+  if (!json.result) throw new Error('RPC 응답이 비어 있습니다')
+  return parseBalanceResult(json.result)
+}
+
 export class WalletNotFoundError extends Error {
   constructor() {
     super('MetaMask가 설치되어 있지 않습니다.')
@@ -134,17 +246,53 @@ function getProvider(): Eip1193Provider {
 
 /** 있으면 돌려주고 없으면 null. getProvider 와 달리 던지지 않는다 —
  *  "설치돼 있나?" 는 정상 분기지 예외가 아니다. */
-function findProvider(): Eip1193Provider | null {
+export function findProvider(): Eip1193Provider | null {
   return (window as unknown as { ethereum?: Eip1193Provider }).ethereum ?? null
 }
 
-function isUserRejectedError(error: unknown): error is ProviderRpcError {
+export function isUserRejectedError(error: unknown): error is ProviderRpcError {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
     (error as ProviderRpcError).code === USER_REJECTED_ERROR_CODE
   )
+}
+
+/* 주소를 줄여 쓴다.
+ *
+ * 42 자를 그대로 두면 줄을 넘기거나 옆 값을 밀어낸다. 앞 6 자와 뒤 4 자면
+ * 사람이 자기 지갑인지 알아보는 데 충분하다 — 지갑·탐색기가 쓰는 관행이다.
+ *
+ * **대조용으로 쓰라고 만든 게 아니다.** 같은 앞뒤를 가진 주소를 만드는 건
+ * 어렵지 않으므로, 확인이 필요한 자리에는 전체를 복사하게 한다. */
+export function shortenAddress(address: string, lead = 6, tail = 4): string {
+  if (address.length <= lead + tail + 1) return address
+  return `${address.slice(0, lead)}…${address.slice(-tail)}`
+}
+
+/* 연결 해제.
+ *
+ * **지갑을 "끊는" API 는 없다.** 연결은 지갑이 사이트에 준 권한이라
+ * 사이트가 일방적으로 없앨 수 없고, 되돌릴 수 있는 건 권한 철회뿐이다.
+ * `wallet_revokePermissions` 는 EIP-2255 확장이라 지원하는 지갑이 제한적이다.
+ *
+ * 그래서 두 겹으로 둔다. 철회가 되면 다음 연결에서 팝업이 다시 뜨고,
+ * 안 되면 최소한 화면에서는 잊는다 — 호출한 쪽이 상태를 비우면 된다.
+ * 돌려주는 값은 "지갑 쪽에서도 끊겼는가"다. */
+export async function revokeWalletPermissions(): Promise<boolean> {
+  const provider = findProvider()
+  if (!provider) return false
+  try {
+    await provider.request({
+      method: 'wallet_revokePermissions',
+      params: [{ eth_accounts: {} }],
+    })
+    return true
+  } catch {
+    // 지원 안 하거나 유저가 취소했다. 화면 상태만 비우는 것으로 만족한다
+    return false
+  }
 }
 
 /** MetaMask 설치 여부. 가입·로그인 게이트가 가장 먼저 보는 값이다 (S15P21A302-155). */

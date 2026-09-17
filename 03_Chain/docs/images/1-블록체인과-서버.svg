@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="400" viewBox="0 0 680 400" role="img">
+  <title>블록체인과 우리 서버의 소유 관계</title>
+  <style>
+    .t  { font: 400 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .ts { font: 400 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #57606A }
+    .th { font: 500 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1F2328 }
+    .box   { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: .5 }
+    .blue  { fill: #DDF4FF; stroke: #54AEFF; stroke-width: .5 }
+    .teal  { fill: #D3F4E6; stroke: #3FB980; stroke-width: .5 }
+    .green { fill: #DAFBE1; stroke: #4AC26B; stroke-width: .5 }
+    .amber { fill: #FFF8C5; stroke: #D4A72C; stroke-width: .5 }
+    .coral { fill: #FFEBE9; stroke: #FF8182; stroke-width: .5 }
+    .purp  { fill: #FBEFFF; stroke: #C297FF; stroke-width: .5 }
+    .dash  { fill: none; stroke: #8C959F; stroke-width: .5; stroke-dasharray: 4 4 }
+    .arr   { stroke: #57606A; stroke-width: 1.5; fill: none }
+    .arrd  { stroke: #8C959F; stroke-width: 1.5; fill: none; stroke-dasharray: 4 4 }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <rect x="40" y="40" width="270" height="200" rx="8" class="dash"/>
+  <text class="th" x="56" y="64">우리가 운영</text>
+  <text class="ts" x="56" y="82">끌 수 있다 · 고칠 수 있다</text>
+
+  <rect x="60" y="100" width="105" height="56" rx="4" class="box"/>
+  <text class="th" x="112" y="124" text-anchor="middle">Spring</text>
+  <text class="ts" x="112" y="142" text-anchor="middle">화면 · 회원 · 투표</text>
+
+  <rect x="185" y="100" width="105" height="56" rx="4" class="box"/>
+  <text class="th" x="237" y="124" text-anchor="middle">Listener</text>
+  <text class="ts" x="237" y="142" text-anchor="middle">체인에 쓰기</text>
+
+  <rect x="60" y="172" width="230" height="46" rx="4" class="box"/>
+  <text class="th" x="175" y="192" text-anchor="middle">데이터베이스</text>
+  <text class="ts" x="175" y="209" text-anchor="middle">경기 로그 원본</text>
+
+  <rect x="370" y="40" width="270" height="200" rx="8" class="dash"/>
+  <text class="th" x="386" y="64">싸피가 운영</text>
+  <text class="ts" x="386" y="82">못 끈다 · 못 고친다</text>
+
+  <rect x="390" y="100" width="230" height="118" rx="4" class="blue"/>
+  <text class="th" x="505" y="126" text-anchor="middle">블록체인 (chainId 31221)</text>
+  <text class="ts" x="505" y="150" text-anchor="middle">컨트랙트 5개가 여기 올라가 있다</text>
+  <text class="ts" x="505" y="176" text-anchor="middle">가스비 0 · 인증 불필요</text>
+  <text class="ts" x="505" y="198" text-anchor="middle">누구나 읽을 수 있다</text>
+
+  <line class="arr" x1="290" y1="128" x2="382" y2="128" marker-end="url(#a)"/>
+  <text class="ts" x="336" y="120" text-anchor="middle">쓰기</text>
+
+  <rect x="230" y="288" width="220" height="60" rx="4" class="teal"/>
+  <text class="th" x="340" y="312" text-anchor="middle">사용자 MetaMask</text>
+  <text class="ts" x="340" y="332" text-anchor="middle">우리를 거치지 않는다</text>
+  <path class="arr" d="M450 306 L505 306 L505 226" marker-end="url(#a)"/>
+
+  <text class="ts" x="40" y="380">우리 서버가 멈춰도 사용자는 체인에 직접 말을 건다</text>
+</svg>
