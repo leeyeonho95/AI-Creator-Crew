@@ -280,6 +280,169 @@ node scripts/seal-season.js --style 1 --season 1 --csv <경로>   무엇을 봉�
 영구히 검증 불능이 되므로 `--send` 만으로는 안 되고 `--i-know-its-real` 을 같이
 줘야 한다. 데모 번호에는 요구하지 않는다.
 
+## 봉인된 시즌 목록은 체인에서 읽는다 — 백엔드 API 가 필요 없다
+
+**목록은 이벤트, 상세는 `getSeason`.** 둘 다 체인이라 백엔드를 안 거치는 것은 같다.
+
+`SeasonSealed` 이벤트에 해시 3종과 봉인 시각이 들어 있어 목록을 긁는 데는 충분하다.
+다만 **`matchCount` 와 `workCount` 가 이벤트에 없다.** 그 둘은 `getSeason` 에만 있다.
+
+```
+                  이벤트   getSeason
+datasetRoot         ✓         ✓
+eloParamsHash       ✓         ✓
+rankingHash         ✓         ✓
+sealedAt            ✓         ✓
+matchCount          ✗         ✓
+workCount           ✗         ✓
+startsAt·endsAt     ✗         ✓
+```
+
+이벤트만 쓰면 **화면의 검증 항목이 5개에서 3개로 줄고, CLI 와 화면이 서로 다른 것을
+보여주게 된다.** 항목이 여러 개인 것 자체가 값이다 — 999001 에서 "루트는 맞는데 순위
+해시만 `0x0`" 을 짚어낼 수 있었던 것이 그래서다.
+
+개별 시즌을 열 때 `getSeason` 을 한 번 더 부르는 것은 부담이 아니다. 무거운 것은
+목록을 만드는 쪽이었고 그건 이벤트로 해결된다.
+
+```solidity
+event SeasonSealed(
+    bytes32 indexed seasonKey, uint8 indexed styleId, uint32 seasonNo,
+    bytes32 datasetRoot, bytes32 eloParamsHash, bytes32 rankingHash, uint40 sealedAt
+);
+```
+
+```js
+const { deployBlocks, contracts } = require("../contracts/deployments/ssafy.json");
+provider.getLogs({
+  address: contracts.SeasonRegistry,
+  topics: [ethers.id("SeasonSealed(bytes32,uint8,uint32,bytes32,bytes32,bytes32,uint40)")],
+  fromBlock: deployBlocks.SeasonRegistry,   // ★ 0 을 쓰지 말 것
+  toBlock: "latest",
+});
+```
+
+### ★ `fromBlock` 을 0 으로 두면 브라우저에서 못 쓴다
+
+2026-09-17 실측 (봉인 5건, 싸피 체인 11,295,715 블록 시점):
+
+```
+fromBlock: 0                    35,562 ms     ← 사용자는 멈춘 줄 안다
+fromBlock: 11235380 (실측 배포)      362 ms
+```
+
+**느린 원인은 로그 개수가 아니라 스캔 범위다.** 같은 5건인데 100배 차이가 난다.
+`styleId` 로 필터를 걸어도 35,070 ms 였다 — 인덱스 필터는 결과를 거를 뿐
+스캔 범위를 줄이지 않는다.
+
+### 🔴 값을 추측하지 말 것 — 틀려도 에러가 안 난다
+
+```
+너무 작게    느려질 뿐. 결과는 맞다
+너무 크게    앞쪽 시즌이 목록에서 사라진다 — 에러가 아니라 빈 칸
+```
+
+실제로 이 문서를 쓰면서 `11269000` 으로 짐작했는데 실측값보다 **33,620 블록 높았다.**
+그 사이에 봉인된 시즌이 없어서 우연히 맞았을 뿐이다.
+
+그래서 `deployments/ssafy.json` 의 `deployBlocks` 를 쓴다. 프론트도 리스너도 같은
+값을 보게 하려는 것이다. **재배포하면 그 값도 같이 고쳐야 한다.**
+
+> `deployedAt` 은 마지막 배포 **실행** 시각이라 이 블록들과 맞지 않는다. 컨트랙트가
+> 9/10 ~ 9/14 에 걸쳐 따로 올라갔는데 그 필드는 매번 덮어써진다. 스캔 시작점으로
+> `deployedAt` 을 쓰면 안 된다.
+
+### 프론트는 아직 백엔드를 부르고 있다 — 전환이 남아 있다
+
+2026-09-17 기준.
+
+```
+VerifyPage.tsx:42         request('/verify/seasons')        ← 이벤트 조회로 바꿔야 한다
+VerifySeasonPage.tsx:63   fetch('/api/verify/…/log')        ← 유지. 경기 로그는 백엔드에서 받는다
+features/verify/api/chain.ts:115  readSeason → getSeason    ← 이미 체인을 직접 읽는다
+```
+
+`chain.ts` 의 `SealedSeason` 이 `matchCount` · `workCount` 를 이미 들고 있다. 상세를
+`getSeason` 으로 읽는 구조는 그대로 두면 되고, **목록만 이벤트 조회로 바꾸면 된다.**
+
+프론트 작업이라 이 저장소 변경에는 들어 있지 않다.
+
+### 그래서 백엔드에 요청할 것은 경기 데이터뿐이다
+
+```
+봉인된 시즌 목록          체인      이벤트로 읽는다
+datasetRoot 등 봉인값 7종  체인      이벤트에 들어 있다
+경기 로그 (투표 기록)      백엔드    체인에 없다 — 머클루트만 박혀 있다
+```
+
+검증 화면이 **우리 서버가 준 `datasetRoot`** 를 쓰면 안 된다. 우리가 보낸 값과
+우리가 보낸 CSV 를 비교하는 꼴이라 아무것도 증명하지 못한다. 체인에서 읽어야 한다.
+
+## 봉인 3건 한 번에 확인 — 언제 돌려야 하나
+
+```bash
+cd 03_Chain/verify
+for s in 9001 9002 9003; do
+  node verify.js --style 255 --season $s --csv fixtures/demo-season-$s.csv > /dev/null \
+    && echo "✅ $s" || echo "❌ $s  — 아래 내용을 읽을 것"
+done
+```
+
+세 줄 다 `✅` 면 **체인에 박힌 값과 저장소의 경기 로그가 아직 같다**는 뜻이다.
+`❌` 가 하나라도 뜨면 둘이 어긋난 것이고, 시연 자료가 현재 코드와 맞지 않는다.
+
+### 왜 이게 필요한가 — 자동으로는 안 잡힌다
+
+CI 는 이걸 못 잡는다. **테스트 57건이 읽는 것은 골든 픽스처(로컬 파일)뿐이고
+체인은 읽지 않는다.** 일부러 그렇게 뒀다 — CI 가 RPC 에 의존하면 네트워크
+사정으로 빨간불이 뜬다.
+
+그래서 「계산 규칙이 바뀌어서 이미 봉인된 시즌이 안 맞게 됐다」는 **사람이 돌려야
+발견된다.** 봉인은 되돌릴 수 없으므로, 어긋나면 고칠 수 있는 쪽은 규칙뿐이다.
+
+### 이럴 때 돌린다
+
+**① 계산 규칙을 건드리는 MR 이 올라왔을 때**
+
+아래 넷 중 하나가 diff 에 있으면 신호다.
+
+```
+verify/lib/ranking.js              순위 해시 규칙 · 임계값
+verify/lib/badges.js               배지 컷 · 동점 처리
+contracts/elo/lib/elo-params.json  Elo 파라미터  (eloParamsHash 가 바뀐다)
+listener/src/merkle.js             리프·트리 규칙  (datasetRoot 가 바뀐다)
+```
+
+실제로 이번 주에 두 번 바뀌었다 — 2026-09-16 랭킹 임계값 20→10, 2026-09-17 배지 컷
+동점 처리. `!38` 때는 이미 봉인된 시즌이 깨질 뻔했고 사람이 먼저 알아채서 넘어갔다.
+
+**② 발표 자료용 스크린샷을 찍기 직전**
+
+기술 슬라이드에 이 출력을 캡처해서 쓴다. 미리 찍어두면 그 사이에 규칙이 바뀌어
+**슬라이드의 `✅` 와 실제 실행 결과가 달라질 수 있다.** 발표 직전에 찍는다.
+
+**③ 경기 로그 CSV 를 재생성한 뒤**
+
+`scripts/gen-demo-seasons.js` 는 `SEED_OFFSET` 이 박혀 있어 같은 파일이 나오지만,
+보장 루프가 `lib/badges.js` 를 부르므로 배지 규칙이 바뀌면 다른 결과가 나올 수 있다.
+그때는 조용히 다른 CSV 를 뱉지 않고 멈추도록 돼 있지만, 확인은 별개다.
+
+### ❌ 가 떴다면
+
+경기 로그를 고치는 것이 아니다. **체인 값은 못 고치고, 고칠 수 있는 쪽은 규칙이다.**
+
+```
+1  어느 항목이 어긋났는지 본다 — --dry-run 없이 돌리면 항목별로 나온다
+     머클루트만        → merkle.js 또는 CSV 가 바뀌었다
+     Elo 파라미터만     → elo-params.json 이 바뀌었다
+     순위 해시만        → ranking.js 또는 임계값이 바뀌었다  (--show-ranking 으로 원문 비교)
+2  그 변경이 의도된 것인지 확인한다
+3  의도된 것이면, 이미 봉인된 시즌은 되돌릴 수 없으므로 규칙 변경 쪽을 다시 본다
+```
+
+봉인된 시즌: `styleId 255 · seasonNo 9001~9003`, 블록 11294623~11294625 (2026-09-17).
+값은 `03_Chain/docs/시연_증거.md` 5-1 절에 전부 적혀 있다.
+
 ## 작품별 개별 증명 — prove / check
 
 전체 대조는 경기 로그 전체를 받아야 한다. 창작자 한 명이 "내 작품이 제대로 집계됐나"
