@@ -50,5 +50,13 @@ class AnalysisResult(BaseModel):
     # VLM 이 낸 **사전 밖** 태그. 코드가 없어 필터·매칭에는 못 쓰고 검색에만 쓴다.
     # 자주 나오면 사전에 넣을 후보다 — 손으로 짜내는 것보다 데이터가 알려주는 게 낫다
     free_tags: List[str] = []
+    # 그 낱말들이 **어느 상위 밑에서** 나왔나. 사전에 올릴 때 자리를 정하는 값이다 —
+    # 「토끼」가 subject-4 밑에서 37회면 subject-4-14 로 승격하면 된다.
+    # 범위 없이 돌린 수확 모드에서는 null 이다
+    free_parent: Optional[str] = None
     elapsed_ms: int
+    # 단계별 소요. **어디가 느린지 합계만 보면 모른다** — VLM 첫 호출은 6GB 를
+    # 올리느라 수십 초가 걸리는데, 그게 `vlm_load` 로 따로 잡혀야 「매번 이렇게
+    # 느리다」는 오해를 안 한다. 없는 단계는 키가 없다
+    timings: Dict[str, int] = {}
     mock: bool = Field(False, description="가짜 응답이면 true")

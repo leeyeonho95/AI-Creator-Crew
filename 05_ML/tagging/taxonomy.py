@@ -237,8 +237,13 @@ SUB_OF: Dict[str, List[Entry]] = {}
 for _e in SUBJECT_SUB:
     SUB_OF.setdefault(_e.parent, []).append(_e)
 
-# 하위는 최대 2개. 상위(3개)와 따로 센다
+# 하위는 최대 2개. 상위(2개)와 따로 센다
 MAX_SUB_TAGS = 2
+
+# 자유 태그(사전 밖) 상한. 코드가 없어 필터·매칭에는 못 쓰고 **검색에만** 쓰므로
+# 닫힌 축보다 넉넉하다 — 「삼색 고양이」·「창가」처럼 우리가 못 짜낸 말이 여기 담긴다.
+# 그래도 상한은 둔다. VLM 에게 「많이 써라」만 하면 안 보이는 것까지 지어낸다
+MAX_FREE_TAGS = 7
 
 AXES: Dict[str, Axis] = {
     "style": Axis("style", "화풍", "matching", editable=False,
@@ -247,8 +252,11 @@ AXES: Dict[str, Axis] = {
     # 추천은 태그를 가중치로 섞어 쓰므로 약한 신호도 쓸모가 있고,
     # 하한에 걸려 한 개만 오면 「이 그림에 다른 후보가 뭐였나」를 알 수 없다.
     # 매칭(화풍)은 반대다 — 틀린 태그 하나가 엉뚱한 대진을 만든다.
+    # 상위 2개다 (2026-09-17 에 3 -> 2). 실측에서 1등이 압도적이고 3등은 거의
+    # 0.05 미만이라 **셋째 칸은 소음**이었다. 대신 하위 2개와 자유 태그가
+    # 그 자리를 구체적인 말로 채운다 — 검색에 쓸모 있는 건 그쪽이다
     "subject": Axis("subject", "주제", "recommend", editable=True,
-                    max_tags=3, min_tags=0, min_confidence=0.0, entries=SUBJECT),
+                    max_tags=2, min_tags=0, min_confidence=0.0, entries=SUBJECT),
     "mood": Axis("mood", "분위기", "recommend", editable=True,
                  max_tags=2, min_tags=0, min_confidence=0.0, entries=MOOD),
 }
@@ -302,6 +310,7 @@ def vocabulary() -> dict:
             for ax in (AXES[n] for n in AXIS_ORDER)
         ],
         "max_sub_tags": MAX_SUB_TAGS,
+        "max_free_tags": MAX_FREE_TAGS,
         "moderation": {
             "categories": [{"code": c, "ko": MOD_KO[c]} for c in MOD_CATEGORIES],
             "decisions": ["allow", "review", "block"],
