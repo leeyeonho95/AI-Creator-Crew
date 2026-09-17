@@ -428,7 +428,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/blockchain-test`
 
-`local` profile에서만 제공한다. 로그인 사용자 조회, MetaMask 계정 연결, `PATCH /api/users/me/wallet` 호출, 저장 결과 재조회와 진단 로그 복사를 지원한다. 보상·트랜잭션과 작품 온체인 등록 탭은 후속 연동 기능을 위한 자리이며 현재 동작하지 않는다.
+`local` profile에서만 제공한다. 로그인 사용자 조회, MetaMask 계정 연결, `PATCH /api/users/me/wallet` 호출, 가입 보상, 세션 보상 Request 저장과 listener 직접 전송 검증을 지원한다. 직접 세션 보상 전송은 업무 DB 파이프라인을 우회하므로 전체 흐름 검증은 `/dev/play-test`를 사용한다. 작품 온체인 등록은 후속 범위다.
 
 #### `GET /dev/rating-test`
 
@@ -436,7 +436,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/play-test`
 
-`local` profile에서만 제공한다. 실제 `RedisPlaySessionStore`와 `PairDrawer`를 가짜 후보 40개로 돌려 세션 시작, 새로고침 복원(같은 요청에 같은 Pair), 1회 소비 차단, 완료 후 차단, Redis 키·TTL 덤프, 추첨 구간 분포를 확인한다. 개발 도구이므로 Pair 응답에 Rating·창작자를 노출하며 업무 API의 블라인드 규칙과 다르다. 선택 제출은 실제 `votes` 행과 Rating 갱신까지 수행한다. 뒷단 API 8개는 2.1 목록에 있고 요청·응답은 [Evaluation API 명세 12절](features/evaluation/api.md)에 있다.
+`local` profile에서만 제공한다. 상단 빠른 검증은 현재 로그인 사용자의 실제 `/api/play/start`, `next`, `pick`, `finish`를 순서대로 호출해 10쌍 투표와 블록체인 보상 요청 전체 흐름을 확인한다. 블록체인 연동이 활성화돼 있으면 20 CREW 실제 지급을 요청하므로 실행 전 확인창을 표시한다. 같은 `finish`를 다시 호출하는 보상 상태 확인도 제공한다. 하단 상세 도구는 PostgreSQL의 실제 공개 작품과 `RedisPlaySessionStore`, `PairDrawer`를 사용해 Pair 복원·멱등 소비, Rating 갱신, Redis 키·TTL, 추첨 분포를 별도로 확인한다. 개발용 Pair 응답은 진단을 위해 Rating·창작자를 노출하므로 업무 API의 블라인드 응답과 다르다.
 
 ## 3. 운영·문서 Endpoint
 
