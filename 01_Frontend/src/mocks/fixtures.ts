@@ -9,15 +9,19 @@ import { clearlyAbove, clearlyBelow } from '@/shared/lib/wilson'
  * 비율은 일부러 극단까지 흩뿌린다 — 잘리지 않는지가 이 화면의 요구사항이다.
  */
 
+/* 화풍 7종. 팀에서 확정한 목록이다.
+ *
+ * ⚠ **화면에 실제로 뜨는 것은 서버의 `GET /api/styles` 다.** 여기 목록은
+ *   목이 돌 때만 쓰인다 — 실서버 시드가 아직 옛 8종이라 목을 켜고 볼 때와
+ *   실서버에 붙었을 때 이름이 다르게 나온다. BE 시드가 바뀌어야 맞춰진다. */
 export const STYLES: Style[] = [
   '사실적',
+  '애니',
   '일러스트',
-  '애니메이션풍',
+  '수채화',
   '3D 렌더',
-  '수채·회화',
-  '미니멀·그래픽',
-  '사이버·SF',
-  '빈티지·레트로',
+  '그래픽',
+  '픽셀아트',
 ].map((name, i) => ({
   id: String(i + 1),
   name,
@@ -69,7 +73,7 @@ const SWATCH = ['#D8C4AC', '#C8A49F', '#E6DACB', '#B6A48F', '#CBB6A6', '#A8938A'
  *  경로를 문자열로 박으면 그 자리가 404 로 깨진다.
  *
  *  ComfyUI 출력물이 전부 1024×1024 라 위 RATIOS 에 맞춰 잘라 만들었다.
- *  스타일 배정도 `(i % 8) + 1` 규칙을 그대로 따라서, 화면에 뜨는 그림이
+ *  스타일 배정도 `(i % STYLES.length) + 1` 규칙을 그대로 따라서, 화면에 뜨는 그림이
  *  그 작품의 스타일과 실제로 맞는다.
  *  원본·생성 스크립트는 저장소 밖 assets/comfyui/ 에 있다. */
 const REAL: Record<string, string> = import.meta.glob('./images/*.webp', {
@@ -98,6 +102,16 @@ function placeholder(seed: number, w: number, h: number): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
+/** 프로필 사진.
+ *
+ *  **전원에게 주지 않는다.** 안 올린 사람이 더 많은 게 실제 모습이고,
+ *  Avatar 의 「닉네임 첫 글자」 갈래도 화면에 같이 떠야 한다. 셋 중 하나는
+ *  비운다. 그림은 작품과 같은 도형 플레이스홀더를 쓴다 — 목인 게 보여야 한다 */
+export function avatarOf(handle: string): string | null {
+  const n = Number(handle.replace(/\D/g, '')) || 0
+  return n % 3 === 2 ? null : placeholder(n * 5 + 1, 96, 96)
+}
+
 /** 작품 i 의 k 번째 해시태그.
  *
  *  **`(i * 5 + k * 7) % 15` 로 뽑으면 안 된다.** 태그가 i mod 15 로 결정돼서
@@ -118,7 +132,7 @@ function makeWorks(count: number) {
 
   for (let i = 0; i < count; i++) {
     const [w, h] = RATIOS[i % RATIOS.length]!
-    const styleId = String((i % 8) + 1)
+    const styleId = String((i % STYLES.length) + 1)
 
     const tags: string[] = []
     for (let k = 0; k < 3; k++) {
@@ -367,11 +381,11 @@ export function workDetail(id: string): WorkDetail | null {
     creator: {
       userId: `creator${creatorAt(i)}`,
       nickname: CREATORS[creatorAt(i) - 1]!,
-      profileImage: null,
+      profileImage: avatarOf(`creator${creatorAt(i)}`),
       isMentor: isMentorHandle(`creator${creatorAt(i)}`),
     },
     styleId: w.styleId,
-    subStyleIds: i % 3 === 0 ? [String(((i + 3) % 8) + 1)] : [],
+    subStyleIds: i % 3 === 0 ? [String(((i + 3) % STYLES.length) + 1)] : [],
     hashtags: w.tags,
     description:
       i % 4 === 0 ? null : '비 온 뒤 골목의 반사광을 살리고 싶었습니다. 세 번째 시도입니다.',
@@ -391,9 +405,29 @@ export function workDetail(id: string): WorkDetail | null {
           : { visibility: 'private' },
     status: 'approved',
     isHidden: false,
-    isMine: i === 2,
+    /* **창작자가 나면 내 작품이다.** 전에는 `i === 2` 한 장만 내 것으로
+       박아놔서, 내 작품 목록(`myWorks()` — 창작자 기준)에서 들어간 작품이
+       상세에서는 남의 작품으로 뜨고 프롬프트 「사는 칸」이 보였다.
+       두 곳이 같은 규칙을 봐야 한다 */
+    isMine: `creator${creatorAt(i)}` === MY_HANDLE,
     createdAt: new Date(Date.UTC(2026, 7, 1 + (i % 28), 3, 0, 0)).toISOString(),
   }
+}
+
+/* 파일로 올린 그림의 분류.
+ *
+ * 스튜디오 경로는 작품 번호가 있어서 `classify(workId)` 로 갈랐다. 파일로
+ * 바로 올리는 길에는 번호가 아직 없다 — **출품하기 전에 분류가 나와야
+ * 대표 스타일을 화면에 적을 수 있다.**
+ *
+ * ⚠ 서버에 이 API 가 없다. 목에서만 돈다. 파일 이름으로 값을 만들어서
+ *   새로고침해도 같은 결과가 나오게 한다 — 누를 때마다 화풍이 바뀌면
+ *   「AI 가 정한다」는 말이 거짓말이 된다. BE 요청 건.
+ */
+export function classifyFile(filename: string) {
+  let h = 0
+  for (const ch of filename) h = (h * 31 + ch.charCodeAt(0)) % 100_000
+  return classify(String(1000 + (h % 200)))
 }
 
 /* ── 투표 세션 ───────────────────────────────────────────────
@@ -500,9 +534,11 @@ export function finishSession(s: MockSession) {
       thumbUrl: w.thumbUrl,
       width: w.width,
       height: w.height,
-      creatorHandle: d.creator.userId,
-      creatorNickname: d.creator.nickname,
-      creatorIsMentor: d.creator.isMentor,
+      creator: {
+        userId: d.creator.userId,
+        nickname: d.creator.nickname,
+        isMentor: d.creator.isMentor,
+      },
       rating: d.rating,
     }
   })
@@ -629,22 +665,24 @@ export function classify(workId: string) {
   const i = Number(workId) - 1000
   const styleId = w?.styleId ?? '1'
 
-  // 아주 가끔 AI 가 아예 판단을 못 한다. 그 갈래도 화면에서 확인돼야 한다
-  const failed = i % 17 === 5
-  const sure = !failed && i % 5 !== 3
+  /* **분류기는 언제나 답을 낸다.** 예전엔 `i % 17 === 5` 로 「판단 실패」를
+     섞어서 primary 가 null 인 갈래를 만들었다. 그 갈래에서는 화면이 화풍
+     이름 대신 「AI 가 분류합니다」만 띄웠는데, 확인 화면에 왔으면 **무엇으로
+     분류됐는지가 적혀 있어야 한다.** 실제 분류기도 확신이 낮을 뿐 argmax 는
+     늘 있다 — 확신도로만 갈린다 */
+  const sure = i % 5 !== 3
   const verdict = i % 11 === 7 ? 'review' : i % 23 === 19 ? 'block' : 'pass'
 
   return {
-    primary: failed ? null : { styleId, confidence: sure ? 0.86 + (i % 12) / 100 : 0.41 },
-    candidates:
-      sure || failed
-        ? []
-        : [
-            { styleId, confidence: 0.41 },
-            { styleId: String(((i + 2) % 8) + 1), confidence: 0.33 },
-            { styleId: String(((i + 5) % 8) + 1), confidence: 0.26 },
-          ],
-    secondary: i % 3 === 0 ? [String(((i + 3) % 8) + 1)] : [],
+    primary: { styleId, confidence: sure ? 0.86 + (i % 12) / 100 : 0.41 },
+    candidates: sure
+      ? []
+      : [
+          { styleId, confidence: 0.41 },
+          { styleId: String(((i + 2) % STYLES.length) + 1), confidence: 0.33 },
+          { styleId: String(((i + 5) % STYLES.length) + 1), confidence: 0.26 },
+        ],
+    secondary: i % 3 === 0 ? [String(((i + 3) % STYLES.length) + 1)] : [],
     tags: w?.tags ?? ['야경', '골목'],
     safety: {
       verdict,
@@ -722,9 +760,12 @@ function computeCreatorRank(styleId: string | null) {
     out.push({
       handle,
       nickname,
+      // 서버 `RankedCreatorResponse` 와 같은 모양. `handle` 컬럼이 없어 객체다
+      creator: { userId: handle, nickname, isMentor: isMentorHandle(handle) },
       score,
       tier: tierOf(score),
       countedWorks: works.length,
+      profileImage: avatarOf(handle),
       topWorkId: top.workId,
       topThumbUrl: top.thumbUrl,
     })
@@ -798,6 +839,7 @@ export function rankMonthlyCreators(styleId: string | null) {
       votes: v.votes,
       matches: v.matches,
       works: v.works,
+      profileImage: avatarOf(handle),
       topWorkId: v.top.workId,
       topThumbUrl: v.top.thumbUrl,
     }))
@@ -888,6 +930,8 @@ interface Bout {
   myThen: number
   oppThen: number
   iWon: boolean
+  /** 그 경기를 치른 시각. 추이 그래프의 가로축이다 */
+  at: string
 }
 
 /** 태그가 나를 상대로 갖는 유불리.
@@ -910,6 +954,14 @@ function matchLog(me: (typeof WORKS)[number]): Bout[] {
 
   const seed = Number(me.workId)
   const out: Bout[] = []
+
+  /* 경기 시각. **올린 날부터 오늘까지 고르게 흩뿌린다.**
+     한 점에 몰아두면 추이 그래프의 가로축이 눈금 한 칸으로 찌그러져서
+     시간축으로 바꾼 의미가 화면에서 안 보인다 */
+  const from = Date.parse(workDetail(me.workId)!.createdAt)
+  const to = Date.now()
+  const at = (i: number) =>
+    new Date(from + ((to - from) * i) / Math.max(1, me.matchCount - 1)).toISOString()
 
   for (let i = 0; i < me.matchCount; i++) {
     const opp = pool[(i * 7 + seed) % pool.length]!
@@ -934,6 +986,7 @@ function matchLog(me: (typeof WORKS)[number]): Bout[] {
       myThen,
       oppThen: opp.rating,
       iWon: myThen - (opp.rating + bias) + noise > 0,
+      at: at(i),
     })
   }
   return out
@@ -1012,9 +1065,7 @@ export function workReport(workId: string) {
 
   // 레이팅 추이는 12점이면 충분하다. 경기마다 찍으면 선이 아니라 얼룩이 된다
   const step = Math.max(1, Math.floor(bouts.length / 12))
-  const trend = bouts
-    .filter((_, i) => i % step === 0)
-    .map((b, i) => ({ at: i * step, rating: b.myThen }))
+  const trend = bouts.filter((_, i) => i % step === 0).map((b) => ({ at: b.at, rating: b.myThen }))
 
   const lost = bouts.filter((b) => !b.iWon)
 
@@ -1211,7 +1262,7 @@ export function publicProfile(handle: string) {
   return {
     handle,
     nickname: d.creator.nickname,
-    profileImage: null,
+    profileImage: avatarOf(handle),
     headline,
     standings,
     bestWorks: [...mine]
@@ -1681,7 +1732,7 @@ function mentorCardOf(handle: string) {
     userId: handle,
     handle,
     nickname: CREATORS[c - 1]!,
-    profileImage: null,
+    profileImage: avatarOf(handle),
     topTier: best.tier,
     styleIds: creds.map((x) => x.styleId),
     price: mentorPriceOf(handle),
@@ -1693,6 +1744,9 @@ function mentorCardOf(handle: string) {
       .sort((a, b) => b.rating - a.rating)
       .slice(0, 3)
       .map((w) => ({ workId: w.workId, thumbUrl: w.thumbUrl })),
+    // 프로필과 같은 규칙이어야 한다. 목록에서 「질문 가능」이라 해놓고
+    // 들어가서 「오늘 마감」이면 그 한 번이 헛걸음이다
+    acceptingToday: c !== 3,
     pickedByMe: MY_PICKS[handle] ?? null,
   }
 }
@@ -1783,7 +1837,7 @@ export function mentorProfile(userId: string) {
     userId,
     handle: userId,
     nickname: CREATORS[c - 1]!,
-    profileImage: null,
+    profileImage: avatarOf(userId),
     price: mentorPriceOf(userId),
     ...responseStatsOf(userId),
     credentials: creds,
@@ -1878,7 +1932,7 @@ function seedThreads() {
       mentorHandle: 'creator4',
       askerHandle: MY_HANDLE,
       styleId: '3',
-      question: '애니메이션풍으로 넘어가려는데 선 두께를 어떻게 잡아야 할지 모르겠습니다.',
+      question: '애니로 넘어가려는데 선 두께를 어떻게 잡아야 할지 모르겠습니다.',
       workId: null,
       price: 150,
       askedAt: day(10),
@@ -2422,8 +2476,7 @@ const APPEAL_SEEDS: Array<{ from: string; to: string; reason: string }> = [
   {
     from: '2',
     to: '3',
-    reason:
-      '셀 애니메이션 채색인데 일러스트로 잡혔습니다. 같은 설정의 다른 작품은 애니메이션풍입니다.',
+    reason: '셀 애니메이션 채색인데 일러스트로 잡혔습니다. 같은 설정의 다른 작품은 애니입니다.',
   },
   {
     from: '6',

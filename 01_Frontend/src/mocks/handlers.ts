@@ -10,6 +10,7 @@ import {
   MIN_WORKS_TO_PLAY,
   STUDIO_MODELS,
   classify,
+  classifyFile,
   createJob,
   jobStatus,
   maxPairsFor,
@@ -178,6 +179,15 @@ function adminNotFound() {
   return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 경로입니다' }, { status: 404 })
 }
 
+/** 이미 쓰는 닉네임. 중복 확인과 닉네임 수정이 **같은 목록을 봐야 한다** —
+ *  갈라두면 확인은 통과하고 저장에서 409 가 나는 화면이 만들어진다 */
+const TAKEN_NICKNAMES = new Set(['도시산책', '관리자'])
+/** 서버 `NicknameAvailabilityResponse` 의 문구 그대로 */
+const NICKNAME_TAKEN_REASON = '이미 사용 중인 닉네임입니다.'
+
+/** 준비된 업로드 수. 목 workId 를 겹치지 않게 만드는 데만 쓴다 */
+let pendingUploads = 0
+
 export const handlers = [
   /* 로그인 상태의 기준. MR !23 계약대로 {data} 로 감싸고 코드도 서버 이름을 쓴다.
      나머지 목은 아직 껍데기가 없는데, 클라이언트가 data 키가 있을 때만 벗기므로
@@ -198,6 +208,48 @@ export const handlers = [
         tokenBalance: mockBalance,
         status: 'ACTIVE',
         profileImage: settings.profileImage,
+        walletAddress: mockWalletAddress,
+      },
+    })
+  }),
+
+  /* 닉네임 수정. **구현된 API 다**(명세 2.3). 응답은 설정이 아니라
+     `/users/me` 와 같은 `CurrentUserResponse` 다 — 목도 같은 모양으로 둔다 */
+  http.patch(url('/users/me'), async ({ request }) => {
+    const body = (await request.json()) as { nickname?: string }
+    const nickname = (body.nickname ?? '').trim()
+
+    if (nickname.length < 2 || nickname.length > 12) {
+      return HttpResponse.json(
+        {
+          code: 'VALIDATION_FAILED',
+          message: '요청 값이 올바르지 않습니다.',
+          traceId: 'mock',
+          fields: [{ field: 'nickname', message: '2~12자여야 합니다.' }],
+        },
+        { status: 400 },
+      )
+    }
+    if (TAKEN_NICKNAMES.has(nickname) && nickname !== settings.nickname) {
+      return HttpResponse.json(
+        {
+          code: 'NICKNAME_ALREADY_EXISTS',
+          message: NICKNAME_TAKEN_REASON,
+          traceId: 'mock',
+          fields: [],
+        },
+        { status: 409 },
+      )
+    }
+
+    settings.nickname = nickname
+    await delay(200)
+    return HttpResponse.json({
+      data: {
+        id: MOCK_ME?.id ?? '1',
+        nickname,
+        role: mockRole,
+        status: 'ACTIVE',
         walletAddress: mockWalletAddress,
       },
     })
@@ -447,6 +499,95 @@ export const handlers = [
 
   http.get(url('/studio/creations'), () => HttpResponse.json(studioCreations)),
 
+  /* ── 작품 등록: presigned 3단계 ─────────────────────────
+   *
+   * **실제로 구현된 길이다**(명세 2.1 `POST /api/works`).
+   * 목도 세 걸음을 그대로 밟게 둔다 — 한 번에 끝내버리면 PUT 단계에서
+   * 헤더를 빠뜨려도 여기서는 통과하고 실서버에서만 깨진다.
+   */
+  http.post(url('/works'), async ({ request }) => {
+    const body = (await request.json()) as {
+      title?: string
+      prompt?: string
+      model?: string
+      primaryStyleId?: number
+      file?: { filename: string; contentType: string; sizeBytes: number }
+    }
+
+    const missing = !body.title?.trim() || !body.prompt?.trim() || !body.model?.trim()
+    if (missing || body.primaryStyleId == null) {
+      return HttpResponse.json(
+        {
+          code: 'VALIDATION_FAILED',
+          message: '요청 값이 올바르지 않습니다.',
+          traceId: 'mock',
+          fields: [],
+        },
+        { status: 400 },
+      )
+    }
+    if ((body.file?.sizeBytes ?? 0) > 10 * 1024 * 1024) {
+      return HttpResponse.json(
+        { code: 'FILE_TOO_LARGE', message: '파일이 큽니다.', traceId: 'mock', fields: [] },
+        { status: 413 },
+      )
+    }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(body.file?.contentType ?? '')) {
+      return HttpResponse.json(
+        {
+          code: 'UNSUPPORTED_IMAGE_TYPE',
+          message: '지원하지 않는 형식입니다.',
+          traceId: 'mock',
+          fields: [],
+        },
+        { status: 415 },
+      )
+    }
+
+    pendingUploads += 1
+    const workId = String(900000 + pendingUploads)
+    await delay(300)
+    return HttpResponse.json({
+      data: {
+        workId,
+        status: 'UPLOAD_PENDING',
+        upload: {
+          method: 'PUT',
+          // 실서버는 MinIO/S3 주소다. 목은 아래 PUT 핸들러가 받는다
+          url: `${window.location.origin}/mock-storage/${workId}`,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          requiredHeaders: { 'Content-Type': body.file!.contentType },
+        },
+      },
+    })
+  }),
+
+  /* 2단계. **우리 API 가 아니다** — `/api` 밑이 아니라 저장소 주소다.
+     Content-Type 을 안 붙이고 오면 실서버 서명 검증이 깨지므로 여기서도 막는다 */
+  http.put(`${window.location.origin}/mock-storage/:workId`, async ({ request }) => {
+    if (!request.headers.get('Content-Type')) {
+      return new HttpResponse(null, { status: 403 })
+    }
+    await delay(400)
+    return new HttpResponse(null, { status: 200 })
+  }),
+
+  http.post(url('/works/:workId/upload-complete'), async ({ params }) => {
+    const workId = String(params['workId'])
+    // 올라간 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다
+    const w = WORKS[(Number(workId) * 7 + 3) % WORKS.length]!
+    await delay(400)
+    return HttpResponse.json({
+      data: {
+        workId,
+        status: 'ACTIVE',
+        mediumUrl: w.thumbUrl,
+        width: w.width,
+        height: w.height,
+      },
+    })
+  }),
+
   http.post(url('/studio/upload'), async () => {
     await delay(700)
     // 업로드한 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다
@@ -464,9 +605,28 @@ export const handlers = [
     return HttpResponse.json(classify(String(params['id'])))
   }),
 
-  http.post(url('/studio/works/:id/submit'), async ({ params }) => {
+  /* 파일로 올린 그림의 분류. **서버에 아직 없다** — 목에서만 돈다.
+     확인 화면이 대표 스타일을 적으려면 출품 전에 분류가 나와야 한다 */
+  http.post(url('/studio/classify'), async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as { filename?: string }
+    await delay(900)
+    return HttpResponse.json(classifyFile(body.filename ?? 'untitled'))
+  }),
+
+  /* 출품. **확인 화면이 적어 보낸 것을 받아 적는다** — 목이 몸통을 버리면
+     화면에서 프롬프트를 쓰고 있어도 안 보내는 걸 눈치챌 방법이 없다.
+     보관함에서 바로 낼 때는 몸통이 비어 있고, 그때는 만들 때 쓴 값을 둔다 */
+  http.post(url('/studio/works/:id/submit'), async ({ params, request }) => {
+    const body = (await request.json().catch(() => ({}))) as {
+      prompt?: string | null
+      model?: string | null
+    }
     const found = studioCreations.find((c) => c.workId === String(params['id']))
-    if (found) found.submitted = true
+    if (found) {
+      found.submitted = true
+      if (body.prompt) found.prompt = body.prompt
+      if (body.model) found.modelName = body.model
+    }
     await delay(400)
     return HttpResponse.json({ workId: String(params['id']), submitted: true })
   }),
@@ -495,12 +655,12 @@ export const handlers = [
     })
   }),
 
+  /* 구현된 API 다(명세 2.3). 껍데기와 문구를 서버와 같게 둔다 */
   http.get(url('/auth/check-nickname'), ({ request }) => {
     const v = new URL(request.url).searchParams.get('value') ?? ''
-    const taken = ['도시산책', '관리자'].includes(v)
+    const taken = TAKEN_NICKNAMES.has(v)
     return HttpResponse.json({
-      available: !taken,
-      reason: taken ? '이미 쓰는 닉네임입니다' : null,
+      data: { available: !taken, reason: taken ? NICKNAME_TAKEN_REASON : null },
     })
   }),
 
@@ -581,7 +741,7 @@ export const handlers = [
 
   /* ── 랭킹 ─────────────────────────────────────────────── */
 
-  http.get(url('/rank/works'), async ({ request }) => {
+  http.get(url('/rankings/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const style = q.get('style')
     const limit = Number(q.get('limit') ?? PAGE_SIZE)
@@ -604,8 +764,11 @@ export const handlers = [
           rating: w.rating,
           matchCount: w.matchCount,
           winRate: d.winRate,
-          creatorHandle: d.creator.userId,
-          creatorNickname: d.creator.nickname,
+          creator: {
+            userId: d.creator.userId,
+            nickname: d.creator.nickname,
+            isMentor: d.creator.isMentor,
+          },
           tier: tierOf(w.rating),
         }
       }),
@@ -615,7 +778,7 @@ export const handlers = [
     })
   }),
 
-  http.get(url('/rank/users'), async ({ request }) => {
+  http.get(url('/rankings/creators'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const rows = rankCreators(q.get('style'))
     const cursor = Number(q.get('cursor') ?? 0)
@@ -633,7 +796,7 @@ export const handlers = [
   /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
      어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
      자격을 말하면 내일 바뀐다 */
-  http.get(url('/rank/monthly/works'), async ({ request }) => {
+  http.get(url('/rankings/monthly/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const limit = Number(q.get('limit') ?? PAGE_SIZE)
     const cursor = Number(q.get('cursor') ?? 0)
@@ -655,8 +818,11 @@ export const handlers = [
           height: work.height,
           votes,
           matches,
-          creatorHandle: d.creator.userId,
-          creatorNickname: d.creator.nickname,
+          creator: {
+            userId: d.creator.userId,
+            nickname: d.creator.nickname,
+            isMentor: d.creator.isMentor,
+          },
         }
       }),
       nextCursor: next < rows.length ? String(next) : null,
@@ -665,7 +831,7 @@ export const handlers = [
     })
   }),
 
-  http.get(url('/rank/monthly/users'), async ({ request }) => {
+  http.get(url('/rankings/monthly/creators'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const rows = rankMonthlyCreators(q.get('style'))
     const cursor = Number(q.get('cursor') ?? 0)
@@ -682,7 +848,7 @@ export const handlers = [
   }),
 
   /** 내 위치. **절대 순위보다 변화량을 앞에 둔다.** §7.4 */
-  http.get(url('/rank/me'), async ({ request }) => {
+  http.get(url('/rankings/me'), async ({ request }) => {
     const style = new URL(request.url).searchParams.get('style')
     const rows = rankWorks(style)
     const mine = myWorks().filter((w) => !style || w.styleId === style)

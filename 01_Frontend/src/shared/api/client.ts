@@ -133,9 +133,38 @@ function unwrap(json: unknown): unknown {
   return json
 }
 
+/* CSRF 쿠키를 찾는다.
+ *
+ * ⚠ **이름이 환경마다 다르다.** 기본값은 `AICC_XSRF_TOKEN` 인데 dev 배포는
+ *   `CSRF_COOKIE_NAME=AICC_DEV_XSRF_TOKEN` 으로 덮어쓴다
+ *   (`06_Infra/docker-compose.dev.yml`). dev 와 prod 가 같은 도메인
+ *   `j15a302.p.ssafy.io` 에 `/dev` 와 `/` 로 같이 올라가서 쿠키가 섞이기
+ *   때문이다.
+ *
+ *   이름을 하나로 박아두면 **dev 배포에서 상태를 바꾸는 요청이 전부 403** 이
+ *   된다. 로그인도 투표도 업로드도 안 된다. 실제로 그랬다.
+ *
+ * 그래서 `*XSRF_TOKEN` 으로 끝나는 쿠키를 찾는다. 정확한 이름이 있으면 그걸
+ * 먼저 쓰고, 없으면 접두어가 붙은 것을 받아들인다. 새 환경이 생겨도 안 깨진다. */
+const CSRF_EXACT = 'AICC_XSRF_TOKEN'
+const CSRF_SUFFIX = 'XSRF_TOKEN'
+
 function readCookie(name: string): string | null {
   const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='))
   return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null
+}
+
+function readCsrf(): string | null {
+  const exact = readCookie(CSRF_EXACT)
+  if (exact) return exact
+
+  for (const raw of document.cookie.split('; ')) {
+    const eq = raw.indexOf('=')
+    if (eq < 0) continue
+    const key = raw.slice(0, eq)
+    if (key.endsWith(CSRF_SUFFIX)) return decodeURIComponent(raw.slice(eq + 1))
+  }
+  return null
 }
 
 /** 상태를 바꾸는 요청에만 CSRF 를 붙인다. 조회에 붙이면 캐시가 갈린다 */
@@ -163,7 +192,7 @@ function refreshOnce(): Promise<boolean> {
 
   refreshing ??= (async () => {
     try {
-      const csrf = readCookie('AICC_XSRF_TOKEN')
+      const csrf = readCsrf()
       const res = await fetch(`${BASE}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
@@ -214,7 +243,7 @@ export async function request<T>(
   const method = (rest.method ?? 'GET').toUpperCase()
 
   async function send(): Promise<Response> {
-    const csrf = SAFE.has(method) ? null : readCookie('AICC_XSRF_TOKEN')
+    const csrf = SAFE.has(method) ? null : readCsrf()
     return fetch(url.toString(), {
       ...rest,
       // 인증은 httpOnly 쿠키다. 토큰을 자바스크립트로 읽거나 싣지 않는다
