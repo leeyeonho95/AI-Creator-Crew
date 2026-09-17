@@ -418,7 +418,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `GET /dev/play-test`
 
-`local` profile에서만 제공한다. 현재 로그인 사용자의 실제 `/api/play/availability`, `today`, `start`, `next`, `pick`, `finish`만 호출한다. 스타일별 공개 작품 수와 가능한 최대 쌍 수를 먼저 표시하고 사용자가 1쌍 이상 원하는 수를 정해 작품을 직접 선택한다. 세션은 계속 모드로 시작하며 정한 수를 투표한 뒤 `finish`를 호출해 Vote DB 저장, Redis 완료, 지갑 조회, 멱등 보상 요청의 실제 배포 파이프라인을 확인한다. Redis 단독 완료, 내부 Pair 정보 노출, 추첨 분포 등 업무 흐름을 우회하는 개발 API는 제공하지 않는다.
+`local` profile에서만 제공한다. 현재 로그인 사용자의 실제 `/api/play/availability`, `today`, `start`, `next`, `pick`, `finish`만 호출한다. 스타일별로 현재 사용자의 작품을 제외한 평가 가능 작품 수와 가능한 최대 쌍 수를 먼저 표시하고 사용자가 1쌍 이상 원하는 수를 정해 작품을 직접 선택한다. 세션은 계속 모드로 시작하며 정한 수를 투표한 뒤 `finish`를 호출해 Vote DB 저장, Redis 완료, 지갑 조회, 멱등 보상 요청의 실제 배포 파이프라인을 확인한다. Redis 단독 완료, 내부 Pair 정보 노출, 추첨 분포 등 업무 흐름을 우회하는 개발 API는 제공하지 않는다.
 
 ## 3. 운영·문서 Endpoint
 
