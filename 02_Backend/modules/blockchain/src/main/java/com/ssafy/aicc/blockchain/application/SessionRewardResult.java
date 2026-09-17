@@ -6,6 +6,7 @@ public record SessionRewardResult(
 		Long blockchainRequestId,
 		String requestId,
 		BlockchainRequestStatus status,
-		boolean created
+		boolean created,
+		String errorCode
 ) {
 }

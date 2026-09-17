@@ -422,7 +422,7 @@ modules/evaluation/src/main/java/.../
 2. `SessionRewardPayload`와 Request 멱등 저장을 구현한다. (완료)
 3. session 제출 처리를 기존 `BlockchainSubmissionTransaction`에 연결한다. (완료)
 4. app의 `BlockchainRewardAdapter`에서 사용자 지갑 조회를 연결한다. (완료)
-5. `PlayFinishService` 반복 호출이 기존 보상 상태를 읽도록 수정한다.
+5. `PlayFinishService` 반복 호출이 기존 보상 상태를 읽도록 수정한다. (완료)
 6. 상태별 `RewardOutcome`과 API 문서를 갱신한다.
 7. 지갑 연결 orchestration에 가입 보상 생성·제출을 연결한다.
 8. 단위·통합·동시성 테스트를 추가한다.

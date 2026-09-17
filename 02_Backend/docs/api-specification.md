@@ -418,7 +418,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 `start`의 `mode`는 `RECOMMENDED`, `RECENT`, `TOP`이고 `targetPairs`는 10, 20 또는 `null`이다. `sessionId`는 UUID v4다. `next`의 블라인드 작품은 `workId`, `mediumUrl`, `width`, `height`만 포함한다. `pick` 응답은 `{donePairs}`뿐이다.
 
-`finish`는 `pairsDone`, `tokensEarned`, `tokenBalance`, `withheldReason`, `picked`를 반환한다. 현재 Reward adapter는 미연동 상태이므로 `tokensEarned=0`, `tokenBalance=0`, `withheldReason=REWARD_NOT_CONNECTED`다. 상세 요청·응답과 상태 전이는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+`finish`는 `pairsDone`, `tokensEarned`, `tokenBalance`, `withheldReason`, `picked`를 반환한다. 블록체인 비활성 환경은 `REWARD_NOT_CONNECTED`, 지갑 미연결은 `WALLET_NOT_LINKED`, 제출·확정 대기는 `REWARD_PENDING`, 결과 불명은 `REWARD_STATUS_UNKNOWN`을 반환한다. 확정된 보상은 `tokensEarned=completedPairs*2`와 `withheldReason=null`로 표현한다. 같은 세션의 반복 `finish`는 동일 `rewardClaimId`의 저장 상태를 반환하며 listener에 중복 제출하지 않는다. 상세 요청·응답과 상태 전이는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
 ### 2.10 로컬 Mock Frontend
 

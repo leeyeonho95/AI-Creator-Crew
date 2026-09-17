@@ -7,14 +7,20 @@ import com.ssafy.aicc.blockchain.domain.BlockchainReferenceType;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequest;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestType;
 import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
+import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptRepository;
 
 @Service
 public class DefaultSessionRewardService implements SessionRewardService {
 
 	private final BlockchainRequestRepository blockchainRequestRepository;
+	private final BlockchainTransactionAttemptRepository attemptRepository;
 
-	public DefaultSessionRewardService(BlockchainRequestRepository blockchainRequestRepository) {
+	public DefaultSessionRewardService(
+			BlockchainRequestRepository blockchainRequestRepository,
+			BlockchainTransactionAttemptRepository attemptRepository
+	) {
 		this.blockchainRequestRepository = blockchainRequestRepository;
+		this.attemptRepository = attemptRepository;
 	}
 
 	@Override
@@ -45,7 +51,14 @@ public class DefaultSessionRewardService implements SessionRewardService {
 				request.getId(),
 				request.getRequestId(),
 				request.getStatus(),
-				inserted == 1
+				inserted == 1,
+				latestErrorCode(request.getId())
 		);
+	}
+
+	private String latestErrorCode(Long blockchainRequestId) {
+		return attemptRepository.findTopByBlockchainRequestIdOrderByAttemptNoDesc(blockchainRequestId)
+				.map(attempt -> attempt.getErrorCode())
+				.orElse(null);
 	}
 }
