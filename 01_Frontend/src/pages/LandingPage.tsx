@@ -3,9 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
 import { RankPageSchema } from '@/shared/api/schema'
 import { Button } from '@/shared/ui/Button'
-import { Chip } from '@/shared/ui/Chip'
 import { PATH } from '@/shared/config/routes'
-import { useStyles } from '@/features/gallery/api/queries'
 import { useSession } from '@/features/account/model/session'
 import { DemoVote } from '@/features/vote/ui/DemoVote'
 import { Masthead } from '@/features/landing/ui/Masthead'
@@ -24,8 +22,13 @@ import { WorkStrip } from '@/features/landing/ui/WorkStrip'
  *
  *   제호    이름을 각인시킨다. 로고가 곧 미술관 입구다
  *   전시    무엇이 좋은 그림인지 먼저 보여준다. 설명보다 빠르다
- *   체험    그다음 직접 골라보게 한다. 해보면 안다
- *   구조    왜 이렇게 겨루는지는 해본 다음에 읽힌다
+ *   걸음    여기서 무슨 일이 벌어지는지 셋으로 말한다
+ *   체험    알고 나서 직접 골라보게 한다. 해보면 남는다
+ *
+ * **걸음이 체험보다 앞이다.** 전에는 반대였는데, 무슨 서비스인지 모르는
+ * 채로 두 장부터 들이밀면 그냥 그림 고르기 놀이가 된다. 올리고 겨루고
+ * 실력을 안다는 걸 먼저 알면, 그다음 한 판이 「내가 판정을 보태는 것」이
+ * 된다. 같은 두 장인데 뜻이 달라진다.
  *
  * ── 섹션마다 배치를 바꾼다 ────────────────────────────────
  *
@@ -35,9 +38,8 @@ import { WorkStrip } from '@/features/landing/ui/WorkStrip'
  *
  *   제호    2단, 왼쪽이 무겁다
  *   전시    전체 폭          ← 기준선
- *   체험    가로 한 줄 + 전체 폭
- *   단계    세 줄로 눕힌다
- *   스타일  2단, 오른쪽이 무겁다
+ *   걸음    3단, 가운데로 모인다
+ *   체험    전체 폭
  *   가입    양끝
  *
  * 같은 모양이 연달아 안 나온다. 2단이 나오면 무게중심을 반대로 두고,
@@ -46,18 +48,44 @@ import { WorkStrip } from '@/features/landing/ui/WorkStrip'
  * 여백도 나눈다. 보여주는 칸(전시·체험)은 넓게, 읽는 칸은 좁게.
  */
 
+/* 세 걸음. **읽고 끝나지 않게 각 줄에서 바로 갈 수 있다.**
+ *
+ * 전에는 설명만 세 줄 있었다. 「올린다」를 읽고 나서 올리려면 위로 올라가
+ * 네브바를 찾아야 했다 — 마음이 생긴 자리에서 길이 끊겼다.
+ *
+ * 태그는 **자동 분류가 뭘 하는지 보여주는 예시**다. 「스타일이 자동으로
+ * 분류됩니다」만 읽으면 무슨 스타일이 있는지 모른다. 서버에서 부르지 않고
+ * 적어둔다 — 여기는 맞는 개수를 세는 자리가 아니라 감을 주는 자리다. */
 const STEPS = [
-  { n: '01', title: '올린다', desc: 'AI로 만든 이미지를 올리면 스타일이 자동으로 분류됩니다' },
-  { n: '02', title: '겨룬다', desc: '이름도 팔로워도 안 보이는 상태로 1대1로 붙습니다' },
-  { n: '03', title: '실력을 안다', desc: '레이팅이 쌓이고, 왜 졌는지를 데이터로 돌려받습니다' },
-]
+  {
+    n: '1',
+    title: '올린다',
+    desc: 'AI로 만든 이미지를 올리면 스타일이 자동으로 분류됩니다',
+    tags: ['사실적', '애니', '수채화', '픽셀아트'],
+    cta: '올리러 가기',
+    to: PATH.UPLOAD,
+  },
+  {
+    n: '2',
+    title: '겨룬다',
+    desc: '이름도 팔로워도 안 보이는 상태로 1대1로 붙습니다',
+    cta: '투표하러 가기',
+    to: PATH.PLAY,
+  },
+  {
+    n: '3',
+    title: '실력을 안다',
+    desc: '레이팅이 쌓이고, 왜 졌는지를 데이터로 돌려받습니다',
+    cta: '순위 보기',
+    to: PATH.RANK,
+  },
+] as const
 
 export default function LandingPage() {
-  const styles = useStyles()
   const { isLoggedIn } = useSession()
   const top = useQuery({
     queryKey: ['rank', 'preview'],
-    queryFn: () => request('/rank/works', RankPageSchema, { query: { limit: 8 } }),
+    queryFn: () => request('/rankings/works', RankPageSchema, { query: { limit: 8 } }),
     staleTime: 5 * 60 * 1000,
   })
 
@@ -69,110 +97,109 @@ export default function LandingPage() {
 
       <WorkStrip works={top.data?.items ?? []} />
 
+      {/* 단계 — **가로로 놓인 원판 셋.**
+
+            미술관은 관람 순서를 벽에 붙인 번호 원판으로 알려준다. 여기서는
+            번호 대신 **할 일을 원판 안에 적는다** — 「1」보다 「올린다」가
+            무엇을 하는 곳인지 바로 말한다. 셋을 가로로 놓고 선으로 이으면
+            나란한 목록이 아니라 **왼쪽에서 오른쪽으로 가는 길**이 된다.
+
+            전에는 세로로 눕히고 큰 숫자를 왼쪽에 세웠다. 줄마다 지면을 다
+            써서 셋이 한 흐름으로 안 읽혔다.
+
+            ⚠ 둥근 것은 지면에 둘뿐이다 — 이 원판과 제호의 아치문.
+              **근거가 서로 다르다.** 원판은 미술관 순번 표시에서, 아치는
+              로고에서 왔다. 셋째가 생기면 그때는 그냥 둥근 디자인이 된다 */}
+      <section className="border-t border-line py-16">
+        <ol className="relative grid gap-12 sm:grid-cols-3 sm:gap-8">
+          {/* 원판을 잇는 가로선. 원판 가운데 높이를 지나고, 원판이 불투명해서
+              그 뒤로는 안 보인다. 좁은 화면에서는 세로로 쌓이므로 안 그린다 */}
+          <span
+            aria-hidden="true"
+            className="absolute left-[16.667%] right-[16.667%] top-[4.5rem] hidden h-px bg-line sm:block"
+          />
+
+          {STEPS.map((s) => (
+            <li key={s.n} className="relative flex flex-col items-center text-center">
+              <span className="flex size-36 items-center justify-center rounded-full border border-line-2 bg-bg px-4 font-display text-lg leading-snug text-ink">
+                {s.title}
+              </span>
+
+              <p className="mt-6 max-w-[20rem] text-sm leading-relaxed text-ink-2">{s.desc}</p>
+
+              {'tags' in s && (
+                <p className="mt-2.5 flex flex-wrap justify-center gap-x-3 gap-y-1 text-sm text-mute">
+                  {s.tags.map((t) => (
+                    <span key={t}>#{t}</span>
+                  ))}
+                </p>
+              )}
+
+              {/* 읽은 자리에서 바로 간다. 세 버튼이 한 줄로 서게
+                  위쪽을 mt-auto 로 밀어 바닥을 맞춘다 */}
+              <Link to={s.to} className="mt-auto pt-6">
+                <Button variant="ghost" size="sm">
+                  {s.cta}
+                </Button>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       {/* 체험 — **제목이 지면을 가로지른다.**
             672px 에 묶어뒀더니 오른쪽 절반이 통째로 비었다.
             주인공은 아래 두 장이라 옆에 뭘 붙이지 않는다. 붙이면 그게 작아진다 */}
       <section className="border-t border-line py-16">
-        <div className="flex flex-col gap-3 pb-10 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+        <div className="pb-10">
           <div>
             <p className="text-xs uppercase text-ink-2">직접 해보기</p>
+            {/* **질문으로 연다.** 주장(「좋아요는 …의 함수입니다」)은 읽고 끝나고,
+                권유(「다섯 쌍만 골라보세요」)는 시키는 말로 들린다. 물으면
+                읽는 사람이 이미 고르기 시작한다 — 바로 아래 두 장이 답이다.
+                말투는 투표 화면과 맞춘다(「마음에 드는 쪽」) */}
             <h2 className="mt-3 font-display text-2xl leading-snug text-ink sm:text-3xl">
-              좋아요는 작품의 함수가 아니라 팔로워 수의 함수입니다
+              어느 쪽이 더 마음에 듭니까
             </h2>
           </div>
-          <p className="shrink-0 text-sm text-ink-2">어느 쪽이 더 마음에 드나요</p>
         </div>
 
         <DemoVote />
       </section>
 
-      {/* 단계 — **세 줄로 눕힌다.**
-            3단으로 나란히 두면 칸마다 글이 짧아 위아래가 비고, 셋이 동시에
-            읽혀서 순서가 안 읽힌다. 눕히면 줄마다 지면을 쓰고 번호가 차례로 온다.
-            번호를 크게 세워 왼쪽 기둥을 만든다 */}
-      <section className="divide-y divide-line border-t border-line">
-        {STEPS.map((s) => (
-          <div
-            key={s.n}
-            className="flex flex-col gap-2 py-8 sm:flex-row sm:items-baseline sm:gap-10"
-          >
-            <span className="shrink-0 font-mono text-2xl tabular-nums text-line-2 sm:w-20">
-              {s.n}
-            </span>
-            <h2 className="shrink-0 font-display text-xl text-ink sm:w-40">{s.title}</h2>
-            <p className="max-w-xl text-sm leading-relaxed text-ink-2">{s.desc}</p>
-          </div>
-        ))}
-      </section>
+      {/* 맺음 — **가입 권유 하나만 남긴다.**
 
-      {/* 스타일 — **2단. 무게가 오른쪽이다.**
-            앞 칸들이 왼쪽에 쏠려 있어서 여기서 반대로 둔다.
-            칩 여덟이 한 줄에 흩어지면 허전한데, 뭉쳐 놓으면 덩어리가 생긴다.
+            전에는 로그인한 사람에게 「지금 걸려 있는 것을 보러 가세요」와
+            갤러리·투표 버튼을 보여줬다. 지금은 셋 다 위에 있다 — 갤러리는
+            「이번 주 전시」 머리에, 투표는 걸음 2에. 같은 버튼을 한 화면에
+            두 번 두면 아래 것이 위 것을 약하게 만든다.
 
-            제목이 h2 인데 text-xs 였다 — 제일 작은 글씨라 위계가 뒤집혀 있었다 */}
-      <section className="grid gap-8 border-t border-line py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-16">
-        <div>
-          <h2 className="font-display text-xl leading-snug text-ink sm:text-2xl">
-            스타일마다 따로 순위가 쌓입니다
+            **로그인한 사람에게는 지면이 그냥 끝난다.** 맺음말을 억지로 붙이는
+            것보다 낫다 — 갈 곳은 네브바에 늘 있다.
+
+            안 들어온 사람에게는 이게 이 지면의 마지막 할 일이라 남긴다 */}
+      {!isLoggedIn && (
+        <section className="flex flex-col gap-6 border-y border-line py-16 sm:flex-row sm:items-end sm:justify-between">
+          <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
+            계정을 만들면
+            <br />
+            레이팅이 쌓입니다
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-ink-2">
-            수채화와 3D 렌더를 같은 줄에 세우면 비교가 안 됩니다. 그래서 스타일 안에서만 겨룹니다
-          </p>
-        </div>
-
-        <div className="flex flex-wrap content-start gap-2">
-          {styles.data?.map((s) => (
-            <Chip key={s.id} count={s.workCount}>
-              {s.name}
-            </Chip>
-          ))}
-        </div>
-      </section>
-
-      {/* **이미 들어온 사람에게 가입을 권하지 않는다.**
-            랜딩이 로그인 여부와 무관하게 같은 주소가 되면서, 로그인한 채로
-            여기 오는 일이 생겼다. 그때 「계정 만들기」가 서 있으면
-            자기가 로그인한 게 맞나 의심하게 된다 */}
-      <section className="flex flex-col gap-6 border-y border-line py-16 sm:flex-row sm:items-end sm:justify-between">
-        {isLoggedIn ? (
-          <>
-            <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
-              지금 걸려 있는 것을
-              <br />
-              보러 가세요
-            </h2>
+          <div className="flex flex-col items-start gap-4 sm:items-end">
+            <p className="max-w-xs text-sm text-ink-2 sm:text-right">
+              가입하면 토큰 40개를 드립니다. 계정을 만들려면 MetaMask 지갑이 필요합니다
+            </p>
             <div className="flex gap-3">
-              <Link to={PATH.GALLERY}>
-                <Button>갤러리</Button>
+              <Link to={PATH.SIGNUP}>
+                <Button>계정 만들기</Button>
               </Link>
-              <Link to={PATH.PLAY}>
-                <Button variant="ghost">투표하러 가기</Button>
+              <Link to={PATH.LOGIN}>
+                <Button variant="ghost">로그인</Button>
               </Link>
             </div>
-          </>
-        ) : (
-          <>
-            <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
-              계정을 만들면
-              <br />
-              레이팅이 쌓입니다
-            </h2>
-            <div className="flex flex-col items-start gap-4 sm:items-end">
-              <p className="max-w-xs text-sm text-ink-2 sm:text-right">
-                가입하면 토큰 40개를 드립니다. 계정을 만들려면 MetaMask 지갑이 필요합니다
-              </p>
-              <div className="flex gap-3">
-                <Link to={PATH.SIGNUP}>
-                  <Button>계정 만들기</Button>
-                </Link>
-                <Link to={PATH.LOGIN}>
-                  <Button variant="ghost">로그인</Button>
-                </Link>
-              </div>
-            </div>
-          </>
-        )}
-      </section>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

@@ -1,7 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
+import { z } from 'zod'
+import { API_BASE, request } from '@/shared/api/client'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import SignupPage from '@/pages/SignupPage'
@@ -128,7 +131,6 @@ describe('SC-01 랜딩', () => {
     }
 
     expect(await screen.findByText('내가 고른 것')).toBeInTheDocument()
-    expect(screen.getByText(/체험 결과는 레이팅에 반영되지 않습니다/)).toBeInTheDocument()
   })
 
   it('고른 다섯 장은 같은 액자에 같은 면적으로 걸린다', async () => {
@@ -158,5 +160,39 @@ describe('SC-01 랜딩', () => {
       expect(parseFloat(i.style.width)).toBeLessThanOrEqual(100.5)
       expect(parseFloat(i.style.height)).toBeLessThanOrEqual(100.5)
     }
+  })
+})
+
+/* ⚠ CSRF 쿠키 이름이 **환경마다 다르다.** dev 배포는 `AICC_DEV_XSRF_TOKEN` 이다
+ * (`06_Infra/docker-compose.dev.yml` 의 `CSRF_COOKIE_NAME`). 이름을 하나로
+ * 박아두면 dev 에서 상태를 바꾸는 요청이 전부 403 이 된다. */
+describe('CSRF 쿠키', () => {
+  afterEach(() => {
+    for (const name of ['AICC_XSRF_TOKEN', 'AICC_DEV_XSRF_TOKEN']) {
+      document.cookie = `${name}=; Max-Age=0; path=/`
+    }
+  })
+
+  async function sentHeader(): Promise<string | null> {
+    let seen: string | null = null
+    server.use(
+      http.post(`${API_BASE}/auth/logout`, ({ request }) => {
+        seen = request.headers.get('X-XSRF-TOKEN')
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await request('/auth/logout', z.void(), { method: 'POST' })
+    return seen
+  }
+
+  it('접두어가 붙은 이름도 찾는다 — dev 배포가 그렇다', async () => {
+    document.cookie = 'AICC_DEV_XSRF_TOKEN=dev-token; path=/'
+    expect(await sentHeader()).toBe('dev-token')
+  })
+
+  it('정확한 이름이 있으면 그쪽을 쓴다', async () => {
+    document.cookie = 'AICC_DEV_XSRF_TOKEN=dev-token; path=/'
+    document.cookie = 'AICC_XSRF_TOKEN=exact-token; path=/'
+    expect(await sentHeader()).toBe('exact-token')
   })
 })

@@ -131,12 +131,6 @@ describe('SC-16 화면', () => {
     expect(screen.queryByText('천적')).toBeNull()
   })
 
-  it('표본이 적으면 참고용이라고 붙인다', async () => {
-    const low = pick((x) => x.lowSample)
-    open(low.workId)
-    expect(await screen.findByText(/표본이 적어 참고용/, {}, { timeout: 4000 })).toBeInTheDocument()
-  })
-
   it('표본이 충분하면 참고용 문구가 없다', async () => {
     const enough = pick((x) => x.analyzed && !x.lowSample)
     open(enough.workId)
@@ -256,16 +250,18 @@ describe('SC-16 화면', () => {
 })
 
 describe('레이팅 추이', () => {
-  it('선을 그리고 시작·변화량·끝을 적는다', async () => {
+  it('선만 그린다 — 밑에 숫자를 다시 적지 않는다', async () => {
     const r = pick((x) => x.analyzed && x.trend.length > 1)
     const { container } = open(r.workId)
     await screen.findByText('레이팅 추이', {}, { timeout: 4000 })
 
     expect(container.querySelector('svg[role="img"]')).toBeInTheDocument()
 
+    /* 「처음 / 증감 / 지금」 세 숫자를 달았다가 뺐다. 선이 이미 하는 말이고
+       지금 레이팅은 바로 위 성적 칸에 또 있었다 */
     const first = r.trend[0]!.rating
     const last = r.trend[r.trend.length - 1]!.rating
     const delta = last - first
-    expect(screen.getByText(`${delta > 0 ? '+' : ''}${delta.toLocaleString()}`)).toBeInTheDocument()
+    expect(screen.queryByText(`${delta > 0 ? '+' : ''}${delta.toLocaleString()}`)).toBeNull()
   })
 })

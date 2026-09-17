@@ -72,7 +72,7 @@ export function Exhibition({ works }: { works: RankRow[] }) {
             <div className="space-y-1">
               <p className="font-display text-lg text-ink">작품 {work.workId}</p>
               <div className="flex items-center gap-2">
-                <span className="text-sm text-ink-2">{work.creatorNickname}</span>
+                <span className="text-sm text-ink-2">{work.creator.nickname}</span>
                 <TierBadge tier={work.tier} />
               </div>
             </div>

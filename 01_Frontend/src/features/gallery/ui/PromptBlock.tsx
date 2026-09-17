@@ -5,13 +5,30 @@ import type { Prompt } from '@/shared/api/schema'
  *
  * 판매 중이면 **본문이 응답에 아예 없다.** 가려서 보여주는 게 아니라
  * 서버가 안 내려준다. 가리기만 하면 개발자 도구로 다 보인다.
+ *
+ * ⚠ **주인에게는 사는 칸을 안 띄운다.** 자기가 판매로 걸어둔 프롬프트인데
+ *   「열람하기」가 뜨면 자기 것을 자기가 사는 화면이 된다. 서버가 본문을
+ *   안 내려주는 건 마찬가지라 내용 대신 「판매 중」이라고만 적는다.
  */
 
-export function PromptBlock({ prompt }: { prompt: Prompt }) {
+export function PromptBlock({ prompt, owned = false }: { prompt: Prompt; owned?: boolean }) {
   if (prompt.visibility === 'private') {
     return (
       <Row label="프롬프트">
-        <span className="text-sm text-mute">창작자가 공개하지 않았습니다</span>
+        <span className="text-sm text-mute">
+          {owned ? '비공개로 두었습니다' : '창작자가 공개하지 않았습니다'}
+        </span>
+      </Row>
+    )
+  }
+
+  if (prompt.visibility === 'for_sale' && owned) {
+    return (
+      <Row label="프롬프트">
+        <p className="text-sm text-ink-2">
+          판매 중입니다 ·{' '}
+          <b className="font-mono text-ink">{Number(prompt.price).toLocaleString()} T</b>
+        </p>
       </Row>
     )
   }

@@ -22,7 +22,6 @@ export function WalletNotice({ wallet }: { wallet: Wallet }) {
         >
           설치하기
         </a>
-        <span className="text-mute"> · 둘러보기와 투표는 지갑 없이 됩니다</span>
       </Bar>
     )
   }

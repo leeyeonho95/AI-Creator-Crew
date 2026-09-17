@@ -145,7 +145,7 @@ export default function MyWorksPage() {
                 styleName={nameOf(w.styleId)}
                 busy={hide.isPending || submit.isPending}
                 onToggleHidden={() => hide.mutate({ workId: w.workId, isHidden: !w.isHidden })}
-                onSubmit={() => submit.mutate(w.workId)}
+                onSubmit={() => submit.mutate({ workId: w.workId })}
               />
             ))}
           </ul>
@@ -220,13 +220,38 @@ function Row({
 
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <Link to={to.work(work.workId)} className="shrink-0">
+      {/* 올리면 **화면 가운데에 크게** 뜬다.
+          목록을 훑다가 눈에 걸린 한 점을 그 자리에서 본다 — 상세로 들어갔다
+          뒤로 나오는 왕복이 없다.
+
+          제자리에서 1.8배로 키워봤는데 80px 짜리가 144px 이 될 뿐이라
+          **여전히 무슨 그림인지 안 보였다.** 줄 안에서 키우는 한 아랫줄을
+          덮는 만큼이 한계다. 목록에서 빠져나와 화면 가운데에 건다.
+
+          ⚠ `fixed` 는 `transform` 이 걸린 조상이 있으면 그 조상 기준이
+            된다. 이 줄에는 transform 이 없어야 한다 */}
+      <Link
+        to={to.work(work.workId)}
+        className="group relative shrink-0"
+        aria-label={`작품 ${work.workId}`}
+      >
         <img
           src={work.thumbUrl}
           alt={`작품 ${work.workId}`}
-          className={`size-14 rounded-sm bg-sunken object-cover ${work.isHidden ? 'opacity-40' : ''}`}
+          className={`size-20 rounded-sm bg-sunken object-contain transition-shadow duration-200 group-hover:shadow-[0_10px_30px_rgba(46,37,33,0.3)] ${work.isHidden ? 'opacity-40' : ''}`}
           loading="lazy"
         />
+
+        {/* 미리보기. 지면을 눌러 어둡게 하고 그 위에 한 점만 남긴다.
+            마우스를 막으면 안 된다 — 덮인 채로 클릭이 안 먹으면 상세로
+            못 들어간다(`pointer-events-none`) */}
+        <span className="pointer-events-none fixed inset-0 z-50 hidden items-center justify-center bg-bg/85 p-8 group-hover:flex group-focus-visible:flex">
+          <img
+            src={work.thumbUrl}
+            alt=""
+            className="max-h-[82vh] max-w-[82vw] object-contain shadow-[0_20px_60px_rgba(46,37,33,0.35)]"
+          />
+        </span>
       </Link>
 
       <div className="min-w-0 flex-1">
