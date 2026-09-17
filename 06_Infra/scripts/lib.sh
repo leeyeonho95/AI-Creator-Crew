@@ -23,7 +23,14 @@ DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
 #
 # ml 은 여기 없다. 아래 CHECK_SERVICES 를 볼 것.
-APP_SERVICES="frontend backend chain-listener"
+APP_SERVICES="frontend backend chain-listener test"
+
+# dev 스택에만 올리는 서비스.
+#
+# test 는 API 를 실제로 호출해 DB 에 행을 남기는 도구다. 운영 스택에 두면
+# 누구든 열어서 운영 데이터를 만들 수 있다. 이미지는 dev·prod 모두 구워지지만
+# (빌드는 환경과 무관하다) 배포는 dev 에서만 한다.
+DEV_ONLY_SERVICES="test"
 
 # 배포하지 않고 테스트만 돌리는 대상.
 #
@@ -63,6 +70,7 @@ service_dir() {
         frontend)       echo '01_Frontend' ;;
         backend)        echo '02_Backend' ;;
         ml)             echo '05_ML' ;;
+        test)           echo '04_Test' ;;
         chain-listener) echo '03_Chain/listener' ;;
         contracts)      echo '03_Chain/contracts' ;;
         *) die "알 수 없는 서비스: $1" ;;
@@ -75,6 +83,7 @@ service_tagvar() {
         frontend)       echo 'FRONTEND_TAG' ;;
         backend)        echo 'BACKEND_TAG' ;;
         ml)             echo 'ML_TAG' ;;
+        test)           echo 'TEST_TAG' ;;
         chain-listener) echo 'LISTENER_TAG' ;;
         *) die "알 수 없는 서비스: $1" ;;
     esac
@@ -94,6 +103,21 @@ service_exists() {
 check_service_exists() {
     local dir; dir="$(service_dir "$1")"
     [ -f "${REPO_ROOT}/${dir}/package.json" ] || [ -f "${REPO_ROOT}/${dir}/requirements.txt" ]
+}
+
+# 이 환경에 배포해도 되는 서비스인가.
+#
+# service_exists() 와 분리해 둔다. 그쪽은 "구현됐는가"를 보고 이쪽은
+# "여기 올려도 되는가"를 본다. 하나로 합치면 prod 빌드에서 "Dockerfile 없음"
+# 이라는 틀린 메시지가 나와 한참 헤매게 된다.
+#
+# ENV_NAME 이 아직 정해지지 않았으면(changed-services.sh) 통과시킨다.
+# 실제 차단은 build.sh·deploy.sh 가 resolve_env 이후에 한다.
+deployable_here() {
+    case " ${DEV_ONLY_SERVICES} " in
+        *" $1 "*) [ "${ENV_NAME:-dev}" != prod ] ;;
+        *) return 0 ;;
+    esac
 }
 
 # ENV_NAME(dev|prod)을 받아 배포에 필요한 경로/이름을 전역으로 세팅한다.
@@ -262,4 +286,6 @@ running_app_services() {
 
 # 환경별 공개 포트. nginx 설정과 반드시 같은 값이어야 한다.
 frontend_port() { [ "$ENV_NAME" = prod ] && echo 3000 || echo 3010; }
+# test 는 dev 전용이라 환경 분기가 없다 (DEV_ONLY_SERVICES).
+test_port()     { echo 3020; }
 backend_port()  { [ "$ENV_NAME" = prod ] && echo 8080 || echo 8081; }

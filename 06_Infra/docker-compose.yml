@@ -256,6 +256,24 @@ services:
       minio:
         condition: service_started
 
+  # API 적재 점검 페이지. 정적 파일 하나를 nginx 로 띄운다.
+  #
+  # **dev 스택에만 배포된다.** scripts/lib.sh 의 DEV_ONLY_SERVICES 가 막는다.
+  # 실제 API 를 호출해 DB 에 행을 남기는 도구라 운영에 두면 안 된다.
+  #
+  # 백엔드를 직접 부르지 않는다. 브라우저가 같은 도메인의 /dev/api 로 호출하므로
+  # CORS 도 CSRF 쿠키 범위(dev 는 path=/dev)도 문제가 되지 않는다.
+  # 그래서 depends_on 도 없다 — 백엔드가 죽어 있어도 이 페이지는 떠야 한다.
+  # 오히려 그때 "백엔드가 응답하지 않는다"를 보여주는 것이 이 도구의 역할이다.
+  test:
+    image: a302/test:${TEST_TAG:-current}
+    build:
+      context: ../04_Test
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Seoul
+
   chain-listener:
     # profiles 가 붙은 서비스는 `compose up` 의 기본 대상에서 빠진다.
     # 되살릴 때는 이 두 줄을 지우고 lib.sh 의 APP_SERVICES 에 다시 넣는다.

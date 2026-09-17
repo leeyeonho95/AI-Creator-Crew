@@ -112,6 +112,11 @@ for svc in $APP_SERVICES; do
             # actuator 를 nginx 로 외부에 열지는 않는다. 여기서만 본다.
             wait_http 'backend' "$(backend_port)" '/actuator/health' || failed=1
             ;;
+        test)
+            # prod 에는 애초에 배포되지 않으므로 여기까지 오지 않는다
+            # (container_present 가 먼저 걸러낸다).
+            wait_http 'test' "$(test_port)" '/' || failed=1
+            ;;
         *)
             # ml 과 chain-listener 는 호스트 포트를 열지 않는다.
             # 컨테이너가 살아 있는지까지만 본다.

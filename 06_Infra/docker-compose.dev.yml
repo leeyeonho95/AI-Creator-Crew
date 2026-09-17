@@ -46,6 +46,14 @@ services:
       resources:
         limits: { memory: 1500M }
 
+  test:
+    # 호스트 nginx 가 /dev/test/ 로 프록시한다. 프론트 3010 · 백엔드 8081 과 같은 대역.
+    ports:
+      - "127.0.0.1:3020:80"
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
   chain-listener:
     deploy:
       resources:

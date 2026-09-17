@@ -42,7 +42,7 @@ Jenkins 컨테이너 (a302-infra)
 │   ├── plugins.txt              이미지에 굽는 플러그인 목록
 │   ├── casc/jenkins.yaml        전역 설정 (JCasC)
 │   └── README.md                Job·웹훅 설정 절차
-├── nginx/conf.d/app.conf        호스트 nginx 설정 사본
+├── nginx/conf.d/app.conf        호스트 nginx 설정 사본  (/dev/test/ 포함)
 ├── postgres/init/README.md      비워둔다. 스키마는 02_Backend 의 Flyway 가 관리
 └── scripts/
     ├── lib.sh                   공통 함수. 서비스↔디렉터리 대응의 유일한 출처
@@ -149,6 +149,7 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | `01_Frontend/**` | frontend |
 | `02_Backend/**` | backend |
 | `03_Chain/listener/**` | chain-listener |
+| `04_Test/**` | test — **dev 스택에만 배포된다** |
 | **`05_ML/**`** | **테스트만** — 배포하지 않는다 |
 | **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
@@ -429,6 +430,27 @@ gunzip -c pg16-$(date +%F).sql.gz | docker exec -i a302-dev-postgres-1 psql -U "
 
 Redis 는 해당 없다. 8 이 7 의 RDB/AOF 를 그대로 읽어서 컨테이너 재생성으로 끝난다.
 
+### dev 스택에만 올리는 서비스
+
+`04_Test` 는 API 를 실제로 호출해 DB 에 행을 남기는 점검 도구다.
+운영에 두면 주소를 아는 누구나 열어서 운영 데이터를 만들 수 있다.
+
+```bash
+# scripts/lib.sh
+DEV_ONLY_SERVICES="test"
+```
+
+`build.sh` 와 `deploy.sh` 가 `deployable_here()` 로 걸러낸다.
+`service_exists()` 와 일부러 나눠 두었다 — 그쪽은 "구현됐는가", 이쪽은
+"여기 올려도 되는가"를 본다. 하나로 합치면 prod 빌드에서
+**"Dockerfile 없음"이라는 틀린 메시지**가 나와 한참 헤매게 된다.
+
+`nginx/conf.d/app.conf` 에도 `/dev/test/` 만 있고 prod 경로는 없다.
+즉 두 겹으로 막힌다 — 배포되지 않고, 배포돼도 라우팅되지 않는다.
+
+`ENV_NAME` 이 정해지기 전(`changed-services.sh`)에는 통과시킨다.
+그 단계는 환경을 모르고, 실제 차단은 `resolve_env` 이후에 일어난다.
+
 ### 체인 설정이 바뀌었을 때
 
 `03_Chain` 이 배포 네트워크를 옮기거나 컨트랙트를 새로 배포하면
@@ -515,6 +537,7 @@ bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
 | backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /actuator/health` 가 200 (actuator 는 nginx 로 외부에 열지 않는다) |
 | ml | `05_ML/` | **배포하지 않는다.** 별도 호스트 예정. `pytest` 만 돈다 |
 | chain-listener | `03_Chain/listener/Dockerfile` | 포트 없음 |
+| test | `04_Test/Dockerfile` | **80 포트**. 정적 페이지. dev 만 |
 | contracts | `03_Chain/contracts/` | **Dockerfile 을 만들지 않는다.** `npm test` 가 통과하면 된다 |
 
 `.env` 를 이미지에 `COPY` 하지 않는다. 값은 compose가 환경변수로 주입한다.

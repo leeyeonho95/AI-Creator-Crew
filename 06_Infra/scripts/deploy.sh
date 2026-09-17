@@ -171,6 +171,7 @@ log "롤백 지점 기록: ${STATE_FILE}"
 deployed=''
 for svc in $SERVICES; do
     service_exists "$svc" || { warn "$svc: Dockerfile 없음 — 건너뜀"; continue; }
+    deployable_here "$svc" || { warn "$svc: ${ENV_NAME} 스택에는 배포하지 않는 서비스다 — 건너뜀"; continue; }
 
     # 빌드가 실제로 이미지를 만들었는지 확인한다.
     # 없는 이미지를 태그에 적으면 compose 가 레지스트리에서 pull 을 시도하다 실패한다.
