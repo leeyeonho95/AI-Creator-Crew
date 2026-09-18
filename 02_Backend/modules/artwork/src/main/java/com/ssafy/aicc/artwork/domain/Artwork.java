@@ -169,6 +169,17 @@ public class Artwork {
 		this.uploadExpiresAt = expiresAt;
 	}
 
+	public void changeHidden(boolean hidden, OffsetDateTime changedAt) {
+		if (status != ArtworkStatus.ACTIVE) {
+			throw new IllegalStateException("only active artwork can change visibility");
+		}
+		if (this.hidden == hidden) {
+			return;
+		}
+		this.hidden = hidden;
+		this.hiddenAt = hidden ? changedAt : null;
+	}
+
 	public Long getId() {
 		return id;
 	}

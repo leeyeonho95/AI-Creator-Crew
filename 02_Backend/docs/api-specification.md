@@ -484,6 +484,11 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 `{items,total,page,size}`이고 각 행은 `workId`, `thumbUrl`, 이미지 크기, `styleId`, `status`, Rating 요약,
 `isHidden`, `createdAt`을 담는다.
 
+`POST /api/users/me/works/{workId}/hidden`은 `{ "isHidden": true|false }`를 받아 본인의 `ACTIVE`
+작품만 숨기거나 다시 공개한다. 같은 상태의 반복 요청은 성공하며 `{ "isHidden": ... }`를 반환한다.
+숨긴 작품은 공개 갤러리와 투표 후보에서 제외되지만 기존 경기와 Rating은 유지된다. 다른 사용자의 작품은
+존재 여부를 노출하지 않고 `404 RESOURCE_NOT_FOUND`, 활성 상태가 아닌 작품은 `409 CONFLICT`를 반환한다.
+
 ### 4.4 AI Studio
 
 | Method | Path | 인증 | 계약 요약 |

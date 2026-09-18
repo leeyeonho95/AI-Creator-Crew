@@ -1,5 +1,7 @@
 package com.ssafy.aicc.artwork.service;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 
@@ -8,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.web.dto.MyArtworkListResponse;
 import com.ssafy.aicc.artwork.web.dto.MyArtworkResponse;
+import com.ssafy.aicc.artwork.web.dto.MyArtworkVisibilityResponse;
+import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -21,10 +25,19 @@ public class MyArtworkService {
 
 	private final MyArtworkQuery myArtworkQuery;
 	private final ArtworkImageUrlResolver imageUrlResolver;
+	private final ArtworkRepository artworkRepository;
+	private final Clock clock;
 
-	public MyArtworkService(MyArtworkQuery myArtworkQuery, ArtworkImageUrlResolver imageUrlResolver) {
+	public MyArtworkService(
+			MyArtworkQuery myArtworkQuery,
+			ArtworkImageUrlResolver imageUrlResolver,
+			ArtworkRepository artworkRepository,
+			Clock clock
+	) {
 		this.myArtworkQuery = myArtworkQuery;
 		this.imageUrlResolver = imageUrlResolver;
+		this.artworkRepository = artworkRepository;
+		this.clock = clock;
 	}
 
 	public MyArtworkListResponse getWorks(
@@ -94,6 +107,18 @@ public class MyArtworkService {
 						row.createdAt()))
 				.toList();
 		return new MyArtworkListResponse(items, result.total(), actualPage, pageSize);
+	}
+
+	@Transactional
+	public MyArtworkVisibilityResponse changeHidden(long creatorId, long artworkId, boolean hidden) {
+		var artwork = artworkRepository.findOwnedByIdForUpdate(artworkId, creatorId)
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		try {
+			artwork.changeHidden(hidden, OffsetDateTime.now(clock));
+		} catch (IllegalStateException exception) {
+			throw new BusinessException(CommonErrorCode.CONFLICT, "활성화된 작품만 공개 상태를 변경할 수 있습니다.");
+		}
+		return new MyArtworkVisibilityResponse(hidden);
 	}
 
 	private String normalize(String value, String defaultValue) {
