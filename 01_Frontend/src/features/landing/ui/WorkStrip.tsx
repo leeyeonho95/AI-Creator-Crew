@@ -25,14 +25,21 @@ import type { RankRow } from '@/shared/api/schema'
  * 시작하는 자리가 내려간다. 그림만 둔다.
  * ⚠ 그 링크가 **지면에서 갤러리로 가는 유일한 길**이었다(네브바 말고는).
  *
- * ── 남은 화면을 다 쓴다 ───────────────────────────────────
+ * ── 한 화면을 통째로 쓴다 ─────────────────────────────────
  *
- * 액자를 300px 로 못박아 두면 넓은 화면에서 작품이 작아 첫인상이 안 산다.
- * 그래서 **남은 화면 높이를 재서 액자를 거기에 맞춘다.** 위로는 네브바와
- * 제호와 라벨 줄이, 아래로는 여백이 먹고 남는 만큼이 액자다.
+ * 제호 아래에 남는 높이를 재서 액자를 맞췄었다. 그러면 **제호와 전시가
+ * 한 화면을 나눠 가져서 둘 다 어중간했다** — 걸린 그림이 240px 로 쪼그라들고
+ * 랜딩의 주인공이 로고도 그림도 아닌 것이 됐다.
  *
- * 제호가 위에 서 있는 동안에는 그만큼 액자가 작아진다. 제호를 빼면 저절로
- * 커진다 — 숫자를 고칠 데가 없다.
+ * 이제 제 화면을 갖는다. 칸 높이를 CSS 가 정하고(`h-[calc(100dvh-…)]`)
+ * 액자는 그 안에 맞춘다.
+ *
+ * ⚠ **칸 높이를 내용이 정하게 두면 안 된다.** 액자 크기를 「남은 높이」로
+ *   재는데 그 높이가 액자 때문에 늘어나면 서로 물고 늘어진다. 칸은 CSS 로
+ *   못박고 액자만 그 안에서 줄인다.
+ *
+ * ⚠ `vh` 가 아니라 `dvh` 다. 휴대폰 주소창이 접히고 펴질 때 `vh` 는
+ *   안 따라와서 액자가 화면 밖으로 밀린다.
  *
  * ── 저 혼자 흐른다 ────────────────────────────────────────
  *
@@ -47,9 +54,9 @@ import type { RankRow } from '@/shared/api/schema'
  *  넓어 보인다. 위를 620 으로 막은 이유 — 세로로 아주 긴 화면에서 액자
  *  하나가 지면을 다 먹고 옆 작품이 안 보인다. 「줄」로 안 읽힌다 */
 const BOX_MIN = 240
-const BOX_MAX = 620
-/** 액자 아래에 남겨둘 자리. 다음 칸이 있다는 걸 눈치채게 하는 정도만 */
-const BOTTOM_ROOM = 72
+const BOX_MAX = 720
+/** 액자 위아래로 남겨둘 자리. 액자가 칸에 꽉 차면 벽이 아니라 상자가 된다 */
+const BOTTOM_ROOM = 96
 /** 한 점이 지나가는 데 걸리는 시간. 작품이 늘면 그만큼 길어진다 */
 const SECONDS_PER_WORK = 6
 
@@ -57,24 +64,25 @@ export function WorkStrip({ works }: { works: RankRow[] }) {
   const rail = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState(BOX_MIN)
 
-  /* 걸린 줄이 시작하는 자리에서 화면 아래까지가 쓸 수 있는 높이다.
-     **위에서부터 더하지 않고 실제 위치를 잰다** — 네브바 높이·여백·라벨 줄을
-     산수로 쌓으면 그중 하나만 바뀌어도 어긋난다 */
+  /* 칸이 CSS 로 정해진 높이를 갖는다. 그 안에 액자를 맞춘다.
+     전에는 줄이 시작하는 **문서 위치**를 재서 화면 아래까지를 썼는데,
+     제호가 제 화면을 갖게 되면서 그 값이 음수가 됐다 — 액자가 최소값으로
+     주저앉았다. 이제는 칸 자신의 높이만 본다 */
   useEffect(() => {
     const el = rail.current
     if (!el) return
     const measure = () => {
-      const rect = el.getBoundingClientRect()
-      const byHeight = window.innerHeight - (rect.top + window.scrollY) - BOTTOM_ROOM
+      const byHeight = (el.parentElement?.clientHeight ?? 0) - BOTTOM_ROOM
       /* **폭으로도 깎는다.** 높이만 보면 휴대폰에서 액자 하나가 화면보다
          넓어져서 가로로 잘린다 — 줄 전체가 `overflow-hidden` 이라 잘린 줄도
          모른다. 액자는 줄 폭을 넘지 않는다 */
-      const byWidth = rect.width
+      const byWidth = el.getBoundingClientRect().width
       setBox(Math.max(BOX_MIN, Math.min(BOX_MAX, byHeight, byWidth)))
     }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    if (el.parentElement) ro.observe(el.parentElement)
     /* 창을 세로로만 줄이면 ResizeObserver 가 안 깨어난다 — 줄의 폭은 그대로라서 */
     window.addEventListener('resize', measure)
     return () => {
@@ -93,10 +101,11 @@ export function WorkStrip({ works }: { works: RankRow[] }) {
   const area = works.reduce((min, w) => Math.min(min, commonArea(w, w, inner)), Infinity)
 
   return (
-    <section className="border-t border-line">
+    /* 제 화면을 갖는다. 6rem 은 네브바와 지면 위쪽 여백 몫이다 — 실측값이다 */
+    <section className="flex h-[calc(100dvh-6rem)] items-center border-t border-line">
       {/* 넘치는 것은 숨긴다. 가로 스크롤 막대가 보이면 흐르는 게 아니라
           밀어야 하는 것으로 읽힌다 */}
-      <div ref={rail} className="arc-marquee-hold overflow-hidden pb-10">
+      <div ref={rail} className="arc-marquee-hold w-full overflow-hidden">
         <ul
           className="arc-marquee flex w-max items-start gap-6"
           style={

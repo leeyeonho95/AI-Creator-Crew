@@ -55,15 +55,22 @@ import { PATH } from '@/shared/config/routes'
 export function Masthead() {
   return (
     /* 가운데 맞춤이 아니라 **키를 맞춘다.** 오른쪽이 글이 아니라 문이 되면서
-       높이가 로고를 따라가야 한 줄로 읽힌다 */
-    <header className="grid items-stretch gap-6 py-2 sm:grid-cols-2 sm:gap-12">
+       높이가 로고를 따라가야 한 줄로 읽힌다.
+
+       **한 화면을 통째로 쓴다.** 제호와 전시 줄이 한 화면에 같이 있으니
+       둘 다 어중간했다 — 로고는 화면 위쪽에 눌려 있고 걸린 그림은 남은
+       높이만 받아서 작았다. 제호에서 한 번, 전시에서 한 번 멈추게 한다.
+
+       `dvh` 를 쓴다. 휴대폰 주소창이 접히고 펴질 때 `vh` 는 안 따라와서
+       화면이 덜컥거린다. 6rem 은 네브바와 지면 위쪽 여백 몫이다 — 실측값이다 */
+    <header className="grid min-h-[calc(100dvh-6rem)] items-center gap-6 py-2 sm:grid-cols-2 sm:gap-12">
       {/* alt 에 부제까지 넣는다. 이미지가 못 뜨면 여기가 제호를 대신한다 */}
       <img
         src="/brand/arkk-logo.gif"
         alt="아크크 — AI CREATOR CREW"
         width={692}
         height={322}
-        className="block w-full max-w-lg select-none self-center"
+        className="block w-full max-w-2xl select-none justify-self-center self-center"
         // 첫 화면의 가장 큰 그림이다. 늦게 뜨면 제호가 비어 보인다
         fetchPriority="high"
         decoding="async"
