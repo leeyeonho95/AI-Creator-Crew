@@ -472,7 +472,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/users/me/works` | USER | 본인 작품과 분석 상태 |
+| GET | `/api/users/me/works` | USER | 본인의 `ACTIVE` 작품과 Rating 요약 |
 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
 | GET | `/api/works/{workId}/analysis` | 소유자 | 분석 job 상태, 태그, 재시도 가능 여부 |
 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |

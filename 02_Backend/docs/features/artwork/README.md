@@ -22,7 +22,14 @@
 
 [artwork 연동 계획](../evaluation/artwork-integration.md)이 후보 조회 쿼리, 이미지 URL 수명, 창작자 DTO 형태, gallery에 요청할 항목(D19, Rating 필드 채우기)을 정리한다.
 
+## 내 작품 관리
+
+`GET /api/users/me/works`와 `POST /api/users/me/works/{workId}/hidden`이 구현되어 있다. 목록은
+Evaluation의 Rating 공개 기준을 사용하며, 숨김 작품은 공개 갤러리와 투표 후보에서 제외한다. 요청·응답,
+동시성 처리와 현재 Studio·AI 상태 모델의 제한은 [내 작품 관리 API](my-artworks.md)에 정리한다.
+
 ## 읽을 곳
 
 - 브랜치 인수 문서: `docs/handoff/S15P21A302-176-next-session.md` (해당 브랜치)
 - 갤러리 API 초안: [api-specification.md](../../api-specification.md) 4.2, 4.3
+- 내 작품 관리: [my-artworks.md](my-artworks.md)
