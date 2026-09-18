@@ -1,6 +1,32 @@
 # A302 블록체인 프로젝트
 ## 주제: 
 
+## 📚 문서
+
+프로젝트 전체에 걸치는 문서는 **[`docs/`](./docs/README.md)** 에 모은다.
+한 파트 안에서만 쓰는 문서는 그 파트 폴더에 둔다.
+
+| 문서 | 내용 |
+| --- | --- |
+| [docs/구현현황.md](./docs/구현현황.md) | **어디까지 붙었는지.** 파트별·기능별 반영 현황과 남은 작업 |
+| [docs/API_명세서.md](./docs/API_명세서.md) | **Backend·ML 전체 endpoint 명세**와 서비스 간 불일치 현황 |
+| [docs/기능목록.md](./docs/기능목록.md) | 기능 117개와 우선순위(P0~P3) |
+| [docs/README.md](./docs/README.md) | 설계 문서 안내 |
+
+파트별 문서는 각 폴더의 README에서 시작한다.
+
+| 파트 | 문서 |
+| --- | --- |
+| Frontend | [01_Frontend/README.md](./01_Frontend/README.md) |
+| Backend | [02_Backend/README.md](./02_Backend/README.md) · 상세 [02_Backend/docs/](./02_Backend/docs/README.md) |
+| Chain | [03_Chain/README.md](./03_Chain/README.md) · 상세 [03_Chain/docs/](./03_Chain/docs/) |
+| Test | [04_Test/README.md](./04_Test/README.md) |
+| ML | [05_ML/README.md](./05_ML/README.md) |
+| Infra | [06_Infra/README.md](./06_Infra/README.md) |
+
+> API 경로나 상태를 바꾸면 [02_Backend/docs/api-specification.md](./02_Backend/docs/api-specification.md)
+> 와 [docs/API_명세서.md](./docs/API_명세서.md) 를 **함께** 고친다. 한쪽만 고치면 다음 사람이 틀린 쪽을 본다.
+
 ## ☀️ Morning Routine
 ```
 git fetch

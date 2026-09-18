@@ -7,6 +7,8 @@ import com.ssafy.aicc.common.error.ErrorCode;
 public enum ArtworkErrorCode implements ErrorCode {
 
 	UPLOAD_EXPIRED(HttpStatus.GONE, "업로드 가능 시간이 만료되었습니다."),
+	UPLOAD_ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 업로드가 완료된 작품입니다."),
+	UPLOAD_NOT_REFRESHABLE(HttpStatus.CONFLICT, "업로드 URL을 재발급할 수 없는 작품 상태입니다."),
 	UPLOAD_OBJECT_NOT_FOUND(HttpStatus.CONFLICT, "업로드된 이미지 파일을 찾을 수 없습니다."),
 	UPLOAD_DECLARATION_MISMATCH(HttpStatus.CONFLICT, "업로드된 파일이 사전 등록 정보와 일치하지 않습니다."),
 	FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "이미지 파일은 10MB 이하여야 합니다."),
