@@ -23,10 +23,39 @@ public interface RewardPort {
 	record RewardOutcome(long tokensEarned, long tokenBalance, String withheldReason) {
 
 		public static final String NOT_CONNECTED = "REWARD_NOT_CONNECTED";
+		public static final String WALLET_NOT_LINKED = "WALLET_NOT_LINKED";
+		public static final String REWARD_PENDING = "REWARD_PENDING";
+		public static final String REWARD_FAILED = "REWARD_FAILED";
+		public static final String REWARD_STATUS_UNKNOWN = "REWARD_STATUS_UNKNOWN";
+		public static final String DAILY_REWARD_CAP_EXCEEDED = "DAILY_REWARD_CAP_EXCEEDED";
 
 		/** Token 연동 전 기본값. */
 		public static RewardOutcome notConnected() {
 			return new RewardOutcome(0L, 0L, NOT_CONNECTED);
+		}
+
+		public static RewardOutcome walletNotLinked() {
+			return new RewardOutcome(0L, 0L, WALLET_NOT_LINKED);
+		}
+
+		public static RewardOutcome pending() {
+			return new RewardOutcome(0L, 0L, REWARD_PENDING);
+		}
+
+		public static RewardOutcome failed() {
+			return new RewardOutcome(0L, 0L, REWARD_FAILED);
+		}
+
+		public static RewardOutcome unknown() {
+			return new RewardOutcome(0L, 0L, REWARD_STATUS_UNKNOWN);
+		}
+
+		public static RewardOutcome dailyCapExceeded() {
+			return new RewardOutcome(0L, 0L, DAILY_REWARD_CAP_EXCEEDED);
+		}
+
+		public static RewardOutcome confirmed(int completedPairs) {
+			return new RewardOutcome(Math.multiplyExact(completedPairs, 2L), 0L, null);
 		}
 	}
 }

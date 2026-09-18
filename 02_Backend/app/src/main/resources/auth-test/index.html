@@ -70,19 +70,26 @@
     code { padding: 2px 5px; border-radius: 4px; background: #eef1f5; }
     @media (max-width: 760px) { .login-grid, .logs, .form-grid, .work-result { grid-template-columns: 1fr; } .form-grid .full { grid-column: auto; } .status-card { align-items: flex-start; flex-wrap: wrap; } }
   </style>
+  <link rel="stylesheet" href="/dev/assets/test-ui.css">
 </head>
 <body>
   <h1>AICC 로컬 기능 확인</h1>
   <p class="subtitle">로그인부터 작품 업로드, Storage 저장, 공개 목록과 상세 이미지 표시까지 직접 확인합니다.</p>
-  <p><a class="button secondary" href="/dev/blockchain-test">지갑·블록체인 검증 페이지 열기</a></p>
+  <nav class="dev-nav" aria-label="로컬 검증 페이지">
+    <a class="dev-nav-link active" href="/dev/auth-test" aria-current="page"><span>01</span>로그인·작품</a>
+    <a class="dev-nav-link" href="/dev/blockchain-test"><span>02</span>지갑 연결</a>
+    <a class="dev-nav-link" href="/dev/play-test"><span>03</span>투표→보상</a>
+  </nav>
   <div id="oauth-banner" class="result-banner" hidden></div>
-  <section id="auth-loading" class="panel">현재 로그인 상태를 확인하는 중입니다.</section>
-  <section id="logged-out" class="panel" hidden>
+  <section id="auth-loading" class="panel" data-test="검증 01 · 인증 상태">현재 로그인 상태를 확인하는 중입니다.</section>
+  <section id="logged-out" class="panel" data-test="검증 01 · 로그인" hidden>
+    <h2>인증 제공자 로그인</h2>
+    <p class="hint">원하는 인증 방식으로 로그인한 뒤 발급된 인증 쿠키와 사용자 생성을 확인합니다.</p>
     <div class="login-grid">
       <div class="login-card">
         <h2>SSAFY 로그인</h2>
         <p>실제 SSAFY 계정과 OAuth callback 왕복을 검증합니다.</p>
-        <a class="button ssafy wide" id="ssafy-login" href="/api/auth/ssafy/login">SSAFY 계정으로 로그인</a>
+        <a class="button wide" id="ssafy-login" href="/api/auth/ssafy/login">SSAFY 계정으로 로그인</a>
       </div>
       <div class="login-card">
         <h2>Google 로그인</h2>
@@ -92,7 +99,7 @@
       <div class="login-card">
         <h2>Kakao 로그인</h2>
         <p>Kakao OAuth와 사용자 정보 조회를 검증합니다.</p>
-        <a class="button wide" id="kakao-login" href="/api/auth/kakao/login" style="background:#fee500;color:#191919">Kakao 계정으로 로그인</a>
+        <a class="button wide" id="kakao-login" href="/api/auth/kakao/login">Kakao 계정으로 로그인</a>
       </div>
       <div class="login-card">
         <h2>Local 로그인</h2>
@@ -106,7 +113,7 @@
       </div>
     </div>
   </section>
-  <section id="logged-in" class="panel" hidden>
+  <section id="logged-in" class="panel" data-test="검증 01 · 로그인 결과" hidden>
     <div class="status-card">
       <div id="user-avatar" class="avatar">U</div>
       <div class="status-copy">
@@ -117,8 +124,11 @@
       <button class="danger" id="logout">로그아웃</button>
     </div>
   </section>
-  <section class="panel">
+  <section class="panel compact-panel" data-test="계정 관리">
     <h2>사용자 API 테스트</h2>
+    <details class="collapsible">
+      <summary>닉네임 변경·토큰 갱신 도구 펼치기</summary>
+      <div class="collapsible-body">
     <div class="tools">
       <div class="field">
         <label for="nickname">닉네임</label>
@@ -131,10 +141,22 @@
       <button class="secondary" id="check-me">현재 사용자 조회</button>
       <button class="secondary" id="refresh">토큰 갱신</button>
     </div>
+      </div>
+    </details>
   </section>
-  <section id="artwork-panel" class="panel" hidden>
-    <h2>작품 업로드</h2>
-    <p class="hint">이미지를 Backend가 아닌 Presigned URL로 MinIO에 직접 전송하고, 완료 후 작품 목록과 상세를 다시 조회합니다.</p>
+  <section id="artwork-panel" class="panel" data-test="작품 현황 및 업로드" hidden>
+    <h2>내 작품 현황</h2>
+    <p class="hint">공개 갤러리 최근 100개 중 현재 로그인 사용자의 작품을 바로 집계합니다.</p>
+    <div class="summary-grid">
+      <div class="summary-item"><span>내 공개 작품</span><strong id="my-work-count">조회 중</strong></div>
+      <div class="summary-item"><span>스타일별 작품</span><strong id="my-style-counts">조회 중</strong></div>
+      <div class="summary-item"><span>집계 범위</span><strong>최근 100개</strong></div>
+    </div>
+    <div class="tool-actions"><button class="secondary" id="load-gallery">내 작품 다시 조회</button></div>
+    <details class="collapsible">
+      <summary>새 작품 업로드 입력 펼치기</summary>
+      <div class="collapsible-body">
+    <p class="hint">제목·스타일·이미지를 입력하면 Presigned URL을 통해 MinIO에 저장하고 실제 작품 API로 등록합니다.</p>
     <div class="form-grid">
       <div class="field">
         <label for="work-title">제목</label>
@@ -178,7 +200,7 @@
       </div>
       <div class="field">
         <label for="hashtags">Hashtag</label>
-        <input id="hashtags" value="로컬확인,업로드" placeholder="쉼표로 구분, 최대 10개">
+        <input id="hashtags" placeholder="선택 입력 · 쉼표로 구분, 최대 10개">
       </div>
       <div class="field full">
         <label for="work-file">이미지 파일</label>
@@ -190,7 +212,6 @@
     <div class="tool-actions">
       <button id="upload-work">작품 업로드 실행</button>
       <button class="secondary" id="reload-styles">Style 다시 조회</button>
-      <button class="secondary" id="load-gallery">갤러리 조회</button>
     </div>
     <ol class="steps">
       <li id="step-prepare" class="step">1. 작품 등록 준비</li>
@@ -207,7 +228,6 @@
         <pre id="work-detail-result"></pre>
       </div>
     </div>
-    <div id="gallery" class="gallery"></div>
     <details>
       <summary>DB와 MinIO에서 직접 확인할 내용</summary>
       <p class="hint">MinIO Console <a href="http://localhost:9001" target="_blank" rel="noreferrer">http://localhost:9001</a>의 <code>aicc-artworks</code> bucket에서 <code>works/{사용자 ID}/</code> 경로를 확인합니다.</p>
@@ -217,13 +237,17 @@ SELECT at.artwork_id, t.id, t.category, t.code, t.display_name
 FROM artwork_tags at JOIN tags t ON t.id = at.tag_id
 ORDER BY at.artwork_id DESC, t.id;</pre>
     </details>
+      </div>
+    </details>
+    <h2 style="margin-top:20px!important">내 공개 작품</h2>
+    <div id="gallery" class="gallery"></div>
   </section>
   <section class="logs">
-    <div class="panel">
+    <div class="panel diagnostics" data-test="진단 · 마지막 응답">
       <div class="log-head"><strong>마지막 API 응답</strong></div>
       <pre id="api-result">아직 호출하지 않음</pre>
     </div>
-    <div class="panel">
+    <div class="panel diagnostics" data-test="진단 · 복사용 로그">
       <div class="log-head">
         <strong>복사용 진단 로그</strong>
         <button class="secondary" id="copy-log">로그 복사</button>
@@ -239,6 +263,7 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
     const callbackProvider = params.get('provider');
     const providerStorageKey = 'aicc-auth-test-provider';
     let stylesLoaded = false;
+    let currentUser = null;
     let selectedImage = null;
 
     function record(event, data = {}) {
@@ -255,6 +280,7 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
     }
 
     function showLoggedOut() {
+      currentUser = null;
       document.querySelector('#auth-loading').hidden = true;
       document.querySelector('#logged-in').hidden = true;
       document.querySelector('#logged-out').hidden = false;
@@ -262,6 +288,7 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
     }
 
     function showLoggedIn(user) {
+      currentUser = user;
       document.querySelector('#auth-loading').hidden = true;
       document.querySelector('#logged-out').hidden = true;
       document.querySelector('#logged-in').hidden = false;
@@ -273,6 +300,7 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
       document.querySelector('#user-details').textContent = `ID ${user.id} · ${user.role} · ${user.status}`;
       document.querySelector('#nickname').value = user.nickname || '';
       if (!stylesLoaded) loadStyles();
+      loadGallery();
     }
 
     function showApiResult(output, ok) {
@@ -417,11 +445,20 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
     }
 
     async function loadGallery(expectedWorkId = null) {
-      const result = await callApi('gallery-response', '/api/works?sort=recent&limit=20');
+      const result = await callApi('gallery-response', '/api/works?sort=recent&limit=100');
       const gallery = document.querySelector('#gallery');
       gallery.replaceChildren();
       if (!result.ok || !Array.isArray(result.body?.data?.items)) return result;
-      result.body.data.items.forEach(work => {
+      const works = currentUser
+        ? result.body.data.items.filter(work => String(work.creator?.userId) === String(currentUser.id))
+        : [];
+      const byStyle = new Map();
+      works.forEach(work => byStyle.set(String(work.styleId), (byStyle.get(String(work.styleId)) ?? 0) + 1));
+      document.querySelector('#my-work-count').textContent = `${works.length}개`;
+      document.querySelector('#my-style-counts').textContent = byStyle.size
+        ? [...byStyle.entries()].map(([style, count]) => `ID ${style}: ${count}`).join(' · ')
+        : '없음';
+      works.forEach(work => {
         const card = document.createElement('article');
         card.className = 'work-card';
         const image = document.createElement('img');
@@ -448,8 +485,8 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
         card.append(image, caption, actions);
         gallery.append(card);
       });
-      if (expectedWorkId && !result.body.data.items.some(work => work.workId === expectedWorkId)) {
-        return { ...result, ok: false, message: '최신 20개 갤러리 목록에서 방금 올린 작품을 찾지 못했습니다.' };
+      if (expectedWorkId && !works.some(work => String(work.workId) === String(expectedWorkId))) {
+        return { ...result, ok: false, message: '최근 100개 공개 갤러리에서 방금 올린 작품을 찾지 못했습니다.' };
       }
       return result;
     }

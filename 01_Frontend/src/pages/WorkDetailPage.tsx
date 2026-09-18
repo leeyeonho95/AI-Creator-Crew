@@ -7,6 +7,7 @@ import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import { PromptBlock } from '@/features/gallery/ui/PromptBlock'
 import { TIER_TEXT } from '@/shared/ui/TierBadge'
 import { tierOf } from '@/shared/lib/rating'
+import { usePurchasePrompt } from '@/features/gallery/model/usePurchasePrompt'
 import NotFoundPage from './NotFoundPage'
 
 /* SC-05 작품 상세.
@@ -19,6 +20,9 @@ export default function WorkDetailPage() {
   const { id } = useParams()
   const work = useWorkDetail(id)
   const styles = useStyles()
+  /* 구매는 지갑 서명 두 번과 확정 대기다. PromptBlock 은 표시만 하고
+     로직은 여기 둔다 — 화면을 고칠 때 로직이 딸려오지 않게 */
+  const buy = usePurchasePrompt()
 
   if (work.isPending) return <Skeleton />
   if (work.isError || !work.data) return <NotFoundPage />
@@ -28,6 +32,19 @@ export default function WorkDetailPage() {
   const measuring = w.rating === null
   /* 작품 비율. 열 폭을 여기서 뽑는다 — 아래 주석 참조 */
   const ratio = w.height > 0 ? w.width / w.height : 1
+
+  /* 판매 중일 때만 살 수 있다. 여기서 한 번 좁혀둬야 price 를 꺼낼 수 있다 —
+     JSX 안에서 좁히면 클로저를 건너면서 타입이 풀린다.
+
+     **내 작품이면 살 일이 없다.** 핸들러부터 안 만들어서 버튼이 열릴 길을
+     막는다 — PromptBlock 이 `owned` 로 한 번 더 막지만 로직 쪽에서도 닫는다.
+
+     ⚠ `prompt.price` 는 **문자열**이다(스키마가 `transform(String)`). 서버가
+       BigDecimal 을 문자열로 내려서 정밀도를 안 잃게 하려는 것이다. 반면
+       `purchase` 는 number 를 받으므로 여기서 바꾼다. 안 바꾸면 `tsc -b` 가
+       TS2345 로 떨어진다 — `npm run build` 가 tsc 를 먼저 돌려서 빌드가 멈춘다 */
+  const forSale = !w.isMine && w.prompt.visibility === 'for_sale' ? w.prompt : null
+  const onPurchase = forSale ? () => void buy.purchase(w.workId, Number(forSale.price)) : undefined
 
   return (
     /* **폭을 묶지 않는다.** max-w-6xl(1152) 에 가둬 두면 작품 열이 734px 에서
@@ -166,7 +183,13 @@ export default function WorkDetailPage() {
           {/* **내 작품에는 사는 칸을 안 띄운다.** 판매로 걸어둔 프롬프트라도
               주인에게는 파는 물건이 아니라 자기가 쓴 글이다.
               「열람하기」가 보이면 자기 것을 자기가 사는 화면이 된다 */}
-          <PromptBlock prompt={w.prompt} owned={w.isMine} />
+          <PromptBlock
+            prompt={w.prompt}
+            owned={w.isMine}
+            onPurchase={onPurchase}
+            busy={buy.phase !== 'idle' && buy.phase !== 'failed' && buy.phase !== 'done'}
+            error={buy.error}
+          />
 
           {w.creator.isMentor && (
             <Link to={to.mentorAsk(w.creator.userId)} className="block">
