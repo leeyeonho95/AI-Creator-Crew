@@ -40,9 +40,13 @@ class ArtworkCatalogApiTests {
 		assignTag(hiddenArtworkId, styleId, true);
 		assignTag(pendingArtworkId, styleId, true);
 
+		// 활성 화풍은 7종이다. V10 이 style-7(사이버·SF)·style-8(빈티지·레트로)을
+		// active = false 로 내리고 pixel-art 를 추가했다(a3cf54b).
+		// 행을 지우지 않고 비활성화만 했으므로 과거 작품의 태그 참조는 그대로 살아 있고,
+		// GET /api/styles 는 active 인 것만 돌려준다.
 		mockMvc.perform(get("/api/styles"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data", hasSize(8)))
+				.andExpect(jsonPath("$.data", hasSize(7)))
 				.andExpect(jsonPath("$.data[0].name").value("사실적"))
 				.andExpect(jsonPath("$.data[0].slug").value("style-1"))
 				.andExpect(jsonPath("$.data[0].sortOrder").value(0))
