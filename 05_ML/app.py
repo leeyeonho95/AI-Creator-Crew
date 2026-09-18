@@ -3,7 +3,7 @@
 
 기능마다 패키지를 하나씩 두고 여기서는 **라우터를 모으기만** 한다.
     tagging/   자동 태깅   (화풍·주제·유해)
-    coaching/  AI 코칭     (예정 — 되묻기·번역·조립)
+    coaching/  AI 코칭     (되묻기 · 한->영 변환 · 프롬프트 조립)
 
 DB 에 직접 붙지 않는다 (compose 가 접속정보를 주지 않는다).
 
@@ -14,6 +14,7 @@ DB 에 직접 붙지 않는다 (compose 가 접속정보를 주지 않는다).
 from fastapi import FastAPI
 
 import config
+from coaching import router as coaching_router
 from tagging import router as tagging_router
 
 app = FastAPI(title="aI love it — AI 서버", version=config.SCHEMA_VERSION)
@@ -25,9 +26,11 @@ if config.ALLOW_CORS:
                        allow_headers=["Content-Type", "X-Internal-Key"], max_age=600)
 
 app.include_router(tagging_router.router)
+app.include_router(coaching_router.router)
 
 
 @app.get("/health")
 def health():
     return {"ok": True, "schema_version": config.SCHEMA_VERSION,
-            "backend": config.BACKEND, "loaded": tagging_router.loaded()}
+            "backend": config.BACKEND, "loaded": tagging_router.loaded(),
+            "llm": {"url": config.OLLAMA_URL, "model": config.OLLAMA_MODEL}}
