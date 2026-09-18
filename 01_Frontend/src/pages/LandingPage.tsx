@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
@@ -20,7 +21,7 @@ import { WorkStrip } from '@/features/landing/ui/WorkStrip'
  *
  * 순서에 이유가 있다.
  *
- *   제호    이름을 각인시킨다. 로고가 곧 미술관 입구다
+ *   제호    무엇을 하는 곳인지 말하고, 옆에 문을 세운다
  *   전시    무엇이 좋은 그림인지 먼저 보여준다. 설명보다 빠르다
  *   걸음    여기서 무슨 일이 벌어지는지 셋으로 말한다
  *   체험    알고 나서 직접 골라보게 한다. 해보면 남는다
@@ -48,41 +49,51 @@ import { WorkStrip } from '@/features/landing/ui/WorkStrip'
  * 여백도 나눈다. 보여주는 칸(전시·체험)은 넓게, 읽는 칸은 좁게.
  */
 
-/* 세 걸음. **읽고 끝나지 않게 각 줄에서 바로 갈 수 있다.**
+/* 세 걸음. **원판 자체가 길이다.**
  *
- * 전에는 설명만 세 줄 있었다. 「올린다」를 읽고 나서 올리려면 위로 올라가
- * 네브바를 찾아야 했다 — 마음이 생긴 자리에서 길이 끊겼다.
+ * 전에는 원판 아래에 「올리러 가기」 버튼이 따로 있었다. 원판은 읽는
+ * 것이고 버튼은 누르는 것이라, **누를 수 있는 것이 한 칸에 둘**이었다 —
+ * 원판에 손을 올려도 아무 일이 안 일어나서 누르는 것으로 안 읽혔다.
+ * 지금은 원판이 링크다. 버튼을 없앤 자리에 설명이 들어온다.
  *
- * 태그는 **자동 분류가 뭘 하는지 보여주는 예시**다. 「스타일이 자동으로
- * 분류됩니다」만 읽으면 무슨 스타일이 있는지 모른다. 서버에서 부르지 않고
- * 적어둔다 — 여기는 맞는 개수를 세는 자리가 아니라 감을 주는 자리다. */
+ * `mark` 는 **AI Creator Crew 의 머리글자**다. 셋이라 A·C·C 가 딱 맞는다.
+ * 원판 뒤에 아주 옅게 깔아서 제목을 방해하지 않는다 — 읽는 글자가 아니라
+ * 종이에 찍힌 무늬다. 그래서 `aria-hidden` 이다.
+ *
+ * ⚠ 걸음이 넷이 되면 이 장치가 깨진다. 「ARKK」의 네 글자로 갈지
+ *   무늬를 걷을지 그때 정할 것. 억지로 한 글자 더 붙이지는 말 것.
+ */
 const STEPS = [
   {
-    n: '1',
-    title: '올린다',
-    desc: 'AI로 만든 이미지를 올리면 스타일이 자동으로 분류됩니다',
-    tags: ['사실적', '애니', '수채화', '픽셀아트'],
+    n: '01',
+    mark: 'A',
+    title: 'AI 이미지 업로드',
+    desc: '스튜디오 혹은 개별 생성형 AI로 만든 이미지를 갤러리에 올리면 스타일이 자동으로 분류됩니다',
     cta: '올리러 가기',
     to: PATH.UPLOAD,
   },
   {
-    n: '2',
-    title: '겨룬다',
-    desc: '이름도 팔로워도 안 보이는 상태로 1대1로 붙습니다',
+    n: '02',
+    mark: 'C',
+    title: '이미지 대결',
+    desc: '자동 분류된 스타일 내에서 오로지 사진만으로 경쟁합니다',
     cta: '투표하러 가기',
     to: PATH.PLAY,
   },
   {
-    n: '3',
-    title: '실력을 안다',
-    desc: '레이팅이 쌓이고, 왜 졌는지를 데이터로 돌려받습니다',
-    cta: '순위 보기',
-    to: PATH.RANK,
+    n: '03',
+    mark: 'C',
+    title: '멘토 피드백',
+    desc: '업로드한 사진을 원하는 멘토 혹은 AI에게 피드백 받습니다',
+    cta: '멘토 만나러 가기',
+    to: PATH.MENTOR,
   },
 ] as const
 
 export default function LandingPage() {
   const { isLoggedIn } = useSession()
+  const [mascotArrived, setMascotArrived] = useState(false)
+  const finishMascotEntrance = useCallback(() => setMascotArrived(true), [])
   const top = useQuery({
     queryKey: ['rank', 'preview'],
     queryFn: () => request('/rankings/works', RankPageSchema, { query: { limit: 8 } }),
@@ -93,9 +104,9 @@ export default function LandingPage() {
     /* 문은 `main.tsx` 가 연다 — 랜딩만이 아니라 **어디로 들어와도** 한 번
        지나야 하기 때문이다. 지나고 나면 제호의 아치가 그 문이다 */
     <div>
-      <Masthead />
+      <Masthead onMascotExit={finishMascotEntrance} />
 
-      <WorkStrip works={top.data?.items ?? []} />
+      <WorkStrip works={top.data?.items ?? []} mascotArrived={mascotArrived} />
 
       {/* 단계 — **가로로 놓인 원판 셋.**
 
@@ -112,35 +123,91 @@ export default function LandingPage() {
               로고에서 왔다. 셋째가 생기면 그때는 그냥 둥근 디자인이 된다 */}
       <section className="border-t border-line py-16">
         <ol className="relative grid gap-12 sm:grid-cols-3 sm:gap-8">
-          {/* 원판을 잇는 가로선. 원판 가운데 높이를 지나고, 원판이 불투명해서
-              그 뒤로는 안 보인다. 좁은 화면에서는 세로로 쌓이므로 안 그린다 */}
+          {/* 원판을 잇는 가로선. 원판 가운데 높이(size-48 의 절반 = 6rem)를
+              지나고, 원판이 불투명해서 그 뒤로는 안 보인다.
+              ⚠ 원판 크기를 바꾸면 이 값도 같이 바꾼다 — 안 바꾸면 선이 제목을
+                가로지른다. 좁은 화면에서는 세로로 쌓이므로 안 그린다 */}
           <span
             aria-hidden="true"
-            className="absolute left-[16.667%] right-[16.667%] top-[4.5rem] hidden h-px bg-line sm:block"
+            className="absolute left-[16.667%] right-[16.667%] top-[6rem] hidden h-px bg-line sm:block"
           />
 
           {STEPS.map((s) => (
-            <li key={s.n} className="relative flex flex-col items-center text-center">
-              <span className="flex size-36 items-center justify-center rounded-full border border-line-2 bg-bg px-4 font-display text-lg leading-snug text-ink">
-                {s.title}
-              </span>
+            <li key={s.n} className="relative">
+              {/* 원판째 링크다. 설명까지 링크 안에 넣어서, 설명을 읽으려고
+                  손을 올린 자리에서 그대로 눌리게 한다 */}
+              <Link to={s.to} className="group flex flex-col items-center text-center">
+                {/* **원판은 칠해둔다.** 흰 바탕에 흰 원판이면 남는 것이 1px
+                    테두리뿐이라 그림처럼 보였다 — 누를 수 있는 물건으로
+                    안 읽혔다. 옅게 칠하면 벽에 붙은 판이 된다.
 
-              <p className="mt-6 max-w-[20rem] text-sm leading-relaxed text-ink-2">{s.desc}</p>
+                    손이 올라가면 **판이 하얗게 밝아지고 테가 진해진다** —
+                    회벽에 붙어 있던 판이 앞으로 떠오르는 모양이다.
 
-              {'tags' in s && (
-                <p className="mt-2.5 flex flex-wrap justify-center gap-x-3 gap-y-1 text-sm text-mute">
-                  {s.tags.map((t) => (
-                    <span key={t}>#{t}</span>
-                  ))}
-                </p>
-              )}
+                    전에는 빛(--color-light) 을 칠했다. 토큰이 「선택·강조
+                    배경」으로 정해둔 색이라 근거는 맞았는데, 192px 원판 셋이
+                    노랗게 물드니 지면에서 **작품보다 걸음이 더 튀었다.**
+                    색이 있는 것은 작품뿐이어야 한다(지면 첫 주석).
 
-              {/* 읽은 자리에서 바로 간다. 세 버튼이 한 줄로 서게
-                  위쪽을 mt-auto 로 밀어 바닥을 맞춘다 */}
-              <Link to={s.to} className="mt-auto pt-6">
-                <Button variant="ghost" size="sm">
+                    ⚠ 하얗게만 바꾸면 흰 벽에 묻힌다. 테가 line-2 에서
+                      참나무로 같이 진해져야 앞으로 나온 것으로 읽힌다.
+                      그림자는 안 쓴다 — 이 지면은 그림자를 안 쓴다 */}
+                <span className="relative flex size-48 items-center justify-center rounded-full border border-line-2 bg-sunken transition-colors duration-200 group-hover:border-oak group-hover:bg-surface group-focus-visible:border-oak group-focus-visible:bg-surface">
+                  {/* AI Creator Crew 의 머리글자. 무늬라서 읽어주지 않는다.
+                      손을 올리면 조금 진해진다 — 원판이 살아 있다는 표시다 */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute font-display text-[6.5rem] leading-none text-oak/[0.07] transition-colors duration-200 group-hover:text-oak/[0.14]"
+                  >
+                    {s.mark}
+                  </span>
+
+                  <span className="relative flex flex-col items-center gap-2 px-7">
+                    <span className="font-mono text-xs text-mute">{s.n}</span>
+                    <span className="font-display text-lg leading-snug text-ink">{s.title}</span>
+                  </span>
+                </span>
+
+                {/* 설명은 **늘 보인다.**
+                    전에는 손을 올렸을 때만 나오게 했었다. 원판 셋이 깔끔하긴
+                    했는데, 스크롤로 지나가는 사람은 제목 세 개만 보고 지나갔다 —
+                    무슨 서비스인지 말하는 자리가 손을 올려야 열리는 서랍이었다.
+                    휴대폰에서는 hover 가 없어서 어차피 늘 보여주고 있었다 */}
+                <p className="mt-5 max-w-[19rem] text-sm leading-relaxed text-ink-2">{s.desc}</p>
+
+                {/* **눌러서 가는 것이라고 글로 말한다.**
+                    원판을 칠해도 「이게 눌린다」는 관습이지 명시는 아니다.
+                    어디로 가는지까지 적어야 누를 이유가 생긴다.
+
+                    버튼으로 안 만든다 — 원판 전체가 이미 링크라, 안에 버튼을
+                    또 넣으면 누를 것이 한 칸에 둘이 된다. 링크 꼬리말이다.
+
+                    ⚠ 밑줄을 `underline` 이 아니라 `border-b` 로 그린다.
+                      글자와 화살표 사이에 `gap` 이 있고, `underline` 은 그
+                      빈칸을 안 그려서 **밑줄이 중간에 끊겼다.** 화살표를
+                      글자 안에 넣으면 이어지지만 그러면 `transform` 이 안
+                      먹어서(인라인 요소다) 화살표가 안 움직인다.
+                      칸 바닥에 선을 한 줄 긋는 `border-b` 가 둘 다 된다.
+                      `pb-1` 은 `underline-offset-4` 자리를 대신하는 값이다.
+
+                    글자는 쉬고 있을 때 한 단계 옅고(ink-2) 손이 올라가면
+                    진해진다(ink). **mute 를 쓰지 않는다** — 3.4:1 이라
+                    토큰이 「캡션·플레이스홀더 전용」으로 못 박은 색이고,
+                    여기는 눌러서 화면을 옮기는 글자다.
+                    **감추지는 않는다** — 감추면 누를 수 있다는 것을 알리려고
+                    넣은 것이 손을 올린 사람에게만 보인다. 앞뒤가 바뀐다.
+
+                    화살표는 `→` 글자다. 손이 올라가면 오른쪽으로 한 칸 간다 —
+                    가로로 놓인 걸음의 진행 방향과 같은 쪽이다 */}
+                <span className="mt-3 inline-flex items-center gap-1.5 border-b border-line-2 pb-1 text-sm text-ink-2 transition-colors duration-200 group-hover:border-oak group-hover:text-ink group-focus-visible:border-oak group-focus-visible:text-ink">
                   {s.cta}
-                </Button>
+                  <span
+                    aria-hidden="true"
+                    className="transition-transform duration-200 group-hover:translate-x-1"
+                  >
+                    →
+                  </span>
+                </span>
               </Link>
             </li>
           ))}
@@ -153,13 +220,13 @@ export default function LandingPage() {
       <section className="border-t border-line py-16">
         <div className="pb-10">
           <div>
-            <p className="text-xs uppercase text-ink-2">직접 해보기</p>
+            <p className="text-xs uppercase text-ink-2">체험해보기</p>
             {/* **질문으로 연다.** 주장(「좋아요는 …의 함수입니다」)은 읽고 끝나고,
                 권유(「다섯 쌍만 골라보세요」)는 시키는 말로 들린다. 물으면
                 읽는 사람이 이미 고르기 시작한다 — 바로 아래 두 장이 답이다.
                 말투는 투표 화면과 맞춘다(「마음에 드는 쪽」) */}
             <h2 className="mt-3 font-display text-2xl leading-snug text-ink sm:text-3xl">
-              어느 쪽이 더 마음에 듭니까
+              마음에 드는 작품에 투표하세요
             </h2>
           </div>
         </div>
@@ -181,7 +248,7 @@ export default function LandingPage() {
       {!isLoggedIn && (
         <section className="flex flex-col gap-6 border-y border-line py-16 sm:flex-row sm:items-end sm:justify-between">
           <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
-            계정을 만들면
+            많은 투표를 받을 수록
             <br />
             레이팅이 쌓입니다
           </h2>
