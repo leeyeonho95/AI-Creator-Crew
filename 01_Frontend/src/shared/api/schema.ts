@@ -63,10 +63,12 @@ export const PromptSchema = z.discriminatedUnion('visibility', [
 
      🟡 서버가 **최소 단위**(1e18)로 주는지 **T 단위**로 주는지는 미결이다.
         지금은 받은 숫자를 그대로 T 로 읽는다. BE-협의사항 T 절 */
-  /* 🟡 **명세와 구현이 다르다.** 명세 1.1 은 「token 최소 단위 값은 문자열」
-     이라고 하는데, `WorkDetailResponse.PromptResponse.price` 가 `BigInteger`
-     라 Jackson 이 **숫자로** 내보낸다(따로 직렬화 설정이 없다).
-     둘 다 받아 문자열로 맞춘다 — 서버가 어느 쪽으로 정하든 안 깨진다 */
+  /* **문자열로 확정됐다** (BE 합의, 2026-09-18). 서버가 BigDecimal 을
+     문자열로 내린다 — 숫자로 내리면 큰 값이나 소수에서 JS 쪽 정밀도가 깎인다.
+     화면도 트랜잭션 조립도 문자열 그대로 들고 간다.
+
+     ⚠ `z.number()` 를 남겨 둔다. 아직 숫자로 내리는 서버(구버전 dev)가 있고,
+       그때 파싱이 통째로 실패하면 작품 상세가 빈 화면이 된다 */
   z.object({
     visibility: z.literal('for_sale'),
     price: z.union([z.string(), z.number()]).transform(String),

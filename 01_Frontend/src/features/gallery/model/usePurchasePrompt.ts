@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Address, Hex } from 'viem'
+import { parseUnits } from 'viem'
 import { CHAIN_RPC_URL, CREW_TOKEN_ADDRESS, PAID_UNLOCK_ADDRESS } from '@/shared/config/chain'
 import {
   buildApproveTransaction,
   buildPurchaseTransaction,
+  CREW_DECIMALS,
   findProvider,
   isUserRejectedError,
   readAllowance,
@@ -40,7 +42,8 @@ export interface PurchasePromptResult {
   error: string | null
   /** 확정된 구매 트랜잭션. 문의가 오면 이걸로 찾는다 */
   txHash: Hex | null
-  purchase: (workId: string, price: number) => Promise<void>
+  /** `price` 는 문자열이다. 서버가 BigDecimal 을 문자열로 내린다 */
+  purchase: (workId: string, price: string) => Promise<void>
   reset: () => void
 }
 
@@ -58,7 +61,7 @@ export function usePurchasePrompt(): PurchasePromptResult {
   }, [])
 
   const purchase = useCallback(
-    async (workId: string, price: number) => {
+    async (workId: string, price: string) => {
       setError(null)
       setTxHash(null)
 
@@ -87,7 +90,9 @@ export function usePurchasePrompt(): PurchasePromptResult {
           PAID_UNLOCK_ADDRESS,
         )
 
-        if (allowance < price) {
+        /* wei 끼리 견준다. 사람 단위 실수로 바꿔 비교하면 18자리가 깎여서
+           1 wei 모자란 승인을 「충분」으로 볼 수 있다 */
+        if (allowance < parseUnits(price, CREW_DECIMALS)) {
           setPhase('approving')
           await provider.request({
             method: 'eth_sendTransaction',

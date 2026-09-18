@@ -43,13 +43,13 @@ describe('승인 트랜잭션', () => {
   it('토큰 컨트랙트로 간다 — PaidUnlock 이 아니다', () => {
     /* 여기를 틀리면 PaidUnlock 에 approve 를 부르는 셈이 된다.
        그런 함수가 없어서 revert 하지만, 왜 실패했는지 알기 어렵다 */
-    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, 120)
+    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, '120')
     expect(tx.to).toBe(TOKEN)
     expect(tx.from).toBe(ME)
   })
 
   it('PaidUnlock 을 spender 로, 가격만큼만 승인한다', () => {
-    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, 120)
+    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, '120')
     const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: tx.data })
 
     expect(decoded.functionName).toBe('approve')
@@ -60,7 +60,7 @@ describe('승인 트랜잭션', () => {
   /* **무한 승인을 쓰지 않는다.** MaxUint256 이 흔한 관행이지만, PaidUnlock 이
      뚫리면 지갑 잔액 전부가 나간다. 누가 "편하게" 바꾸지 못하도록 고정한다 */
   it('무한 승인이 아니다', () => {
-    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, 120)
+    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, '120')
     const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: tx.data })
     const MAX_UINT256 = (1n << 256n) - 1n
 
@@ -68,8 +68,10 @@ describe('승인 트랜잭션', () => {
     expect(decoded.args[1]).toBe(parseUnits('120', CREW_DECIMALS))
   })
 
+  /* 가격은 **문자열로 온다**(BE 합의 2026-09-18). `Number` 를 거치지 않으므로
+     소수 자리가 안 깎인다 — 그 값이 그대로 승인 금액이 된다 */
   it('소수점 가격도 wei 로 정확히 바뀐다', () => {
-    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, 12.5)
+    const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, '12.5')
     const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: tx.data })
     expect(decoded.args[1]).toBe(parseUnits('12.5', CREW_DECIMALS))
   })

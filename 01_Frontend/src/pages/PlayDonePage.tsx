@@ -20,9 +20,21 @@ import type { PlayResult } from '@/shared/api/schema'
 
 /* 왜 토큰이 안 들어왔나. **서버는 코드를 준다** — 그대로 찍으면 결과 화면에
    `REWARD_NOT_CONNECTED` 가 뜬다. 실제로 그렇게 나왔다.
-   모르는 코드는 무난한 한 줄로 받는다 — 비난하지 않는 문구여야 한다 */
+   여섯 코드는 BE 가 확정해서 알려줬다(2026-09-18). 정상이면 null 이다.
+
+   **할 일이 있는 것과 없는 것을 가른다.** 지갑을 안 붙였으면 붙이면 되고,
+   한도를 넘겼으면 내일 오면 된다 — 사용자가 움직일 수 있는 건 그렇게 적는다.
+   서버 쪽 사정(연결 전·처리 중·실패)은 **비난하지 않고 사실만** 적는다.
+   투표는 이미 반영됐다는 것을 같이 말해야 헛수고로 안 느낀다.
+
+   모르는 코드는 무난한 한 줄로 받는다 — 새 코드가 생겨도 영문이 안 뜬다 */
 const WITHHELD: Record<string, string> = {
-  REWARD_NOT_CONNECTED: '토큰 지급은 아직 연결 전입니다',
+  REWARD_NOT_CONNECTED: '토큰 지급이 아직 연결 전입니다. 투표는 반영됐습니다',
+  WALLET_NOT_LINKED: '지갑을 연결하면 토큰을 받을 수 있습니다',
+  REWARD_PENDING: '토큰을 보내는 중입니다. 잠시 뒤 잔액에 들어옵니다',
+  DAILY_REWARD_CAP_EXCEEDED: '오늘 받을 수 있는 토큰을 다 받았습니다. 투표는 반영됐습니다',
+  REWARD_FAILED: '토큰을 보내지 못했습니다. 투표는 반영됐습니다',
+  REWARD_STATUS_UNKNOWN: '토큰 지급 결과를 아직 확인하지 못했습니다',
 }
 
 function withheldText(reason: string): string {

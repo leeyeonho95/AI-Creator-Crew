@@ -235,12 +235,17 @@ const PURCHASE_ABI = [
  *
  *  무한 승인(MaxUint256)이 흔한 관행이지만 쓰지 않는다 — PaidUnlock 이 뚫리면
  *  지갑 잔액 전부가 나간다. 120 T 를 사려고 전 재산을 맡길 이유가 없다.
- *  대신 살 때마다 승인이 필요하다. */
+ *  대신 살 때마다 승인이 필요하다.
+ *
+ *  ⚠ `amount` 는 **문자열**이다. 서버가 가격을 BigDecimal 로 들고 있고
+ *    JSON 에도 문자열로 내린다(BE 합의, 2026-09-18). `Number` 로 한 번
+ *    거치면 소수 자리가 날아갈 수 있는데, 그 값이 그대로 승인 금액이 된다.
+ *    `parseUnits` 가 문자열을 바로 받으므로 거칠 이유가 없다. */
 export function buildApproveTransaction(
   tokenAddress: Address,
   from: Address,
   spender: Address,
-  amount: number,
+  amount: string,
 ): SpendTransaction {
   return {
     from,
@@ -248,7 +253,7 @@ export function buildApproveTransaction(
     data: encodeFunctionData({
       abi: APPROVE_ABI,
       functionName: 'approve',
-      args: [spender, parseUnits(String(amount), CREW_DECIMALS)],
+      args: [spender, parseUnits(amount, CREW_DECIMALS)],
     }),
   }
 }
@@ -270,17 +275,22 @@ export function buildPurchaseTransaction(
   }
 }
 
-/** 이미 승인해 둔 금액을 읽는다.
+/** 이미 승인해 둔 금액을 읽는다. **wei 단위 그대로 돌려준다.**
  *
  *  **승인을 건너뛰기 위해서다.** 사용자가 1차 승인만 하고 2차에서 거부했다가
  *  다시 누르는 경우가 있다. 그때 또 승인을 요구하면 팝업이 두 번 뜨고 승인이
- *  중복 쌓인다. 남아 있는 승인이 가격 이상이면 바로 구매로 간다. */
+ *  중복 쌓인다. 남아 있는 승인이 가격 이상이면 바로 구매로 간다.
+ *
+ *  ⚠ 전에는 `formatUnits` 로 사람 단위 `number` 를 돌려줬다. 비교 상대가
+ *    문자열 가격이라 양쪽 다 부동소수로 바꿔야 했고, 18자리를 8자리로
+ *    깎아서 「승인이 1 wei 모자라는데 충분하다고 판단」이 가능했다.
+ *    bigint 로 두고 `parseUnits` 한 값과 곧장 견준다. */
 export async function readAllowance(
   rpcUrl: string,
   tokenAddress: Address,
   owner: Address,
   spender: Address,
-): Promise<number> {
+): Promise<bigint> {
   const res = await fetch(rpcUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -304,12 +314,11 @@ export async function readAllowance(
   const json = (await res.json()) as { result?: Hex; error?: { message?: string } }
   if (json.error) throw new Error(json.error.message ?? 'RPC 오류')
   if (!json.result) throw new Error('RPC 응답이 비어 있습니다')
-  const raw = decodeFunctionResult({
+  return decodeFunctionResult({
     abi: ALLOWANCE_ABI,
     functionName: 'allowance',
     data: json.result,
   })
-  return Number(formatUnits(raw, CREW_DECIMALS))
 }
 
 export class WalletNotFoundError extends Error {

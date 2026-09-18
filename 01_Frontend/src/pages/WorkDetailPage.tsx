@@ -39,12 +39,11 @@ export default function WorkDetailPage() {
      **내 작품이면 살 일이 없다.** 핸들러부터 안 만들어서 버튼이 열릴 길을
      막는다 — PromptBlock 이 `owned` 로 한 번 더 막지만 로직 쪽에서도 닫는다.
 
-     ⚠ `prompt.price` 는 **문자열**이다(스키마가 `transform(String)`). 서버가
-       BigDecimal 을 문자열로 내려서 정밀도를 안 잃게 하려는 것이다. 반면
-       `purchase` 는 number 를 받으므로 여기서 바꾼다. 안 바꾸면 `tsc -b` 가
-       TS2345 로 떨어진다 — `npm run build` 가 tsc 를 먼저 돌려서 빌드가 멈춘다 */
+     `prompt.price` 는 **문자열**이다. 서버가 BigDecimal 을 문자열로 내려서
+     정밀도를 안 잃게 한다(BE 합의, 2026-09-18). 화면부터 트랜잭션 조립까지
+     문자열 그대로 들고 간다 — 중간에 `Number` 로 거치면 그 자리에서 잘린다 */
   const forSale = !w.isMine && w.prompt.visibility === 'for_sale' ? w.prompt : null
-  const onPurchase = forSale ? () => void buy.purchase(w.workId, Number(forSale.price)) : undefined
+  const onPurchase = forSale ? () => void buy.purchase(w.workId, forSale.price) : undefined
 
   return (
     /* **폭을 묶지 않는다.** max-w-6xl(1152) 에 가둬 두면 작품 열이 734px 에서
