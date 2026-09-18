@@ -477,6 +477,13 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | GET | `/api/works/{workId}/analysis` | 소유자 | 분석 job 상태, 태그, 재시도 가능 여부 |
 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
 
+`GET /api/users/me/works`는 `tab=submitted|archive`, 1부터 시작하는 `page`, `size`(기본 10, 최대 50),
+`filter=all|ranked|measuring|review|hidden`, `style`을 받는다. 현재 DB에는 Studio 출품 여부와 AI 검수
+상태가 없으므로 `submitted`의 `ACTIVE` 작품만 실제 목록으로 제공하며 `archive`와 `review`는 빈 목록이다.
+미완료 `UPLOAD_PENDING` 행을 보관 작품으로 간주하지 않는다. 응답은
+`{items,total,page,size}`이고 각 행은 `workId`, `thumbUrl`, 이미지 크기, `styleId`, `status`, Rating 요약,
+`isHidden`, `createdAt`을 담는다.
+
 ### 4.4 AI Studio
 
 | Method | Path | 인증 | 계약 요약 |
