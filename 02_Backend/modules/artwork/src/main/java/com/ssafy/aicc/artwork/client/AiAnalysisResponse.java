@@ -17,6 +17,7 @@ public record AiAnalysisResponse(
 		Model model,
 		@JsonProperty("free_tags") List<String> freeTags,
 		@JsonProperty("free_parent") String freeParent,
+		@JsonProperty("free_tags_en") List<String> freeTagsEn,
 		@JsonProperty("elapsed_ms") Integer elapsedMs,
 		Map<String, Integer> timings,
 		Boolean mock

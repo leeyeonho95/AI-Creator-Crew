@@ -127,10 +127,10 @@ Spring이 사용하는 form field:
 
 | 이름 | 값 |
 |---|---|
-| `image_url` | FastAPI가 접근 가능한 짧은 TTL의 MinIO GET URL |
+| `image_url` | 외부 GPU 서버에서도 접근 가능한 짧은 TTL의 MinIO public presigned GET URL |
 | `artwork_id` | Backend `artworks.id` 문자열 |
 
-`file` 전송은 테스트용 계약이므로 운영 Client에서는 사용하지 않는다. 원본 Prompt와 사용자 정보도 FastAPI에 보내지 않는다.
+`file` 전송은 테스트용 계약이므로 운영 Client에서는 사용하지 않는다. 원본 Prompt와 사용자 정보도 FastAPI에 보내지 않는다. `http://minio:9000` 같은 Docker 내부 주소는 외부 AI 서버에서 접근할 수 없으므로 `aicc.storage.public-endpoint`를 사용하는 기존 `ArtworkImageUrlResolver`의 URL을 전달한다.
 
 ### 5.2 응답 처리
 
@@ -155,6 +155,7 @@ Spring이 사용하는 form field:
   "model": {"tagger": "...", "moderator": "..."},
   "free_tags": [],
   "free_parent": null,
+  "free_tags_en": [],
   "elapsed_ms": 100,
   "mock": false
 }
@@ -172,6 +173,7 @@ DTO 정책:
 - `moderation.decision`은 `allow`, `review`, `block` 중 하나여야 한다.
 - HTTP 200이어도 `tagging.status`와 `moderation.status`를 각각 판정한다.
 - 원본 응답 JSON은 향후 필드 추가와 모델 감사에 대비해 JSONB로 보존한다.
+- `free_tags_en`은 번역 문제를 진단하기 위한 값이다. DTO에서는 수신하지만 정규화 테이블에는 저장하지 않고 원본 응답 JSON에만 남긴다.
 
 ### 5.3 Vocabulary
 
@@ -193,7 +195,7 @@ FastAPI가 닫힌 어휘의 정본이다. Spring은 응답을 별도 동기화 �
 - `AI_VOCABULARY_SYNC_ENABLED=true`일 때만 초기 지연 후 주기 동기화를 실행한다. 기본값은 `false`다.
 - FastAPI 호출은 DB 트랜잭션 밖에서 수행하고, 검증을 모두 통과한 vocabulary만 하나의 트랜잭션으로 반영한다.
 
-현재 DB의 `style-1`~`style-8` 중 FastAPI vocabulary에서 빠진 code가 있으면 비활성화하되, 과거 작품과 Evaluation 기록은 유지한다.
+현재 DB의 `style-7`, `style-8`처럼 FastAPI vocabulary에서 빠진 code가 있으면 비활성화하되, 과거 작품과 Evaluation 기록은 유지한다. 픽셀 아트의 정식 code는 `style-9`이며 `pixel-art`를 새 정식 code로 사용하지 않는다.
 
 ### 5.4 Health
 
@@ -374,7 +376,7 @@ WorkRegistry는 최종 대표 STYLE과 그 source를 확인한다. 제품 정책
 
 ## 11. 데이터베이스 설계
 
-구현 시작 당시에는 최신 migration이 V9여서 AI 분석 migration을 V10으로 작성했다. 이후 `dev`에 `V10__update_style_catalog_to_seven_styles.sql`이 먼저 병합됐으므로, 2026-09-18 병합 충돌 해결 과정에서 AI 분석 migration을 `V11__create_ai_analysis_jobs.sql`로 재배정했다. 이미 `dev`와 공유 DB에 반영된 V10은 수정하지 않는다. 병합 직전에 `dev`를 다시 확인하고 다른 migration이 V11을 먼저 차지했다면, 아직 공유 DB에 적용하지 않은 AI 파일 번호를 다음 버전으로 다시 배정한다.
+구현 시작 당시에는 최신 migration이 V9여서 AI 분석 migration을 V10으로 작성했다. 이후 `dev`에 `V10__update_style_catalog_to_seven_styles.sql`이 먼저 병합됐으므로, 2026-09-18 병합 충돌 해결 과정에서 AI 분석 migration을 `V11__create_ai_analysis_jobs.sql`로 재배정했다. 수정된 FastAPI 명세에서 픽셀 아트 code가 `style-9`로 확정되어, V10이 넣은 `pixel-art`를 고치기 위한 `V12__align_pixel_art_style_code.sql`을 forward migration으로 추가했다. 이미 `dev`와 공유 DB에 반영된 migration은 수정하지 않는다.
 
 ### 11.1 artworks 변경
 

@@ -268,9 +268,9 @@ BE가 `Tag` 테이블을 채우고 편집 화면을 그릴 때 쓰는 전부다.
 
 | 축 | 개수 | 용도 | 상한 | 편집 |
 | --- | ---: | --- | --- | --- |
-| `style` 화풍 | 8 | 월드컵 매칭 | 1개 · 최소 1개 필수 | **불가** |
-| `subject` 주제 | 9 | 추천 | 5개 | 가능 |
-| `mood` 분위기 | 0 | 추천 | 2개 | 가능 (어휘 보류) |
+| `style` 화풍 | 7 | 월드컵 매칭 | 1개 · 최소 1개 필수 | **불가** |
+| `subject` 주제 | 상위 9·하위 23 | 추천 | 상위 2개·하위 2개 | 가능 |
+| `mood` 분위기 | 9 | 추천 | 2개 | 가능 |
 | 유해 | 2 | 게이트 | — | 불가 · 비공개 |
 
 **`editable=false`인 축은 편집 화면에 띄우면 안 된다.** 화풍은 매칭 기준이라
@@ -283,13 +283,15 @@ BE가 `Tag` 테이블을 채우고 편집 화면을 그릴 때 쓰는 전부다.
 | 필드 | 위치 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `file` | form | 택1 | 이미지 binary. **테스트용** |
-| `image_url` | form | 택1 | MinIO 등의 이미지 주소. **기본 경로** |
+| `image_url` | form | 택1 | 외부 AI 서버에서도 접근 가능한 public presigned URL. **기본 경로** |
 | `artwork_id` | form | 아니오 | 응답에 그대로 echo |
 | `_fail` | query | 아니오 | `tagging` \| `moderation`. BE 오류 경로 테스트용 |
 | `_delay_ms` | query | 아니오 | 0~60000. 지연 강제 |
 
 `file`과 `image_url` 중 하나는 반드시 있어야 한다. 업로드로 받으면 같은 이미지가
 망을 두 번 흐르므로 **`image_url`이 기본**이다.
+
+`http://minio:9000/...` 같은 Docker 내부 주소는 외부 GPU 서버에서 접근할 수 없다. 처음부터 nginx를 통해 노출되는 `MINIO_PUBLIC_ENDPOINT` 기반의 짧은 TTL presigned GET URL을 전달한다.
 
 **200**
 
@@ -306,10 +308,15 @@ BE가 `Tag` 테이블을 채우고 편집 화면을 그릴 때 쓰는 전부다.
   "moderation": { "status": "ok", "decision": "allow",
                   "scores": { "sexual": 0.02, "violence": 0.11 }, "flags": [] },
   "model": { "tagger": "openai/clip-vit-large-patch14", "moderator": "none" },
+  "free_tags": [],
+  "free_parent": null,
+  "free_tags_en": [],
   "elapsed_ms": 680,
   "mock": false
 }
 ```
+
+`free_tags_en`은 자유 태그 번역 문제를 진단하는 필드다. Backend는 DTO로 수신하지만 별도 검색·Tag 테이블에는 저장하지 않고 원본 분석 응답에만 보존한다. 픽셀 아트의 정식 vocabulary code는 `style-9`이며 빠진 `style-7`, `style-8`을 재사용하지 않는다.
 
 | 오류 | 조건 |
 | ---: | --- |
