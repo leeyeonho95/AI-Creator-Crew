@@ -8,6 +8,7 @@ import { usePlayStore } from '@/features/vote/model/playStore'
 import type { PlayMode } from '@/shared/api/schema'
 import { PLAY_MODE_LABEL } from '@/features/vote/model/labels'
 import { toneOf } from '@/features/vote/model/styleTone'
+import { StyleSwatch } from '@/features/vote/ui/StyleSwatch'
 
 /* SC-06 투표 시작.
  *
@@ -124,55 +125,59 @@ export default function PlayStartPage() {
           title="어떤 그림을 볼까요"
           open={step === 1}
           answer={chosenStyle?.name}
-          swatch={chosenStyle ? toneOf(chosenStyle.name).swatch : undefined}
+          swatchOf={chosenStyle?.name}
           onReopen={() => {
             setStyleId(null)
             setMode(null)
           }}
         >
-          {/* **격자를 걷어냈다.** 헤어라인으로 칸을 가른 2×4 였는데, 화풍이
-              일곱이라 한 자리가 비어 격자가 어긋났고 전부 같은 회색 네모라
-              **표를 읽는 화면**이 됐다. 「어떤 그림을 볼까요」라고 묻고서
-              답을 가를 단서를 하나도 안 준 셈이다.
+          {/* ── 배치 ────────────────────────────────────────────
+              2×4 헤어라인 격자 → 세로 한 줄 목록 → 지금의 타일이다.
 
-              세로로 한 줄씩 세우고 왼쪽에 색을 건다. 팔레트에 짜놓은 물감을
-              고르는 모양이다. 색의 출처는 `styleTone` 참조 */}
-          <ul className="divide-y divide-line">
+              격자는 한 자리가 비어 어긋났고(일곱이라서), 세로 목록은 일곱
+              줄을 위아래로 훑게 만들어 **한눈에 안 들어왔다.** 고르는 것은
+              일곱 개뿐인데 눈이 세로로 400px 을 움직였다.
+
+              타일을 흘려서 가운데 모은다(`flex-wrap justify-center`). 넷씩
+              서고 남은 셋이 가운데 정렬돼서, 격자의 빈칸 문제 없이 한 덩어리로
+              보인다. 좁아지면 셋·둘로 저절로 접힌다.
+
+              ── 견본 ────────────────────────────────────────────
+              단색 네모였다. 일곱이 구분은 됐는데 **어느 색이 어느 화풍인지가
+              임의**라 결국 글자를 읽어야 했다. 그 화풍이 쓰는 재료를 그린다 —
+              수채는 번지고 픽셀아트는 격자로 끊긴다. `StyleSwatch` 참조 */}
+          <ul className="flex flex-wrap justify-center gap-3 px-4 pb-5">
             {styles.data?.map((s) => {
               const a = availOf(s.id)
               const playable = a ? a.playable : true
               const tone = toneOf(s.name)
 
               return (
-                <li key={s.id}>
+                <li key={s.id} className="w-[calc(50%-0.375rem)] sm:w-[calc(25%-0.5625rem)]">
                   <button
                     type="button"
                     onClick={() => setStyleId(s.id)}
                     disabled={!playable}
                     style={playable ? ({ '--wash': tone.wash } as React.CSSProperties) : undefined}
                     className={[
-                      'group flex w-full items-center gap-5 px-4 py-3 text-left',
-                      'transition-colors duration-150 ease-out',
+                      'group flex w-full flex-col items-center gap-2.5 border border-line-2 px-3 py-4',
+                      'transition duration-150 ease-out',
                       playable
-                        ? 'hover:bg-[var(--wash)] focus-visible:bg-[var(--wash)]'
+                        ? 'hover:-translate-y-0.5 hover:border-ink-2 hover:bg-[var(--wash)]'
                         : 'cursor-not-allowed opacity-45',
                     ].join(' ')}
                   >
-                    {/* 물감 덩어리. 고르기 전에 눈에 걸리는 것은 이것이다 */}
-                    <span
-                      aria-hidden="true"
-                      className="size-12 shrink-0 transition-transform duration-150 ease-out group-hover:scale-105"
-                      style={{ backgroundColor: tone.swatch }}
+                    <StyleSwatch
+                      name={s.name}
+                      className="size-14 shrink-0 transition-transform duration-150 ease-out group-hover:scale-105"
                     />
 
-                    <span className="font-display text-2xl leading-tight text-ink">{s.name}</span>
+                    <span className="font-display text-lg leading-tight text-ink">{s.name}</span>
 
                     {/* 못 누르는 칸만 한 줄 더 쓴다. 왜 막혔는지는 그 자리에서
                         말해야 한다 — 비활성 버튼 하나만 두면 그 앞에서 멈춘다 */}
                     {!playable && (
-                      <span className="ml-auto font-mono text-xs text-ink-2">
-                        {a?.reason ?? '준비 중'}
-                      </span>
+                      <span className="font-mono text-xs text-ink-2">{a?.reason ?? '준비 중'}</span>
                     )}
                   </button>
                 </li>
@@ -266,7 +271,7 @@ function Step({
   title,
   open,
   answer,
-  swatch,
+  swatchOf,
   onReopen,
   children,
 }: {
@@ -276,8 +281,8 @@ function Step({
   open: boolean
   /** 접혔을 때 보여줄 고른 값 */
   answer?: string
-  /** 화풍은 색이 곧 이름표라 접힌 줄에도 같이 단다 */
-  swatch?: string
+  /** 화풍은 견본이 곧 이름표라 접힌 줄에도 같이 단다 */
+  swatchOf?: string
   onReopen?: () => void
   children: React.ReactNode
 }) {
@@ -299,13 +304,7 @@ function Step({
         <span className="text-sm text-ink-2">{title}</span>
 
         <span className="ml-auto flex items-center gap-2">
-          {swatch && (
-            <span
-              aria-hidden="true"
-              className="size-4 shrink-0"
-              style={{ backgroundColor: swatch }}
-            />
-          )}
+          {swatchOf && <StyleSwatch name={swatchOf} className="size-5 shrink-0" />}
           <span className="font-display text-base text-ink">{answer}</span>
           <span className="text-xs text-mute opacity-0 transition-opacity group-hover:opacity-100">
             바꾸기
