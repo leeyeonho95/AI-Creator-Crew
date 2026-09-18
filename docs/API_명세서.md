@@ -174,8 +174,11 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 
 `start.mode`는 `RECOMMENDED | RECENT | TOP`, `targetPairs`는 1~20 또는 `null`(계속 모드)이다.
 `next`의 블라인드 작품은 `workId, mediumUrl, width, height`만 포함한다.
-`finish`는 `pairsDone, tokensEarned, tokenBalance, withheldReason, picked`를 반환하고
-`withheldReason`은 `REWARD_NOT_CONNECTED | WALLET_NOT_LINKED | REWARD_PENDING | REWARD_STATUS_UNKNOWN | null`이다.
+`finish`는 `pairsDone, tokensEarned, tokenBalance, withheldReason, picked`를 반환한다.
+`withheldReason`은 `REWARD_NOT_CONNECTED | WALLET_NOT_LINKED | REWARD_PENDING |
+DAILY_REWARD_CAP_EXCEEDED | REWARD_FAILED | REWARD_STATUS_UNKNOWN | null`이며,
+지급이 확정됐거나 보상이 없는 빈 세션이면 `null`이다.
+`tokenBalance`는 **온체인 `balanceOf` 미연동으로 현재 항상 `0`** 이다.
 
 ### 3.5 아직 Controller가 없는 나머지
 

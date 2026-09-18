@@ -8,6 +8,7 @@
 
 | 문서 | 내용 |
 | --- | --- |
+| [docs/구현현황.md](./docs/구현현황.md) | **어디까지 붙었는지.** 파트별·기능별 반영 현황과 남은 작업 |
 | [docs/API_명세서.md](./docs/API_명세서.md) | **Backend·ML 전체 endpoint 명세**와 서비스 간 불일치 현황 |
 | [docs/기능목록.md](./docs/기능목록.md) | 기능 117개와 우선순위(P0~P3) |
 | [docs/README.md](./docs/README.md) | 설계 문서 안내 |
