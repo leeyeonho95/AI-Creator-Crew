@@ -37,6 +37,15 @@ services:
       # prod와 같은 host의 /dev 경로를 사용하므로 CSRF cookie 이름·범위를 분리한다.
       CSRF_COOKIE_NAME: AICC_DEV_XSRF_TOKEN
       CSRF_COOKIE_PATH: /dev
+      # 인증 쿠키도 같은 이유로 이름을 나눈다.
+      #
+      # access 쿠키는 Path=/ 다(application-prod.yml 의 access-path).
+      # 두 스택이 j15a302.p.ssafy.io 한 도메인을 나눠 쓰므로, 이름까지 같으면
+      # **dev 에 로그인하는 순간 prod 세션 쿠키를 덮어쓴다.** 그 반대도 마찬가지다.
+      # 지금은 prod 앱이 배포된 적이 없어 드러나지 않지만 master 머지 직후 터진다.
+      # 경로로는 못 가른다 — Path=/ 는 도메인 전체다. 이름으로 갈라야 한다.
+      AUTH_ACCESS_COOKIE_NAME: AICC_DEV_ACCESS_TOKEN
+      AUTH_REFRESH_COOKIE_NAME: AICC_DEV_REFRESH_TOKEN
     deploy:
       resources:
         limits: { memory: 1G }

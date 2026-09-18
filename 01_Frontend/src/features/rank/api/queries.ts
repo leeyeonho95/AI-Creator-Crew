@@ -22,7 +22,7 @@ export function useWorkRank(styleId: string | null) {
     queryKey: ['rank', 'works', styleId],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      request('/rank/works', RankPageSchema, {
+      request('/rankings/works', RankPageSchema, {
         query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
       }),
     getNextPageParam: (last) => last.nextCursor,
@@ -35,7 +35,7 @@ export function useCreatorRank(styleId: string | null) {
     queryKey: ['rank', 'users', styleId],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      request('/rank/users', CreatorRankPageSchema, {
+      request('/rankings/creators', CreatorRankPageSchema, {
         query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
       }),
     getNextPageParam: (last) => last.nextCursor,
@@ -52,7 +52,7 @@ export function useMonthlyWorkRank(styleId: string | null) {
     queryKey: ['rank', 'monthly', 'works', styleId],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      request('/rank/monthly/works', MonthlyRankPageSchema, {
+      request('/rankings/monthly/works', MonthlyRankPageSchema, {
         query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
       }),
     getNextPageParam: (last) => last.nextCursor,
@@ -65,7 +65,7 @@ export function useMonthlyCreatorRank(styleId: string | null) {
     queryKey: ['rank', 'monthly', 'users', styleId],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      request('/rank/monthly/users', MonthlyCreatorRankPageSchema, {
+      request('/rankings/monthly/creators', MonthlyCreatorRankPageSchema, {
         query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
       }),
     getNextPageParam: (last) => last.nextCursor,
@@ -77,7 +77,8 @@ export function useMonthlyCreatorRank(styleId: string | null) {
 export function useMyRank(styleId: string | null) {
   return useQuery({
     queryKey: ['rank', 'me', styleId],
-    queryFn: () => request('/rank/me', MyRankSchema, { query: { style: styleId ?? undefined } }),
+    queryFn: () =>
+      request('/rankings/me', MyRankSchema, { query: { style: styleId ?? undefined } }),
     enabled: styleId !== null,
   })
 }

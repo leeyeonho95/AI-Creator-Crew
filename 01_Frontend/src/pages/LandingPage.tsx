@@ -57,7 +57,7 @@ export default function LandingPage() {
   const { isLoggedIn } = useSession()
   const top = useQuery({
     queryKey: ['rank', 'preview'],
-    queryFn: () => request('/rank/works', RankPageSchema, { query: { limit: 8 } }),
+    queryFn: () => request('/rankings/works', RankPageSchema, { query: { limit: 8 } }),
     staleTime: 5 * 60 * 1000,
   })
 
