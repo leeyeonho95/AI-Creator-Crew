@@ -708,6 +708,8 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 
 ### 단위 5 — Worker와 결과 적용
 
+- 구현됨: 조건부 UPDATE 기반 Job 선점, attempt 증가, 만료 lease 회수
+- 다음 커밋: Worker 주기 실행, FastAPI 호출과 결과 적용
 - DB Job 선점·lease 회수
 - presigned URL 발급
 - FastAPI 호출과 backoff

@@ -151,4 +151,12 @@ public class AiAnalysisJob {
 	public AiAnalysisJobStatus getStatus() {
 		return status;
 	}
+
+	public int getAttemptCount() {
+		return attemptCount;
+	}
+
+	public OffsetDateTime getLeaseUntil() {
+		return leaseUntil;
+	}
 }
