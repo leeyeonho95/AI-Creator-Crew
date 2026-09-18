@@ -1,5 +1,6 @@
+import { useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { request } from '@/shared/api/client'
+import { ApiError, request } from '@/shared/api/client'
 import {
   CompleteUploadSchema,
   GenerateAckSchema,
@@ -163,20 +164,71 @@ export function completeWork(workId: string) {
   return request(`/works/${workId}/upload-complete`, CompleteUploadSchema, { method: 'POST' })
 }
 
+/** 같은 작품·같은 object key 로 Presigned URL 만 다시 받는다.
+ *
+ *  서버 `refreshUploadUrl` 이 1단계와 **같은 DTO**(`PrepareWorkUploadResponse`)를
+ *  돌려주므로 스키마를 같이 쓴다.
+ *
+ *  ⚠ 이미 ACTIVE 인 작품에는 409 `UPLOAD_ALREADY_COMPLETED` 가 온다. 그건 실패가
+ *    아니라 「PUT 은 갔고 완료 응답만 못 받았다」는 뜻이다 — 부르는 쪽이 3단계로
+ *    넘어가면 된다. `complete` 는 ACTIVE 를 그대로 돌려주는 멱등 호출이다 */
+export function reissueUpload(workId: string) {
+  return request(`/works/${workId}/upload-url`, PrepareUploadSchema, { method: 'POST' })
+}
+
 /* 세 걸음을 한 번에 돈다.
  *
  * **1단계에서 이미 `UPLOAD_PENDING` 작품이 만들어진다.** 2·3단계가 실패해도
- * 그 행은 남아 있다가 15분 뒤 `UPLOAD_EXPIRED` 가 된다. 그래서 실패했을 때
- * 처음부터 다시 하면 유령 작품이 하나 더 생긴다 — 재시도는 같은 `workId` 로
- * 3단계만 다시 부르는 쪽이 맞다. 그 판단은 부르는 화면이 한다.
+ * 그 행은 서버에 남아 있다가 15분 뒤 `UPLOAD_EXPIRED` 가 된다. 그래서 다시
+ * 눌렀을 때 `POST /works` 를 또 부르면 **유령 작품이 하나씩 쌓인다.**
+ * 같은 작품으로 이어서 해야 한다 — 계약서가 그러라고 적어놨다.
+ * `02_Backend/docs/frontend-api-contract.md` 「Artwork Presigned upload」
+ *
+ * 그래서 1단계에서 받은 `workId` 를 들고 있다가, 같은 파일로 다시 부르면
+ * `upload-url` 로 URL 만 재발급받아 2·3단계를 다시 돈다.
+ *
+ * ⚠ 파일이 **바뀌면 이어가지 않는다.** 다른 그림을 같은 작품 행에 올리면
+ *   3단계 검증(`UPLOAD_DECLARATION_MISMATCH`)에서 걸린다. 앞 화면에서 다시
+ *   고른 경우가 여기 해당한다.
  */
+function fileKey(f: File) {
+  return `${f.name}:${f.size}:${f.lastModified}`
+}
+
 export function useSubmitNewWork() {
   const qc = useQueryClient()
+  /* 렌더 사이에 살아남아야 한다. 상태로 두면 다시 그려지고, 다시 그릴 이유가
+     없다 — 화면에 안 나오는 값이다 */
+  const pending = useRef<{ key: string; workId: string } | null>(null)
+
   return useMutation({
     mutationFn: async (input: NewWorkInput) => {
-      const prepared = await prepareWork(input)
-      await putToStorage(prepared.upload, input.file)
-      return completeWork(prepared.workId)
+      const key = fileKey(input.file)
+      const resume = pending.current?.key === key ? pending.current.workId : null
+
+      let workId: string
+      let upload: PrepareUpload['upload'] | null = null
+
+      if (resume === null) {
+        const prepared = await prepareWork(input)
+        workId = prepared.workId
+        upload = prepared.upload
+      } else {
+        workId = resume
+        try {
+          upload = (await reissueUpload(resume)).upload
+        } catch (e) {
+          // 이미 다 올라가 있었다. 2단계를 건너뛰고 완료만 다시 부른다
+          if (!(e instanceof ApiError) || e.serverCode !== 'UPLOAD_ALREADY_COMPLETED') throw e
+        }
+      }
+
+      // 실패해도 이 작품으로 이어갈 수 있게 먼저 적어둔다
+      pending.current = { key, workId }
+      if (upload !== null) await putToStorage(upload, input.file)
+      const done = await completeWork(workId)
+      pending.current = null
+      return done
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['works'] })

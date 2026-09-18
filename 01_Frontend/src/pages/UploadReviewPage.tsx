@@ -152,9 +152,12 @@ export default function UploadReviewPage() {
   function send() {
     if (busy) return
 
+    /* `mutate` 다. **`mutateAsync` 를 쓰면 안 된다** — 실패를 화면에는
+       `failed` 로 이미 보여주는데, 그쪽은 거절된 프라미스를 하나 더 만들어서
+       아무도 안 받는다(Unhandled Rejection). 올라간 뒤 할 일은 옵션으로 준다 */
     if (fromStudio && workId) {
-      void submitStudio
-        .mutateAsync({
+      submitStudio.mutate(
+        {
           workId,
           ...(styleId ? { styleId } : {}),
           tags: list,
@@ -163,14 +166,15 @@ export default function UploadReviewPage() {
           prompt: prompt.trim() || null,
           promptVisibility: visibility,
           promptPrice: visibility === 'for_sale' ? price || '0' : null,
-        })
-        .then(() => navigate(PATH.ME_WORKS))
+        },
+        { onSuccess: () => void navigate(PATH.ME_WORKS) },
+      )
       return
     }
 
     if (!draft || missing.length > 0 || !styleId) return
-    void submitNew
-      .mutateAsync({
+    submitNew.mutate(
+      {
         file: draft.file,
         title,
         description: desc.trim() || null,
@@ -182,12 +186,15 @@ export default function UploadReviewPage() {
         // 보조 스타일 칸을 뺐다. 서버는 빈 배열을 받는다(`@Size(max = 2)`)
         subStyleIds: [],
         hashtags: list,
-      })
-      .then(() => {
-        // 올라갔으면 브라우저가 들고 있던 파일을 놓아준다
-        clearDraft()
-        navigate(PATH.ME_WORKS)
-      })
+      },
+      {
+        onSuccess: () => {
+          // 올라갔으면 브라우저가 들고 있던 파일을 놓아준다
+          clearDraft()
+          void navigate(PATH.ME_WORKS)
+        },
+      },
+    )
   }
 
   return (
@@ -409,6 +416,8 @@ const UPLOAD_FAILURE: Record<string, string> = {
   UPLOAD_EXPIRED: '올릴 수 있는 시간이 지났습니다. 다시 올려주세요',
   UPLOAD_OBJECT_NOT_FOUND: '그림이 저장소에 닿지 않았습니다. 다시 올려주세요',
   UPLOAD_DECLARATION_MISMATCH: '고른 파일과 올라간 파일이 다릅니다. 다시 올려주세요',
+  // 재발급 경로에서만 나온다. 다시 눌렀는데 그 사이 상태가 바뀐 경우다
+  UPLOAD_NOT_REFRESHABLE: '지금은 다시 올릴 수 없는 상태입니다. 내 작품에서 확인해주세요',
 }
 
 function Failure({ error }: { error: Error }) {

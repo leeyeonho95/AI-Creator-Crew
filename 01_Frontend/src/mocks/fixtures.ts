@@ -1610,7 +1610,9 @@ export function startPromptGame() {
   const items: PromptGame['items'] = []
   for (const w of shuffle(open).slice(0, PROMPT_QUIZ_COUNT)) {
     const d = workDetail(w.workId)!
-    if (d.prompt.visibility !== 'public') continue
+    // 프롬프트 글이 없으면 낼 문제가 없다. 스키마가 빈 값을 허용한다
+    if (d.prompt.visibility !== 'public' || !d.prompt.text) continue
+    const text = d.prompt.text
 
     // 오답은 같은 스타일에서. 다른 스타일이면 그림만 보고 걸러진다
     const wrong = shuffle(WORKS.filter((x) => x.styleId === w.styleId && x.workId !== w.workId))
@@ -1621,8 +1623,8 @@ export function startPromptGame() {
     items.push({
       answer: w.workId,
       choices: shuffle([w.workId, ...wrong]),
-      prompt: d.prompt.text,
-      clues: cluesOf(d.prompt.text),
+      prompt: text,
+      clues: cluesOf(text),
     })
   }
 

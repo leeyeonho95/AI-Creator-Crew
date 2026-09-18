@@ -394,6 +394,86 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/me/works'))
   })
 
+  /* 2단계가 깨졌을 때 **작품을 또 만들면 안 된다.**
+     1단계에서 이미 `UPLOAD_PENDING` 행이 생겼기 때문에, 다시 누를 때
+     `POST /works` 를 또 부르면 유령 작품이 하나씩 쌓인다. 계약이 그래서
+     `upload-url` 재발급을 따로 뒀다. */
+  it('저장소 PUT 이 실패하면 다시 누를 때 작품을 새로 만들지 않는다', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+
+    const seen: string[] = []
+    let putAttempts = 0
+
+    server.use(
+      http.post(`${API_BASE}/works`, () => {
+        seen.push('prepare')
+        return HttpResponse.json({
+          data: {
+            workId: '9002',
+            status: 'UPLOAD_PENDING',
+            upload: {
+              method: 'PUT',
+              url: 'http://storage.test/put/9002',
+              expiresAt: new Date(Date.now() + 900000).toISOString(),
+              requiredHeaders: { 'Content-Type': 'image/png' },
+            },
+          },
+        })
+      }),
+      http.post(`${API_BASE}/works/:id/upload-url`, ({ params }) => {
+        seen.push(`reissue:${String(params['id'])}`)
+        return HttpResponse.json({
+          data: {
+            workId: String(params['id']),
+            status: 'UPLOAD_PENDING',
+            upload: {
+              method: 'PUT',
+              url: 'http://storage.test/put/9002',
+              expiresAt: new Date(Date.now() + 900000).toISOString(),
+              requiredHeaders: { 'Content-Type': 'image/png' },
+            },
+          },
+        })
+      }),
+      // 첫 번째 PUT 만 깨뜨린다. URL 만료를 흉내낸 것이다
+      http.put('http://storage.test/put/:id', () => {
+        putAttempts += 1
+        seen.push('put')
+        return new HttpResponse(null, { status: putAttempts === 1 ? 403 : 200 })
+      }),
+      http.post(`${API_BASE}/works/:id/upload-complete`, ({ params }) => {
+        seen.push(`complete:${String(params['id'])}`)
+        return HttpResponse.json({
+          data: {
+            workId: String(params['id']),
+            status: 'ACTIVE',
+            mediumUrl: '/x.webp',
+            width: 1280,
+            height: 1024,
+          },
+        })
+      }),
+    )
+
+    const { router } = renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
+    await screen.findByLabelText('제목', {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
+    await user.type(screen.getByLabelText('프롬프트'), 'wet alley at dusk')
+    await user.type(screen.getByLabelText('모델'), 'FLUX.1 dev')
+
+    await user.click(screen.getByRole('button', { name: '출품하기' }))
+    await screen.findByRole('alert')
+
+    await user.click(screen.getByRole('button', { name: '출품하기' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/me/works'))
+
+    // 준비는 한 번뿐. 두 번째는 같은 작품의 URL 재발급으로 이어간다
+    expect(seen).toEqual(['prepare', 'put', 'reissue:9002', 'put', 'complete:9002'])
+    expect(seen.filter((x) => x === 'prepare')).toHaveLength(1)
+  })
+
   /* 작품 상세가 모델과 프롬프트를 보여주는데(§8.2) 적어 넣을 칸이 없었다.
      파일로 올린 작품은 영영 빈칸이었다. SC-11 「자진 신고」 */
   it('모델과 프롬프트를 여기서 받는다', async () => {

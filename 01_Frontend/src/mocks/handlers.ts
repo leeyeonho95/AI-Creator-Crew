@@ -572,6 +572,25 @@ export const handlers = [
     return new HttpResponse(null, { status: 200 })
   }),
 
+  /* 재발급. **새 작품을 만들지 않는다** — 같은 workId 로 URL 만 다시 준다.
+     실서버는 이미 ACTIVE 인 작품에 409 `UPLOAD_ALREADY_COMPLETED` 를 준다 */
+  http.post(url('/works/:workId/upload-url'), async ({ params }) => {
+    const workId = String(params['workId'])
+    await delay(200)
+    return HttpResponse.json({
+      data: {
+        workId,
+        status: 'UPLOAD_PENDING',
+        upload: {
+          method: 'PUT',
+          url: `${window.location.origin}/mock-storage/${workId}`,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          requiredHeaders: { 'Content-Type': 'image/png' },
+        },
+      },
+    })
+  }),
+
   http.post(url('/works/:workId/upload-complete'), async ({ params }) => {
     const workId = String(params['workId'])
     // 올라간 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다

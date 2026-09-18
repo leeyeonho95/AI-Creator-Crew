@@ -56,7 +56,15 @@ export type BlindWork = z.infer<typeof BlindWorkSchema>
 
 /** 프롬프트 공개 정책. 판매 중이면 값 대신 가격만 온다. */
 export const PromptSchema = z.discriminatedUnion('visibility', [
-  z.object({ visibility: z.literal('public'), text: z.string(), model: z.string().nullable() }),
+  /* ⚠ **빠진 키와 null 을 둘 다 받는다.** 서버 `PromptResponse` 에
+     `@JsonInclude(NON_NULL)` 이 걸려 있어서, 값이 없으면 키 자체가 안 온다.
+     `nullable()` 만 두면 키가 없을 때 파싱이 통째로 실패하고 작품 상세가
+     빈 화면이 된다 — 프롬프트 한 줄 때문에 페이지를 날릴 이유가 없다 */
+  z.object({
+    visibility: z.literal('public'),
+    text: z.string().nullish(),
+    model: z.string().nullish(),
+  }),
   /* **가격은 문자열이다.** 계약 「bigint ID와 token 최소 단위 값은 JSON에서
      문자열로 취급한다」 — 숫자로 받으면 JSON.parse 단계에서 이미 정밀도가
      깨져서 우리가 손쓸 수가 없다(2^53 초과).
