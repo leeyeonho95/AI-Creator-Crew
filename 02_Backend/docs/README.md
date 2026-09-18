@@ -2,6 +2,11 @@
 
 문서는 두 층으로 나눈다. **공통 문서**는 기능과 무관하게 전체에 적용되는 규칙이고 이 디렉터리 바로 아래에 둔다. **기능 문서**는 `features/<기능>/`에 모은다. 기능 문서는 공통 문서를 참조할 수 있지만 공통 문서는 특정 기능의 세부를 담지 않는다.
 
+저장소 전체에 걸치는 문서(다른 파트와의 계약, 프로젝트 구현 현황)는
+[`docs/`](../../docs/README.md)에 있다. Backend endpoint의 정본은 여전히 이 폴더의
+[api-specification.md](api-specification.md)이고, `docs/API_명세서.md`는 그것을 요약해
+ML·listener와 나란히 두는 문서다. **경로가 바뀌면 둘 다 고친다.**
+
 ## 공통 문서
 
 | 문서 | 역할 |
@@ -24,7 +29,8 @@
 | --- | --- | --- |
 | Identity — 사용자, JWT, OAuth 로그인 | [features/identity/](features/identity/README.md) | 구현 완료 (S15P21A302-175) |
 | Artwork — 작품 업로드, 갤러리, Style·Tag | [features/artwork/](features/artwork/README.md) | 구현 완료 (S15P21A302-176, 177). Rating 필드 연동은 Evaluation과 함께 |
-| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | Rating 계산기·추첨기·Redis 세션·평가 DB(V6·V7)·후보 조회·투표 저장 구현 완료, 업무 API(`/api/play/**`) 구현 예정 |
+| Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | 업무 API(`/api/play/**`)와 Rating·랭킹 조회(`/api/works/{id}/rating`, `/api/rankings/**`) 구현 완료. Snapshot·시즌 봉인과 안목 게임은 미착수 |
+| Blockchain — 보상 요청과 listener 연동 | (기능 디렉터리 없음) [features/blockchain-reward-design.md](features/blockchain-reward-design.md) | 가입 보상·세션 보상 2종 listener 연동 완료. 봉인·작품 등록·멘토링은 listener에만 있고 Spring 배선 없음 |
 
 각 기능 디렉터리는 다음 파일을 갖는다.
 

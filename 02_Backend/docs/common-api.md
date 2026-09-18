@@ -34,7 +34,7 @@ OpenAPI의 `/v3`는 명세 버전이며 업무 API 버전이 아니다. 업무 A
 - `/api/admin/**`는 `ADMIN` 역할을 요구한다.
 - 공개 조회 allowlist를 제외한 `/api/**`는 인증을 요구한다.
 - 허용 origin은 `CORS_ALLOWED_ORIGINS`로 주입하고 credential 요청을 허용한다.
-- 상태 변경 요청은 CSRF Cookie와 `X-XSRF-TOKEN` header가 일치해야 한다.
+- 상태 변경 요청은 현재 환경의 CSRF Cookie와 `X-XSRF-TOKEN` header가 일치해야 한다. Cookie 이름은 local·prod에서 `AICC_XSRF_TOKEN`, dev 배포에서 `AICC_DEV_XSRF_TOKEN`이며 Header 이름은 모든 환경에서 동일하다.
 - Access/Refresh Token은 HttpOnly Cookie로만 전달한다.
 - local Cookie는 `Secure=false`, prod Cookie는 `Secure=true`, `SameSite=Lax`다.
 
