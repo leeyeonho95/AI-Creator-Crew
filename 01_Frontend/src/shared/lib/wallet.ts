@@ -183,6 +183,135 @@ export async function readCrewBalance(
   return parseBalanceResult(json.result)
 }
 
+/* 프롬프트 열람권 구매 (-239, 2026-09-16).
+ *
+ * **서명이 두 번이다.** PaidUnlock.purchase 가 transferFrom 을 쓰므로 표준 ERC-20
+ * 2단계 승인을 거친다 — 먼저 approve, 그다음 purchase.
+ *
+ *     1차  CrewToken.approve(PaidUnlock, 가격)
+ *     2차  PaidUnlock.purchase(workId)      → 토큰이 창작자에게 즉시 이동
+ *
+ * 소각(spend)은 한 번인데 이건 두 번이다. 소각은 자기 잔고를 태우는 거라 남의
+ * 허락이 필요 없지만, 구매는 PaidUnlock 이 내 잔고에서 빼 가는 거라서 그렇다.
+ */
+
+const APPROVE_ABI = [
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+] as const
+
+const ALLOWANCE_ABI = [
+  {
+    type: 'function',
+    name: 'allowance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+const PURCHASE_ABI = [
+  {
+    type: 'function',
+    name: 'purchase',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'workId', type: 'uint256' }],
+    outputs: [],
+  },
+] as const
+
+/** 승인 트랜잭션. **딱 필요한 만큼만 승인한다.**
+ *
+ *  무한 승인(MaxUint256)이 흔한 관행이지만 쓰지 않는다 — PaidUnlock 이 뚫리면
+ *  지갑 잔액 전부가 나간다. 120 T 를 사려고 전 재산을 맡길 이유가 없다.
+ *  대신 살 때마다 승인이 필요하다. */
+export function buildApproveTransaction(
+  tokenAddress: Address,
+  from: Address,
+  spender: Address,
+  amount: number,
+): SpendTransaction {
+  return {
+    from,
+    to: tokenAddress,
+    data: encodeFunctionData({
+      abi: APPROVE_ABI,
+      functionName: 'approve',
+      args: [spender, parseUnits(String(amount), CREW_DECIMALS)],
+    }),
+  }
+}
+
+/** 구매 트랜잭션. 승인이 먼저 있어야 한다 — 없으면 transferFrom 이 revert 한다. */
+export function buildPurchaseTransaction(
+  paidUnlockAddress: Address,
+  from: Address,
+  workId: string,
+): SpendTransaction {
+  return {
+    from,
+    to: paidUnlockAddress,
+    data: encodeFunctionData({
+      abi: PURCHASE_ABI,
+      functionName: 'purchase',
+      args: [BigInt(workId)],
+    }),
+  }
+}
+
+/** 이미 승인해 둔 금액을 읽는다.
+ *
+ *  **승인을 건너뛰기 위해서다.** 사용자가 1차 승인만 하고 2차에서 거부했다가
+ *  다시 누르는 경우가 있다. 그때 또 승인을 요구하면 팝업이 두 번 뜨고 승인이
+ *  중복 쌓인다. 남아 있는 승인이 가격 이상이면 바로 구매로 간다. */
+export async function readAllowance(
+  rpcUrl: string,
+  tokenAddress: Address,
+  owner: Address,
+  spender: Address,
+): Promise<number> {
+  const res = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'eth_call',
+      params: [
+        {
+          to: tokenAddress,
+          data: encodeFunctionData({
+            abi: ALLOWANCE_ABI,
+            functionName: 'allowance',
+            args: [owner, spender],
+          }),
+        },
+        'latest',
+      ],
+    }),
+  })
+  const json = (await res.json()) as { result?: Hex; error?: { message?: string } }
+  if (json.error) throw new Error(json.error.message ?? 'RPC 오류')
+  if (!json.result) throw new Error('RPC 응답이 비어 있습니다')
+  const raw = decodeFunctionResult({
+    abi: ALLOWANCE_ABI,
+    functionName: 'allowance',
+    data: json.result,
+  })
+  return Number(formatUnits(raw, CREW_DECIMALS))
+}
+
 export class WalletNotFoundError extends Error {
   constructor() {
     super('MetaMask가 설치되어 있지 않습니다.')

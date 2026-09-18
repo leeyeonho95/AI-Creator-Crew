@@ -14,3 +14,10 @@ export const CHAIN_RPC_URL = 'https://rpc.ssafy-blockchain.com'
  *  비어 있으면 지갑에 토큰을 등록하는 단계만 건너뛴다 — 연결 자체는 된다. */
 export const CREW_TOKEN_ADDRESS = (import.meta.env.VITE_CONTRACT_TOKEN_ADDRESS ?? '') as
   Address | ''
+
+/** PaidUnlock(프롬프트 열람권) 주소. 06_Infra 가 CONTRACT_UNLOCK_ADDRESS 를 넘긴다.
+ *
+ *  비어 있으면 열람하기 버튼이 눌리지 않는다 — 주소 없이 트랜잭션을 만들면
+ *  엉뚱한 곳으로 토큰이 나간다. 없는 편이 조용히 틀리는 것보다 낫다. */
+export const PAID_UNLOCK_ADDRESS = (import.meta.env.VITE_CONTRACT_UNLOCK_ADDRESS ?? '') as
+  Address | ''
