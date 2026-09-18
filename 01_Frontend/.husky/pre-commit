@@ -3,4 +3,4 @@
 # 다른 팀 폴더를 커밋할 때는 lint-staged 가 대상 없음으로 즉시 끝난다.
 
 cd 01_Frontend || exit 0
-npx lint-staged
+./node_modules/.bin/lint-staged

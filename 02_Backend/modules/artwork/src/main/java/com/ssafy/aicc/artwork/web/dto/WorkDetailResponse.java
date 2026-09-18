@@ -33,13 +33,13 @@ public record WorkDetailResponse(
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record PromptResponse(String visibility, String text, String model, BigInteger price) {
+	public record PromptResponse(String visibility, String text, String model, String price) {
 		public static PromptResponse publicPrompt(String text, String model) {
 			return new PromptResponse("public", text, model, null);
 		}
 
 		public static PromptResponse forSale(BigInteger price) {
-			return new PromptResponse("for_sale", null, null, price);
+			return new PromptResponse("for_sale", null, null, price.toString());
 		}
 
 		public static PromptResponse privatePrompt() {

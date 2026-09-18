@@ -56,7 +56,10 @@ Frontend는 안내를 표시한 뒤 `/api/users/me`로 실제 로그인 여부�
 
 ## CSRF와 인증 갱신
 
-- 상태 변경 요청은 `AICC_XSRF_TOKEN` Cookie 값을 `X-XSRF-TOKEN` header로 보낸다.
+- 상태 변경 요청은 현재 환경의 CSRF Cookie 값을 `X-XSRF-TOKEN` header로 보낸다.
+  - local·prod: `AICC_XSRF_TOKEN`
+  - dev 배포: `AICC_DEV_XSRF_TOKEN`
+- Header 이름은 모든 환경에서 `X-XSRF-TOKEN`으로 동일하다. 여러 환경의 Cookie가 함께 보일 수 있으면 현재 요청 대상 환경의 정확한 이름을 우선한다.
 - 인증 API가 `401`이면 `/api/auth/refresh`를 한 번 호출한 뒤 원래 요청을 한 번만 재시도한다.
 - 동시 `401` 요청의 refresh는 하나로 합친다.
 - refresh 실패 시 사용자 cache를 비우고 로그인 화면으로 이동한다.
@@ -84,11 +87,31 @@ JSON 성공 응답은 최상위 `data`를 사용한다.
 
 개발 환경에서는 schema 불일치를 기록할 수 있다. 운영에서는 응답 본문, OAuth query, token과 개인정보를 진단 로그에 출력하지 않는다.
 
+투표 완료 응답의 `withheldReason`은 사용자 문구가 아니라 화면 분기와 번역에 사용하는 상태 코드다.
+
+| 값 | Frontend 의미 |
+| --- | --- |
+| `REWARD_NOT_CONNECTED` | 블록체인 연동 비활성 |
+| `WALLET_NOT_LINKED` | 사용자 지갑 미연결 |
+| `REWARD_PENDING` | 제출 또는 confirmation 진행 중 |
+| `DAILY_REWARD_CAP_EXCEEDED` | 일일 지급 한도 초과 |
+| `REWARD_FAILED` | 영구 거절 또는 트랜잭션 실패 |
+| `REWARD_STATUS_UNKNOWN` | timeout 등으로 제출 여부 불명 |
+| `null` | 보상 확정 또는 보류 사유 없음 |
+
+Frontend는 상태 코드를 그대로 노출하지 않고 화면 맥락에 맞는 사용자 문구로 변환한다.
+
 ## 공개 작품 계약
 
 작품 API의 외부 경로는 `/api/artworks`가 아니라 `/api/works`다.
 
 `GET /api/works/{workId}`의 창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인 `isMentor`를 제공한다. `handle`과 `tier`는 포함하지 않는다. Rating은 커밋 7-5에서 연결됐다 — 경기 10회 미만이면 `rating`·`winRate`·`styleRank`가 `null`, 10~19회면 `styleRank`만 `null`, 20회 이상이면 전부 값이다. 경기가 없으면 `matchCount`가 `0`이다.
+
+판매 Prompt의 `prompt.price`는 token 최소 단위의 양의 정수 문자열이다. Frontend는 숫자로 변환하지 않고 문자열로 보존한다.
+
+```json
+{"prompt":{"visibility":"for_sale","text":null,"model":null,"price":"1000000000000000000"}}
+```
 
 ## Artwork Presigned upload
 
@@ -104,6 +127,8 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
 3. POST /api/works/{workId}/upload-complete
    → Backend가 객체와 이미지 조건을 검증하고 ACTIVE로 전환
 ```
+
+PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/upload-url`을 호출해 같은 작품과 object key의 URL을 다시 발급받는다. 이때 `POST /api/works`를 다시 호출해 새 Pending 작품을 만들지 않는다. PUT은 성공했지만 완료 요청만 늦어진 경우에는 URL을 재발급하지 않고 기존 `upload-complete`를 그대로 호출할 수 있다.
 
 등록 준비 응답 예시:
 

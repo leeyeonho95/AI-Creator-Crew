@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -108,21 +109,36 @@ public class ArtworkUploadService {
 	}
 
 	@Transactional
+	public PrepareWorkUploadResponse refreshUploadUrl(long creatorId, long artworkId) {
+		Artwork artwork = ownedArtwork(creatorId, artworkId);
+		if (artwork.getStatus() == ArtworkStatus.ACTIVE) {
+			throw new BusinessException(ArtworkErrorCode.UPLOAD_ALREADY_COMPLETED);
+		}
+		if (artwork.getStatus() != ArtworkStatus.UPLOAD_PENDING) {
+			throw new BusinessException(ArtworkErrorCode.UPLOAD_NOT_REFRESHABLE);
+		}
+
+		var upload = objectStorage.preparePut(
+				artwork.getImageObjectKey(), artwork.getImageContentType(), UPLOAD_TTL);
+		artwork.refreshUploadExpiration(upload.expiresAt());
+		saveAfterUploadStateChange(artwork);
+		return new PrepareWorkUploadResponse(
+				String.valueOf(artwork.getId()),
+				artwork.getStatus().name(),
+				new PrepareWorkUploadResponse.UploadResponse(
+						"PUT", upload.url(), upload.expiresAt(), upload.requiredHeaders())
+		);
+	}
+
+	@Transactional
 	public CompleteWorkUploadResponse complete(long creatorId, long artworkId) {
-		Artwork artwork = artworkRepository.findById(artworkId)
-				.filter(candidate -> candidate.getCreatorId().equals(creatorId))
-				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		Artwork artwork = ownedArtwork(creatorId, artworkId);
 		if (artwork.getStatus() == ArtworkStatus.ACTIVE) {
 			return completedResponse(artwork);
 		}
 		if (artwork.getStatus() != ArtworkStatus.UPLOAD_PENDING) {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "완료할 수 없는 작품 상태입니다.");
 		}
-		OffsetDateTime now = OffsetDateTime.now(Clock.systemUTC());
-		if (!now.isBefore(artwork.getUploadExpiresAt())) {
-			throw new BusinessException(ArtworkErrorCode.UPLOAD_EXPIRED);
-		}
-
 		var stored = objectStorage.read(artwork.getImageObjectKey(), ArtworkImageInspector.MAXIMUM_BYTES);
 		if (!artwork.getImageSizeBytes().equals(stored.sizeBytes())
 				|| !artwork.getImageContentType().equals(normalizedContentType(stored.contentType()))) {
@@ -134,10 +150,25 @@ public class ArtworkUploadService {
 				.ifPresent(existing -> {
 					throw new BusinessException(ArtworkErrorCode.DUPLICATE_CONTENT);
 				});
+		OffsetDateTime now = OffsetDateTime.now(Clock.systemUTC());
 		artwork.completeUpload(
 				image.contentType(), image.sizeBytes(), image.width(), image.height(), image.sha256(), now);
-		artworkRepository.saveAndFlush(artwork);
+		saveAfterUploadStateChange(artwork);
 		return completedResponse(artwork);
+	}
+
+	private void saveAfterUploadStateChange(Artwork artwork) {
+		try {
+			artworkRepository.saveAndFlush(artwork);
+		} catch (ObjectOptimisticLockingFailureException exception) {
+			throw new BusinessException(CommonErrorCode.CONFLICT, "업로드 상태가 변경되었습니다. 다시 조회해 주세요.");
+		}
+	}
+
+	private Artwork ownedArtwork(long creatorId, long artworkId) {
+		return artworkRepository.findById(artworkId)
+				.filter(candidate -> candidate.getCreatorId().equals(creatorId))
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 	}
 
 	private CompleteWorkUploadResponse completedResponse(Artwork artwork) {
