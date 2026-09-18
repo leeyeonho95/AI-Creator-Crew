@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { to } from '@/shared/config/routes'
 import { RankMedal, type MedalRank } from './RankMedal'
@@ -30,23 +29,27 @@ import { RankMedal, type MedalRank } from './RankMedal'
  * ── 훑다가 눈에 걸리면 크게 본다 ──────────────────────────
  *
  * 썸네일이 96px 이라 그것만으로는 무슨 그림인지 모른다. 사진 위에 올리면
- * 큰 액자가 옆에 뜬다. 사진에서 벗어나면 사라진다.
+ * **화면 가운데에 크게** 뜬다. 내 작품 목록과 같은 장치다(MyWorksPage).
  *
- * ── `scale()` 로 키우다가 걷어냈다 ────────────────────────
+ * ── 여기까지 두 번 갈아엎었다 ────────────────────────────
  *
- * 처음엔 썸네일 자체를 `transform: scale(6)` 으로 키웠다. 두 가지가 깨졌다.
+ * 처음엔 썸네일을 `transform: scale(6)` 으로 키웠다. **1px 베벨선이 6px
+ * 회색 막대**가 됐고(확대는 픽셀을 늘리지 구조를 다시 그리지 않는다),
+ * 위쪽 줄에서는 윗동이 **화면 밖으로 넘어가 잘렸다** — 창 밖은 z-index 로
+ * 어쩔 수 없다.
  *
- *   **1px 선이 6px 이 된다.** 액자 베벨은 1px 헤어라인인데 같이 6배가 돼서
- *   회색 막대가 됐다. 매트 금테도 두꺼워졌다. 확대는 픽셀을 늘리지 구조를
- *   다시 그리지 않는다.
+ * 다음엔 `fixed` 액자를 썸네일 옆에 세우고 자리를 계산해 넣었다. 안 잘리긴
+ * 했는데 **자리 계산이 화면마다 다시 틀어졌다** — 네브바 높이를 실측하고,
+ * 위아래를 눌러 담고, 비율까지 풀고, 스크롤하면 닫아야 했다. 장치 하나에
+ * 규칙이 넷이었다.
  *
- *   **화면 밖을 못 자른다.** 줄 한가운데를 기준으로 위아래로 자라는데,
- *   위쪽 줄에서는 윗동이 화면 위로 넘어가 통째로 잘렸다. z-index 를 올려도
- *   소용없다 — 창 밖은 그릴 데가 없다.
+ * 지금은 **가운데에 띄운다.** 지면을 눌러 어둡게 하고 그 위에 한 점만
+ * 남긴다. 자리 계산이 없으니 틀어질 데가 없고, `object-contain` 과
+ * `max-h/max-w` 가 어떤 비율이든 알아서 담는다. 같은 일을 하는 자리가
+ * 두 곳(내 작품·순위표)인데 방식이 달랐던 것도 같이 정리됐다.
  *
- * 그래서 **제 크기로 따로 띄운다.** `position: fixed` 액자를 하나 두고
- * 자리를 계산해서 넣는다. 선은 1px 그대로고, 위아래를 화면 안으로 눌러
- * 담으므로 잘릴 일이 없다. 화면이 낮으면 액자가 그만큼 작아진다.
+ * ⚠ 미리보기는 **네브바보다 위**여야 한다(`--z-peek` 40 > `--z-nav` 30).
+ *   지면을 덮는 장치인데 네브바만 남으면 덮다 만 것으로 보인다.
  *
  * ── 액자 안에서 자르지 않는다 ─────────────────────────────
  *
@@ -70,80 +73,7 @@ export interface RankGridItem {
   stats?: RankStat[]
 }
 
-/** 띄워 놓은 큰 액자. 자리와 크기는 올린 썸네일에서 계산한다 */
-interface Peek {
-  item: RankGridItem
-  top: number
-  left: number
-  width: number
-  /** 액자 비율. 목록 칸과 달리 **작품을 따라간다** */
-  ratio: number
-}
-
-/** 큰 액자의 최대 폭. 이보다 크면 목록이 아니라 상세 화면이 된다 */
-const PEEK_MAX_W = 560
-/** 화면 위아래로 남겨둘 자리. 네브바 높이는 실측한다 */
-const PEEK_GUTTER = 12
-/** 몰딩 두께(`p-[2px]` 양쪽). **비율은 몰딩 안쪽 칸에 걸린다** —
- *  `aspect-ratio` 는 테두리 상자 기준이라 매트는 그 안에서 같이 줄어든다.
- *  ⚠ Plate 의 `p-[2px]` 를 고치면 여기도 같이 고친다 */
-const PEEK_MOLDING = 4
-/** 비율 안전장치. 서버가 이상한 값을 줘도 액자가 실처럼 얇아지지 않게 */
-const RATIO_MIN = 0.4
-const RATIO_MAX = 3
-
 export function RankGrid({ items }: { items: RankGridItem[] }) {
-  const [peek, setPeek] = useState<Peek | null>(null)
-  const close = useCallback(() => setPeek(null), [])
-
-  /* 스크롤하면 닫는다. 자리를 한 번 계산해서 고정해 두기 때문에, 화면이
-     움직이면 액자만 제자리에 남아 엉뚱한 줄을 가리킨다 */
-  useEffect(() => {
-    if (!peek) return
-    window.addEventListener('scroll', close, { passive: true })
-    window.addEventListener('resize', close)
-    return () => {
-      window.removeEventListener('scroll', close)
-      window.removeEventListener('resize', close)
-    }
-  }, [peek, close])
-
-  /* 썸네일 옆에 세우되 **화면 안으로 눌러 담는다.**
-     위로는 네브바 아래까지, 아래로는 화면 끝까지. 그래도 모자라면 액자를
-     줄인다 — 잘라서 보여주느니 작게 보여주는 게 낫다.
-
-     **액자 비율은 작품을 따라간다.** 목록 칸은 4:3 으로 고르게 두지만(줄이
-     들쭉날쭉하면 순위표가 아니다) 크게 볼 때까지 4:3 이면 세로 작품이 액자
-     안에서 쪼그라든다 — 0.56 짜리는 544px 칸 안에 227px 로 들어가서, 크게
-     보라고 띄운 액자의 절반이 빈 매트였다. 크게 보는 자리에서는 작품이
-     정한다 */
-  const open =
-    (item: RankGridItem) =>
-    (e: { currentTarget: HTMLElement }): void => {
-      const box = e.currentTarget.getBoundingClientRect()
-      const navBottom = document.querySelector('nav')?.getBoundingClientRect().bottom ?? 0
-      const roomY = window.innerHeight - navBottom - PEEK_GUTTER * 2
-      const roomX = window.innerWidth - box.left - PEEK_GUTTER
-
-      const ratio = clampRatio(item.width, item.height)
-
-      /* 실제로 그려질 식 그대로 푼다 —
-           height = 몰딩 + (width − 몰딩) ÷ 비율
-         바깥 치수로 어림하면 세로로 길수록 어긋나서, 클램프가 몇 px 씩
-         빗나가고 결국 아래가 잘린다 */
-      const capW = Math.min(PEEK_MAX_W, roomX)
-      const width = Math.max(200, Math.min(capW, PEEK_MOLDING + (roomY - PEEK_MOLDING) * ratio))
-      const height = PEEK_MOLDING + (width - PEEK_MOLDING) / ratio
-
-      const wanted = box.top + box.height / 2 - height / 2
-      const top = Math.min(
-        Math.max(wanted, navBottom + PEEK_GUTTER),
-        window.innerHeight - height - PEEK_GUTTER,
-      )
-
-      setPeek({ item, top, left: box.left, width, ratio })
-    }
-
   if (items.length === 0) return null
 
   const podium = items.filter((r) => r.rank <= 3)
@@ -206,16 +136,21 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
                     {r.rank}
                   </span>
 
-                  {/* **그림 위에서만** 큰 액자를 띄운다. 줄 전체에 걸었더니
-                      숫자 칸을 스쳐도 튀어나왔다. 벗어나면 바로 닫힌다 */}
-                  <span
-                    className="block w-24 shrink-0"
-                    onMouseEnter={open(r)}
-                    onMouseLeave={close}
-                    onFocus={open(r)}
-                    onBlur={close}
-                  >
+                  {/* **그림 위에서만** 크게 띄운다. 줄 전체에 걸었더니 숫자
+                      칸을 스쳐도 튀어나왔다. 벗어나면 바로 닫힌다 */}
+                  <span className="group/peek relative block w-24 shrink-0">
                     <Plate src={r.thumbUrl} rank={r.rank} width={r.width} height={r.height} />
+
+                    {/* 미리보기. 지면을 눌러 어둡게 하고 그 위에 한 점만 남긴다.
+                        마우스를 막아야 한다 — 안 막으면 덮이는 순간 썸네일에서
+                        벗어난 것이 되어 닫히고, 닫히면 다시 열려 깜빡인다 */}
+                    <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] hidden items-center justify-center bg-bg/85 p-8 group-hover/peek:flex">
+                      <img
+                        src={r.thumbUrl}
+                        alt=""
+                        className="max-h-[82vh] max-w-[82vw] object-contain shadow-[0_20px_60px_rgba(46,37,33,0.35)]"
+                      />
+                    </span>
                   </span>
 
                   <span className="min-w-0 flex-1 truncate text-sm text-ink-2 transition-colors group-hover:text-ink">
@@ -243,57 +178,28 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
           </ol>
         </div>
       )}
-
-      {/* 띄운 액자. 마우스를 안 받는다 — 받으면 썸네일에서 벗어난 것이 되어
-          바로 닫히고, 닫히면 다시 열리는 깜빡임이 생긴다 */}
-      {peek && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed z-[var(--z-peek)]"
-          style={{ top: peek.top, left: peek.left, width: peek.width }}
-        >
-          <Plate
-            src={peek.item.thumbUrl}
-            rank={peek.item.rank}
-            width={peek.item.width}
-            height={peek.item.height}
-            ratio={peek.ratio}
-          />
-        </div>
-      )}
     </div>
   )
 }
 
-/** 서버 값이 비었거나 이상해도 액자가 실처럼 얇아지지 않게 가둔다 */
-function clampRatio(w: number, h: number): number {
-  if (!w || !h) return 4 / 3
-  return Math.min(RATIO_MAX, Math.max(RATIO_MIN, w / h))
-}
-
 /** 액자 세 겹 — 몰딩·매트·베벨. 시상권과 목록이 같은 것을 쓴다.
  *
- *  `ratio` 를 안 주면 4:3 이다. 목록과 시상권은 칸이 고르게 보여야 해서
- *  그대로 두고, 크게 띄우는 액자만 작품 비율을 넘긴다 */
+ *  칸은 언제나 4:3 이다. 비율을 작품에 맞추면 줄 높이가 들쭉날쭉해져서
+ *  순위표로 안 읽힌다 — 세로 작품은 좌우 매트가 넓어질 뿐 잘리지 않는다 */
 function Plate({
   src,
   rank,
   width,
   height,
-  ratio,
 }: {
   src: string
   rank: number
   width: number
   height: number
-  ratio?: number
 }) {
   return (
     <span className="block rounded-[3px] bg-molding p-[2px] shadow-[0_2px_10px_rgba(46,37,33,0.16)] transition-shadow duration-200 group-hover:shadow-[0_10px_30px_rgba(46,37,33,0.28)] group-hover/peek:shadow-[0_10px_30px_rgba(46,37,33,0.28)]">
-      <span
-        className="flex w-full items-center justify-center bg-mat p-1.5"
-        style={{ aspectRatio: ratio ?? 4 / 3 }}
-      >
+      <span className="flex aspect-[4/3] w-full items-center justify-center bg-mat p-1.5">
         {/* 베벨 — 매트가 잘린 단면.
             ⚠ **그림과 같은 상자에 그리면 안 된다.** `inset` 그림자를 이 칸에
               걸고 안에 `object-contain` 이미지를 넣었더니, 그림이 닿는 두 변만

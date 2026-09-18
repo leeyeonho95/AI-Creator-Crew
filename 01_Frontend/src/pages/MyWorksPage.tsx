@@ -245,7 +245,7 @@ function Row({
         {/* 미리보기. 지면을 눌러 어둡게 하고 그 위에 한 점만 남긴다.
             마우스를 막으면 안 된다 — 덮인 채로 클릭이 안 먹으면 상세로
             못 들어간다(`pointer-events-none`) */}
-        <span className="pointer-events-none fixed inset-0 z-50 hidden items-center justify-center bg-bg/85 p-8 group-hover:flex group-focus-visible:flex">
+        <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] hidden items-center justify-center bg-bg/85 p-8 group-hover:flex group-focus-visible:flex">
           <img
             src={work.thumbUrl}
             alt=""
