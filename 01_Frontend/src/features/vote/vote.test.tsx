@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -10,6 +11,7 @@ import PlayDonePage from '@/pages/PlayDonePage'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import { finishPlay, settlePicks } from '@/features/vote/api/queries'
 import { WORKS } from '@/mocks/fixtures'
+import { FRAME_CHROME } from '@/shared/ui/Frame'
 
 /* 투표 통합 테스트.
  *
@@ -38,9 +40,16 @@ async function startSession(target: number | null = 10) {
 }
 
 describe('SC-06 투표 시작', () => {
-  it('스타일을 고르기 전에는 시작할 수 없다', async () => {
+  it('시작 버튼을 따로 두지 않는다 — 고르는 것이 곧 시작이다', async () => {
     renderWithProviders(<PlayStartPage />)
-    expect(await screen.findByRole('button', { name: '시작하기' })).toBeDisabled()
+    await screen.findByRole('button', { name: /사실적/ })
+
+    // 전에는 여기 회색 「시작하기」가 있어서 들어온 순간부터 막혀 있었다.
+    // 고를 것이 하나뿐이면 비활성 버튼도 안내 문구도 필요 없다
+    expect(screen.queryByRole('button', { name: '시작하기' })).not.toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button').filter((b) => (b as HTMLButtonElement).disabled),
+    ).toHaveLength(0)
   })
 
   it('참가작을 미리 보여주지 않는다 — 다시 돌려 조합을 만들 수 있다', async () => {
@@ -49,12 +58,38 @@ describe('SC-06 투표 시작', () => {
     expect(container.querySelectorAll('img')).toHaveLength(0)
   })
 
-  it('스타일을 고르면 시작할 수 있다', async () => {
+  it('스타일 → 방식 → 횟수 세 걸음으로 시작한다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<PlayStartPage />)
+
+    // ① 스타일. 누르면 다음 걸음이 올라온다
+    await user.click(await screen.findByRole('button', { name: /사실적/ }))
+    expect(await screen.findByRole('heading', { name: '어떻게 섞을까요' })).toBeInTheDocument()
+
+    // ② 방식
+    await user.click(screen.getByRole('button', { name: /추천/ }))
+    expect(await screen.findByRole('heading', { name: '몇 쌍 볼까요' })).toBeInTheDocument()
+
+    // ③ 횟수 — 고르는 순간 시작한다. 따로 시작 버튼이 없다
+    await user.click(screen.getByRole('button', { name: /10쌍/ }))
+
+    await waitFor(() => expect(usePlayStore.getState().session).not.toBeNull(), { timeout: 4000 })
+    expect(usePlayStore.getState().session!.mode).toBe('recommended')
+    expect(usePlayStore.getState().session!.targetPairs).toBe(10)
+  })
+
+  it('뒤로 누르면 앞 걸음으로 돌아간다 — 잘못 눌러도 막히지 않는다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<PlayStartPage />)
 
     await user.click(await screen.findByRole('button', { name: /사실적/ }))
-    await waitFor(() => expect(screen.getByRole('button', { name: '시작하기' })).toBeEnabled())
+    await screen.findByRole('heading', { name: '어떻게 섞을까요' })
+
+    await user.click(screen.getByRole('button', { name: '← 뒤로' }))
+
+    // 스타일 고르는 자리로 돌아온다
+    expect(await screen.findByRole('button', { name: /일러스트/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '어떻게 섞을까요' })).not.toBeInTheDocument()
   })
 
   it('남은 한도를 토큰으로 센다 — 투표와 게임이 합산되므로 쌍으로 말하면 어긋난다', async () => {
@@ -66,6 +101,42 @@ describe('SC-06 투표 시작', () => {
 })
 
 describe('SC-07 투표 진행 — 블라인드', () => {
+  it('두 작품의 표시 면적이 같고, 액자 안쪽을 넘지 않는다', async () => {
+    /* 면적이 다르면 그 차이가 승패에 섞이고 Elo 가 그걸 작품 실력으로
+       기록한다. 블록체인 스펙 v8 §5 파급효과 1
+
+       **실제로 한 번 어긋나 있었다.** 면적 계산을 액자 바깥 치수로 하는데
+       그림은 매트 안쪽에 놓여서, 가로로 긴 작품만 62px 넘쳐 눌렸다.
+       면적이 10% 작아졌는데 화면은 멀쩡해 보였다 — 그래서 여기서 잰다. */
+    await startSession()
+    const { container } = renderWithProviders(<PlayRunPage />)
+    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+
+    const imgs = [...container.querySelectorAll('img')]
+    expect(imgs).toHaveLength(2)
+
+    const sizeOf = (el: HTMLImageElement) => ({
+      w: parseFloat(el.style.width),
+      h: parseFloat(el.style.height),
+    })
+    const [a, b] = imgs.map(sizeOf) as [ReturnType<typeof sizeOf>, ReturnType<typeof sizeOf>]
+
+    expect(a.w * a.h).toBeCloseTo(b.w * b.h, 0)
+
+    /* 액자 바깥 치수는 Side 버튼 바로 안의 Frame 에 인라인으로 붙는다.
+       거기서 몰딩+매트를 뺀 것이 그림이 실제로 놓이는 자리다 */
+    const frame = imgs[0]!.closest('button')!.firstElementChild as HTMLElement
+    const inner = {
+      w: parseFloat(frame.style.width) - FRAME_CHROME.wall.sm,
+      h: parseFloat(frame.style.height) - FRAME_CHROME.wall.sm,
+    }
+
+    for (const s of [a, b]) {
+      expect(s.w).toBeLessThanOrEqual(inner.w + 0.5)
+      expect(s.h).toBeLessThanOrEqual(inner.h + 0.5)
+    }
+  })
+
   it('화면에 창작자·레이팅·티어가 하나도 없다', async () => {
     await startSession()
     const { container } = renderWithProviders(<PlayRunPage />)
@@ -103,7 +174,38 @@ describe('SC-07 투표 진행 — 동작', () => {
   it('진행 표시가 나온다', async () => {
     await startSession(10)
     renderWithProviders(<PlayRunPage />)
-    expect(await screen.findByText(/1번째 · 10쌍 중/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByText('1번째', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  /* **시작에서 고른 조건은 보여준다.** 지금까지 고른 작품과는 다르다 —
+     저쪽은 이전 선택과 맞추려는 압력을 만들지만, 이건 지금 무엇을 보고
+     있는지다. 몰입 레이아웃이라 네브바가 없어서 이게 없으면 어떤 판을
+     돌리는 중인지 화면 어디에도 안 남는다 */
+  it('고른 조건이 왼쪽 위에 남는다 — 스타일·방식·횟수', async () => {
+    await startSession(10)
+    const { container } = renderWithProviders(<PlayRunPage />)
+    // 스타일 이름은 목록이 따로 온다. 그게 도착해야 줄이 완성된다
+    await screen.findByText(/사실적/, {}, { timeout: 4000 })
+
+    const line = container.textContent ?? ''
+    expect(line).toContain('추천')
+    expect(line).toContain('10쌍')
+    expect(line).toContain('1번째')
+  })
+
+  /* 「계속」은 목을 거치면 안 나온다 — 서버가 그 스타일 최대치로 바꿔서
+     돌려준다(15쌍). 세션을 직접 세워서 표기만 본다 */
+  it('「계속」이면 쌍 수 대신 계속이라고 쓴다', async () => {
+    usePlayStore.getState().start({
+      sessionId: 'continuous',
+      styleId: '1',
+      mode: 'recommended',
+      targetPairs: null,
+      donePairs: 0,
+    })
+    const { container } = renderWithProviders(<PlayRunPage />)
+    await screen.findByText(/사실적/, {}, { timeout: 4000 })
+    expect(container.textContent).toContain('계속')
   })
 
   it('고르면 즉시 다음 쌍으로 넘어간다', async () => {
@@ -239,15 +341,28 @@ describe('SC-07 — 실제로 돌려보고 잡은 버그', () => {
 })
 
 describe('SC-06 — 왜 못 누르는지 알려준다', () => {
-  it('스타일을 안 고르면 안내가 뜬다', async () => {
-    const user = userEvent.setup()
+  it('작품이 모자란 스타일은 그 칸이 직접 왜인지 말한다', async () => {
+    server.use(
+      http.get('/api/play/availability', () =>
+        HttpResponse.json([
+          {
+            styleId: '1',
+            workCount: 3,
+            maxPairs: 1,
+            playable: false,
+            reason: '작품 3장 · 8장부터 열립니다',
+          },
+        ]),
+      ),
+    )
+
     renderWithProviders(<PlayStartPage />)
 
-    expect(await screen.findByText('스타일을 하나 골라주세요')).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /사실적/ }))
-    await waitFor(() =>
-      expect(screen.queryByText('스타일을 하나 골라주세요')).not.toBeInTheDocument(),
-    )
+    // 비활성 버튼 하나만 두면 사용자가 그 앞에서 멈춘다. 못 누르는 칸이 직접 말한다
+    expect(
+      await screen.findByText('작품 3장 · 8장부터 열립니다', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /사실적/ })).toBeDisabled()
   })
 })
 

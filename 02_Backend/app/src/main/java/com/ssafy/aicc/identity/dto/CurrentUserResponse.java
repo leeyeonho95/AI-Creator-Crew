@@ -8,7 +8,8 @@ public record CurrentUserResponse(
 		String id,
 		String nickname,
 		UserRole role,
-		UserStatus status
+		UserStatus status,
+		String walletAddress
 ) {
 
 	public static CurrentUserResponse from(CurrentUserResult result) {
@@ -16,7 +17,8 @@ public record CurrentUserResponse(
 				result.userId().toString(),
 				result.nickname(),
 				result.role(),
-				result.status()
+				result.status(),
+				result.walletAddress()
 		);
 	}
 }

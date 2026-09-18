@@ -67,18 +67,23 @@ public class SecurityConfig {
 				.addFilterBefore(jwtCookieAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-						.requestMatchers("/dev/auth-test").permitAll()
+						.requestMatchers("/dev/assets/**", "/dev/auth-test", "/dev/blockchain-test", "/dev/play-test").permitAll()
 						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()
+						// /api/rankings/** 공개 목록보다 앞이어야 한다. 뒤에 두면 /me가 먼저 permitAll에
+						// 걸려 인증 주체가 null이 되고 500으로 새어 나간다.
+						.requestMatchers(HttpMethod.GET, "/api/rankings/me").authenticated()
 						.requestMatchers(HttpMethod.GET,
 								"/api/system/status",
 								"/api/styles",
 								"/api/tags/**",
 								"/api/topics/**",
-								"/api/artworks",
-								"/api/artworks/*",
+								"/api/works",
+								"/api/works/*",
+								"/api/works/*/download",
+								"/api/works/*/rating",
 								"/api/rankings/**",
 								"/api/play/demo",
 								"/api/seasons/**"

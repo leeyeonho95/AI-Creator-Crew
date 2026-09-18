@@ -3,6 +3,14 @@
   "chainId": 31221,
   "deployedAt": "2026-09-14T00:44:05.557Z",
   "deployer": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+  "deployBlocks": {
+    "SeasonRegistry": 11235380,
+    "CrewToken": 11242760,
+    "PaidUnlock": 11242761,
+    "WorkRegistry": 11242776,
+    "MentoringEscrow": 11267367
+  },
+  "deployBlocksNote": "eth_getLogs 의 fromBlock 으로 쓴다. 0 부터 긁으면 싸피 체인이 1100만 블록이라 35초가 걸려 브라우저에서 못 쓴다 — 배포 블록부터면 0.4초다(2026-09-17 실측). 너무 크게 잡으면 에러 없이 앞쪽 시즌이 빠지므로 추측하지 말 것. 재배포하면 이 값도 같이 고친다. deployedAt 은 마지막 배포 실행 시각이라 이 블록들과 맞지 않는다.",
   "contracts": {
     "SeasonRegistry": "0x2364449C3B15644e1196e63e6D563999fD077104",
     "CrewToken": "0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e",
@@ -39,6 +47,8 @@
   },
   "roles": {
     "admin": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
-    "rewardMinter": "0x9ffC18d0557db038d54BF9858675CA76Ba934796"
+    "relayer": "0x03A8cB3Fe15B48F5f8A9d21077144F0B215E3cBd",
+    "note": "2026-09-16 권한 분리. relayer 는 sealer·rewardMinter·oracle x2 를 갖고 admin 은 없다. 배포자는 admin 에 더해 운영 권한 4종도 그대로 갖고 있다(빼지 않았다). 컨트랙트별 권한 표는 03_Chain/docs/컨트랙트_구조.md 2장.",
+    "grantedAt": "2026-09-16"
   }
 }

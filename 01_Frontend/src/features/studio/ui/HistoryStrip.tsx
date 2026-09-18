@@ -20,7 +20,7 @@ export function HistoryStrip({ items, onReuse }: HistoryStripProps) {
 
   return (
     <section>
-      <h2 className="mb-2 font-mono text-[11px] tracking-widest text-mute">오늘 만든 것</h2>
+      <h2 className="mb-2 text-xs uppercase text-ink-2">오늘 만든 것</h2>
 
       <ul className="flex gap-2 overflow-x-auto pb-1">
         {items.map((c) => (
@@ -48,8 +48,6 @@ export function HistoryStrip({ items, onReuse }: HistoryStripProps) {
           </li>
         ))}
       </ul>
-
-      <p className="mt-1.5 text-[11px] text-mute">누르면 그 프롬프트를 다시 불러옵니다</p>
     </section>
   )
 }

@@ -21,17 +21,22 @@ Jira 번호·Epic·Sprint 정보는 사용자 첨부 `ai_love_it_springboot_back
 
 구현 순서: 168 → 174 → 175/176 → 177 → 178. 인증과 Topic 작업은 공통 기반 뒤 각각 진행할 수 있다. Storage 계약은 177 착수 전에 확보한다. 문서상 인터페이스만으로 실제 소셜·Storage·AI 연동 완료를 판정하지 않는다.
 
-## 다음 Sprint: 평가 흐름 (새 Jira 번호 미부여)
+## 다음 Sprint: 평가 흐름 (Jira 번호 배정 전, 브랜치 `feat/BE/Evaluation`)
 
-| Story 제안 | BE 작업 | 완료 조건 |
-| --- | --- | --- |
-| Redis Pair | 일반/Topic·Tag 후보, 사용자별 TTL, 새로고침 재사용 | 미투표 DB 행 없음, 같은 Pair 반환, 만료·위조 token 거부, blind DTO |
-| A/B Vote | Pair token 1회 소비, 선택·멱등 저장 | 실제 제출에만 Vote 생성, 같은 요청 재전송 결과 동일, 마감 동시 요청 차단 |
-| Rating | Calculator·양쪽 잠금·History·버전 | 사전 합의된 입력/기대 점수 벡터, 동시 갱신 누락 없음, 저장 순서 재계산 일치 |
-| Ranking | Topic별 조회·자격·동점·Snapshot | Rating과 순위 분리, 최소 표수/동률/빈 Topic, 종료 결과 불변 |
-| 일일 투표 Mission | 첫 유효 투표에서 진행도 지연 생성, 목표 달성·보상 | 미접속 사용자 행 없음, 동시 10번째 투표에도 완료·보상 한 번, 이후 투표 허용 |
+설계 정본은 [Evaluation 설계](features/evaluation/README.md)다. Topic은 후순위로 보류됐고 평가 범위는 대표 STYLE이다. 아래 순서는 그 문서 9절의 커밋 계획을 Story 단위로 묶은 것이다.
 
-D06/D07/D08 결정 전 수치나 알고리즘을 확정하지 않는다. 보상 요청 경계는 마련하되 실제 Token 지급은 다음 단계다.
+| Story 제안 | BE 작업 | 의존성 | 완료 조건 |
+| --- | --- | --- | --- |
+| Rating 계산기 | 정수 Elo `RatingCalculator`, 룩업테이블, 골든 픽스처 | 없음 | 체인 스펙 실측 예시 일치, 골든 결과 바이트 단위 동일, 절단·clamp·티어 경계 테스트 |
+| Redis Play Session | 세션·Pair 저장소, Lua 1회 소비, 가중·격차 추첨기 | Redis | 새로고침에 같은 Pair, 소비 1회, 다른 세션 Pair 거부, 본인·중복 제외 |
+| 평가 DB 기반 | V6~V7 migration, Entity, ERD·migration-plan 반영 | `artwork-gallery` 머지 | 빈 DB V1→V7 적용, FK·CHECK·unique 위반 거부 |
+| 투표 제출·Rating 갱신 | pick 트랜잭션, 후보 쿼리 어댑터 | DB 기반 | 같은 pairId 멱등, 다른 선택 409, 동시 pick 누락 없음, History 2행 |
+| 투표 세션 API | availability·start·next·pick·finish·demo·today | 위 전체 | 블라인드 DTO 검증, 완료 세션 409, 후보 부족 409 details, 미투표 시 DB 행 없음 |
+| Rating·랭킹 조회 | 작품·창작자·내 랭킹, 작품 Rating | DB 기반 | 10회 미만 null, 20회 미만 제외, 상위 3작 평균, cursor 안정 |
+| 시즌 Snapshot | V9, 스타일별 마감, 시즌 조회 API | 조회 | cutoff 이후 표 제외, 자격 미달 rank null, 재실행 시 새 version |
+| 안목 게임 | V10, 출제·채점·완료 API | Snapshot | 확정 Snapshot에서만 출제, PROMPT는 PUBLIC만, finish 멱등 |
+
+토큰 지급은 `RewardPort`로 요청 경계만 만들고 실제 mint는 Token 담당 범위다. 미결 수치(D15~D19)는 `decisions.md`의 임시값으로 진행하고 확정 시 설정값만 바꾼다.
 
 ## 전체 개발 단계
 

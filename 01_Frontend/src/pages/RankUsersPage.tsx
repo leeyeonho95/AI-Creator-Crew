@@ -6,7 +6,7 @@ import { useCreatorRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
 
-/* SC-17 랭킹 · 창작자.
+/* SC-17 랭킹 · 창작자 · 누적.
  *
  * 점수는 **상위 3개 작품 레이팅의 평균**이다. §6.4
  *
@@ -22,11 +22,6 @@ export default function RankUsersPage() {
 
   return (
     <RankShell styleId={styleId} onStyle={setStyle}>
-      <p className="text-xs text-mute">
-        상위 3개 작품 레이팅의 평균입니다 · 20경기 이상인 작품만 세고, 3장이 안 되면 순위에 오르지
-        않습니다
-      </p>
-
       {rank.isPending ? (
         <div className="h-80 animate-pulse rounded-sm bg-sunken" />
       ) : rows.length === 0 ? (
@@ -66,7 +61,7 @@ export default function RankUsersPage() {
                     {c.score.toLocaleString()}
                   </span>
                   {/* 몇 장이 집계됐는지 보여준다. 3장 규칙이 눈에 보여야 한다 */}
-                  <span className="block font-mono text-[11px] text-mute">{c.countedWorks}장</span>
+                  <span className="block font-mono text-xs text-mute">{c.countedWorks}장</span>
                 </span>
               </Link>
             </li>

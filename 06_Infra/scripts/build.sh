@@ -35,6 +35,7 @@ fi
 
 for svc in $SERVICES; do
     service_exists "$svc" || { warn "$svc: Dockerfile 없음 — 건너뜀"; continue; }
+    deployable_here "$svc" || { warn "$svc: ${ENV_NAME} 스택에는 배포하지 않는 서비스다 — 건너뜀"; continue; }
     tagvar="$(service_tagvar "$svc")"
 
     log "빌드 ${svc} → a302/${svc}:${TAG}"

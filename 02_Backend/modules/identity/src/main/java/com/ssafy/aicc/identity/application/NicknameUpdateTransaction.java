@@ -33,6 +33,12 @@ class NicknameUpdateTransaction {
 		}
 		user.changeNickname(nickname, now);
 		userRepository.flush();
-		return new CurrentUserResult(user.getId(), user.getNickname(), user.getRole(), user.getStatus());
+		return new CurrentUserResult(
+				user.getId(),
+				user.getNickname(),
+				user.getRole(),
+				user.getStatus(),
+				user.getWalletAddress()
+		);
 	}
 }

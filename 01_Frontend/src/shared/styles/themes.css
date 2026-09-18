@@ -1,0 +1,183 @@
+/* 시안.
+ *
+ * **tokens.css 가 기본값이고, 여기는 갈아끼울 것만 적는다.**
+ * 토큰을 덮어쓰는 방식이라 화면 코드는 한 줄도 안 건드린다 —
+ * `bg-oak` 는 그대로 두고 `--color-oak` 이 바뀐다.
+ *
+ * 쓰는 법
+ *   화면 우측 아래 시안 전환기(개발 빌드에만 뜬다)
+ *   또는 콘솔에서  document.documentElement.dataset.theme = 'night'
+ *
+ * 시안 하나 추가하려면 아래 블록을 복사해서 이름만 바꾸고,
+ * `THEMES` 목록(ThemeSwitch.tsx)에 한 줄 넣으면 된다.
+ *
+ * ⚠ `:root[data-theme=…]` 로 쓴다. `[data-theme=…]` 만 쓰면 `:root` 와
+ *   특이도가 같아서 파일을 불러오는 순서에 결과가 달린다.
+ *
+ * 컨셉은 셋 다 미술관이다. 바뀌는 건 **어느 전시실인가**다.
+ */
+
+/* ── 야간 개장 ─────────────────────────────────────────────
+ *
+ * 어두운 전시실. 그림에 조명만 떨어진다.
+ * **사진·회화를 보는 조건으로는 이쪽이 낫다** — 벽이 밝으면 눈이 벽에
+ * 적응해서 어두운 작품이 죽는다. 대신 정보 화면은 읽기 부담이 는다. */
+:root[data-theme='night'] {
+  --color-bg: #1c1715;
+  --color-surface: #26201d;
+  --color-sunken: #161211;
+  --color-line: #332b27;
+  --color-line-2: #463b35;
+
+  --color-ink: #f2ece4; /* 13.6:1 */
+  --color-ink-2: #b7a99f; /*  6.9:1 */
+  --color-mute: #8b7d74; /*  3.7:1 */
+
+  --color-accent: #f2d9a0; /* 어두운 벽에서는 빛이 곧 버튼이다 */
+  --color-accent-fg: #241d1a;
+  --color-accent-soft: #3a2f28;
+
+  --color-ok: #a8c088;
+  --color-ok-bg: #262f1e;
+  --color-alert: #e08aa0;
+  --color-alert-bg: #35222a;
+
+  --color-admin-bg: #0f0c0b;
+  --color-admin-fg: #e8ded4;
+
+  --color-tier-bronze: #c6a184;
+  --color-tier-silver: #b3a79e;
+  --color-tier-gold: #d9b169;
+  --color-tier-platinum: #e2c9a3;
+  --color-tier-diamond: #f7e6c4;
+
+  /* 어두운 벽에서도 매트는 흰 보드다. 몰딩만 벽에 맞춰 어둡게 */
+  --color-mat: #f7f3ea;
+  --color-molding: #0d0a09;
+}
+
+/* ── 마 전시실 ─────────────────────────────────────────────
+ *
+ * 같은 밝은 벽인데 더 따뜻하고 거칠다. 강조를 참나무 대신 **세이지**로
+ * 옮겼다 — 로고의 나머지 한 색이다. 붉은 기가 빠져서 작품 색을 덜 건드린다. */
+:root[data-theme='linen'] {
+  --color-bg: #f4f1e9;
+  --color-surface: #fffdf8;
+  --color-sunken: #e7e2d5;
+  --color-line: #ddd7c8;
+  --color-line-2: #c6bda9;
+
+  --color-ink: #2c2a23;
+  --color-ink-2: #63604f;
+  --color-mute: #8e8a76;
+
+  --color-accent: #4f6138; /* 세이지를 눌러 만든 것. 5.9:1 */
+  --color-accent-fg: #fbfaf4;
+  --color-accent-soft: #dfe5ce;
+
+  --color-ok: #4f6138;
+  --color-ok-bg: #e9eede;
+  --color-alert: #9d4b46;
+  --color-alert-bg: #f6e8e5;
+
+  --color-admin-bg: #26241d;
+  --color-admin-fg: #eceadf;
+
+  --color-tier-bronze: #a08a6a;
+  --color-tier-silver: #8b8878;
+  --color-tier-gold: #7b6b40;
+  --color-tier-platinum: #55603f;
+  --color-tier-diamond: #36421f;
+
+  --color-mat: #fffefa;
+  --color-molding: #3c4a2b;
+}
+
+/* ── 도판 ──────────────────────────────────────────────────
+ *
+ * 전시실이 아니라 **도록**이다. 종이에 인쇄한 쪽. 색을 거의 빼고
+ * 검정 하나로 간다. 작품 색이 가장 정직하게 보이는 조건이고,
+ * 대신 브랜드 인상이 옅어진다. */
+:root[data-theme='plate'] {
+  --color-bg: #f2f1ef;
+  --color-surface: #ffffff;
+  --color-sunken: #e5e4e1;
+  --color-line: #dcdbd8;
+  --color-line-2: #bfbeba;
+
+  --color-ink: #1a1a19;
+  --color-ink-2: #5d5d5a;
+  --color-mute: #8a8a86;
+
+  --color-accent: #1a1a19;
+  --color-accent-fg: #ffffff;
+  --color-accent-soft: #e2e1de;
+
+  --color-ok: #3f6144;
+  --color-ok-bg: #e8eee9;
+  --color-alert: #8f3b3b;
+  --color-alert-bg: #f5e7e7;
+
+  --color-admin-bg: #191918;
+  --color-admin-fg: #eaeae8;
+
+  --color-tier-bronze: #9a9895;
+  --color-tier-silver: #7e7d7a;
+  --color-tier-gold: #62615e;
+  --color-tier-platinum: #3f3e3c;
+  --color-tier-diamond: #1a1a19;
+
+  /* 도록은 액자가 없다. 인쇄된 판이라 얇은 선 하나로 끝낸다 */
+  --color-mat: #ffffff;
+  --color-molding: #cfceca;
+}
+
+/* ── 살롱 ──────────────────────────────────────────────────
+ *
+ * 벽을 아주 옅은 버건디로 칠한 전시실. 19세기 살롱이 붉은 벽에 그림을
+ * 걸던 방식인데, 그건 금테 액자와 어두운 유화를 받치려던 것이라
+ * **여기서는 그만큼 진하게 못 간다** — 우리 작품은 밝고 색이 제각각이다.
+ *
+ * 그래서 채도를 크게 낮춰 「흰 벽에 붉은 기가 도는」 정도로 둔다.
+ * 색상은 팀이 쓰던 버건디(#4d0e13)의 355°를 그대로 물려받았다.
+ *
+ * ⚠ **벽에 색이 들어가면 작품과 겨룬다.** 회벽을 순백으로 둔 이유가 그거다
+ *   (tokens.css). 이 시안은 그 규칙을 일부러 어기는 쪽이라, 작품이 많이
+ *   걸리는 화면(갤러리·순위표)에서 먼저 확인해야 한다.
+ *
+ * 매트는 흰 보드 그대로다. 벽이 붉어지면 매트가 더 또렷해진다 —
+ * 실제 살롱도 붉은 벽에 흰 매트를 썼다. */
+:root[data-theme='salon'] {
+  --color-bg: #f9f1f2;
+  --color-surface: #fffafa;
+  --color-sunken: #f0e3e4;
+  --color-line: #e6d5d7;
+  --color-line-2: #cdb4b7;
+
+  --color-ink: #1f1a1a; /* 15.9:1 */
+  --color-ink-2: #5b4d4e; /*  7.6:1 */
+  --color-mute: #907e80; /*  3.5:1 */
+
+  /* 강조는 참나무 그대로다. 벽이 이미 붉어서 강조까지 붉히면
+     어디가 누를 곳인지 안 갈린다 */
+  --color-accent: #4a3833; /*  9.4:1 */
+  --color-accent-fg: #fbf8f3;
+  --color-accent-soft: #f2d9a0;
+
+  --color-ok: #4f6a46;
+  --color-ok-bg: #e7efe6;
+  --color-alert: #a13a52;
+  --color-alert-bg: #f7e2e7;
+
+  --color-admin-bg: #2a1e20;
+  --color-admin-fg: #efe4e5;
+
+  --color-tier-bronze: #a88878;
+  --color-tier-silver: #8f7b7c;
+  --color-tier-gold: #6f5749;
+  --color-tier-platinum: #56403c;
+  --color-tier-diamond: #4a3833;
+
+  --color-mat: #fffcfb;
+  --color-molding: #4a3833;
+}

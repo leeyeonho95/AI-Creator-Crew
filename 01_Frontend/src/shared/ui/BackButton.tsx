@@ -22,7 +22,8 @@ function fallbackFor(pathname: string): string {
   if (pathname.startsWith('/me')) return PATH.ME
   if (pathname.startsWith('/rank')) return PATH.RANK
   if (pathname.startsWith('/verify')) return PATH.VERIFY
-  return PATH.HOME
+  // 돌아갈 곳이 없으면 둘러볼 곳으로 보낸다. 랜딩은 소개 화면이라 막다른 길이다
+  return PATH.GALLERY
 }
 
 /** 머리말과 같은 줄에 놓을 때는 아래 여백을 뺀다.
@@ -41,7 +42,7 @@ export function BackButton({ inline = false }: { inline?: boolean }) {
     <button
       onClick={goBack}
       aria-label="뒤로"
-      className={`${inline ? '' : 'mb-5'} inline-flex size-8 items-center justify-center rounded-full border border-line-2 bg-surface text-ink-2 transition hover:border-ink-2 hover:text-ink`}
+      className={`${inline ? '' : 'mb-5'} inline-flex size-8 items-center justify-center border border-line-2 bg-surface text-ink-2 transition hover:border-ink-2 hover:text-ink`}
     >
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path

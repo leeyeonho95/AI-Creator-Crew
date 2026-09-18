@@ -5,9 +5,22 @@ import type { Prompt } from '@/shared/api/schema'
  *
  * 판매 중이면 **본문이 응답에 아예 없다.** 가려서 보여주는 게 아니라
  * 서버가 안 내려준다. 가리기만 하면 개발자 도구로 다 보인다.
+ *
+ * **표시만 한다.** 구매(지갑 서명 두 번 + 확정 대기)는 페이지가 들고 있고
+ * 여기는 결과만 받는다 — 화면을 고칠 때 로직을 건드리지 않게 하려고 나눴다.
  */
 
-export function PromptBlock({ prompt }: { prompt: Prompt }) {
+export interface PromptBlockProps {
+  prompt: Prompt
+  /** 「열람하기」를 눌렀을 때. 없으면 버튼이 비활성이다 */
+  onPurchase?: () => void
+  /** 서명·확정을 기다리는 중. 버튼을 잠근다 */
+  busy?: boolean
+  /** 사용자에게 보여줄 실패 사유 */
+  error?: string | null
+}
+
+export function PromptBlock({ prompt, onPurchase, busy, error }: PromptBlockProps) {
   if (prompt.visibility === 'private') {
     return (
       <Row label="프롬프트">
@@ -29,10 +42,17 @@ export function PromptBlock({ prompt }: { prompt: Prompt }) {
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-ink-2">
               창작자가 판매 중입니다 ·{' '}
-              <b className="font-mono text-ink">{prompt.price.toLocaleString()} T</b>
+              <b className="font-mono text-ink">{Number(prompt.price).toLocaleString()} T</b>
             </span>
-            <Button size="sm">열람하기</Button>
+            <Button size="sm" onClick={onPurchase} disabled={busy || !onPurchase}>
+              {busy ? '처리 중…' : '열람하기'}
+            </Button>
           </div>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-accent">
+              {error}
+            </p>
+          )}
         </div>
       </Row>
     )
@@ -51,7 +71,7 @@ export function PromptBlock({ prompt }: { prompt: Prompt }) {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 font-mono text-[11px] tracking-widest text-mute">{label}</h3>
+      <h3 className="mb-2 text-xs uppercase text-ink-2">{label}</h3>
       {children}
     </section>
   )

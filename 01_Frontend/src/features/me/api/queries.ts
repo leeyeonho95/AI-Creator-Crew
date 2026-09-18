@@ -23,7 +23,7 @@ export function useMyWorks({ tab, page, filter, styleId }: MyWorksQuery) {
   return useQuery({
     queryKey: ['me', 'works', tab, page, filter, styleId],
     queryFn: () =>
-      request('/me/works', MyWorkListSchema, {
+      request('/users/me/works', MyWorkListSchema, {
         query: {
           tab,
           page,
@@ -40,7 +40,7 @@ export function useToggleHidden() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ workId, isHidden }: { workId: string; isHidden: boolean }) =>
-      request(`/me/works/${workId}/hidden`, z.object({ isHidden: z.boolean() }), {
+      request(`/users/me/works/${workId}/hidden`, z.object({ isHidden: z.boolean() }), {
         method: 'POST',
         body: { isHidden },
       }),
@@ -52,7 +52,7 @@ export function useToggleHidden() {
 export function useWorkReport(workId: string | undefined) {
   return useQuery({
     queryKey: ['me', 'works', workId, 'report'],
-    queryFn: () => request(`/me/works/${workId}/report`, WorkReportSchema),
+    queryFn: () => request(`/users/me/works/${workId}/report`, WorkReportSchema),
     enabled: workId !== undefined,
   })
 }

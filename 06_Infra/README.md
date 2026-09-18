@@ -42,7 +42,7 @@ Jenkins 컨테이너 (a302-infra)
 │   ├── plugins.txt              이미지에 굽는 플러그인 목록
 │   ├── casc/jenkins.yaml        전역 설정 (JCasC)
 │   └── README.md                Job·웹훅 설정 절차
-├── nginx/conf.d/app.conf        호스트 nginx 설정 사본
+├── nginx/conf.d/app.conf        호스트 nginx 설정 사본  (/dev/test/ 포함)
 ├── postgres/init/README.md      비워둔다. 스키마는 02_Backend 의 Flyway 가 관리
 └── scripts/
     ├── lib.sh                   공통 함수. 서비스↔디렉터리 대응의 유일한 출처
@@ -148,23 +148,36 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | --- | --- |
 | `01_Frontend/**` | frontend |
 | `02_Backend/**` | backend |
-| `05_ML/**` | ml |
 | `03_Chain/listener/**` | chain-listener |
+| `04_Test/**` | test — **dev 스택에만 배포된다** |
+| **`05_ML/**`** | **테스트만** — 배포하지 않는다 |
 | **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
 
 ### 배포하지 않고 검사만 하는 대상
 
-`03_Chain/contracts` 는 컨테이너가 아니라 **온체인에 배포되는 코드**다.
+둘이다. 이유가 서로 다르다.
+
+**`03_Chain/contracts`** 는 컨테이너가 아니라 **온체인에 배포되는 코드**다.
 Dockerfile 을 만들면 안 된다. 대신 변경될 때마다 `hardhat test` 를 돌려
 "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 
 로컬 hardhat 네트워크(인메모리 EVM)에서 돌므로 개인키도 가스비도 필요 없다.
 실제 배포는 사람이 `03_Chain/contracts` 에서 직접 한다.
 
+**`05_ML`** 은 반대다. Dockerfile 이 **있는데도** 배포하지 않는다.
+AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계이기 때문이다 (2026-09-17).
+그냥 두면 Dockerfile 이 있다는 이유만으로 파이프라인이 자동으로 집어가므로
+명시적으로 `CHECK_SERVICES` 에 넣어 막는다. `pytest` 는 그대로 돈다.
+
+> 별도 호스트 계획에는 아직 **확인되지 않은 전제**가 있다. 교육망 GPU 서버는
+> EC2 에서 `Connection timed out` 으로 실측됐다 (`05_ML/README.md`).
+> 배포처가 이 서버로 정해지면 `CHECK_SERVICES` 에서 `APP_SERVICES` 로 옮긴다.
+
 `scripts/lib.sh` 의 `CHECK_SERVICES` 가 이 목록이다.
-판정 기준도 다르다 — 배포 대상은 `Dockerfile`, 검사 대상은 `package.json` 이다.
+판정 기준도 다르다 — 배포 대상은 `Dockerfile`, 검사 대상은
+`package.json` 또는 `requirements.txt` 다.
 
 `Dockerfile` 이 없는 서비스는 자동으로 제외된다.
 그래서 앱 코드가 저장소에 들어오기 전에도 파이프라인이 초록불로 돈다.
@@ -218,6 +231,283 @@ Jenkins 이미지를 파이프라인이 다시 만들면 배포 중 자기 자�
 `jenkins/Dockerfile` 은 **재시작이 아니라 재빌드**여야 한다.
 `DOCKER_GID` 같은 값은 build arg 라 컨테이너를 다시 띄우는 것만으로는 바뀌지 않는다.
 
+### MinIO — 이미지 저장소
+
+브라우저가 MinIO 와 **직접** 이미지를 주고받는다. 파일 바이트가 백엔드를 거치지 않는다
+(`02_Backend/docs/decisions.md` 2026-09-15). 백엔드는 presigned URL 만 발급한다.
+
+```
+업로드   브라우저 ──presigned PUT──▶ nginx ──▶ MinIO
+조회     브라우저 ──presigned GET──▶ nginx ──▶ MinIO
+발급     브라우저 ──▶ 백엔드 (URL 만 받는다)
+```
+
+그래서 주소가 **두 개**다. 헷갈리면 이미지가 통째로 안 보인다.
+
+| | 값 | 누가 쓰나 |
+| --- | --- | --- |
+| `MINIO_INTERNAL_ENDPOINT` | `http://minio:9000` | 백엔드 → MinIO. 컨테이너 네트워크 |
+| `MINIO_PUBLIC_ENDPOINT` | `https://j15a302.p.ssafy.io` | **브라우저.** presigned URL 에 박혀 나간다 |
+
+`MINIO_PUBLIC_ENDPOINT` 에 `http://minio:9000` 을 넣으면 백엔드도 MinIO 도 에러를
+내지 않는다. 브라우저만 호스트를 못 찾고 이미지가 전부 깨진다.
+`validate_env` 가 이 값을 검사한다.
+
+#### 버킷 이름이 곧 경로다
+
+path-style 접근이라 URL 이 `https://<도메인>/<버킷>/<키>` 형태다.
+nginx 는 그 경로로 어느 스택의 MinIO 인지 가른다.
+
+| 스택 | 버킷 | nginx location | 호스트 포트 |
+| --- | --- | --- | --- |
+| prod | `aicc-artworks` | `/aicc-artworks/` | `127.0.0.1:9000` |
+| dev | `aicc-artworks-dev` | `/aicc-artworks-dev/` | `127.0.0.1:9010` |
+
+**dev 와 prod 의 `MINIO_BUCKET` 이 같으면 한쪽으로만 라우팅된다.**
+이름을 바꾸면 `nginx/conf.d/app.conf` 의 `location` 도 같이 고쳐야 한다.
+
+`proxy_pass` 뒤에 URI 를 붙이지 않는 것이 중요하다. SigV4 presigned 서명은
+**경로와 Host 를 함께 서명**하므로, 접두사를 떼거나 Host 를 바꾸면
+MinIO 가 `SignatureDoesNotMatch` 로 403 을 돌려준다.
+
+객체는 private 이다. 서명 없는 요청은 MinIO 가 거절하므로 경로가 열려 있어도
+버킷이 공개되는 것은 아니다.
+
+#### 버킷은 `deploy.sh` 가 만든다
+
+없으면 업로드가 `NoSuchBucket` 으로 실패한다. 콘솔에서 손으로 만들면
+서버를 새로 세울 때마다 잊는다.
+
+```yaml
+# docker-compose.yml
+minio-init:
+  profiles: ["init"]      # 일반 up 에서는 뜨지 않는다
+```
+
+`profiles` 로 묶은 이유가 있다. 한 번 돌고 끝나는 컨테이너라
+`BASE_SERVICES` 에 넣으면 `health-check.sh` 의 `check_running` 이
+`exited` 를 보고 **정상 종료를 장애로 판정한다.**
+대신 `deploy.sh` 가 데이터 계층을 올린 뒤 명시적으로 한 번 실행한다.
+
+#### 레지스트리가 quay.io 다
+
+**Docker Hub 의 `minio/minio` 는 익명 pull 이 막혀 있다.** RELEASE 태그뿐 아니라
+`latest` 도 거부한다. 2026-09-17 서버에서 실측했다.
+
+```
+$ docker manifest inspect minio/minio:latest
+denied: requested access to the resource is denied
+unauthorized: authentication required
+```
+
+같은 시점에 `docker pull hello-world` 는 정상이었으므로 레이트리밋이 아니다.
+`minio/mc` 도 같다. quay.io 에는 같은 태그가 익명으로 열려 있다.
+
+```yaml
+image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+```
+
+기존에 서버에서 돌던 `minio/minio:latest` 는 예전에 받아둔 것이라 살아 있었을 뿐이다.
+**한 번 지우면 다시 받을 수 없다.** `docker system prune -a` 를 쓰지 않는 이유가 하나 더 있는 셈이다.
+
+> `02_Backend/infra/compose.yml` 도 같이 고쳤다. 백엔드 팀 PC 에는 예전 이미지가
+> 남아 있어 드러나지 않았을 뿐이고, 새로 합류하는 사람은 로컬 환경이 뜨지 않았다.
+
+#### 버전을 내릴 때
+
+`minio/minio:latest` 로 돌던 것을 `quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z` 로 고정했다.
+`02_Backend/infra/compose.yml` 과 같은 릴리스에 맞추기 위해서다.
+
+**이건 다운그레이드다.** 서버에서 돌던 `latest` 가 1년 이상 최신이었다.
+MinIO 는 `.minio.sys/format.json` 에 포맷 버전을 적고, 새 버전이 올려놓은 포맷을
+옛 바이너리가 거부하면 기동에 실패한다. 재시작 루프에 빠지면 로그에 이렇게 뜬다.
+
+```
+Unable to initialize backend: format.json version not supported
+```
+
+다행히 지금까지 **배포된 백엔드는 MinIO 에 한 번도 쓴 적이 없다.**
+환경변수 이름이 어긋나 백엔드가 `localhost:9000` 을 보고 있었고 버킷도 없었다.
+그래서 버릴 데이터가 없다. 지금이 내리기 가장 쉬운 시점이다.
+
+```bash
+cd /srv/a302/dev
+
+# 1. 새 이미지를 먼저 받아둔다. 여기서 실패하면 태그가 잘못된 것이다
+docker pull quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+
+# 2. 교체
+docker compose --env-file .env --env-file .tags -p a302-dev   -f docker-compose.yml -f docker-compose.dev.yml   up -d --no-deps --force-recreate minio
+
+# 3. 30초쯤 뒤 상태 확인
+docker ps --filter name=minio --format '{{.Names}}	{{.Status}}'
+docker logs --tail 30 a302-dev-minio-1
+```
+
+`Restarting` 이면 포맷 거부다. 데이터가 없으므로 볼륨을 새로 만들면 된다.
+
+```bash
+docker rm -f a302-dev-minio-1
+docker volume rm a302-dev_miniodata
+bash ~/S15P21A302/06_Infra/scripts/deploy.sh --env dev --base
+```
+
+prod 도 같은 절차를 밟는다. 볼륨 이름만 `a302-prod_miniodata` 다.
+
+**데이터가 쌓인 뒤에는 이 방법을 쓸 수 없다.** 그때는 `mc mirror` 로 객체를
+먼저 빼내야 하고, 내리는 것 자체를 다시 생각해야 한다.
+
+#### ⚠️ 아직 백엔드가 읽지 않는다
+
+`02_Backend/app/src/main/resources/application-prod.yml` 에 `aicc.storage`
+블록이 없다. `application-local.yml` 에만 있다.
+그래서 위 환경변수를 주입해도 Spring 이 읽지 않고
+`ArtworkStorageConfiguration` 의 기본값이 그대로 쓰인다.
+
+```java
+@Value("${aicc.storage.public-endpoint:http://localhost:9000}")
+@Value("${aicc.storage.access-key:aicc}")
+@Value("${aicc.storage.secret-key:aicc-local-password}")
+```
+
+**기동은 성공하고 업로드만 실패한다.** 헬스체크로는 잡히지 않는다.
+02_Backend 가 `application-prod.yml` 에 아래를 추가해야 살아난다.
+
+```yaml
+aicc:
+  storage:
+    internal-endpoint: ${MINIO_INTERNAL_ENDPOINT}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+```
+
+인프라에서 `AICC_STORAGE_PUBLIC_ENDPOINT` 같은 이름으로 우회 주입할 수도 있지만
+그러지 않는다. yml 안의 `${MINIO_*}` 가 영영 해석되지 않는 죽은 설정으로 남아
+나중에 추적이 어려워진다. `DB_*` 때와 같은 원칙이다.
+
+### PostgreSQL 메이저 버전을 올렸을 때
+
+**`postgres:16` → `17` 같은 메이저 변경은 볼륨을 그대로 쓸 수 없다.**
+데이터 디렉터리 형식이 달라 새 버전이 옛 pgdata 를 거부한다.
+
+```
+FATAL: database files are incompatible with server
+The data directory was initialized by PostgreSQL 16.x, which is not compatible
+with this version 17.x
+```
+
+컨테이너가 재시작 루프에 빠지고, 백엔드는 DB 를 못 찾아 같이 죽는다.
+**이미지만 바꾸고 배포하면 반드시 이 상태가 된다.**
+
+배포 전에 사람이 먼저 옮겨야 한다. dev 를 예로 들면 —
+
+```bash
+cd /srv/a302/dev
+U=$(sed -n 's/^POSTGRES_USER=//p' .env); D=$(sed -n 's/^POSTGRES_DB=//p' .env)
+
+# 1. 옛 버전이 떠 있는 동안 받는다. 이 순서가 아니면 받을 방법이 없다
+docker exec a302-dev-postgres-1 pg_dumpall -U "$U" | gzip > pg16-$(date +%F).sql.gz
+
+# 2. 컨테이너와 볼륨을 지운다. 위 덤프가 있는지 다시 확인하고 할 것
+docker rm -f a302-dev-postgres-1
+docker volume rm a302-dev_pgdata
+
+# 3. 새 버전으로 빈 DB 를 만든다
+bash ~/S15P21A302/06_Infra/scripts/deploy.sh --env dev --base
+
+# 4. 복원
+gunzip -c pg16-$(date +%F).sql.gz | docker exec -i a302-dev-postgres-1 psql -U "$U" -d postgres
+```
+
+`prod` 는 `dev` 를 바꿔 같은 절차를 밟는다. **볼륨 이름의 접두사가 프로젝트명이라
+`a302-prod_pgdata` 가 된다.** 정확한 이름은 `docker volume ls` 로 확인할 것.
+
+데이터가 없는 단계라면 1·4 를 건너뛰고 볼륨만 지워도 된다.
+스키마는 백엔드가 뜰 때 Flyway 가 다시 만든다.
+
+Redis 는 해당 없다. 8 이 7 의 RDB/AOF 를 그대로 읽어서 컨테이너 재생성으로 끝난다.
+
+### dev 스택에만 올리는 서비스
+
+`04_Test` 는 API 를 실제로 호출해 DB 에 행을 남기는 점검 도구다.
+운영에 두면 주소를 아는 누구나 열어서 운영 데이터를 만들 수 있다.
+
+```bash
+# scripts/lib.sh
+DEV_ONLY_SERVICES="test"
+```
+
+`build.sh` 와 `deploy.sh` 가 `deployable_here()` 로 걸러낸다.
+`service_exists()` 와 일부러 나눠 두었다 — 그쪽은 "구현됐는가", 이쪽은
+"여기 올려도 되는가"를 본다. 하나로 합치면 prod 빌드에서
+**"Dockerfile 없음"이라는 틀린 메시지**가 나와 한참 헤매게 된다.
+
+`nginx/conf.d/app.conf` 에도 `/dev/test/` 만 있고 prod 경로는 없다.
+즉 두 겹으로 막힌다 — 배포되지 않고, 배포돼도 라우팅되지 않는다.
+
+`ENV_NAME` 이 정해지기 전(`changed-services.sh`)에는 통과시킨다.
+그 단계는 환경을 모르고, 실제 차단은 `resolve_env` 이후에 일어난다.
+
+### OAuth 로그인이 안 될 때
+
+배포 스택에는 로컬 전용 로그인(`/api/auth/local/login`)이 없다. `@Profile("local")` 이라
+`SPRING_PROFILES_ACTIVE=prod` 로 뜨는 dev·prod 어디에도 존재하지 않는다.
+**실제 OAuth 만 쓸 수 있다.**
+
+백엔드가 제공자마다 세 개씩, 모두 아홉 개를 요구한다.
+
+```yaml
+# application.yml
+client-id:     ${SSAFY_CLIENT_ID:}                                    # 기본값이 빈 문자열
+client-secret: ${SSAFY_CLIENT_SECRET:}
+redirect-uri:  ${SSAFY_REDIRECT_URI:http://localhost:8080/...}        # 기본값이 localhost
+```
+
+2026-09-17까지 compose 는 `*_LOGIN_SUCCESS_URI` 만 넘기고 이 아홉 개를 하나도 주지 않았다.
+그래서 배포 환경의 로그인은 **시작조차 되지 않았다.**
+
+```java
+// SsafyOAuthController
+private void requireConfigured() {
+    if (!properties.configured()) {
+        throw new IllegalStateException("SSAFY OAuth credentials are not configured");
+    }
+}
+```
+
+`GET /api/auth/{provider}/login` 이 500 으로 끝난다. 제공자 화면까지 가지도 못한다.
+**컨테이너는 healthy 하고 다른 API 도 전부 멀쩡하다.** 헬스체크로는 절대 잡히지 않는 종류다.
+
+이제 compose 가 아홉 개를 모두 넘긴다. `.env` 에는 여섯 개만 채우면 된다 —
+`redirect-uri` 는 `PUBLIC_BASE_URL` 에서 만든다.
+
+```bash
+SSAFY_CLIENT_ID=...
+SSAFY_CLIENT_SECRET=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+KAKAO_CLIENT_ID=...
+KAKAO_CLIENT_SECRET=...
+```
+
+손으로 여섯 줄을 적으면 dev 와 prod 중 한쪽이 반드시 어긋나기 때문이다.
+
+| | redirect_uri |
+| --- | --- |
+| dev | `https://j15a302.p.ssafy.io/dev/api/auth/<제공자>/callback` |
+| prod | `https://j15a302.p.ssafy.io/api/auth/<제공자>/callback` |
+
+nginx 가 `/dev` 를 떼고 넘기므로 백엔드는 양쪽 모두 `/api/auth/...` 로 받는다.
+
+**이 주소가 각 제공자 콘솔에도 똑같이 등록돼 있어야 한다.** 한 글자만 달라도
+`redirect_uri_mismatch` 로 거부된다. 인프라 설정만으로 끝나지 않는 부분이다.
+
+쓰지 않는 제공자는 비워 둔다. 그 제공자 로그인만 500 이 나고 나머지는 동작한다.
+셋 다 비면 `validate_env` 가 경고한다(배포는 막지 않는다).
+
 ### 체인 설정이 바뀌었을 때
 
 `03_Chain` 이 배포 네트워크를 옮기거나 컨트랙트를 새로 배포하면
@@ -230,9 +520,12 @@ nano /srv/a302/prod/.env
 
 | 키 | 값 | 비고 |
 | --- | --- | --- |
+| `BLOCKCHAIN_ENABLED` | `true` | Spring Backend의 listener/RPC 연동 활성화 |
 | `CHAIN_RPC_URL` | `https://rpc.ssafy-blockchain.com` | 조회·재동기화·트랜잭션 전송 |
 | `CHAIN_RPC_WS` | `wss://ws.ssafy-blockchain.com` | **호스트가 `ws.` 다.** `rpc.` 는 201 만 돌려준다 |
 | `CHAIN_ID` | `31221` | 리스너가 `eth_chainId` 와 대조 |
+| `CHAIN_CONFIRMATIONS` | `3` | Spring이 거래를 최종 확정하는 데 필요한 블록 수 |
+| `CHAIN_RECEIPT_POLL_*` | `.env.example` 기본값 참조 | Spring의 receipt 조회 활성화·주기·배치 크기 |
 | `VITE_CHAIN_ID` | `31221` | `CHAIN_ID` 와 같아야 한다 |
 | `CONTRACT_*_ADDRESS` | `03_Chain/contracts/deployments/ssafy.json` 참조 | |
 
@@ -240,7 +533,7 @@ nano /srv/a302/prod/.env
 
 | 키 | 반영 |
 | --- | --- |
-| `CHAIN_RPC_*`, `CHAIN_ID`, `CONTRACT_*` (backend·chain-listener) | 런타임 환경변수. **컨테이너 재생성으로 충분** |
+| `BLOCKCHAIN_*`, `CHAIN_RPC_*`, `CHAIN_ID`, `CHAIN_CONFIRMATIONS`, `CHAIN_RECEIPT_POLL_*`, `CONTRACT_*` (backend·chain-listener) | 런타임 환경변수. **컨테이너 재생성으로 충분** |
 | `VITE_*` (frontend) | **빌드 인자.** 이미지를 다시 구워야 반영된다 |
 
 프론트는 `FORCE_ALL` 을 켜고 빌드하거나 `01_Frontend/**` 를 건드려야 재빌드된다.
@@ -299,8 +592,9 @@ bash 06_Infra/scripts/deploy.sh --env prod --tag manual-... --services "backend"
 | --- | --- | --- |
 | frontend | `01_Frontend/Dockerfile` | 빌드 인자 `BASE_PATH`, `VITE_API_BASE` 를 받을 것. 결과물을 nginx로 **80 포트**에 서빙 |
 | backend | `02_Backend/Dockerfile` | **8080 포트**. `GET /actuator/health` 가 200 (actuator 는 nginx 로 외부에 열지 않는다) |
-| ml | `05_ML/Dockerfile` | 8000 포트. 호스트에 노출되지 않는다 |
+| ml | `05_ML/` | **배포하지 않는다.** 별도 호스트 예정. `pytest` 만 돈다 |
 | chain-listener | `03_Chain/listener/Dockerfile` | 포트 없음 |
+| test | `04_Test/Dockerfile` | **80 포트**. 정적 페이지. dev 만 |
 | contracts | `03_Chain/contracts/` | **Dockerfile 을 만들지 않는다.** `npm test` 가 통과하면 된다 |
 
 `.env` 를 이미지에 `COPY` 하지 않는다. 값은 compose가 환경변수로 주입한다.

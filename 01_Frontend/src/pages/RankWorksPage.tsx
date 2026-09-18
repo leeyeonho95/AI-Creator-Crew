@@ -6,14 +6,17 @@ import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { useWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
+import { RankPodium } from '@/features/rank/ui/RankPodium'
 import type { RankRow } from '@/shared/api/schema'
 
-/* SC-17 랭킹 · 작품.
+/* SC-17 랭킹 · 작품 · 누적.
  *
  * **기본 단위는 작품이다.** 레이팅이 작품마다 쌓이므로 순위도 작품으로 나온다.
  *
  * **승률로 정렬하지 않는다.** 3전 3승이 100% 로 1등이 되면 안 된다.
  * 정렬은 레이팅, 승률은 참고용으로만 보여준다.
+ *
+ * 값은 **누적**이다. 그 달 성적은 월별 랭킹(/rank)이 따로 센다 — 그쪽이 기본 화면이다.
  */
 
 export default function RankWorksPage() {
@@ -35,35 +38,12 @@ export default function RankWorksPage() {
         />
       ) : (
         <>
-          {/* 상위 3작만 액자로 크게. 나머지는 표다 —
-              전부 크게 두면 스크롤만 길어지고 순위가 안 읽힌다 */}
-          <ol className="grid grid-cols-3 gap-3">
-            {podium.map((r) => (
-              <li key={r.workId}>
-                <Link to={to.work(r.workId)} className="group block">
-                  <div className="relative overflow-hidden rounded-sm bg-sunken">
-                    <img
-                      src={r.thumbUrl}
-                      alt={`${r.rank}위 작품`}
-                      width={r.width}
-                      height={r.height}
-                      style={{ aspectRatio: '1 / 1' }}
-                      className="w-full object-cover transition group-hover:opacity-90"
-                    />
-                    <span className="absolute left-2 top-2 rounded-sm bg-ink/80 px-1.5 py-0.5 font-mono text-xs text-white">
-                      {r.rank}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="truncate text-sm text-ink-2">{r.creatorNickname}</span>
-                    <span className="ml-auto font-mono text-sm tabular-nums text-ink">
-                      {r.rating.toLocaleString()}
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <RankPodium
+            items={podium.map((r) => ({
+              ...r,
+              value: r.rating.toLocaleString(),
+            }))}
+          />
 
           <Table rows={rest} />
 
@@ -91,7 +71,7 @@ function Table({ rows }: { rows: RankRow[] }) {
       <table className="w-full min-w-[34rem] border-collapse text-sm">
         <thead>
           <tr className="border-b border-line text-left">
-            <Th className="w-12 text-right">순위</Th>
+            <Th className="w-16 pr-3 text-right">순위</Th>
             <Th colSpan={2}>작품</Th>
             <Th className="text-right">레이팅</Th>
             <Th className="w-16 text-right">경기</Th>
@@ -107,7 +87,7 @@ function Table({ rows }: { rows: RankRow[] }) {
                   <img
                     src={r.thumbUrl}
                     alt=""
-                    className="size-10 rounded-sm bg-sunken object-cover"
+                    className="size-[--size-plate] shrink-0 rounded-sm bg-sunken object-cover"
                     loading="lazy"
                   />
                 </Link>
@@ -149,10 +129,7 @@ function Th({
   colSpan?: number
 }) {
   return (
-    <th
-      colSpan={colSpan}
-      className={`pb-2 font-mono text-[11px] font-normal tracking-widest text-mute ${className}`}
-    >
+    <th colSpan={colSpan} className={`pb-2 font-mono text-xs font-normal text-mute ${className}`}>
       {children}
     </th>
   )

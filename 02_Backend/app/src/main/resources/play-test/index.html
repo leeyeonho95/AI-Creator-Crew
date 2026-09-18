@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AICC 실제 투표·보상 확인</title>
+  <style>
+    .grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-top:14px}.field{display:grid;gap:7px}label{color:#475467;font-size:14px;font-weight:700}input,select{width:100%;padding:11px 12px;border:1px solid #cbd3df;border-radius:9px;background:#fff;color:#172033;font:inherit}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.feedback{min-height:20px;margin:12px 0 0;font-size:13px;font-weight:700;color:#667085}.feedback.ok{color:#16794a}.feedback.fail{color:#c43245}.result{margin-top:14px;padding:14px;border-radius:10px;background:#f8fafc;white-space:pre-wrap}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.flow div{padding:12px;border:1px solid #dfe4eb;border-radius:10px;background:#f8fafc;font-size:13px}.flow strong{display:block;margin-bottom:4px;color:#4f5ce5}.flow .done{border-color:#bde7ce;background:#e9f8f0}.candidate-note{margin-top:7px;color:#667085;font-size:12px}.pair-choice:disabled{background:#fff!important;color:#172033!important}.picked-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:14px}.picked-gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px}.picked-gallery span{display:block;margin-top:5px;font-size:12px;color:#667085}pre{min-height:92px;margin:10px 0 0;padding:14px;border-radius:9px;background:#111827;color:#d7e0ec;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,Consolas,monospace}@media(max-width:760px){.grid,.flow{grid-template-columns:1fr}.pair-grid{grid-template-columns:1fr}}
+  </style>
+  <link rel="stylesheet" href="/dev/assets/test-ui.css">
+</head>
+<body>
+  <h1>실제 투표 → 보상 확인</h1>
+  <p class="subtitle">실제 운영 API만 사용해 작품을 직접 고르고, 완료 시 Vote DB 저장·Redis 세션 완료·블록체인 보상 요청까지 확인합니다.</p>
+  <nav class="dev-nav" aria-label="로컬 검증 페이지">
+    <a class="dev-nav-link" href="/dev/auth-test"><span>01</span>로그인·작품</a>
+    <a class="dev-nav-link" href="/dev/blockchain-test"><span>02</span>지갑 연결</a>
+    <a class="dev-nav-link active" href="/dev/play-test" aria-current="page"><span>03</span>투표→보상</a>
+  </nav>
+
+  <section class="panel compact-panel" data-test="현재 준비 상태">
+    <div class="summary-grid">
+      <div class="summary-item"><span>로그인 사용자</span><strong id="user-summary">확인 중</strong></div>
+      <div class="summary-item"><span>연결 지갑</span><strong id="wallet-summary">확인 중</strong></div>
+      <div class="summary-item"><span>오늘 완료한 투표</span><strong id="today-pairs">-</strong></div>
+      <div class="summary-item"><span>이번 완료 시 보상 요청</span><strong id="expected-reward">2 CREW</strong></div>
+    </div>
+    <div class="actions"><button class="secondary" id="refresh-status">상태 다시 조회</button></div>
+  </section>
+
+  <section class="panel" data-test="실제 흐름 · 투표 및 보상">
+    <h2>투표 설정</h2>
+    <p class="subtitle">스타일마다 내 작품을 제외한 평가 가능 작품 수와 최대 쌍 수를 확인하고, 이번에 직접 투표할 개수를 정합니다.</p>
+    <div class="grid">
+      <div class="field"><label for="style-id">스타일</label><select id="style-id"><option value="">불러오는 중...</option></select><span id="candidate-summary" class="candidate-note"></span></div>
+      <div class="field"><label for="vote-count">이번 투표 쌍 수</label><input id="vote-count" type="number" min="1" max="20" value="1"></div>
+      <div class="field"><label for="mode">추천 방식</label><select id="mode"><option value="RECOMMENDED">추천</option><option value="RECENT">최신</option><option value="TOP">상위</option></select></div>
+    </div>
+    <div class="flow">
+      <div id="flow-start"><strong>1. 세션 시작</strong>Redis에 실제 세션 생성</div>
+      <div id="flow-vote"><strong>2. 작품 선택</strong>선택마다 Vote DB 저장</div>
+      <div id="flow-finish"><strong>3. 완료</strong>DB 완료 후 Redis 정리</div>
+      <div id="flow-reward"><strong>4. 보상</strong>연결 지갑으로 CREW 요청</div>
+    </div>
+    <div class="progress-track"><span id="progress-bar" style="width:0"></span></div>
+    <p id="progress-text" class="candidate-note">세션을 시작하지 않았습니다.</p>
+    <div class="actions">
+      <button id="start-vote">실제 투표 시작</button>
+      <button class="secondary" id="finish-vote" disabled>투표 완료 및 보상 요청</button>
+    </div>
+    <p id="feedback" class="feedback"></p>
+    <div id="pair-area" class="pair-grid" hidden>
+      <button id="pick-a" class="pair-choice"><img id="image-a" alt="왼쪽 작품"><span>이 작품 선택</span></button>
+      <button id="pick-b" class="pair-choice"><img id="image-b" alt="오른쪽 작품"><span>이 작품 선택</span></button>
+    </div>
+    <div id="finish-result" class="result" hidden></div>
+    <div id="picked-gallery" class="picked-gallery"></div>
+  </section>
+
+  <details class="collapsible"><summary>마지막 API 응답 보기</summary><div class="collapsible-body"><pre id="api-result">아직 요청이 없습니다.</pre></div></details>
+
+  <script>
+    const $=selector=>document.querySelector(selector);let currentUser=null,sessionId=null,currentPair=null,targetVotes=0,doneVotes=0,pairShownAt=0,running=false;
+    function cookie(name){return document.cookie.split('; ').find(row=>row.startsWith(name+'='))?.split('=').slice(1).join('=')??''}
+    function feedback(text,ok){const e=$('#feedback');e.textContent=text;e.className='feedback '+(ok?'ok':'fail')}
+    function showApi(output,ok){$('#api-result').textContent=JSON.stringify(output,null,2);$('#api-result').style.color=ok?'#b9f6d1':'#ffb7c1'}
+    async function callApi(url,options={}){const method=options.method??'GET';const headers=new Headers(options.headers??{});if(!['GET','HEAD'].includes(method)){headers.set('Content-Type','application/json');const csrf=cookie('AICC_XSRF_TOKEN');if(csrf)headers.set('X-XSRF-TOKEN',decodeURIComponent(csrf))}try{const response=await fetch(url,{...options,method,headers,credentials:'include',cache:'no-store'});const text=await response.text();let body=null;if(text){try{body=JSON.parse(text)}catch{body=text}}const output={method,url,status:response.status,traceId:response.headers.get('X-Trace-Id'),body};showApi(output,response.ok);return{ok:response.ok,...output}}catch(error){const output={method,url,message:error.message};showApi(output,false);return{ok:false,...output}}}
+    function setFlow(id){['#flow-start','#flow-vote','#flow-finish','#flow-reward'].forEach((selector,index)=>$(selector).classList.toggle('done',index<id))}
+    function updateProgress(){const percent=targetVotes?Math.round(doneVotes/targetVotes*100):0;$('#progress-bar').style.width=`${percent}%`;$('#progress-text').textContent=sessionId?`${doneVotes} / ${targetVotes}쌍 투표 완료`:'세션을 시작하지 않았습니다.'}
+    async function loadStatus(){const [user,today,availability]=await Promise.all([callApi('/api/users/me'),callApi('/api/play/today'),callApi('/api/play/availability')]);currentUser=user.ok?user.body?.data:null;$('#user-summary').textContent=currentUser?`${currentUser.nickname} · ID ${currentUser.id}`:'로그인 필요';$('#wallet-summary').textContent=currentUser?.walletAddress??'미연결';$('#today-pairs').textContent=today.ok?`${today.body.data.pairsDone}쌍`:'-';const styles=availability.ok&&Array.isArray(availability.body?.data)?availability.body.data:[];const select=$('#style-id');select.innerHTML=styles.map(style=>`<option value="${style.styleId}" data-count="${style.workCount}" data-max="${style.maxPairs}" ${style.playable?'':'disabled'}>${style.displayName} · 작품 ${style.workCount}개 · 최대 ${style.maxPairs}쌍${style.playable?'':' · 투표 불가'}</option>`).join('')||'<option value="">투표 가능한 스타일 없음</option>';updateCandidateSummary();updateExpectedReward();if(!currentUser)feedback('먼저 로그인·작품 페이지에서 로그인하세요.',false);else if(!currentUser.walletAddress)feedback('투표는 가능하지만 CREW 지급을 확인하려면 먼저 지갑을 연결하세요.',false);else feedback('실제 투표를 시작할 준비가 됐습니다.',true)}
+    function updateExpectedReward(){const count=Number($('#vote-count').value);$('#expected-reward').textContent=`${Number.isInteger(count)&&count>0?count*2:0} CREW`}
+    function updateCandidateSummary(){const option=$('#style-id').selectedOptions[0];if(!option?.value){$('#candidate-summary').textContent='내 작품을 제외하면 평가 가능한 작품이 없습니다. 다른 사용자가 올린 ACTIVE 공개 작품이 필요합니다.';return}const max=Number(option.dataset.max);$('#candidate-summary').textContent=`내 작품 제외 평가 가능 작품 ${option.dataset.count}개 · 만들 수 있는 비교 쌍 최대 ${max}개`;$('#vote-count').max=Math.max(1,Math.min(20,max));if(Number($('#vote-count').value)>Number($('#vote-count').max))$('#vote-count').value=$('#vote-count').max}
+    async function nextPair(){const next=await callApi(`/api/play/${sessionId}/next?count=1`);currentPair=next.body?.data?.pairs?.[0];if(!next.ok||!currentPair)throw new Error(next.body?.message??'다음 비교 작품을 받지 못했습니다.');$('#image-a').src=currentPair.a.mediumUrl;$('#image-b').src=currentPair.b.mediumUrl;$('#pair-area').hidden=false;pairShownAt=performance.now();setFlow(2)}
+    async function startVote(){if(running)return;if(!currentUser)return feedback('로그인이 필요합니다.',false);targetVotes=Number($('#vote-count').value);const max=Number($('#vote-count').max);if(!Number.isInteger(targetVotes)||targetVotes<1||targetVotes>max)return feedback(`투표 쌍 수는 1~${max} 사이여야 합니다.`,false);if(!confirm(`${targetVotes}쌍을 실제 운영 API로 투표합니다. 완료하면 ${targetVotes*2} CREW 보상을 요청합니다. 계속할까요?`))return;running=true;doneVotes=0;sessionId=null;currentPair=null;$('#start-vote').disabled=true;$('#finish-vote').disabled=true;$('#finish-result').hidden=true;$('#picked-gallery').replaceChildren();setFlow(0);updateProgress();try{const start=await callApi('/api/play/start',{method:'POST',body:JSON.stringify({styleId:$('#style-id').value,mode:$('#mode').value,targetPairs:targetVotes})});if(!start.ok)throw new Error(start.body?.message??'세션 시작 실패');sessionId=start.body.data.sessionId;setFlow(1);updateProgress();feedback('두 작품 중 더 좋은 작품을 선택하세요.',true);await nextPair()}catch(error){feedback(error.message,false);running=false;$('#start-vote').disabled=false}}
+    async function pick(side){if(!currentPair||!running)return;$('#pick-a').disabled=true;$('#pick-b').disabled=true;try{const work=side==='a'?currentPair.a:currentPair.b;const picked=await callApi(`/api/play/${sessionId}/pick`,{method:'POST',body:JSON.stringify({pairId:currentPair.pairId,winnerId:work.workId,elapsedMs:Math.min(600000,Math.round(performance.now()-pairShownAt))})});if(!picked.ok)throw new Error(picked.body?.message??'투표 저장 실패');doneVotes+=1;currentPair=null;updateProgress();if(doneVotes>=targetVotes){$('#pair-area').hidden=true;$('#finish-vote').disabled=false;feedback('정한 투표를 모두 저장했습니다. 완료 버튼을 눌러 Redis 세션 완료와 보상을 요청하세요.',true);setFlow(2)}else await nextPair()}catch(error){feedback(error.message,false)}finally{$('#pick-a').disabled=false;$('#pick-b').disabled=false}}
+    function renderFinish(data){const pending=data.withheldReason==='REWARD_PENDING';const rewardText=pending?`지급 예정 보상: ${data.pairsDone*2} CREW\n확정 보상: 온체인 확인 중`:`이번 확정 보상: ${data.tokensEarned} CREW`;$('#finish-result').hidden=false;$('#finish-result').textContent=`완료한 투표: ${data.pairsDone}쌍\n${rewardText}\n보상 상태: ${data.withheldReason??'CONFIRMED'}\n선택한 작품: ${data.picked?.length??0}개`;$('#picked-gallery').innerHTML=(data.picked??[]).map(work=>`<article><img src="${work.thumbUrl}" alt="선택한 작품"><span>${work.creator.nickname} · ${work.rating??'평가 집계 중'}점</span></article>`).join('')}
+    async function waitForRewardConfirmation(data){if(data.withheldReason!=='REWARD_PENDING')return data;feedback('보상 요청을 보냈습니다. 온체인 확정을 확인하는 중입니다...',true);for(let attempt=0;attempt<10;attempt+=1){await new Promise(resolve=>setTimeout(resolve,1500));const check=await callApi(`/api/play/${sessionId}/finish`,{method:'POST'});if(!check.ok)continue;data=check.body.data;renderFinish(data);if(data.withheldReason!=='REWARD_PENDING')return data}return data}
+    async function finishVote(){if(!sessionId||doneVotes!==targetVotes)return;$('#finish-vote').disabled=true;feedback('세션을 완료하고 보상을 요청하는 중입니다...',true);const result=await callApi(`/api/play/${sessionId}/finish`,{method:'POST'});if(!result.ok){feedback(result.body?.message??'완료 요청 실패',false);$('#finish-vote').disabled=false;return}let data=result.body.data;setFlow(4);renderFinish(data);running=false;$('#start-vote').disabled=false;data=await waitForRewardConfirmation(data);await loadStatus();renderFinish(data);if(data.withheldReason==='REWARD_PENDING')feedback('투표와 보상 요청은 완료됐습니다. 온체인 확정은 계속 진행 중이므로 잠시 뒤 지갑에서 확인하세요.',true);else if(data.withheldReason)feedback(`투표는 완료됐지만 보상 상태를 확인하세요: ${data.withheldReason}`,false);else feedback(`${data.tokensEarned} CREW 지급이 확정됐습니다.`,true)}
+    $('#style-id').addEventListener('change',updateCandidateSummary);$('#vote-count').addEventListener('input',updateExpectedReward);$('#refresh-status').addEventListener('click',loadStatus);$('#start-vote').addEventListener('click',startVote);$('#pick-a').addEventListener('click',()=>pick('a'));$('#pick-b').addEventListener('click',()=>pick('b'));$('#finish-vote').addEventListener('click',finishVote);loadStatus();
+  </script>
+</body>
+</html>

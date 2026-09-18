@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Field } from '@/shared/ui/Field'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
-import { useNameCheck, useOAuth, useSignup } from '@/features/account/api/auth'
+import { useNameCheck, startOAuth, useSignup } from '@/features/account/api/auth'
 import { SocialAuth } from '@/features/account/ui/SocialAuth'
 
 /* SC-02 회원가입.
@@ -46,7 +46,6 @@ type Form = z.infer<typeof Schema>
 export default function SignupPage() {
   const navigate = useNavigate()
   const signup = useSignup()
-  const oauth = useOAuth()
 
   const {
     register,
@@ -78,12 +77,12 @@ export default function SignupPage() {
     // 가입 즉시 로그인 상태다. **갤러리로 보낸다.**
     // 전에는 업로드로 보냈는데, 아무것도 못 본 사람에게 빈 업로드 폼부터
     // 들이미는 꼴이었다. 명세도 「들어오면 먼저 둘러보고」다
-    navigate(PATH.HOME, { replace: true })
+    navigate(PATH.GALLERY, { replace: true })
   }
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="mb-1 text-2xl text-ink">계정 만들기</h1>
+      <h1 className="mb-1 font-display text-3xl text-ink">계정 만들기</h1>
       <p className="mb-8 text-sm text-ink-2">가입하면 토큰 40개를 드립니다</p>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -146,10 +145,12 @@ export default function SignupPage() {
       <div className="mt-6">
         <SocialAuth
           onPick={(p) =>
-            oauth.mutate(p, { onSuccess: () => navigate(PATH.HOME, { replace: true }) })
+            /* 여기서 페이지가 떠난다. 성공 콜백이 없다 —
+               돌아오는 건 서버가 보내는 리다이렉트다 */
+            startOAuth(p)
           }
           disabled={signup.isPending}
-          pending={oauth.isPending ? oauth.variables : null}
+          pending={null}
         />
       </div>
 

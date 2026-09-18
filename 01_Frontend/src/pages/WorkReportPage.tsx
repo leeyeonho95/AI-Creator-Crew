@@ -122,7 +122,7 @@ function Section({
 }) {
   return (
     <section className="space-y-1.5">
-      <h2 className="font-mono text-[11px] tracking-widest text-mute">{title}</h2>
+      <h2 className="text-xs uppercase text-ink-2">{title}</h2>
       {hint && <p className="text-sm text-ink-2">{hint}</p>}
       {children}
     </section>
@@ -254,7 +254,7 @@ function Faced({ beat, lostTo }: { beat: Opponent[]; lostTo: Opponent[] }) {
 function Side({ label, rows, tone }: { label: string; rows: Opponent[]; tone: string }) {
   return (
     <div className="space-y-1.5">
-      <p className={`font-mono text-[11px] ${tone}`}>{label}</p>
+      <p className={`font-mono text-xs ${tone}`}>{label}</p>
       {rows.length === 0 ? (
         <p className="text-xs text-mute">없습니다</p>
       ) : (
@@ -279,7 +279,7 @@ function Nemeses({ rows }: { rows: WorkReport['nemeses'] }) {
   if (rows.length === 0) return null
 
   return (
-    <Section title="천적" hint="세 번 이상 붙어서 많이 진 상대입니다">
+    <Section title="천적">
       <ul className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
         {rows.map((n) => (
           <li key={n.workId} className="flex items-center gap-2.5 px-3 py-2">

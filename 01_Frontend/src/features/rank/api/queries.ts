@@ -1,6 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
-import { CreatorRankPageSchema, MyRankSchema, RankPageSchema } from '@/shared/api/schema'
+import {
+  CreatorRankPageSchema,
+  MonthlyCreatorRankPageSchema,
+  MonthlyRankPageSchema,
+  MyRankSchema,
+  RankPageSchema,
+} from '@/shared/api/schema'
 
 /* 랭킹 조회.
  *
@@ -30,6 +36,36 @@ export function useCreatorRank(styleId: string | null) {
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       request('/rank/users', CreatorRankPageSchema, {
+        query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
+      }),
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: styleId !== null,
+  })
+}
+
+/* 월별. 주소만 다르고 모양은 누적과 같다.
+   **캐시 키를 확실히 가른다** — 같은 키를 쓰면 누적에서 월별로 넘어갈 때
+   모양이 다른 행이 잠깐 그려진다 */
+
+export function useMonthlyWorkRank(styleId: string | null) {
+  return useInfiniteQuery({
+    queryKey: ['rank', 'monthly', 'works', styleId],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      request('/rank/monthly/works', MonthlyRankPageSchema, {
+        query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
+      }),
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: styleId !== null,
+  })
+}
+
+export function useMonthlyCreatorRank(styleId: string | null) {
+  return useInfiniteQuery({
+    queryKey: ['rank', 'monthly', 'users', styleId],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      request('/rank/monthly/users', MonthlyCreatorRankPageSchema, {
         query: { style: styleId ?? undefined, cursor: pageParam ?? undefined },
       }),
     getNextPageParam: (last) => last.nextCursor,

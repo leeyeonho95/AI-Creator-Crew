@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Authentication Local Test</title>
+  <title>AICC Local Feature Check</title>
   <style>
     :root { color-scheme: light; font-family: Inter, Pretendard, system-ui, sans-serif; background: #eef1f5; color: #172033; }
     * { box-sizing: border-box; }
@@ -19,8 +19,9 @@
     .login-card p { min-height: 44px; color: #667085; line-height: 1.5; }
     .field { display: grid; gap: 7px; margin: 16px 0; }
     label { color: #475467; font-size: 14px; font-weight: 600; }
-    input { width: 100%; border: 1px solid #cbd3df; border-radius: 9px; padding: 11px 12px; background: #fff; color: #172033; font-size: 14px; }
-    input:focus { outline: 3px solid rgba(79,92,229,.15); border-color: #4f5ce5; }
+    input, select, textarea { width: 100%; border: 1px solid #cbd3df; border-radius: 9px; padding: 11px 12px; background: #fff; color: #172033; font: inherit; font-size: 14px; }
+    textarea { min-height: 92px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: 3px solid rgba(79,92,229,.15); border-color: #4f5ce5; }
     button, a.button { display: inline-flex; justify-content: center; align-items: center; border: 0; border-radius: 9px; padding: 11px 16px; background: #4f5ce5; color: white; cursor: pointer; text-decoration: none; font-weight: 700; font-size: 14px; }
     button:hover, a.button:hover { filter: brightness(.96); }
     button.secondary { background: #eef1f5; color: #344054; }
@@ -45,20 +46,50 @@
     pre { min-height: 92px; margin: 10px 0 0; padding: 14px; border-radius: 9px; background: #111827; color: #d7e0ec; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
     .log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .log-head strong { font-size: 15px; }
-    @media (max-width: 760px) { .login-grid, .logs { grid-template-columns: 1fr; } .status-card { align-items: flex-start; flex-wrap: wrap; } }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .hint { color: #667085; font-size: 13px; line-height: 1.5; }
+    .preview { display: grid; place-items: center; min-height: 220px; border: 1px dashed #b8c1cf; border-radius: 12px; background: #f8fafc; overflow: hidden; color: #667085; }
+    .preview img { display: block; max-width: 100%; max-height: 420px; object-fit: contain; }
+    .steps { display: grid; gap: 8px; margin: 16px 0; padding: 0; list-style: none; }
+    .step { padding: 10px 12px; border-radius: 9px; background: #f2f4f7; color: #667085; font-size: 14px; }
+    .step.running { background: #fff6db; color: #875c00; }
+    .step.done { background: #e9f8f0; color: #126b40; }
+    .step.failed { background: #fff0f2; color: #a62d3f; }
+    .work-result { display: grid; grid-template-columns: minmax(240px, 1fr) 1fr; gap: 18px; margin-top: 18px; }
+    .work-result img { width: 100%; max-height: 480px; object-fit: contain; border-radius: 12px; background: #101828; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-top: 16px; }
+    .work-card { overflow: hidden; padding: 0; border: 1px solid #e0e5ec; border-radius: 12px; background: white; color: #172033; cursor: pointer; text-align: left; }
+    .work-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #eef1f5; }
+    .work-card div { padding: 10px 12px; color: #475467; font-size: 13px; }
+    .work-card strong { display: block; margin-bottom: 4px; color: #172033; font-size: 14px; }
+    .card-actions { display: flex; gap: 8px; padding-top: 0 !important; }
+    .card-actions button, .card-actions a { flex: 1; padding: 8px 10px; font-size: 12px; }
+    details { margin-top: 16px; }
+    summary { cursor: pointer; color: #475467; font-weight: 700; }
+    code { padding: 2px 5px; border-radius: 4px; background: #eef1f5; }
+    @media (max-width: 760px) { .login-grid, .logs, .form-grid, .work-result { grid-template-columns: 1fr; } .form-grid .full { grid-column: auto; } .status-card { align-items: flex-start; flex-wrap: wrap; } }
   </style>
+  <link rel="stylesheet" href="/dev/assets/test-ui.css">
 </head>
 <body>
-  <h1>인증 로컬 검증</h1>
-  <p class="subtitle">SSAFY OAuth와 local 개발 로그인의 실제 쿠키 인증 상태를 확인합니다.</p>
+  <h1>AICC 로컬 기능 확인</h1>
+  <p class="subtitle">로그인부터 작품 업로드, Storage 저장, 공개 목록과 상세 이미지 표시까지 직접 확인합니다.</p>
+  <nav class="dev-nav" aria-label="로컬 검증 페이지">
+    <a class="dev-nav-link active" href="/dev/auth-test" aria-current="page"><span>01</span>로그인·작품</a>
+    <a class="dev-nav-link" href="/dev/blockchain-test"><span>02</span>지갑 연결</a>
+    <a class="dev-nav-link" href="/dev/play-test"><span>03</span>투표→보상</a>
+  </nav>
   <div id="oauth-banner" class="result-banner" hidden></div>
-  <section id="auth-loading" class="panel">현재 로그인 상태를 확인하는 중입니다.</section>
-  <section id="logged-out" class="panel" hidden>
+  <section id="auth-loading" class="panel" data-test="검증 01 · 인증 상태">현재 로그인 상태를 확인하는 중입니다.</section>
+  <section id="logged-out" class="panel" data-test="검증 01 · 로그인" hidden>
+    <h2>인증 제공자 로그인</h2>
+    <p class="hint">원하는 인증 방식으로 로그인한 뒤 발급된 인증 쿠키와 사용자 생성을 확인합니다.</p>
     <div class="login-grid">
       <div class="login-card">
         <h2>SSAFY 로그인</h2>
         <p>실제 SSAFY 계정과 OAuth callback 왕복을 검증합니다.</p>
-        <a class="button ssafy wide" id="ssafy-login" href="/api/auth/ssafy/login">SSAFY 계정으로 로그인</a>
+        <a class="button wide" id="ssafy-login" href="/api/auth/ssafy/login">SSAFY 계정으로 로그인</a>
       </div>
       <div class="login-card">
         <h2>Google 로그인</h2>
@@ -68,7 +99,7 @@
       <div class="login-card">
         <h2>Kakao 로그인</h2>
         <p>Kakao OAuth와 사용자 정보 조회를 검증합니다.</p>
-        <a class="button wide" id="kakao-login" href="/api/auth/kakao/login" style="background:#fee500;color:#191919">Kakao 계정으로 로그인</a>
+        <a class="button wide" id="kakao-login" href="/api/auth/kakao/login">Kakao 계정으로 로그인</a>
       </div>
       <div class="login-card">
         <h2>Local 로그인</h2>
@@ -82,7 +113,7 @@
       </div>
     </div>
   </section>
-  <section id="logged-in" class="panel" hidden>
+  <section id="logged-in" class="panel" data-test="검증 01 · 로그인 결과" hidden>
     <div class="status-card">
       <div id="user-avatar" class="avatar">U</div>
       <div class="status-copy">
@@ -93,8 +124,11 @@
       <button class="danger" id="logout">로그아웃</button>
     </div>
   </section>
-  <section class="panel">
+  <section class="panel compact-panel" data-test="계정 관리">
     <h2>사용자 API 테스트</h2>
+    <details class="collapsible">
+      <summary>닉네임 변경·토큰 갱신 도구 펼치기</summary>
+      <div class="collapsible-body">
     <div class="tools">
       <div class="field">
         <label for="nickname">닉네임</label>
@@ -107,13 +141,113 @@
       <button class="secondary" id="check-me">현재 사용자 조회</button>
       <button class="secondary" id="refresh">토큰 갱신</button>
     </div>
+      </div>
+    </details>
+  </section>
+  <section id="artwork-panel" class="panel" data-test="작품 현황 및 업로드" hidden>
+    <h2>내 작품 현황</h2>
+    <p class="hint">공개 갤러리 최근 100개 중 현재 로그인 사용자의 작품을 바로 집계합니다.</p>
+    <div class="summary-grid">
+      <div class="summary-item"><span>내 공개 작품</span><strong id="my-work-count">조회 중</strong></div>
+      <div class="summary-item"><span>스타일별 작품</span><strong id="my-style-counts">조회 중</strong></div>
+      <div class="summary-item"><span>집계 범위</span><strong>최근 100개</strong></div>
+    </div>
+    <div class="tool-actions"><button class="secondary" id="load-gallery">내 작품 다시 조회</button></div>
+    <details class="collapsible">
+      <summary>새 작품 업로드 입력 펼치기</summary>
+      <div class="collapsible-body">
+    <p class="hint">제목·스타일·이미지를 입력하면 Presigned URL을 통해 MinIO에 저장하고 실제 작품 API로 등록합니다.</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="work-title">제목</label>
+        <input id="work-title" maxlength="150" value="로컬 업로드 확인 작품">
+      </div>
+      <div class="field">
+        <label for="primary-style">대표 Style</label>
+        <select id="primary-style"><option value="">Style 불러오는 중</option></select>
+      </div>
+      <div class="field full">
+        <label for="work-description">설명</label>
+        <input id="work-description" maxlength="500" value="Presigned 업로드 흐름을 확인하기 위한 작품입니다.">
+      </div>
+      <div class="field full">
+        <label for="work-prompt">Prompt</label>
+        <textarea id="work-prompt">A luminous city at night, cinematic composition</textarea>
+      </div>
+      <div class="field">
+        <label for="work-model">생성 모델</label>
+        <input id="work-model" maxlength="150" value="manual-upload">
+      </div>
+      <div class="field">
+        <label for="work-seed">Seed</label>
+        <input id="work-seed" maxlength="100" value="42">
+      </div>
+      <div class="field">
+        <label for="prompt-visibility">Prompt 공개</label>
+        <select id="prompt-visibility">
+          <option value="PRIVATE">비공개</option>
+          <option value="PUBLIC">공개</option>
+          <option value="FOR_SALE">판매</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="prompt-price">판매 가격</label>
+        <input id="prompt-price" inputmode="numeric" placeholder="판매일 때만 양의 정수">
+      </div>
+      <div class="field">
+        <label for="sub-styles">보조 Style ID</label>
+        <input id="sub-styles" placeholder="예: 2,3 (최대 2개)">
+      </div>
+      <div class="field">
+        <label for="hashtags">Hashtag</label>
+        <input id="hashtags" placeholder="선택 입력 · 쉼표로 구분, 최대 10개">
+      </div>
+      <div class="field full">
+        <label for="work-file">이미지 파일</label>
+        <input id="work-file" type="file" accept="image/png,image/jpeg,image/webp">
+        <span id="file-info" class="hint">PNG/JPEG/WebP · 최대 10MB · 짧은 변 1024px 이상</span>
+      </div>
+    </div>
+    <div id="local-preview" class="preview">선택한 이미지가 여기에 표시됩니다.</div>
+    <div class="tool-actions">
+      <button id="upload-work">작품 업로드 실행</button>
+      <button class="secondary" id="reload-styles">Style 다시 조회</button>
+    </div>
+    <ol class="steps">
+      <li id="step-prepare" class="step">1. 작품 등록 준비</li>
+      <li id="step-put" class="step">2. MinIO Presigned PUT</li>
+      <li id="step-complete" class="step">3. 업로드 완료 및 ACTIVE 전환</li>
+      <li id="step-detail" class="step">4. 상세 재조회 및 이미지 표시</li>
+      <li id="step-gallery" class="step">5. 갤러리 목록 재조회</li>
+    </ol>
+    <p id="upload-feedback" class="feedback"></p>
+    <div id="uploaded-work" class="work-result" hidden>
+      <img id="uploaded-image" alt="업로드 완료 이미지">
+      <div>
+        <a class="button wide" id="download-work" href="#">원본 이미지 다운로드</a>
+        <pre id="work-detail-result"></pre>
+      </div>
+    </div>
+    <details>
+      <summary>DB와 MinIO에서 직접 확인할 내용</summary>
+      <p class="hint">MinIO Console <a href="http://localhost:9001" target="_blank" rel="noreferrer">http://localhost:9001</a>의 <code>aicc-artworks</code> bucket에서 <code>works/{사용자 ID}/</code> 경로를 확인합니다.</p>
+      <pre>SELECT * FROM artworks ORDER BY id DESC LIMIT 10;
+SELECT * FROM artwork_generation_metadata ORDER BY artwork_id DESC LIMIT 10;
+SELECT at.artwork_id, t.id, t.category, t.code, t.display_name
+FROM artwork_tags at JOIN tags t ON t.id = at.tag_id
+ORDER BY at.artwork_id DESC, t.id;</pre>
+    </details>
+      </div>
+    </details>
+    <h2 style="margin-top:20px!important">내 공개 작품</h2>
+    <div id="gallery" class="gallery"></div>
   </section>
   <section class="logs">
-    <div class="panel">
+    <div class="panel diagnostics" data-test="진단 · 마지막 응답">
       <div class="log-head"><strong>마지막 API 응답</strong></div>
       <pre id="api-result">아직 호출하지 않음</pre>
     </div>
-    <div class="panel">
+    <div class="panel diagnostics" data-test="진단 · 복사용 로그">
       <div class="log-head">
         <strong>복사용 진단 로그</strong>
         <button class="secondary" id="copy-log">로그 복사</button>
@@ -128,12 +262,15 @@
     const oauthReason = params.get('reason');
     const callbackProvider = params.get('provider');
     const providerStorageKey = 'aicc-auth-test-provider';
+    let stylesLoaded = false;
+    let currentUser = null;
+    let selectedImage = null;
 
     function record(event, data = {}) {
       const entry = { at: new Date().toISOString(), event, ...data };
       diagnostics.push(entry);
       document.querySelector('#diagnostics').textContent = diagnostics.map(item => JSON.stringify(item)).join('\n');
-      console.log('[SSAFY OAuth Test]', entry);
+      console.log('[AICC Local Check]', entry);
     }
 
     function cookie(name) {
@@ -143,21 +280,27 @@
     }
 
     function showLoggedOut() {
+      currentUser = null;
       document.querySelector('#auth-loading').hidden = true;
       document.querySelector('#logged-in').hidden = true;
       document.querySelector('#logged-out').hidden = false;
+      document.querySelector('#artwork-panel').hidden = true;
     }
 
     function showLoggedIn(user) {
+      currentUser = user;
       document.querySelector('#auth-loading').hidden = true;
       document.querySelector('#logged-out').hidden = true;
       document.querySelector('#logged-in').hidden = false;
+      document.querySelector('#artwork-panel').hidden = false;
       const provider = sessionStorage.getItem(providerStorageKey);
       document.querySelector('#auth-provider').textContent = provider ? `${provider} 로그인됨` : '로그인됨';
       document.querySelector('#user-avatar').textContent = (user.nickname || 'U').charAt(0).toUpperCase();
       document.querySelector('#user-name').textContent = user.nickname || '사용자';
       document.querySelector('#user-details').textContent = `ID ${user.id} · ${user.role} · ${user.status}`;
       document.querySelector('#nickname').value = user.nickname || '';
+      if (!stylesLoaded) loadStyles();
+      loadGallery();
     }
 
     function showApiResult(output, ok) {
@@ -200,13 +343,254 @@
       return result;
     }
 
+    function setStep(name, state, detail = '') {
+      const step = document.querySelector(`#step-${name}`);
+      step.className = `step ${state}`.trim();
+      const labels = {
+        prepare: '1. 작품 등록 준비',
+        put: '2. MinIO Presigned PUT',
+        complete: '3. 업로드 완료 및 ACTIVE 전환',
+        detail: '4. 상세 재조회 및 이미지 표시',
+        gallery: '5. 갤러리 목록 재조회'
+      };
+      step.textContent = `${labels[name]}${detail ? ` · ${detail}` : ''}`;
+    }
+
+    function resetSteps() {
+      ['prepare', 'put', 'complete', 'detail', 'gallery'].forEach(name => setStep(name, ''));
+      const feedback = document.querySelector('#upload-feedback');
+      feedback.textContent = '';
+      feedback.style.color = '';
+      document.querySelector('#uploaded-work').hidden = true;
+    }
+
+    function commaValues(selector) {
+      return document.querySelector(selector).value.split(',').map(value => value.trim()).filter(Boolean);
+    }
+
+    async function loadStyles() {
+      const result = await callApi('style-list-response', '/api/styles');
+      const select = document.querySelector('#primary-style');
+      select.replaceChildren();
+      if (!result.ok || !Array.isArray(result.body?.data)) {
+        select.append(new Option('Style 조회 실패', ''));
+        stylesLoaded = false;
+        return result;
+      }
+      result.body.data.forEach(style => {
+        const option = new Option(`${style.name} · ID ${style.id} · 공개 작품 ${style.workCount}`, style.id);
+        option.disabled = !style.isActive;
+        select.append(option);
+      });
+      stylesLoaded = true;
+      return result;
+    }
+
+    async function imageInfo(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        const loaded = new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = () => reject(new Error('브라우저에서 이미지를 읽을 수 없습니다.'));
+        });
+        image.src = url;
+        await loaded;
+        return { width: image.naturalWidth, height: image.naturalHeight, url };
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+      }
+    }
+
+    async function putToStorage(url, requiredHeaders, file) {
+      const started = performance.now();
+      setStep('put', 'running', '전송 중');
+      try {
+        const response = await fetch(url, {
+          method: 'PUT',
+          headers: new Headers(requiredHeaders || {}),
+          body: file,
+          credentials: 'omit'
+        });
+        const output = {
+          method: 'PUT',
+          target: 'Presigned Storage URL',
+          status: response.status,
+          elapsedMs: Math.round(performance.now() - started)
+        };
+        showApiResult(output, response.ok);
+        record('storage-put-response', output);
+        if (!response.ok) throw new Error(`MinIO PUT 실패: HTTP ${response.status}`);
+        setStep('put', 'done', `HTTP ${response.status}`);
+        return true;
+      } catch (error) {
+        const output = { method: 'PUT', target: 'Presigned Storage URL', message: error.message };
+        showApiResult(output, false);
+        record('storage-put-network-error', output);
+        setStep('put', 'failed', error.message);
+        return false;
+      }
+    }
+
+    async function loadWorkDetail(workId) {
+      const result = await callApi('work-detail-response', `/api/works/${encodeURIComponent(workId)}`);
+      if (!result.ok || !result.body?.data) return result;
+      const work = result.body.data;
+      document.querySelector('#uploaded-work').hidden = false;
+      document.querySelector('#uploaded-image').src = work.mediumUrl;
+      document.querySelector('#download-work').href = `/api/works/${encodeURIComponent(work.workId)}/download`;
+      document.querySelector('#work-detail-result').textContent = JSON.stringify(work, null, 2);
+      return result;
+    }
+
+    async function loadGallery(expectedWorkId = null) {
+      const result = await callApi('gallery-response', '/api/works?sort=recent&limit=100');
+      const gallery = document.querySelector('#gallery');
+      gallery.replaceChildren();
+      if (!result.ok || !Array.isArray(result.body?.data?.items)) return result;
+      const works = currentUser
+        ? result.body.data.items.filter(work => String(work.creator?.userId) === String(currentUser.id))
+        : [];
+      const byStyle = new Map();
+      works.forEach(work => byStyle.set(String(work.styleId), (byStyle.get(String(work.styleId)) ?? 0) + 1));
+      document.querySelector('#my-work-count').textContent = `${works.length}개`;
+      document.querySelector('#my-style-counts').textContent = byStyle.size
+        ? [...byStyle.entries()].map(([style, count]) => `ID ${style}: ${count}`).join(' · ')
+        : '없음';
+      works.forEach(work => {
+        const card = document.createElement('article');
+        card.className = 'work-card';
+        const image = document.createElement('img');
+        image.src = work.thumbUrl;
+        image.alt = `작품 ${work.workId}`;
+        const caption = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = work.title;
+        const creator = document.createElement('span');
+        creator.textContent = `${work.creator.nickname} · Style ${work.styleId} · ${work.width}×${work.height}`;
+        caption.append(title, creator);
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+        const detail = document.createElement('button');
+        detail.type = 'button';
+        detail.className = 'secondary';
+        detail.textContent = '상세 보기';
+        detail.addEventListener('click', () => loadWorkDetail(work.workId));
+        const download = document.createElement('a');
+        download.className = 'button';
+        download.href = `/api/works/${encodeURIComponent(work.workId)}/download`;
+        download.textContent = '다운로드';
+        actions.append(detail, download);
+        card.append(image, caption, actions);
+        gallery.append(card);
+      });
+      if (expectedWorkId && !works.some(work => String(work.workId) === String(expectedWorkId))) {
+        return { ...result, ok: false, message: '최근 100개 공개 갤러리에서 방금 올린 작품을 찾지 못했습니다.' };
+      }
+      return result;
+    }
+
+    async function uploadWork() {
+      resetSteps();
+      const feedback = document.querySelector('#upload-feedback');
+      const button = document.querySelector('#upload-work');
+      const file = document.querySelector('#work-file').files[0];
+      if (!file) {
+        feedback.textContent = '업로드할 이미지 파일을 선택하세요.';
+        return;
+      }
+      if (!selectedImage || selectedImage.file !== file) {
+        feedback.textContent = '이미지 정보를 읽는 중입니다. 잠시 후 다시 실행하세요.';
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024 || Math.min(selectedImage.width, selectedImage.height) < 1024) {
+        feedback.textContent = '파일은 10MB 이하이고 이미지의 짧은 변은 1024px 이상이어야 합니다.';
+        return;
+      }
+      const styleId = Number(document.querySelector('#primary-style').value);
+      const subStyleIds = commaValues('#sub-styles').map(Number);
+      if (!Number.isInteger(styleId) || subStyleIds.some(id => !Number.isInteger(id))) {
+        feedback.textContent = '대표·보조 Style ID를 확인하세요.';
+        return;
+      }
+      const visibility = document.querySelector('#prompt-visibility').value;
+      const price = document.querySelector('#prompt-price').value.trim();
+      const request = {
+        title: document.querySelector('#work-title').value,
+        description: document.querySelector('#work-description').value || null,
+        prompt: document.querySelector('#work-prompt').value,
+        model: document.querySelector('#work-model').value,
+        seed: document.querySelector('#work-seed').value || null,
+        promptVisibility: visibility,
+        promptPriceRaw: visibility === 'FOR_SALE' ? price : null,
+        primaryStyleId: styleId,
+        subStyleIds,
+        hashtags: commaValues('#hashtags'),
+        file: { filename: file.name, contentType: file.type, sizeBytes: file.size }
+      };
+      button.disabled = true;
+      try {
+        setStep('prepare', 'running', '요청 중');
+        const prepared = await callApi('work-upload-prepare-response', '/api/works', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(request)
+        });
+        if (!prepared.ok || !prepared.body?.data?.upload) {
+          setStep('prepare', 'failed', `HTTP ${prepared.status || 'network error'}`);
+          feedback.textContent = prepared.body?.message || prepared.message || '작품 등록 준비에 실패했습니다.';
+          return;
+        }
+        const preparedWork = prepared.body.data;
+        setStep('prepare', 'done', `workId ${preparedWork.workId} · ${preparedWork.status}`);
+
+        if (!await putToStorage(preparedWork.upload.url, preparedWork.upload.requiredHeaders, file)) {
+          feedback.textContent = 'MinIO PUT에 실패했습니다. 화면 로그와 MinIO CORS 설정을 확인하세요.';
+          return;
+        }
+
+        setStep('complete', 'running', '검증 중');
+        const completed = await callApi('work-upload-complete-response', `/api/works/${preparedWork.workId}/upload-complete`, { method: 'POST' });
+        if (!completed.ok || completed.body?.data?.status !== 'ACTIVE') {
+          setStep('complete', 'failed', `HTTP ${completed.status || 'network error'}`);
+          feedback.textContent = completed.body?.message || completed.message || '업로드 완료 처리에 실패했습니다.';
+          return;
+        }
+        setStep('complete', 'done', `ACTIVE · ${completed.body.data.width}×${completed.body.data.height}`);
+
+        setStep('detail', 'running', '조회 중');
+        const detail = await loadWorkDetail(preparedWork.workId);
+        if (!detail.ok) {
+          setStep('detail', 'failed', `HTTP ${detail.status || 'network error'}`);
+          feedback.textContent = '업로드는 완료됐지만 작품 상세 조회에 실패했습니다.';
+          return;
+        }
+        const mine = detail.body.data.isMine === true ? 'isMine=true' : 'isMine=false 확인 필요';
+        setStep('detail', detail.body.data.isMine === true ? 'done' : 'failed', mine);
+
+        setStep('gallery', 'running', '조회 중');
+        const gallery = await loadGallery(preparedWork.workId);
+        if (!gallery.ok) {
+          setStep('gallery', 'failed', gallery.message || `HTTP ${gallery.status || 'network error'}`);
+          feedback.textContent = gallery.message || '갤러리 재조회에 실패했습니다.';
+          return;
+        }
+        setStep('gallery', 'done', '목록에서 작품 확인');
+        feedback.style.color = '#16794a';
+        feedback.textContent = `작품 ${preparedWork.workId} 업로드가 완료됐습니다. 아래 이미지와 DB·MinIO 저장 내용을 확인하세요.`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     if (oauthResult) {
       const banner = document.querySelector('#oauth-banner');
       banner.hidden = false;
       banner.classList.add(oauthResult === 'success' ? 'ok' : 'fail');
       banner.textContent = oauthResult === 'success'
-        ? 'SSAFY 로그인이 완료되었습니다. 인증 쿠키와 현재 사용자를 확인합니다.'
-        : `SSAFY 로그인에 실패했습니다. (${oauthReason || '원인 없음'})`;
+        ? '로그인이 완료되었습니다. 인증 쿠키와 현재 사용자를 확인합니다.'
+        : `로그인에 실패했습니다. (${oauthReason || '원인 없음'})`;
       if (oauthResult === 'success' && callbackProvider) {
         const providerNames = { ssafy: 'SSAFY', google: 'Google', kakao: 'Kakao' };
         sessionStorage.setItem(providerStorageKey, providerNames[callbackProvider] || callbackProvider);
@@ -260,6 +644,40 @@
         await checkMe();
       } else {
         feedback.textContent = result.body?.message || 'Local 로그인에 실패했습니다.';
+      }
+    });
+    document.querySelector('#reload-styles').addEventListener('click', loadStyles);
+    document.querySelector('#load-gallery').addEventListener('click', () => loadGallery());
+    document.querySelector('#upload-work').addEventListener('click', uploadWork);
+    document.querySelector('#prompt-visibility').addEventListener('change', event => {
+      const price = document.querySelector('#prompt-price');
+      price.disabled = event.target.value !== 'FOR_SALE';
+      if (price.disabled) price.value = '';
+    });
+    document.querySelector('#prompt-price').disabled = true;
+    document.querySelector('#work-file').addEventListener('change', async event => {
+      const file = event.target.files[0];
+      const preview = document.querySelector('#local-preview');
+      const info = document.querySelector('#file-info');
+      if (selectedImage?.url) URL.revokeObjectURL(selectedImage.url);
+      selectedImage = null;
+      preview.replaceChildren();
+      if (!file) {
+        preview.textContent = '선택한 이미지가 여기에 표시됩니다.';
+        info.textContent = 'PNG/JPEG/WebP · 최대 10MB · 짧은 변 1024px 이상';
+        return;
+      }
+      try {
+        const inspected = await imageInfo(file);
+        selectedImage = { file, ...inspected };
+        const image = document.createElement('img');
+        image.src = inspected.url;
+        image.alt = '선택한 이미지 미리보기';
+        preview.append(image);
+        info.textContent = `${file.name} · ${file.type || 'MIME 없음'} · ${(file.size / 1024 / 1024).toFixed(2)}MB · ${inspected.width}×${inspected.height}`;
+      } catch (error) {
+        preview.textContent = error.message;
+        info.textContent = '이미지를 읽지 못했습니다.';
       }
     });
     document.querySelector('#copy-log').addEventListener('click', async () => {
