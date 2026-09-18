@@ -56,7 +56,10 @@ Frontend는 안내를 표시한 뒤 `/api/users/me`로 실제 로그인 여부�
 
 ## CSRF와 인증 갱신
 
-- 상태 변경 요청은 `AICC_XSRF_TOKEN` Cookie 값을 `X-XSRF-TOKEN` header로 보낸다.
+- 상태 변경 요청은 현재 환경의 CSRF Cookie 값을 `X-XSRF-TOKEN` header로 보낸다.
+  - local·prod: `AICC_XSRF_TOKEN`
+  - dev 배포: `AICC_DEV_XSRF_TOKEN`
+- Header 이름은 모든 환경에서 `X-XSRF-TOKEN`으로 동일하다. 여러 환경의 Cookie가 함께 보일 수 있으면 현재 요청 대상 환경의 정확한 이름을 우선한다.
 - 인증 API가 `401`이면 `/api/auth/refresh`를 한 번 호출한 뒤 원래 요청을 한 번만 재시도한다.
 - 동시 `401` 요청의 refresh는 하나로 합친다.
 - refresh 실패 시 사용자 cache를 비우고 로그인 화면으로 이동한다.
@@ -83,6 +86,20 @@ JSON 성공 응답은 최상위 `data`를 사용한다.
 - `traceId`: 문의와 Backend 로그 연결
 
 개발 환경에서는 schema 불일치를 기록할 수 있다. 운영에서는 응답 본문, OAuth query, token과 개인정보를 진단 로그에 출력하지 않는다.
+
+투표 완료 응답의 `withheldReason`은 사용자 문구가 아니라 화면 분기와 번역에 사용하는 상태 코드다.
+
+| 값 | Frontend 의미 |
+| --- | --- |
+| `REWARD_NOT_CONNECTED` | 블록체인 연동 비활성 |
+| `WALLET_NOT_LINKED` | 사용자 지갑 미연결 |
+| `REWARD_PENDING` | 제출 또는 confirmation 진행 중 |
+| `DAILY_REWARD_CAP_EXCEEDED` | 일일 지급 한도 초과 |
+| `REWARD_FAILED` | 영구 거절 또는 트랜잭션 실패 |
+| `REWARD_STATUS_UNKNOWN` | timeout 등으로 제출 여부 불명 |
+| `null` | 보상 확정 또는 보류 사유 없음 |
+
+Frontend는 상태 코드를 그대로 노출하지 않고 화면 맥락에 맞는 사용자 문구로 변환한다.
 
 ## 공개 작품 계약
 

@@ -96,7 +96,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 - Access Cookie: `AICC_ACCESS_TOKEN`, Path `/`, 기본 유효기간 15분.
 - Refresh Cookie: `AICC_REFRESH_TOKEN`, Path `/api/auth`, 기본 1일, 로그인 유지 시 14일.
 - Cookie는 `HttpOnly`, `SameSite=Lax`이며 local에서는 `Secure=false`, prod에서는 `Secure=true`다.
-- 상태 변경 요청(`POST`, `PUT`, `PATCH`, `DELETE`)은 `AICC_XSRF_TOKEN` Cookie 값을 `X-XSRF-TOKEN` header로 함께 보낸다.
+- 상태 변경 요청(`POST`, `PUT`, `PATCH`, `DELETE`)은 현재 환경의 CSRF Cookie 값을 `X-XSRF-TOKEN` header로 함께 보낸다. Cookie 이름은 local·prod에서 `AICC_XSRF_TOKEN`, dev 배포에서 `AICC_DEV_XSRF_TOKEN`이다. Header 이름은 모든 환경에서 동일하다.
 - `GET /api/users/me` 응답을 클라이언트 로그인 상태의 기준으로 사용한다.
 - 공개: `/api/auth/**`, 아래 표에서 공개로 표시한 조회 API.
 - USER: 로그인 필요. ADMIN: `ROLE_ADMIN` 필요.
