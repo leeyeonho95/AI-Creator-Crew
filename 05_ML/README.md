@@ -34,6 +34,13 @@ MODEL_BACKEND=mock  uvicorn app:app --port 8000   # 모델 없이. 연동 테스
 MODEL_BACKEND=clip  uvicorn app:app --port 8000   # 실제 추론
 ```
 
+**PowerShell 은 `VAR=값 명령` 형식을 모른다.** 환경변수를 먼저 세팅해야 한다.
+
+```powershell
+$env:MODEL_BACKEND="mock"
+python -m uvicorn app:app --port 8000
+```
+
 `http://localhost:8000/docs` 에서 요청·응답을 보고 **브라우저에서 바로 호출**할 수 있다.
 
 ### 환경변수
@@ -250,6 +257,10 @@ python tools/port_coaching.py            # 변환
 
 ```bash
 ALLOW_CORS=1 uvicorn app:app --port 8000     # file:// 은 Origin 이 null 이라 필요
+```
+
+```powershell
+$env:ALLOW_CORS="1"; python -m uvicorn app:app --port 8000
 ```
 
 ---

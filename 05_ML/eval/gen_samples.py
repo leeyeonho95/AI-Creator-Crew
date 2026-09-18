@@ -23,6 +23,10 @@ import base64
 import json
 import pathlib
 import sys
+
+# 윈도우 콘솔이 cp949 라 이모지 한 글자에 죽는다. 출력만 UTF-8 로 고정한다
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import time
 import urllib.request
 

@@ -139,6 +139,16 @@ curl -X POST http://ml:8000/analyze \
   -F "artwork_id=a_8421"
 ```
 
+> ⚠️ **PowerShell 에서는 `curl` 이 `Invoke-WebRequest` 의 별칭**이라 위 문법이 안 먹습니다.
+> `curl.exe` 로 명시하고, 줄바꿈은 역슬래시가 아니라 **백틱**을 씁니다.
+>
+> ```powershell
+> curl.exe -X POST http://ml:8000/analyze `
+>   -H "X-Internal-Key: $env:INTERNAL_KEY" `
+>   -F "image_url=http://minio:9000/artworks/a_8421.png" `
+>   -F "artwork_id=a_8421"
+> ```
+
 ### 응답
 
 ```json
@@ -315,6 +325,9 @@ curl ... "/analyze?_fail=tagging"      # 태그만 실패시킨다
 curl ... "/analyze?_fail=moderation"   # 유해만 실패시킨다
 curl ... "/analyze?_delay_ms=5000"     # 5초 지연. 타임아웃 처리 확인
 ```
+
+PowerShell 이면 `curl` 대신 **`curl.exe`**. 브라우저에서 `GET /docs` 로 눌러보는 쪽이
+더 편할 수도 있습니다 — Swagger 화면에 이 쿼리 파라미터들이 다 나옵니다.
 
 ### 타임아웃
 
