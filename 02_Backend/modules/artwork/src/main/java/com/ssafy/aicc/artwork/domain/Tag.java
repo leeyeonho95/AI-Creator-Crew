@@ -36,6 +36,12 @@ public class Tag {
 	@Column(name = "sort_order")
 	private Integer sortOrder;
 
+	@Column(name = "parent_id")
+	private Long parentId;
+
+	@Column(name = "taxonomy_version", length = 50)
+	private String taxonomyVersion;
+
 	@Column(nullable = false)
 	private boolean active;
 
@@ -89,6 +95,14 @@ public class Tag {
 
 	public Integer getSortOrder() {
 		return sortOrder;
+	}
+
+	public Long getParentId() {
+		return parentId;
+	}
+
+	public String getTaxonomyVersion() {
+		return taxonomyVersion;
 	}
 
 	public boolean isActive() {

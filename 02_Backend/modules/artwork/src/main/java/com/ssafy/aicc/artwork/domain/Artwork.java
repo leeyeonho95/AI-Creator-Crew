@@ -72,6 +72,9 @@ public class Artwork {
 	@Column(name = "primary_style_override_count", nullable = false)
 	private short primaryStyleOverrideCount;
 
+	@Column(name = "declared_style_tag_id")
+	private Long declaredStyleTagId;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
@@ -217,5 +220,9 @@ public class Artwork {
 
 	public short getPrimaryStyleOverrideCount() {
 		return primaryStyleOverrideCount;
+	}
+
+	public Long getDeclaredStyleTagId() {
+		return declaredStyleTagId;
 	}
 }

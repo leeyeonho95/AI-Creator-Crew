@@ -371,7 +371,7 @@ WorkRegistry는 최종 대표 STYLE과 그 source를 확인한다. 제품 정책
 
 ## 11. 데이터베이스 설계
 
-현재 최신 migration은 V9다. 구현 시작 시 다시 확인하고 새 migration 번호를 정한다. 이미 적용된 migration은 수정하지 않는다.
+구현 시작 시 실제 저장소의 최신 migration이 V9임을 확인해 AI 분석 migration을 `V10__create_ai_analysis_jobs.sql`로 배정했다. 병합 직전에 `dev`를 다시 확인하고, 다른 migration이 V10을 먼저 차지했다면 아직 공유 DB에 적용하지 않은 이 파일의 번호를 다음 버전으로 재배정한다. 이미 적용된 migration은 수정하지 않는다.
 
 ### 11.1 artworks 변경
 
@@ -806,4 +806,3 @@ AI 결과가 `ACTIVE`로 확정된 후 `feat/BE/work-registry`가 contentHash·m
 - [Backend DB migration 계획](../database/migration-plan.md)
 - [Backend API 명세](../api-specification.md)
 - FastAPI 구현: `05_ML/app.py`, `05_ML/tagging/router.py`, `05_ML/tagging/schema.py`
-
