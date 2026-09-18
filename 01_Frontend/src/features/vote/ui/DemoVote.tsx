@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
 import { PairBatchSchema, type Pair } from '@/shared/api/schema'
 import { Button } from '@/shared/ui/Button'
-import { Frame } from '@/shared/ui/Frame'
+import { Frame, frameTintAt } from '@/shared/ui/Frame'
 import { commonArea, fitToArea } from '@/shared/lib/fitArea'
 import { PATH } from '@/shared/config/routes'
 import { VoteArena } from './VoteArena'
@@ -51,23 +51,32 @@ export function DemoVote() {
        남았다 — 그림이 잘린 것처럼 보였다. 면적도 5088 부터 9216 까지 갈렸다.
 
        전시·투표와 같은 규칙으로 되돌린다. 액자 바깥 치수는 전부 같고,
-       안쪽 작품만 면적을 맞춘 채 제 비율을 지킨다. 자르지 않는다. SC-04 */
+       안쪽 작품만 면적을 맞춘 채 제 비율을 지킨다. 자르지 않는다. SC-04
+
+       **색도 전시 줄과 같이 간다.** 분홍·세이지를 번갈아 칠한다(frameTintAt).
+       같은 지면 위쪽에서 흐르는 줄이 이미 그 규칙이라, 여기만 참나무로
+       두면 「고른 것」이 다른 종류의 액자처럼 보인다.
+
+       ⚠ 위 투표 화면(VoteArena)에는 칠하지 않는다. 그쪽은 두 장을 **견주는**
+         자리라 액자에 색이 들어가면 그림 색을 견줄 수가 없다. 여기는 이미
+         고르기가 끝난 자리라서 칠해도 된다. Frame 의 FrameTint 주석 참조 */
     const area = picks.reduce((min, w) => Math.min(min, commonArea(w, w, SIGHT)), Infinity)
 
     return (
       <div className="space-y-6 text-center">
         <div>
-          <p className="font-mono text-xs text-mute">체험 종료</p>
+          {/* <p className="font-mono text-xs text-mute">투표 종료</p> */}
           <h3 className="mt-2 text-xl text-ink">내가 고른 것</h3>
         </div>
 
         <ul className="flex flex-wrap items-start justify-center gap-4 [--pick-box:150px] sm:[--pick-box:176px]">
-          {picks.map((w) => {
+          {picks.map((w, i) => {
             const fit = fitToArea(w, area)
             return (
               <li key={w.workId}>
                 <Frame
                   size="exhibit"
+                  tint={frameTintAt(i)}
                   style={{ width: 'var(--pick-box)', height: 'var(--pick-box)' }}
                 >
                   <img
@@ -87,13 +96,13 @@ export function DemoVote() {
 
         <div>
           <p className="text-sm text-ink-2">
-            계정을 만들면 <b className="text-ink">레이팅이 쌓입니다</b>
+            로그인 후 투표하여 <b className="text-ink">토큰을</b> 받아보세요
           </p>
         </div>
 
         <div className="flex justify-center gap-3">
           <Link to={PATH.SIGNUP}>
-            <Button>계정 만들기</Button>
+            <Button>로그인</Button>
           </Link>
           <Button variant="ghost" onClick={() => setPicks([])}>
             다시 해보기

@@ -1,160 +1,183 @@
-import * as THREE from 'three'
-import { createPainter } from './painter'
-import { sampleEntrance, ENTRANCE_WALK_START, ENTRANCE_WALK_SECONDS } from './entranceTimeline'
-import { logoFraming, logoWalker, smooth, LOGO_WIDTH, LOGO_HEIGHT } from './logoComposition'
+import { sampleEntrance } from './entranceTimeline'
+import { smooth } from './logoComposition'
 
-let maskSequence = 0
+const LOGO_RATIO = 623 / 1324
+
+type SceneRect = { top: number; left: number; width: number; height: number }
+
+function lerp(from: number, to: number, amount: number) {
+  return from + (to - from) * amount
+}
+
+function image(className: string, src: string) {
+  const element = new Image()
+  element.className = className
+  element.alt = ''
+  element.src = src
+  element.draggable = false
+  return element
+}
+
 export function mountEntranceScene(host: HTMLElement, onReady: () => void, onError: () => void) {
-  const composition = document.createElement('div')
-  composition.className = 'entrance-logo-composition'
-  composition.style.visibility = 'hidden'
-  const maskId = `entrance-person-clean-${++maskSequence}`
-  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  defs.setAttribute('class', 'entrance-mask-defs')
-  defs.innerHTML = `<defs><filter id="${maskId}-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
-    <mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="1324" height="623"><g fill="white" filter="url(#${maskId}-soft)"><rect x="311" y="271" width="103" height="139" rx="4"/><ellipse cx="357" cy="402" rx="64" ry="10"/></g></mask></defs>`
-  composition.append(defs)
-  const original = new Image()
-  original.className = 'entrance-logo-original'
-  original.alt = ''
-  original.src = '/brand/arkk-logo.png'
-  const patch = new Image()
-  patch.className = 'entrance-logo-person-patch'
-  patch.alt = ''
-  patch.src = '/brand/arkk-logo-person-removed-generated.png'
-  patch.style.mask = `url(#${maskId})`
-  composition.append(original, patch)
-  // Keep original type and door intact; generated pixels are restricted to the person.
-  const carpetSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  carpetSvg.setAttribute('viewBox', '0 0 1324 623')
-  carpetSvg.setAttribute('class', 'entrance-logo-carpet')
-  carpetSvg.innerHTML = `<defs><linearGradient id="${maskId}-velvet" x2="0" y2="1"><stop stop-color="#b82442"/><stop offset="1" stop-color="#e14f67"/></linearGradient></defs>
-    <polygon fill="url(#${maskId}-velvet)" stroke="#eebd7e" stroke-width="2"/>
-    <g><path fill="#b82b43" stroke="#ebbd7d" stroke-width="1.5"/><ellipse fill="#f37b85" stroke="#ebbd7d" stroke-width="1.5"/></g>`
-  const carpet = carpetSvg.querySelector('polygon')!
-  const roll = carpetSvg.querySelector('g')!
-  const rollBody = roll.querySelector('path')!
-  const rollEnd = roll.querySelector('ellipse')!
-  composition.append(carpetSvg)
-  const shadow = document.createElement('div')
-  shadow.className = 'entrance-logo-character-shadow'
-  composition.append(shadow)
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
-  renderer.setSize(LOGO_WIDTH, LOGO_HEIGHT, false)
-  renderer.setClearColor(0, 0)
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.1
-  renderer.domElement.className = 'entrance-logo-character'
-  composition.append(renderer.domElement)
-  host.append(composition)
-  const scene = new THREE.Scene()
-  const camera = new THREE.OrthographicCamera(
-    -LOGO_WIDTH / 200,
-    LOGO_WIDTH / 200,
-    LOGO_HEIGHT / 200,
-    -LOGO_HEIGHT / 200,
-    0.1,
-    80,
+  const scene = document.createElement('div')
+  scene.className = 'entrance-transition-scene'
+  scene.style.visibility = 'hidden'
+
+  const logo = image('entrance-transition-logo', '/brand/arkk-logo.gif')
+  const carpet = document.createElement('div')
+  carpet.className = 'entrance-transition-carpet'
+  const door = image('entrance-transition-door', '/brand/door-3d.png')
+  const doorGlow = document.createElement('div')
+  doorGlow.className = 'entrance-transition-door-glow'
+
+  const mascot = document.createElement('div')
+  mascot.className = 'entrance-transition-mascot'
+  const frontLeft = image(
+    'entrance-transition-mascot-frame',
+    '/brand/entrance-mascot-front-left.png',
   )
-  const pitch = (Math.PI * 28) / 180
-  camera.position.set(0, Math.sin(pitch) * 20, Math.cos(pitch) * 20)
-  camera.lookAt(0, 0, 0)
-  scene.add(new THREE.HemisphereLight('#fff7eb', '#b99b80', 2.4))
-  const light = new THREE.DirectionalLight('#fff3df', 2.4)
-  light.position.set(-4, 8, 5)
-  scene.add(light)
-  const painter = createPainter()
-  const traveler = new THREE.Group()
-  traveler.add(painter.root)
-  scene.add(traveler)
-  const distance = Math.hypot(279 / 100, 208 / 100 / Math.sin(pitch))
-  const heading = Math.atan2(279 / 100, -208 / 100 / Math.sin(pitch))
-  let width = 1,
-    height = 1
+  const frontRight = image(
+    'entrance-transition-mascot-frame',
+    '/brand/entrance-mascot-front-right.png',
+  )
+  const backLeft = image('entrance-transition-mascot-frame', '/brand/entrance-mascot-back-left.png')
+  const backRight = image(
+    'entrance-transition-mascot-frame',
+    '/brand/entrance-mascot-back-right.png',
+  )
+  mascot.append(frontLeft, frontRight, backLeft, backRight)
+
+  const lightWash = document.createElement('div')
+  lightWash.className = 'entrance-light-wash'
+  scene.append(logo, carpet, doorGlow, door, mascot, lightWash)
+  host.append(scene)
+
+  let width = 1
+  let height = 1
+  let targetDoor: SceneRect = { top: 120, left: 600, width: 420, height: 420 }
+
   function resize() {
-    const box = host.getBoundingClientRect()
-    width = box.width
-    height = box.height
+    const hostRect = host.getBoundingClientRect()
+    width = Math.max(hostRect.width, 1)
+    height = Math.max(hostRect.height, 1)
+    const target = document.querySelector<HTMLElement>('[data-entrance-door-target]')
+    const rect = target?.getBoundingClientRect()
+    const fallbackSize = Math.min(width * 0.44, height * 0.68)
+    targetDoor = rect
+      ? {
+          top: rect.top - hostRect.top,
+          left: rect.left - hostRect.left,
+          width: rect.width,
+          height: rect.height,
+        }
+      : {
+          top: height * 0.14,
+          left: width * 0.5 - fallbackSize / 2,
+          width: fallbackSize,
+          height: fallbackSize,
+        }
   }
+
   const observer = new ResizeObserver(resize)
   observer.observe(host)
   resize()
+
   let started = performance.now()
+  let frameId = 0
   let disposed = false
+
   function frame() {
     const time = (performance.now() - started) / 1000
     const pose = sampleEntrance(time)
-    const view = logoFraming(width, height, pose.zoom)
-    const clip = `polygon(0px 0px, ${view.wordmarkEdge}px 0px, ${view.wordmarkEdge}px ${view.footerTop}px, ${view.footerEdge}px ${view.footerTop}px, ${view.footerEdge}px 623px, 0px 623px)`
-    original.style.clipPath = clip
-    patch.style.clipPath = clip
-    composition.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`
-    const walker = logoWalker(pose.walk)
-    traveler.scale.setScalar(walker.scale)
-    traveler.position.set(
-      (walker.x - LOGO_WIDTH / 2) / 100,
-      -0.08 * 0.52 * walker.scale,
-      (walker.y - LOGO_HEIGHT / 2) / 100 / Math.sin(pitch),
-    )
-    traveler.rotation.y = THREE.MathUtils.lerp(0.2, heading, smooth((time - 1.2) / 0.3))
-    const period = 0.36
-    const step = ((distance / ENTRANCE_WALK_SECONDS) * 0.6 * period) / (2 * walker.scale * 0.52)
-    painter.update(
-      Math.max(0, time - ENTRANCE_WALK_START) / period,
-      time >= ENTRANCE_WALK_START && pose.walk < 1,
-      step,
-      0.8,
-      Math.max(0, time - ENTRANCE_WALK_START) / 0.5,
-    )
-    renderer.domElement.style.opacity = String(walker.opacity)
-    shadow.style.left = `${walker.x}px`
-    shadow.style.top = `${walker.y}px`
-    shadow.style.transform = `translate(-50%, -50%) scale(${walker.scale})`
-    shadow.style.opacity = String(walker.opacity * 0.2)
-    const c = pose.carpet
-    const left = { x: 22 + 288 * c, y: 545 - 144 * c }
-    const right = { x: 165 + 250 * c, y: 586 - 185 * c }
-    carpet.setAttribute('points', `22,545 165,586 ${right.x},${right.y} ${left.x},${left.y}`)
-    const radius = 13 - c * 9
-    rollBody.setAttribute(
-      'd',
-      `M ${left.x},${left.y - radius} L ${right.x},${right.y - radius} A ${radius * 0.5},${radius} 0 0 1 ${right.x},${right.y + radius} L ${left.x},${left.y + radius} A ${radius * 0.5},${radius} 0 0 1 ${left.x},${left.y - radius}`,
-    )
-    rollEnd.setAttribute('cx', String(right.x))
-    rollEnd.setAttribute('cy', String(right.y))
-    rollEnd.setAttribute('rx', String(radius * 0.5))
-    rollEnd.setAttribute('ry', String(radius))
-    roll.style.opacity = String(1 - smooth((c - 0.9) / 0.1))
-    carpetSvg.style.opacity = String(1 - smooth(pose.zoom))
+    const doorReveal = smooth(pose.doorReveal)
+    const turn = smooth(pose.turn)
+    const walk = smooth(pose.walk)
+    const light = smooth(pose.light)
+
+    const logoWidth = Math.min(width * 0.72, 760)
+    const logoHeight = logoWidth * LOGO_RATIO
+    const logoStartX = (width - logoWidth) / 2
+    const logoStartY = (height - logoHeight) / 2
+    logo.style.width = `${logoWidth}px`
+    logo.style.left = `${logoStartX}px`
+    logo.style.top = `${logoStartY}px`
+    logo.style.transform = 'none'
+    logo.style.clipPath = 'none'
+    logo.style.opacity = String(1 - doorReveal)
+
+    const doorRect = targetDoor
+    for (const element of [door, doorGlow]) {
+      element.style.top = `${doorRect.top}px`
+      element.style.left = `${doorRect.left}px`
+      element.style.width = `${doorRect.width}px`
+      element.style.height = `${doorRect.height}px`
+    }
+    door.style.opacity = String(doorReveal)
+    doorGlow.style.opacity = String((0.18 + light * 0.82) * doorReveal)
+
+    const carpetStartY = targetDoor.top + targetDoor.height * 0.92
+    const carpetStartLeft = targetDoor.left + targetDoor.width * 0.22
+    const carpetStartRight = targetDoor.left + targetDoor.width * 0.78
+    carpet.style.inset = '0'
+    carpet.style.width = 'auto'
+    carpet.style.height = 'auto'
+    carpet.style.clipPath = `polygon(${carpetStartLeft}px ${carpetStartY}px, ${carpetStartRight}px ${carpetStartY}px, ${width * 0.9}px ${height}px, ${width * 0.1}px ${height}px)`
+    carpet.style.opacity = String(pose.carpet * (1 - light * 0.5))
+
+    const startWidth = Math.min(260, width * 0.3, height * 0.35)
+    const endWidth = Math.max(58, targetDoor.width * 0.19)
+    const mascotWidth = lerp(startWidth, endWidth, walk)
+    const startX = width / 2
+    const startFeetY = height * 0.92
+    const endX = targetDoor.left + targetDoor.width / 2
+    const endFeetY = targetDoor.top + targetDoor.height * 0.91
+    mascot.style.left = `${lerp(startX, endX, walk)}px`
+    mascot.style.top = `${lerp(startFeetY, endFeetY, walk)}px`
+    mascot.style.width = `${mascotWidth}px`
+    mascot.style.opacity = String(pose.mascot * (1 - smooth((pose.walk - 0.87) / 0.13)))
+    const turnAngle = turn < 0.5 ? turn * 180 : (turn - 1) * 180
+    mascot.style.transform = `translate(-50%, -100%) rotateY(${turnAngle}deg)`
+
+    const step = Math.floor(Math.max(0, time - 4.55) / 0.24) % 2
+    const showingBack = pose.turn >= 0.5
+    frontLeft.style.opacity = String(!showingBack && step === 0 ? 1 : 0)
+    frontRight.style.opacity = String(!showingBack && step === 1 ? 1 : 0)
+    backLeft.style.opacity = String(showingBack && step === 0 ? 1 : 0)
+    backRight.style.opacity = String(showingBack && step === 1 ? 1 : 0)
+
+    lightWash.style.opacity = String(smooth((pose.light - 0.48) / 0.52))
     host.dataset.stage =
-      pose.zoom === 1 ? 'logo' : pose.zoom > 0 ? 'zoom' : pose.walk > 0 ? 'walk' : 'unroll'
-    renderer.render(scene, camera)
+      pose.walk > 0
+        ? 'walk'
+        : pose.turn > 0
+          ? 'turn'
+          : pose.mascot > 0
+            ? 'mascot'
+            : pose.doorReveal > 0
+              ? 'door'
+              : 'logo'
+
+    frameId = requestAnimationFrame(frame)
   }
-  Promise.all([original.decode(), patch.decode()])
+
+  Promise.all(
+    [logo, door, frontLeft, frontRight, backLeft, backRight].map((asset) => asset.decode()),
+  )
     .then(() => {
       if (disposed) return
       started = performance.now()
-      composition.style.visibility = 'visible'
+      scene.style.visibility = 'visible'
       frame()
-      renderer.setAnimationLoop(frame)
       onReady()
     })
     .catch(() => {
       if (!disposed) onError()
     })
+
   return () => {
     disposed = true
     observer.disconnect()
-    renderer.setAnimationLoop(null)
-    scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose()
-        const materials = Array.isArray(object.material) ? object.material : [object.material]
-        materials.forEach((material) => material.dispose())
-      }
-    })
-    renderer.dispose()
-    composition.remove()
+    cancelAnimationFrame(frameId)
+    scene.remove()
   }
 }

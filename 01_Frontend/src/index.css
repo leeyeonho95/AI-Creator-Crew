@@ -159,7 +159,8 @@ a:not(.no-press):active,
 
 /* 손이 올라가면 멈춘다. 보고 싶은 것을 잡아두려면 멈출 수 있어야 한다 */
 .arc-marquee-hold:hover .arc-marquee,
-.arc-marquee-hold:focus-within .arc-marquee {
+.arc-marquee-hold:focus-within .arc-marquee,
+.arc-marquee[data-paused] {
   animation-play-state: paused;
 }
 
