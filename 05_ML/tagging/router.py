@@ -35,18 +35,30 @@ def loaded() -> bool:
 
 
 def moderate(data: bytes) -> Moderation:
-    """유해 판별.
+    """유해 판별기가 **없을 때** 부르는 자리. `engine=clip` 이 여기로 온다.
 
-    **직접 학습하지 않는다.** 외부 API(AWS Rekognition)에 맡긴다 — 틀렸을 때 대가가
-    큰 영역이라 검증된 걸 쓴다. 아직 안 붙였으므로 지금은 실패로 응답한다.
+    유해 판정은 **VLM 이 한다** (`vlm.ask_mod`). 단계로 물어 코드가 점수로 환산하고,
+    라벨 30장 실측에서 선정성 8/10 · 유혈 4/5 · 정상 오탐 0 이었다.
+    그래서 `engine=hybrid` 에서는 실제 판정이 나온다.
 
-    ⚠️ 판별이 실패했을 때 **통과시키면 안 된다.** 티켓의 「AI 오류가 등록을 막지 않는다」를
-       여기 그대로 적용하면 판별이 죽은 동안 유해물이 그대로 공개된다.
+    CLIP 은 유해를 판정하지 않는다 — 태그 분류기다. `engine=clip` 은 VLM 을 올릴 수
+    없는 환경(ml 컨테이너, 메모리 2GB)을 위한 축소 모드이고, 그때 유해가 없다.
+    **기능이 미완인 게 아니라 그 모드에 판정기가 없는 것이다.**
+
+    ⚠️ 그럴 때 **통과시키면 안 된다.** 티켓의 「AI 오류가 등록을 막지 않는다」를
+       여기 그대로 적용하면 판별이 없는 동안 유해물이 그대로 공개된다.
        다만 차단까지 갈 일은 아니다 — 1차 모델 · 2차 관리자 구조이므로
        **관리자 검토 대기(review)** 가 맞는 자리다.
+
+    ⚠️ `clip` 으로 운영하면 **모든 등록이 review 로 쌓인다.** 관리자 검토 화면 없이
+       열면 아무것도 공개되지 않는다. AI 서버에 VLM 을 올리는 일과 공개 정책을
+       같이 정해야 한다.
+
+    (AWS Rekognition 을 쓰려던 계획은 폐기했다 — VLM 단계형으로 충분했고
+     외부 의존과 비용이 줄었다.)
     """
     return Moderation(status="failed", decision="review",
-                      error="moderator not configured")
+                      error="no moderator in this engine (use engine=hybrid)")
 
 
 KO_SUBJECT = {e.code: e.ko for e in T.SUBJECT}

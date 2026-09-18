@@ -132,6 +132,24 @@ X-Internal-Key: <INTERNAL_KEY>
 **주소로 받는 걸 기본으로 한다.** compose 가 `MINIO_ENDPOINT` 를 주므로 AI 서버가
 직접 내려받는다. 업로드로 보내면 같은 이미지가 망을 두 번 흐른다.
 
+### ⚠️ `image_url` 은 **외부에서 닿는 주소**로 주세요
+
+`http://minio:9000/...` 은 **컨테이너 네트워크 안에서만** 유효합니다. AI 서버를
+별도 호스트(GPU 서버)로 옮기면 그 주소로는 못 내려받습니다.
+
+nginx 가 MinIO 로 가는 경로를 이미 열어두었으니 그쪽 **presigned URL** 을 주세요.
+
+```
+https://<도메인>/aicc-artworks-dev/<키>?X-Amz-Signature=...   (dev)
+https://<도메인>/aicc-artworks/<키>?X-Amz-Signature=...       (prod)
+```
+
+객체는 private 이라 서명 없는 요청은 MinIO 가 거절합니다 — 경로가 열려 있어도
+버킷이 공개되는 게 아닙니다.
+
+`ml` 컨테이너로 운영하는 동안은 `http://minio:9000/...` 도 동작하지만,
+**AI 서버를 옮기는 날 조용히 깨집니다.** 처음부터 presigned URL 로 보내주세요.
+
 ```bash
 curl -X POST http://ml:8000/analyze \
   -H "X-Internal-Key: $INTERNAL_KEY" \
