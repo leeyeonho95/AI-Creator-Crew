@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Address, Hex } from 'viem'
-import { parseUnits } from 'viem'
 import { CHAIN_RPC_URL, CREW_TOKEN_ADDRESS, PAID_UNLOCK_ADDRESS } from '@/shared/config/chain'
 import {
   buildApproveTransaction,
   buildPurchaseTransaction,
-  CREW_DECIMALS,
   findProvider,
   isUserRejectedError,
   readAllowance,
@@ -42,7 +40,6 @@ export interface PurchasePromptResult {
   error: string | null
   /** 확정된 구매 트랜잭션. 문의가 오면 이걸로 찾는다 */
   txHash: Hex | null
-  /** `price` 는 문자열이다. 서버가 BigDecimal 을 문자열로 내린다 */
   purchase: (workId: string, price: string) => Promise<void>
   reset: () => void
 }
@@ -90,9 +87,11 @@ export function usePurchasePrompt(): PurchasePromptResult {
           PAID_UNLOCK_ADDRESS,
         )
 
-        /* wei 끼리 견준다. 사람 단위 실수로 바꿔 비교하면 18자리가 깎여서
-           1 wei 모자란 승인을 「충분」으로 볼 수 있다 */
-        if (allowance < parseUnits(price, CREW_DECIMALS)) {
+        /* 여기서만 숫자로 바꾼다. `readAllowance` 가 CREW 단위 숫자를 주기 때문이다.
+           체인에 실제로 보내는 값은 위·아래 모두 문자열 그대로다.
+           이 비교가 어긋나도 승인 창이 한 번 더 뜨거나 트랜잭션이 되돌려질 뿐,
+           금액이 잘못 나가지 않는다. */
+        if (allowance < Number(price)) {
           setPhase('approving')
           await provider.request({
             method: 'eth_sendTransaction',

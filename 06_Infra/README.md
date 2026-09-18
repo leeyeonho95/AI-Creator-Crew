@@ -451,6 +451,60 @@ DEV_ONLY_SERVICES="test"
 `ENV_NAME` 이 정해지기 전(`changed-services.sh`)에는 통과시킨다.
 그 단계는 환경을 모르고, 실제 차단은 `resolve_env` 이후에 일어난다.
 
+### `/dev` 접두사와 쿠키 — 로컬에서는 안 보이는 문제
+
+`location /dev/api/` 가 `/dev` 를 떼고 백엔드에 넘긴다. **백엔드는 자기가 `/dev`
+아래 있다는 걸 모른다.** 그래서 `Set-Cookie` 의 `Path` 가 `/api/...` 로 나가는데,
+브라우저가 보는 주소는 `/dev/api/...` 라 그 쿠키를 다시 보내지 않는다.
+
+OAuth state 쿠키가 여기서 사라졌다.
+
+```java
+// SsafyOAuthController
+private static final String COOKIE_PATH = "/api/auth/ssafy";
+```
+
+```
+브라우저 → /dev/api/auth/ssafy/login     쿠키 Path=/api/auth/ssafy 로 저장
+제공자   → /dev/api/auth/ssafy/callback   ← 이 경로에는 쿠키를 안 보낸다
+백엔드   → cookieState = null → INVALID_OAUTH_STATE → 실패 URI(/dev/login)
+```
+
+**로컬에서는 재현되지 않는다.** 백엔드가 `localhost:8080/api/auth/ssafy/...` 라
+경로가 그대로 맞기 때문이다. dev 배포에서만 나타난다.
+
+nginx 가 되돌려 준다.
+
+```nginx
+proxy_cookie_path /api/auth /dev/api/auth;
+```
+
+refresh 쿠키(`refresh-path: /api/auth`)도 같은 범위라 한 줄로 둘 다 해결된다.
+access 쿠키는 `Path=/` 라 해당 없고, CSRF 쿠키는 `CSRF_COOKIE_PATH=/dev` 로
+이미 맞춰져 있으므로 **건드리면 안 된다** (`/dev` → `/dev/dev` 가 된다).
+
+확인은 백엔드 로그로 한다. dev 는 DEBUG 라 그대로 보인다.
+
+```bash
+docker logs --tail 200 a302-dev-backend-1 | grep 'OAuth callback received'
+#   cookieStatePresent=false  → 쿠키가 오지 않았다는 뜻
+```
+
+### dev·prod 가 한 도메인을 나눠 쓴다
+
+access 쿠키는 `Path=/` 다. 경로로는 두 스택을 가를 수 없다.
+이름까지 같으면 **dev 에 로그인하는 순간 prod 세션을 덮어쓴다.**
+
+```yaml
+# docker-compose.dev.yml
+CSRF_COOKIE_NAME: AICC_DEV_XSRF_TOKEN
+AUTH_ACCESS_COOKIE_NAME: AICC_DEV_ACCESS_TOKEN
+AUTH_REFRESH_COOKIE_NAME: AICC_DEV_REFRESH_TOKEN
+```
+
+prod 는 기본값을 그대로 쓴다. 지금은 prod 앱이 배포된 적이 없어 드러나지 않지만
+master 머지 직후 터질 자리였다.
+
 ### OAuth 로그인이 안 될 때
 
 배포 스택에는 로컬 전용 로그인(`/api/auth/local/login`)이 없다. `@Profile("local")` 이라
