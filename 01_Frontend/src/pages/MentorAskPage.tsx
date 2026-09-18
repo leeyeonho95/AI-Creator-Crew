@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
@@ -28,6 +29,12 @@ import { AskForm } from '@/features/mentor/ui/AskForm'
  */
 
 export default function MentorAskPage() {
+  /* 보내기 단추가 설 자리. **폼이 여기에 꽂아 넣는다**(`createPortal`).
+     단추는 질문 길이·연락처·잔액을 다 알아야 눌릴지 정해지는데 그게 전부
+     폼 안에 있다. 상태를 페이지로 끌어올리면 폼이 통째로 여기로 올라온다 —
+     자리만 빌려주는 게 싸다 */
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null)
+
   const [params] = useSearchParams()
   const mentorId = params.get('to')
   const mentor = useMentorProfile(mentorId ?? undefined)
@@ -82,15 +89,21 @@ export default function MentorAskPage() {
             </span>
           </>
         )}
+
+        {/* 보내기는 제목 줄 오른쪽 끝이다. 폼 안에 두었더니 그쪽 열만
+            아래로 밀려서 두 열의 첫 줄이 어긋났다 */}
+        <div ref={setActionSlot} className="ml-auto flex items-center gap-3" />
       </div>
 
       {/* 멘토를 못 불러온 동안에는 폼을 그리지 않는다.
           가격도 스타일 목록도 멘토에게서 오므로 빈 폼은 거짓말이 된다 */}
-      {m && <AskForm mentor={m} />}
+      {m && <AskForm mentor={m} actionSlot={actionSlot} />}
     </Shell>
   )
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-6xl space-y-5">{children}</div>
+  /* 제목 줄과 폼 사이는 좁게. 이 화면은 제목이 짧고 바로 고르기 시작하는
+     자리라, 20px 을 띄우면 위가 비어 보인다 */
+  return <div className="mx-auto max-w-6xl space-y-3">{children}</div>
 }
