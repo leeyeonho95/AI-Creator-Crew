@@ -350,7 +350,7 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 `GET /api/works`는 현재 `sort=recent`만 지원하며 기본 `limit=20`, 허용 범위는 1~100이다. `tags`는 쉼표로 구분하고 최대 10개까지 지정할 수 있다. 응답은 `items`, `nextCursor`, `hasNext`, `total`을 포함한다.
 
-상세 조회는 `ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. Prompt는 공개 범위에 따라 `public`, `for_sale`, `private` 형태로 제한하며 객체 저장소 key는 노출하지 않는다.
+상세 조회는 `ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. Prompt는 공개 범위에 따라 `public`, `for_sale`, `private` 형태로 제한하며 객체 저장소 key는 노출하지 않는다. `for_sale`의 `prompt.price`는 JavaScript 안전 정수 범위를 넘을 수 있으므로 양의 정수 문자열로 반환한다.
 
 #### `POST /api/works`
 

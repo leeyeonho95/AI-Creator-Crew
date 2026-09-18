@@ -90,6 +90,12 @@ JSON 성공 응답은 최상위 `data`를 사용한다.
 
 `GET /api/works/{workId}`의 창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인 `isMentor`를 제공한다. `handle`과 `tier`는 포함하지 않는다. Rating은 커밋 7-5에서 연결됐다 — 경기 10회 미만이면 `rating`·`winRate`·`styleRank`가 `null`, 10~19회면 `styleRank`만 `null`, 20회 이상이면 전부 값이다. 경기가 없으면 `matchCount`가 `0`이다.
 
+판매 Prompt의 `prompt.price`는 token 최소 단위의 양의 정수 문자열이다. Frontend는 숫자로 변환하지 않고 문자열로 보존한다.
+
+```json
+{"prompt":{"visibility":"for_sale","text":null,"model":null,"price":"1000000000000000000"}}
+```
+
 ## Artwork Presigned upload
 
 Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 3단계를 수행한다.
