@@ -317,15 +317,30 @@ function Arrow({
       aria-label={`${label} ${prev ? '이전' : '다음'}`}
       style={prev ? { left: offset ?? '0.5rem' } : { right: offset ?? '0.5rem' }}
       className={[
-        'absolute top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center',
-        // 매트 위에 얹히므로 테를 진하게 준다. 흐린 테는 그림에 묻힌다
-        'rounded-full border border-ink-2 bg-bg text-xl leading-none text-ink',
-        'shadow-[0_2px_12px_rgba(46,37,33,0.25)]',
-        'transition hover:bg-ink hover:text-bg',
-        'disabled:pointer-events-none disabled:opacity-25',
+        'absolute top-1/2 z-10 flex size-12 -translate-y-1/2 items-center justify-center',
+        /* **속을 채운다.** 흰 동그라미에 얇은 테였는데, 얹히는 자리가 액자
+           매트라 벽과 같은 밝기다 — 화살표가 있는데 안 보였다. 넘길 수단이
+           없는 줄 알고 드래그만 하다 나갔다.
+           짙은 잉크로 채우면 매트 위에서도 어두운 그림 위에서도 읽힌다 */
+        'rounded-full bg-ink text-bg',
+        'shadow-[0_3px_14px_rgba(46,37,33,0.45)] ring-2 ring-bg',
+        'transition hover:bg-oak',
+        // 끝에서도 보일 만큼은 남긴다. 너무 흐리면 「화살표가 없다」로 읽힌다
+        'disabled:pointer-events-none disabled:opacity-35',
       ].join(' ')}
     >
-      {prev ? '‹' : '›'}
+      {/* ⚠ **글자로 그리면 안 된다.** `‹` `›` 를 넣었더니 **빈 동그라미**가
+          나왔다 — 지면 서체(꾹꾹체)에 그 글리프가 없어서 폭 0으로 떨어진다.
+          가운뎃점이 없는 것과 같은 문제다. 서체를 안 타는 SVG 로 그린다 */}
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d={prev ? 'M15 5 8 12l7 7' : 'M9 5l7 7-7 7'}
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </button>
   )
 }
