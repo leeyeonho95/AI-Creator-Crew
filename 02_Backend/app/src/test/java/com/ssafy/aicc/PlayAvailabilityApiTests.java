@@ -49,7 +49,21 @@ import com.ssafy.aicc.evaluation.session.PlaySessionStore;
 @AutoConfigureMockMvc
 class PlayAvailabilityApiTests {
 
-	private static final int MIN_CANDIDATES = 8;
+	/**
+	 * availability 가 "몇 장이 더 필요한지" 계산할 때 쓰는 최소 후보 수.
+	 *
+	 * ⚠️ 설정값이 아니다. PlayService.availability() 가 006994d 부터
+	 *    aicc.evaluation.play.draw.min-candidates(기본 8) 대신 코드에 2 를 박아두고 있어
+	 *    여기도 2 로 맞춘다.
+	 *
+	 * ⚠️ **start() 는 여전히 설정값(8)을 쓴다.** 두 API 의 기준이 서로 다르다는 뜻이고,
+	 *    PlaySessionApiTests.reportsHowManyWorksAreMissingWhenTheStyleIsEmpty 가
+	 *    requiredCount=8 을 단정하는 것이 그 증거다.
+	 *    작품이 2~7장인 스타일은 목록에 "투표 가능"으로 뜨는데 계속 모드로 시작하면
+	 *    409 NOT_ENOUGH_ARTWORKS 가 난다. 제품 결정이 필요한 사안이라 여기서는
+	 *    테스트만 현재 동작에 맞춰 두고, 불일치는 주석으로 남긴다.
+	 */
+	private static final int MIN_CANDIDATES = 2;
 	private static final int SEEDED_WORKS = 10;
 
 	@Autowired

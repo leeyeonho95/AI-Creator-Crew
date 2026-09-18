@@ -21,6 +21,11 @@ import re
 import subprocess
 import sys
 
+# 윈도우 콘솔이 cp949 라 이모지 한 글자에 죽는다. **검증은 통과했는데**
+# 결과를 찍다가 터지면 「이식이 실패했다」로 읽힌다. 출력만 UTF-8 로 고정한다.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 SRC_REF = "feat/AI/Prompt_Coaching:kca/prototype-ai-coaching.html"
 OUT = pathlib.Path(__file__).resolve().parents[1] / "coaching" / "taxonomy.py"
 

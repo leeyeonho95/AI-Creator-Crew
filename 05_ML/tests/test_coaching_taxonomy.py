@@ -13,13 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from coaching import taxonomy as T  # noqa: E402
 
 
-def test_기준과_표현_개수():
+def test_axis_and_entry_counts():
     assert len(T.QUESTIONS) == 15
     assert sum(len(v) for v in T.DICT.values()) == 108
     assert len(T.CATEGORIES) == 5
 
 
-def test_SLOT_과_ORDER_에_모르는_기준이_없다():
+def test_slot_and_order_have_known_axes():
     """여기 오타가 있으면 **서술형 프롬프트에서 조용히 빠진다.**
     전에는 assemble() 안에 하드코딩돼 있어서 새 기준이 안 들어갔다."""
     known = set(T.QUESTIONS) | {"subject"}
@@ -27,26 +27,26 @@ def test_SLOT_과_ORDER_에_모르는_기준이_없다():
     assert set(T.SLOT) <= known
 
 
-def test_화풍과_주제는_문장_머리라_SLOT_에_없다():
+def test_style_is_not_in_slot():
     """style·subject 는 문장 맨 앞에 들어간다. SLOT 에 넣으면 두 번 나온다."""
     assert "style" not in T.SLOT
 
 
-def test_모든_표현에_ko_term_clause():
+def test_every_entry_has_ko_term_clause():
     for ax, items in T.DICT.items():
         for e in items:
             assert e.get("ko") and e.get("term"), "%s: %r" % (ax, e)
             assert "clause" in e, "%s/%s" % (ax, e["ko"])
 
 
-def test_카테고리_값이_목록_안에_있다():
+def test_category_values_are_known():
     for ax, items in T.DICT.items():
         for e in items:
             for c in e.get("categories", []):
                 assert c in T.CATEGORIES, "%s/%s -> %s" % (ax, e["ko"], c)
 
 
-def test_알려진_한계에_한국어_힌트가_있다():
+def test_known_hard_has_korean_hints():
     """힌트를 판정 프롬프트에 **같이 보내야** 한다.
     코드에만 두고 LLM 에 안 보내서 「재질이 플라스틱 같아요」를
     못 고치는 영역으로 오판한 적이 있다 (D11)."""
@@ -55,7 +55,7 @@ def test_알려진_한계에_한국어_힌트가_있다():
         assert v.get("hints"), "%s 에 hints 가 없다" % k
 
 
-def test_한글이_깨지지_않았다():
+def test_korean_text_is_intact():
     import json
     import re
     blob = json.dumps(T.DICT, ensure_ascii=False)

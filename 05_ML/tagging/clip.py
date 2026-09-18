@@ -80,7 +80,30 @@ class ClipTagger:
             # 화풍은 확신이 낮아도 하나는 보낸다 — 비면 월드컵에서 겨룰 상대가 없다
             keep = [t for t in picked if t.confidence >= ax.min_confidence]
             out[name] = keep if len(keep) >= ax.min_tags else picked[: max(ax.min_tags, 0)]
+
+        # 주제 1등에만 하위를 판정한다. 실측에서 1등이 압도적이라
+        # (2·3등이 대부분 0.2 미만) 셋 다 파면 소음만 는다.
+        # 하위는 **상위 바로 뒤에 끼워 넣는다** — 같은 자격의 태그다
+        if out.get("subject"):
+            top = out["subject"][0]
+            kids = T.SUB_OF.get(top.code)
+            if kids:
+                subs = self._pick(v, kids, T.MAX_SUB_TAGS, parent=top.code)
+                out["subject"] = [top] + subs + out["subject"][1:]
         return out
+
+    def _pick(self, v, entries: List, top_k: int, parent: str = None) -> List[Tag]:
+        """주어진 후보들 안에서만 고른다. 하위 태그처럼 **상위가 정해진 뒤**
+        좁은 후보로 다시 묻는 자리에 쓴다."""
+        key = "sub:" + entries[0].parent
+        if key not in self.text:
+            vecs = [self._embed_text(e.prompts).mean(dim=0, keepdim=True) for e in entries]
+            m = self.torch.cat(vecs, dim=0)
+            self.text[key] = m / m.norm(dim=-1, keepdim=True)
+        probs = (100.0 * v @ self.text[key].T).softmax(dim=-1)[0]
+        order = probs.argsort(descending=True)[:top_k]
+        return [Tag(code=entries[int(i)].code, confidence=round(float(probs[i]), 4),
+                    parent=parent) for i in order]
 
 
 class MockTagger:
@@ -107,4 +130,13 @@ class MockTagger:
                     confidence=round(0.92 - i * 0.15, 4))
                 for i in range(n)
             ]
+        if out.get("subject"):
+            top = out["subject"][0]
+            kids = T.SUB_OF.get(top.code)
+            if kids:
+                h = hashlib.sha256(data + b"sub").digest()
+                subs = [Tag(code=kids[(h[0] + i) % len(kids)].code,
+                            confidence=round(0.88 - i * 0.2, 4), parent=top.code)
+                        for i in range(min(T.MAX_SUB_TAGS, len(kids)))]
+                out["subject"] = [top] + subs + out["subject"][1:]
         return out
