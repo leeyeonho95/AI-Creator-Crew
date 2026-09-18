@@ -28,8 +28,11 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | V3 | `V3__create_tags_and_artwork_tags.sql` | tags, artwork_tags | Style 8종 taxonomy와 Hashtag 정규화 정책 |
 | V4 | `V4__add_style_catalog_fields.sql` | tags 확장 및 기본 STYLE data | Style 표시 순서, 한국어 Hashtag code, 고정 Style 8종 |
 | V5 | `V5__add_user_mentor_flag.sql` | users 확장 | 공개 작품 상세의 Mentor 표시 여부 |
+| V10 | `V10__update_style_catalog_to_seven_styles.sql` | 활성 STYLE data 전환 | 기존 ID 보존, 픽셀아트 신규 ID |
 
 별도 `styles`, `upload_assets`, `topic_entries` 테이블은 만들지 않는다. Style은 `tags.category = 'STYLE'`, 일반 Hashtag는 `tags.category = 'HASHTAG'`로 관리한다. `artworks`에는 `topic_id`를 두지 않는다.
+
+V10은 확정된 화풍 정책에 맞춰 기존 Style ID를 보존한 채 활성 카탈로그를 7종으로 전환한다. `사이버·SF`, `빈티지·레트로` 행은 과거 참조를 위해 비활성 상태로 유지하고 `픽셀아트`는 신규 ID로 추가한다.
 
 완료 조건:
 
