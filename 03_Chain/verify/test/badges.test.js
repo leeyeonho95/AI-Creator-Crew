@@ -58,7 +58,7 @@ test("★ badgeList 는 rankingHash 의 원문 순서를 바꾸지 않는다", (
   assert.equal(rankingPreimage(sorted), rankingPreimage(c.ranked));
 });
 
-test("인원은 ceil(전체 × 10%) 이고 최소 1명이다", () => {
+test("인원은 ceil(랭킹 대상 수 × 10%) 이고 최소 1명이다", () => {
   const rows = (n) => Array.from({ length: n }, (_, i) => ({ workId: i + 1, ratingMilli: String(2000000 - i) }));
 
   assert.equal(badgeList(rows(60)).cut, 6);
@@ -176,4 +176,46 @@ test("★ 20회 미만은 레이팅이 1위여도 배지를 받지 못한다", (
     !badges.some((b) => String(b.workId) === "3"),
     "레이팅 1위지만 20회 미만인 작품이 배지를 받았다",
   );
+});
+
+/* ★ 10% 의 분모가 「참여 수」가 아니라 「랭킹 대상 수」인가.
+ *
+ * 문서에는 「올림(전체 × 0.1)」이라고 적혀 있었고 코드는 `ceil(ranked.length × 0.1)`
+ * 이었다. 최소 경기 20 을 넣으면서 두 수가 갈라졌는데, 시연 데이터는 60/60 이라
+ * 차이가 드러나지 않는다 — 위 임계값 테스트와 똑같은 자리다.
+ * (이연호님 지적, 2026-09-18)
+ *
+ * 참여 60, 그중 20경기를 채운 것이 30 인 달을 만든다. 분모를 참여 수로 쓰면
+ * 배지가 6개, 대상 수로 쓰면 3개다. */
+test("★ 배지 인원의 분모는 참여 수가 아니라 랭킹 대상 수다", () => {
+  const rows = [];
+  let id = 1;
+  let at = 1700000000;
+  const play = (a, b, n) => {
+    for (let i = 0; i < n; i++) {
+      rows.push(`${id},${a},${b},${i % 2},${at}`);
+      id += 1;
+      at += 60;
+    }
+  };
+
+  // 1~30 은 20경기씩 — 랭킹 대상
+  for (let a = 1; a <= 29; a += 2) play(a, a + 1, 20);
+  // 31~60 은 10경기씩 — 대상에서 빠진다
+  for (let a = 31; a <= 59; a += 2) play(a, a + 1, 10);
+
+  const c = recompute(parseMatchesCsv([HEAD, ...rows].join("\n")));
+  const counts = countsByWork(c.normalized);
+
+  // 전제 — 참여 60, 대상 30
+  assert.equal(counts.size, 60, "참여 작품이 60 이어야 한다");
+  assert.equal(c.ranked.length, 30, "랭킹 대상이 30 이어야 한다");
+
+  const { cut, badges } = badgeList(c.ranked);
+  assert.equal(cut, 3, "분모가 참여 수(60)면 6 이 나온다 — 대상 수(30)로 세야 한다");
+  assert.equal(badges.length, 3);
+
+  // 배지는 전부 대상 안에서만 나온다
+  const eligible = new Set(c.ranked.map((r) => String(r.workId)));
+  assert.ok(badges.every((b) => eligible.has(String(b.workId))));
 });

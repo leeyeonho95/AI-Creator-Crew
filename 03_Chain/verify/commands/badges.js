@@ -108,8 +108,11 @@ async function run(opts, address) {
   const counts = countsByWork(computed.normalized);
 
   console.log(`  ✅ 봉인된 값과 같다. 아래는 그 순위의 앞쪽이다.\n`);
+  // 참여 수와 대상 수를 나눠 적는다. 배지 인원의 분모는 **대상 수** 인데 시연
+  // 데이터는 둘이 같아서(60/60) 한 숫자만 보여주면 구분이 안 된다.
   console.log(
-    `  작품 ${sorted.length} · 배지 ${badges.length} (상위 ${Math.round(BADGE_TOP_RATIO * 100)}% → 올림 = ${cut})`,
+    `  참여 ${counts.size} · 랭킹 대상 ${sorted.length} · 배지 ${badges.length}` +
+      ` (대상의 ${Math.round(BADGE_TOP_RATIO * 100)}% → 올림 = ${cut})`,
   );
   console.log(`  순위 대상은 그 시즌 ${20}경기 이상이다 (rankingThreshold).\n`);
 
