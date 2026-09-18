@@ -175,6 +175,11 @@ services:
       MINIO_SECRET_KEY: ${MINIO_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
       ML_BASE_URL: http://ml:8000
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
+      ML_READ_TIMEOUT: ${ML_READ_TIMEOUT:-30s}
+      ML_ALLOW_MOCK_RESULTS: ${ML_ALLOW_MOCK_RESULTS:-false}
       # 이름이 JWT_SECRET 에서 바뀌었다. application.yml 의
       #   aicc.security.jwt.secret-base64: ${JWT_SECRET_BASE64:}
       # 를 채우는 값이고, prod 프로파일에서는 없으면 기동이 실패한다.
@@ -275,7 +280,7 @@ services:
       # (dev 1500M · prod 2G)에 걸려 죽고, 배포 Verify 가 실패해 자동 롤백된다.
       # AI 서버 배포처가 정해지면 ML_BACKEND=clip 으로 켠다.
       MODEL_BACKEND: ${ML_BACKEND:-mock}
-      INTERNAL_KEY: ${INTERNAL_KEY}
+      INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}

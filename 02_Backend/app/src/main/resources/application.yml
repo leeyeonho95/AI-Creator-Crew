@@ -49,6 +49,13 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  ai:
+    enabled: ${AI_ANALYSIS_ENABLED:false}
+    base-url: ${ML_BASE_URL:http://ml:8000}
+    internal-key: ${ML_INTERNAL_KEY:${INTERNAL_KEY:}}
+    connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
+    read-timeout: ${ML_READ_TIMEOUT:30s}
+    allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
