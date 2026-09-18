@@ -62,9 +62,19 @@ describe('SC-04 갤러리', () => {
 
   /* 작품이 깔릴 때까지 기다린다.
      **전에는 「240점」을 기다렸다.** 제호 줄을 없애면서 그 숫자가 화면에서
-     빠졌다 — 로딩 신호로 쓰던 것이라 카드로 바꾼다 */
-  const cards = () => screen.findAllByAltText(/^작품 /, {}, { timeout: 4000 })
-  const firstCard = () => screen.getAllByAltText(/^작품 /)[0]!.getAttribute('alt')
+     빠졌다 — 로딩 신호로 쓰던 것이라 카드로 바꾼다.
+
+     **`alt` 로 못 찾는다.** 카드의 `alt` 가 「작품 1224」에서 작품 이름으로
+     바뀌었다(서버가 주던 `title` 을 안 읽고 있었다). 이름은 목이 정하는
+     값이라 정규식으로 잡으면 목을 바꿀 때마다 테스트가 깨진다 — 카드를
+     세는 것이 목적이니 `figure` 로 센다 */
+  const cards = () =>
+    waitFor(() => {
+      const found = document.querySelectorAll('figure img')
+      expect(found.length).toBeGreaterThan(0)
+      return found
+    })
+  const firstCard = () => document.querySelector('figure img')!.getAttribute('src')
 
   it('스타일 필터를 누르면 목록이 갈리고 URL 에 남는다', async () => {
     const user = userEvent.setup()

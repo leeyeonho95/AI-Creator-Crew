@@ -282,8 +282,9 @@ export const handlers = [
 
     return HttpResponse.json({
       // 노출표대로 카드에 필요한 것만 내린다
-      items: slice.map(({ workId, thumbUrl, width, height, styleId }) => ({
+      items: slice.map(({ workId, title, thumbUrl, width, height, styleId }) => ({
         workId,
+        title,
         thumbUrl,
         width,
         height,

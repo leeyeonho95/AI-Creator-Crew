@@ -323,6 +323,20 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     expect(submit).toBeEnabled()
   })
 
+  /* 제목은 갤러리 카드와 작품 상세에 벽 라벨처럼 걸린다. 서버는 150자까지
+     받지만 그만큼 들어오면 라벨이 아니라 설명문이 된다 */
+  it('제목은 15자에서 끊는다', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
+
+    const title = await screen.findByLabelText('제목', {}, { timeout: 4000 })
+    await user.type(title, '열여섯글자를넘겨서써봅니다정말로')
+
+    expect((title as HTMLInputElement).value).toHaveLength(15)
+    expect(screen.getByText('15 / 15')).toBeInTheDocument()
+  })
+
   it('출품하면 준비 → 저장소 PUT → 완료 세 걸음을 밟는다', async () => {
     const user = userEvent.setup()
     seedDraft()

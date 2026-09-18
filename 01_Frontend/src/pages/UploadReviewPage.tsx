@@ -43,8 +43,15 @@ import { useUploadDraft } from '@/features/studio/model/uploadDraft'
 
 const TAG_MAX = 10
 const DESC_MAX = 500
-/** 서버 `@Size(max = 150)` */
-const TITLE_MAX = 150
+/* 서버는 `@Size(max = 150)` 까지 받지만 **여기서 15자로 끊는다.**
+ *
+ * 제목은 갤러리 카드와 작품 상세에 벽 라벨처럼 걸리는 값이다. 150자를
+ * 허용하면 라벨이 아니라 설명문이 들어오고, 카드 밑에서 넉 줄로 접힌다.
+ * 길게 쓸 자리는 설명 칸(500자)이 따로 있다.
+ *
+ * ⚠ 서버 한도를 **낮추라는 말이 아니다.** 옛 데이터가 이미 길 수 있으므로
+ *   읽는 쪽은 긴 제목도 견뎌야 한다(상세는 두 줄까지, 목록은 `truncate`) */
+const TITLE_MAX = 15
 /** 스튜디오 만들기 칸과 같은 한도. 두 경로가 같은 값을 받아야 한다. SC-12 */
 const PROMPT_MAX = 800
 /** 서버 `@Size(max = 150)` */
@@ -226,10 +233,15 @@ export default function UploadReviewPage() {
                 <input
                   value={title}
                   onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))}
+                  maxLength={TITLE_MAX}
                   placeholder="이 작품을 뭐라고 부를까요"
                   aria-label="제목"
                   className="w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
                 />
+                {/* 설명·프롬프트 칸과 같은 자리에 같은 모양으로 센다 */}
+                <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
+                  {title.length} / {TITLE_MAX}
+                </p>
               </Field>
             )}
 

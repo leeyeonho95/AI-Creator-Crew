@@ -97,8 +97,8 @@ export function WorkGrid({ works, hasNext, isFetchingNext, onLoadMore }: WorkGri
                 width={w.width}
                 height={w.height}
                 // 카드에 글자를 안 넣기로 했으므로 이름은 alt 로만 남는다.
-                // 제목 데이터가 없어서 번호를 쓴다
-                alt={`작품 ${w.workId}`}
+                // 번호를 쓰고 있었다 — 서버는 처음부터 제목을 주고 있었다
+                alt={w.title}
                 onClick={() => navigate(to.work(w.workId))}
               />
             </div>

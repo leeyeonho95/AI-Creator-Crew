@@ -86,6 +86,13 @@ export default function WorkDetailPage() {
             좁은 화면(세로로 쌓일 때)에는 안 건다 — 거기서는 작품과 글이
             위아래라 페이지가 스크롤되는 게 맞다 */}
         <div className="space-y-5 lg:max-h-[calc(100dvh-11.5rem)] lg:overflow-y-auto lg:pr-1">
+          {/* **작품 이름이 맨 위다.** 여기에 아무 이름도 없어서 작품 상세가
+              창작자 줄로 시작했다 — 올리기 화면에서 받아 서버에 저장까지
+              해놓고 어디에도 안 보여주고 있었다.
+
+              벽 라벨처럼 읽히게 둔다. 15자 안쪽이라 두 줄을 넘지 않는다 */}
+          <h1 className="font-display text-2xl leading-snug text-ink">{w.title}</h1>
+
           <div className="flex items-center gap-3">
             {/* **아이디와 티어를 안 보여준다.** 서버 계약이 창작자에 `userId`·
                 `nickname`·`isMentor` 셋만 준다 — `handle` 과 `tier` 는 명시적으로

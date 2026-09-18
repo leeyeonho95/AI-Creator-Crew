@@ -126,6 +126,36 @@ function tagAt(i: number, k: number): string {
   return TAG_POOL[h % TAG_POOL.length]!
 }
 
+/* 작품 이름.
+ *
+ * 서버가 `@NotBlank` 로 받는 값이라 빈 것이 없다. 목도 빈 것을 두지 않는다 —
+ * 「제목 없음」이 섞이면 화면에서 그 갈래를 확인하게 되는데 실서버에는
+ * 없는 갈래다.
+ *
+ * **15자를 넘기지 않는다.** 올리기 화면이 거기서 자른다. 목이 더 긴 이름을
+ * 주면 줄 넘침을 실제보다 심하게 보게 된다. */
+const TITLE_HEAD = [
+  '젖은 골목',
+  '해질녘 시장',
+  '유리 체스',
+  '절벽과 바다',
+  '밤의 항구',
+  '겹치는 원',
+  '검을 든 사람',
+  '빈 의자',
+  '물비늘',
+  '오래된 계단',
+  '안개 낀 다리',
+  '종이 비행기',
+]
+const TITLE_TAIL = ['', '', '', ' 둘', ' 셋', ' 아침', ' 밤', ' 습작']
+
+function titleAt(i: number) {
+  const head = TITLE_HEAD[(i * 7 + 3) % TITLE_HEAD.length]!
+  const tail = TITLE_TAIL[(i * 5 + 1) % TITLE_TAIL.length]!
+  return `${head}${tail}`
+}
+
 /** 결정적으로 생성한다. 새로고침마다 목록이 바뀌면 확인이 안 된다. */
 function makeWorks(count: number) {
   const works: Array<WorkCard & { tags: string[]; rating: number; matchCount: number }> = []
@@ -142,6 +172,7 @@ function makeWorks(count: number) {
 
     works.push({
       workId: String(1000 + i),
+      title: titleAt(i),
       thumbUrl: image(i, w, h),
       width: w,
       height: h,
@@ -371,6 +402,7 @@ export function workDetail(id: string): WorkDetail | null {
 
   return {
     workId: w.workId,
+    title: w.title,
     mediumUrl: w.thumbUrl,
     originalUrl: w.thumbUrl,
     width: w.width,

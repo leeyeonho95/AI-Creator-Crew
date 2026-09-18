@@ -38,6 +38,8 @@ export type Me = z.infer<typeof MeSchema>
  *  창작자와 레이팅이 없다. 카드에 안 그리므로 응답에서도 뺀다. §2-1 */
 export const WorkCardSchema = z.object({
   workId: z.string(),
+  /** 올린 사람이 붙인 이름. 서버가 `@NotBlank` 로 받으므로 늘 있다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -88,6 +90,13 @@ export type Prompt = z.infer<typeof PromptSchema>
 /** GET /api/works/:id */
 export const WorkDetailSchema = z.object({
   workId: z.string(),
+  /* **올린 사람이 붙인 이름.** 서버는 처음부터 내려주고 있었는데 화면이
+     안 읽어서, 갤러리도 상세도 랭킹도 전부 「작품 1224」로 나왔다 —
+     올리기 화면에서 제목을 받아놓고 아무 데서도 안 보여줬다.
+
+     ⚠ 랭킹 줄(`RankRowSchema`)에는 아직 없다. `RankedWorkResponse` 가
+       안 보낸다. BE 요청 건 */
+  title: z.string(),
   mediumUrl: z.string(),
   originalUrl: z.string().nullable(),
   width: z.number(),
