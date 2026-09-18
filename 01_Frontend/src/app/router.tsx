@@ -5,7 +5,6 @@ import { AdminLayout } from './layouts/AdminLayout'
 import { FocusLayout } from './layouts/FocusLayout'
 import { AdminOnly } from './guards/AdminOnly'
 import { LoginRequired } from './guards/LoginRequired'
-import { WalletRequired } from '@/features/wallet/ui/WalletRequired'
 
 import NotFoundPage from '@/pages/NotFoundPage'
 import LandingPage from '@/pages/LandingPage'
@@ -59,24 +58,32 @@ export const router = createBrowserRouter(
         // 랜딩과 갤러리는 다른 화면이다. 로그인해도 랜딩은 랜딩이다
         { path: PATH.HOME, element: <LandingPage /> },
         { path: PATH.GALLERY, element: <GalleryPage /> },
-        // 지갑이 없으면 계정을 만들지도 로그인하지도 못한다 (B안, 2026-09-14 팀 결정).
-        // 둘러보기·투표는 아래 경로들이 그대로 열려 있어 지갑 없이 된다.
-        {
-          path: PATH.LOGIN,
-          element: (
-            <WalletRequired>
-              <LoginPage />
-            </WalletRequired>
-          ),
-        },
-        {
-          path: PATH.SIGNUP,
-          element: (
-            <WalletRequired>
-              <SignupPage />
-            </WalletRequired>
-          ),
-        },
+        /* **지갑 없이도 계정을 만들고 로그인한다.** (2026-09-18, B안 뒤집음)
+         *
+         * 2026-09-14 에는 반대였다 — `WalletRequired` 가 이 둘 앞을 막았다.
+         * 그때 근거가 둘이었는데 지금은 둘 다 성립하지 않는다.
+         *
+         *   ① 「가입 전에 주소를 받아 OAuth 요청에 실어 보낸다」
+         *      → **틀린 전제였다.** OAuth 는 `GET /api/auth/{provider}/login`
+         *        으로 브라우저를 통째로 보내는 리다이렉트라 실을 자리가 없다
+         *        (2026-09-15 정정). 주소는 어차피 돌아온 뒤에 따로 보낸다.
+         *   ② 「받아낸 주소를 보낼 곳이 아직 없다」
+         *      → **생겼다.** `PATCH /api/users/me/wallet` 이 구현됐고
+         *        `GET /api/users/me` 가 `walletAddress` 를 내려준다.
+         *
+         * 막아서 잃는 것이 더 컸다 — MetaMask 없는 브라우저에서는 **로그인
+         * 화면 자체가 안 열렸다.** 시연에서 심사위원이 못 들어온다.
+         *
+         * 지갑이 필요한 일은 여전히 지갑을 요구한다. 문을 앞이 아니라
+         * **그 동작 앞**으로 옮겼을 뿐이다 — 스튜디오는 `StudioGate`,
+         * 그 밖에는 네브바의 `WalletConnectNudge` 가 연결을 권한다.
+         * 로그인 뒤 주소를 계정에 붙이는 것은 `useLinkWallet` 이 조용히 한다.
+         *
+         * ⚠ 기능명세서 1185 「지갑 연결을 가입 단계에 넣지 않는다」와도
+         *   이제 같은 방향이다. 되돌리려면 그 줄부터 정리해야 한다.
+         */
+        { path: PATH.LOGIN, element: <LoginPage /> },
+        { path: PATH.SIGNUP, element: <SignupPage /> },
 
         /* 여기서부터는 **계정이 있어야 한다.**
            열려 있는 것은 위의 랜딩·갤러리·로그인·가입과 아래 검증뿐이다.

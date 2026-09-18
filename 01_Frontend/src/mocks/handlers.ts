@@ -121,10 +121,12 @@ let mockRole: Me['role'] = storedRole()
  * 상태가 되돌아간다 — 로그인하고 새로고침했더니 다시 나가 있는 꼴이라,
  * 확인할 수가 없다. 그래서 sessionStorage 에 적는다(탭을 닫으면 사라진다).
  *
- * ⚠ 지갑 없는 브라우저에서는 로그아웃하면 다시 못 들어온다 — 로그인 화면이
- *   WalletRequired 에 막히기 때문이다. 콘솔에서 아래 한 줄이면 돌아온다.
+ * 콘솔에서 상태를 뒤집을 수 있다.
  *
  *     sessionStorage.setItem('mock:loggedIn','1'); location.reload()
+ *
+ * (2026-09-18 전에는 지갑 없는 브라우저에서 로그아웃하면 다시 못 들어왔다 —
+ *  로그인 화면이 게이트에 막혔다. 게이트를 걷어내서 이제 그냥 들어간다.)
  */
 const IN_KEY = 'mock:loggedIn'
 

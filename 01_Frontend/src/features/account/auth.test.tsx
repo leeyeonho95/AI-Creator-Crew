@@ -18,11 +18,11 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 describe('SC-02 회원가입', () => {
-  /* 지갑 요구 시점은 2026-09-14 팀 결정(B안)으로 가입 단계로 옮겨졌다 — 전에는
-     "가입에 넣지 않는다"였다. 다만 차단은 라우터의 WalletRequired 가 맡고 가입 폼은
-     지갑을 모른다. 여기까지 온 사람은 이미 지갑이 있고, 폼에 안내를 또 넣으면
-     같은 말을 두 곳에서 하게 된다. 게이트 자체의 검증은 walletGate.test.tsx 에 있다. */
-  it('가입 폼 자체는 지갑을 다루지 않는다 — 차단은 라우터의 WalletRequired 가 한다', async () => {
+  /* 가입에서 지갑을 안 받는다. 2026-09-14 에 B안으로 가입 앞을 막았다가
+     2026-09-18 에 다시 열었다(기능명세서 1185 와 같은 방향). 어느 쪽이든
+     **폼 자체는 지갑을 모른다** — 지갑이 필요한 일은 그 동작 앞에서 요구한다.
+     게이트 컴포넌트 자체의 검증은 walletGate.test.tsx 에 있다. */
+  it('가입 폼은 지갑을 다루지 않는다', async () => {
     const { container } = renderWithProviders(<SignupPage />)
     expect(container.textContent).not.toMatch(/지갑|MetaMask|메타마스크|월렛/)
   })
