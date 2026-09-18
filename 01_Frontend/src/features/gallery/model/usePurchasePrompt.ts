@@ -40,7 +40,7 @@ export interface PurchasePromptResult {
   error: string | null
   /** 확정된 구매 트랜잭션. 문의가 오면 이걸로 찾는다 */
   txHash: Hex | null
-  purchase: (workId: string, price: number) => Promise<void>
+  purchase: (workId: string, price: string) => Promise<void>
   reset: () => void
 }
 
@@ -58,7 +58,7 @@ export function usePurchasePrompt(): PurchasePromptResult {
   }, [])
 
   const purchase = useCallback(
-    async (workId: string, price: number) => {
+    async (workId: string, price: string) => {
       setError(null)
       setTxHash(null)
 
@@ -87,7 +87,11 @@ export function usePurchasePrompt(): PurchasePromptResult {
           PAID_UNLOCK_ADDRESS,
         )
 
-        if (allowance < price) {
+        /* 여기서만 숫자로 바꾼다. `readAllowance` 가 CREW 단위 숫자를 주기 때문이다.
+           체인에 실제로 보내는 값은 위·아래 모두 문자열 그대로다.
+           이 비교가 어긋나도 승인 창이 한 번 더 뜨거나 트랜잭션이 되돌려질 뿐,
+           금액이 잘못 나가지 않는다. */
+        if (allowance < Number(price)) {
           setPhase('approving')
           await provider.request({
             method: 'eth_sendTransaction',

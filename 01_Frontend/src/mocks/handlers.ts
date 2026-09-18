@@ -581,7 +581,7 @@ export const handlers = [
 
   /* ── 랭킹 ─────────────────────────────────────────────── */
 
-  http.get(url('/rank/works'), async ({ request }) => {
+  http.get(url('/rankings/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const style = q.get('style')
     const limit = Number(q.get('limit') ?? PAGE_SIZE)
@@ -615,7 +615,7 @@ export const handlers = [
     })
   }),
 
-  http.get(url('/rank/users'), async ({ request }) => {
+  http.get(url('/rankings/creators'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const rows = rankCreators(q.get('style'))
     const cursor = Number(q.get('cursor') ?? 0)
@@ -633,7 +633,7 @@ export const handlers = [
   /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
      어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
      자격을 말하면 내일 바뀐다 */
-  http.get(url('/rank/monthly/works'), async ({ request }) => {
+  http.get(url('/rankings/monthly/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const limit = Number(q.get('limit') ?? PAGE_SIZE)
     const cursor = Number(q.get('cursor') ?? 0)
@@ -665,7 +665,7 @@ export const handlers = [
     })
   }),
 
-  http.get(url('/rank/monthly/users'), async ({ request }) => {
+  http.get(url('/rankings/monthly/creators'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const rows = rankMonthlyCreators(q.get('style'))
     const cursor = Number(q.get('cursor') ?? 0)
@@ -682,7 +682,7 @@ export const handlers = [
   }),
 
   /** 내 위치. **절대 순위보다 변화량을 앞에 둔다.** §7.4 */
-  http.get(url('/rank/me'), async ({ request }) => {
+  http.get(url('/rankings/me'), async ({ request }) => {
     const style = new URL(request.url).searchParams.get('style')
     const rows = rankWorks(style)
     const mine = myWorks().filter((w) => !style || w.styleId === style)

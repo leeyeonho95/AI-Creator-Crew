@@ -240,7 +240,10 @@ export function buildApproveTransaction(
   tokenAddress: Address,
   from: Address,
   spender: Address,
-  amount: number,
+  /** CREW 단위 금액 **문자열**. 숫자로 받지 않는다 — 18자리 소수를 곱하면
+   *  80 CREW 가 8×10^19 이 되는데 JS 숫자는 9×10^15 까지만 정확하다.
+   *  서버가 내려주는 값도 문자열이다 (`schema.ts` 의 `price: z.string()`). */
+  amount: string,
 ): SpendTransaction {
   return {
     from,
@@ -248,7 +251,7 @@ export function buildApproveTransaction(
     data: encodeFunctionData({
       abi: APPROVE_ABI,
       functionName: 'approve',
-      args: [spender, parseUnits(String(amount), CREW_DECIMALS)],
+      args: [spender, parseUnits(amount, CREW_DECIMALS)],
     }),
   }
 }

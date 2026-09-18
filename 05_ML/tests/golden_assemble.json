@@ -1,0 +1,734 @@
+[
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "졸고있는 고양이",
+    "value_en": "a sleeping cat"
+   }
+  },
+  "want": "A sleeping cat."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "졸고있는 고양이"
+   }
+  },
+  "want": "<졸고있는 고양이>."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "고양이",
+    "value_en": "a cat"
+   },
+   "style": {
+    "entry": {
+     "ko": "일러스트",
+     "term": "illustration",
+     "clause": "An illustration",
+     "verified": true
+    }
+   }
+  },
+  "want": "An illustration of a cat."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "여자",
+    "value_en": "a woman in hanbok"
+   },
+   "style": {
+    "entry": {
+     "ko": "수채화",
+     "term": "watercolor painting",
+     "clause": "A watercolor painting"
+    }
+   },
+   "expression": {
+    "entry": {
+     "ko": "웃는",
+     "term": "smiling",
+     "clause": "smiling",
+     "categories": [
+      "person"
+     ]
+    }
+   },
+   "environment": {
+    "entry": {
+     "ko": "숲",
+     "term": "forest",
+     "clause": "in a forest",
+     "verified": true
+    }
+   },
+   "lighting": {
+    "entry": {
+     "ko": "노을빛",
+     "term": "golden hour",
+     "clause": "bathed in golden hour light",
+     "verified": true
+    }
+   },
+   "composition_shot": {
+    "entry": {
+     "ko": "얼굴 클로즈업",
+     "term": "close-up",
+     "clause": "in a close-up",
+     "verified": true
+    }
+   },
+   "composition_angle": {
+    "entry": {
+     "ko": "아래에서 올려다봄",
+     "term": "low angle",
+     "clause": "seen from a low angle looking up",
+     "verified": true
+    }
+   },
+   "mood": {
+    "entry": {
+     "ko": "향수 어린",
+     "term": "nostalgic",
+     "clause": "with a nostalgic feel",
+     "verified": true
+    }
+   }
+  },
+  "want": "A watercolor painting of a woman in hanbok, smiling. In a forest, bathed in golden hour light. In a close-up, seen from a low angle looking up. With a nostalgic feel."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "강아지",
+    "value_en": "three dogs on a walk"
+   },
+   "count": {
+    "entry": {
+     "ko": "셋",
+     "term": "three subjects",
+     "clause": "",
+     "categories": [
+      "person",
+      "animal",
+      "object"
+     ],
+     "warn": "셋부터는 정확한 수가 안 맞고, 털·색 같은 묘사가 일부에만 붙을 수 있어요"
+    }
+   }
+  },
+  "want": "Three dogs on a walk."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "산",
+    "value_en": "a mountain"
+   },
+   "lighting": {
+    "entry": {
+     "ko": "역광",
+     "term": "backlit",
+     "clause": "backlit so the subject is rimmed with light",
+     "verified": true
+    },
+    "skipped": true
+   },
+   "weather": {
+    "entry": {
+     "ko": "안개",
+     "term": "fog",
+     "clause": "wrapped in fog",
+     "categories": [
+      "landscape",
+      "architecture"
+     ]
+    }
+   }
+  },
+  "want": "A mountain. Wrapped in fog."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "차",
+    "value_en": "a car"
+   },
+   "material": {
+    "entry": null,
+    "extra": "brushed titanium"
+   }
+  },
+  "want": "A car, brushed titanium."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "lighting": {
+    "entry": {
+     "ko": "하이키",
+     "term": "high key",
+     "clause": "in high key lighting",
+     "verified": true,
+     "categories": [
+      "person"
+     ]
+    }
+   }
+  },
+  "want": "An image. In high key lighting."
+ },
+ {
+  "style": "keyword",
+  "axes": {
+   "subject": {
+    "value_ko": "고양이",
+    "value_en": "a cat"
+   },
+   "style": {
+    "entry": {
+     "ko": "일러스트",
+     "term": "illustration",
+     "clause": "An illustration",
+     "verified": true
+    }
+   },
+   "lighting": {
+    "entry": {
+     "ko": "역광",
+     "term": "backlit",
+     "clause": "backlit so the subject is rimmed with light",
+     "verified": true
+    }
+   },
+   "count": {
+    "entry": {
+     "ko": "둘",
+     "term": "two subjects",
+     "clause": "",
+     "categories": [
+      "person",
+      "animal",
+      "object"
+     ]
+    }
+   },
+   "material": {
+    "entry": null,
+    "extra": "brushed titanium"
+   }
+  },
+  "want": "illustration, a cat, brushed titanium, backlit, two subjects"
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "픽셀 아트",
+     "term": "pixel art",
+     "clause": "A pixel art image"
+    }
+   },
+   "count": {
+    "entry": {
+     "ko": "둘",
+     "term": "two subjects",
+     "clause": "",
+     "categories": [
+      "person",
+      "animal",
+      "object"
+     ]
+    }
+   },
+   "lighting": {
+    "entry": {
+     "ko": "노을빛",
+     "term": "golden hour",
+     "clause": "bathed in golden hour light",
+     "verified": true
+    }
+   },
+   "season": {
+    "entry": {
+     "ko": "겨울",
+     "term": "winter",
+     "clause": "in winter when everything is bare",
+     "categories": [
+      "landscape"
+     ]
+    }
+   },
+   "composition_angle": {
+    "entry": {
+     "ko": "기울여서",
+     "term": "dutch angle",
+     "clause": "at a tilted dutch angle",
+     "verified": true
+    }
+   }
+  },
+  "want": "A pixel art image of a thing. In winter when everything is bare, bathed in golden hour light. At a tilted dutch angle."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "애니",
+     "term": "anime illustration",
+     "clause": "An anime illustration",
+     "verified": true
+    }
+   },
+   "season": {
+    "entry": {
+     "ko": "여름",
+     "term": "summer",
+     "clause": "in deep summer",
+     "categories": [
+      "landscape"
+     ]
+    }
+   }
+  },
+  "want": "An anime illustration of a thing. In deep summer."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "만화",
+     "term": "comic book illustration",
+     "clause": "A comic book illustration"
+    }
+   },
+   "mood": {
+    "entry": {
+     "ko": "흑백",
+     "term": "black and white",
+     "clause": "in black and white",
+     "verified": true
+    }
+   },
+   "composition_angle": {
+    "entry": {
+     "ko": "기울여서",
+     "term": "dutch angle",
+     "clause": "at a tilted dutch angle",
+     "verified": true
+    }
+   },
+   "composition_shot": {
+    "entry": {
+     "ko": "거대해 보이게",
+     "term": "towering",
+     "clause": "towering over the frame",
+     "verified": true
+    }
+   },
+   "expression": {
+    "entry": {
+     "ko": "무표정",
+     "term": "neutral expression",
+     "clause": "with a neutral expression",
+     "categories": [
+      "person"
+     ]
+    }
+   },
+   "time_of_day": {
+    "entry": {
+     "ko": "이른 아침",
+     "term": "early morning",
+     "clause": "in the early morning",
+     "verified": true
+    }
+   }
+  },
+  "want": "A comic book illustration of a thing, with a neutral expression. In the early morning. Towering over the frame, at a tilted dutch angle. In black and white."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "유화",
+     "term": "oil painting",
+     "clause": "An oil painting"
+    }
+   },
+   "expression": {
+    "entry": {
+     "ko": "무표정",
+     "term": "neutral expression",
+     "clause": "with a neutral expression",
+     "categories": [
+      "person"
+     ]
+    }
+   }
+  },
+  "want": "An oil painting of a thing, with a neutral expression."
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "픽셀 아트",
+     "term": "pixel art",
+     "clause": "A pixel art image"
+    }
+   },
+   "environment": {
+    "entry": {
+     "ko": "들판",
+     "term": "open field",
+     "clause": "in an open field",
+     "categories": [
+      "landscape",
+      "person",
+      "animal"
+     ]
+    }
+   },
+   "season": {
+    "entry": {
+     "ko": "가을",
+     "term": "autumn",
+     "clause": "in autumn with turning leaves",
+     "categories": [
+      "landscape"
+     ]
+    }
+   },
+   "time_of_day": {
+    "entry": {
+     "ko": "한밤",
+     "term": "night",
+     "clause": "at night",
+     "verified": true
+    }
+   },
+   "material": {
+    "entry": {
+     "ko": "세라믹",
+     "term": "matte ceramic",
+     "clause": "made of matte ceramic",
+     "categories": [
+      "object"
+     ]
+    }
+   }
+  },
+  "want": "A pixel art image of a thing, made of matte ceramic. In an open field, in autumn with turning leaves, at night."
+ },
+ {
+  "style": "keyword",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "영화 장면",
+     "term": "cinematic film still",
+     "clause": "A cinematic film still"
+    }
+   },
+   "composition_shot": {
+    "entry": {
+     "ko": "거대해 보이게",
+     "term": "towering",
+     "clause": "towering over the frame",
+     "verified": true
+    }
+   },
+   "arch_style": {
+    "entry": {
+     "ko": "산업적",
+     "term": "industrial architecture",
+     "clause": "in an industrial style",
+     "categories": [
+      "architecture"
+     ]
+    }
+   },
+   "weather": {
+    "entry": {
+     "ko": "비",
+     "term": "rain",
+     "clause": "in the rain",
+     "categories": [
+      "landscape",
+      "architecture"
+     ]
+    }
+   },
+   "lighting": {
+    "entry": {
+     "ko": "푸른 새벽",
+     "term": "blue hour",
+     "clause": "in the blue light before dawn",
+     "verified": true
+    }
+   }
+  },
+  "want": "cinematic film still, a thing, industrial architecture, rain, blue hour, towering"
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "필름 사진",
+     "term": "35mm film photograph",
+     "clause": "A 35mm film photograph"
+    }
+   },
+   "pose": {
+    "entry": {
+     "ko": "자는",
+     "term": "asleep",
+     "clause": "fast asleep",
+     "categories": [
+      "animal"
+     ]
+    }
+   }
+  },
+  "want": "A 35mm film photograph of a thing, fast asleep."
+ },
+ {
+  "style": "keyword",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "사진",
+     "term": "photograph",
+     "clause": "A photograph",
+     "verified": true
+    }
+   },
+   "weather": {
+    "entry": {
+     "ko": "흐림",
+     "term": "overcast",
+     "clause": "on an overcast day",
+     "categories": [
+      "landscape",
+      "architecture"
+     ]
+    }
+   },
+   "pose": {
+    "entry": {
+     "ko": "돌아보는",
+     "term": "looking back over the shoulder",
+     "clause": "looking back over the shoulder",
+     "categories": [
+      "person"
+     ]
+    }
+   },
+   "expression": {
+    "entry": {
+     "ko": "웃는",
+     "term": "smiling",
+     "clause": "smiling",
+     "categories": [
+      "person"
+     ]
+    }
+   }
+  },
+  "want": "photograph, a thing, smiling, looking back over the shoulder, overcast"
+ },
+ {
+  "style": "keyword",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "유화",
+     "term": "oil painting",
+     "clause": "An oil painting"
+    }
+   },
+   "composition_angle": {
+    "entry": {
+     "ko": "눈높이",
+     "term": "eye level",
+     "clause": "seen at eye level",
+     "verified": true
+    }
+   },
+   "weather": {
+    "entry": {
+     "ko": "비",
+     "term": "rain",
+     "clause": "in the rain",
+     "categories": [
+      "landscape",
+      "architecture"
+     ]
+    }
+   },
+   "mood": {
+    "entry": {
+     "ko": "차분한",
+     "term": "muted",
+     "clause": "in a muted palette",
+     "verified": true
+    }
+   },
+   "pose": {
+    "entry": {
+     "ko": "기대선",
+     "term": "leaning against a wall",
+     "clause": "leaning against a wall",
+     "categories": [
+      "person"
+     ]
+    }
+   }
+  },
+  "want": "oil painting, a thing, leaning against a wall, rain, eye level, muted"
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "필름 사진",
+     "term": "35mm film photograph",
+     "clause": "A 35mm film photograph"
+    }
+   },
+   "weather": {
+    "entry": {
+     "ko": "흐림",
+     "term": "overcast",
+     "clause": "on an overcast day",
+     "categories": [
+      "landscape",
+      "architecture"
+     ]
+    }
+   }
+  },
+  "want": "A 35mm film photograph of a thing. On an overcast day."
+ },
+ {
+  "style": "keyword",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "사실적인 사진",
+     "term": "photorealistic photograph",
+     "clause": "A photorealistic photograph",
+     "verified": true
+    }
+   },
+   "expression": {
+    "entry": {
+     "ko": "놀란",
+     "term": "surprised",
+     "clause": "looking surprised",
+     "categories": [
+      "person"
+     ]
+    }
+   }
+  },
+  "want": "photorealistic photograph, a thing, surprised"
+ },
+ {
+  "style": "narrative",
+  "axes": {
+   "subject": {
+    "value_ko": "무언가",
+    "value_en": "a thing"
+   },
+   "style": {
+    "entry": {
+     "ko": "유화",
+     "term": "oil painting",
+     "clause": "An oil painting"
+    }
+   },
+   "composition_shot": {
+    "entry": {
+     "ko": "얼굴 클로즈업",
+     "term": "close-up",
+     "clause": "in a close-up",
+     "verified": true
+    }
+   },
+   "lighting": {
+    "entry": {
+     "ko": "버터플라이 조명",
+     "term": "butterfly lighting",
+     "clause": "lit with butterfly lighting from above",
+     "verified": true,
+     "categories": [
+      "person"
+     ]
+    }
+   }
+  },
+  "want": "An oil painting of a thing. Lit with butterfly lighting from above. In a close-up."
+ }
+]

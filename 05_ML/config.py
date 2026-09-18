@@ -28,3 +28,10 @@ CLIP_MODEL = os.getenv("CLIP_MODEL", "openai/clip-vit-large-patch14")
 # 운영에서는 backend 가 컨테이너 네트워크로만 부르므로 CORS 가 필요 없다.
 # 프로토타입 페이지를 file:// 로 열면 Origin 이 null 이라 막히므로 개발에서만 연다.
 ALLOW_CORS = os.getenv("ALLOW_CORS") == "1"
+
+# ── 코칭 LLM ─────────────────────────────────────────────────
+# 판정·번역·되묻기 생성. 로컬 ollama 를 쓴다 — 비용 0 이고 실측으로 3/12 -> 11/12 까지 올렸다.
+# 3B 도 9/12 로 쓸 만하고 2배 빠르다. 노트북이 이미지 생성을 안 맡으므로 7B 를 쓴다.
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
