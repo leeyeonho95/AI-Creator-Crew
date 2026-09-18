@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { request } from '@/shared/api/client'
@@ -31,6 +31,9 @@ export interface QuizGame<Q, A extends GameTally> {
   stage: Stage
   quiz: Q | null
   answer: A | null
+  /** 내가 고른 보기. 화면이 「내가 이걸 골랐다」를 표시하려면 있어야 한다.
+   *  결과와 같이 낡는다 — 다음 문제가 오면 null */
+  pickedId: string | null
   /** 지금까지 맞힌 수 */
   correctCount: number
   earned: number
@@ -114,7 +117,7 @@ export function useQuizGame<Q, A extends GameTally>({
   const [step, setStep] = useState(0)
   /** 채점 결과. **어느 문제의 결과인지 같이 들고 있는다** — 다음 문제가
    *  도착하는 순간 저절로 낡아서 화면이 알아서 넘어간다 */
-  const [graded, setGraded] = useState<{ quizId: string; data: A } | null>(null)
+  const [graded, setGraded] = useState<{ quizId: string; picked: string; data: A } | null>(null)
   /** 맞힌 수·번 토큰은 판 전체 누계다. 문제가 바뀌어도 남는다 */
   const [tally, setTally] = useState<GameTally | null>(null)
   const [finished, setFinished] = useState(false)
@@ -164,8 +167,8 @@ export function useQuizGame<Q, A extends GameTally>({
         method: 'POST',
         body: { workId: choiceId },
       }),
-    onSuccess: (a) => {
-      if (quizId) setGraded({ quizId, data: a })
+    onSuccess: (a, choiceId) => {
+      if (quizId) setGraded({ quizId, picked: choiceId, data: a })
       setTally(a)
       // 번 만큼 잔액이 늘었다. 네브바가 같이 바뀌어야 한다
       void qc.invalidateQueries({ queryKey: meQueryKey })
@@ -173,7 +176,31 @@ export function useQuizGame<Q, A extends GameTally>({
   })
 
   /** 지금 화면에 있는 문제의 결과만 보여준다. 다음 문제가 오면 null 이 된다 */
-  const answer = graded && graded.quizId === quizId ? graded.data : null
+  const current = graded && graded.quizId === quizId ? graded : null
+  const answer = current?.data ?? null
+
+  /* 서버가 「끝난 게임입니다」로 닫았는데 **성적을 들고 있지 않은** 경우.
+   *
+   * 끝까지 풀고 「결과 보기」를 안 누른 채 나갔다가 돌아오면 이렇게 된다 —
+   * 저장된 판 번호는 남아 있고(그 버튼을 눌러야 지운다) 서버 쪽 판은 이미
+   * 끝나 있다.
+   *
+   * **여기서 결과 화면을 그리면 0점이라고 거짓말을 한다.** 맞힌 수와 번
+   * 토큰은 페이지가 들고 있던 값이라 다시 들어오면 비어 있는데, 화면은
+   * 그걸 그대로 `0 / 5`·`+0 T` 로 그린다. 실제로는 3개를 맞히고 15 T 를
+   * 벌었을 수도 있다(토큰은 문제마다 바로 적립되므로 지갑에는 들어 있다).
+   *
+   * 모르는 값을 지어내지 않는다. 저장된 판을 버리고 시작 화면으로 돌린다.
+   *
+   * 🟡 제대로 된 답은 **서버에 그 판의 성적을 물어보는 것**이다. 그 창구가
+   *    아직 없다 — BE 요청 건(2026-09-19). 생기면 여기서 받아서 보여준다. */
+  const staleGame = quiz.isError && tally === null
+
+  useEffect(() => {
+    if (!staleGame) return
+    writeSaved(kind, null)
+    setStarted(false)
+  }, [staleGame, kind])
 
   const stage: Stage = !started
     ? 'ready'
@@ -188,12 +215,15 @@ export function useQuizGame<Q, A extends GameTally>({
             ? 'empty'
             : answer
               ? 'revealed'
-              : // 서버가 「끝난 게임입니다」로 닫았다
-                quiz.isError
-                ? 'done'
-                : quiz.data
-                  ? 'asking'
-                  : 'loading'
+              : staleGame
+                ? // 끝난 판인데 성적을 모른다. 위 효과가 시작 화면으로 돌린다
+                  'ready'
+                : // 서버가 「끝난 게임입니다」로 닫았고 성적은 들고 있다
+                  quiz.isError
+                  ? 'done'
+                  : quiz.data
+                    ? 'asking'
+                    : 'loading'
 
   /* 화면의 버튼이 열려 있는 조건과 **똑같이** 막는다. 여기서만 따로
      판단하면 버튼은 눌리는데 아무 일도 안 일어나는 상태가 생긴다 */
@@ -235,6 +265,7 @@ export function useQuizGame<Q, A extends GameTally>({
     stage,
     quiz: quiz.data ?? null,
     answer,
+    pickedId: current?.picked ?? null,
     correctCount: tally?.correctCount ?? 0,
     earned: tally?.totalEarned ?? 0,
     total,
