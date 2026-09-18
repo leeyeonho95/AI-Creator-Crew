@@ -61,6 +61,25 @@
   .row.low .bar i{background:var(--warn)}
   .empty{color:var(--dim);font-size:13px}
 
+  /* 편집 가능한 축은 칩으로 보여준다. 지우고 더하는 게 눈에 보여야 한다 */
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;
+    padding:4px 8px 4px 11px;border-radius:999px;border:1px solid var(--line);
+    background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  .chip .pcs{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .chip.low{background:color-mix(in srgb,var(--warn) 14%,transparent)}
+  .chip.added{background:color-mix(in srgb,var(--dim) 14%,transparent)}
+  .chip b{font-weight:500}
+  .chip button{border:0;background:none;color:var(--dim);cursor:pointer;
+    font:inherit;font-size:14px;line-height:1;padding:0 2px}
+  .chip button:hover{color:var(--bad)}
+  .addbox{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;padding-top:7px;
+    border-top:1px dashed var(--line)}
+  .addbox button{font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;
+    border:1px dashed var(--line);background:transparent;color:var(--dim);cursor:pointer}
+  .addbox button:hover{border-color:var(--accent);color:var(--ink)}
+  .diff{font-size:11px;color:var(--dim);margin-top:5px}
+
   .mod{border-radius:8px;padding:9px 11px;font-size:13px;margin-top:4px}
   .mod.allow{background:color-mix(in srgb,var(--accent) 12%,transparent)}
   .mod.review{background:color-mix(in srgb,var(--warn) 16%,transparent)}
@@ -80,6 +99,13 @@
   <div class="cfg">
     <label>서버</label><input type="text" id="url" value="http://127.0.0.1:8000">
     <label>키</label><input type="text" id="key" placeholder="INTERNAL_KEY">
+    <label>엔진</label>
+    <select id="engine" style="font:inherit;font-size:13px;padding:5px 6px;
+      border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit">
+      <option value="hybrid">혼합 (CLIP 축 + VLM 하위)</option>
+      <option value="clip">CLIP 만 (닫힌 집합)</option>
+      <option value="vlm">VLM 수확 (범위 없음 · 하위만)</option>
+    </select>
     <span class="dot" id="dot"></span><span id="st" style="font-size:12px;color:var(--dim)">확인 안 함</span>
     <button id="ping" style="font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;
       border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer">연결 확인</button>
@@ -98,7 +124,11 @@
 
 <script>
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let VOCAB = null;
+let AI = null;      // 모델이 낸 원본. **덮어쓰지 않는다** — 무엇을 고쳤는지가 재료다
+let EDIT = null;    // 사용자가 확정한 것
 
 const base = () => $('url').value.replace(/\/+$/, '');
 const headers = () => $('key').value ? { 'X-Internal-Key': $('key').value } : {};
@@ -110,7 +140,10 @@ async function loadVocab(){
   if (!r.ok) throw new Error('vocabulary ' + r.status);
   VOCAB = await r.json();
   const m = {};
-  for (const ax of VOCAB.axes) for (const e of ax.entries) m[e.code] = e.ko;
+  for (const ax of VOCAB.axes) for (const e of ax.entries){
+    m[e.code] = e.ko;
+    for (const c of (e.sub || [])) m[c.code] = c.ko;   // 하위도 이름을 갖는다
+  }
   VOCAB.ko = m;
   return VOCAB;
 }
@@ -129,30 +162,118 @@ async function ping(){
   }
 }
 
+function row(t){
+  const p = Math.round(t.confidence * 100);
+  const low = t.confidence < 0.5 ? ' low' : '';
+  return '<div class="row' + low + '"><span class="nm">' +
+    esc(VOCAB.ko[t.code] || t.code) + '</span>' +
+    '<span class="bar"><i style="width:' + Math.max(p, 2) + '%"></i></span>' +
+    '<span class="pc">' + p + '%</span></div>';
+}
+
 function bars(tags, axis){
   if (!tags || !tags.length) return '<div class="empty">없음</div>';
-  return tags.map(t => {
-    const p = Math.round(t.confidence * 100);
-    const low = t.confidence < 0.5 ? ' low' : '';
-    return '<div class="row' + low + '"><span class="nm">' + (VOCAB.ko[t.code] || t.code) + '</span>' +
-      '<span class="bar"><i style="width:' + Math.max(p, 2) + '%"></i></span>' +
-      '<span class="pc">' + p + '%</span></div>';
-  }).join('');
+  // 서버가 이미 평평하게 보낸다 — 「동물」 뒤에 「고양이」가 같은 자격으로 들어 있다.
+  // 어디에 붙은 건지는 tag.parent 와 코드 접두사에 남아 있다
+  return tags.map(row).join('');
+}
+
+/* 편집 가능한 축은 칩으로 그린다. AI 가 낸 것과 사용자가 더한 것을 **구분해 보여준다** —
+   나중에 모델을 고칠 때 「사람이 무엇을 바꿨나」가 가장 값진 재료다 */
+/* 상위·하위는 **상한을 따로 센다.** 코드에 계층이 담겨 있어 조인 없이 갈린다 —
+   subject-4 는 상위, subject-4-2 는 하위 */
+const isSub = c => c.split('-').length > 2;
+
+function chips(name, ax){
+  const conf = Object.fromEntries((AI[name] || []).map(t => [t.code, t.confidence]));
+  const cur = EDIT[name];
+  const html = cur.map(code => {
+    const c = conf[code];
+    const cls = c === undefined ? ' added' : (c < 0.3 ? ' low' : '');
+    return '<span class="chip' + cls + '"><b>' + esc(VOCAB.ko[code] || code) + '</b>' +
+      '<span class="pcs">' + (c === undefined ? '직접 추가' : Math.round(c * 100) + '%') +
+      '</span><button data-ax="' + name + '" data-code="' + code + '">×</button></span>';
+  }).join('') || '<span class="empty">없음</span>';
+
+  // 아직 안 붙은 것 중 고를 수 있는 것들.
+  // **상한에 닿으면 더 못 고른다** — 저장은 BE 가 막지만, 고를 수 있게 놔두면
+  // 눌렀다가 잘리는 걸 나중에야 알게 된다
+  const all = [];
+  for (const e of VOCAB.raw[name]) { all.push(e); for (const c of (e.sub || [])) all.push(c); }
+  const capP = ax.max_tags, capS = VOCAB.max_sub_tags;
+  const nPar = cur.filter(c => !isSub(c)).length, nSub = cur.filter(isSub).length;
+  const hasSub = all.some(e => isSub(e.code));
+  const room = e => isSub(e.code) ? nSub < capS : nPar < capP;
+  const rest = all.filter(e => !cur.includes(e.code) && room(e)).slice(0, 12);
+  const add = rest.map(e => '<button data-ax="' + name + '" data-add="' + e.code + '">+ ' +
+    esc(e.ko) + '</button>').join('');
+
+  const full = [];
+  if (nPar >= capP) full.push('상위 ' + capP + '개');
+  if (hasSub && nSub >= capS) full.push('하위 ' + capS + '개');
+
+  const gone = (AI[name] || []).filter(t => !cur.includes(t.code)).length;
+  const more = cur.filter(c => conf[c] === undefined).length;
+  const bits = ['<b>' + nPar + '/' + capP + '</b>' + (hasSub ? ' 상위' : '')];
+  if (hasSub) bits.push('<b>' + nSub + '/' + capS + '</b> 하위');
+  if (gone) bits.push(gone + '개 지움');
+  if (more) bits.push(more + '개 추가');
+
+  return '<div class="chips">' + html + '</div>' +
+    (add ? '<div class="addbox">' + add + '</div>' : '') +
+    '<div class="diff">' + bits.join(' · ') +
+    (full.length ? ' — ' + full.join('·') + '를 다 썼습니다. 하나 지워야 더할 수 있습니다' : '') +
+    '</div>';
 }
 
 function render(o){
   const ax = Object.fromEntries(VOCAB.axes.map(a => [a.name, a]));
+  VOCAB.raw = Object.fromEntries(VOCAB.axes.map(a => [a.name, a.entries]));
+  const hasSub = n => (ax[n].entries || []).some(e => (e.sub || []).length);
   const note = n => ax[n].purpose === 'matching'
-    ? '월드컵 매칭 · 1개 · 수정 불가'
-    : '추천 · 최대 ' + ax[n].max_tags + '개 · 수정 가능';
+    ? '월드컵 매칭 · ' + ax[n].max_tags + '개 · 수정 불가'
+    : '추천 · 상위 ' + ax[n].max_tags + '개' +
+      (hasSub(n) ? ' · 하위 ' + VOCAB.max_sub_tags + '개' : '') + ' · 수정 가능';
+
+  // AI 원본을 따로 보관하고, 편집본을 거기서 복사해 시작한다
+  if (!EDIT){
+    AI = o.tags;
+    EDIT = Object.fromEntries(['subject', 'mood'].map(n =>
+      [n, (o.tags[n] || []).map(t => t.code)]));
+    // 자유 태그도 지울 수 있다. 코드가 없어 낱말 자체가 열쇠다
+    EDIT.free = (o.free_tags || []).slice();
+  }
 
   let h = '';
   for (const name of ['style', 'subject', 'mood']){
     if (!ax[name]) continue;
+    const body = !ax[name].entries.length ? '<div class="empty">어휘 보류 중</div>'
+      : (ax[name].editable ? chips(name, ax[name]) : bars(o.tags[name], name));
     h += '<div class="axis"><h3>' + ax[name].ko +
-      '<span class="note">' + note(name) + '</span></h3>' +
-      (ax[name].entries.length ? bars(o.tags[name], name)
-                               : '<div class="empty">어휘 보류 중</div>') + '</div>';
+      '<span class="note">' + note(name) + '</span></h3>' + body + '</div>';
+  }
+
+  if (o.free_tags && o.free_tags.length){
+    const pk = o.free_parent;
+    const pko = pk ? (VOCAB.ko[pk] || pk) : null;
+    const cur = EDIT.free, gone = o.free_tags.length - cur.length;
+    h += '<div class="axis"><h3>자유 태그' +
+      '<span class="note">사전에 없는 말 · 최대 ' + (VOCAB.max_free_tags || 7) +
+      '개 · 검색에만 씀 · 코드 없음</span></h3>' +
+      '<div class="chips">' + (cur.map(w =>
+        '<span class="chip added"><b>' + esc(w) + '</b>' +
+        '<button data-ax="free" data-code="' + esc(w) + '">×</button></span>').join('')
+        || '<span class="empty">없음</span>') + '</div>' +
+      // 영어 원문을 같이 보여줍니다. 태그가 이상할 때 **VLM 잘못인지 번역 잘못인지**
+      // 이것 없이는 못 가릅니다 — 「모자」만 보면 straw hat 이 뭉개진 건지 모릅니다
+      (o.free_tags_en && o.free_tags_en.length
+        ? '<div class="diff" style="opacity:.7">원문 ' +
+          o.free_tags_en.map(esc).join(' · ') + '</div>' : '') +
+      '<div class="diff"><b>' + cur.length + '/' + (VOCAB.max_free_tags || 7) + '</b>' +
+      (gone ? ' · ' + gone + '개 지움' : '') + ' — ' + (pko
+        ? '「' + esc(pko) + '」 밑에서 나온 말입니다. 자주 나오면 그 아래 하위 태그로 올립니다'
+        : '범위 없이 받았습니다. 어느 상위에 넣을지는 따로 정해야 합니다') +
+      '</div></div>';
   }
 
   const m = o.moderation, d = m.decision;
@@ -170,22 +291,55 @@ function render(o){
   if (o.tagging.status === 'failed')
     h += '<div class="err">태깅 실패 — ' + o.tagging.error + '</div>';
 
-  h += '<div class="meta">모델 <code>' + o.model.tagger + '</code> · ' +
-    o.elapsed_ms + 'ms' + (o.mock ? ' · <b>가짜 응답(mock)</b>' : '') + '</div>';
+  if ($('engine').value !== 'clip')
+    h += '<div class="note" style="margin-top:8px">⚠️ 하위·자유 태그는 VLM 이 냈습니다. ' +
+      'VLM 은 신뢰도를 계산해서 내지 않아 <b>100%로 표시됩니다</b> — ' +
+      '확실하다는 뜻이 아니고, CLIP 의 숫자와 같이 읽으면 안 됩니다</div>';
+
+  // 합계만 보면 어디가 느린지 모릅니다. CLIP 0.1초와 VLM 3초가 섞여 있어서요
+  const ms = v => v >= 1000 ? (v / 1000).toFixed(1) + '초' : v + 'ms';
+  const tm = o.timings || {}, parts = [];
+  if (tm.fetch != null) parts.push('내려받기 ' + ms(tm.fetch));
+  if (tm.clip != null) parts.push('CLIP ' + ms(tm.clip));
+  if (tm.vlm != null) parts.push('VLM ' + ms(tm.vlm) +
+    (tm.vlm_load ? ' — 이 중 <b>모델 올리기 ' + ms(tm.vlm_load) + '</b>, 첫 호출만입니다' : ''));
+  if (tm.translate != null) parts.push('번역 ' + ms(tm.translate));
+  h += '<div class="meta">모델 <code>' + esc(o.model.tagger) + '</code> · 합계 <b>' +
+    ms(o.elapsed_ms) + '</b>' + (parts.length ? '<br>' + parts.join(' · ') : '') +
+    (o.mock ? ' · <b>가짜 응답(mock)</b>' : '') + '</div>';
   $('res').innerHTML = h;
+
+  // 지우기 · 더하기
+  $('res').querySelectorAll('[data-code]').forEach(b => b.onclick = () => {
+    const n = b.dataset.ax;
+    EDIT[n] = EDIT[n].filter(c => c !== b.dataset.code);
+    render(LAST);
+  });
+  $('res').querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+    const n = b.dataset.ax;
+    if (!EDIT[n].includes(b.dataset.add)) EDIT[n].push(b.dataset.add);
+    render(LAST);
+  });
 }
+
+let LAST = null;
 
 async function analyze(f){
   $('out').hidden = false;
   $('prev').src = URL.createObjectURL(f);
-  $('res').innerHTML = '<div class="spin">분석 중… 첫 요청은 모델을 올리느라 느립니다</div>';
+  $('res').innerHTML = '<div class="spin">분석 중… ' +
+    ($('engine').value === 'clip' ? '첫 요청은 모델을 올리느라 느립니다' : 'VLM 은 장당 5~7초 걸립니다') +
+    '</div>';
   try {
     if (!VOCAB) await loadVocab();
     const fd = new FormData();
     fd.append('file', f);
-    const r = await fetch(base() + '/analyze', { method:'POST', body:fd, headers: headers() });
+    const eng = $('engine').value;
+    const r = await fetch(base() + '/analyze?engine=' + eng,
+      { method:'POST', body:fd, headers: headers() });
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
+    AI = null; EDIT = null; LAST = j;    // 새 이미지면 편집을 처음부터
     render(j);
   } catch(e){
     $('res').innerHTML = '<div class="err">' + e.message + '</div>';

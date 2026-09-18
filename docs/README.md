@@ -2,6 +2,9 @@
 
 현재 서비스는 AI 이미지 비교·평가와 학습을 연결하는 AICC(AI Creator Crew)다.
 
+- [자동 태깅 AI 서버 연동 명세](tagging-api.md) — BE 가 `/analyze` 를 붙일 때 볼 문서
+- [AI 코칭](ai-coaching.md)
+- [백엔드 설계 안내](../02_Backend/README.md)
 이 폴더에는 **한 파트에 속하지 않는 문서**만 둔다. 한 파트 안에서만 쓰는 문서는
 그 파트 폴더에 둔다.
 
