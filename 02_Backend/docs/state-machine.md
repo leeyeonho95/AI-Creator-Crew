@@ -33,9 +33,10 @@ Scheduler 지연에도 쓰기 요청은 위 식을 검사한다. 투표는 Topic
 | 대상 | 상태 전이 | 조건 |
 | --- | --- | --- |
 | Artwork | 신규 → UPLOAD_PENDING | Topic 등록 기간·파일 선언 검증, 전용 객체 키와 만료 시각 생성 |
-| Artwork | UPLOAD_PENDING → ACTIVE | 소유자의 완료 요청, S3 객체·키·크기·MIME 확인 성공 |
+| Artwork | UPLOAD_PENDING → ANALYSIS_PENDING | 소유자의 완료 요청, S3 객체·키·크기·MIME 확인 성공과 최초 AI Job 생성 |
+| Artwork | ANALYSIS_PENDING → ACTIVE/REVIEW_NEEDED/REJECTED | AI 분석 결과 적용. 공개 가능/검토 필요/차단 판정 |
 | Artwork | UPLOAD_PENDING → UPLOAD_EXPIRED | 만료 시각 경과; 전용 S3 객체 정리 대상 |
-| Artwork | ACTIVE → HIDDEN 또는 WITHDRAWN | ACTIVE는 업로드 검증 완료 의미; 태깅 성공 의미가 아님 |
+| Artwork | ACTIVE → HIDDEN 또는 WITHDRAWN | 공개 중인 작품의 숨김 또는 철회 |
 | Artwork | HIDDEN → ACTIVE | ADMIN 복구, 철회는 복구하지 않는 안 |
 | AiAnalysisJob | QUEUED → RUNNING → SUCCEEDED/FAILED | 성공 시 revision 일치·Tag 저장과 상태 전이 원자적 |
 | AiAnalysisJob | FAILED → QUEUED | 재시도 한도·next_retry_at 충족 |
@@ -43,7 +44,7 @@ Scheduler 지연에도 쓰기 요청은 위 식을 검사한다. 투표는 Topic
 
 Topic 작품은 Topic 등록 API가 `UPLOAD_PENDING` Artwork를 신규 생성할 때 `topic_id`를 설정한다. 기존 일반 작품의 참가 전이는 없으며 생성 이후 `topic_id`를 변경하거나 해제하지 않는다.
 
-`UPLOAD_PENDING`과 `UPLOAD_EXPIRED`는 공개 목록에서 제외한다. 평가 후보는 Artwork ACTIVE + 해당 `topic_id` + 현재 분석 revision 성공 + Topic 투표 가능 조건을 모두 만족한다. 첫 Sprint 업로드 완료는 AI 응답을 기다리지 않는다.
+`UPLOAD_PENDING`, `ANALYSIS_PENDING`, `REVIEW_NEEDED`, `REJECTED`, `UPLOAD_EXPIRED`는 공개 목록에서 제외한다. 평가 후보는 Artwork ACTIVE + 해당 `topic_id` + 현재 분석 revision 성공 + Topic 투표 가능 조건을 모두 만족한다. 업로드 완료 API는 AI 응답을 기다리지 않는다.
 
 ## Redis Pair/Vote/MissionProgress
 

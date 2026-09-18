@@ -159,7 +159,17 @@ public class Artwork {
 		this.imageHeight = height;
 		this.imageSha256Hash = sha256;
 		this.uploadCompletedAt = completedAt;
-		this.status = ArtworkStatus.ACTIVE;
+		this.status = ArtworkStatus.ANALYSIS_PENDING;
+	}
+
+	public void declareStyle(Long styleTagId) {
+		if (status != ArtworkStatus.UPLOAD_PENDING) {
+			throw new IllegalStateException("only pending artwork can declare style");
+		}
+		if (styleTagId == null) {
+			throw new IllegalArgumentException("styleTagId is required");
+		}
+		this.declaredStyleTagId = styleTagId;
 	}
 
 	public void refreshUploadExpiration(OffsetDateTime expiresAt) {

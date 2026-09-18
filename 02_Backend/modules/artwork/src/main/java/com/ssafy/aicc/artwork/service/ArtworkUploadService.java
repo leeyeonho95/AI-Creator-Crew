@@ -46,6 +46,7 @@ public class ArtworkUploadService {
 	private final ArtworkObjectStorage objectStorage;
 	private final ArtworkImageInspector imageInspector;
 	private final ArtworkImageUrlResolver imageUrlResolver;
+	private final ArtworkUploadCompletionTransaction completionTransaction;
 
 	public ArtworkUploadService(
 			ArtworkRepository artworkRepository,
@@ -54,7 +55,8 @@ public class ArtworkUploadService {
 			TagRepository tagRepository,
 			ArtworkObjectStorage objectStorage,
 			ArtworkImageInspector imageInspector,
-			ArtworkImageUrlResolver imageUrlResolver
+			ArtworkImageUrlResolver imageUrlResolver,
+			ArtworkUploadCompletionTransaction completionTransaction
 	) {
 		this.artworkRepository = artworkRepository;
 		this.metadataRepository = metadataRepository;
@@ -63,6 +65,7 @@ public class ArtworkUploadService {
 		this.objectStorage = objectStorage;
 		this.imageInspector = imageInspector;
 		this.imageUrlResolver = imageUrlResolver;
+		this.completionTransaction = completionTransaction;
 	}
 
 	@Transactional
@@ -75,7 +78,7 @@ public class ArtworkUploadService {
 
 		String objectKey = objectKey(creatorId, request.file().contentType());
 		OffsetDateTime expiresAt = OffsetDateTime.now(Clock.systemUTC()).plus(UPLOAD_TTL);
-		Artwork artwork = artworkRepository.save(Artwork.createPending(
+		Artwork artwork = Artwork.createPending(
 				creatorId,
 				request.title().trim(),
 				trimToNull(request.description()),
@@ -84,7 +87,9 @@ public class ArtworkUploadService {
 				normalizedContentType(request.file().contentType()),
 				request.file().sizeBytes(),
 				expiresAt
-		));
+		);
+		artwork.declareStyle(primaryStyle.getId());
+		artworkRepository.save(artwork);
 		metadataRepository.save(ArtworkGenerationMetadata.create(
 				artwork,
 				request.prompt().trim(),
@@ -130,10 +135,9 @@ public class ArtworkUploadService {
 		);
 	}
 
-	@Transactional
 	public CompleteWorkUploadResponse complete(long creatorId, long artworkId) {
 		Artwork artwork = ownedArtwork(creatorId, artworkId);
-		if (artwork.getStatus() == ArtworkStatus.ACTIVE) {
+		if (isUploadCompleted(artwork.getStatus())) {
 			return completedResponse(artwork);
 		}
 		if (artwork.getStatus() != ArtworkStatus.UPLOAD_PENDING) {
@@ -145,16 +149,15 @@ public class ArtworkUploadService {
 			throw new BusinessException(ArtworkErrorCode.UPLOAD_DECLARATION_MISMATCH);
 		}
 		var image = imageInspector.inspect(stored.bytes(), stored.contentType());
-		artworkRepository.findByCreatorIdAndImageSha256Hash(creatorId, image.sha256())
-				.filter(existing -> !existing.getId().equals(artworkId))
-				.ifPresent(existing -> {
-					throw new BusinessException(ArtworkErrorCode.DUPLICATE_CONTENT);
-				});
-		OffsetDateTime now = OffsetDateTime.now(Clock.systemUTC());
-		artwork.completeUpload(
-				image.contentType(), image.sizeBytes(), image.width(), image.height(), image.sha256(), now);
-		saveAfterUploadStateChange(artwork);
-		return completedResponse(artwork);
+		Artwork completed = completionTransaction.complete(creatorId, artworkId, image);
+		return completedResponse(completed);
+	}
+
+	private boolean isUploadCompleted(ArtworkStatus status) {
+		return status == ArtworkStatus.ANALYSIS_PENDING
+				|| status == ArtworkStatus.ACTIVE
+				|| status == ArtworkStatus.REVIEW_NEEDED
+				|| status == ArtworkStatus.REJECTED;
 	}
 
 	private void saveAfterUploadStateChange(Artwork artwork) {

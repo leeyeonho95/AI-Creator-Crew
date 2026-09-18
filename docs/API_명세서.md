@@ -144,7 +144,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 상세 + `isMine` + Rating |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | Presigned URL로 `302` |
 | 구현 | POST | `/api/works` | USER + CSRF | `UPLOAD_PENDING` 생성 + Presigned PUT(15분) |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ACTIVE` 전이. 멱등 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ANALYSIS_PENDING` 전이와 AI Job 생성. 멱등 |
 | 예정 | GET | `/api/users/me/works` | USER | 내 작품과 분석 상태 |
 | 예정 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |

@@ -132,7 +132,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증, `ANALYSIS_PENDING` 전이와 AI Job 생성 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
@@ -387,13 +387,13 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `POST /api/works/{workId}/upload-complete`
 
-작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ACTIVE`로 전환한다. 같은 요청을 이미 활성화된 작품에 다시 보내면 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
+작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ANALYSIS_PENDING`으로 전환하고 최초 AI 분석 Job을 같은 DB 트랜잭션에서 생성한다. FastAPI 분석은 후속 Worker가 비동기로 수행하므로 이 응답은 분석 완료를 의미하지 않는다. 같은 완료 요청을 다시 보내면 Job을 추가 생성하지 않고 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
 
 ```json
 {
   "data": {
     "workId": "15",
-    "status": "ACTIVE",
+    "status": "ANALYSIS_PENDING",
     "mediumUrl": "https://storage.example/presigned-get",
     "width": 1536,
     "height": 1536

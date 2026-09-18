@@ -696,6 +696,8 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 
 ### 단위 4 — 업로드 완료와 Job 생성
 
+구현 완료.
+
 - `ACTIVE` 직행 제거
 - `ANALYSIS_PENDING` 전이
 - 최초 revision Job 원자적 생성
@@ -736,9 +738,9 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 
 ## 20. 완료 조건
 
-- [ ] 기존 업로드 API 경로를 유지한다.
-- [ ] upload-complete가 FastAPI를 기다리지 않고 `ANALYSIS_PENDING`을 반환한다.
-- [ ] Artwork 변경과 최초 AI Job 생성이 한 DB 트랜잭션에서 처리된다.
+- [x] 기존 업로드 API 경로를 유지한다.
+- [x] upload-complete가 FastAPI를 기다리지 않고 `ANALYSIS_PENDING`을 반환한다.
+- [x] Artwork 변경과 최초 AI Job 생성이 한 DB 트랜잭션에서 처리된다.
 - [ ] 다중 Worker에서도 한 Job을 한 번만 선점한다.
 - [ ] FastAPI 호출은 DB 트랜잭션 밖에서 수행된다.
 - [ ] 매 attempt마다 새 presigned URL을 사용한다.
