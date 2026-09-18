@@ -12,15 +12,11 @@ Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 �
 
 ## AI Tagging
 
-| 항목 | 계약 초안 |
-| --- | --- |
-| 요청 | POST /internal/v1/tagging-jobs |
-| 필드 | jobId, artworkId, revision, imageReadUrl, taxonomyVersion |
-| 접수 | 202, 외부 jobId와 status |
-| 조회 | GET /internal/v1/tagging-jobs/{jobId} |
-| 결과 | jobId, revision, modelVersion, tags[{category, code, confidence}], status, errorCode |
+초기의 `/internal/v1/tagging-jobs` 비동기 계약 초안은 사용하지 않는다. 실제 FastAPI 계약은 동기 `POST /analyze`이며, Backend가 PostgreSQL Job과 Spring Worker로 사용자 요청과 분석 실행을 분리한다.
 
-Spring은 허용한 이미지 접근 URL만 생성하고 원문 Prompt는 보내지 않는다. URL 만료 재시도 시 같은 객체를 위한 새 URL을 발급할 수 있으나 업무 payload의 객체 식별자·revision은 유지한다. AI는 추론을 담당하고 Spring은 tag category/code, confidence 범위, 중복, 최대 개수와 최신 revision을 검증한 뒤 Tag 연결과 Job 성공을 원자적으로 저장한다. 네트워크 오류가 작품 등록 성공을 취소하지 않는다.
+요청·응답, 상태 모델, 재시도와 저장 설계의 정본은 [작품 AI 분석 연동 설계](features/ai-analysis-integration-design.md)다.
+
+Spring은 FastAPI가 접근할 수 있는 짧은 TTL의 이미지 URL만 전달하고 원문 Prompt와 사용자 정보는 보내지 않는다. URL 만료 재시도 시 같은 객체를 위한 새 URL을 발급하되 artwork와 revision은 유지한다. AI는 추론만 담당하고 Spring이 상태·결과·재시도와 공개 여부를 관리한다.
 
 AI Mentoring은 별도 동의/권한 계약이 필요하며 Tagging 계약을 그대로 재사용하지 않는다. 타인의 비공개 원문을 검색 컨텍스트나 결과로 전달하지 않고 승인된 패턴 데이터만 활용한다.
 
