@@ -1,28 +1,37 @@
-// 시즌 배지 — 「그 시즌 표 수 상위 10%」.
+// 시즌 배지.
 //
-// ★ 이 계산에 Elo 가 들어가지 않는다. 표 수는 경기 로그에서 바로 세어진다.
-//   그래서 배지는 rankingHash 가 아니라 **datasetRoot** 로 증명된다.
+// **배지 = 그 시즌 Elo 순위 상위 10%.**
 //
-//     체인의 datasetRoot  ←  경기 로그 CSV  ←  표 수 집계  ←  상위 10%
+// 순위는 `rankingHash` 가 봉인한 바로 그 목록이다 — `rankedList()` 가 만들고
+// `ranking.js` 가 해싱한다. 배지가 그 목록의 앞쪽 10% 이므로, **봉인된
+// `rankingHash` 하나와 대조하면 배지가 증명된다.** 표를 따로 셀 필요가 없다.
 //
-//   로그가 봉인된 그것과 같다는 것만 확인되면(머클루트 일치), 그 다음 계산은
-//   누구 컴퓨터에서 해도 같은 답이 나온다. 규칙이 나눗셈과 정렬뿐이라서다.
+//   체인의 rankingHash  ←  경기 로그 CSV  ←  Elo 재계산  ←  상위 10%  ←  배지
 //
-// 2026-09-17 확정 (#167). 월별 랭킹을 표 수 기준으로 정하면서 배지도 같은 기준이
-// 됐다. 화면과 자격이 서로 다른 것을 세면 "이 사람이 왜 멘토죠" 에 답할 수 없다.
+// 2026-09-18 결정. 그 전에는 「그 달에 받은 표 수」로 정했는데 공정하지 않았다.
+// 표 수는 승률 × 경기 수라 많이 나온 작품이 유리하다. 시연 데이터 9001 에서
+// 승률 89%(28경기)가 10위, 승률 66%(38경기)가 7위였다.
+//
+// 최소 경기 20회는 `rankingThreshold` 다. 누적 랭킹과 같은 값이라 설명이 하나로
+// 끝나고, K 계수가 32→16 으로 떨어지는 「레이팅이 안정되는 지점」이기도 하다.
+// 무엇보다 **rankingHash 가 이 값으로 봉인돼 있어서 다른 값을 쓰면 대조가 깨진다.**
 "use strict";
 
-/** 상위 몇 %에게 주는가. elo-params.json 에 넣지 않는다 — 그 파일은 해시가 봉인돼
- *  있어서 한 글자만 바뀌어도 이미 봉인된 시즌의 eloParamsHash 가 어긋난다.
- *  배지는 Elo 규칙이 아니므로 그 파일에 들어갈 값도 아니다. */
+/** 시즌 순위 상위 몇 퍼센트가 배지를 받는가.
+ *
+ *  `elo-params.json` 에 넣지 않는다. 그 파일은 바이트가 그대로 eloParamsHash 로
+ *  들어가서 한 글자만 바뀌어도 이미 봉인된 시즌의 해시가 어긋난다.
+ *  배지 비율은 Elo 계산 규칙이 아니므로 그 파일에 들어갈 값도 아니다. */
 const BADGE_TOP_RATIO = 0.1;
 
 /**
  * 작품별 표 수와 경기 수.
  *
+ * **순위에는 쓰지 않는다.** 화면에 보조 지표로 같이 보여주기 위한 것이다
+ * (「26표 / 30전」). 순위는 Elo 가 정한다.
+ *
  * **정규화된 경기를 넣어야 한다** (`recompute()` 의 `normalized`). 정규화는 work_a <
- * work_b 로 재배치하면서 choice 를 같이 뒤집으므로 승자는 그대로다. 정규화 전 입력을
- * 넣어도 답은 같지만, 머클 트리에 들어간 것과 같은 배열을 세는 편이 안전하다.
+ * work_b 로 재배치하면서 choice 를 같이 뒤집으므로 승자는 그대로다.
  *
  * `choice` 0 = workA 승, 1 = workB 승. 무승부는 없다(csv.js 가 0/1 만 받는다).
  */
@@ -45,36 +54,32 @@ function voteCounts(matches) {
   return [...acc.values()];
 }
 
-/** 배지 정렬. 표 수 내림차순 → 경기 수 내림차순 → workId 오름차순.
- *
- *  경기 수를 두 번째로 두는 이유 — 표가 같으면 더 많이 겨룬 쪽이 더 많이 검증된
- *  것이다. workId 는 마지막 결정자일 뿐 의미가 없다(있어야 순서가 안 흔들린다). */
-function sortForBadge(rows) {
-  return [...rows].sort(
-    (x, y) => y.votes - x.votes || y.matches - x.matches || Number(x.workId) - Number(y.workId),
-  );
-}
-
 /**
  * 배지 목록.
+ *
+ * **`recompute()` 의 `ranked` 를 그대로 받는다.** 그 배열이 `rankingHash` 의
+ * 원문이고, 여기서 다시 정렬하지 않는다 — 다시 정렬하면 봉인된 순서와 어긋날
+ * 여지가 생긴다. 순서는 레이팅 내림차순, 같으면 workId 오름차순이다(`ranking.js`).
  *
  * 인원은 `ceil(전체 × ratio)` 이고 최소 1명이다 — 작품이 적은 시즌에서 0명이 되면
  * 그 스타일은 영영 멘토가 안 생긴다.
  *
- * **정확히 cut 명이다.** sortForBadge 가 workId 까지 세 단계로 가르므로 동점이
- * 남지 않는다 — 표와 경기 수가 같아도 순서가 정해지고, 컷 아래는 받지 못한다.
+ * **정확히 cut 명이다.** 레이팅이 같아도 workId 가 순서를 정하므로 동점이 남지
+ * 않는다. 컷 아래는 레이팅이 같아도 받지 못한다 — 순서 규칙이 공개돼 있고
+ * CSV 로 재현되므로 설명할 수 있다.
  *
- * 2026-09-17 결정. 그 전에는 컷에 걸친 동점을 함께 줘서 배지가 10% 를 넘을 수
- * 있었다. 「표 → 경기 → workId」 로 동점을 처리하기로 하면서 걷어냈다.
- * 표·경기가 같은데 6위는 받고 7위는 못 받는 경우가 생기는데, 순서 규칙이
- * 공개돼 있고 CSV 로 재현되므로 설명할 수 있다.
+ * @param ranked `recompute().ranked` — 이미 정렬·필터(20경기)가 끝난 배열
  */
-function badgeList(rows, ratio = BADGE_TOP_RATIO) {
-  const sorted = sortForBadge(rows);
-  if (sorted.length === 0) return { sorted, cut: 0, badges: [] };
+function badgeList(ranked, ratio = BADGE_TOP_RATIO) {
+  if (ranked.length === 0) return { sorted: ranked, cut: 0, badges: [] };
 
-  const cut = Math.max(1, Math.ceil(sorted.length * ratio));
-  return { sorted, cut, badges: sorted.slice(0, cut) };
+  const cut = Math.max(1, Math.ceil(ranked.length * ratio));
+  return { sorted: ranked, cut, badges: ranked.slice(0, cut) };
 }
 
-module.exports = { BADGE_TOP_RATIO, voteCounts, sortForBadge, badgeList };
+/** 표·경기 수를 workId 로 찾아 쓰기 좋게 Map 으로. 화면 보조 지표용. */
+function countsByWork(matches) {
+  return new Map(voteCounts(matches).map((r) => [r.workId, r]));
+}
+
+module.exports = { BADGE_TOP_RATIO, voteCounts, countsByWork, badgeList };
