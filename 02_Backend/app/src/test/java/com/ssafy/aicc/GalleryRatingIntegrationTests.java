@@ -52,7 +52,8 @@ class GalleryRatingIntegrationTests {
 	@BeforeEach
 	void seed() {
 		creatorId = EvaluationFixtures.insertUser(jdbc, "gr-" + counter());
-		styleTagId = EvaluationFixtures.styleTagId(jdbc, "style-8");
+		// V10 이후 style-8 은 비활성이다. 활성 스타일 중 다른 테스트가 쓰지 않는 것을 고른다.
+		styleTagId = EvaluationFixtures.styleTagId(jdbc, "pixel-art");
 		otherStyleTagId = EvaluationFixtures.styleTagId(jdbc, "style-2");
 		assertThat(eligibleCount()).isZero();
 	}
