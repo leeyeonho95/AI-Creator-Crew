@@ -2,6 +2,7 @@ package com.ssafy.aicc.evaluation.adapter;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.application.RewardPort;
@@ -12,6 +13,12 @@ import com.ssafy.aicc.evaluation.application.RewardPort;
  * 미지급 세션을 DB에서 다시 찾아 청구할 수 있다.
  */
 @Component
+@ConditionalOnProperty(
+		prefix = "aicc.blockchain",
+		name = "enabled",
+		havingValue = "false",
+		matchIfMissing = true
+)
 class NoopRewardPort implements RewardPort {
 
 	private static final Logger log = LoggerFactory.getLogger(NoopRewardPort.class);

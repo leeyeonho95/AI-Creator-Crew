@@ -65,7 +65,7 @@ class PlayFinishTransaction {
 		}
 	}
 
-	/** @param firstCompletion 이번 요청이 세션을 완료시켰으면 true. 보상은 이때만 청구한다 */
+	/** @param firstCompletion 이번 요청이 세션을 최초로 완료시켰으면 true */
 	record CompletionOutcome(FinishedSession session, boolean firstCompletion) {
 	}
 }

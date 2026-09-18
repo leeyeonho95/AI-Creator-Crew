@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
 import com.ssafy.aicc.identity.application.NicknameService;
-import com.ssafy.aicc.identity.application.WalletLinkService;
 import com.ssafy.aicc.identity.dto.CurrentUserResponse;
 import com.ssafy.aicc.identity.dto.LinkWalletRequest;
 import com.ssafy.aicc.identity.dto.UpdateNicknameRequest;
+import com.ssafy.aicc.identity.service.WalletLinkOrchestrationService;
 import com.ssafy.aicc.identity.token.TokenSubject;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,16 +29,16 @@ public class UserController {
 
 	private final CurrentUserQueryService currentUserQueryService;
 	private final NicknameService nicknameService;
-	private final WalletLinkService walletLinkService;
+	private final WalletLinkOrchestrationService walletLinkOrchestrationService;
 
 	public UserController(
 			CurrentUserQueryService currentUserQueryService,
 			NicknameService nicknameService,
-			WalletLinkService walletLinkService
+			WalletLinkOrchestrationService walletLinkOrchestrationService
 	) {
 		this.currentUserQueryService = currentUserQueryService;
 		this.nicknameService = nicknameService;
-		this.walletLinkService = walletLinkService;
+		this.walletLinkOrchestrationService = walletLinkOrchestrationService;
 	}
 
 	@Operation(summary = "내 사용자 정보 조회")
@@ -65,6 +65,6 @@ public class UserController {
 			@AuthenticationPrincipal TokenSubject subject,
 			@Valid @RequestBody LinkWalletRequest request
 	) {
-		walletLinkService.link(subject.userId(), request.walletAddress());
+		walletLinkOrchestrationService.link(subject.userId(), request.walletAddress());
 	}
 }

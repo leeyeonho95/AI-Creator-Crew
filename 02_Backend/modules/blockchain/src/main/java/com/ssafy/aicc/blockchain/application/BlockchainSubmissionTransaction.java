@@ -28,7 +28,7 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	@Transactional
-	public SubmissionPreparation prepareAccruedReward(String requestId, long chainId) {
+	public AccruedRewardPreparation prepareAccruedReward(String requestId, long chainId) {
 		BlockchainRequest request = findRequestForUpdate(requestId);
 		if (request.getRequestType() != BlockchainRequestType.ACCRUED_REWARD
 				|| request.getReferenceType() != BlockchainReferenceType.WALLET) {
@@ -48,12 +48,43 @@ public class BlockchainSubmissionTransaction {
 				BlockchainTransactionAttempt.create(request.getId(), attemptNo, chainId));
 		request.beginSubmission();
 
-		return new SubmissionPreparation(
+		return new AccruedRewardPreparation(
 				request.getId(),
 				attempt.getId(),
 				request.getRequestId(),
 				payload.walletAddress(),
 				payload.amount()
+		);
+	}
+
+	@Transactional
+	public SessionRewardPreparation prepareSessionReward(String requestId, long chainId) {
+		BlockchainRequest request = findRequestForUpdate(requestId);
+		if (request.getRequestType() != BlockchainRequestType.SESSION_REWARD
+				|| request.getReferenceType() != BlockchainReferenceType.REWARD_CLAIM) {
+			throw new BlockchainSubmissionStateException("request is not a session reward");
+		}
+		if (request.getStatus() != BlockchainRequestStatus.REQUESTED) {
+			throw new BlockchainSubmissionStateException(
+					"request is not ready for submission: " + request.getStatus());
+		}
+		SessionRewardPayload payload = SessionRewardPayload.verify(request);
+
+		int attemptNo = attemptRepository
+				.findTopByBlockchainRequestIdOrderByAttemptNoDesc(request.getId())
+				.map(attempt -> attempt.getAttemptNo() + 1)
+				.orElse(1);
+		BlockchainTransactionAttempt attempt = attemptRepository.save(
+				BlockchainTransactionAttempt.create(request.getId(), attemptNo, chainId));
+		request.beginSubmission();
+
+		return new SessionRewardPreparation(
+				request.getId(),
+				attempt.getId(),
+				request.getRequestId(),
+				payload.walletAddress(),
+				payload.claimId(),
+				payload.completedPairs()
 		);
 	}
 
@@ -105,12 +136,30 @@ public class BlockchainSubmissionTransaction {
 		}
 	}
 
-	public record SubmissionPreparation(
+	public sealed interface SubmissionPreparation permits AccruedRewardPreparation, SessionRewardPreparation {
+		Long blockchainRequestId();
+
+		Long attemptId();
+
+		String requestId();
+	}
+
+	public record AccruedRewardPreparation(
 			Long blockchainRequestId,
 			Long attemptId,
 			String requestId,
 			String walletAddress,
 			String amount
-	) {
+	) implements SubmissionPreparation {
+	}
+
+	public record SessionRewardPreparation(
+			Long blockchainRequestId,
+			Long attemptId,
+			String requestId,
+			String walletAddress,
+			Long claimId,
+			Integer completedPairs
+	) implements SubmissionPreparation {
 	}
 }

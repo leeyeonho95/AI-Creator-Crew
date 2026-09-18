@@ -78,7 +78,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | --- | --- | --- |
 | `styleId` | string | 필수. 활성 STYLE 태그 |
 | `mode` | string | 필수. `RECOMMENDED`, `RECENT`, `TOP` |
-| `targetPairs` | int \| null | `10`, `20`, `null`(계속). 다른 값은 `VALIDATION_FAILED` |
+| `targetPairs` | int \| null | `1`~`20`, `null`(계속). 범위를 벗어나면 `VALIDATION_FAILED` |
 
 ```json
 {"styleId": "3", "mode": "RECOMMENDED", "targetPairs": 10}
@@ -86,7 +86,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 처리:
 
-1. 스타일 존재와 후보 수를 확인한다. `workCount < 8`이거나 `targetPairs > maxPairs`면 `NOT_ENOUGH_ARTWORKS`.
+1. 스타일 존재와 후보 수를 확인한다. 횟수를 지정한 세션은 `targetPairs × 2`개보다 후보가 적으면, 계속 모드는 설정된 최소 후보 수(기본 8개)보다 적으면 `NOT_ENOUGH_ARTWORKS`.
 2. `sessionId`를 UUID로 만들고 `aicc:play:session:{sid}` Hash를 TTL 6시간으로 저장한다. `userId`, `styleTagId`, `mode`, `targetPairs`, `donePairs = 0`, `status = ACTIVE`, `startedAt`.
 3. Pair는 여기서 뽑지 않는다. `next`가 뽑는다.
 
@@ -102,10 +102,10 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | --- | --- | --- | --- |
 | `STYLE_NOT_FOUND` | 404 | 없거나 비활성인 스타일 | — |
 | `NOT_ENOUGH_ARTWORKS` | 409 | 후보 부족 | `{"styleTagId": "3", "currentCount": 5, "requiredCount": 8}` |
-| `VALIDATION_FAILED` | 400 | `targetPairs`가 10·20·null이 아님 | 필드 목록 |
+| `VALIDATION_FAILED` | 400 | `targetPairs`가 1~20·null 범위를 벗어남 | 필드 목록 |
 | `INVALID_REQUEST` | 400 | `mode`가 enum 값이 아님 | — |
 
-`requiredCount`는 `max(8, targetPairs × 2)`다. 한 세션은 같은 작품을 다시 보여주지 않으므로 10쌍에는 서로 다른 작품 20개가 필요하다. 후보 수는 모드 필터를 적용한 뒤 센다(2.1과 다른 점).
+횟수를 지정한 세션의 `requiredCount`는 `targetPairs × 2`다. 한 세션은 같은 작품을 다시 보여주지 않으므로 2쌍에는 서로 다른 작품 4개가 필요하다. `targetPairs = null`인 계속 모드는 설정된 최소 후보 수(기본 8개)를 적용한다. 후보 수는 모드 필터를 적용한 뒤 센다(2.1과 다른 점).
 
 같은 사용자가 세션을 여러 개 열 수 있다. 세션끼리는 독립이다.
 
@@ -194,8 +194,8 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 1. `play_sessions`를 `session_key`로 조회한다. 없으면 Redis 세션을 본다. Redis에도 없으면 `VOTE_SESSION_EXPIRED`. Redis에만 있고 DB에 없으면 pick이 0건인 세션이므로 Redis만 `COMPLETED`로 바꾸고 빈 결과를 돌려준다.
 2. DB 세션의 `userId`가 다르면 `FORBIDDEN`.
-3. 이미 `COMPLETED`면 저장된 결과를 다시 만들어 돌려준다(보상 재요청 없음).
-4. 트랜잭션: `status = COMPLETED`, `finished_at`, `reward_claim_id`를 `reward_claim_id_seq`에서 발급. 커밋 후 `RewardPort.requestSessionReward(claimId, userId, completedPairs)`를 호출한다. Token 연동 전 어댑터는 no-op이다.
+3. 이미 `COMPLETED`면 저장된 `reward_claim_id`로 기존 블록체인 보상 상태를 조회하고 결과를 다시 만들어 돌려준다. listener에 중복 제출하지 않는다.
+4. 최초 완료 트랜잭션에서 `status = COMPLETED`, `finished_at`, `reward_claim_id`를 `reward_claim_id_seq`에서 발급한다. 커밋 후 `RewardPort.requestSessionReward(claimId, userId, completedPairs)`가 지갑 조회, 멱등 Request 저장, listener 제출을 수행한다. 블록체인 비활성 환경에서는 no-op 어댑터를 사용한다.
 5. Redis 세션 `status = COMPLETED`, `queue` 삭제, TTL 10분으로 단축.
 6. 이 세션의 `votes`에서 `selected_artwork_id` 목록을 `voted_at` 순으로 모아 `ArtworkSummaryLookup`으로 공개 작품 요약을 만든다.
 
@@ -203,7 +203,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 ```json
 {"data": {
-  "pairsDone": 10, "tokensEarned": 0, "tokenBalance": 0, "withheldReason": "REWARD_NOT_CONNECTED",
+  "pairsDone": 10, "tokensEarned": 0, "tokenBalance": 0, "withheldReason": "REWARD_PENDING",
   "picked": [
     {"workId": "57", "thumbUrl": "…", "width": 1024, "height": 1536,
      "creator": {"userId": "7", "nickname": "밤바다", "isMentor": false}, "rating": 1284}
@@ -215,7 +215,21 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 
 `rating`은 10회 미만이면 `null`이다(RTG-02, `RatingDisclosure`). 투표 뒤에 숨겨지거나 내려간 작품은 `picked`에서 빠지므로 `picked.length`가 `pairsDone`보다 작을 수 있다.
 
-Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`은 지급 보류 시에만 값이 있다. 보상은 첫 완료에만 청구한다. 재요청은 `reward_claim_id`를 새로 발급하지 않고 저장된 결과를 다시 만든다.
+`tokensEarned`는 트랜잭션 확정 또는 `ALREADY_REWARDED`가 확인된 경우에만 `pairsDone * 2`다. 제출 직후에는 지급을 확정하지 않고 0과 `REWARD_PENDING`을 반환한다. 현재 `CrewToken.balanceOf`가 Spring RPC Client에 연결되지 않아 `tokenBalance`는 0이다.
+
+`withheldReason` 값:
+
+| 값 | 의미 |
+| --- | --- |
+| `null` | 보상 확정 또는 보상을 청구하지 않는 빈 세션 |
+| `REWARD_NOT_CONNECTED` | 블록체인 연동 비활성 |
+| `WALLET_NOT_LINKED` | 사용자 지갑 미연결. Chain Request를 만들지 않음 |
+| `REWARD_PENDING` | Request 저장·제출·confirmation 진행 중 |
+| `DAILY_REWARD_CAP_EXCEEDED` | 컨트랙트 일일 지급 한도 초과 |
+| `REWARD_FAILED` | listener 영구 거절 또는 트랜잭션 실패 |
+| `REWARD_STATUS_UNKNOWN` | timeout 또는 listener 장애로 제출 여부가 불명확함. 자동 재전송하지 않음 |
+
+최초 요청과 반복 요청 모두 같은 `reward_claim_id`로 RewardPort를 호출한다. Request/Attempt 상태와 DB 잠금으로 실제 listener 제출은 한 번만 수행하며, 반복 요청은 저장된 보상 상태를 반환한다.
 
 ### 2.7 `GET /api/play/demo` — 공개
 
@@ -538,339 +552,14 @@ Token 연동 후 `tokensEarned`, `tokenBalance`는 실제 값, `withheldReason`�
 | `/api/rankings/*` 응답 | `pageOf` 번호 페이지 | cursor 목록 | 프론트 `RankPageSchema`를 cursor envelope로 바꾼다 |
 | 세션 자동 완료 | mock은 target 도달 시 자동 | 프론트가 `finish` 호출 | 프론트 `playStore`가 빈 `pairs`나 target 도달 시 `finish` |
 
-## 11. 구현 완료 — local 전용 Rating 검증 API
+## 11. local 전용 수동 검증 화면
 
-커밋 계획 2번(Rating 정수 Elo 계산기)과 함께 구현됐다. 실제 `RatingCalculator` 빈을 호출하므로 업무 API가 나중에 같은 빈으로 계산한 값과 항상 같다. `@Profile("local")`이라 prod에는 Controller가 등록되지 않고 경로는 404(`RESOURCE_NOT_FOUND`)다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다.
+로컬 검증 화면의 URL만 `/dev/**`를 사용하며 업무 요청은 구현된 실제 `/api/**`를 호출한다. 운영 프로필에는 화면 Controller가 등록되지 않는다.
 
-구현 위치: `app/.../evaluation/dev/LocalRatingTestController`, 빈 설정 `app/.../evaluation/config/RatingConfiguration`, 계산기 `modules/evaluation/.../rating/*`.
-
-### 11.1 `GET /dev/rating-test` — 공개
-
-검증 페이지 HTML을 반환한다. `Content-Type: text/html; charset=UTF-8`, `Cache-Control: no-store`. 페이지는 아래 네 API를 호출하며 스펙 실측 예시 프리셋, 기대승률 조회, 연속 경기 재계산과 동일성 확인 버튼을 제공한다.
-
-### 11.2 `GET /dev/rating/parameters` — 공개
-
-현재 봉인 대상 파라미터와 룩업테이블 정보다. 값은 `EloParameters.V1`과 로드된 `ExpectedScoreTable`에서 그대로 읽는다.
-
-응답 `200`:
-
-```json
-{"data": {
-  "algorithmVersion": "elo-int-v1",
-  "initialRatingMilli": 1000000,
-  "newKFactorMilli": 32000,
-  "establishedKFactorMilli": 16000,
-  "establishedMatchCount": 20,
-  "maxDiffPoints": 800,
-  "floorMilli": 0,
-  "expectedScoreTableSha256": "9cc5b65185f553fdff323841fa4555f8719e5299807a34df1391dd90d56d6cf5",
-  "expectedScoreTableSize": 1601
-}}
-```
-
-| 필드 | 의미 |
-| --- | --- |
-| `newKFactorMilli` | 경기 `establishedMatchCount` 미만 작품의 K (1/1000 단위) |
-| `establishedKFactorMilli` | 그 이상 작품의 K |
-| `maxDiffPoints` | 점수차 포화 범위. 이 밖은 양 끝 값 |
-| `expectedScoreTableSha256` | 파싱된 테이블 값의 정규 직렬화(`"d,ppm\n"` 반복) SHA-256. Blockchain 담당의 참조 테이블과 대조할 때 쓴다 |
-
-### 11.3 `GET /dev/rating/expected?diffPoints={정수}` — 공개
-
-점수차 하나에 대한 기대승률을 돌려준다. `diffPoints`는 "상대 Rating − 자신 Rating"을 점수 단위로 절단한 값이다. 필수 파라미터이고 없거나 정수가 아니면 `400 INVALID_REQUEST`다.
-
-```text
-GET /dev/rating/expected?diffPoints=600
-```
-
-응답 `200`:
-
-```json
-{"data": {"diffPoints": 600, "clampedDiffPoints": 600, "expectedPpm": 30653, "expectedPercent": 3.0653}}
-```
-
-포화 예:
-
-```text
-GET /dev/rating/expected?diffPoints=5000
-→ {"data": {"diffPoints": 5000, "clampedDiffPoints": 800, "expectedPpm": 9901, "expectedPercent": 0.9901}}
-```
-
-`expectedPercent`는 표시 편의용 부동소수점이며 계산에는 `expectedPpm`만 쓴다.
-
-### 11.4 `POST /dev/rating/simulate` — CSRF
-
-한 경기를 계산한다. 무승부는 없으므로 승자·패자를 명시한다.
-
-요청:
-
-| 필드 | 타입 | 규칙 |
+| 화면 | 호출하는 실제 API | 확인 범위 |
 | --- | --- | --- |
-| `winnerRatingMilli` | long | 0 이상 |
-| `winnerMatchCount` | long | 0 이상 1000000 이하. "이 경기 이전" 경기 수 |
-| `loserRatingMilli` | long | 0 이상 |
-| `loserMatchCount` | long | 0 이상 1000000 이하 |
-
-```json
-{"winnerRatingMilli": 1000000, "winnerMatchCount": 0, "loserRatingMilli": 1600000, "loserMatchCount": 200}
-```
-
-응답 `200` (위 요청은 기술 스펙 4-2의 실측 예시이며 결과가 +31019 / −15509여야 한다):
-
-```json
-{"data": {
-  "winner": {
-    "ratingBeforeMilli": 1000000, "ratingAfterMilli": 1031019, "ratingDeltaMilli": 31019,
-    "pointsBefore": 1000, "pointsAfter": 1031, "tierBefore": "SILVER", "tierAfter": "SILVER",
-    "kFactorMilli": 32000, "matchCountBefore": 0, "matchCountAfter": 1,
-    "diffPoints": 600, "expectedPpm": 30653
-  },
-  "loser": {
-    "ratingBeforeMilli": 1600000, "ratingAfterMilli": 1584491, "ratingDeltaMilli": -15509,
-    "pointsBefore": 1600, "pointsAfter": 1584, "tierBefore": "DIAMOND", "tierAfter": "PLATINUM",
-    "kFactorMilli": 16000, "matchCountBefore": 200, "matchCountAfter": 201,
-    "diffPoints": -600, "expectedPpm": 969347
-  },
-  "algorithmVersion": "elo-int-v1"
-}}
-```
-
-| 필드 | 의미 |
-| --- | --- |
-| `ratingDeltaMilli` | 하한 clamp 이후의 실제 변화량. 항상 `after − before` |
-| `pointsBefore`, `pointsAfter` | milli를 1000으로 0 방향 절단한 표시용 점수 |
-| `tierBefore`, `tierAfter` | 1000/1200/1400/1600 경계의 5단 티어 |
-| `kFactorMilli` | 이 쪽에 적용한 K. 양쪽이 다를 수 있어 합이 0이 아닐 수 있다 |
-| `diffPoints` | 이 쪽 기준 (상대 − 자신) 점수차, 절단 완료 |
-| `expectedPpm` | 이 쪽의 기대승률 ppm |
-
-오류:
-
-| 코드 | HTTP | 조건 |
-| --- | --- | --- |
-| `VALIDATION_FAILED` | 400 | 음수 Rating, 범위 밖 경기 수. `fields`에 필드명과 사유 |
-| `INVALID_REQUEST` | 400 | JSON 형식 오류 |
-| `FORBIDDEN` | 403 | CSRF header 없음 |
-
-### 11.5 `POST /dev/rating/replay` — CSRF
-
-경기 목록을 순서대로 적용해 작품별 최종 상태를 돌려준다. 모든 작품은 `initialRatingMilli`에서 시작한다. 같은 입력을 다시 보내면 결과가 바이트 단위로 같아야 하며, 페이지의 "두 번 실행" 버튼이 이를 확인한다.
-
-요청:
-
-| 필드 | 타입 | 규칙 |
-| --- | --- | --- |
-| `matches` | array | 1개 이상 5000개 이하 |
-| `matches[].winnerId` | string | 공백 불가. 임의의 식별자 |
-| `matches[].loserId` | string | 공백 불가. `winnerId`와 달라야 함 |
-
-```json
-{"matches": [{"winnerId": "A", "loserId": "B"}, {"winnerId": "A", "loserId": "B"}]}
-```
-
-응답 `200` (`works`는 Rating 내림차순, 같으면 ID 오름차순):
-
-```json
-{"data": {
-  "matchCount": 2,
-  "works": [
-    {"workId": "A", "ratingMilli": 1030530, "points": 1030, "tier": "SILVER", "matchCount": 2, "wins": 2, "losses": 0},
-    {"workId": "B", "ratingMilli": 969470, "points": 969, "tier": "BRONZE", "matchCount": 2, "wins": 0, "losses": 2}
-  ],
-  "algorithmVersion": "elo-int-v1"
-}}
-```
-
-오류: `VALIDATION_FAILED`(400) 빈 목록·공백 ID, `INTERNAL_SERVER_ERROR`(500) `winnerId = loserId`인 행이 있을 때. 후자는 개발 도구라 별도 코드를 두지 않았다.
-
-### 11.6 검증에 쓰는 기준값
-
-페이지와 테스트가 대조하는 값이다. 하나라도 어긋나면 테이블이나 계산기가 바뀐 것이다.
-
-| 입력 | 기대값 | 출처 |
-| --- | --- | --- |
-| 1000/0경기 승, 1600/200경기 패 | +31019 / −15509 | 기술 스펙 4-2 실측 |
-| 동급 첫 경기 | +16000 / −16000 | K 32000 × 50% |
-| 19경기 vs 20경기 동급 | 승자 +16000 vs +8000 | K 경계 |
-| `diffPoints = 600` | 30653 ppm | 3.07% |
-| `diffPoints = 400` | 90909 ppm | 91:9 (기술 스펙 3-7) |
-| `diffPoints = 5000` | 9901 ppm, `clampedDiffPoints = 800` | 포화 |
-| 0점 승자에게 5점 패자가 패배 | 패자 after 0, delta −5000 | 하한 |
-| 1000.007 vs 1000.000 | 양쪽 `diffPoints = 0` | 0 방향 절단 |
-| 테이블 해시 | `9cc5b651…6cf5` | `EloParameters.V1` |
-
-## 12. 구현 완료 — local 전용 Play Session 검증 API
-
-커밋 계획 3번(Redis Play Session·Pair 저장소)과 5-1(실제 후보 조회)로 구현됐다. `RedisPlaySessionStore`, `PairDrawer`, 그리고 PostgreSQL의 공개 작품(`ACTIVE`, 비숨김, 대표 스타일 일치)을 읽는 `JdbcPairCandidateSource`·`JdbcArtworkSummaryLookup`을 쓴다. 가짜 후보는 없다. 이미지 URL은 artwork 모듈의 Presigned GET URL(10분)이며 응답마다 새로 발급한다. `@Profile("local")`이라 prod에는 등록되지 않는다. 인증은 필요 없고 `POST`에는 CSRF header가 필요하다. 개발 도구이므로 Pair 응답에 Rating·창작자를 그대로 노출한다. 업무 API의 블라인드 규칙(1절)과 다르다.
-
-구현 위치: `app/.../evaluation/dev/LocalPlaySessionTestController`, 어댑터 `app/.../evaluation/adapter/*`, 저장소 `modules/evaluation/.../session/*`, 추첨기 `.../pairing/*`, Lua `modules/evaluation/src/main/resources/redis/play/*.lua`.
-
-### 12.1 `GET /dev/play-test` — 공개
-
-검증 페이지 HTML. 투표자는 로드 시 `/dev/play/voters`로 채운 드롭다운에서 고른다(자유 입력이 아니다). 세션 시작, 다음 3쌍, 같은 요청 다시(복원 확인), 첫 Pair 소비, 같은 Pair 다시 소비(차단 확인), 완료, Redis 키 덤프, 분포 확인 버튼을 제공한다.
-
-### 12.2 `GET /dev/play/voters` — 공개
-
-투표자로 쓸 수 있는 `users.status = 'ACTIVE'` 사용자 목록(최대 50명). 검증 페이지가 로드 시 호출해 투표자 드롭다운을 채운다. 예전에는 페이지가 `userId`를 숫자 입력으로 받았고 기본값 `99`가 로컬 DB에 없어서, 선택 제출 시 `play_sessions.fk_play_sessions_user` 위반이 500으로 새어 나갔다.
-
-`ownedWorks`는 그 사용자가 가진 공개 작품 수다. 본인 작품은 후보에서 빠지므로 이 값이 큰 사용자를 투표자로 고르면 후보가 모자란다. 페이지는 오름차순으로 정렬해 보여 준다.
-
-응답 `200`:
-
-```json
-{"data": [{"userId": "2", "nickname": "관람객", "ownedWorks": 0},
-          {"userId": "1", "nickname": "로컬개발자", "ownedWorks": 11}]}
-```
-
-### 12.3 `GET /dev/play/candidates?styleTagId={tags.id}` — 공개
-
-스타일의 실제 후보. `artwork_ratings` 행이 없는 작품은 Rating 1000점·경기 0회다. 응답 `200`:
-
-```json
-{"data": [{"workId": "12", "creatorId": 4, "creatorNickname": "seed-3", "ratingPoints": 1000, "matchCount": 0,
-           "createdAt": "2026-09-15T05:10:00Z", "mediumUrl": "http://localhost:9000/aicc-artworks/works/…"}]}
-```
-
-### 12.4 `POST /dev/play/sessions` — CSRF
-
-Redis 세션을 만든다. DB는 쓰지 않는다.
-
-| 필드 | 규칙 |
-| --- | --- |
-| `userId` | 1 이상. `users`에 있는 `ACTIVE` 사용자여야 한다(없으면 `RESOURCE_NOT_FOUND` 404). 이 값과 같은 `creatorId`의 작품은 후보에서 빠진다 |
-| `styleTagId` | 1 이상. `tags.id`. 이 스타일의 공개 작품이 후보다 |
-| `mode` | `RECOMMENDED`, `RECENT`, `TOP` |
-| `targetPairs` | 양수 또는 `null`(계속) |
-
-```json
-{"userId": 2, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10}
-```
-
-응답 `201`:
-
-```json
-{"data": {"sessionId": "3f0c…", "userId": 2, "styleTagId": 1, "mode": "RECOMMENDED", "targetPairs": 10,
-  "donePairs": 0, "issuedPairs": 0, "status": "ACTIVE", "startedAt": "2026-09-15T04:10:00.123Z",
-  "queueLength": 0, "shownCount": 0, "ttlSeconds": 21600}}
-```
-
-필터 후 후보가 `draw.min-candidates`(8) 미만이면 `NOT_ENOUGH_ARTWORKS`(409)다. 로컬 DB에 작품이 적으면 `/dev/auth-test`의 업로드로 채운다.
-
-### 12.5 `GET /dev/play/sessions/{sid}` — 공개
-
-12.3과 같은 형식. 세션이 없으면 `VOTE_SESSION_EXPIRED`(410). `ttlSeconds`는 세션 Hash의 남은 TTL이다.
-
-### 12.6 `GET /dev/play/sessions/{sid}/next?count=3` — 공개
-
-큐의 미소비 Pair를 먼저 돌려주고 부족한 만큼만 새로 뽑아 발급한다. `count`는 1~`max-prefetch`(3)로 잘린다.
-
-처리: 세션 조회 → `COMPLETED`면 409 → `peek(count)` → 부족분은 `shownArtworkIds`와 `issuedPairs`로 `DrawContext`를 만들어 `PairDrawer.draw` → `issue`.
-
-응답 `200`:
-
-```json
-{"data": {"pairs": [
-  {"pairId": "Q3Zm…", "position": 0, "band": "NEAR", "goldStandard": false, "gapPoints": 42, "reused": false,
-   "a": {"workId": "12", "creatorId": 4, "creatorNickname": "밤바다", "ratingPoints": 1103, "matchCount": 17,
-         "mediumUrl": "http://…", "width": 1024, "height": 1536},
-   "b": {"workId": "31", "creatorId": 7, "creatorNickname": "도시산책", "ratingPoints": 1061, "matchCount": 30,
-         "mediumUrl": "http://…", "width": 1024, "height": 1024}}
-], "reusedCount": 0, "issuedCount": 3, "issueStatus": "ISSUED"}}
-```
-
-`issueStatus`는 발급을 시도했을 때 `ISSUED`, `QUEUE_FULL`, `TARGET_REACHED`, `SESSION_COMPLETED`, `SESSION_NOT_FOUND` 중 하나이고, 발급이 필요 없었으면 `NOT_NEEDED`다. 같은 요청을 다시 보내면 `reusedCount = 3`, `issuedCount = 0`이고 `pairId`가 같다.
-
-오류: `VOTE_SESSION_EXPIRED`(410), `VOTE_SESSION_COMPLETED`(409).
-
-### 12.7 `POST /dev/play/sessions/{sid}/pick` — CSRF
-
-선택을 제출한다. 업무 API `POST /api/play/{sid}/pick`(2.5절)과 같은 `VotePickService`를 호출하므로 실제 `votes` 행이 저장되고 두 작품의 Rating이 갱신된다. 개발 도구라 인증 대신 `userId`를 본문으로 받는다.
-
-```json
-{"userId": 7, "pairId": "Q3Zm…", "winnerId": 57, "elapsedMs": 2140}
-```
-
-응답 `200`:
-
-```json
-{"data": {
-  "voteId": "41", "donePairs": 1, "idempotent": false,
-  "winner": {"workId": "57", "outcome": "WIN",  "pointsBefore": 1000, "pointsAfter": 1016,
-             "deltaMilli": 16000,  "kFactorMilli": 32000, "matchCountAfter": 1},
-  "loser":  {"workId": "12", "outcome": "LOSS", "pointsBefore": 1000, "pointsAfter": 984,
-             "deltaMilli": -16000, "kFactorMilli": 32000, "matchCountAfter": 1}
-}}
-```
-
-같은 Pair를 같은 선택으로 다시 보내면 새 투표를 만들지 않고 `idempotent: true`와 기존 `voteId`를 돌려준다. 이때 `winner`, `loser`는 null이다. 다른 선택으로 다시 보내면 `PAIR_ALREADY_ANSWERED`(409)다. 그 밖의 오류는 업무 API와 같다(2.5절 표).
-
-### 12.8 `POST /dev/play/sessions/{sid}/complete` — CSRF
-
-업무 API 2.6과 같은 `PlayFinishService`를 호출한다. Redis 세션 정리뿐 아니라 `play_sessions` 행의
-`status`·`finished_at`·`reward_claim_id`까지 갱신되고 보상이 한 번 청구된다. 개발 도구라 인증 대신
-`userId`를 본문으로 받는다.
-
-```json
-{"userId": 2}
-```
-
-응답 `200`:
-
-```json
-{"data": {"pairsDone": 1, "withheldReason": "REWARD_NOT_CONNECTED",
-  "picked": [{"workId": "12", "thumbUrl": "http://…", "creatorNickname": "밤바다", "rating": null}],
-  "redisStatus": "COMPLETED",
-  "db": {"playSessionId": "7", "status": "COMPLETED", "completedPairs": 1,
-         "finishedAt": "2026-09-16T05:12:00Z", "rewardClaimId": "3"}}}
-```
-
-`redisStatus`와 `db`를 나란히 싣는다. 둘이 어긋나면 페이지가 바로 알려 준다. `db`가 null이면 pick이
-0건이어서 행이 없는 것이며(설계상 정상), 이때 `withheldReason`도 null이다.
-
-멱등이다. 다시 호출해도 `reward_claim_id`가 새로 발급되지 않는다. 남의 세션이면 `FORBIDDEN`(403),
-Redis 세션과 DB 행이 모두 없으면 `VOTE_SESSION_EXPIRED`(410)다.
-
-이 endpoint는 커밋 3에서 Redis만 정리하도록 만들었고, 커밋 6에서 업무 `finish`가 생긴 뒤에도
-그대로여서 페이지로 완료해도 DB가 `IN_PROGRESS`로 남아 있었다. 검수에서 발견해 고쳤다.
-
-### 12.9 `GET /dev/play/sessions/{sid}/keys` — 공개
-
-세션 Hash, 큐 List, 노출 Set, 큐에 남은 Pair Hash들의 존재·타입·TTL·크기.
-
-```json
-{"data": [
-  {"key": "aicc:play:session:3f0c…", "type": "hash", "exists": true, "ttlSeconds": 21598, "size": 9},
-  {"key": "aicc:play:session:3f0c…:queue", "type": "list", "exists": true, "ttlSeconds": 21598, "size": 3},
-  {"key": "aicc:play:session:3f0c…:shown", "type": "set", "exists": true, "ttlSeconds": 21598, "size": 6},
-  {"key": "aicc:play:pair:Q3Zm…", "type": "hash", "exists": true, "ttlSeconds": 21598, "size": 7}
-]}
-```
-
-### 12.10 `POST /dev/play/distribution` — CSRF
-
-Redis를 쓰지 않고 스타일의 실제 후보로 추첨기만 돌려 구간 비율과 골드 스탠다드 위치를 집계한다.
-
-```json
-{"styleTagId": 1, "sessions": 200, "pairsPerSession": 10, "seed": 2026}
-```
-
-응답 `200`. `goldPositionsInBlock`의 키는 블록 내 0 기반 위치이며 전부 2~8이어야 한다.
-
-```json
-{"data": {"candidateCount": 40, "totalPairs": 2000, "bands": {"NEAR": 1412, "MID": 398, "FAR": 190}, "goldPairs": 190,
-  "goldPositionsInBlock": {"2": 31, "3": 27, "4": 25, "5": 29, "6": 24, "7": 28, "8": 26}}}
-```
-
-### 12.11 검증에 쓰는 기준
-
-| 확인 | 기대 |
-| --- | --- |
-| 세션 생성 직후 `ttlSeconds` | 21600 근처 |
-| `next` 두 번 | 두 번째는 `reusedCount = 3`, `issuedCount = 0`, 같은 `pairId` |
-| 첫 Pair `pick` 두 번 | 첫 번째 `idempotent: false`, 두 번째 `idempotent: true`, `donePairs = 1` |
-| 동급 첫 경기 `pick` | 승자 `deltaMilli` 16000, 패자 −16000, K 32000 |
-| 제출 후 `next` | `reusedCount = 2`, `issuedCount = 1` |
-| `targetPairs = 2`에서 `next?count=3` | `issuedCount = 2` |
-| `complete` 두 번 | `COMPLETED` 후 `ALREADY_COMPLETED`, 이후 `next`는 409, TTL ≤ 600 |
-| 분포 200세션 | NEAR 60~80%, MID 10~30%, FAR 5~15%, 골드 위치 전부 2~8 (후보가 적으면 구간이 넓혀져 비율이 어긋날 수 있다) |
-| 같은 작품 재노출 | 한 세션의 `next` 결과에 같은 `workId`가 두 번 나오지 않음 |
+| `GET /dev/auth-test` | `/api/auth/**`, `/api/users/me`, `/api/styles`, `/api/works/**` | 로그인, 사용자 조회·수정, 작품 업로드·조회 |
+| `GET /dev/blockchain-test` | `/api/users/me`, `PATCH /api/users/me/wallet` | MetaMask 주소 확인, 지갑 저장과 가입 보상 요청 |
+| `GET /dev/play-test` | `/api/play/availability`, `today`, `start`, `{sid}/next`, `{sid}/pick`, `{sid}/finish` | 실제 투표, Rating 갱신, 세션 완료와 블록체인 보상 |
+
+Rating과 Ranking은 `GET /api/works/{workId}/rating`, `GET /api/rankings/works`, `GET /api/rankings/creators`, `GET /api/rankings/me`로 확인한다. Redis 키·Pair 내부값·추첨 분포를 직접 노출하던 `/dev/play/**`와 임의 Elo 값을 계산하던 `/dev/rating/**`는 운영 흐름을 우회하므로 제공하지 않는다.

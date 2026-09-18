@@ -199,7 +199,7 @@ class PlayFinishApiTests {
 	 * `reward_claim_id`가 하나여야 한다.
 	 */
 	@Test
-	void claimsTheRewardOnceUnderConcurrentFinish() throws Exception {
+	void keepsOneRewardClaimUnderConcurrentFinish() throws Exception {
 		Session session = startSessionWithPair();
 		pick(session, artworkA);
 
@@ -218,8 +218,8 @@ class PlayFinishApiTests {
 			assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
 		}
 
-		// 보상 청구는 정확히 한 번. 멱등키도 하나만 남는다.
-		verify(rewardPort, times(1)).requestSessionReward(anyLong(), anyLong(), anyInt());
+		// 두 요청 모두 같은 claim의 상태를 조회하지만, 멱등키는 하나만 남는다.
+		verify(rewardPort, times(2)).requestSessionReward(anyLong(), anyLong(), anyInt());
 		assertThat(rewardClaimId()).isNotNull();
 		assertThat(sessionStatus()).isEqualTo("COMPLETED");
 	}

@@ -119,6 +119,15 @@ fi
 log "데이터 계층 확인 (${BASE_SERVICES})"
 compose_deploy up -d --no-deps $BASE_SERVICES
 
+# MinIO 버킷이 없으면 업로드가 NoSuchBucket 으로 실패한다.
+# 컨테이너는 정상이고 헬스체크도 통과하므로 기능을 써보기 전까지 드러나지 않는다.
+#
+# minio-init 은 profiles: ["init"] 이라 위 `up` 으로는 뜨지 않는다.
+# 일회성 작업이라 BASE_SERVICES 에 넣으면 health-check 가 "exited" 를 장애로 본다.
+# -T 는 TTY 할당을 끈다 — Jenkins 에는 TTY 가 없어 빼면 실패한다.
+log 'MinIO 버킷 확인'
+compose_deploy --profile init run --rm -T minio-init
+
 # .env 가 바뀌었을 때, 이번에 교체하지 않은 앱 컨테이너도 새 값으로 다시 만든다.
 # 인자로 "방금 교체한 서비스 목록"을 받아 중복 재생성을 피한다.
 apply_env_to_stale() {
@@ -162,6 +171,7 @@ log "롤백 지점 기록: ${STATE_FILE}"
 deployed=''
 for svc in $SERVICES; do
     service_exists "$svc" || { warn "$svc: Dockerfile 없음 — 건너뜀"; continue; }
+    deployable_here "$svc" || { warn "$svc: ${ENV_NAME} 스택에는 배포하지 않는 서비스다 — 건너뜀"; continue; }
 
     # 빌드가 실제로 이미지를 만들었는지 확인한다.
     # 없는 이미지를 태그에 적으면 compose 가 레지스트리에서 pull 을 시도하다 실패한다.

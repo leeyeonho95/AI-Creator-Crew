@@ -6,7 +6,7 @@ import java.time.ZoneOffset;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-import com.ssafy.aicc.blockchain.application.BlockchainSubmissionTransaction.SubmissionPreparation;
+import com.ssafy.aicc.blockchain.application.BlockchainSubmissionTransaction.AccruedRewardPreparation;
 import com.ssafy.aicc.blockchain.client.AccruedRewardRequest;
 import com.ssafy.aicc.blockchain.client.ChainListenerClient;
 import com.ssafy.aicc.blockchain.client.ChainListenerException;
@@ -34,7 +34,7 @@ public class AccruedRewardSubmissionService {
 	}
 
 	public AccruedRewardSubmission submit(String requestId) {
-		SubmissionPreparation preparation = submissionTransaction
+		AccruedRewardPreparation preparation = submissionTransaction
 				.prepareAccruedReward(requestId, properties.chainId());
 		try {
 			ListenerSubmissionResponse response = chainListenerClient.claimAccruedReward(

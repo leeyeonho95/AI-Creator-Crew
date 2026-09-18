@@ -24,7 +24,7 @@ public class WalletLinkService {
 	}
 
 	@Transactional
-	public void link(Long userId, String rawWalletAddress) {
+	public String link(Long userId, String rawWalletAddress) {
 		String walletAddress = normalize(rawWalletAddress);
 		User user = userRepository.findByIdForWalletUpdate(userId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHENTICATED));
@@ -33,7 +33,7 @@ public class WalletLinkService {
 			throw new BusinessException(CommonErrorCode.FORBIDDEN);
 		}
 		if (walletAddress.equals(user.getWalletAddress())) {
-			return;
+			return walletAddress;
 		}
 		if (user.getWalletAddress() != null) {
 			throw new BusinessException(IdentityErrorCode.WALLET_MISMATCH);
@@ -48,6 +48,7 @@ public class WalletLinkService {
 		} catch (DataIntegrityViolationException conflict) {
 			throw new BusinessException(IdentityErrorCode.WALLET_ALREADY_LINKED);
 		}
+		return walletAddress;
 	}
 
 	private String normalize(String walletAddress) {
