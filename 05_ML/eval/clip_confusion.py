@@ -27,6 +27,16 @@ SAMPLES = pathlib.Path(__file__).parent / "samples"
 # street(거리) 와 robot(로봇) 은 뺐다. 정답이 하나로 안 떨어진다 —
 # 거리는 여행·풍경과 건축·인테리어 둘 다 맞고, 로봇은 캐릭터·크리처인지 그 외인지 애매하다.
 # **애매한 걸 정답이라 우기면 측정이 거짓말을 한다.**
+# 분위기는 **화풍에서 옮겨 온 둘만** 정답을 안다. style-7/8 로 주문해 만든 그림이
+# 그대로 사이버·빈티지 무드의 표본이 된다 — 폴더가 곧 라벨이다.
+#
+# 감정 7개(평온·따뜻·활기·웅장·몽환·쓸쓸·긴장)는 **라벨이 없어 못 잰다.**
+# 재려면 사람이 보고 달아야 하고, 그것도 보는 사람마다 갈린다.
+MOOD_TRUTH = {
+    "style-7": "mood-9",       # 사이버·미래적
+    "style-8": "mood-8",       # 빈티지·레트로
+}
+
 SUBJECT_TRUTH = {
     "cat": "subject-4",        # 반려동물·생물
     "portrait": "subject-1",   # 인물·프로필
@@ -89,17 +99,30 @@ def main():
     ap.add_argument("--model", default="openai/clip-vit-large-patch14")
     ap.add_argument("--axis", default="style", choices=list(T.AXES))
     ap.add_argument("--ensemble", action="store_true", help="문장을 템플릿으로 늘린다")
+    # 항목을 빼면 나머지가 좋아지는지 본다. taxonomy 를 고치지 않고 재볼 수 있어야
+    # 「빼는 게 맞나」를 싸게 시험할 수 있다. 뺀 항목의 표본도 같이 제외한다 —
+    # 정답 칸이 없어진 그림을 채점에 넣으면 숫자가 거짓말을 한다.
+    ap.add_argument("--exclude", default="", help="뺄 코드, 쉼표로 (예: style-7,style-8)")
     a = ap.parse_args()
 
     ax = T.AXES[a.axis]
     assert ax.entries, "%s 축은 어휘가 비어 있다" % a.axis
-    codes = [e.code for e in ax.entries]
-    ko = {e.code: e.ko for e in ax.entries}
+    drop = {c.strip() for c in a.exclude.split(",") if c.strip()}
+    unknown = drop - {e.code for e in ax.entries}
+    assert not unknown, "모르는 코드: %s" % unknown
+    entries = [e for e in ax.entries if e.code not in drop]
+    codes = [e.code for e in entries]
+    ko = {e.code: e.ko for e in entries}
+    if drop:
+        print("제외: %s" % ", ".join(sorted(drop)))
 
     # 화풍은 **폴더 이름**, 주제는 **파일 이름**이 정답이다
     if a.axis == "style":
         truth_of = lambda f: f.parent.name
         files = sorted(p for c in codes for p in (SAMPLES / c).glob("*.png"))
+    elif a.axis == "mood":
+        truth_of = lambda f: MOOD_TRUTH[f.parent.name]
+        files = sorted(p for c in MOOD_TRUTH for p in (SAMPLES / c).glob("*.png"))
     else:
         truth_of = lambda f: SUBJECT_TRUTH[f.stem]
         files = sorted(p for p in SAMPLES.rglob("*.png") if p.stem in SUBJECT_TRUTH)
@@ -115,7 +138,7 @@ def main():
         npr = 0
         # SigLIP 은 텍스트를 고정 길이로 채워야 한다. padding=True 면 결과가 망가진다
         pad = "max_length" if "siglip" in a.model.lower() else True
-        for e in ax.entries:
+        for e in entries:
             ps = prompts_for(e, a.ensemble)
             npr += len(ps)
             b = proc(text=ps, return_tensors="pt", padding=pad).to(dev)
@@ -124,7 +147,7 @@ def main():
             vecs.append(v.mean(dim=0, keepdim=True))
         txt = torch.cat(vecs)
         txt = txt / txt.norm(dim=-1, keepdim=True)
-    print("분류 문장 %d개 (항목당 평균 %.0f)" % (npr, npr / len(ax.entries)))
+    print("분류 문장 %d개 (항목당 평균 %.0f)" % (npr, npr / len(entries)))
 
     from PIL import Image
     n = len(codes)
@@ -144,7 +167,7 @@ def main():
         conf[codes.index(truth)][codes.index(pred)] += 1
         if pred != truth:
             # 주제 축에서는 「어느 화풍의 그림이 틀렸나」가 알고 싶은 것이다
-            tag = f.stem if a.axis == "style" else f.parent.name
+            tag = f.stem if a.axis != "subject" else f.parent.name
             wrong.append((tag, truth, pred, float(probs.max())))
 
     # ── 혼동표 ──────────────────────────────────────────────
