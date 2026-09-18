@@ -5,10 +5,21 @@ GPU 서버(교육망)와 EC2 는 **EC2 → GPU 방향이 막혀 있다**(`Connec
 터널이 끊겨도 요청은 큐에 쌓였다가 이어서 처리된다 — 생성은 초 단위가 아니라 **8.6초**라 이 점이 중요하다.
 
 ```
-Spring --HTTP--> AI 게이트웨이(EC2) --(gpu_queue)--> RabbitMQ --[SSH 터널]--> GPU 워커
-                                                                                │
-Spring <--콜백-- AI 게이트웨이 <--(gpu_result_queue)-- RabbitMQ <---------------┘
+Spring --(gpu_queue)--> RabbitMQ --[SSH 터널]--> GPU 워커
+                                                   │  http://127.0.0.1:8000
+                                                   ▼
+                                          FastAPI (태깅·코칭·생성)
+                                                   │  이미지는 MinIO 로
+Spring <--(gpu_result_queue)-- RabbitMQ <──────────┘
 ```
+
+> **중간에 게이트웨이를 두지 않는다.** Spring 이 두 큐를 직접 쓴다
+> (`spring-boot-starter-amqp`). 릴레이를 하나 끼우면 결과가 한 홉 더 가고, 콜백이
+> 실패했을 때를 위한 재시도·DLQ 를 따로 짜야 한다. Spring 이 직접 소비하면
+> **DB 커밋 뒤에 ack** 하면 되므로 유실 처리가 구조적으로 사라진다.
+> FastAPI(05_ML)는 AI 추론만 맡는다 — 세션 인증·토큰 원장·체인은 Spring 의 것이다.
+>
+> 2026-09-18 정정. 그 전 판에는 EC2 에 FastAPI 게이트웨이를 두는 그림이 있었다.
 
 ---
 
@@ -16,8 +27,8 @@ Spring <--콜백-- AI 게이트웨이 <--(gpu_result_queue)-- RabbitMQ <--------
 
 | | 이름 | 누가 |
 |---|---|---|
-| 작업 | `gpu_queue` | 게이트웨이가 넣고, GPU 워커가 꺼낸다 |
-| 결과 | `gpu_result_queue` | GPU 워커가 넣고, 게이트웨이가 꺼낸다 |
+| 작업 | `gpu_queue` | **Spring 이 넣고**, GPU 워커가 꺼낸다 |
+| 결과 | `gpu_result_queue` | GPU 워커가 넣고, **Spring 이 꺼낸다** |
 
 둘 다 `durable`. 결과 메시지는 `delivery_mode=2` 라 브로커가 재시작해도 남는다.
 `correlation_id` 에 `job_id` 를 실어 보내면 그대로 되돌려준다.
@@ -29,7 +40,7 @@ Spring <--콜백-- AI 게이트웨이 <--(gpu_result_queue)-- RabbitMQ <--------
 
 ---
 
-## 2. 작업 메시지 (게이트웨이 → 워커)
+## 2. 작업 메시지 (Spring → 워커)
 
 ```json
 {
@@ -66,6 +77,7 @@ GPU 는 그걸 전부 태운다. **시작 직전에 한 번 보는 것이 유일
 | `coach.classify` | 답변 한 줄을 A/B/C/D 로 |
 | `coach.subject_count` | 주어를 개수에 맞춰 다시 옮김 |
 | `coach.assemble` | 최종 프롬프트 조립 (LLM 안 부름) |
+| `meta.models` | 생성 모델 카탈로그 — 비율·해상도·고정값·**가중치 준비 여부** |
 | `meta.vocabulary` | 닫힌 어휘 전체 (Tag 테이블 채울 때) |
 | `meta.taxonomy` | 코칭 기준·선택지 |
 | `meta.dictionary` | 코칭 상수 전체 |
@@ -85,7 +97,7 @@ GPU 는 그걸 전부 태운다. **시작 직전에 한 번 보는 것이 유일
 
 ---
 
-## 4. 결과 메시지 (워커 → 게이트웨이)
+## 4. 결과 메시지 (워커 → Spring)
 
 ```json
 {
@@ -122,8 +134,16 @@ GPU 는 그걸 전부 태운다. **시작 직전에 한 번 보는 것이 유일
 
 ## 5. 이미지는 큐로 다니지 않는다
 
-1024×1024 PNG 한 장이 2MB 가까이 되고 base64 로 감싸면 1.37배가 된다.
-그게 큐에 쌓이면 **브로커 메모리가 먼저 죽는다.** 메시지에는 키만 싣는다.
+실측이다. 1024² PNG 한 장이 **1,275,519 B** 이고 base64 로 감싸면 **1.33배**(1,700,692 B),
+JSON 메시지로는 **1,700,791 B** 가 된다. 지금 설계의 결과 메시지는 **544 B** 이므로
+**3,126배**다. AMQP 프레임도 13개로 쪼개진다(frame_max 128KB).
+
+대역폭이 문제가 아니다 — 터널은 15~19MB/s 라 1.3MB 가 70ms 에 간다. 문제는 이것들이다:
+**브로커 메모리 워터마크를 넘기면 `connection.blocked` 으로 발행자가 전부 멈춘다**
+(이미지와 무관한 태깅·코칭까지). 밀린 작업 100건이 54KB 대신 **170MB** 가 된다.
+ack 를 한 번 놓치면 1.7MB 를 다시 나른다. 그리고 브라우저가 캐시할 수 없다.
+
+메시지에는 키만 싣는다.
 
 ### 생성 — `image.generate`
 
@@ -132,8 +152,14 @@ GPU 는 그걸 전부 태운다. **시작 직전에 한 번 보는 것이 유일
   "deadline_at": 1789700000000,
   "output_key": "works/42/3f2a….png",
   "payload": { "prompt": "a watercolor cat, soft light", "negative_prompt": "",
-               "width": 1024, "height": 1024, "steps": 20, "cfg_scale": 7.0, "seed": -1 } }
+               "model_id": "sdxl-base", "aspect": "16:9", "resolution": 1024,
+               "seed": -1 } }
 ```
+
+**치수·스텝·cfg 는 보내지 않는다.** `model_id`·`aspect`·`resolution` 만 주면 AI 서버의
+레지스트리가 정한다 — 표가 두 곳에 있으면 한쪽만 고쳤을 때 티가 안 난다.
+같은 표가 `GET /models` 로도 나간다. (`width`/`height`/`steps` 를 직접 주는 경로는
+시험용으로 남아 있다.)
 
 `prompt` 는 **영어**다. 한국어는 `coach.*` 가 먼저 옮긴다.
 `seed` 가 `-1` 이면 무작위이고, 결과에 실제 쓴 값이 담겨 온다 — **그 값을 그대로 넣으면 재현된다.**
@@ -223,7 +249,7 @@ FE 의 「시간이 너무 오래 걸립니다. **토큰은 곧 돌아옵니다*
 환경변수는 `~/server/.env` 한 곳이다. 셸에서 준 값이 파일보다 우선한다 —
 `MODEL_BACKEND=mock ~/server/run-ai.sh` 로 모델 없이 띄울 수 있다.
 
-### 게이트웨이 없이 왕복 시험
+### Spring 없이 왕복 시험
 
 ```bash
 python tools/mqprobe.py --type ops.health
@@ -235,8 +261,17 @@ python tools/mqprobe.py --type image.generate --prompt "a cat" --seed 42 \
 
 ## 8. BE 가 해야 할 것
 
-1. **`gpu_result_queue` 생성.** 워커 계정은 큐를 만들 권한이 없다
-   (`rabbitmqctl set_permissions -p / gpuworker '^gpu_' '^gpu_' '^gpu_'` 로 열거나 인프라가 미리 만든다)
+1. **`gpu_result_queue` 생성.** 큐의 소유자는 EC2 다 (워커는 `DECLARE_QUEUES=0`).
+
+   워커 계정 권한은 이렇게 준다:
+   ```bash
+   sudo rabbitmqctl set_permissions -p / gpuworker \
+     '^gpu_' '^(gpu_.*|amq[.]default)$' '^gpu_'
+   ```
+   ⚠️ **write 를 `^gpu_` 로만 주면 발행이 전부 막힌다.** 기본 exchange 로 발행할 때
+   RabbitMQ 는 큐가 아니라 **`amq.default` exchange 의 write** 를 검사한다.
+   실제로 이 함정을 한 번 밟았다 — 거부 메시지가
+   `write access to exchange 'amq.default' refused` 로 나온다.
 2. **`deadline_at` 을 항상 채워 보낸다** (§2 의 ⚠️)
 3. **`output_key` 를 BE 가 정한다.** `works/{creatorId}/{jobId}.png` 권장 —
    기존 업로드 키 규약과 같은 모양이고, 재배달돼도 덮어써 멱등하다

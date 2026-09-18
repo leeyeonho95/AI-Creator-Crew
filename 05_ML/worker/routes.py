@@ -26,6 +26,7 @@ ROUTES = {
     "coach.assemble":      ("POST", "/coach/assemble",      "json"),
 
     # 사전 — BE 가 받아서 캐시한다. 매 요청마다 큐를 타면 안 된다
+    "meta.models":         ("GET",  "/models",              "params"),
     "meta.vocabulary":     ("GET",  "/vocabulary",          "params"),
     "meta.taxonomy":       ("GET",  "/coach/taxonomy",      "params"),
     "meta.dictionary":     ("GET",  "/coach/dictionary",    "params"),
