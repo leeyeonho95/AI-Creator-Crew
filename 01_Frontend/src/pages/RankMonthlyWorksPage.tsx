@@ -40,9 +40,17 @@ export default function RankMonthlyWorksPage() {
         />
       ) : (
         <>
-          {/* 1위부터 끝까지 한 격자다. 시상대를 따로 세웠더니 위아래가
-              서로 다른 화면처럼 보였다 — RankGrid 주석 참조 */}
-          <RankGrid items={rows} />
+          {/* 월별은 **그 달에 받은 표**로 줄을 세운다. 누적 레이팅이 아니다 —
+              칸 이름을 누적과 같이 두면 같은 값을 센 것처럼 읽힌다 */}
+          <RankGrid
+            items={rows.map((r) => ({
+              ...r,
+              stats: [
+                { label: '표', value: r.votes.toLocaleString() },
+                { label: '경기', value: `${r.matches}` },
+              ],
+            }))}
+          />
 
           {rank.hasNextPage && (
             <button

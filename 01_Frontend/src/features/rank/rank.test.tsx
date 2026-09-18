@@ -108,20 +108,23 @@ describe('§6.4 · §6.6 집계 규칙', () => {
 })
 
 describe('SC-17 랭킹 화면', () => {
-  it('상위 3작은 시상대, 4위부터는 등수가 걸린 격자다', async () => {
+  it('상위 3작은 시상대, 4위부터는 칸을 맞춘 목록이다', async () => {
     renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
     const works = await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
-    // 시상대 3 + 그 아래 격자
+    // 시상대 3 + 그 아래 목록
     expect(works.length).toBeGreaterThan(3)
-    // 등수는 1위부터 빠짐없이 이어진다 — 격자가 순서를 안 뒤집는다
+    // 등수는 1위부터 빠짐없이 이어진다 — 목록이 순서를 안 뒤집는다
     const ranks = works.map((img) => Number(img.getAttribute('alt')!.replace('위 작품', '')))
     expect(ranks).toEqual(ranks.map((_, i) => i + 1))
 
-    // 표가 아니다. 순위·창작자·레이팅·경기·승률 일곱 조각을 걷어냈다
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.queryByText('승률')).toBeNull()
-    expect(screen.queryByText('경기')).toBeNull()
+    /* **세는 값은 정렬 기준만 남긴다.** 창작자는 다른 탭 얘기라 여기 없다.
+       누적은 레이팅으로 줄을 세우므로 레이팅·경기·승률이 그 근거다 */
+    expect(screen.getByText('레이팅')).toBeInTheDocument()
+    expect(screen.queryByText('창작자 랭킹')).toBeNull()
+    for (const nick of ['밤의결', '무명', '오후네시']) {
+      expect(screen.queryByText(nick)).toBeNull()
+    }
   })
 
   it('「전체」가 없다 — 스타일이 항상 하나 골라져 있다', async () => {

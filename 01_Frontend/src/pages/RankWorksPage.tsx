@@ -35,9 +35,25 @@ export default function RankWorksPage() {
         />
       ) : (
         <>
-          {/* 1위부터 끝까지 한 격자다. 시상대를 따로 세웠더니 위아래가
-              서로 다른 화면처럼 보였다 — RankGrid 주석 참조 */}
-          <RankGrid items={rows} />
+          {/* **세는 값은 화면이 정한다.** 누적은 레이팅으로 줄을 세우므로
+              레이팅이 첫 칸이고, 경기와 승률이 그 근거다 */}
+          <RankGrid
+            items={rows.map((r) => ({
+              ...r,
+              stats: [
+                { label: '레이팅', value: r.rating.toLocaleString() },
+                { label: '경기', value: `${r.matchCount}` },
+                {
+                  label: '승률',
+                  value: r.winRate === null ? '—' : `${Math.round(r.winRate * 100)}%`,
+                  // 반을 넘겼는지가 한눈에 보여야 한다. 작품 상세와 같은 규칙
+                  ...(r.winRate === null
+                    ? {}
+                    : { tone: r.winRate >= 0.5 ? ('ok' as const) : ('alert' as const) }),
+                },
+              ],
+            }))}
+          />
 
           {rank.hasNextPage && (
             <button
