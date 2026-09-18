@@ -12,12 +12,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { parseMatchesCsv } = require("../lib/csv");
+const { parseMatchesCsv, COLUMNS } = require("../lib/csv");
 const { recompute } = require("../lib/recompute");
 const { rankingPreimage } = require("../lib/ranking");
 const { voteCounts, countsByWork, badgeList, BADGE_TOP_RATIO } = require("../lib/badges");
 
 const GOLDEN = path.join(__dirname, "fixtures", "golden.csv");
+const HEAD = COLUMNS.join(",");
 const golden = () => recompute(parseMatchesCsv(fs.readFileSync(GOLDEN, "utf8")));
 
 /* ── 보조 지표 (순위에는 안 쓴다) ────────────────────────── */
@@ -42,12 +43,18 @@ test("표의 총합은 경기 수와 같다 — 무승부가 없으므로", () =
 
 /* ── 배지 ────────────────────────────────────────────────── */
 
-test("★ badgeList 는 rankingHash 의 원문을 그대로 쓴다", () => {
+test("★ badgeList 는 rankingHash 의 원문 순서를 바꾸지 않는다", () => {
   const c = golden();
   const { sorted } = badgeList(c.ranked);
 
-  // 같은 배열이어야 한다. 다시 정렬하면 봉인된 순서와 어긋날 여지가 생긴다.
-  assert.equal(sorted, c.ranked);
+  /* 순서가 같은가를 본다. 참조가 같은지(assert.equal)는 보지 않는다 —
+     값이 같은 새 배열을 돌려줘도 이 약속은 깨지지 않아야 한다.
+     잡으려는 것은 「다시 정렬」이지 「복사」가 아니다. (이연호님 지적, 2026-09-18) */
+  assert.deepEqual(
+    sorted.map((r) => r.workId),
+    c.ranked.map((r) => r.workId),
+  );
+  // 원문이 같으면 rankingHash 도 같다 — 봉인값과 대조할 수 있다는 뜻
   assert.equal(rankingPreimage(sorted), rankingPreimage(c.ranked));
 });
 
@@ -122,4 +129,51 @@ test("순위 대상은 그 시즌 20경기 이상이다", () => {
       `작품 ${r.workId} 가 20경기 미만인데 순위에 있다`,
     );
   }
+});
+
+
+/* ★ 20회 임계값이 배지를 실제로 막는가.
+ *
+ * 시연 데이터는 그 달 최소 경기가 24회라 20회 미만이 0개다. 세 시즌 모두
+ * 60/60 이 랭킹 대상이라 **이 규칙이 한 번도 돌지 않았다.** 「상위 10%」만 보는
+ * 테스트는 임계값을 지워도 통과한다. (이연호님 지적, 2026-09-18)
+ *
+ * 그래서 **레이팅이 1위인데 경기가 20회 미만인 작품**을 만들어 넣는다.
+ * 임계값이 없으면 그 작품이 1위 배지를 받는다. */
+test("★ 20회 미만은 레이팅이 1위여도 배지를 받지 못한다", () => {
+  const rows = [];
+  let id = 1;
+  let at = 1700000000;
+  const play = (a, b, n, choice) => {
+    for (let i = 0; i < n; i++) {
+      rows.push(`${id},${a},${b},${typeof choice === "function" ? choice(i) : choice},${at}`);
+      id += 1;
+      at += 60;
+    }
+  };
+
+  play(1, 2, 20, (i) => i % 2); // 1 vs 2 를 20경기 번갈아 — 둘 다 20경기
+  play(2, 3, 15, 1); // 2 vs 3 을 15경기, 3 이 전승 — 3 은 레이팅 최상위지만 15경기
+
+  const c = recompute(parseMatchesCsv([HEAD, ...rows].join("\n")));
+  const counts = countsByWork(c.normalized);
+  const rating = new Map(c.ratings.map((r) => [String(r.workId), BigInt(r.ratingMilli)]));
+
+  // 전제 — 3번이 경기는 적은데 레이팅은 제일 높다
+  assert.equal(counts.get("3").matches, 15);
+  assert.ok(counts.get("1").matches >= 20 && counts.get("2").matches >= 20);
+  assert.ok(
+    rating.get("3") > rating.get("1") && rating.get("3") > rating.get("2"),
+    "3번이 레이팅 1위여야 이 테스트가 의미 있다",
+  );
+
+  // 순위 대상에서 빠지고
+  assert.ok(!c.ranked.some((r) => String(r.workId) === "3"), "15경기짜리가 순위 대상에 남아 있다");
+
+  // 배지도 못 받는다
+  const { badges } = badgeList(c.ranked);
+  assert.ok(
+    !badges.some((b) => String(b.workId) === "3"),
+    "레이팅 1위지만 20회 미만인 작품이 배지를 받았다",
+  );
 });
