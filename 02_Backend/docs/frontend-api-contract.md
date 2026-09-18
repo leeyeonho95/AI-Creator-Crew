@@ -111,6 +111,8 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
    → Backend가 객체와 이미지 조건을 검증하고 ACTIVE로 전환
 ```
 
+PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/upload-url`을 호출해 같은 작품과 object key의 URL을 다시 발급받는다. 이때 `POST /api/works`를 다시 호출해 새 Pending 작품을 만들지 않는다. PUT은 성공했지만 완료 요청만 늦어진 경우에는 URL을 재발급하지 않고 기존 `upload-complete`를 그대로 호출할 수 있다.
+
 등록 준비 응답 예시:
 
 ```json

@@ -131,6 +131,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부. Rating·경기 수·승률·스타일 순위 포함(커밋 7-5) |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
+| 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
@@ -378,9 +379,15 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 `promptVisibility`는 `PUBLIC`, `FOR_SALE`, `PRIVATE` 중 하나다. `FOR_SALE`일 때만 `promptPriceRaw`에 양의 정수 문자열을 넣는다. 보조 Style은 최대 2개, Hashtag는 최대 10개다. 파일은 PNG, JPEG, WebP만 허용하며 최대 10MB다.
 
+#### `POST /api/works/{workId}/upload-url`
+
+작품 소유자와 CSRF header가 필요하다. `UPLOAD_PENDING` 작품의 기존 object key와 선언한 Content-Type을 재사용해 15분 동안 유효한 Presigned PUT URL을 다시 발급하고 `upload_expires_at`을 갱신한다. 요청 body는 없으며 응답 구조는 `POST /api/works`의 업로드 준비 응답과 같다. URL이 만료됐거나 PUT이 실패한 경우 새 작품을 만들지 않고 이 API로 같은 `workId`의 업로드를 재시도한다.
+
+이미 `ACTIVE`인 작품은 `409 UPLOAD_ALREADY_COMPLETED`, 그 밖의 재발급 불가능 상태는 `409 UPLOAD_NOT_REFRESHABLE`을 반환한다. 작품이 없거나 다른 사용자의 작품이면 `404 RESOURCE_NOT_FOUND`다.
+
 #### `POST /api/works/{workId}/upload-complete`
 
-작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ACTIVE`로 전환한다. 같은 요청을 이미 활성화된 작품에 다시 보내면 기존 완료 응답을 반환한다.
+작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ACTIVE`로 전환한다. 같은 요청을 이미 활성화된 작품에 다시 보내면 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
 
 ```json
 {
