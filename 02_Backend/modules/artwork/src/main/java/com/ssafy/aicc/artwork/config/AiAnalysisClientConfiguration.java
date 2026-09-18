@@ -44,6 +44,11 @@ public class AiAnalysisClientConfiguration {
 		}
 		validatePositiveDuration(properties.connectTimeout(), "ML_CONNECT_TIMEOUT");
 		validatePositiveDuration(properties.readTimeout(), "ML_READ_TIMEOUT");
+		if (properties.vocabulary() == null) {
+			throw new IllegalStateException("AI vocabulary configuration is required");
+		}
+		validatePositiveDuration(properties.vocabulary().syncDelay(), "AI_VOCABULARY_SYNC_DELAY");
+		validatePositiveDuration(properties.vocabulary().initialDelay(), "AI_VOCABULARY_INITIAL_DELAY");
 		if (properties.allowMockResults() && !environment.acceptsProfiles(Profiles.of("local"))) {
 			throw new IllegalStateException("ML_ALLOW_MOCK_RESULTS can only be enabled with the local profile");
 		}

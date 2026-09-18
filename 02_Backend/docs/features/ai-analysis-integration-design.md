@@ -189,6 +189,9 @@ FastAPI가 닫힌 어휘의 정본이다. Spring은 응답을 별도 동기화 �
 - 이미 작품·경기에서 사용된 Tag FK는 보존한다.
 - `/vocabulary` 장애가 애플리케이션 시작 자체를 막지 않게 한다.
 - 분석 응답을 적용할 때 사용한 taxonomy version을 Job에 저장한다.
+- 관리자는 `POST /api/admin/ai/vocabulary/sync`로 명시적으로 동기화할 수 있다.
+- `AI_VOCABULARY_SYNC_ENABLED=true`일 때만 초기 지연 후 주기 동기화를 실행한다. 기본값은 `false`다.
+- FastAPI 호출은 DB 트랜잭션 밖에서 수행하고, 검증을 모두 통과한 vocabulary만 하나의 트랜잭션으로 반영한다.
 
 현재 DB의 `style-1`~`style-8` 중 FastAPI vocabulary에서 빠진 code가 있으면 비활성화하되, 과거 작품과 Evaluation 기록은 유지한다.
 
@@ -611,23 +614,30 @@ AI_ANALYSIS_WORKER_ENABLED=true
 ML_BASE_URL=http://ml:8000
 ML_INTERNAL_KEY=<FastAPI와 같은 값>
 ML_ALLOW_MOCK_RESULTS=true  # local에서만
+AI_VOCABULARY_SYNC_ENABLED=false  # 수동 확인에서는 관리자 API 사용
 MODEL_BACKEND=mock          # FastAPI local 검증
 ```
 
 ### 17.2 확인 흐름
 
 1. FastAPI `/health`에서 `ok=true`를 확인한다.
-2. `/vocabulary`를 호출해 schema와 현재 code를 확인한다.
-3. Swagger에서 기존 `POST /api/works`로 작품을 준비한다.
-4. 반환된 URL로 MinIO PUT을 수행한다.
-5. `POST /api/works/{workId}/upload-complete`를 호출한다.
-6. 응답이 `ANALYSIS_PENDING`인지 확인한다.
-7. `GET /api/works/{workId}/analysis`를 반복 조회한다.
-8. mock 결과 처리 후 작품과 Job 상태를 확인한다.
+2. ADMIN 계정으로 Swagger의 `POST /api/admin/ai/vocabulary/sync`를 호출한다.
+3. 응답 count와 `tags` 테이블의 STYLE·SUBJECT·MOOD를 확인한다.
+4. Swagger에서 기존 `POST /api/works`로 작품을 준비한다.
+5. 반환된 URL로 MinIO PUT을 수행한다.
+6. `POST /api/works/{workId}/upload-complete`를 호출한다.
+7. 응답이 `ANALYSIS_PENDING`인지 확인한다.
+8. `GET /api/works/{workId}/analysis`를 반복 조회한다.
+9. mock 결과 처리 후 작품과 Job 상태를 확인한다.
 
 DB 확인 예:
 
 ```sql
+SELECT category, code, display_name, sort_order, parent_id, taxonomy_version, active
+FROM tags
+WHERE category IN ('STYLE', 'SUBJECT', 'MOOD')
+ORDER BY category, parent_id NULLS FIRST, sort_order;
+
 SELECT id, status, image_sha256_hash, declared_style_tag_id
 FROM artworks
 WHERE id = :artworkId;

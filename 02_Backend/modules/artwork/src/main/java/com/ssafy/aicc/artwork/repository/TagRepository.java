@@ -2,9 +2,13 @@ package com.ssafy.aicc.artwork.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+
+import jakarta.persistence.LockModeType;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +20,10 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
 	Optional<Tag> findByCategoryAndCode(TagCategory category, String code);
 
 	List<Tag> findAllByCategoryAndActiveTrueOrderById(TagCategory category);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT tag FROM Tag tag WHERE tag.category IN :categories ORDER BY tag.id")
+	List<Tag> findAllTaxonomyTagsForUpdate(@Param("categories") Set<TagCategory> categories);
 
 	@Query(value = """
 			SELECT t.id AS id,

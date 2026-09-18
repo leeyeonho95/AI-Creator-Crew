@@ -56,6 +56,10 @@ aicc:
     connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
     read-timeout: ${ML_READ_TIMEOUT:30s}
     allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    vocabulary:
+      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:false}
+      sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
+      initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}

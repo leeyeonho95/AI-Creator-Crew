@@ -546,8 +546,23 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 |---|---|---|---|
 | POST | `/api/admin/topics` | ADMIN + CSRF | Topic 생성 |
 | POST | `/api/admin/topics/{topicId}/publish` | ADMIN + CSRF | Topic 공개 상태 전이 |
+| POST | `/api/admin/ai/vocabulary/sync` | ADMIN + CSRF | FastAPI vocabulary를 검증해 Tag taxonomy에 추가·갱신·비활성 반영 |
 
 범용 상태 변경 endpoint보다 `publish`처럼 의미가 드러나는 행동 endpoint를 사용한다.
+
+Vocabulary 동기화 응답:
+
+```json
+{
+  "taxonomyVersion": "0.2",
+  "createdCount": 27,
+  "updatedCount": 7,
+  "deactivatedCount": 2,
+  "activeCount": 34
+}
+```
+
+이 API는 `AI_ANALYSIS_ENABLED=true`일 때만 등록된다. FastAPI 호출은 DB 트랜잭션 밖에서 실행하고, 유효한 전체 응답만 하나의 DB 트랜잭션으로 반영한다.
 
 ## 5. 경로 기준과 남은 결정
 

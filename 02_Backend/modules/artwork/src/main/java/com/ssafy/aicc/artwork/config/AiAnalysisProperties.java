@@ -12,6 +12,13 @@ public record AiAnalysisProperties(
 		String internalKey,
 		Duration connectTimeout,
 		Duration readTimeout,
-		boolean allowMockResults
+		boolean allowMockResults,
+		Vocabulary vocabulary
 ) {
+	public record Vocabulary(
+			boolean syncEnabled,
+			Duration syncDelay,
+			Duration initialDelay
+	) {
+	}
 }
