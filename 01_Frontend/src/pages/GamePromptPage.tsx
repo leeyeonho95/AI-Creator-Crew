@@ -1,17 +1,18 @@
 import { Link } from 'react-router'
-import { Button } from '@/shared/ui/Button'
 import { to } from '@/shared/config/routes'
 import { useQuizGame } from '@/features/game/model/useQuizGame'
 import {
   GameDone,
   GameEmpty,
   GameError,
-  GameHeader,
   GameTabs,
-  GameProgress,
   GameSkeleton,
   GameStart,
 } from '@/features/game/ui/GameShell'
+import { GameHud } from '@/features/game/ui/GameHud'
+import { MissionCard } from '@/features/game/ui/MissionCard'
+import { ChoiceGrid } from '@/features/game/ui/ChoiceGrid'
+import { GameReveal } from '@/features/game/ui/GameReveal'
 import {
   PromptAnswerSchema,
   PromptQuizSchema,
@@ -29,6 +30,26 @@ import {
  *
  * **비공개 프롬프트는 출제하지 않는다.** 게임으로 흘리면 창작자가 공개를
  * 꺼리게 된다. 서버가 공개된 것만 낸다.
+ *
+ * ── 시험지가 아니라 게임으로 보여야 한다 (2026-09-18 브리핑) ──
+ *
+ * 전에는 제목 줄 · 회색 지문 상자 · 네모 넷 · 결과 상자였다. 내용은 게임인데
+ * 생김새가 문서라 「문제를 푸는 화면」으로 읽혔다.
+ *
+ * 세 가지로 바꾼다.
+ *
+ *   위    ROUND · 진행 막대 · SCORE 배지 (`GameHud`)
+ *   가운데 지문을 카드로 세운다 (`MissionCard`)
+ *   아래  사진 넉 장을 2×2 로 크게 (`ChoiceGrid`)
+ *
+ * **색을 새로 만들지 않았다.** 이 사이트는 색을 작품에만 주기로 했고
+ * (`tokens.css`), 게임 탭이라고 네온을 칠하면 여기만 다른 사이트가 된다 —
+ * 그 방향으로 두 번 갔다가 두 번 물렸다. 게임 느낌은 **배지·진행 막대·
+ * 정답 연출·점수 움직임**이 만든다. 모서리를 굴리는 것까지가 이 화면의
+ * 예외다.
+ *
+ * ⚠ 한 화면에 들어와야 한다. 1440×900 에서 HUD → 지문 → 사진 넷 →
+ *   다음 문제까지 스크롤 없이 보이도록 사진 칸 높이를 화면에서 뽑는다.
  */
 
 export default function GamePromptPage() {
@@ -82,51 +103,53 @@ export default function GamePromptPage() {
 
   return (
     <Shell>
-      <GameHeader
-        title="이 프롬프트의 결과는"
-        index={q.index}
-        total={q.total}
-        correctCount={game.correctCount}
-        earned={game.earned}
-      />
-      <GameProgress index={q.index - 1} total={q.total} />
+      {/* 판 폭을 **화면 높이에서 되짚는다.**
+       *
+       * 넉 장을 2×2 로 16:10 에 담으면 판 전체가 가로세로 약 1.6 이다. 그래서
+       * 남는 세로에 1.6 을 곱하면 그 세로에 딱 맞는 가로가 나온다. 그 폭으로
+       * HUD·지문·사진·결과가 함께 선다.
+       *
+       * `min(100%, …)` 이라 세로가 넉넉한 화면에서는 폭을 다 쓰고, 낮은
+       * 화면에서는 판이 통째로 작아진다 — 어느 쪽이든 한 화면에 들어온다.
+       *
+       * ⚠ **판이 도는 동안에만 건다.** 껍데기에 걸었더니 시작 화면까지 같이
+       *   눌려서, 1440 짜리 화면에서 소개 지면이 658px 로 접히고 작품 넉 장이
+       *   세로로 쌓였다. 시작 화면은 제 폭을 쓴다 */}
+      <div
+        className="mx-auto w-full space-y-3 sm:max-w-[var(--board-w)]"
+        style={{ '--board-w': 'min(100%, calc((100dvh - 30.5rem) * 1.6))' } as React.CSSProperties}
+      >
+        <GameHud index={q.index} total={q.total} score={game.earned} />
 
-      {/* 원문 그대로. 모노스페이스로 둔다 — 프롬프트는 코드에 가깝다 */}
-      <p className="rounded-sm border border-line-2 bg-surface px-4 py-3 font-mono text-sm leading-relaxed text-ink">
-        <Highlight text={q.prompt} clues={a?.clues ?? []} />
-      </p>
+        {/* **문제마다 다시 그린다.** `key` 가 바뀌면서 짧게 올라온다 —
+          화면을 새로 고치지 않고도 문제가 갈린 것이 보인다 */}
+        <div key={q.quizId} className="arc-swap space-y-3">
+          <MissionCard index={q.index}>
+            <Highlight text={q.prompt} clues={a?.clues ?? []} />
+          </MissionCard>
 
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {q.choices.map((c) => {
-          const right = a && a.answerId === c.workId
-          const wrong = a && a.answerId !== c.workId
-          return (
-            <li key={c.workId}>
-              <button
-                type="button"
-                onClick={() => game.pick(c.workId)}
-                disabled={a !== null}
-                aria-label={`작품 ${c.workId} 고르기`}
-                className={[
-                  'flex aspect-square w-full items-center justify-center overflow-hidden rounded-sm bg-sunken transition',
-                  a === null ? 'hover:opacity-90' : '',
-                  right ? 'ring-2 ring-ok' : '',
-                  wrong ? 'opacity-40' : '',
-                ].join(' ')}
-              >
-                {/* **자르지 않는다.** object-cover 로 정사각에 맞추고 있었는데,
-                    프롬프트와 맞춰볼 단서가 잘려 나간 자리에 있으면 문제 자체가
-                    성립하지 않는다. 칸은 넷 다 정사각이고 그림만 제 비율이다.
-                    보기에는 width/height 가 안 와서 면적까지는 못 맞춘다 —
-                    여기는 둘을 견주는 화면이 아니라 상관없다 */}
-                <img src={c.thumbUrl} alt="" className="max-h-full max-w-full object-contain" />
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+          <ChoiceGrid
+            choices={q.choices}
+            answerId={a?.answerId ?? null}
+            pickedId={game.pickedId}
+            earned={a?.earned ?? 0}
+            onPick={game.pick}
+          />
+        </div>
 
-      {a && <Reveal quiz={q} answer={a} onNext={game.next} busy={game.busy} />}
+        {/* 고르기 전에는 없다. 고른 뒤에 아래에서 올라온다.
+          **자리는 미리 비워둔다** — 결과 줄이 나타나면서 사진 넉 장을
+          밀어 올리면 방금 무엇을 눌렀는지 눈이 놓친다 */}
+        <div className="min-h-[4.75rem]">
+          {a && <Reveal quiz={q} answer={a} onNext={game.next} busy={game.busy} />}
+        </div>
+
+        {/* 총 문제 수와 현재 번호. HUD 배지가 숫자를 말하지만 그건 계기판이라
+          읽어주는 기계에는 안 잡힌다. 여기서 한 줄로 말해준다 */}
+        <p className="sr-only" aria-live="polite">
+          {q.total}문제 중 {q.index}번째
+        </p>
+      </div>
     </Shell>
   )
 }
@@ -173,50 +196,52 @@ function Reveal({
   busy: boolean
 }) {
   return (
-    <div className="space-y-2 rounded-sm border border-line-2 bg-surface px-4 py-3">
-      <div className="flex flex-wrap items-center gap-4">
-        <p className={`text-sm ${answer.correct ? 'text-ok' : 'text-accent'}`}>
-          {answer.correct ? '맞혔습니다' : '아쉽습니다'}
-        </p>
-        <p className="font-mono text-xs text-mute">
-          전체 정답률 {Math.round(answer.accuracy * 100)}%
-          {answer.earned > 0 && <span className="ml-2 text-ok">+{answer.earned} T</span>}
-        </p>
-        <Link
-          to={to.work(answer.answerId)}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-ink-2 underline-offset-2 hover:text-ink hover:underline"
-        >
-          정답 작품 보기
-        </Link>
-        <span className="ml-auto">
-          <Button onClick={onNext} disabled={busy}>
-            {quiz.index >= quiz.total ? '결과 보기' : '다음 문제'}
-          </Button>
-        </span>
-      </div>
-
-      {/* 정답만 알려주면 찍기 게임이 된다. 무엇이 단서였는지를 말한다 */}
-      {answer.clues.length > 0 && (
-        <p className="text-sm text-ink-2">
-          위 프롬프트에서{' '}
-          {answer.clues.map((c, i) => (
-            <span key={c}>
-              {i > 0 && ', '}
-              <code className="rounded-sm bg-sunken px-1 font-mono text-xs text-ink">{c}</code>
-            </span>
-          ))}{' '}
-          가 단서였습니다
-        </p>
-      )}
-    </div>
+    <GameReveal
+      correct={answer.correct}
+      last={quiz.index >= quiz.total}
+      nextLabel="다음 문제 →"
+      onNext={onNext}
+      busy={busy}
+      meta={
+        <>
+          <p className="font-mono text-xs text-mute">
+            전체 정답률 {Math.round(answer.accuracy * 100)}%
+            {answer.earned > 0 && (
+              <span className="ml-2 font-bold text-ok">+{answer.earned} T</span>
+            )}
+          </p>
+          <Link
+            to={to.work(answer.answerId)}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+          >
+            정답 작품 보기
+          </Link>
+        </>
+      }
+      detail={
+        /* 정답만 알려주면 찍기 게임이 된다. 무엇이 단서였는지를 말한다 */
+        answer.clues.length > 0 ? (
+          <p className="text-sm text-ink-2">
+            위 프롬프트에서{' '}
+            {answer.clues.map((c, i) => (
+              <span key={c}>
+                {i > 0 && ', '}
+                <code className="rounded-sm bg-sunken px-1 font-mono text-xs text-ink">{c}</code>
+              </span>
+            ))}{' '}
+            가 단서였습니다
+          </p>
+        ) : null
+      }
+    />
   )
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="w-full space-y-3">
       <GameTabs />
       {children}
     </div>

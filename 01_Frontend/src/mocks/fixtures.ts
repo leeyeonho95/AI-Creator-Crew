@@ -373,6 +373,26 @@ const PROMPT_SHOT = [
   '얕은 심도',
   '역광 실루엣',
 ]
+/* 장면을 채우는 말. **길어야 문제가 된다** — 「이른 새벽의 골목」 만으로는
+   넷 중 둘이 다 해당해서 고를 근거가 없다. 무엇이 있고 무엇을 하고 있는지가
+   들어가야 그림과 맞춰볼 수 있다 */
+const PROMPT_SUBJECT = [
+  '우산을 든 사람이 혼자 걸어가고',
+  '가판대에 과일이 쌓여 있고',
+  '창가에 고양이가 웅크려 있고',
+  '자전거 한 대가 벽에 기대 있고',
+  '계단 끝에서 누군가 내려다보고',
+  '빨래가 줄에 널려 흔들리고',
+  '오토바이가 물웅덩이를 지나가고',
+]
+const PROMPT_DETAIL = [
+  '바닥에 반사된 간판 글씨가 번져 보인다',
+  '멀리 안개가 건물 아래를 덮고 있다',
+  '전선이 하늘을 가로질러 지나간다',
+  '유리창에 맞은편 풍경이 겹쳐 비친다',
+  '바람에 천막이 한쪽으로 밀려 있다',
+  '그림자가 길게 늘어져 화면을 가른다',
+]
 const STYLE_WORD = [
   '사진 같은 질감',
   '펜선 일러스트',
@@ -388,9 +408,14 @@ function promptTextOf(i: number, styleId: string, tags: string[]) {
   const mood = PROMPT_MOOD[i % PROMPT_MOOD.length]!
   const shot = PROMPT_SHOT[(i * 3) % PROMPT_SHOT.length]!
   const style = STYLE_WORD[Number(styleId) - 1] ?? STYLE_WORD[0]!
+  const subject = PROMPT_SUBJECT[(i * 5 + 2) % PROMPT_SUBJECT.length]!
+  const detail = PROMPT_DETAIL[(i * 7 + 1) % PROMPT_DETAIL.length]!
   const [a, b] = [tags[0] ?? '골목', tags[1] ?? '빛']
 
-  return `${mood}의 ${a}, ${b} 위로 번지는 빛, ${style}, ${shot}`
+  /* 쉼표 조각이 그대로 단서가 된다(`cluesOf`). 조각 하나하나가 말이 돼야
+     하고, 앞의 두 조각이 **그림에서 확인되는 것**이어야 한다 — 뒤의
+     화풍·렌즈는 넷이 같은 스타일이라 가려낼 힘이 없다 */
+  return `${mood}의 ${a}, ${subject} ${b} 위로 번지는 빛, ${detail}, ${style}, ${shot}`
 }
 
 export function workDetail(id: string): WorkDetail | null {
