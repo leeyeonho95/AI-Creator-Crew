@@ -38,6 +38,7 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
 			    AND a.status = 'ACTIVE'
 			    AND a.hidden = false
 			WHERE t.category = 'STYLE'
+			  AND t.active = true
 			GROUP BY t.id, t.display_name, t.code, t.sort_order, t.active
 			ORDER BY t.sort_order, t.id
 			""", nativeQuery = true)

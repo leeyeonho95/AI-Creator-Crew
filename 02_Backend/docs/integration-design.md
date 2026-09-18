@@ -1,6 +1,11 @@
 # 외부 서비스 연동 설계
 
-아래 경로·필드·처리 방식은 담당자 합의를 위한 초안이다. 실제 FastAPI/Blockchain Service 코드는 현재 체크아웃에 없다.
+아래 경로·필드·처리 방식은 담당자 합의를 위한 초안이다.
+
+> **2026-09-18 갱신.** 이 문서를 쓸 당시와 달리 두 서비스의 코드가 이미 저장소에 있다.
+> FastAPI는 [`05_ML/`](../../05_ML/README.md), listener는 [`03_Chain/listener/`](../../03_Chain/listener/README.md)다.
+> 아래 AI Tagging 절의 비동기 job 계약은 **실제 구현과 다르다** — 상세는 각 절의 주석과
+> [통합 API 명세서](../../docs/API_명세서.md)를 따른다.
 
 Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 연동 후속 확인 사항](features/blockchain-open-items.md)에서 관리한다.
 
@@ -12,7 +17,9 @@ Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 �
 
 ## AI Tagging
 
-초기의 `/internal/v1/tagging-jobs` 비동기 계약 초안은 사용하지 않는다. 실제 FastAPI 계약은 동기 `POST /analyze`이며, Backend가 PostgreSQL Job과 Spring Worker로 사용자 요청과 분석 실행을 분리한다.
+초기의 `/internal/v1/tagging-jobs` 비동기 계약 초안은 사용하지 않는다. 실제 FastAPI 계약은 동기 `POST /analyze`이며, 어휘는 `GET /vocabulary`로 조회한다. 외부 계약의 정본은 [통합 API 명세서 §4](../../docs/API_명세서.md)다.
+
+Spring에는 `/health`, `/vocabulary`, `/analyze` Client와 vocabulary 검증·동기화가 구현되어 있다. 작품 업로드 완료 시 분석 Job을 만들고 Worker가 `/analyze`를 호출하는 흐름은 아직 구현 전이다. 최종 구조에서는 Backend가 PostgreSQL Job과 Spring Worker로 사용자 요청과 분석 실행을 분리한다.
 
 요청·응답, 상태 모델, 재시도와 저장 설계의 정본은 [작품 AI 분석 연동 설계](features/ai-analysis-integration-design.md)다.
 

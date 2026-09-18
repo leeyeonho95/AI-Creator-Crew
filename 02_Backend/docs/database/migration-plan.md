@@ -28,8 +28,11 @@ DBML과 SQL은 1:1 관계가 아니다. `erd.dbml`은 그 시점의 전체 구�
 | V3 | `V3__create_tags_and_artwork_tags.sql` | tags, artwork_tags | Style 8종 taxonomy와 Hashtag 정규화 정책 |
 | V4 | `V4__add_style_catalog_fields.sql` | tags 확장 및 기본 STYLE data | Style 표시 순서, 한국어 Hashtag code, 고정 Style 8종 |
 | V5 | `V5__add_user_mentor_flag.sql` | users 확장 | 공개 작품 상세의 Mentor 표시 여부 |
+| V10 | `V10__update_style_catalog_to_seven_styles.sql` | 활성 STYLE data 전환 | 기존 ID 보존, 픽셀아트 신규 ID |
 
 별도 `styles`, `upload_assets`, `topic_entries` 테이블은 만들지 않는다. Style은 `tags.category = 'STYLE'`, 일반 Hashtag는 `tags.category = 'HASHTAG'`로 관리한다. `artworks`에는 `topic_id`를 두지 않는다.
+
+V10은 확정된 화풍 정책에 맞춰 기존 Style ID를 보존한 채 활성 카탈로그를 7종으로 전환한다. `사이버·SF`, `빈티지·레트로` 행은 과거 참조를 위해 비활성 상태로 유지하고 `픽셀아트`는 신규 ID로 추가한다.
 
 완료 조건:
 
@@ -47,7 +50,7 @@ AI 담당과 Tag taxonomy 및 요청 계약이 정해진 뒤 추가한다.
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V10__create_ai_analysis_jobs.sql` | Artwork 분석 상태·선언 Style, Tag taxonomy 확장, ai_analysis_jobs 및 분석 revision의 Tag 근거 |
+| `V11__create_ai_analysis_jobs.sql` | Artwork 분석 상태·선언 Style, Tag taxonomy 확장, ai_analysis_jobs 및 분석 revision의 Tag 근거 |
 
 AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관리한다. 처음부터 범용 `outbox_jobs`를 추가하지 않고 `ai_analysis_jobs`가 재시도 큐 역할을 맡는다. 외부 작업 종류가 늘어나면 공통 Outbox 전환을 다시 검토한다.
 
@@ -111,7 +114,7 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V11__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V12__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -119,7 +122,7 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V12__create_game_sets.sql` | game_sets, game_questions |
+| `V13__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -129,7 +132,7 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V13__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V14__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
@@ -154,7 +157,7 @@ Topic, Mentoring, Creator Portfolio, AI Mentoring, AI Studio는 해당 Story가 
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 현재 저장소의 최신 적용 파일은 V9이고, AI Tagging이 V10을 사용한다. 후속 계획 번호는 V11~V13이지만, 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 현재 `dev`의 최신 적용 파일은 활성 Style 7종 전환용 V10이고, AI Tagging이 V11을 사용한다. 후속 계획 번호는 V12~V14이지만, 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
 - 여러 브랜치가 동시에 DB를 수정할 때 문서의 제안 번호만 믿고 같은 버전을 만들지 않는다. 먼저 병합되는 migration이 번호를 차지하며, 아직 공유 DB에 적용되지 않은 후속 브랜치는 rebase 후 파일 번호를 다음 버전으로 재배정한다.
 - 더 낮은 미적용 번호를 남겨둔 채 높은 버전을 먼저 배포하지 않는다. Flyway `outOfOrder`에 기대지 않고 병합 순서대로 단조 증가시킨다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.

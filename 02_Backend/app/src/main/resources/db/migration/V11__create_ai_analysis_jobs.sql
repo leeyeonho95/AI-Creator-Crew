@@ -1,3 +1,4 @@
+-- V10의 활성 Style 7종 전환 이후 AI 분석 상태와 taxonomy 구조를 추가한다.
 ALTER TABLE artworks
     DROP CONSTRAINT ck_artworks_status,
     DROP CONSTRAINT ck_artworks_upload_state;

@@ -374,7 +374,7 @@ WorkRegistry는 최종 대표 STYLE과 그 source를 확인한다. 제품 정책
 
 ## 11. 데이터베이스 설계
 
-구현 시작 시 실제 저장소의 최신 migration이 V9임을 확인해 AI 분석 migration을 `V10__create_ai_analysis_jobs.sql`로 배정했다. 병합 직전에 `dev`를 다시 확인하고, 다른 migration이 V10을 먼저 차지했다면 아직 공유 DB에 적용하지 않은 이 파일의 번호를 다음 버전으로 재배정한다. 이미 적용된 migration은 수정하지 않는다.
+구현 시작 당시에는 최신 migration이 V9여서 AI 분석 migration을 V10으로 작성했다. 이후 `dev`에 `V10__update_style_catalog_to_seven_styles.sql`이 먼저 병합됐으므로, 2026-09-18 병합 충돌 해결 과정에서 AI 분석 migration을 `V11__create_ai_analysis_jobs.sql`로 재배정했다. 이미 `dev`와 공유 DB에 반영된 V10은 수정하지 않는다. 병합 직전에 `dev`를 다시 확인하고 다른 migration이 V11을 먼저 차지했다면, 아직 공유 DB에 적용하지 않은 AI 파일 번호를 다음 버전으로 다시 배정한다.
 
 ### 11.1 artworks 변경
 

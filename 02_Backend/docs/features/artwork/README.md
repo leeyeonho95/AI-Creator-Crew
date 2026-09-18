@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `artworks` (V2) | `status`(`UPLOAD_PENDING`, `ACTIVE`, `UPLOAD_EXPIRED`, `WITHDRAWN`), `hidden`, `creator_id`, 이미지 메타데이터 | Evaluation 후보 조건 |
 | `artwork_generation_metadata` (V2) | `prompt_visibility`(`PUBLIC`, `FOR_SALE`, `PRIVATE`) | 프롬프트 게임 출제 |
-| `tags`, `artwork_tags` (V3, V4) | `category = 'STYLE'` 8종 seed, `artwork_tags.primary_style` 작품당 최대 1개 | Evaluation 범위 |
+| `tags`, `artwork_tags` (V3, V4, V10) | `category = 'STYLE'` 활성 7종, `artwork_tags.primary_style` 작품당 최대 1개 | Evaluation 범위 |
 | `artworks.primary_style_override_count` | 대표 스타일 1회 변경 허용 | 첫 경기 후 변경 금지 요청(D19) |
 | `users.mentor` (V5) | 멘토 플래그 | 결과 화면 `creatorIsMentor` |
 

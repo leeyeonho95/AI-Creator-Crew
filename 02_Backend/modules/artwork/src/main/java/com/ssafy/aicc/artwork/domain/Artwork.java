@@ -162,6 +162,16 @@ public class Artwork {
 		this.status = ArtworkStatus.ACTIVE;
 	}
 
+	public void refreshUploadExpiration(OffsetDateTime expiresAt) {
+		if (status != ArtworkStatus.UPLOAD_PENDING) {
+			throw new IllegalStateException("only pending artwork can refresh upload expiration");
+		}
+		if (expiresAt == null) {
+			throw new IllegalArgumentException("upload expiration is required");
+		}
+		this.uploadExpiresAt = expiresAt;
+	}
+
 	public Long getId() {
 		return id;
 	}
