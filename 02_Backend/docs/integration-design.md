@@ -1,6 +1,11 @@
 # 외부 서비스 연동 설계
 
-아래 경로·필드·처리 방식은 담당자 합의를 위한 초안이다. 실제 FastAPI/Blockchain Service 코드는 현재 체크아웃에 없다.
+아래 경로·필드·처리 방식은 담당자 합의를 위한 초안이다.
+
+> **2026-09-18 갱신.** 이 문서를 쓸 당시와 달리 두 서비스의 코드가 이미 저장소에 있다.
+> FastAPI는 [`05_ML/`](../../05_ML/README.md), listener는 [`03_Chain/listener/`](../../03_Chain/listener/README.md)다.
+> 아래 AI Tagging 절의 비동기 job 계약은 **실제 구현과 다르다** — 상세는 각 절의 주석과
+> [통합 API 명세서](../../docs/API_명세서.md)를 따른다.
 
 Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 연동 후속 확인 사항](features/blockchain-open-items.md)에서 관리한다.
 
@@ -12,7 +17,17 @@ Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 �
 
 ## AI Tagging
 
-| 항목 | 계약 초안 |
+> ⚠️ **아래 비동기 job 계약은 구현되지 않았다(2026-09-18 확인).** 실제 ML 서버는
+> 동기 endpoint 하나(`POST /analyze`, `multipart/form-data`)로 태그와 유해 판정을 함께
+> 돌려준다. 어휘는 `GET /vocabulary`로 받는다. 현재 계약은
+> [통합 API 명세서 §4](../../docs/API_명세서.md)가 정본이다.
+>
+> **Spring은 아직 ML을 호출하지 않는다.** compose가 `ML_BASE_URL`을 넘기지만 읽는 코드가
+> 없고, ML README는 설정 키를 `AI_BASE_URL`로 적고 있다. 배선 전에 이름부터 맞춰야 한다.
+>
+> 아래 표는 동기/비동기를 다시 논의할 때의 출발점으로만 남긴다.
+
+| 항목 | 계약 초안 (미구현) |
 | --- | --- |
 | 요청 | POST /internal/v1/tagging-jobs |
 | 필드 | jobId, artworkId, revision, imageReadUrl, taxonomyVersion |

@@ -275,6 +275,14 @@ services:
       # (dev 1500M · prod 2G)에 걸려 죽고, 배포 Verify 가 실패해 자동 롤백된다.
       # AI 서버 배포처가 정해지면 ML_BACKEND=clip 으로 켠다.
       MODEL_BACKEND: ${ML_BACKEND:-mock}
+      # 엔진. clip = CLIP 만 · hybrid = CLIP 축 + VLM 하위·유해
+      #
+      # ⚠️ 기본을 hybrid 로 두면 안 된다. hybrid 는 ollama 에 VLM(6GB)이 떠 있어야
+      #    하는데 이 컨테이너에는 없다. 없으면 요청마다 연결을 시도하고, 주소가
+      #    살아 있되 응답이 없으면 VLM_TIMEOUT 까지 붙들린다.
+      #    AI 서버에 VLM 을 올린 뒤 ML_ENGINE=hybrid 로 켠다 — 코드는 안 바뀐다.
+      TAG_ENGINE: ${ML_ENGINE:-clip}
+      OLLAMA_URL: ${OLLAMA_URL:-http://localhost:11434}
       INTERNAL_KEY: ${INTERNAL_KEY}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}

@@ -165,9 +165,23 @@ class PlaySessionApiTests {
 				.andExpect(jsonPath("$.code").value("NOT_ENOUGH_ARTWORKS"));
 	}
 
+	/**
+	 * targetPairs 의 경계를 지킨다.
+	 *
+	 * 006994d 이전에는 10 또는 20 만 허용했고(@AssertTrue), 이 테스트는 7 이 거부되는지를 봤다.
+	 * 지금은 @Min(1) @Max(20) 로 바뀌어 7 이 유효하다. 규칙이 바뀌었다고 테스트를 지우면
+	 * 상한·하한이 풀려도 아무도 모르게 되므로, 새 경계 바깥을 검사하도록 옮긴다.
+	 *
+	 * 위쪽은 요구 후보 수(targetPairs * 2)가 커져 409 로 새어 나가지 않도록 21 을 쓴다.
+	 * 20 은 유효한 값이라 rejectsATargetThatNeedsMoreWorksThanTheStyleHas 가 따로 본다.
+	 */
 	@Test
-	void rejectsATargetThatIsNotAnOfferedRound() throws Exception {
-		mockMvc.perform(start(styleWithWorks, "RECOMMENDED", "7"))
+	void rejectsATargetOutOfRange() throws Exception {
+		mockMvc.perform(start(styleWithWorks, "RECOMMENDED", "21"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+		mockMvc.perform(start(styleWithWorks, "RECOMMENDED", "0"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 	}

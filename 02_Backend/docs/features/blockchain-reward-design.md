@@ -37,7 +37,7 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 
 ### 3.1 이미 구현됨
 
-- 세션 최초 완료 시 공용 시퀀스 `reward_claim_id_seq`에서 청구 ID를 발급한다.
+- 세션 최초 완료 시 공용 시퀀스 `reward_claim_id_seq`에서 청구 ID를 발급한다. `local` 프로필은 운영 체인의 낮은 ID와 충돌하지 않도록 시퀀스 값을 `BLOCKCHAIN_TEST_CLAIM_ID_MIN`부터 시작하는 테스트 범위로 변환하고, 그 외 프로필은 시퀀스 값을 그대로 사용한다.
 - 발급한 ID는 `play_sessions.reward_claim_id`에 유일하게 저장된다.
 - 완료 트랜잭션 커밋 후 `RewardPort.requestSessionReward(claimId, userId, completedPairs)`를 호출한다.
 - 동시 `finish` 요청은 같은 보상 포트를 호출하되, 동일 `reward_claim_id`의 Request와 제출은 하나만 유지한다.

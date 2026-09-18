@@ -35,3 +35,17 @@ ALLOW_CORS = os.getenv("ALLOW_CORS") == "1"
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
+
+# ── VLM 태거 (실험) ──────────────────────────────────────────
+# 주제 하위 태그를 손으로 짜내는 게 끝이 없어서 시험해 본다.
+# CLIP 을 대체하는 게 아니라 **나란히 놓고 비교**하는 중이다.
+VLM_MODEL = os.getenv("VLM_MODEL", "qwen2.5vl:7b")
+VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
+
+# 엔진 기본값 — clip | hybrid | vlm. 요청이 ?engine= 으로 덮을 수 있다.
+#
+# ⚠️ **clip 이 기본이다.** hybrid 는 ollama 에 VLM 이 떠 있어야 하는데 ml 컨테이너에는
+#    없다. 없는 곳에서 기본으로 켜면 요청마다 연결을 시도하고, 주소가 살아 있되
+#    응답이 없으면 VLM_TIMEOUT(180초)까지 붙들린다.
+#    AI 서버에 VLM 을 올린 뒤 여기를 hybrid 로 바꾼다 — 코드는 안 바뀐다.
+TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
