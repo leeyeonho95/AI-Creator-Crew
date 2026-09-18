@@ -2,6 +2,8 @@
 
 현재 서비스는 AI 이미지 비교·평가와 학습을 연결하는 AICC(AI Creator Crew)다.
 
+- [통합 API 명세서](API_명세서.md) — Backend·ML 전체 endpoint와 명세 불일치 현황
+- [기능 목록](기능목록.md)
 - [백엔드 설계 안내](../02_Backend/README.md)
 - [기획 변경과 미정 결정](../02_Backend/docs/decisions.md)
 - [Spring Boot Story 계획](../02_Backend/docs/sprint-plan.md)
