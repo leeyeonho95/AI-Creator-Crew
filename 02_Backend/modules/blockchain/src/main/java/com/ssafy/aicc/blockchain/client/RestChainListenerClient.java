@@ -31,9 +31,18 @@ public class RestChainListenerClient implements ChainListenerClient {
 
 	@Override
 	public ListenerSubmissionResponse claimAccruedReward(AccruedRewardRequest request) {
+		return submit("/ops/reward/accrued", request);
+	}
+
+	@Override
+	public ListenerSubmissionResponse claimSessionReward(SessionRewardRequest request) {
+		return submit("/ops/reward/session-claim", request);
+	}
+
+	private ListenerSubmissionResponse submit(String uri, Object request) {
 		try {
 			ListenerSubmissionResponse response = restClient.post()
-					.uri("/ops/reward/accrued")
+					.uri(uri)
 					.body(request)
 					.retrieve()
 					.body(ListenerSubmissionResponse.class);

@@ -68,6 +68,9 @@ aicc:
       enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
       fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
       batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
+    test:
+      claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
+      claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
   evaluation:
     play:
       session-ttl: ${PLAY_SESSION_TTL:PT6H}

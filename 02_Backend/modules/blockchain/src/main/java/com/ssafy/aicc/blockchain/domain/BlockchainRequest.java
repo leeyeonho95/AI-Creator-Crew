@@ -40,9 +40,8 @@ public class BlockchainRequest {
 	@Column(name = "canonical_payload", nullable = false, columnDefinition = "text")
 	private String canonicalPayload;
 
-	// V8_1에서 varchar(64)로 바꿨다. char(64)는 blank-padded라 String 기본 매핑과 맞지 않았고
-	// @JdbcTypeCode(SqlTypes.CHAR)를 붙여야 했다. 길이·형식은
-	// ck_blockchain_requests_payload_hash가 지킨다.
+	// V8_1에서 char(64)의 blank padding 문제를 피하려고 varchar(64)로 변경했다.
+	// 길이·형식은 ck_blockchain_requests_payload_hash가 지킨다.
 	@Column(name = "payload_hash", nullable = false, length = 64)
 	private String payloadHash;
 

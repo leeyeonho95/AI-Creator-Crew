@@ -125,7 +125,7 @@ Identity / 후속 도메인
 ## 6. 가입 보상 흐름
 
 ```text
-계정 생성 기능      Blockchain Module      PostgreSQL       Listener       SSAFY RPC
+지갑 연결 API       Blockchain Module      PostgreSQL       Listener       SSAFY RPC
     |                       |                  |               |               |
     |-- 보상 요청 --------->|                  |               |               |
     |                       |-- 멱등 조회 ---->|               |               |
@@ -142,16 +142,15 @@ Identity / 후속 도메인
     |                       |-- CONFIRMING/CONFIRMED/VOIDED -->|             |
 ```
 
-사용자·지갑 저장 트랜잭션에서는 외부 listener 응답을 기다리지 않는다. 계정 생성 성공은 블록체인 장애 때문에 롤백되지 않아야 하지만, 가입 보상 Request가 유실되지 않도록 같은 DB 트랜잭션에서 `REQUESTED` 상태를 함께 저장하는 방식을 우선 검토한다. 실제 listener 전송은 커밋 후 별도 처리한다.
+지갑 저장 트랜잭션에서는 외부 listener 응답을 기다리지 않는다. `WalletLinkOrchestrationService`는 지갑 저장이 커밋된 다음 멱등 가입 보상 Request를 별도 트랜잭션으로 저장하고 listener에 제출한다. 따라서 listener 또는 블록체인 장애가 지갑 연결을 롤백하거나 `PATCH /api/users/me/wallet`을 실패로 바꾸지 않는다.
 
-권장 연결 방식은 다음과 같다.
+실제 연결 순서는 다음과 같다.
 
-1. 지갑 주소를 포함해 최초 계정을 생성한다.
-2. 동일 DB 트랜잭션에서 `AccruedRewardService.requestSignupReward(userId, walletAddress)`가 멱등 Request를 저장한다.
-3. 커밋 후 Worker가 listener에 요청한다.
-4. listener 장애가 발생해도 계정은 유지하고 Request/Attempt 상태에서 결과를 추적한다.
-
-`wallet-address` 브랜치가 먼저 병합되지 않은 경우 이 브랜치에서는 `AccruedRewardService`까지만 제공하고 실제 계정 생성 트리거 연결은 병합 후 수행한다.
+1. `WalletLinkService`가 최초 지갑 주소를 저장하고 커밋한다.
+2. `AccruedRewardService.requestSignupReward(userId, walletAddress)`가 주소 기반 멱등 Request를 저장한다.
+3. `AccruedRewardSubmissionService`가 트랜잭션 밖에서 listener에 제출한다.
+4. listener 장애가 발생해도 지갑은 유지하고 Request/Attempt 상태와 서버 로그에서 결과를 추적한다.
+5. 같은 주소 연결 요청은 기존 Request 상태를 사용하며 이미 제출된 보상을 다시 전송하지 않는다.
 
 ## 7. 내부 Java 계약
 
