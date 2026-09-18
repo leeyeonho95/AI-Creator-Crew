@@ -140,6 +140,105 @@ a:not(.no-press):active,
   }
 }
 
+/* ── 게임 화면의 움직임 ───────────────────────────────────
+ *
+ * 넷뿐이다. 문제가 바뀔 때·틀렸을 때·맞혔을 때·점수가 뜰 때.
+ * 그 밖에는 안 움직인다 — 게임 느낌을 준다고 아무 데나 붙이면
+ * 화면이 산만해져서 정작 사진을 안 본다.
+ */
+
+/* 문제가 갈린다. 페이지를 새로 그리는 대신 살짝 올려 보낸다 */
+@keyframes arc-swap {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.arc-swap {
+  animation: arc-swap 260ms ease-out both;
+}
+
+/* 틀렸다. **짧게 좌우로만 흔든다** — 빨갛게 도배하는 것보다 덜 공격적이고
+   무엇을 눌렀는지도 같이 알려준다 */
+@keyframes arc-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.arc-shake {
+  animation: arc-shake 320ms ease-in-out both;
+}
+
+/* 맞혔다. 한 번 톡 부풀었다 제자리로 */
+@keyframes arc-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.arc-pop {
+  animation: arc-pop 320ms ease-out both;
+}
+
+/* 번 점수가 위로 떠올랐다 사라진다 */
+@keyframes arc-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0.5rem);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -2.25rem);
+  }
+}
+
+.arc-float {
+  animation: arc-float 1100ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-swap,
+  .arc-shake,
+  .arc-pop {
+    animation: none;
+  }
+
+  /* 떠오르는 것만 남긴다 — 얼마를 벌었는지는 알려줘야 한다.
+     움직이지 않고 자리에서 잠깐 보였다 사라진다 */
+  .arc-float {
+    animation: arc-swap 1100ms step-end both;
+    transform: translateX(-50%);
+  }
+}
+
 /* 걸린 줄이 저 혼자 흐른다.
  *
  * 목록을 두 벌 이어 붙이고 절반만큼 밀면 끝이 처음과 이어져 이음매가 안 보인다.
