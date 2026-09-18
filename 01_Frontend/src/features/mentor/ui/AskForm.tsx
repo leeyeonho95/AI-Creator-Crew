@@ -140,26 +140,24 @@ export function AskForm({ mentor }: { mentor: MentorProfile }) {
                   >
                     <img src={w.thumbUrl} alt="" className="size-full object-contain p-2" />
                   </Frame>
+                  {/* **「눌러서 붙이기」를 안 적는다.** 누를 수 있게 생긴 것을
+                      눌러 보라고 또 적으면 벽 라벨이 안내문이 된다.
+                      고른 것은 액자 모서리의 체크가 말한다 */}
                   <p className="mt-2 flex items-baseline gap-2 text-sm">
                     <span className={picked ? 'text-ink' : 'text-ink-2'}>작품 {w.workId}</span>
-                    {/* 아직 안 올린 그림이라는 것을 표시한다. 출품작과 섞여
+                    {/* 아직 안 올린 그림이라는 것만 표시한다. 출품작과 섞여
                         있으면 「이거 올린 거였나」가 된다 */}
                     {archivedIds.has(w.workId) && (
                       <span className="border border-line-2 px-1.5 py-0.5 text-xs text-mute">
                         보관함
                       </span>
                     )}
-                    <span className="ml-auto text-xs text-mute">
-                      {picked ? '붙임' : '눌러서 붙이기'}
-                    </span>
                   </p>
                 </button>
               )
             })}
           </Carousel>
         )}
-
-        <p className="text-xs text-mute">보관함에 있는 그림도 붙일 수 있습니다</p>
       </section>
 
       <div className="space-y-5">

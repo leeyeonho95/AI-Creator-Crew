@@ -1,7 +1,8 @@
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
-import { ExhibitHead } from '@/shared/ui/Exhibit'
+import { Chip } from '@/shared/ui/Chip'
+import { ExhibitBar, ExhibitHead } from '@/shared/ui/Exhibit'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMentorList, useMyMentorings } from '@/features/mentor/api/queries'
@@ -113,27 +114,39 @@ export default function MentorFindPage() {
         }
       />
 
-      {/* 고르는 조건은 왼쪽, 순서는 오른쪽. 레퍼런스와 같은 자리다 */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-line pb-5">
-        <Picker
-          label="스타일"
-          value={styleId ?? ''}
-          onChange={(v) => set('style', v || null)}
-          options={[
-            { value: '', label: '전체' },
-            ...(styles.data ?? []).map((s) => ({ value: s.id, label: s.name })),
-          ]}
-        />
+      {/* **갤러리·순위표와 같은 막대다.** 여기만 알약 드롭다운 두 개를
+          쓰고 있었다. 화면마다 고르는 방식이 다르면 같은 일(스타일 고르기)을
+          매번 다시 배워야 한다 — 칩은 후보가 다 보이고 드롭다운은 열어야
+          보인다는 차이도 있다.
 
-        <span className="ml-auto">
-          <Picker
-            label="정렬"
-            value={sort}
-            onChange={(v) => set('sort', v)}
-            options={MentorSortSchema.options.map((o) => ({ value: o, label: SORT_LABEL[o] }))}
-          />
-        </span>
-      </div>
+          분류가 왼쪽 칩, 정렬이 오른쪽. 갤러리와 같은 자리다 */}
+      <ExhibitBar
+        aside={
+          <div className="flex items-center gap-1">
+            {MentorSortSchema.options.map((o, i) => (
+              <span key={o} className="flex items-center gap-1">
+                {i > 0 && <span className="text-line-2">·</span>}
+                <SortButton active={sort === o} onClick={() => set('sort', o)}>
+                  {SORT_LABEL[o]}
+                </SortButton>
+              </span>
+            ))}
+          </div>
+        }
+      >
+        <Chip selected={styleId === null} onClick={() => set('style', null)}>
+          전체
+        </Chip>
+        {styles.data?.map((s) => (
+          <Chip
+            key={s.id}
+            selected={styleId === s.id}
+            onClick={() => set('style', styleId === s.id ? null : s.id)}
+          >
+            {s.name}
+          </Chip>
+        ))}
+      </ExhibitBar>
 
       <div className="space-y-10 pt-8">
         {list.isPending && <Skeleton />}
@@ -179,59 +192,46 @@ export default function MentorFindPage() {
   )
 }
 
-/** 사진 격자. 넷씩 선다 — 더 잘게 썰면 얼굴이 아바타만 해진다 */
+/** 사진 격자. 넷씩 선다 — 더 잘게 썰면 얼굴이 아바타만 해진다.
+ *
+ *  카드가 제 테를 가지면서 세로 간격을 줄였다. 전에는 `gap-y-10` 으로
+ *  줄 사이를 벌려 사람을 갈랐는데, 테가 그 일을 하므로 여백까지 넓으면
+ *  한 화면에 들어오는 사람이 확 줄어든다 */
 function Grid({ children }: { children: React.ReactNode }) {
-  return (
-    <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 xl:grid-cols-4">{children}</ul>
-  )
+  return <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{children}</ul>
 }
 
-/** 접어서 고르는 조건 한 칸.
- *
- *  **네이티브 select 위에 얹는다.** 직접 그린 드롭다운은 키보드와 모바일
- *  기본 동작을 전부 다시 만들어야 하는데, 여기서 얻는 것은 화살표 모양뿐이다.
- *  라벨과 고른 값을 같이 보여줘서 접힌 채로도 무엇이 걸려 있는지 읽힌다. */
-function Picker({
-  label,
-  value,
-  onChange,
-  options,
+/** 정렬 한 칸. 갤러리의 「최신순 · 레이팅순」과 같은 모양이다 */
+function SortButton({
+  active,
+  onClick,
+  children,
 }: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  options: Array<{ value: string; label: string }>
+  active: boolean
+  onClick: () => void
+  children: React.ReactNode
 }) {
-  const current = options.find((o) => o.value === value) ?? options[0]
-
   return (
-    <label className="relative inline-flex items-center gap-2 rounded-full border border-line-2 bg-surface py-2 pl-4 pr-9 transition focus-within:border-ink-2 hover:border-ink-2">
-      <span className="text-sm text-ink-2">{label}</span>
-      <span className="text-sm text-ink">{current?.label}</span>
-      <span aria-hidden="true" className="absolute right-3.5 text-xs text-ink-2">
-        ▾
-      </span>
-      {/* 진짜 select 는 투명하게 덮어 둔다. 눌리는 것도 읽히는 것도 이쪽이다 */}
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        className="absolute inset-0 cursor-pointer opacity-0"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`whitespace-nowrap px-1 text-sm ${active ? 'text-ink' : 'text-mute hover:text-ink-2'}`}
+    >
+      {children}
+    </button>
   )
 }
 
 /* 한 사람.
  *
- * **상자를 두르지 않는다.** 테두리를 치면 서른 개의 상자가 먼저 보이고
- * 사람은 그 안의 내용물이 된다. 사진과 글자만 세로로 세운다.
+ * **상자를 두른다.** 한동안 테 없이 사진과 글자만 세워 뒀다 — 상자 서른 개가
+ * 먼저 보이고 사람이 내용물이 되는 게 싫어서였다. 그런데 한 사람이 이름·화풍·
+ * 티어·한 줄 설명·값까지 다섯 줄이라, 테가 없으니 **아래 줄 글자가 누구
+ * 것인지가 안 갈렸다.** 특히 설명이 두 줄로 늘어난 카드 옆에서는 티어와
+ * 값의 높이가 어긋나 서로 다른 사람 것이 한 줄로 읽혔다.
+ *
+ * 테는 가늘게, 여백은 넓게 둔다. 눌러서 들어가는 자리라 올리면 테가 진해진다.
  *
  * **대표작을 싣지 않는다.** 전에 56px 정사각으로 잘라 세 장씩 붙였다가 뺐다 —
  * 잘린 조각으로 작품을 판단하게 만드느니 없는 게 낫고, 서른 명이면 그림이
@@ -256,10 +256,10 @@ function MentorTile({
   return (
     <Link
       to={to.mentorProfile(mentor.userId)}
-      className="group flex flex-col items-center gap-1 text-center"
+      className="group flex h-full flex-col items-center gap-1 rounded-sm border border-line-2 bg-surface px-4 py-5 text-center transition duration-200 hover:border-ink-2 hover:shadow-[0_6px_20px_rgba(46,37,33,0.12)]"
     >
       {/* 사진이 제일 크다. 이 화면에서 고르는 것은 사람이다 */}
-      <span className="mb-3 block w-full max-w-[13rem]">
+      <span className="mb-3 block w-full max-w-[11rem]">
         <span className="block aspect-square overflow-hidden rounded-full bg-sunken transition duration-200 group-hover:shadow-[0_10px_30px_rgba(46,37,33,0.22)]">
           {mentor.profileImage ? (
             <img
@@ -300,9 +300,11 @@ function MentorTile({
               }도 가르칩니다`}
       </span>
 
-      {/* 지금 물어볼 수 있나. 값을 같이 붙인다 — 우리 쪽은 돈이 든다 */}
+      {/* 지금 물어볼 수 있나. 값을 같이 붙인다 — 우리 쪽은 돈이 든다.
+          `mt-auto` 로 카드 바닥에 붙인다. 설명이 한 줄인 카드와 두 줄인
+          카드가 섞여도 값이 같은 높이에 선다 */}
       <span
-        className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs tabular-nums ${
+        className={`mt-auto pt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs tabular-nums ${
           open ? 'bg-accent-soft text-accent' : 'bg-sunken text-mute'
         }`}
       >
@@ -320,8 +322,11 @@ function Skeleton() {
   return (
     <Grid>
       {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-        <li key={i} className="flex flex-col items-center gap-2">
-          <div className="aspect-square w-full max-w-[13rem] animate-pulse rounded-full bg-sunken" />
+        <li
+          key={i}
+          className="flex flex-col items-center gap-2 rounded-sm border border-line-2 px-4 py-5"
+        >
+          <div className="aspect-square w-full max-w-[11rem] animate-pulse rounded-full bg-sunken" />
           <div className="h-5 w-28 animate-pulse rounded-sm bg-sunken" />
           <div className="h-4 w-20 animate-pulse rounded-sm bg-sunken" />
         </li>
