@@ -1,10 +1,12 @@
 import { Link } from 'react-router'
 import { to } from '@/shared/config/routes'
-import { RankMedal, type MedalRank } from './RankMedal'
+import { TierBadge } from '@/shared/ui/TierBadge'
+import type { Tier } from '@/shared/lib/rating'
+import { RankPodium } from './RankPodium'
 
 /* 순위표 본문.
  *
- *   1~3위   시상권. 한 줄에 셋, 액자로 크게 걸고 메달을 단다
+ *   1~3위   시상권. 받은 시상대 그림 위에 작품을 올린다 (`RankPodium`)
  *   4위부터 목록. 한 줄에 한 점, 칸을 맞춘 표
  *
  * ── 4위 아래는 표다 ──────────────────────────────────────
@@ -20,11 +22,23 @@ import { RankMedal, type MedalRank } from './RankMedal'
  *
  * 한 줄이 90px 남짓이라 스무 줄이 한 화면 반에 들어온다.
  *
- * ⚠ 전에 이 줄에서 **일곱 조각**(순위·썸네일·번호·창작자·레이팅·경기·승률)을
- *   걷어낸 적이 있다. 그대로 되돌린 게 아니다 — 창작자는 여전히 없고(다른 탭
- *   얘기다), 세는 값은 그 화면이 **정렬 기준으로 쓰는 것**만 남긴다. 누적은
- *   레이팅·경기·승률, 월별은 표·경기다. 무엇을 셀지는 부르는 쪽이 `stats` 로
- *   정한다 — 여기서 정하면 월별과 누적 중 하나는 반드시 거짓말이 된다.
+ * 세는 값은 그 화면이 **정렬 기준으로 쓰는 것**만 남긴다. 누적은 레이팅·
+ * 경기·승률, 월별은 표·경기다. 무엇을 셀지는 부르는 쪽이 `stats` 로 정한다 —
+ * 여기서 정하면 월별과 누적 중 하나는 반드시 거짓말이 된다.
+ *
+ * ── 창작자를 도로 넣었다 ─────────────────────────────────
+ *
+ * 한 번 걷어냈던 칸이다. 「창작자 순위는 다른 탭 얘기」라서 뺐는데, 넓은
+ * 화면에서 **작품 이름 칸이 912px 를 먹고 그 안에 글자가 60px** 이었다.
+ * 간격 문제가 아니라 채울 것이 없는 문제였다.
+ *
+ * 창작자와 티어는 서버가 이미 한 줄에 실어 보낸다(`RankedWorkResponse`).
+ * 작품 순위표에서 누가 그렸는지는 순위를 다투는 정보가 아니라 **그 작품에
+ * 딸린 정보**다 — 창작자 탭과 겹치지 않는다.
+ *
+ * ⚠ 월별 줄에는 `tier` 가 없다(`MonthlyRankRowSchema`). 그래서 둘 다
+ *   선택값이고, 없으면 칸 자체를 안 그린다 — 빈 칸을 남기면 서버가 값을
+ *   빠뜨린 것처럼 보인다.
  *
  * ── 훑다가 눈에 걸리면 크게 본다 ──────────────────────────
  *
@@ -70,6 +84,10 @@ export interface RankGridItem {
   thumbUrl: string
   width: number
   height: number
+  /** 누구 작품인지. 월별·누적 둘 다 서버가 준다 */
+  creator?: { userId: string; nickname: string }
+  /** 누적에만 있다. 월별 줄에는 없는 값이다 */
+  tier?: Tier
   stats?: RankStat[]
 }
 
@@ -80,35 +98,16 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
   const rest = items.filter((r) => r.rank > 3)
   // 칸 이름은 첫 줄에서 가져온다. 줄마다 다를 일이 없다
   const columns = rest[0]?.stats ?? []
+  const named = rest.some((r) => r.creator)
+  const tiered = rest.some((r) => r.tier)
 
   return (
     <div className="space-y-8">
       {podium.length > 0 && (
-        <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {podium.map((r, i) => (
-            <li key={r.workId} className="min-w-0">
-              <Link
-                to={to.work(r.workId)}
-                className={[
-                  'group relative block transition-transform duration-200 ease-out',
-                  'hover:z-10 focus-visible:z-10',
-                  'hover:scale-[1.12] focus-visible:scale-[1.12]',
-                  i === 0 ? 'origin-left' : i === 2 ? 'origin-right' : 'origin-center',
-                ].join(' ')}
-              >
-                <Plate src={r.thumbUrl} rank={r.rank} width={r.width} height={r.height} />
-
-                {/* 메달은 액자 **모서리에 걸친다.** 매트 안으로 넣으면 작품
-                    여백을 침범해서 액자가 아니라 배지 붙인 사진이 된다 */}
-                <span className="absolute -left-2 -top-2">
-                  <RankMedal rank={r.rank as MedalRank} />
-                </span>
-
-                <p className="mt-1.5 font-mono text-sm tabular-nums text-ink">{r.rank}위</p>
-              </Link>
-            </li>
-          ))}
-        </ol>
+        <RankPodium
+          items={podium}
+          plate={(r) => <Plate src={r.thumbUrl} rank={r.rank} width={r.width} height={r.height} />}
+        />
       )}
 
       {rest.length > 0 && (
@@ -117,7 +116,9 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
           <div className="flex items-center gap-4 border-b border-line px-1 pb-2 text-xs uppercase text-mute">
             <span className="w-10 shrink-0 text-right">순위</span>
             <span className="w-24 shrink-0">작품</span>
-            <span className="min-w-0 flex-1" />
+            <span className="w-40 shrink-0" />
+            {named && <span className="hidden min-w-0 flex-1 md:block">창작자</span>}
+            {tiered && <span className="hidden w-20 shrink-0 lg:block">티어</span>}
             {columns.map((c) => (
               <span key={c.label} className="hidden w-20 shrink-0 text-right sm:block">
                 {c.label}
@@ -153,9 +154,28 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
                     </span>
                   </span>
 
-                  <span className="min-w-0 flex-1 truncate text-sm text-ink-2 transition-colors group-hover:text-ink">
+                  {/* **폭을 고정한다.** `flex-1` 로 뒀더니 1440px 화면에서
+                      이 칸 하나가 912px 를 먹고 안에 글자가 60px 이었다.
+                      남는 폭은 창작자 칸이 가져간다 — 이름은 길이가 제각각이라
+                      늘어나는 칸이 맞다 */}
+                  <span className="w-40 shrink-0 truncate text-sm text-ink-2 transition-colors group-hover:text-ink">
                     작품 {r.workId}
                   </span>
+
+                  {/* 창작자는 **링크가 아니다.** 줄 전체가 이미 작품으로
+                      가는 링크라, 안에 또 링크를 넣으면 겹친다(HTML 이
+                      금지한다). 이름만 적고 프로필은 작품 상세에서 연다 */}
+                  {named && (
+                    <span className="hidden min-w-0 flex-1 truncate text-sm text-ink-2 md:block">
+                      {r.creator?.nickname ?? ''}
+                    </span>
+                  )}
+
+                  {tiered && (
+                    <span className="hidden w-20 shrink-0 lg:block">
+                      {r.tier && <TierBadge tier={r.tier} />}
+                    </span>
+                  )}
 
                   {r.stats?.map((s) => (
                     <span

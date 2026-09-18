@@ -118,12 +118,26 @@ describe('SC-17 랭킹 화면', () => {
     const ranks = works.map((img) => Number(img.getAttribute('alt')!.replace('위 작품', '')))
     expect(ranks).toEqual(ranks.map((_, i) => i + 1))
 
-    /* **세는 값은 정렬 기준만 남긴다.** 창작자는 다른 탭 얘기라 여기 없다.
-       누적은 레이팅으로 줄을 세우므로 레이팅·경기·승률이 그 근거다 */
+    /* **세는 값은 정렬 기준만 남긴다.** 누적은 레이팅으로 줄을 세우므로
+       레이팅·경기·승률이 그 근거다 */
     expect(screen.getByText('레이팅')).toBeInTheDocument()
     expect(screen.queryByText('창작자 랭킹')).toBeNull()
-    for (const nick of ['밤의결', '무명', '오후네시']) {
-      expect(screen.queryByText(nick)).toBeNull()
+
+    /* 창작자와 티어는 **한 줄 안에 있다.** 넓은 화면에서 작품 이름 칸이
+       912px 를 먹고 안에 글자가 60px 이던 것을 이걸로 채웠다. 서버가 이미
+       한 줄에 실어 보내는 값이다(`RankedWorkResponse`) */
+    expect(screen.getByText('티어')).toBeInTheDocument()
+    expect(screen.getAllByText('오후네시').length).toBeGreaterThan(0)
+  })
+
+  /* 단상은 그림 한 장이고 액자를 그 위에 얹는다. **줄은 한 벌만 그린다** —
+     좁은 화면용을 따로 두면 위 세 작품의 `<img>` 가 문서에 두 번 들어간다 */
+  it('시상대 그림 위에 1·2·3 위가 한 번씩만 올라간다', async () => {
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
+
+    for (const rank of [1, 2, 3]) {
+      expect(screen.getAllByAltText(`${rank}위 작품`)).toHaveLength(1)
     }
   })
 
