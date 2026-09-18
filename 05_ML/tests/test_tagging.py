@@ -11,9 +11,8 @@
 import os
 import sys
 
-# CI 는 05_ML 에서 pytest 를 돌린다. 로컬에서 tests/ 안에서 돌려도 되게 해둔다
+# 경로와 MODEL_BACKEND 는 conftest.py 가 먼저 잡는다
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault("MODEL_BACKEND", "mock")   # 모델을 받지 않는다
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
