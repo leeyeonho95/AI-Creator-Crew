@@ -215,8 +215,12 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
     /* **남는 세로를 위아래로 나눠 가진다.** 위에 붙여두면 1080 짜리 화면에서
        아래 600px 이 그냥 빈다 — 의도한 여백이 아니라 남은 자리로 보인다 */
     <div className="flex min-h-[calc(100dvh-11.75rem)] items-center">
-      <div className="grid w-full gap-px bg-line lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
-        <section className="bg-bg px-8 py-6 lg:px-10 short:py-4">
+      {/* **한 단이다.** 오른쪽에 미리보기 칸을 두었었는데, 실제 판이 바로
+          아래 「시작하기」 뒤에 있으니 줄여 그린 그림을 따로 볼 이유가 없었다.
+          빼고 나니 좁은 창(1280 아래)에서 아래가 잘리던 것도 같이 없어졌다 —
+          두 단으로 쪼개면 왼쪽 단이 좁아져서 글이 그만큼 더 접혔다. */}
+      <div className="mx-auto w-full max-w-5xl">
+        <section className="px-8 py-6 lg:px-10 short:py-4">
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">{here.eyebrow}</p>
 
           {/* 제목이 이 지면에서 제일 크다. 눈이 여기서 출발한다 */}
@@ -273,20 +277,6 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
             <p className="text-xs text-mute">{here.nudge}</p>
           </div>
         </section>
-
-        <aside className="space-y-6 bg-bg px-8 py-6 short:space-y-4 short:py-4">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">Game preview</p>
-            <Preview works={shown} pairs={current === 'rating'} />
-          </div>
-
-          {/* 도록 구석의 인용문. 장식이라 작게 둔다 */}
-          <p className="border-t border-line pt-7 font-display text-sm leading-relaxed text-mute">
-            좋은 작품을 보는 눈이
-            <br />
-            좋은 창작의 시작입니다.
-          </p>
-        </aside>
       </div>
     </div>
   )
@@ -360,45 +350,6 @@ function Hanging({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
       </div>
 
       <p className="mt-4 text-center font-display text-sm text-ink-2 short:mt-2">당신의 선택은?</p>
-    </div>
-  )
-}
-
-/* 실제 화면을 줄여서 한 장. **눌러도 아무 일도 안 일어난다** — 무엇을 보게
- * 되는지만 알려주는 그림이다. 점수 자리는 물음표로 둔다. 고르기 전에는
- * 점수를 모른다는 것이 이 게임의 전부라서, 그걸 미리보기에서도 보여준다.
- */
-function Preview({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
-  const shown = works.slice(0, pairs ? 2 : 4)
-
-  return (
-    <div
-      aria-hidden="true"
-      className="mt-3 rounded-[14px] border border-line-2 bg-surface p-4 shadow-[0_1px_8px_rgba(46,37,33,0.06)]"
-    >
-      <p className="text-center text-xs text-ink-2">
-        {pairs ? '어느 작품이 레이팅이 높을까요?' : '이 설명으로 만든 그림은?'}
-      </p>
-
-      <div className={`mt-3 ${pairs ? 'flex items-center gap-2' : 'grid grid-cols-2 gap-2'}`}>
-        {shown.map((w, i) => (
-          <div key={w.workId} className="contents">
-            {pairs && i === 1 && (
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line-2 bg-bg font-display text-[0.625rem] text-ink-2">
-                VS
-              </span>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="aspect-[4/3] overflow-hidden rounded-sm bg-sunken">
-                <img src={w.thumbUrl} alt="" className="size-full object-cover" />
-              </div>
-              <p className="mt-1.5 text-center font-mono text-xs text-mute">? 점</p>
-            </div>
-          </div>
-        ))}
-
-        {shown.length === 0 && <div className="h-24 flex-1 rounded-sm bg-sunken" />}
-      </div>
     </div>
   )
 }
