@@ -196,7 +196,7 @@ function Side({
 
       {/* 점수 자리. **고르기 전에는 물음표다** — 자리를 비워두면 공개될 때
           액자가 밀려 올라간다 */}
-      <div className="relative flex h-9 items-center gap-2">
+      <div className="relative flex h-9 items-center gap-2 short:h-7">
         {score === null ? (
           <span className="font-mono text-lg leading-none text-mute">???</span>
         ) : (

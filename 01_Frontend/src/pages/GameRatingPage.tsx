@@ -100,13 +100,13 @@ export default function GameRatingPage() {
     <Shell>
       <GameHud index={q.index} total={q.total} score={game.earned} />
 
-      <div key={q.quizId} className="arc-swap space-y-4">
+      <div key={q.quizId} className="arc-swap space-y-4 short:space-y-2">
         {/* **카드로 세우지 않는다.** 대결이 주인공이라 물음은 한 줄이면 된다 —
             옆 탭은 지문 자체가 문제라 카드가 필요했지만 여기는 아니다 */}
         {/* **한 줄만 남긴다.** 밑에 「작품을 눌러 고르세요 · 쉬움 · 맞히면 2 T」
             를 달아놨는데, 사진 두 장이 마주 보고 있으면 눌러서 고르는 화면인
             것은 설명 없이 보인다. 난이도와 보상은 시작 화면에 이미 적혀 있다 */}
-        <h2 className="text-center font-display text-xl text-ink sm:text-2xl">
+        <h2 className="text-center font-display text-xl text-ink sm:text-2xl short:text-lg">
           어떤 작품이 더 높은 점수를 받았을까요?
         </h2>
 
@@ -115,7 +115,7 @@ export default function GameRatingPage() {
 
       {/* 결과 줄 자리를 **미리 비운다.** 나중에 끼어들면 액자가 밀려 올라가고,
           그만큼을 미리 빼고 재지 않으면 답한 순간 화면이 넘친다 */}
-      <div className="min-h-[5rem]">
+      <div className="min-h-[5.5rem]">
         {a && (
           <GameReveal
             correct={a.correct}
@@ -169,6 +169,11 @@ export default function GameRatingPage() {
  */
 /** VS 배지(44px)와 양옆 틈(18px씩). 여기서 뺀 나머지를 두 액자가 나눠 갖는다 */
 const VS_GUTTER = 80
+/* 액자 아래에 서는 것 — 점수 줄 · 틈 · 결과 줄 자리 · 바닥.
+ *
+ * **세로가 짧으면 위아래를 조인다**(`short:`). 조인 만큼 액자가 커진다 —
+ * 이 화면은 세로에 걸려 있어서, 세로를 1px 벌면 가로도 같이 벌린다. */
+const belowFrames = (short: boolean) => (short ? 180 : 196)
 
 function Arena({
   quiz,
@@ -182,8 +187,19 @@ function Arena({
   onPick: (id: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  /** 한 작품이 들어갈 네모의 한 변. 여기서 공통 면적을 뽑는다 */
-  const [side, setSide] = useState(360)
+  /* 한 작품에게 주어진 **자리**. 여기서 공통 면적을 뽑는다.
+   *
+   * ── 정사각으로 재던 것을 직사각으로 (2026-09-19) ────────
+   *
+   * 전에는 한 변(`side`) 하나로 재서 `side × side` 상자에 맞췄다. 그런데
+   * 실제로 남는 자리는 정사각이 아니다 — 1440×790 에서 가로는 656,
+   * 세로는 346 이었다. 좁은 쪽에 맞춰 정사각을 잡으니 **가로로 남는
+   * 310 을 통째로 버렸고**, 게다가 면적을 맞추느라 한 장이 더 줄어서
+   * 액자 아래로 240px 이 비었다.
+   *
+   * 지금은 가로·세로를 따로 잰다. `commonArea` 는 원래 직사각 상자를
+   * 받는다 — 정사각을 넘기고 있던 쪽이 잘못이었다. */
+  const [slot, setSlot] = useState({ w: 360, h: 360 })
 
   /* 채점이 오기 전에 눌린 것을 붙잡아 둔다. `pickedId` 는 서버가 답한 뒤에야
      채워져서, 기다리는 동안 「내 선택」을 못 보여준다 */
@@ -201,11 +217,12 @@ function Arena({
          고쳐져서 조용히 어긋난다 */
       const stacked = window.innerWidth < 640
       // 가로로 설 때는 VS 배지와 양옆 틈을 빼고 둘로 나눈다
-      const byWidth = stacked ? rect.width : (rect.width - VS_GUTTER) / 2
+      const w = stacked ? rect.width : (rect.width - VS_GUTTER) / 2
       /* 아래에 점수 자리와 결과 줄이 선다. 쌓인 화면은 어차피 굴려서 보므로
-         세로로 깎지 않는다 — 깎으면 둘 다 작아지기만 한다 */
-      const byHeight = stacked ? Infinity : window.innerHeight - rect.top - 185
-      setSide(Math.max(150, Math.min(byWidth, byHeight, 820)))
+         세로를 안 깎는다 — 깎으면 둘 다 작아지기만 한다 */
+      const h = stacked ? w : window.innerHeight - rect.top - belowFrames(window.innerHeight <= 880)
+      const cap = (v: number) => Math.max(150, Math.min(v, 820))
+      setSlot({ w: cap(w), h: cap(h) })
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -224,8 +241,10 @@ function Arena({
        그만큼 빼야 **액자 바깥 치수**가 화면에 들어온다 */
   const [x, y] = quiz.works
   const chrome = window.innerWidth >= 640 ? FRAME_CHROME.wall.sm : FRAME_CHROME.wall.base
-  const inner = Math.max(80, side - chrome)
-  const area = commonArea(x, y, { width: inner, height: inner })
+  const area = commonArea(x, y, {
+    width: Math.max(80, slot.w - chrome),
+    height: Math.max(80, slot.h - chrome),
+  })
   const sizes = quiz.works.map((w) => {
     const fit = fitToArea({ width: 1000, height: 1000 / clampedRatio(w) }, area)
     return { width: fit.width + chrome, height: fit.height + chrome }
@@ -255,7 +274,7 @@ function Shell({ children }: { children: React.ReactNode }) {
        여기는 두 장이 가로로 서고 가운데 VS 자리까지 쓴다 — 묶는 만큼 그대로
        액자가 작아진다. 바깥 레이아웃이 이미 1440 에서 자르고 있으므로
        (`ServiceLayout`) 여기서 또 자를 이유가 없다 */
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-4 short:space-y-2">
       <GameTabs />
       {children}
     </div>
