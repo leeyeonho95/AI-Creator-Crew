@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { to } from '@/shared/config/routes'
 import { useQuizGame } from '@/features/game/model/useQuizGame'
@@ -40,7 +41,7 @@ import {
  *
  *   위    ROUND · 진행 막대 · SCORE 배지 (`GameHud`)
  *   가운데 지문을 카드로 세운다 (`MissionCard`)
- *   아래  사진 넉 장을 2×2 로 크게 (`ChoiceGrid`)
+ *   아래  사진 넉 장 (`ChoiceGrid`) — 넓은 화면에서는 한 줄, 좁으면 2×2
  *
  * **색을 새로 만들지 않았다.** 이 사이트는 색을 작품에만 주기로 했고
  * (`tokens.css`), 게임 탭이라고 네온을 칠하면 여기만 다른 사이트가 된다 —
@@ -115,10 +116,7 @@ export default function GamePromptPage() {
        * ⚠ **판이 도는 동안에만 건다.** 껍데기에 걸었더니 시작 화면까지 같이
        *   눌려서, 1440 짜리 화면에서 소개 지면이 658px 로 접히고 작품 넉 장이
        *   세로로 쌓였다. 시작 화면은 제 폭을 쓴다 */}
-      <div
-        className="mx-auto w-full space-y-3 sm:max-w-[var(--board-w)]"
-        style={{ '--board-w': 'min(100%, calc((100dvh - 30.5rem) * 1.6))' } as React.CSSProperties}
-      >
+      <div className="mx-auto w-full space-y-3">
         <GameHud index={q.index} total={q.total} score={game.earned} />
 
         {/* **문제마다 다시 그린다.** `key` 가 바뀌면서 짧게 올라온다 —
@@ -128,19 +126,21 @@ export default function GamePromptPage() {
             <Highlight text={q.prompt} clues={a?.clues ?? []} />
           </MissionCard>
 
-          <ChoiceGrid
-            choices={q.choices}
-            answerId={a?.answerId ?? null}
-            pickedId={game.pickedId}
-            earned={a?.earned ?? 0}
-            onPick={game.pick}
-          />
+          <Board dep={q.quizId}>
+            <ChoiceGrid
+              choices={q.choices}
+              answerId={a?.answerId ?? null}
+              pickedId={game.pickedId}
+              earned={a?.earned ?? 0}
+              onPick={game.pick}
+            />
+          </Board>
         </div>
 
         {/* 고르기 전에는 없다. 고른 뒤에 아래에서 올라온다.
           **자리는 미리 비워둔다** — 결과 줄이 나타나면서 사진 넉 장을
           밀어 올리면 방금 무엇을 눌렀는지 눈이 놓친다 */}
-        <div className="min-h-[4.75rem]">
+        <div className="min-h-[7.5rem] xl:min-h-[5.5rem]">
           {a && <Reveal quiz={q} answer={a} onNext={game.next} busy={game.busy} />}
         </div>
 
@@ -151,6 +151,95 @@ export default function GamePromptPage() {
         </p>
       </div>
     </Shell>
+  )
+}
+
+/* 사진 판의 폭.
+ *
+ * ── 좁히면 지문이 길어진다 (2026-09-19) ──────────────────
+ *
+ * 전에는 **판 전체**(HUD·지문·사진·결과 줄)를 `--board-w` 로 묶었다.
+ * 그랬더니 노트북 화면에서 판이 483px 로 좁아졌고, 그 폭에서 80자 지문이
+ * 네 줄(199px)로 늘어났다. 지문이 길어지니 사진에 줄 세로가 더 줄고,
+ * 사진은 230×143 까지 작아졌는데 **그러고도 아래가 56px 잘렸다.**
+ *
+ * 지금은 **사진 판만** 묶는다. 지문과 결과 줄은 지면 폭을 그대로 쓴다 —
+ * 같은 글이 한 줄에 들어가므로 세로를 훨씬 덜 먹고, 남은 세로가 전부
+ * 사진으로 간다. 같은 화면에서 사진이 오히려 커진다.
+ *
+ * 넉 장을 2×2 로 16:10 에 담으면 판의 가로세로가 약 1.6 이다. 그래서 남는
+ * 세로에 1.6 을 곱하면 그 세로에 맞는 가로가 나온다.
+ *
+ * ⚠ 지문 높이는 문제마다 다르다(65~80자). `dep` 이 바뀌면 다시 잰다 —
+ *   `ResizeObserver` 는 제 상자 크기만 보므로 위에 있는 지문이 한 줄
+ *   늘어난 것은 못 잡는다. */
+/** 결과 줄을 비워둘 자리.
+ *
+ *  **좁으면 한 줄 더 먹는다** — 단서 문장이 판정·버튼과 같은 줄에 못 서고
+ *  아래로 접힌다. 자리를 넓은 화면 기준으로만 잡아두면 좁은 창에서 그 한
+ *  줄만큼 아래가 잘린다. `min-h` 와 이 값이 **같이** 움직여야 한다. */
+const REVEAL_SLOT = { row: 88, wrap: 120 }
+/** 사진 판 아래에 서는 것 — 틈(12)과 결과 줄 자리와 바닥 여백(44) */
+const belowBoard = (row: boolean) => 12 + (row ? REVEAL_SLOT.row : REVEAL_SLOT.wrap) + 44
+/** 보기 사이의 틈. `ChoiceGrid` 의 `sm:gap-4` 와 같은 값이어야 한다.
+ *
+ *  **이 틈은 세로에는 들어가지만 칸 비율에는 안 들어간다.** 그래서 폭을
+ *  그냥 `남은세로 × 비율` 로 잡으면 틈 몫만큼 아래가 잘린다. 실제로 7px 이
+ *  남았다. 틈을 따로 떼고 계산한다. */
+const GRID_GAP = 16
+/** 두 줄일 때 칸의 가로세로. `ChoiceGrid` 의 `aspect-[16/10]` 과 같아야 한다 */
+const CELL_RATIO = 1.6
+/** 넉 장이 한 줄로 서는 경계. `ChoiceGrid` 의 `xl:grid-cols-4` 와 같아야 한다 */
+const ROW_AT = 1280
+
+function Board({ dep, children }: { dep: string; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  /** 폭 상한과, 한 줄로 설 때의 높이. 높이 0 은 「비율에 맡긴다」는 뜻이다 */
+  const [fit, setFit] = useState<{ w: number; h: number } | null>(null)
+
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => {
+      const rect = el.getBoundingClientRect()
+      const row = window.innerWidth >= ROW_AT
+      const avail = window.innerHeight - rect.top - belowBoard(row)
+
+      if (row) {
+        /* 한 줄이면 **폭이 먼저 정해진다** — 지면을 다 쓰고 넷으로 나눈다.
+           그러고 남는 세로를 칸 높이로 준다. 비율을 고정해두면 폭에 걸린
+           만큼 아래가 통째로 비는데, 그 빈자리는 여백이 아니라 남은 자리로
+           보인다. 다만 **정사각보다 세로로 길어지지는 않게** 한다 —
+           가로로 넉 장 세워놓고 하나하나가 세로로 길면 줄이 안 읽힌다 */
+        const cell = (rect.width - GRID_GAP * 3) / 4
+        setFit({ w: rect.width, h: Math.max(140, Math.min(avail, cell)) })
+        return
+      }
+
+      // 두 줄이면 높이를 둘이 나눠 갖고 그 사이에 틈이 하나 있다
+      const byHeight = (avail - GRID_GAP) * CELL_RATIO + GRID_GAP
+      setFit({ w: Math.max(280, Math.min(rect.width, byHeight)), h: 0 })
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [dep])
+
+  return (
+    <div ref={box}>
+      {/* 다 재기 전에는 크기를 안 건다. 0 을 걸면 첫 그림이 한 번 찌그러진다 */}
+      <div
+        className="mx-auto"
+        style={fit ? { maxWidth: fit.w, height: fit.h || undefined } : undefined}
+      >
+        {children}
+      </div>
+    </div>
   )
 }
 
