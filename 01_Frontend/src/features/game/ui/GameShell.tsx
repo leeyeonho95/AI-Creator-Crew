@@ -214,16 +214,16 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
   return (
     /* **남는 세로를 위아래로 나눠 가진다.** 위에 붙여두면 1080 짜리 화면에서
        아래 600px 이 그냥 빈다 — 의도한 여백이 아니라 남은 자리로 보인다 */
-    <div className="flex min-h-[calc(100dvh-11rem)] items-center">
+    <div className="flex min-h-[calc(100dvh-11.75rem)] items-center">
       <div className="grid w-full gap-px bg-line lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
-        <section className="bg-bg px-8 py-6 lg:px-10">
+        <section className="bg-bg px-8 py-6 lg:px-10 short:py-4">
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">{here.eyebrow}</p>
 
           {/* 제목이 이 지면에서 제일 크다. 눈이 여기서 출발한다 */}
           <h1 className="mt-3 font-display text-3xl leading-tight text-ink sm:text-4xl lg:text-[2.75rem]">
             {here.title}
           </h1>
-          <p className="mt-4 max-w-2xl break-keep text-sm leading-relaxed text-ink-2 sm:text-base">
+          <p className="mt-4 max-w-2xl break-keep text-sm leading-relaxed text-ink-2 sm:text-base short:mt-3">
             {here.lead}
           </p>
 
@@ -231,17 +231,17 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
 
           {/* 규칙 넉 장. **세로 목록을 가로로 폈다** — 넷이 나란히 서면
             「짧은 값 넷」으로 읽히고, 세로로 쌓으면 읽어야 할 글이 된다 */}
-          <dl className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <dl className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4 short:mt-4">
             {here.rules.map((r) => (
               <div
                 key={r.key}
-                className="rounded-[10px] border border-line bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(46,37,33,0.04)]"
+                className="rounded-[10px] border border-line bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(46,37,33,0.04)] short:py-2.5"
               >
                 <dt className="flex items-center gap-1.5 text-xs uppercase text-ink-2">
                   <RuleIcon name={r.key} />
                   {r.key}
                 </dt>
-                <dd className="mt-2 break-keep text-sm leading-snug text-ink">
+                <dd className="mt-2 break-keep text-sm leading-snug text-ink short:mt-1">
                   {r.value}
                   {r.strong && (
                     <span className="ml-1 whitespace-nowrap font-mono font-bold text-accent">
@@ -256,11 +256,11 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
           {/* **`Button` 을 안 쓴다.** 그쪽은 `className` 을 막아두었고(본문 버튼을
             제멋대로 키우지 못하게 한 것이다) 여기는 지면 하나의 목적지라
             크기가 달라야 한다 */}
-          <div className="mt-7 flex flex-col items-center gap-2.5">
+          <div className="mt-7 flex flex-col items-center gap-2.5 short:mt-4 short:gap-1.5">
             <button
               type="button"
               onClick={onBegin}
-              className="group inline-flex h-16 w-full max-w-[22rem] items-center justify-center gap-2 rounded-[10px] bg-accent text-base font-bold text-accent-fg shadow-[0_2px_10px_rgba(46,37,33,0.18)] transition duration-200 ease-out hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_8px_22px_rgba(46,37,33,0.24)] active:translate-y-0"
+              className="group inline-flex h-16 w-full max-w-[22rem] short:h-14 items-center justify-center gap-2 rounded-[10px] bg-accent text-base font-bold text-accent-fg shadow-[0_2px_10px_rgba(46,37,33,0.18)] transition duration-200 ease-out hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_8px_22px_rgba(46,37,33,0.24)] active:translate-y-0"
             >
               시작하기
               <span
@@ -274,7 +274,7 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
           </div>
         </section>
 
-        <aside className="space-y-6 bg-bg px-8 py-6">
+        <aside className="space-y-6 bg-bg px-8 py-6 short:space-y-4 short:py-4">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">Game preview</p>
             <Preview works={shown} pairs={current === 'rating'} />
@@ -326,32 +326,40 @@ function RuleIcon({ name }: { name: string }) {
  */
 function Hanging({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
   const shown = works.slice(0, pairs ? 2 : 4)
-  if (shown.length === 0) return <div className="mt-8 h-40" />
+  if (shown.length === 0) return <div className="mt-8 h-40 short:mt-5 short:h-28" />
 
   const tilt = pairs ? ['-2deg', '2deg'] : ['-1.5deg', '1deg', '-1deg', '1.5deg']
 
   return (
-    <div className="mt-8">
+    <div className="mt-8 short:mt-5">
       <div className="flex flex-wrap items-end justify-center gap-5 sm:gap-7">
         {shown.map((w, i) => (
           <figure
             key={w.workId}
             /* 넉 장일 때는 줄여야 한 줄에 선다. 3+1 로 접히면 전시가 아니라
                흘러넘친 목록으로 보인다 */
-            className={`shrink-0 ${pairs ? 'w-[8.5rem] sm:w-[12.5rem]' : 'w-[6.5rem] sm:w-[10rem]'}`}
+            /* 액자 폭을 변수로 뺀다. **세로가 짧으면 액자부터 줄인다** —
+               글자를 줄이는 것보다 이쪽이 먼저다. 변수로 두는 이유는
+               `short:sm:` 처럼 겹쳐 쓰면 어느 규칙이 이기는지가 순서에
+               달리기 때문이다. 변수는 한 겹이라 그런 일이 없다 */
+            className={`shrink-0 sm:w-[var(--art)] ${
+              pairs
+                ? 'w-[8.5rem] [--art:12.5rem] short:[--art:10rem]'
+                : 'w-[6.5rem] [--art:10rem] short:[--art:8.25rem]'
+            }`}
             style={{ transform: `rotate(${tilt[i] ?? '0deg'})` }}
           >
             <Frame size="wall" className="aspect-square w-full">
               <img src={w.thumbUrl} alt="" className="size-full object-contain" />
             </Frame>
-            <figcaption className="mt-2 text-center font-display text-xs italic text-mute">
+            <figcaption className="mt-2 text-center font-display text-xs italic text-mute short:mt-1">
               Artwork {String.fromCharCode(65 + i)}
             </figcaption>
           </figure>
         ))}
       </div>
 
-      <p className="mt-4 text-center font-display text-sm text-ink-2">당신의 선택은?</p>
+      <p className="mt-4 text-center font-display text-sm text-ink-2 short:mt-2">당신의 선택은?</p>
     </div>
   )
 }
