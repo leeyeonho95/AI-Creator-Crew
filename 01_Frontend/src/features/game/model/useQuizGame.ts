@@ -200,6 +200,12 @@ export function useQuizGame<Q, A extends GameTally>({
     if (!staleGame) return
     writeSaved(kind, null)
     setStarted(false)
+    /* ⚠ **저장소만 비우면 모자란다.** 판 번호는 `['game', kind, round]`
+       쿼리에도 들어 있고 그쪽은 `staleTime: Infinity` 라 안 지워진다.
+       그대로 두면 다시 「시작하기」를 눌러도 같은 번호를 캐시에서 꺼내
+       또 끝난 게임을 받고 곧바로 여기로 돌아온다 — 버튼이 먹통이 된다.
+       번호를 올리면 열쇠가 바뀌어 새 판을 만든다 */
+    setRound((r) => r + 1)
   }, [staleGame, kind])
 
   const stage: Stage = !started

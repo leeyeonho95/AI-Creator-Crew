@@ -395,6 +395,32 @@ describe('끝난 판을 들고 다시 들어왔을 때', () => {
     // 다음에 또 걸리지 않게 지운다
     expect(sessionStorage.getItem('game:prompt')).toBeNull()
   })
+
+  /* 저장소만 지우면 모자란다.
+   *
+   * 판 번호는 `['game', kind, round]` 쿼리에도 들어 있고 그쪽은
+   * `staleTime: Infinity` 다. 저장소를 비워도 캐시에 낡은 번호가 그대로
+   * 남아서, 다시 「시작하기」를 눌러도 같은 번호로 또 끝난 게임을 받고
+   * 곧바로 시작 화면으로 되돌아왔다 — **버튼이 먹통으로 보였다.** */
+  it('시작하기를 누르면 새 판이 열린다 — 낡은 판 번호로 또 물어보지 않는다', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('game:prompt', JSON.stringify({ gameId: 'GONE', total: 5 }))
+    server.use(
+      http.get(`${API_BASE}/game/prompt/:gameId/quiz`, ({ params }) =>
+        params['gameId'] === 'GONE'
+          ? HttpResponse.json(
+              { code: 'GAME_FINISHED', message: '끝난 게임입니다.', traceId: 'mock', fields: [] },
+              { status: 409 },
+            )
+          : undefined,
+      ),
+    )
+
+    renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+    await begin(user)
+
+    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
 })
 
 describe('SC-10 화면', () => {
