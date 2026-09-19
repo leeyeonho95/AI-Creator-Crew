@@ -112,6 +112,23 @@ export class ApiError extends Error {
   }
 }
 
+/** react-query 에 넘기는 재시도 판단.
+ *
+ * **기본값(`retry: 1`)이 화면을 멈춘 적이 있다.** react-query 는 재시도를
+ * 미룰 때 `canContinue()` 로 창을 보는데, 거기에
+ * `document.visibilityState !== 'hidden'` 이 들어 있다. 배경 탭이면
+ * 재시도가 「보류」로 들어가고 탭을 다시 볼 때까지 안 깨어난다. 그동안
+ * 쿼리는 `pending` 이라 화면은 로딩 뼈대로 남는다 — 없는 작품·없는 사람
+ * 주소를 배경 탭으로 열면 404 화면이 영영 안 떴다.
+ *
+ * **4xx 는 한 번 더 불러도 같은 답이 온다.** 재시도할 이유가 없으니 바로
+ * 오류로 끝낸다. 그러면 보류 구간 자체가 안 생긴다. 서버가 넘어졌거나
+ * 네트워크가 끊긴 것(5xx·`TypeError`)만 한 번 더 부른다. */
+export function retryQuery(failureCount: number, error: unknown) {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
+  return failureCount < 1
+}
+
 /** 오류 응답. **성공과 달리 껍데기가 없다** — 최상위에 code 가 온다 */
 function parseErrorBody(body: unknown) {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
