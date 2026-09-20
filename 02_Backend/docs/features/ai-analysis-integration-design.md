@@ -168,6 +168,8 @@ DTO 정책:
 - `schema_version`은 지원 목록과 대조한다. 이번 구현은 `0.2`만 지원한다.
 - 응답 `artwork_id`는 요청 값과 반드시 같아야 한다.
 - `tags.style`, `tags.subject`, `tags.mood` key는 모두 존재해야 한다.
+- schema `0.2`에서는 style 1개, subject 상위 최대 2개·하위 최대 2개, mood 최대 2개, 자유 태그 최대 7개를 확인한다. 하위 subject의 parent는 같은 응답의 상위 subject에 있어야 한다.
+- `tagging.failed`의 닫힌 태그는 비어 있어야 하고, `moderation.failed`는 `review`와 빈 scores·flags를 반환해야 한다.
 - confidence는 `0 <= value <= 1`이어야 한다.
 - unknown axis, unknown code, 중복 code, 잘못된 parent 관계는 결과 적용을 중단하는 계약 오류다.
 - `moderation.decision`은 `allow`, `review`, `block` 중 하나여야 한다.
@@ -746,7 +748,7 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 - [ ] 다중 Worker에서도 한 Job을 한 번만 선점한다.
 - [x] FastAPI 호출은 DB 트랜잭션 밖에서 수행된다.
 - [x] 매 attempt마다 새 presigned URL을 사용한다.
-- [ ] schema version, artwork ID, axis, code, confidence, parent를 검증한다.
+- [x] schema version, artwork ID, axis·개수, code, confidence, parent를 검증한다(컴파일·통합 실행 미검증).
 - [x] additive 응답 필드는 검증에서 무시하되, FastAPI 응답 JSON 트리를 그대로 Job payload에 보존한다.
 - [x] HTTP 200 내부 component 실패를 놓치지 않는다.
 - [x] moderation 실패·review·block 작품이 공개되지 않는다.
