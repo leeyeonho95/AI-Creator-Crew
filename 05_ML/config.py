@@ -36,16 +36,52 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
 
-# ── VLM 태거 (실험) ──────────────────────────────────────────
-# 주제 하위 태그를 손으로 짜내는 게 끝이 없어서 시험해 본다.
-# CLIP 을 대체하는 게 아니라 **나란히 놓고 비교**하는 중이다.
-VLM_MODEL = os.getenv("VLM_MODEL", "qwen2.5vl:7b")
-VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 
-# 엔진 기본값 — clip | hybrid | vlm. 요청이 ?engine= 으로 덮을 수 있다.
+# ── GPU 서버 배포 (이미지 생성 · 큐 연동) ─────────────────────
+# 여기부터는 **GPU 서버에서만 쓰는 값**이다. ml 컨테이너(CPU)는 건드리지 않는다.
+# 교육망 GPU 서버는 EC2 에서 들어오는 길이 막혀 있다 — 그래서 HTTP 로 부르지 못하고
+# 이 서버가 **EC2 의 큐에서 꺼내오는** 방향으로 붙는다. worker/README.md 참고.
+
+# a1111 | mock
 #
-# ⚠️ **clip 이 기본이다.** hybrid 는 ollama 에 VLM 이 떠 있어야 하는데 ml 컨테이너에는
-#    없다. 없는 곳에서 기본으로 켜면 요청마다 연결을 시도하고, 주소가 살아 있되
-#    응답이 없으면 VLM_TIMEOUT(180초)까지 붙들린다.
-#    AI 서버에 VLM 을 올린 뒤 여기를 hybrid 로 바꾼다 — 코드는 안 바뀐다.
-TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
+# a1111 은 이미 떠 있는 SD 서버에 넘긴다. 같은 프로세스에 SDXL 을 또 올리면
+# VRAM 에 같은 모델이 두 벌 올라간다.
+GEN_BACKEND = os.getenv("GEN_BACKEND", "a1111")
+SD_URL = os.getenv("SD_URL", "http://127.0.0.1:7860")
+SD_TOKEN = os.getenv("SD_TOKEN", "")
+GEN_TIMEOUT = float(os.getenv("GEN_TIMEOUT", "90"))    # FE 폴링 상한 120초보다 안쪽이어야 한다
+GEN_LOCAL_DIR = os.getenv("GEN_LOCAL_DIR", "~/server/generated")
+
+# MinIO — 이미지는 큐가 아니라 여기로 다닌다.
+# 팀 compose 는 MINIO_USER / MINIO_PASSWORD 라는 이름을 쓴다 (06_Infra/.env.example).
+# 둘 다 받아준다 — 이름이 하나 달라서 "키가 틀렸다"를 디버깅하는 일이 실제로 있었다.
+MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY") or os.getenv("MINIO_USER", "")
+MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY") or os.getenv("MINIO_PASSWORD", "")
+MINIO_BUCKET = os.getenv("MINIO_BUCKET", "")
+MINIO_REGION = os.getenv("MINIO_REGION", "us-east-1")
+MINIO_PREFIX = os.getenv("MINIO_PREFIX", "ai/generated")
+PRESIGN_EXPIRE = int(os.getenv("PRESIGN_EXPIRE", "3600"))
+
+# ⚠️ 우리가 붙는 주소(MINIO_ENDPOINT)는 터널이라 127.0.0.1 이다.
+#    presigned URL 은 서명에 host 가 들어가므로 그 주소로 서명하면 **받는 쪽에서 안 열린다.**
+#    BE·FE 가 실제로 여는 주소를 여기 넣어야 URL 이 나간다. 비면 object_key 만 준다.
+MINIO_PUBLIC_ENDPOINT = os.getenv("MINIO_PUBLIC_ENDPOINT", "")
+
+# 큐 — EC2 의 RabbitMQ 를 터널로 본다.
+BROKER_URL = os.getenv("BROKER_URL", "")
+JOB_QUEUE = os.getenv("JOB_QUEUE", "gpu_queue")
+RESULT_QUEUE = os.getenv("RESULT_QUEUE", "gpu_result_queue")
+RESULT_EXCHANGE = os.getenv("RESULT_EXCHANGE", "")
+PREFETCH = int(os.getenv("PREFETCH", "1"))             # GPU 는 하나다. 한 건씩 받는다
+AI_BASE_URL = os.getenv("AI_BASE_URL", "http://127.0.0.1:8000")
+WORKER_TIMEOUT = float(os.getenv("WORKER_TIMEOUT", "95"))
+
+# 이미지 생성 라우터를 켤지. GPU 서버에서만 1 로 둔다.
+ENABLE_GENERATION = os.getenv("ENABLE_GENERATION", "0") == "1"
+
+
+# 큐를 워커가 선언할지. **기본은 선언하지 않는다(passive).**
+#
+# 이미 만들어진 큐를 인자가 다른 채로 재선언하면 406 PRECONDITION_FAILED 가 나고,
+# 재접속 루프가 영원히 돈다. 큐의 소유자는 EC2(인프라) 쪽이다.
+DECLARE_QUEUES = os.getenv("DECLARE_QUEUES", "0") == "1"
