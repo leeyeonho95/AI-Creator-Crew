@@ -26,7 +26,7 @@ export function Chip({ children, selected, count, onRemove, onClick, disabled }:
         'inline-flex items-center gap-1.5 border px-3 py-1 text-sm',
         'transition duration-150 ease-out',
         /* **줄이지도 접지도 않는다.** 가로로 미는 도구막대에 열넷쯤 들어가면
-           flex 가 칩을 줄여서 「빈티지·레트로」가 두 줄로 접혔다.
+           flex 가 칩을 줄여서 「미니멀·그래픽」이 두 줄로 접혔다.
            딱지 안에서 줄이 바뀌면 그건 더 이상 딱지로 안 읽힌다 */
         'shrink-0 whitespace-nowrap',
         selected

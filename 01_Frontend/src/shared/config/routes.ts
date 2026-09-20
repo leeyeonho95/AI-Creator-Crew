@@ -58,6 +58,8 @@ export const PATH = {
   MENTOR: '/mentor',
   MENTOR_ASK: '/mentor/ask',
   MENTOR_INBOX: '/mentor/inbox',
+  /** 내가 보낸 요청. 받은 요청함과 다른 화면이다 — MentorSentPage 주석 참조 */
+  MENTOR_SENT: '/mentor/sent',
   MENTOR_THREAD: '/mentor/thread/:id',
   MENTOR_PROFILE: '/mentor/:userId',
 
@@ -103,15 +105,25 @@ export const to = {
 } as const
 
 /** 네브바. 명세 §5 「네비게이션」 */
-export const SERVICE_NAV = [
+interface NavEntry {
+  label: string
+  path: string
+  /** 점이 켜질 범위. 항목의 주소가 둘 이상일 때만 적는다 */
+  match?: string
+}
+
+export const SERVICE_NAV: readonly NavEntry[] = [
   { label: '갤러리', path: PATH.GALLERY },
   { label: '투표', path: PATH.PLAY },
-  { label: '게임', path: PATH.GAME_RATING },
+  /* 게임은 두 종류(`/game/rating`·`/game/prompt`)라 **주소 하나로는 못 잡는다.**
+     `NavLink` 는 `/game/rating` 을 기준으로 보므로 프롬프트 게임에 들어가면
+     점이 꺼졌다. 켜질 범위를 따로 적어둔다 */
+  { label: '게임', path: PATH.GAME_RATING, match: '/game' },
   { label: '랭킹', path: PATH.RANK },
   { label: '멘토', path: PATH.MENTOR },
   { label: '스튜디오', path: PATH.STUDIO },
   { label: '업로드', path: PATH.UPLOAD },
-] as const
+]
 
 export const ADMIN_NAV = [
   { label: '대시보드', path: PATH.ADMIN },

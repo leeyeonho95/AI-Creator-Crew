@@ -4,14 +4,12 @@ import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { useStudioModels } from '@/features/studio/api/queries'
-import { useCreations } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
 import { StudioGate } from '@/features/studio/ui/StudioGate'
 import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
 import { PromptBar } from '@/features/studio/ui/PromptBar'
 import { Canvas } from '@/features/studio/ui/Canvas'
-import { HistoryStrip } from '@/features/studio/ui/HistoryStrip'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
 
@@ -49,7 +47,6 @@ export default function StudioCreatePage() {
   const { me } = useSession()
   const navigate = useNavigate()
   const models = useStudioModels()
-  const creations = useCreations()
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
@@ -218,8 +215,6 @@ export default function StudioCreatePage() {
 
             {/* 지갑은 여기서 처음 필요해진다. 가입 때가 아니다 */}
             <WalletNotice wallet={gen.wallet} />
-
-            <HistoryStrip items={creations.data ?? []} onReuse={setPrompt} />
 
             {/* 막혔을 때 나갈 길. 잔액이 모자라면 벌러 갈 수 있어야 한다 */}
             <div className="flex justify-center gap-5 text-sm">

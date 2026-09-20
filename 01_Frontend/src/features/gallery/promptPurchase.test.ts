@@ -68,6 +68,8 @@ describe('승인 트랜잭션', () => {
     expect(decoded.args[1]).toBe(parseUnits('120', CREW_DECIMALS))
   })
 
+  /* 가격은 **문자열로 온다**(BE 합의 2026-09-18). `Number` 를 거치지 않으므로
+     소수 자리가 안 깎인다 — 그 값이 그대로 승인 금액이 된다 */
   it('소수점 가격도 wei 로 정확히 바뀐다', () => {
     const tx = buildApproveTransaction(TOKEN, ME, UNLOCK, '12.5')
     const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: tx.data })

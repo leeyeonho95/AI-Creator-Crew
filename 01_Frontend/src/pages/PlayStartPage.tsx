@@ -1,34 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { PATH } from '@/shared/config/routes'
+import { ApiError } from '@/shared/api/client'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useAvailability, useStartPlay, useTodayStat } from '@/features/vote/api/queries'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import type { PlayMode } from '@/shared/api/schema'
 import { PLAY_MODE_LABEL } from '@/features/vote/model/labels'
+import { toneOf } from '@/features/vote/model/styleTone'
+import { StyleSwatch } from '@/features/vote/ui/StyleSwatch'
 
 /* SC-06 투표 시작.
  *
  * **무엇을 볼지만 고르게 한다. 누가 나올지는 고르지 못한다.**
  * 참가작을 미리 보여주지 않는다 — 보여주면 다시 돌려서 원하는 조합을 만든다.
  *
- * ── 한 번에 하나만 묻는다 ──────────────────────────────────
+ * ── 세 걸음을 한 화면에 쌓는다 ────────────────────────────
  *
- * 처음에는 넷을 한 화면에 늘어놨다. 스타일 8개 · 방식 3개 · 횟수 3개 · 시작
- * 버튼. 들어온 순간 시작 버튼이 회색이라 첫 화면부터 막혀 있었고,
- * 블라인드로 그림을 고르는 놀이인데 신청서처럼 생겼다.
+ * 처음에는 넷을 한 화면에 늘어놨다(화풍 일곱 · 방식 셋 · 횟수 셋 · 시작).
+ * 들어온 순간 시작 버튼이 회색이라 첫 화면부터 막혀 있었다.
  *
- * 그다음엔 스타일만 누르면 바로 시작하게 했다. 막힘은 없어졌는데 방식과
- * 횟수가 접힌 채라 있는 줄도 모르고 지나갔다.
+ * 그다음엔 걸음마다 **화면을 갈아끼웠다.** 화풍을 고르면 화풍 목록이
+ * 사라지고 방식 카드가 그 자리에 들어앉았다. 막힘은 없어졌는데 누를 때마다
+ * 페이지가 바뀌는 것처럼 보여서, 세 걸음이 한 벌이라는 게 안 읽혔다.
  *
- * 지금은 **세 걸음으로 나눠 하나씩 묻는다.**
+ * 지금은 **쌓는다.** 고른 것은 그 자리에 한 줄로 접히고, 다음 물음이 그
+ * 아래에서 올라온다. 위로 스크롤하면 지나온 답이 순서대로 남아 있고,
+ * 아무 줄이나 눌러 그 걸음으로 돌아간다.
  *
- *   ① 어떤 그림을 볼까요   스타일
+ *   ① 어떤 그림을 볼까요   화풍
  *   ② 어떻게 섞을까요      방식
  *   ③ 몇 쌍 볼까요        횟수 — 고르는 순간 시작한다
- *
- * 걸음마다 카드가 아래에서 올라온다. 무엇을 눌러서 이게 나왔는지가 이어진다.
- * 뒤로 갈 수 있고, 지나온 선택은 카드 머리에 남아 있다.
  */
 
 /* **설명을 붙이지 않는다.** 「최근 30일 안에 올라온 작품 위주」,「5분쯤」 같은
@@ -36,12 +38,11 @@ import { PLAY_MODE_LABEL } from '@/features/vote/model/labels'
    이름이 이미 그 뜻이다 — 「최신」이 무엇인지 설명이 필요하면 이름이 틀린 것이다.
 
    못 고르는 칸도 예외가 아니다. 「이 스타일은 최대 15쌍」을 20쌍 밑에 달아
-   뒀었는데, 칸이 흐려진 것만으로 못 고른다는 건 이미 읽힌다 — 그 아래 한 줄이
-   더 붙으면 고르는 자리가 설명하는 자리가 된다. 흐린 칸으로만 말한다 */
+   뒀었는데, 칸이 흐려진 것만으로 못 고른다는 건 이미 읽힌다 */
 const MODES: Array<{ key: PlayMode; label: string }> = [
-  { key: 'recommended', label: PLAY_MODE_LABEL.recommended },
-  { key: 'recent', label: PLAY_MODE_LABEL.recent },
-  { key: 'top', label: PLAY_MODE_LABEL.top },
+  { key: 'RECOMMENDED', label: PLAY_MODE_LABEL.RECOMMENDED },
+  { key: 'RECENT', label: PLAY_MODE_LABEL.RECENT },
+  { key: 'TOP', label: PLAY_MODE_LABEL.TOP },
 ]
 
 const COUNTS: Array<{ label: string; value: number | null }> = [
@@ -61,17 +62,17 @@ export default function PlayStartPage() {
   const [styleId, setStyleId] = useState<string | null>(null)
   const [mode, setMode] = useState<PlayMode | null>(null)
 
-  const cardRef = useRef<HTMLDivElement>(null)
   const availOf = (id: string) => availability.data?.find((a) => a.styleId === id)
   const chosen = styleId ? availOf(styleId) : null
-  const styleName = styles.data?.find((s) => s.id === styleId)?.name ?? ''
+  const chosenStyle = styles.data?.find((s) => s.id === styleId) ?? null
 
   const step = styleId === null ? 1 : mode === null ? 2 : 3
 
-  /* 카드가 올라오면 거기로 초점을 옮긴다. 안 옮기면 키보드로 넘어온 사람은
+  /* 새로 열린 걸음으로 초점을 옮긴다. 안 옮기면 키보드로 넘어온 사람은
      방금 뜬 것을 못 찾고 탭을 처음부터 다시 훑어야 한다 */
+  const openRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (step > 1) cardRef.current?.focus()
+    if (step > 1) openRef.current?.focus()
   }, [step])
 
   // 되돌아가는 길은 항상 열어 둔다. 잘못 눌렀을 때 새로고침 말고는 길이 없으면 안 된다
@@ -88,13 +89,16 @@ export default function PlayStartPage() {
   async function begin(target: number | null) {
     if (!styleId || mode === null || start.isPending) return
     try {
-      /* 한 작품은 세션에 한 번만 나오므로 스타일마다 만들 수 있는 쌍이 정해져
-         있다. 20쌍을 골랐는데 조용히 15쌍에서 끝나면 속은 기분이 드니까,
-         보내기 전에 그 스타일의 최대치로 내린다 */
-      const max = chosen?.maxPairs
-      const fitted = target !== null && max !== undefined && target > max ? max : target
-
-      const session = await start.mutateAsync({ styleId, mode, targetPairs: fitted })
+      /* **고른 값을 그대로 보낸다.**
+       *
+       * 전에는 스타일의 최대 쌍 수로 깎아서 보냈다(20을 골랐는데 후보가
+       * 모자라면 15로). 그런데 서버는 `targetPairs` 를 **10·20·null 셋만**
+       * 받는다(`PlayStartRequest.isTargetPairsAllowed`). 15를 보내면
+       * `VALIDATION_FAILED` 로 떨어져서 시작 자체가 안 된다.
+       *
+       * 넘치는 선택지는 아래에서 이미 못 누르게 막아두었고, 그래도 후보가
+       * 모자라면 서버가 `NOT_ENOUGH_ARTWORKS` 로 말해준다 */
+      const session = await start.mutateAsync({ styleId, mode, targetPairs: target })
       startSession(session)
       navigate(PATH.PLAY_RUN)
     } catch {
@@ -103,53 +107,72 @@ export default function PlayStartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <header className="pb-6">
-        <h1 className="font-display text-2xl leading-tight text-ink sm:text-3xl">
-          두 장 중 마음에 드는 쪽을 고릅니다
-        </h1>
-        <p className="mt-2 text-sm text-ink-2">
-          창작자도 레이팅도 보이지 않습니다. 그림만 보고 고르면 됩니다
-        </p>
+    <div className="mx-auto max-w-4xl">
+      {/* **제목이 물음을 눌렀었다.** 「두 장 중 마음에 드는 쪽을 고릅니다」를
+          제일 크게 걸어 놓고, 정작 지금 답해야 할 「어떤 그림을 볼까요」는
+          12px 회색 라벨이었다. 그래서 큰 글씨는 규칙 설명인데 화면이 뭘
+          시키는지는 안 읽혔다.
+
+          규칙은 한 줄로 내리고 **물음이 제일 크다** */}
+      <header className="pb-7">
+        <p className="text-sm text-ink-2">두 장 중 마음에 드는 쪽을 고릅니다</p>
       </header>
 
-      {step === 1 ? (
-        /* 뒤로 왔을 때도 올라온다. 같은 자리에 툭 나타나면 돌아온 건지
-           아무 일도 안 일어난 건지 구분이 안 된다 */
-        <section key="styles" className="arc-rise">
-          <p className="border-b border-line pb-2 text-xs uppercase text-ink-2">
-            어떤 그림을 볼까요
-          </p>
+      <div className="divide-y divide-line border-y border-line">
+        {/* ① 화풍 */}
+        <Step
+          index={1}
+          title="어떤 그림을 볼까요"
+          open={step === 1}
+          answer={chosenStyle?.name}
+          swatchOf={chosenStyle?.name}
+          onReopen={() => {
+            setStyleId(null)
+            setMode(null)
+          }}
+        >
+          {/* ── 배치 ────────────────────────────────────────────
+              2×4 헤어라인 격자 → 세로 한 줄 목록 → 지금의 타일이다.
 
-          <ul className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+              격자는 한 자리가 비어 어긋났고(일곱이라서), 세로 목록은 일곱
+              줄을 위아래로 훑게 만들어 **한눈에 안 들어왔다.** 고르는 것은
+              일곱 개뿐인데 눈이 세로로 400px 을 움직였다.
+
+              타일을 흘려서 가운데 모은다(`flex-wrap justify-center`). 넷씩
+              서고 남은 셋이 가운데 정렬돼서, 격자의 빈칸 문제 없이 한 덩어리로
+              보인다. 좁아지면 셋·둘로 저절로 접힌다.
+
+              ── 견본 ────────────────────────────────────────────
+              단색 네모였다. 일곱이 구분은 됐는데 **어느 색이 어느 화풍인지가
+              임의**라 결국 글자를 읽어야 했다. 그 화풍이 쓰는 재료를 그린다 —
+              수채는 번지고 픽셀아트는 격자로 끊긴다. `StyleSwatch` 참조 */}
+          <ul className="flex flex-wrap justify-center gap-3 px-4 pb-5">
             {styles.data?.map((s) => {
               const a = availOf(s.id)
               const playable = a ? a.playable : true
+              const tone = toneOf(s.name)
 
               return (
-                <li key={s.id}>
+                <li key={s.id} className="w-[calc(50%-0.375rem)] sm:w-[calc(25%-0.5625rem)]">
                   <button
                     type="button"
                     onClick={() => setStyleId(s.id)}
                     disabled={!playable}
+                    style={playable ? ({ '--wash': tone.wash } as React.CSSProperties) : undefined}
                     className={[
-                      /* **칸을 크게 잡는다.** 납작하면 여덟 개가 위쪽에 몰려서
-                         화면 아래 절반이 죽고, 고르는 화면이 아니라 목록으로
-                         읽힌다.
-
-                         **이름을 한가운데 세운다.** 전에는 왼쪽 아래에 붙이고
-                         그 밑에 「30장 · 최대 15쌍」을 달았는데, 그 숫자가
-                         고르는 데 쓰이질 않았다 — 스타일을 고르는 자리지 재고를
-                         세는 자리가 아니다. 숫자가 빠지니 왼쪽 아래에 이름
-                         한 줄만 남아 칸이 비어 보였다. 가운데가 맞다 */
-                      'flex h-full min-h-[8.5rem] w-full flex-col items-center justify-center gap-1 bg-bg px-5 py-6 text-center',
+                      'group flex w-full flex-col items-center gap-2.5 border border-line-2 px-3 py-4',
                       'transition duration-150 ease-out',
                       playable
-                        ? 'hover:-translate-y-0.5 hover:bg-accent-soft/40'
+                        ? 'hover:-translate-y-0.5 hover:border-ink-2 hover:bg-[var(--wash)]'
                         : 'cursor-not-allowed opacity-45',
                     ].join(' ')}
                   >
-                    <span className="font-display text-xl leading-tight text-ink">{s.name}</span>
+                    <StyleSwatch
+                      name={s.name}
+                      className="size-14 shrink-0 transition-transform duration-150 ease-out group-hover:scale-105"
+                    />
+
+                    <span className="font-display text-lg leading-tight text-ink">{s.name}</span>
 
                     {/* 못 누르는 칸만 한 줄 더 쓴다. 왜 막혔는지는 그 자리에서
                         말해야 한다 — 비활성 버튼 하나만 두면 그 앞에서 멈춘다 */}
@@ -161,52 +184,54 @@ export default function PlayStartPage() {
               )
             })}
           </ul>
-        </section>
-      ) : (
-        <Card
-          ref={cardRef}
-          crumbs={step === 2 ? [styleName] : [styleName, MODES.find((m) => m.key === mode)!.label]}
-          title={step === 2 ? '어떻게 섞을까요' : '몇 쌍 볼까요'}
-          onBack={() => (step === 3 ? setMode(null) : setStyleId(null))}
-        >
-          {/* **걸음이 바뀔 때마다 다시 올라온다.** key 가 바뀌면서 다시 마운트되기
-              때문이다. 없으면 카드 안 내용만 소리 없이 갈아끼워져서, 방금 누른
-              것이 먹혔는지 알 수가 없다 */}
-          {step === 2 ? (
-            <ul key="modes" className="arc-rise grid gap-px bg-line sm:grid-cols-3">
+        </Step>
+
+        {/* ② 방식. 화풍이 정해져야 나타난다 */}
+        {step >= 2 && (
+          <Step
+            ref={step === 2 ? openRef : undefined}
+            index={2}
+            title="어떻게 섞을까요"
+            open={step === 2}
+            answer={mode ? PLAY_MODE_LABEL[mode] : undefined}
+            onReopen={() => setMode(null)}
+          >
+            <Row>
               {MODES.map((m) => (
-                <li key={m.key}>
-                  <Choice label={m.label} onClick={() => setMode(m.key)} />
-                </li>
+                <Choice key={m.key} label={m.label} onClick={() => setMode(m.key)} />
               ))}
-            </ul>
-          ) : (
-            <ul key="counts" className="arc-rise grid gap-px bg-line sm:grid-cols-3">
+            </Row>
+          </Step>
+        )}
+
+        {/* ③ 횟수. 누르는 순간 시작한다 */}
+        {step >= 3 && (
+          <Step ref={openRef} index={3} title="몇 쌍 볼까요" open>
+            <Row>
               {COUNTS.map((c) => {
-                /* 스타일마다 만들 수 있는 쌍이 다르다. 넘는 선택지는 막고
+                /* 화풍마다 만들 수 있는 쌍이 다르다. 넘는 선택지는 막고
                    그 자리에서 왜인지 말한다 */
                 const tooMany = !!chosen && c.value !== null && c.value > chosen.maxPairs
                 return (
-                  <li key={c.label}>
-                    <Choice
-                      label={c.label}
-                      disabled={tooMany || start.isPending}
-                      busy={start.isPending}
-                      onClick={() => void begin(c.value)}
-                    />
-                  </li>
+                  <Choice
+                    key={c.label}
+                    label={c.label}
+                    disabled={tooMany || start.isPending}
+                    busy={start.isPending}
+                    onClick={() => void begin(c.value)}
+                  />
                 )
               })}
-            </ul>
-          )}
+            </Row>
 
-          {start.isError && (
-            <p role="alert" className="pt-4 text-sm text-accent">
-              시작하지 못했습니다. 잠시 후 다시 눌러주세요
-            </p>
-          )}
-        </Card>
-      )}
+            {start.isError && (
+              <p role="alert" className="px-4 pb-4 text-sm text-accent">
+                {startFailure(start.error)}
+              </p>
+            )}
+          </Step>
+        )}
+      </div>
 
       {today.data && (
         // 한도는 토큰으로만 센다. 투표와 안목 게임이 합산되므로
@@ -224,48 +249,95 @@ export default function PlayStartPage() {
   )
 }
 
-/** 다음 걸음. 아래에서 올라온다 */
-function Card({
+/* 왜 못 시작했는지. **서버가 이유를 코드로 준다** — 「잠시 후 다시」로 뭉개면
+   후보가 모자란 스타일에서 같은 버튼을 계속 누르게 된다.
+   `02_Backend/docs/features/evaluation/api.md` 2.3 */
+function startFailure(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.serverCode === 'NOT_ENOUGH_ARTWORKS') return '이 스타일은 아직 작품이 모자랍니다'
+    if (error.serverCode === 'STYLE_NOT_FOUND') return '없는 스타일입니다'
+  }
+  return '시작하지 못했습니다. 잠시 후 다시 눌러주세요'
+}
+
+/* 걸음 하나. 열려 있으면 고르는 칸이 펼쳐지고, 답하면 한 줄로 접힌다.
+ *
+ * **접힌 줄도 누를 수 있다.** 되돌아가는 길을 따로 만들면(「← 뒤로」)
+ * 지나온 답이 어디 있는지와 고치는 법이 서로 다른 자리가 된다.
+ * 답이 적힌 그 줄을 누르는 게 제일 짧다. */
+function Step({
   ref,
-  crumbs,
+  index,
   title,
-  onBack,
+  open,
+  answer,
+  swatchOf,
+  onReopen,
   children,
 }: {
-  ref: React.RefObject<HTMLDivElement | null>
-  crumbs: string[]
+  ref?: React.RefObject<HTMLDivElement | null>
+  index: number
   title: string
-  onBack: () => void
+  open: boolean
+  /** 접혔을 때 보여줄 고른 값 */
+  answer?: string
+  /** 화풍은 견본이 곧 이름표라 접힌 줄에도 같이 단다 */
+  swatchOf?: string
+  onReopen?: () => void
   children: React.ReactNode
 }) {
-  return (
-    <section
-      ref={ref}
-      tabIndex={-1}
-      className="arc-rise border border-line-2 bg-surface outline-none"
-    >
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-sm text-ink-2 transition hover:text-ink"
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={onReopen}
+        // 걸음 번호와 「바꾸기」까지 이름에 섞이면 무엇을 되돌리는 줄인지 흐려진다
+        aria-label={`${title} — ${answer ?? ''} 바꾸기`}
+        className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-sunken"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-6 shrink-0 items-center justify-center border border-line font-mono text-xs tabular-nums text-mute"
         >
-          ← 뒤로
-        </button>
+          {index}
+        </span>
+        <span className="text-sm text-ink-2">{title}</span>
 
-        {/* 지나온 선택을 남겨 둔다. 지우면 지금 무엇에 대해 고르는지가 사라진다 */}
-        {crumbs.map((c) => (
-          <span key={c} className="font-mono text-xs text-mute">
-            {c}
+        <span className="ml-auto flex items-center gap-2">
+          {swatchOf && <StyleSwatch name={swatchOf} className="size-5 shrink-0" />}
+          <span className="font-display text-base text-ink">{answer}</span>
+          <span className="text-xs text-mute opacity-0 transition-opacity group-hover:opacity-100">
+            바꾸기
           </span>
-        ))}
+        </span>
+      </button>
+    )
+  }
 
-        <h2 className="ml-auto font-display text-lg text-ink">{title}</h2>
-      </header>
-
-      <div className="p-px">{children}</div>
-    </section>
+  return (
+    /* **새 걸음은 아래에서 올라온다.** 같은 자리에 툭 나타나면 방금 누른
+       것이 먹혔는지 알 수가 없다 */
+    <div ref={ref} tabIndex={-1} className="arc-rise outline-none">
+      {/* 열린 걸음의 물음은 **이 화면에서 제일 큰 글씨**다. 지금 답할 것이
+          하나뿐이므로 그것이 제목 노릇을 한다. 걸음 번호는 네모 안에 넣어
+          아래 물감 덩어리와 같은 말을 쓰게 한다 */}
+      <div className="flex items-center gap-3 px-4 pb-3 pt-5">
+        <span
+          aria-hidden="true"
+          className="flex size-6 shrink-0 items-center justify-center border border-line-2 font-mono text-xs tabular-nums text-ink-2"
+        >
+          {index}
+        </span>
+        <h2 className="font-display text-2xl leading-tight text-ink">{title}</h2>
+      </div>
+      {children}
+    </div>
   )
+}
+
+/** 나란한 칸들. 셋이 한 줄에 들어간다 */
+function Row({ children }: { children: React.ReactNode }) {
+  return <div className="grid gap-px bg-line sm:grid-cols-3">{children}</div>
 }
 
 /** 고르는 칸 하나. 누르면 다음 걸음으로 간다 */
