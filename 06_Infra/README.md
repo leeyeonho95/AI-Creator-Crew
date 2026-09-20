@@ -51,6 +51,7 @@ Jenkins 컨테이너 (a302-infra)
     ├── build.sh                 이미지 빌드
     ├── test.sh                  서비스별 테스트
     ├── deploy.sh                배포 / 롤백 / 확정
+    ├── preflight.sh             머지 전 Jenkins 흉내 (Detect→Build→Test)
     ├── check-contracts.sh       팀 간 이름 계약 검사 (Test 맨 앞)
     ├── health-check.sh          응답 확인
     ├── queue-check.sh           GPU 작업 큐 소비자·적체 확인
@@ -156,6 +157,48 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
+
+### 머지 전에 돌려본다 — `preflight.sh`
+
+```bash
+bash 06_Infra/scripts/preflight.sh            # origin/dev..HEAD 변경분
+bash 06_Infra/scripts/preflight.sh --all      # 전부
+```
+
+`Jenkinsfile` 의 Detect → Build → Test 와 **같은 스크립트를 같은 순서로** 부른다.
+여기가 통과하면 Jenkins 도 통과한다. 다르면 그건 이 스크립트의 버그다.
+
+배포가 막힌 일곱 번 중 **여섯 번**은 한 번만 돌려봤으면 머지 전에 잡혔다.
+
+| | 무엇이 | 어디서 났어야 |
+| --- | --- | --- |
+| gradle 모듈 누락 | `settings.gradle` 에 `modules:studio` 추가, Dockerfile 미반영 | ① |
+| `config.py` 상수 증발 | 머지가 옛 버전으로 덮음 | ① |
+| MinIO 환경변수 이름 | compose 와 백엔드가 서로 다른 이름 | ① |
+| OAuth CLIENT_ID 누락 | compose 가 안 넘김 | ① |
+| 스타일 8→7 | 마이그레이션만 고치고 테스트 안 고침 | ④ |
+| 투표 규칙 변경 | 동작을 바꾸고 테스트 안 고침 | ④ |
+
+**도커가 필요하다.** 백엔드 테스트가 Testcontainers 를 쓰므로 `/var/run/docker.sock` 이 있어야 한다.
+**Windows 에서는 ① 까지만 돈다** — 서버나 리눅스에서 돌린다.
+
+```bash
+ssh ubuntu@j15a302.p.ssafy.io
+cd ~/S15P21A302 && git fetch origin && git checkout <브랜치>
+bash 06_Infra/scripts/preflight.sh
+```
+
+이미지 태그는 `preflight-<시각>` 이라 `.tags` 를 건드리지 않는다.
+**실수로 배포될 일이 없다** — `deploy.sh` 는 `.tags` 만 본다.
+
+#### 실패하면 원인을 대신 뽑아준다
+
+백엔드 테스트가 깨지면 콘솔이 수백 줄이 되는데 대부분 쓸모가 없다.
+`DefaultCacheAwareContextLoaderDelegate:157` 은 **"앞에서 실패한 컨텍스트라 건너뛴다"**는
+표시일 뿐이고, 진짜 원인은 `:195` 하나에만 있다. 실제로 244개 중 243개가 그랬다.
+
+`preflight.sh` 는 실패 시 테스트 결과 XML 에서 `Caused by` 체인과 단정 실패 메시지를
+뽑아 보여준다. 사람이 매번 하던 일이다.
 
 ### 이름 계약 검사 — Test 단계 맨 앞
 
