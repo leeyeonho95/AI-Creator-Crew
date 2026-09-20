@@ -72,6 +72,9 @@ public class Artwork {
 	@Column(name = "primary_style_override_count", nullable = false)
 	private short primaryStyleOverrideCount;
 
+	@Column(name = "declared_style_tag_id")
+	private Long declaredStyleTagId;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
@@ -156,7 +159,17 @@ public class Artwork {
 		this.imageHeight = height;
 		this.imageSha256Hash = sha256;
 		this.uploadCompletedAt = completedAt;
-		this.status = ArtworkStatus.ACTIVE;
+		this.status = ArtworkStatus.ANALYSIS_PENDING;
+	}
+
+	public void declareStyle(Long styleTagId) {
+		if (status != ArtworkStatus.UPLOAD_PENDING) {
+			throw new IllegalStateException("only pending artwork can declare style");
+		}
+		if (styleTagId == null) {
+			throw new IllegalArgumentException("styleTagId is required");
+		}
+		this.declaredStyleTagId = styleTagId;
 	}
 
 	/**
@@ -238,5 +251,18 @@ public class Artwork {
 
 	public short getPrimaryStyleOverrideCount() {
 		return primaryStyleOverrideCount;
+	}
+
+	public Long getDeclaredStyleTagId() {
+		return declaredStyleTagId;
+	}
+
+	public void applyModeration(ArtworkStatus nextStatus) {
+		if (status != ArtworkStatus.ANALYSIS_PENDING ||
+				(nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REVIEW_NEEDED
+						&& nextStatus != ArtworkStatus.REJECTED)) {
+			throw new IllegalStateException("invalid AI analysis transition");
+		}
+		status = nextStatus;
 	}
 }

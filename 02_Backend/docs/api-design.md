@@ -59,7 +59,7 @@ POST /api/works
 → UPLOAD_PENDING 작품과 Presigned PUT URL 발급
 → 브라우저가 Object Storage에 직접 PUT
 → POST /api/works/{workId}/upload-complete
-→ 객체와 이미지를 검증하고 ACTIVE로 전이
+→ 객체와 이미지를 검증하고 ANALYSIS_PENDING 전이 + AI 분석 Job 생성
 ```
 
 등록 요청 예시:
@@ -74,10 +74,10 @@ POST /api/works
 {"data":{"workId":"201","status":"UPLOAD_PENDING","upload":{"method":"PUT","url":"https://storage.example/presigned","expiresAt":"2026-09-07T15:30:00Z","requiredHeaders":{"Content-Type":"image/png"}}}}
 ```
 
-완료 API는 사전 선언과 실제 객체의 MIME·크기를 비교하고, 짧은 변 1024px 이상·최대 10MB·PNG/JPEG/WebP 형식을 재검증한다. 성공하면 SHA-256과 해상도를 저장한다.
+완료 API는 사전 선언과 실제 객체의 MIME·크기를 비교하고, 짧은 변 1024px 이상·최대 10MB·PNG/JPEG/WebP 형식을 재검증한다. 성공하면 SHA-256과 해상도를 저장하고 최초 AI 분석 Job을 함께 생성한다. FastAPI 분석은 Worker가 비동기로 수행하므로 완료 API는 분석 결과를 기다리지 않는다.
 
 ```json
-{"data":{"workId":"201","status":"ACTIVE","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
+{"data":{"workId":"201","status":"ANALYSIS_PENDING","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
 ```
 
 ### 평가와 외부 작업

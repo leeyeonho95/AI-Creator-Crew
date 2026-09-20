@@ -77,6 +77,17 @@ aicc:
       # 데드라인을 넘긴 잡의 홀드를 푼다. 없으면 토큰이 영원히 잡힌 채로 남는다.
       enabled: ${STUDIO_REAPER_ENABLED:true}
       fixed-delay: ${STUDIO_REAPER_DELAY:15s}
+  ai:
+    enabled: ${AI_ANALYSIS_ENABLED:false}
+    base-url: ${ML_BASE_URL:http://ml:8000}
+    internal-key: ${ML_INTERNAL_KEY:${INTERNAL_KEY:}}
+    connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
+    read-timeout: ${ML_READ_TIMEOUT:30s}
+    allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    vocabulary:
+      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
+      sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
+      initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}

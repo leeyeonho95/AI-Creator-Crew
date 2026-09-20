@@ -259,6 +259,14 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       RABBITMQ_VHOST: /
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
+      ML_READ_TIMEOUT: ${ML_READ_TIMEOUT:-30s}
+      ML_ALLOW_MOCK_RESULTS: ${ML_ALLOW_MOCK_RESULTS:-false}
+      AI_VOCABULARY_SYNC_ENABLED: ${AI_VOCABULARY_SYNC_ENABLED:-true}
+      AI_VOCABULARY_SYNC_DELAY: ${AI_VOCABULARY_SYNC_DELAY:-6h}
+      AI_VOCABULARY_INITIAL_DELAY: ${AI_VOCABULARY_INITIAL_DELAY:-1m}
       # 이름이 JWT_SECRET 에서 바뀌었다. application.yml 의
       #   aicc.security.jwt.secret-base64: ${JWT_SECRET_BASE64:}
       # 를 채우는 값이고, prod 프로파일에서는 없으면 기동이 실패한다.
@@ -359,6 +367,7 @@ services:
       # (dev 1500M · prod 2G)에 걸려 죽고, 배포 Verify 가 실패해 자동 롤백된다.
       # AI 서버 배포처가 정해지면 ML_BACKEND=clip 으로 켠다.
       MODEL_BACKEND: ${ML_BACKEND:-mock}
+      INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
       # 엔진. clip = CLIP 만 · hybrid = CLIP 축 + VLM 하위·유해
       #
       # ⚠️ 기본을 hybrid 로 두면 안 된다. hybrid 는 ollama 에 VLM(6GB)이 떠 있어야
@@ -367,7 +376,6 @@ services:
       #    AI 서버에 VLM 을 올린 뒤 ML_ENGINE=hybrid 로 켠다 — 코드는 안 바뀐다.
       TAG_ENGINE: ${ML_ENGINE:-clip}
       OLLAMA_URL: ${OLLAMA_URL:-http://localhost:11434}
-      INTERNAL_KEY: ${INTERNAL_KEY}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}
