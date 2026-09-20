@@ -1,5 +1,9 @@
 package com.ssafy.aicc;
 
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,12 +50,25 @@ class ArtworkCatalogApiTests {
 		// GET /api/styles 는 active 인 것만 돌려준다.
 		mockMvc.perform(get("/api/styles"))
 				.andExpect(status().isOk())
+				// V10 이 활성 7종으로 줄이고 pixel-art 를 더했다. style-7·style-8 은 과거 참조 무결성을
+				// 위해 행만 남기고 active=false 가 됐으며, 카탈로그 쿼리가 활성만 고르므로 7행이다.
 				.andExpect(jsonPath("$.data", hasSize(7)))
 				.andExpect(jsonPath("$.data[0].name").value("사실적"))
 				.andExpect(jsonPath("$.data[0].slug").value("style-1"))
 				.andExpect(jsonPath("$.data[0].sortOrder").value(0))
 				.andExpect(jsonPath("$.data[0].isActive").value(true))
-				.andExpect(jsonPath("$.data[0].workCount").value(1));
+				.andExpect(jsonPath("$.data[0].workCount").value(1))
+				// sort_order 0~6 순서: 사실적·애니·일러스트·수채화·3D 렌더·그래픽·픽셀아트
+				.andExpect(jsonPath("$.data[1].slug").value("style-3"))
+				.andExpect(jsonPath("$.data[1].name").value("애니"))
+				.andExpect(jsonPath("$.data[2].slug").value("style-2"))
+				.andExpect(jsonPath("$.data[2].name").value("일러스트"))
+				.andExpect(jsonPath("$.data[6].slug").value("pixel-art"))
+				.andExpect(jsonPath("$.data[6].name").value("픽셀아트"))
+				// 비활성 style-7·style-8 은 목록에 없다.
+				.andExpect(jsonPath("$.data[*].slug", not(hasItem("style-7"))))
+				.andExpect(jsonPath("$.data[*].slug", not(hasItem("style-8"))))
+				.andExpect(jsonPath("$.data[*].isActive", everyItem(is(true))));
 	}
 
 	@Test

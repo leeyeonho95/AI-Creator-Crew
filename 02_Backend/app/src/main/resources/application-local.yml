@@ -28,6 +28,9 @@ aicc:
     access-key: ${MINIO_ACCESS_KEY:aicc}
     secret-key: ${MINIO_SECRET_KEY:aicc-local-password}
     bucket: ${MINIO_BUCKET:aicc-artworks}
+    # 스튜디오 결과 URL. 갤러리(get-url-ttl, 기본 10분)와 분리한다 - 프론트는 done 결과를
+    # 컴포넌트 상태로 들고 있고 갱신 경로가 없어, 짧으면 떠 있던 그림이 403 으로 깨진다.
+    studio-presign-ttl: ${STUDIO_PRESIGN_TTL:60m}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
