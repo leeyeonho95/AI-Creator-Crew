@@ -105,6 +105,22 @@ if [ -f 06_Infra/.env.example ]; then
         "$env_missing"
 fi
 
+# ── ④ settings.gradle 의 모듈이 Dockerfile 에도 있나
+#
+# 백엔드 Dockerfile 은 의존성 레이어를 캐시하려고 **소스 없이 build.gradle 만** 먼저 넣는다.
+# 그래서 모듈 목록을 손으로 나열하는데, 모듈이 하나 늘면 그 줄을 빠뜨리기 쉽다.
+# 그러면 gradle 이 이렇게 죽는다:
+#   Configuring project ':modules:studio' without an existing directory is not allowed
+#
+# 2026-09-20 에 modules:studio 가 들어오면서 실제로 배포가 막혔다.
+# 테스트는 통과하고 **이미지 빌드에서만** 터져서, 머지한 사람은 원인을 알기 어렵다.
+BE_SETTINGS='02_Backend/settings.gradle'
+BE_DOCKERFILE='02_Backend/Dockerfile'
+if [ -f "$BE_SETTINGS" ] && [ -f "$BE_DOCKERFILE" ]; then
+    gradle_missing="$(comm -23         <(sed 's/\/\/.*//' "$BE_SETTINGS"             | grep -oE "^include +'[^']+'" | sed "s/^include *'//; s/'$//"             | tr ':' '/' | sort -u)         <(grep -oE '^COPY +[A-Za-z0-9_/-]+/build\.gradle' "$BE_DOCKERFILE"             | sed 's|^COPY  *||; s|/build\.gradle$||' | sort -u))"
+    report '④ 백엔드 gradle 모듈'         '02_Backend/Dockerfile 에 COPY <모듈>/build.gradle 줄을 추가한다'         "$gradle_missing"
+fi
+
 if [ "$failed" -ne 0 ]; then
     die '이름 계약이 어긋났다. 위 목록을 맞추고 다시 실행할 것'
 fi

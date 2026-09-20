@@ -44,11 +44,21 @@ JOB_QUEUE="$(queue_name GPU_JOB_QUEUE || true)"
 RESULT_QUEUE="$(queue_name GPU_RESULT_QUEUE || true)"
 
 # 백엔드가 아직 안 떴으면 환경 기본값으로 떨어진다.
-if [ -z "$JOB_QUEUE" ]; then
-    [ "$ENV_NAME" = prod ] && JOB_QUEUE=gpu_queue_prod || JOB_QUEUE=gpu_queue
-    warn "백엔드 컨테이너에서 큐 이름을 읽지 못했다 — 기본값 ${JOB_QUEUE} 로 본다"
+#
+# 이름을 문자열로 깎아 만들지 않는다. prod 는 gpu_queue_prod / gpu_result_queue_prod 라
+# 접미사가 뒤에 붙는데, gpu_queue_prod 에서 _queue 앞을 잘라 _result_queue 를 이어붙이면
+# gpu_result_queue 가 나온다 — 접미사가 사라져 "큐가 없다"는 오진이 났다.
+# 두 이름을 각각 적는다. 정본은 docker-compose.{dev,prod}.yml 이다.
+if [ -z "$JOB_QUEUE" ] || [ -z "$RESULT_QUEUE" ]; then
+    if [ "$ENV_NAME" = prod ]; then
+        : "${JOB_QUEUE:=gpu_queue_prod}"
+        : "${RESULT_QUEUE:=gpu_result_queue_prod}"
+    else
+        : "${JOB_QUEUE:=gpu_queue}"
+        : "${RESULT_QUEUE:=gpu_result_queue}"
+    fi
+    warn "백엔드 컨테이너에서 큐 이름을 읽지 못했다 — 기본값 ${JOB_QUEUE} / ${RESULT_QUEUE} 로 본다"
 fi
-[ -n "$RESULT_QUEUE" ] || RESULT_QUEUE="${JOB_QUEUE%%_queue*}_result_queue"
 
 RABBIT_CID="$(compose_deploy ps -q rabbitmq 2>/dev/null || true)"
 [ -n "$RABBIT_CID" ] || die "rabbitmq 컨테이너가 없다 — deploy.sh --env ${ENV_NAME} --base 를 먼저 실행할 것"
