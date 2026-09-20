@@ -50,8 +50,8 @@ public class AiAnalysisWorker {
 		try {
 			Artwork artwork = artworks.findById(claim.artworkId()).orElseThrow();
 			URI imageUrl = URI.create(imageUrls.resolve(artwork.getImageObjectKey()));
-			var response = client.analyze(imageUrl, String.valueOf(claim.artworkId()));
-			results.succeed(claim, response, properties.allowMockResults());
+			var result = client.analyze(imageUrl, String.valueOf(claim.artworkId()));
+			results.succeed(claim, result, properties.allowMockResults());
 		} catch (AiAnalysisClientException exception) {
 			boolean retry = exception.failure() == AiAnalysisFailure.TIMEOUT
 					|| exception.failure() == AiAnalysisFailure.UNAVAILABLE

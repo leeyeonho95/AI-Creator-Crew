@@ -747,7 +747,7 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 - [x] FastAPI 호출은 DB 트랜잭션 밖에서 수행된다.
 - [x] 매 attempt마다 새 presigned URL을 사용한다.
 - [ ] schema version, artwork ID, axis, code, confidence, parent를 검증한다.
-- [ ] additive 응답 필드는 무시하지만, 현재 DTO 기반 저장은 추가 필드까지 원본 그대로 보존하지 못한다.
+- [x] additive 응답 필드는 검증에서 무시하되, FastAPI 응답 JSON 트리를 그대로 Job payload에 보존한다.
 - [x] HTTP 200 내부 component 실패를 놓치지 않는다.
 - [x] moderation 실패·review·block 작품이 공개되지 않는다.
 - [x] 운영에서 mock 결과가 공개 승인으로 사용되지 않는다.

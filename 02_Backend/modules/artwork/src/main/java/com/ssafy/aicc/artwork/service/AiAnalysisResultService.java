@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import tools.jackson.databind.ObjectMapper;
+import com.ssafy.aicc.artwork.client.AiAnalysisResult;
 import com.ssafy.aicc.artwork.client.AiAnalysisResponse;
 import com.ssafy.aicc.artwork.domain.AiAnalysisJob;
 import com.ssafy.aicc.artwork.domain.AiAnalysisJobTag;
@@ -36,21 +36,20 @@ public class AiAnalysisResultService {
 	private final TagRepository tags;
 	private final AiAnalysisJobTagRepository originalTags;
 	private final ArtworkTagRepository appliedTags;
-	private final ObjectMapper mapper;
 
 	public AiAnalysisResultService(AiAnalysisJobRepository jobs, ArtworkRepository artworks,
 			TagRepository tags, AiAnalysisJobTagRepository originalTags,
-			ArtworkTagRepository appliedTags, ObjectMapper mapper) {
+			ArtworkTagRepository appliedTags) {
 		this.jobs = jobs;
 		this.artworks = artworks;
 		this.tags = tags;
 		this.originalTags = originalTags;
 		this.appliedTags = appliedTags;
-		this.mapper = mapper;
 	}
 
 	@Transactional
-	public void succeed(ClaimedAiAnalysisJob claim, AiAnalysisResponse response, boolean allowMock) {
+	public void succeed(ClaimedAiAnalysisJob claim, AiAnalysisResult result, boolean allowMock) {
+		AiAnalysisResponse response = result.response();
 		AiAnalysisJob job = current(claim);
 		if (job == null) return; // An expired lease may already belong to another worker.
 		Artwork artwork = artworks.findByIdForUpdate(job.getArtworkId()).orElseThrow();
@@ -76,7 +75,7 @@ public class AiAnalysisResultService {
 			storeAxis(job, artwork, response.tags().subject(), TagCategory.SUBJECT, target, seen);
 			storeAxis(job, artwork, response.tags().mood(), TagCategory.MOOD, target, seen);
 		}
-		job.succeed(OffsetDateTime.now(), mapper.valueToTree(response), response.schemaVersion(),
+		job.succeed(OffsetDateTime.now(), result.rawPayload(), response.schemaVersion(),
 			"0.2", tagging, response.tagging().error(), moderation, decision,
 			response.model().tagger(), response.model().moderator(), response.mock(), response.elapsedMs());
 		artwork.applyModeration(target);

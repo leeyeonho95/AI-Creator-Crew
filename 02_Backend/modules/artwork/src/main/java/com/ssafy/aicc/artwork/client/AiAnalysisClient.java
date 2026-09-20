@@ -8,5 +8,5 @@ public interface AiAnalysisClient {
 
 	AiVocabularyResponse vocabulary();
 
-	AiAnalysisResponse analyze(URI imageUrl, String artworkId);
+	AiAnalysisResult analyze(URI imageUrl, String artworkId);
 }

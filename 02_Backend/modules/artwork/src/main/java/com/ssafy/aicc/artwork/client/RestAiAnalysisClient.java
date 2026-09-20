@@ -6,6 +6,10 @@ import java.net.http.HttpTimeoutException;
 import java.util.List;
 import java.util.Set;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -31,13 +35,16 @@ public class RestAiAnalysisClient implements AiAnalysisClient {
 
 	private final RestClient restClient;
 	private final AiAnalysisProperties properties;
+	private final ObjectMapper objectMapper;
 
 	public RestAiAnalysisClient(
 			@Qualifier(AiAnalysisClientConfiguration.AI_ANALYSIS_REST_CLIENT) RestClient restClient,
-			AiAnalysisProperties properties
+			AiAnalysisProperties properties,
+			ObjectMapper objectMapper
 	) {
 		this.restClient = restClient;
 		this.properties = properties;
+		this.objectMapper = objectMapper;
 	}
 
 	@Override
@@ -68,7 +75,7 @@ public class RestAiAnalysisClient implements AiAnalysisClient {
 	}
 
 	@Override
-	public AiAnalysisResponse analyze(URI imageUrl, String artworkId) {
+	public AiAnalysisResult analyze(URI imageUrl, String artworkId) {
 		if (imageUrl == null || artworkId == null || artworkId.isBlank()) {
 			throw new IllegalArgumentException("imageUrl and artworkId are required");
 		}
@@ -77,15 +84,25 @@ public class RestAiAnalysisClient implements AiAnalysisClient {
 		form.add("image_url", imageUrl.toString());
 		form.add("artwork_id", artworkId);
 
-		AiAnalysisResponse response = execute(() -> restClient.post()
+		String body = execute(() -> restClient.post()
 				.uri("/analyze")
 				.header(INTERNAL_KEY_HEADER, properties.internalKey())
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(form)
 				.retrieve()
-				.body(AiAnalysisResponse.class));
+				.body(String.class));
+		if (body == null || body.isBlank()) throw invalidResponse();
+		JsonNode raw;
+		AiAnalysisResponse response;
+		try {
+			raw = objectMapper.readTree(body);
+			if (raw == null || !raw.isObject()) throw invalidResponse();
+			response = objectMapper.treeToValue(raw, AiAnalysisResponse.class);
+		} catch (JacksonException exception) {
+			throw new AiAnalysisClientException(AiAnalysisFailure.INVALID_RESPONSE, null, exception);
+		}
 		validateAnalysisResponse(response, artworkId);
-		return response;
+		return new AiAnalysisResult(response, raw);
 	}
 
 	private static void validateAnalysisResponse(AiAnalysisResponse response, String artworkId) {
