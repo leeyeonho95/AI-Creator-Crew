@@ -45,7 +45,7 @@ DEV_ONLY_SERVICES="test"
 # 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
 CHECK_SERVICES="contracts ml"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
-BASE_SERVICES="postgres redis minio"
+BASE_SERVICES="postgres redis minio rabbitmq"
 
 log()  { printf '\033[1;34m▶\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!\033[0m %s\n' "$*" >&2; }
@@ -201,7 +201,7 @@ validate_env() {
     # 비어 있으면 안 되는 것들
     # MINIO_BUCKET 이 비면 compose 가 빈 문자열로 치환하고 minio-init 이
     # "local/" 을 만들려다 실패한다. MINIO_PUBLIC_ENDPOINT 는 아래에서 형식까지 본다.
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL                RABBITMQ_USER RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE                GPU_WORKER_USER GPU_WORKER_PASSWORD; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -226,6 +226,19 @@ validate_env() {
     v="$(env_value JWT_SECRET_BASE64)"
     if [ -n "$v" ] && [ "${#v}" -lt 44 ]; then
         warn "${ENV_FILE}: JWT_SECRET_BASE64 는 Base64 44자 이상이어야 한다 (현재 ${#v}자). openssl rand -base64 48"
+        errors=$((errors + 1))
+    fi
+
+    # 얼랭 쿠키가 짧으면 노드 간 인증이 약해진다. rabbitmq-init 이 같은 값으로 붙는다.
+    v="$(env_value RABBITMQ_ERLANG_COOKIE)"
+    if [ -n "$v" ] && [ "${#v}" -lt 20 ]; then
+        warn "${ENV_FILE}: RABBITMQ_ERLANG_COOKIE 는 20자 이상이어야 한다 (현재 ${#v}자)"
+        errors=$((errors + 1))
+    fi
+
+    # GPU 워커 계정을 관리자와 같은 값으로 두면 최소권한이 의미가 없어진다.
+    if [ -n "$(env_value GPU_WORKER_USER)" ]        && [ "$(env_value GPU_WORKER_USER)" = "$(env_value RABBITMQ_USER)" ]; then
+        warn "${ENV_FILE}: GPU_WORKER_USER 가 RABBITMQ_USER 와 같다 — 워커가 관리자 권한을 갖는다"
         errors=$((errors + 1))
     fi
 

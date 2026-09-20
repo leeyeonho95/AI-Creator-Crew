@@ -52,6 +52,7 @@ Jenkins 컨테이너 (a302-infra)
     ├── test.sh                  서비스별 테스트
     ├── deploy.sh                배포 / 롤백 / 확정
     ├── health-check.sh          응답 확인
+    ├── queue-check.sh           GPU 작업 큐 소비자·적체 확인
     └── backup.sh                DB·MinIO 백업
 ```
 
@@ -561,6 +562,115 @@ nginx 가 `/dev` 를 떼고 넘기므로 백엔드는 양쪽 모두 `/api/auth/.
 
 쓰지 않는 제공자는 비워 둔다. 그 제공자 로그인만 500 이 나고 나머지는 동작한다.
 셋 다 비면 `validate_env` 가 경고한다(배포는 막지 않는다).
+
+### GPU 작업 큐 — EC2 ↔ GPU 서버
+
+이미지 생성·태깅은 EC2 가 아니라 교육망의 GPU 서버가 한다.
+**EC2 → GPU 방향은 막혀 있다**(`Connection timed out` 실측). 그래서 HTTP 로 부르지 못하고
+**GPU 가 EC2 의 큐에서 꺼내가는** 방향으로 붙는다.
+
+```
+[EC2]                                   [GPU 서버 · 주피터랩]
+Spring ──발행──▶ gpu_queue ═══SSH 터널═══▶ worker.py
+                                              │ 127.0.0.1:8000
+                                              ▼ FastAPI (05_ML)
+Spring ◀──소비── gpu_result_queue ◀═════════──┘
+```
+
+터널이 끊겨도 요청은 큐에 남는다. 생성이 8.6초라 이 완충이 중요하다.
+계약 전문은 `05_ML/worker/README.md`, 서버 현황은 `gpu-worker-context.md` 에 있다.
+
+#### 브로커는 왜 compose 로 옮겼나
+
+2026-09-20 까지 **EC2 호스트에 직접 설치**(3.12.1)돼 있었고 저장소에는 기록이 없었다.
+서버를 다시 세우면 통째로 사라지는 상태였다. 옮긴 이유는 두 가지다.
+
+**① 백엔드가 닿지 못한다.** `application.yml` 의 기본값이 `RABBITMQ_HOST:localhost` 인데
+컨테이너 안의 `localhost` 는 자기 자신이다. 호스트 브로커는 `127.0.0.1:5672` 에 묶여 있어
+컨테이너에서 닿을 수 없다 — Verify 가 타임아웃 났던 것과 같은 함정이다.
+서비스로 두면 `rabbitmq:5672` 로 붙는다.
+
+**② 저장소가 정본이 된다.** 이미지·계정·권한·포트가 전부 파일에 남는다.
+
+**터널 설정은 바꿀 필요가 없다.** dev 가 `127.0.0.1:5672` 를 그대로 차지한다.
+
+| 스택 | AMQP | 관리 콘솔 | 작업 큐 | 결과 큐 |
+| --- | --- | --- | --- | --- |
+| dev | `127.0.0.1:5672` | `127.0.0.1:15672` | `gpu_queue` | `gpu_result_queue` |
+| prod | `127.0.0.1:5673` | `127.0.0.1:15673` | `gpu_queue_prod` | `gpu_result_queue_prod` |
+
+**큐 이름을 환경별로 갈라둔 이유**가 있다. GPU 서버가 하나뿐이라 언젠가 한 워커가
+두 큐를 보게 되는데, 이름이 같으면 **dev 결과가 운영으로 배달된다.**
+
+#### `hostname: rabbitmq` 를 빼면 안 된다
+
+RabbitMQ 는 데이터 디렉터리를 노드 이름(`rabbit@<호스트명>`)으로 만든다.
+컨테이너를 재생성할 때마다 호스트명이 바뀌면 **빈 노드로 새로 뜨고 큐가 사라진다.**
+볼륨은 멀쩡한데 안 보이므로 원인을 찾기 어렵다.
+
+#### GPU 워커 계정 — `amq.default` 함정
+
+`rabbitmq-init` 이 `deploy.sh` 안에서 한 번 돈다 (`minio-init` 과 같은 방식).
+
+```bash
+rabbitmqctl set_permissions -p / gpuworker '^gpu_' '^(gpu_.*|amq[.]default)$' '^gpu_'
+#                                            conf     write                    read
+```
+
+**write 를 `^gpu_` 로만 주면 발행이 전부 막힌다.** 기본 exchange 로 보낼 때 RabbitMQ 는
+큐가 아니라 **`amq.default` exchange 의 write** 를 검사한다. 거부 메시지가
+`write access to exchange 'amq.default' refused` 로 나와 큐 권한 문제로 오인하기 쉽다.
+GPU 팀이 실제로 밟은 함정이라 compose 에 박아뒀다.
+
+큐 선언은 여기서 하지 않는다. **Spring 이 한다.** 양쪽이 다른 인자로 선언하면
+`406 PRECONDITION_FAILED` 가 나고 워커가 재접속 루프에 빠진다.
+
+#### 헬스체크로는 안 잡히는 고장
+
+브로커 컨테이너는 `running`, 백엔드는 `healthy` 인데 **소비자가 0이면 작업이 쌓이기만 한다.**
+2026-09-19 에 GPU 서버가 컬링으로 죽은 것을 약 24시간 동안 아무도 몰랐다.
+
+```bash
+bash 06_Infra/scripts/queue-check.sh --env dev
+```
+
+종료 코드로 알린다 — `0` 정상 · `1` 끊김(소비자 0) · `2` 적체.
+큐 이름은 백엔드 컨테이너의 환경변수에서 읽는다. 스크립트에 따로 적으면 반드시 갈라진다.
+
+#### 호스트 브로커에서 옮길 때 (1회)
+
+**두 브로커가 같은 포트를 쓸 수 없다.** 호스트 것을 먼저 내려야 컨테이너가 뜬다.
+GPU 워커가 그동안 끊기므로 **GPU 쪽과 시간을 맞춰야 한다.**
+
+```bash
+# 1. 지금 큐에 뭐가 남아 있는지 본다. 결과 큐에 쌓인 건 BE 가 아직 안 읽은 것이다
+sudo rabbitmqctl list_queues name messages consumers
+
+# 2. 호스트 브로커를 내린다 (지우지 않는다 — 되돌릴 수 있어야 한다)
+sudo systemctl stop rabbitmq-server
+sudo systemctl disable rabbitmq-server
+
+# 3. 컨테이너로 올린다. rabbitmq-init 이 gpuworker 계정을 만든다
+bash ~/S15P21A302/06_Infra/scripts/deploy.sh --env dev --base
+
+# 4. 확인
+docker exec a302-dev-rabbitmq-1 rabbitmqctl list_users
+ss -tlnp | grep 5672
+```
+
+**큐에 쌓인 메시지는 따라오지 않는다.** 호스트 브로커의 mnesia 와 컨테이너 볼륨은 별개다.
+되돌리려면 2번을 반대로 하면 된다 (`systemctl enable --now rabbitmq-server`).
+
+#### GPU 서버 쪽은 우리가 못 고친다
+
+터널·워커·AI 서버는 전부 주피터랩 세션의 cgroup 안에 있고, JupyterHub 가 24시간 유휴로
+판단하면 **cgroup 을 통째로 죽인다.** 워커가 아무리 바빠도 소용없다 — culler 는
+프로세스가 아니라 jupyter 서버의 `last_activity` 만 본다.
+
+`sudo` 도 `systemd` 도 `cron` 도 없어 자동 복구를 붙일 수 없고, 현재는 **사람의 일일 점검**으로
+운용한다. 자세한 사고 기록·복구 절차·막힌 길은 `gpu-worker-context.md` 를 볼 것.
+
+인프라가 할 수 있는 건 **끊긴 것을 빨리 아는 것**뿐이다. 그래서 `queue-check.sh` 가 있다.
 
 ### 체인 설정이 바뀌었을 때
 
