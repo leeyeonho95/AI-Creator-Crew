@@ -498,11 +498,23 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/users/me/works` | USER | 본인 작품과 분석 상태 |
+| GET | `/api/users/me/works` | USER | 본인의 `ACTIVE` 작품과 Rating 요약 |
 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
 | GET | `/api/works/{workId}/analysis` | 소유자 | 구현. 최신 분석 job 상태, 공개 적용 태그, 재시도 가능 여부 |
 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 구현. 최신 Job이 `FAILED`이고 작품이 `ANALYSIS_PENDING`일 때만 새 revision 생성 |
 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
+
+`GET /api/users/me/works`는 `tab=submitted|archive`, 1부터 시작하는 `page`, `size`(기본 10, 최대 50),
+`filter=all|ranked|measuring|review|hidden`, `style`을 받는다. 현재 DB에는 Studio 출품 여부와 AI 검수
+상태가 없으므로 `submitted`의 `ACTIVE` 작품만 실제 목록으로 제공하며 `archive`와 `review`는 빈 목록이다.
+미완료 `UPLOAD_PENDING` 행을 보관 작품으로 간주하지 않는다. 응답은
+`{items,total,page,size}`이고 각 행은 `workId`, `thumbUrl`, 이미지 크기, `styleId`, `status`, Rating 요약,
+`isHidden`, `createdAt`을 담는다.
+
+`POST /api/users/me/works/{workId}/hidden`은 `{ "isHidden": true|false }`를 받아 본인의 `ACTIVE`
+작품만 숨기거나 다시 공개한다. 같은 상태의 반복 요청은 성공하며 `{ "isHidden": ... }`를 반환한다.
+숨긴 작품은 공개 갤러리와 투표 후보에서 제외되지만 기존 경기와 Rating은 유지된다. 다른 사용자의 작품은
+존재 여부를 노출하지 않고 `404 RESOURCE_NOT_FOUND`, 활성 상태가 아닌 작품은 `409 CONFLICT`를 반환한다.
 
 ### 4.4 AI Studio
 

@@ -162,7 +162,7 @@ Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presign
 | `/api/me` | `/api/users/me` |
 | 사용자 지갑 저장 mock | `PATCH /api/users/me/wallet` |
 | `/api/artworks` 또는 기존 `/api/works` mock | `/api/works` 실제 계약으로 통일 |
-| `/api/me/works` | 내 작품 API 구현 시 `/api/users/me/works`로 확정 |
+| `/api/me/works` | 구현된 `/api/users/me/works` 사용. 숨김 변경은 `POST /api/users/me/works/{workId}/hidden` |
 | `POST /api/auth/oauth/{provider}` | `GET /api/auth/{provider}/login`으로 브라우저 이동 |
 | multipart `/api/studio/upload` | 위 Presigned 3단계 업로드 |
 | `/api/rank/*` | Rating/Ranking 구현 시 최종 경로 확정 |
