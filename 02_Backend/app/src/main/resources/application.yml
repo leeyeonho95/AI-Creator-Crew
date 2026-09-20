@@ -57,7 +57,7 @@ aicc:
     read-timeout: ${ML_READ_TIMEOUT:30s}
     allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
     vocabulary:
-      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:false}
+      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
       sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
       initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
   blockchain:

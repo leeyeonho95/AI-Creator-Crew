@@ -18,6 +18,11 @@ public class AiAnalysisJobTagId implements Serializable {
 	protected AiAnalysisJobTagId() {
 	}
 
+	public AiAnalysisJobTagId(Long analysisJobId, Long tagId) {
+		this.analysisJobId = analysisJobId;
+		this.tagId = tagId;
+	}
+
 	@Override
 	public boolean equals(Object other) {
 		if (this == other) {

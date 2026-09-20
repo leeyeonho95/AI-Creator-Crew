@@ -245,4 +245,13 @@ public class Artwork {
 	public Long getDeclaredStyleTagId() {
 		return declaredStyleTagId;
 	}
+
+	public void applyModeration(ArtworkStatus nextStatus) {
+		if (status != ArtworkStatus.ANALYSIS_PENDING ||
+				(nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REVIEW_NEEDED
+						&& nextStatus != ArtworkStatus.REJECTED)) {
+			throw new IllegalStateException("invalid AI analysis transition");
+		}
+		status = nextStatus;
+	}
 }

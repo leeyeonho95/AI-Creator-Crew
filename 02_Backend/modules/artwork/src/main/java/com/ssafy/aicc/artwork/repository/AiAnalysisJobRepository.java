@@ -8,6 +8,8 @@ import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,6 +20,10 @@ public interface AiAnalysisJobRepository extends JpaRepository<AiAnalysisJob, Lo
 	Optional<AiAnalysisJob> findByArtworkIdAndRevision(Long artworkId, int revision);
 
 	Optional<AiAnalysisJob> findByRequestId(UUID requestId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select job from AiAnalysisJob job where job.id = :jobId")
+	Optional<AiAnalysisJob> findByIdForUpdate(@Param("jobId") Long jobId);
 
 	@Query("""
 			select job.id

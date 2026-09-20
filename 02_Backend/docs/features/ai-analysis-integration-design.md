@@ -709,7 +709,7 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 ### 단위 5 — Worker와 결과 적용
 
 - 구현됨: 조건부 UPDATE 기반 Job 선점, attempt 증가, 만료 lease 회수
-- 다음 커밋: Worker 주기 실행, FastAPI 호출과 결과 적용
+- 구현됨(이번 작업, 통합 실행 미검증): Worker 주기 실행, FastAPI 호출과 결과 적용
 - DB Job 선점·lease 회수
 - presigned URL 발급
 - FastAPI 호출과 backoff
@@ -744,14 +744,14 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 - [x] upload-complete가 FastAPI를 기다리지 않고 `ANALYSIS_PENDING`을 반환한다.
 - [x] Artwork 변경과 최초 AI Job 생성이 한 DB 트랜잭션에서 처리된다.
 - [ ] 다중 Worker에서도 한 Job을 한 번만 선점한다.
-- [ ] FastAPI 호출은 DB 트랜잭션 밖에서 수행된다.
-- [ ] 매 attempt마다 새 presigned URL을 사용한다.
+- [x] FastAPI 호출은 DB 트랜잭션 밖에서 수행된다.
+- [x] 매 attempt마다 새 presigned URL을 사용한다.
 - [ ] schema version, artwork ID, axis, code, confidence, parent를 검증한다.
-- [ ] additive 응답 필드는 무시하면서 원본 JSON을 보존한다.
-- [ ] HTTP 200 내부 component 실패를 놓치지 않는다.
-- [ ] moderation 실패·review·block 작품이 공개되지 않는다.
-- [ ] 운영에서 mock 결과가 공개 승인으로 사용되지 않는다.
-- [ ] AI 원본 Tag와 현재 적용 Tag를 구분해 저장한다.
+- [ ] additive 응답 필드는 무시하지만, 현재 DTO 기반 저장은 추가 필드까지 원본 그대로 보존하지 못한다.
+- [x] HTTP 200 내부 component 실패를 놓치지 않는다.
+- [x] moderation 실패·review·block 작품이 공개되지 않는다.
+- [x] 운영에서 mock 결과가 공개 승인으로 사용되지 않는다.
+- [x] AI 원본 Tag와 현재 적용 Tag를 구분해 저장한다.
 - [ ] 기존 Tag code를 삭제하거나 다른 의미로 재사용하지 않는다.
 - [ ] Job 실패·재시작 후 복구와 수동 재시도가 가능하다.
 - [ ] 분석 상태를 소유자가 운영 API로 조회할 수 있다.

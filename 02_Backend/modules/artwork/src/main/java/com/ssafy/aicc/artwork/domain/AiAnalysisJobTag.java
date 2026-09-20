@@ -49,4 +49,16 @@ public class AiAnalysisJobTag {
 
 	protected AiAnalysisJobTag() {
 	}
+
+	public static AiAnalysisJobTag record(AiAnalysisJob job, Tag tag, TagCategory axis,
+			Long parentTagId, BigDecimal confidence) {
+		AiAnalysisJobTag result = new AiAnalysisJobTag();
+		result.id = new AiAnalysisJobTagId(job.getId(), tag.getId());
+		result.analysisJob = job;
+		result.tag = tag;
+		result.axis = axis;
+		result.parentTagId = parentTagId;
+		result.confidence = confidence;
+		return result;
+	}
 }

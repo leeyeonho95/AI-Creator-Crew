@@ -1,5 +1,6 @@
 package com.ssafy.aicc.artwork.domain;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -7,6 +8,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
+import tools.jackson.databind.JsonNode;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -74,7 +76,7 @@ public class AiAnalysisJob {
 
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "response_payload", columnDefinition = "jsonb")
-	private String responsePayload;
+	private JsonNode responsePayload;
 
 	@Column(name = "attempt_count", nullable = false)
 	private int attemptCount;
@@ -158,5 +160,40 @@ public class AiAnalysisJob {
 
 	public OffsetDateTime getLeaseUntil() {
 		return leaseUntil;
+	}
+
+	public boolean ownsAttempt(int attempt) {
+		return status == AiAnalysisJobStatus.RUNNING && attemptCount == attempt;
+	}
+
+	public void succeed(OffsetDateTime now, JsonNode payload, String schema, String taxonomy,
+			AiComponentStatus tagging, String taggingError, AiComponentStatus moderation,
+			ModerationDecision decision, String tagger, String moderator, boolean mock, Integer elapsed) {
+		status = AiAnalysisJobStatus.SUCCEEDED;
+		completedAt = now;
+		leaseUntil = null;
+		nextRetryAt = null;
+		responsePayload = payload;
+		schemaVersion = schema;
+		taxonomyVersion = taxonomy;
+		taggingStatus = tagging;
+		this.taggingError = taggingError;
+		moderationStatus = moderation;
+		moderationDecision = decision;
+		taggerModel = tagger;
+		moderatorModel = moderator;
+		mockResult = mock;
+		elapsedMs = elapsed;
+		errorCode = null;
+		errorMessage = null;
+	}
+
+	public void fail(OffsetDateTime now, String code, boolean retry, Duration delay) {
+		status = retry ? AiAnalysisJobStatus.RETRY_WAIT : AiAnalysisJobStatus.FAILED;
+		leaseUntil = null;
+		nextRetryAt = retry ? now.plus(delay) : null;
+		completedAt = retry ? null : now;
+		errorCode = code;
+		errorMessage = code;
 	}
 }
