@@ -49,9 +49,6 @@ export default function AdminStylesPage() {
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
         <section className="space-y-1.5">
           <h2 className="text-xs uppercase text-ink-2">스타일</h2>
-          <p className="text-xs text-ink-2">
-            삭제는 없습니다. 쌓인 레이팅이 갈 곳이 없어서, 안 쓰려면 비활성으로 둡니다
-          </p>
 
           <div className="overflow-x-auto rounded-sm border border-line-2 bg-surface">
             <table className="w-full text-sm">
@@ -77,10 +74,6 @@ export default function AdminStylesPage() {
         <div className="space-y-6">
           <section className="space-y-1.5">
             <h2 className="text-xs uppercase text-ink-2">분류 이의신청</h2>
-            <p className="text-xs text-ink-2">
-              창작자가 대표 스타일 변경 1회를 이미 쓴 뒤의 마지막 경로입니다. 여기서 바꾸면 변경
-              횟수를 소모하지 않습니다
-            </p>
 
             {admin.data.appeals.length === 0 ? (
               <p className="text-sm text-mute">대기 중인 이의신청이 없습니다</p>
@@ -150,7 +143,11 @@ function Appeal({
 
   return (
     <div className="flex gap-3 rounded-sm border border-line-2 bg-surface p-3">
-      <img src={a.thumbUrl} alt="" className="size-20 shrink-0 rounded-sm bg-sunken object-cover" />
+      <img
+        src={a.thumbUrl}
+        alt=""
+        className="size-20 shrink-0 rounded-sm bg-sunken object-contain"
+      />
 
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="font-mono text-xs tabular-nums text-ink">

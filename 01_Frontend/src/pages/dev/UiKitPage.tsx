@@ -21,16 +21,7 @@ const ph = (w: number, h: number) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#D8C4AC"/><text x="50%" y="50%" font-family="monospace" font-size="${Math.round(Math.max(w, h) / 12)}" fill="#4D0E13" text-anchor="middle" dy=".35em">${w}×${h}</text></svg>`,
   )}`
 
-const STYLES = [
-  '사실적',
-  '일러스트',
-  '애니메이션풍',
-  '3D 렌더',
-  '수채·회화',
-  '미니멀·그래픽',
-  '사이버·SF',
-  '빈티지·레트로',
-]
+const STYLES = ['사실적', '애니', '일러스트', '수채화', '3D 렌더', '그래픽', '픽셀아트']
 
 const SIZES: Array<[number, number]> = [
   [1024, 1024],

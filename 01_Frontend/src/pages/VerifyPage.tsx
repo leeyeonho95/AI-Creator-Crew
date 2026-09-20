@@ -68,11 +68,6 @@ export default function VerifyPage() {
             <dd className="min-w-0 truncate">{SEASON_REGISTRY}</dd>
           </div>
         </dl>
-        {/* 탐색기가 없으니 그 사실을 숨기지 않는다 */}
-        <p className="mt-2 text-xs text-mute">
-          사내 체인이라 블록 탐색기가 없습니다. 대신 검증 화면이 보낸 요청과 받은 응답을 그대로
-          보여줍니다.
-        </p>
       </div>
 
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
@@ -86,9 +81,6 @@ export default function VerifyPage() {
               </li>
             ))}
           </ol>
-          <p className="text-xs text-mute">
-            계산은 전부 이 브라우저 안에서 일어납니다. 서버가 계산한 결과를 받아오지 않습니다.
-          </p>
         </section>
 
         <section className="space-y-1.5">
@@ -126,9 +118,6 @@ export default function VerifyPage() {
               ))}
             </ul>
           )}
-          <p className="text-xs text-mute">
-            봉인 전 시즌도 열립니다. 체인에서 빈 값이 오는 것까지 그대로 보여줍니다.
-          </p>
         </section>
       </div>
     </div>

@@ -110,7 +110,7 @@ export function RankShell({ styleId, onStyle, lead, children }: RankShellProps) 
       {/* 내 위치가 막대 오른쪽 끝에 앉는다. 전에는 화면 아래에 띄워서
           1~3위 액자의 이름과 레이팅을 덮고 있었다.
 
-          **누적에만 붙인다.** /rank/me 는 누적 레이팅 순위라 월별 옆에
+          **누적에만 붙인다.** /rankings/me 는 누적 레이팅 순위라 월별 옆에
           두면 월별 순위인 줄로 읽힌다. 월별 내 위치는 서버에 아직 없다 */}
       <ExhibitBar
         lead={subjects.map((t) => (

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { Chip } from '@/shared/ui/Chip'
@@ -6,7 +7,13 @@ import { Pagination } from '@/shared/ui/Pagination'
 import { PATH, to } from '@/shared/config/routes'
 import { MEASURING_THRESHOLD } from '@/shared/lib/rating'
 import { useStyles } from '@/features/gallery/api/queries'
-import { MY_WORKS_SIZE, useMyWorks, useToggleHidden } from '@/features/me/api/queries'
+import {
+  MY_WORKS_SIZE,
+  useMyWorks,
+  useToggleHidden,
+  useWorkReport,
+} from '@/features/me/api/queries'
+import { RatingTrend } from '@/features/me/ui/RatingTrend'
 import { useSubmitWork } from '@/features/studio/api/mutations'
 import { useMyWorksFilter } from '@/features/me/model/useMyWorksFilter'
 import type { MyWorkFilter, MyWorkRow, WorkStatus } from '@/shared/api/schema'
@@ -145,7 +152,7 @@ export default function MyWorksPage() {
                 styleName={nameOf(w.styleId)}
                 busy={hide.isPending || submit.isPending}
                 onToggleHidden={() => hide.mutate({ workId: w.workId, isHidden: !w.isHidden })}
-                onSubmit={() => submit.mutate(w.workId)}
+                onSubmit={() => submit.mutate({ workId: w.workId })}
               />
             ))}
           </ul>
@@ -218,77 +225,139 @@ function Row({
   const kept = tab === 'archive'
   const measuring = !kept && work.rating === null
 
-  return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <Link to={to.work(work.workId)} className="shrink-0">
-        <img
-          src={work.thumbUrl}
-          alt={`작품 ${work.workId}`}
-          className={`size-14 rounded-sm bg-sunken object-cover ${work.isHidden ? 'opacity-40' : ''}`}
-          loading="lazy"
-        />
-      </Link>
+  const [openReport, setOpenReport] = useState(false)
 
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-ink">{styleName}</span>
-          {badge && (
-            <span className={`rounded-sm px-1.5 py-0.5 text-xs ${badge.tone}`}>{badge.label}</span>
-          )}
-          {work.isHidden && (
-            <span className="rounded-sm bg-sunken px-1.5 py-0.5 text-xs text-mute">숨김</span>
+  return (
+    <li>
+      <div className="flex items-center gap-3 px-4 py-3">
+        {/* 올리면 **화면 가운데에 크게** 뜬다.
+          목록을 훑다가 눈에 걸린 한 점을 그 자리에서 본다 — 상세로 들어갔다
+          뒤로 나오는 왕복이 없다.
+
+          제자리에서 1.8배로 키워봤는데 80px 짜리가 144px 이 될 뿐이라
+          **여전히 무슨 그림인지 안 보였다.** 줄 안에서 키우는 한 아랫줄을
+          덮는 만큼이 한계다. 목록에서 빠져나와 화면 가운데에 건다.
+
+          ⚠ `fixed` 는 `transform` 이 걸린 조상이 있으면 그 조상 기준이
+            된다. 이 줄에는 transform 이 없어야 한다 */}
+        <Link
+          to={to.work(work.workId)}
+          className="group relative shrink-0"
+          aria-label={`작품 ${work.workId}`}
+        >
+          <img
+            src={work.thumbUrl}
+            alt={`작품 ${work.workId}`}
+            className={`size-20 rounded-sm bg-sunken object-contain transition-shadow duration-200 group-hover:shadow-[0_10px_30px_rgba(46,37,33,0.3)] ${work.isHidden ? 'opacity-40' : ''}`}
+            loading="lazy"
+          />
+
+          {/* 미리보기. 지면을 눌러 어둡게 하고 그 위에 한 점만 남긴다.
+            마우스를 막으면 안 된다 — 덮인 채로 클릭이 안 먹으면 상세로
+            못 들어간다(`pointer-events-none`) */}
+          <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] hidden items-center justify-center bg-bg/85 p-8 group-hover:flex group-focus-visible:flex">
+            <img
+              src={work.thumbUrl}
+              alt=""
+              className="max-h-[82vh] max-w-[82vw] object-contain shadow-[0_20px_60px_rgba(46,37,33,0.35)]"
+            />
+          </span>
+        </Link>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-ink">{styleName}</span>
+            {badge && (
+              <span className={`rounded-sm px-1.5 py-0.5 text-xs ${badge.tone}`}>
+                {badge.label}
+              </span>
+            )}
+            {work.isHidden && (
+              <span className="rounded-sm bg-sunken px-1.5 py-0.5 text-xs text-mute">숨김</span>
+            )}
+          </div>
+
+          {/* 경기가 모자라면 숫자 대신 얼마나 남았는지를 말한다 */}
+          {kept ? (
+            <p className="mt-0.5 text-xs text-mute">아직 출품하지 않았습니다</p>
+          ) : measuring ? (
+            <p className="mt-0.5 font-mono text-xs text-mute">
+              측정 중 · {MEASURING_THRESHOLD}경기 중 {work.matchCount}경기
+            </p>
+          ) : (
+            <p className="mt-0.5 flex flex-wrap gap-x-3 font-mono text-xs text-ink-2">
+              <span className="text-ink">{work.rating!.toLocaleString()}</span>
+              <span className="text-mute">{work.matchCount}경기</span>
+              {work.styleRank !== null && <span className="text-mute">{work.styleRank}위</span>}
+            </p>
           )}
         </div>
 
-        {/* 경기가 모자라면 숫자 대신 얼마나 남았는지를 말한다 */}
-        {kept ? (
-          <p className="mt-0.5 text-xs text-mute">아직 출품하지 않았습니다</p>
-        ) : measuring ? (
-          <p className="mt-0.5 font-mono text-xs text-mute">
-            측정 중 · {MEASURING_THRESHOLD}경기 중 {work.matchCount}경기
-          </p>
-        ) : (
-          <p className="mt-0.5 flex flex-wrap gap-x-3 font-mono text-xs text-ink-2">
-            <span className="text-ink">{work.rating!.toLocaleString()}</span>
-            <span className="text-mute">{work.matchCount}경기</span>
-            {work.styleRank !== null && <span className="text-mute">{work.styleRank}위</span>}
-          </p>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {/* 보관함에서 할 수 있는 일은 출품뿐이다. 이미 비공개라 숨길 것도,
+            경기가 없으니 볼 성적도 없다 */}
+          {kept ? (
+            <Button size="sm" onClick={onSubmit} disabled={busy}>
+              출품하기
+            </Button>
+          ) : (
+            <>
+              {/* **창을 넘기지 않고 아래로 편다.** 리포트를 보려고 목록을
+                떠나면, 다음 작품을 보려고 또 뒤로 나와야 했다. 여러 점을
+                견주는 자리라 목록에 남아 있는 편이 맞다 */}
+              {!measuring && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={openReport}
+                  onClick={() => setOpenReport((v) => !v)}
+                >
+                  레이팅 추이
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onToggleHidden}
+                disabled={busy}
+                title={
+                  work.isHidden
+                    ? '다시 공개하고 투표에 내보냅니다'
+                    : '남에게 안 보이고 투표에도 안 나옵니다. 기록과 레이팅은 남습니다'
+                }
+              >
+                {work.isHidden ? '다시 보이기' : '숨기기'}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
-        {/* 보관함에서 할 수 있는 일은 출품뿐이다. 이미 비공개라 숨길 것도,
-            경기가 없으니 볼 성적도 없다 */}
-        {kept ? (
-          <Button size="sm" onClick={onSubmit} disabled={busy}>
-            출품하기
-          </Button>
-        ) : (
-          <>
-            {/* 리포트는 분석할 표본이 있어야 의미가 있다 */}
-            {!measuring && (
-              <Link to={to.workReport(work.workId)}>
-                <Button variant="ghost" size="sm">
-                  성적
-                </Button>
-              </Link>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onToggleHidden}
-              disabled={busy}
-              title={
-                work.isHidden
-                  ? '다시 공개하고 투표에 내보냅니다'
-                  : '남에게 안 보이고 투표에도 안 나옵니다. 기록과 레이팅은 남습니다'
-              }
-            >
-              {work.isHidden ? '다시 보이기' : '숨기기'}
-            </Button>
-          </>
-        )}
-      </div>
+      {openReport && <TrendPanel workId={work.workId} />}
     </li>
+  )
+}
+
+/* 줄 아래로 펴지는 레이팅 추이.
+ *
+ * **그래프 하나만 둔다.** 리포트 화면에는 천적·접전 패배·태그별 강약·
+ * 상대 레이팅 구간까지 있었는데, 목록에서 한 점을 훑어보는 자리에 그걸
+ * 다 펴면 다음 작품이 화면 밖으로 밀린다. 궁금한 것은 「올랐나 내렸나」다.
+ *
+ * 필요할 때만 부른다(`enabled`). 스무 줄짜리 목록에서 열지도 않은 리포트를
+ * 스무 번 받아오면 안 된다. */
+function TrendPanel({ workId }: { workId: string }) {
+  const report = useWorkReport(workId)
+
+  return (
+    <div className="arc-rise border-t border-line bg-sunken px-4 py-4">
+      {report.isPending ? (
+        <div className="h-32 animate-pulse rounded-sm bg-line/40" />
+      ) : report.isError || !report.data ? (
+        <p className="text-sm text-ink-2">성적을 가져오지 못했습니다</p>
+      ) : (
+        <RatingTrend points={report.data.trend} />
+      )}
+    </div>
   )
 }

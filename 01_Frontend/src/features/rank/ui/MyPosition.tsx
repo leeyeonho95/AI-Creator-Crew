@@ -51,7 +51,7 @@ export function MyPosition({ styleId }: { styleId: string | null }) {
       className="flex items-center gap-2 whitespace-nowrap"
       title={`내 작품 중 최고 · ${best.total}작 중 ${best.rank}위`}
     >
-      <img src={best.thumbUrl} alt="" className="size-5 shrink-0 bg-sunken object-cover" />
+      <img src={best.thumbUrl} alt="" className="size-5 shrink-0 bg-sunken object-contain" />
 
       {/* 변화량이 먼저다. 등수는 그다음 */}
       {best.delta !== null && (

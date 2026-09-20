@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from 'react-router'
+import { useLocation } from 'react-router'
 import { PATH, SERVICE_NAV } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
+import { NotifyBell } from '@/features/account/ui/NotifyBell'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
 import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
 import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
@@ -54,13 +56,13 @@ export function ServiceLayout() {
             alt="아크크"
             width={692}
             height={322}
-            className="h-6 w-auto select-none"
+            className="h-12 w-auto select-none"
           />
         </NavLink>
 
         <div className="flex flex-1 items-center gap-5 overflow-x-auto sm:gap-7">
           {SERVICE_NAV.map((item) => (
-            <NavItem key={item.path} {...item} />
+            <NavItem key={item.path} label={item.label} path={item.path} match={item.match} />
           ))}
         </div>
 
@@ -83,6 +85,9 @@ export function ServiceLayout() {
                   {me.tokenBalance.toLocaleString()} T
                 </span>
               )}
+              {/* 소식이 오는 자리. 프로필 바로 왼쪽이다 — 설정 화면에
+                  스위치만 있고 켠 것이 어디로 오는지가 없었다 */}
+              <NotifyBell />
               <AccountMenu me={me} />
             </>
           ) : (
@@ -105,22 +110,33 @@ export function ServiceLayout() {
   )
 }
 
-function NavItem({ label, path }: { label: string; path: string }) {
+/* 한 항목.
+ *
+ * ⚠ 게임처럼 **주소가 둘인 항목**이 있다(`/game/rating`·`/game/prompt`).
+ *   `NavLink` 는 `to` 를 기준으로만 보므로 프롬프트 게임에 들어가면 점이
+ *   꺼졌다. 켜질 범위를 따로 받으면 그 아래 전부에서 켜진다 */
+function NavItem({ label, path, match }: { label: string; path: string; match?: string }) {
+  const { pathname } = useLocation()
+  const inRange = match !== undefined && (pathname === match || pathname.startsWith(match + '/'))
+
   return (
     <NavLink
       to={path}
       end={path === PATH.HOME}
-      className={({ isActive }) =>
-        /* 13px → 17px → 21px. 본문보다 한 단 크다.
+      className={({ isActive: exact }) =>
+        ((isActive) =>
+          /* 13px → 17px → 21px. 본문보다 한 단 크다.
            네브바는 읽는 글이 아니라 **누르는 것**이라 본문 크기로는 여전히
            눈에 안 걸렸다.
 
            **자간은 거의 없앴다.** 0.16em 은 13px 짜리 라틴 라벨에서 쓰던
            값이다. 한글을 21px 로 키운 채 그대로 두면 표지판처럼 벌어진다 */
-        `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`
+          `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`)(
+          exact || inRange,
+        )
       }
     >
-      {({ isActive }) => (
+      {({ isActive: exact }) => (
         <>
           {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다.
 
@@ -129,7 +145,7 @@ function NavItem({ label, path }: { label: string; path: string }) {
           <span
             aria-hidden="true"
             className={`mr-1.5 inline-block size-1 rounded-full bg-current align-middle ${
-              isActive ? '' : 'invisible'
+              exact || inRange ? '' : 'invisible'
             }`}
           />
           {label}

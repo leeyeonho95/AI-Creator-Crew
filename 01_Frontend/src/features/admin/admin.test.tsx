@@ -221,7 +221,6 @@ describe('SC-32 스타일 관리', () => {
     for (const b of within(container).getAllByRole('button')) {
       expect(b.textContent).not.toMatch(/삭제|제거|지우기/)
     }
-    expect(screen.getByText(/삭제는 없습니다/)).toBeInTheDocument()
   })
 
   it('비활성으로 바꿀 수 있다', async () => {

@@ -35,7 +35,7 @@ export function HistoryStrip({ items, onReuse }: HistoryStripProps) {
                 src={c.mediumUrl}
                 alt={c.prompt}
                 loading="lazy"
-                className="size-full object-cover"
+                className="size-full object-contain"
               />
 
               {/* 출품한 것과 보관만 한 것을 구분한다. 안 하면 무엇을 올렸는지 잊는다 */}

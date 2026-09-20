@@ -64,8 +64,8 @@ describe('필터', () => {
   })
 
   it('걸러서 비면 원래 없는 것과 다르게 말한다', async () => {
-    // 보관함에만 있는 스타일로 걸러 출품 목록을 비운다
-    open('/me/works?filter=review&style=1')
+    // 이 스타일에는 심사 중인 작품이 없다. 걸러서 0이 되는 조합이다
+    open('/me/works?filter=review&style=2')
     expect(
       await screen.findByText('조건에 맞는 작품이 없습니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('필터', () => {
     const user = userEvent.setup()
     // 이 조합은 결과가 0이다. 걸러서 막힌 상태에서 탭을 옮기는 게 요점이라
     // 목록이 아니라 탭 버튼을 기다린다
-    const { router } = open('/me/works?filter=hidden&style=1&page=2')
+    const { router } = open('/me/works?filter=hidden&style=2&page=2')
     const tab = await screen.findByRole('button', { name: '보관함' }, { timeout: 4000 })
     expect(await screen.findByText('조건에 맞는 작품이 없습니다')).toBeInTheDocument()
 
