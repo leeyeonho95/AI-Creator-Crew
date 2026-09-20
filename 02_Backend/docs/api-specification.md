@@ -133,6 +133,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증, `ANALYSIS_PENDING` 전이와 AI Job 생성 |
+| 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 분석 Job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
@@ -401,6 +403,30 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 }
 ```
 
+#### `GET /api/works/{workId}/analysis`
+
+작품 소유자만 조회할 수 있다. 업로드 완료 후 최신 revision의 Job을 반환한다. 다른 사용자의 작품, 없는 작품 또는 분석 Job이 아직 없는 작품은 `404 RESOURCE_NOT_FOUND`다. `tags`는 `ACTIVE` 작품에 실제 적용된 Tag만 담고, 검토·차단·대기 중에는 빈 배열이다. moderation 점수·flags와 내부 오류 메시지는 반환하지 않는다.
+
+```json
+{
+  "data": {
+    "workId": "15",
+    "artworkStatus": "ANALYSIS_PENDING",
+    "jobStatus": "RUNNING",
+    "revision": 1,
+    "taggingStatus": null,
+    "moderationDecision": null,
+    "retryable": false,
+    "updatedAt": "2026-09-18T12:00:00Z",
+    "tags": []
+  }
+}
+```
+
+#### `POST /api/works/{workId}/analysis/retry`
+
+작품 소유자와 CSRF header가 필요하다. 작품이 `ANALYSIS_PENDING`이고 최신 Job이 `FAILED`일 때만 새 revision의 `QUEUED` Job을 생성해 `202`와 위 응답 형식을 반환한다. 연동 실패가 아닌 moderation `review`는 재시도 대상이 아니다. 다른 상태는 `409 ANALYSIS_NOT_RETRYABLE`, AI 분석 비활성화 상태는 `503 AI_ANALYSIS_UNAVAILABLE`다. 동시 요청은 작품 행 잠금과 `(artwork_id, revision)` 제약으로 중복 생성을 막는다.
+
 ### 2.9 평가와 세션 보상
 
 | Method | Path | 입력·응답 요약 |
@@ -474,7 +500,8 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 |---|---|---|---|
 | GET | `/api/users/me/works` | USER | 본인 작품과 분석 상태 |
 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
-| GET | `/api/works/{workId}/analysis` | 소유자 | 분석 job 상태, 태그, 재시도 가능 여부 |
+| GET | `/api/works/{workId}/analysis` | 소유자 | 구현. 최신 분석 job 상태, 공개 적용 태그, 재시도 가능 여부 |
+| POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 구현. 최신 Job이 `FAILED`이고 작품이 `ANALYSIS_PENDING`일 때만 새 revision 생성 |
 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
 
 ### 4.4 AI Studio

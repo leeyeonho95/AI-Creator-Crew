@@ -162,6 +162,18 @@ public class AiAnalysisJob {
 		return leaseUntil;
 	}
 
+	public AiComponentStatus getTaggingStatus() {
+		return taggingStatus;
+	}
+
+	public ModerationDecision getModerationDecision() {
+		return moderationDecision;
+	}
+
+	public OffsetDateTime getUpdatedAt() {
+		return updatedAt;
+	}
+
 	public boolean ownsAttempt(int attempt) {
 		return status == AiAnalysisJobStatus.RUNNING && attemptCount == attempt;
 	}

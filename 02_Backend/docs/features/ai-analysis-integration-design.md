@@ -721,8 +721,8 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 
 ### 단위 6 — 조회·재시도와 문서 마감
 
-- `GET /api/works/{workId}/analysis`
-- `POST /api/works/{workId}/analysis/retry`
+- 구현됨(컴파일·통합 실행 미검증): `GET /api/works/{workId}/analysis`
+- 구현됨(컴파일·통합 실행 미검증): `POST /api/works/{workId}/analysis/retry`
 - Swagger 수동 검증
 - API 명세·Artwork README·integration 문서 정리
 

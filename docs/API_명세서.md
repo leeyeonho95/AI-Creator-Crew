@@ -148,7 +148,8 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 예정 | GET | `/api/users/me/works` | USER | 내 작품과 분석 상태 |
 | 예정 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |
-| 예정 | GET | `/api/works/{workId}/analysis` | 소유자 | AI 분석 job 상태와 태그 |
+| 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 AI 분석 job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최종 실패 Job에 새 revision 생성. `202` 반환 |
 
 업로드는 3단계다. `POST /api/works` → 브라우저가 Presigned URL로 직접 `PUT` →
 `POST /api/works/{workId}/upload-complete`. 서버에 multipart를 보내지 않는다.

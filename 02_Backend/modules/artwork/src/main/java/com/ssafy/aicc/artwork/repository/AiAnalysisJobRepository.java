@@ -21,6 +21,8 @@ public interface AiAnalysisJobRepository extends JpaRepository<AiAnalysisJob, Lo
 
 	Optional<AiAnalysisJob> findByRequestId(UUID requestId);
 
+	Optional<AiAnalysisJob> findTopByArtworkIdOrderByRevisionDesc(Long artworkId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select job from AiAnalysisJob job where job.id = :jobId")
 	Optional<AiAnalysisJob> findByIdForUpdate(@Param("jobId") Long jobId);
