@@ -26,6 +26,13 @@ spring:
     redis:
       timeout: ${REDIS_TIMEOUT:2s}
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: ${RABBITMQ_CONNECT_TIMEOUT:5s}
 
 server:
   shutdown: graceful
@@ -49,6 +56,12 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  studio:
+    queue:
+      # 05_ML/config.py 의 JOB_QUEUE 와 같아야 한다. 큐의 소유자는 EC2 이고 양쪽 다 선언하지 않는다.
+      job-queue: ${GPU_JOB_QUEUE:gpu_queue}
+      # 왕복 프로브의 응답 대기. 생성(8.6초)이 아니라 살아 있는지 보는 용도라 짧다.
+      probe-timeout: ${GPU_PROBE_TIMEOUT:5s}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
