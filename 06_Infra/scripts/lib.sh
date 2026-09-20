@@ -43,7 +43,9 @@ DEV_ONLY_SERVICES="test"
 # 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
 # (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
 # 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
-CHECK_SERVICES="contracts ml"
+# 03_Chain/verify 는 봉인된 시즌을 재계산해 대조하는 CLI 다. 배포물이 아니라
+# 심사위원이 손으로 받아 돌리는 코드라 이미지를 굽지 않는다. 테스트만 돌린다.
+CHECK_SERVICES="contracts ml verify"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
 BASE_SERVICES="postgres redis minio rabbitmq"
 
@@ -73,7 +75,28 @@ service_dir() {
         test)           echo '04_Test' ;;
         chain-listener) echo '03_Chain/listener' ;;
         contracts)      echo '03_Chain/contracts' ;;
+        verify)         echo '03_Chain/verify' ;;
         *) die "알 수 없는 서비스: $1" ;;
+    esac
+}
+
+# 서비스 → 자기 디렉터리 밖인데도 이 서비스를 다시 테스트해야 하는 경로.
+#
+# verify 는 계산 코드를 스스로 갖고 있지 않다. 머클은 listener, Elo 는 contracts
+# 것을 상대경로로 그대로 가져다 쓴다 — 사본을 두면 원본이 바뀌어도 테스트가
+# 통과해버리므로 의도적으로 그렇게 짰다.
+#
+#   verify/lib/recompute.js  →  ../../listener/src/merkle
+#                               ../../contracts/elo/lib/elo
+#   verify/test/recompute.test.js → ../../contracts/elo/fixtures/elo-golden.json
+#
+# 그래서 merkle.js 나 elo 규칙이 바뀌면 verify 가 깨질 수 있는데, 디렉터리만
+# 보면 chain-listener 나 contracts 만 선택되고 verify 는 조용히 건너뛰어진다.
+# 이미 봉인된 시즌은 되돌릴 수 없으므로 그 조용함이 제일 비싸다.
+service_extra_paths() {
+    case "$1" in
+        verify) echo '03_Chain/listener/src/merkle.js 03_Chain/contracts/elo/' ;;
+        *)      echo '' ;;
     esac
 }
 
