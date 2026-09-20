@@ -33,6 +33,15 @@ spring:
     password: ${RABBITMQ_PASSWORD:guest}
     virtual-host: ${RABBITMQ_VHOST:/}
     connection-timeout: ${RABBITMQ_CONNECT_TIMEOUT:5s}
+    listener:
+      simple:
+        # 실패한 결과 메시지를 되돌리지 않는다. 같은 메시지가 영원히 돌며 GPU 를 먹는다.
+        # 잡은 리퍼가 데드라인에 내리므로 홀드가 새지 않는다.
+        default-requeue-rejected: false
+        # GPU 는 하나다. 결과도 한 건씩 처리해 MinIO 읽기가 겹치지 않게 한다.
+        prefetch: 1
+        # 브로커가 없어도 애플리케이션은 떠야 한다. 로컬에서 큐 없이 화면을 붙일 수 있어야 한다.
+        missing-queues-fatal: false
 
 server:
   shutdown: graceful
@@ -60,8 +69,14 @@ aicc:
     queue:
       # 05_ML/config.py 의 JOB_QUEUE 와 같아야 한다. 큐의 소유자는 EC2 이고 양쪽 다 선언하지 않는다.
       job-queue: ${GPU_JOB_QUEUE:gpu_queue}
+      # 결과 큐. 이쪽은 Spring 이 소비한다.
+      result-queue: ${GPU_RESULT_QUEUE:gpu_result_queue}
       # 왕복 프로브의 응답 대기. 생성(8.6초)이 아니라 살아 있는지 보는 용도라 짧다.
       probe-timeout: ${GPU_PROBE_TIMEOUT:5s}
+    reaper:
+      # 데드라인을 넘긴 잡의 홀드를 푼다. 없으면 토큰이 영원히 잡힌 채로 남는다.
+      enabled: ${STUDIO_REAPER_ENABLED:true}
+      fixed-delay: ${STUDIO_REAPER_DELAY:15s}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}

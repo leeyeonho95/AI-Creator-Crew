@@ -7,6 +7,9 @@ package com.ssafy.aicc.studio.queue;
  */
 public final class GpuJobType {
 
+	/** 프롬프트 → 이미지 → MinIO. AI 서버의 `POST /generate`로 간다. */
+	public static final String GENERATE = "image.generate";
+
 	/** 살아 있는지. AI 서버의 `GET /health`로 간다. */
 	public static final String HEALTH = "ops.health";
 

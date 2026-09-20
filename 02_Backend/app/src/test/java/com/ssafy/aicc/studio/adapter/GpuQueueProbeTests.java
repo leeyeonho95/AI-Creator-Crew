@@ -52,7 +52,7 @@ class GpuQueueProbeTests {
 		probe = new GpuQueueProbe(
 				rabbitTemplate,
 				objectMapper,
-				new GpuQueueProperties("gpu_queue", TIMEOUT),
+				new GpuQueueProperties("gpu_queue", "gpu_result_queue", TIMEOUT),
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 

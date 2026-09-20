@@ -52,9 +52,6 @@ class GalleryRatingIntegrationTests {
 	@BeforeEach
 	void seed() {
 		creatorId = EvaluationFixtures.insertUser(jdbc, "gr-" + counter());
-<<<<<<< HEAD
-		// V10 이후 style-8 은 비활성이다. 활성 스타일 중 다른 테스트가 쓰지 않는 것을 고른다.
-=======
 		// 이 클래스 전용 스타일이다. 다른 테스트가 쓰지 않아야 랭킹·개수 단정이
 		// 남의 작품에 흔들리지 않는다.
 		//
@@ -62,7 +59,6 @@ class GalleryRatingIntegrationTests {
 		// 비활성 스타일의 작품은 랭킹에는 실리지만 상세 조회가 404 라서
 		// matchesTheRankShownByTheRankingApi 가 깨졌다.
 		// pixel-art 는 V10 이 새로 넣은 활성 스타일이고 아직 아무 테스트도 쓰지 않는다.
->>>>>>> c5056dba66456a65bee8a6c5c84216f373e1b706
 		styleTagId = EvaluationFixtures.styleTagId(jdbc, "pixel-art");
 		otherStyleTagId = EvaluationFixtures.styleTagId(jdbc, "style-2");
 		assertThat(eligibleCount()).isZero();

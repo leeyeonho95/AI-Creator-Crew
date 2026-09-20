@@ -50,11 +50,8 @@ class ArtworkCatalogApiTests {
 		// GET /api/styles 는 active 인 것만 돌려준다.
 		mockMvc.perform(get("/api/styles"))
 				.andExpect(status().isOk())
-<<<<<<< HEAD
 				// V10 이 활성 7종으로 줄이고 pixel-art 를 더했다. style-7·style-8 은 과거 참조 무결성을
 				// 위해 행만 남기고 active=false 가 됐으며, 카탈로그 쿼리가 활성만 고르므로 7행이다.
-=======
->>>>>>> c5056dba66456a65bee8a6c5c84216f373e1b706
 				.andExpect(jsonPath("$.data", hasSize(7)))
 				.andExpect(jsonPath("$.data[0].name").value("사실적"))
 				.andExpect(jsonPath("$.data[0].slug").value("style-1"))

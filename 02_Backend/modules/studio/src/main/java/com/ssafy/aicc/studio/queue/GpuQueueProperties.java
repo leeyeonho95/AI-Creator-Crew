@@ -13,11 +13,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 워커의 재접속 루프가 영원히 돈다.
  */
 @ConfigurationProperties("aicc.studio.queue")
-public record GpuQueueProperties(String jobQueue, Duration probeTimeout) {
+public record GpuQueueProperties(String jobQueue, String resultQueue, Duration probeTimeout) {
 
 	public GpuQueueProperties {
 		if (jobQueue == null || jobQueue.isBlank()) {
 			throw new IllegalArgumentException("jobQueue must not be blank");
+		}
+		if (resultQueue == null || resultQueue.isBlank()) {
+			throw new IllegalArgumentException("resultQueue must not be blank");
 		}
 		if (probeTimeout == null || probeTimeout.isNegative() || probeTimeout.isZero()) {
 			throw new IllegalArgumentException("probeTimeout must be positive");
