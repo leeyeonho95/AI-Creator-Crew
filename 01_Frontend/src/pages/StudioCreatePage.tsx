@@ -12,6 +12,8 @@ import { AspectPicker } from '@/features/studio/ui/AspectPicker'
 import { PromptBar } from '@/features/studio/ui/PromptBar'
 import { Canvas } from '@/features/studio/ui/Canvas'
 import { HistoryStrip } from '@/features/studio/ui/HistoryStrip'
+import { CoachToggle } from '@/features/coach/ui/CoachToggle'
+import { CoachPanel } from '@/features/coach/ui/CoachPanel'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
 
@@ -53,6 +55,9 @@ export default function StudioCreatePage() {
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
+  /* 코칭 토글. **기본은 꺼짐**이고, 꺼진 동안은 평소 화면과 완전히 같다 —
+     추가 호출도 없다 (`docs/ai-coaching.md` §2) */
+  const [coachOn, setCoachOn] = useState(false)
   const [negative, setNegative] = useState('')
   const [advanced, setAdvanced] = useState(false)
   const [pickedAspect, setPickedAspect] = useState<Aspect>('1:1')
@@ -187,21 +192,35 @@ export default function StudioCreatePage() {
 
           {/* ── 캔버스 ────────────────────────────────── */}
           <section className="flex min-h-[32rem] flex-col gap-4">
-            <Canvas
-              phase={gen.phase}
-              label={gen.label}
-              progress={gen.progress}
-              etaSec={gen.etaSec}
-              error={gen.error}
-              result={gen.result}
-              onRetry={gen.reset}
-              onPublish={() => {
-                if (!gen.result) return
-                /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
+            {coachOn ? (
+              <CoachPanel
+                initial={prompt}
+                onPrompt={setPrompt}
+                onGenerate={() => {
+                  if (!model) return
+                  void gen.run({ modelId: model.id, prompt, negative, aspect, resolution })
+                  setCoachOn(false)
+                }}
+              />
+            ) : (
+              <Canvas
+                phase={gen.phase}
+                label={gen.label}
+                progress={gen.progress}
+                etaSec={gen.etaSec}
+                error={gen.error}
+                result={gen.result}
+                onRetry={gen.reset}
+                onPublish={() => {
+                  if (!gen.result) return
+                  /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
                    거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
-                navigate(`${PATH.UPLOAD}?work=${gen.result.workId}`)
-              }}
-            />
+                  navigate(`${PATH.UPLOAD}?work=${gen.result.workId}`)
+                }}
+              />
+            )}
+
+            <CoachToggle on={coachOn} onChange={setCoachOn} />
 
             <PromptBar
               value={prompt}
