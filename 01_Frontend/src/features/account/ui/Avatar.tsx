@@ -9,9 +9,10 @@ export function Avatar({
 }: {
   src: string | null
   name: string
-  size?: 'md' | 'lg'
+  /** sm 은 목록 한 줄용. 랭킹처럼 스무 명이 세로로 서는 자리다 */
+  size?: 'sm' | 'md' | 'lg'
 }) {
-  const box = size === 'lg' ? 'size-20 text-2xl' : 'size-14 text-lg'
+  const box = { sm: 'size-10 text-sm', md: 'size-14 text-lg', lg: 'size-20 text-2xl' }[size]
 
   if (src) {
     return (

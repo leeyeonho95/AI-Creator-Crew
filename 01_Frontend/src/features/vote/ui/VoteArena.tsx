@@ -15,13 +15,16 @@ import type { Pair } from '@/shared/api/schema'
  * **액자 바깥 치수를 맞춘다.** 면적만 맞추면 공정하긴 한데 세로 한 장과
  * 가로 한 장이 나란히 안 보인다 — 「양쪽이 안 맞는다」가 그 얘기였다.
  * 미술관처럼 액자를 같게 걸고 안쪽 매트가 모양 차이를 먹는다.
+ *
+ * **고르는 자리는 그림 자체다.** 아래에 ←/→ 버튼을 한 줄 더 두고 있었는데,
+ * 그림을 누르는 것과 똑같은 일을 하는 두 번째 과녁이었다. 과녁이 둘이면
+ * 어디를 눌러야 맞는 건지 한 번 더 생각하게 되고, 그 줄이 먹던 68px 만큼
+ * 작품이 작아졌다. 액자가 뜨고 밝아지는 것으로 누를 수 있다는 건 이미 읽힌다.
+ * 키보드 ←/→ 는 그대로 받는다.
  */
 
-/** 선택 버튼 규격. 이미지 폭에 맞추면 쌍마다 버튼 크기가 달라진다 */
-const BUTTON_WIDTH = 132
-const BUTTON_HEIGHT = 48
-/** 이미지 하단선과 버튼 사이 */
-const BUTTON_GAP = 20
+/** 이미지 아래에 남기는 숨돌릴 자리. 바닥에 딱 붙으면 잘린 것처럼 보인다 */
+const BOTTOM_ROOM = 32
 
 interface VoteArenaProps {
   pair: Pair
@@ -30,19 +33,9 @@ interface VoteArenaProps {
   /** 화면 한복판이 아니라 긴 페이지 중간에 끼워 넣을 때 쓸 높이.
    *  안 주면 「여기서 화면 아래까지」를 다 쓴다 — 투표 화면의 동작이다 */
   maxHeight?: number
-  /** 아래 화살표 버튼을 뺀다.
-   *
-   *  이건 **그림을 누르는 것과 똑같은 일을 하는 두 번째 버튼**이다
-   *  (`aria-hidden`, `tabIndex=-1`). 투표 화면에서는 시선이 두 장 사이를
-   *  오가느라 어디를 눌러야 할지가 안 보여서 과녁을 하나 더 둔다.
-   *
-   *  랜딩 체험판은 다르다. 「어느 쪽이 더 마음에 드나요」를 바로 위에
-   *  적어두고, 화면을 훑어 내려가는 중이라 과녁이 두 개면 그만큼만
-   *  길어진다. 거기서는 그림을 누르게 둔다. */
-  hidePicker?: boolean
 }
 
-export function VoteArena({ pair, onPick, disabled, maxHeight, hidePicker }: VoteArenaProps) {
+export function VoteArena({ pair, onPick, disabled, maxHeight }: VoteArenaProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const box = useArenaBox(wrapRef, maxHeight)
   const [hover, setHover] = useState<'a' | 'b' | null>(null)
@@ -113,34 +106,6 @@ export function VoteArena({ pair, onPick, disabled, maxHeight, hidePicker }: Vot
           />
         </Slot>
       </div>
-
-      {/* 없앨 때는 줄째로 없앤다. 버튼만 감추면 그 높이가 빈칸으로 남는다 */}
-      {!hidePicker && (
-        <div className="flex justify-center gap-4 sm:gap-8" style={{ marginTop: BUTTON_GAP }}>
-          <Slot width={box.width}>
-            <PickButton
-              side="a"
-              dimmed={hover === 'b'}
-              active={hover === 'a'}
-              onEnter={() => setHover('a')}
-              onLeave={() => setHover(null)}
-              onClick={() => !disabled && onPick(pair.a.workId)}
-              disabled={disabled}
-            />
-          </Slot>
-          <Slot width={box.width}>
-            <PickButton
-              side="b"
-              dimmed={hover === 'a'}
-              active={hover === 'b'}
-              onEnter={() => setHover('b')}
-              onLeave={() => setHover(null)}
-              onClick={() => !disabled && onPick(pair.b.workId)}
-              disabled={disabled}
-            />
-          </Slot>
-        </div>
-      )}
     </div>
   )
 }
@@ -222,48 +187,6 @@ function Side({
   )
 }
 
-/** 규격 버튼. 크기가 이미지와 무관하게 항상 같다. */
-function PickButton({
-  side,
-  dimmed,
-  active,
-  onEnter,
-  onLeave,
-  onClick,
-  disabled,
-}: {
-  side: 'a' | 'b'
-  dimmed: boolean
-  active: boolean
-  onEnter: () => void
-  onLeave: () => void
-  onClick: () => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      onClick={onClick}
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
-      disabled={disabled}
-      tabIndex={-1}
-      aria-hidden="true"
-      style={{ width: BUTTON_WIDTH, height: BUTTON_HEIGHT }}
-      className={[
-        'flex items-center justify-center border text-xl',
-        'transition-colors duration-150',
-        active
-          ? 'border-accent bg-accent text-accent-fg'
-          : 'border-line-2 bg-surface text-ink-2 hover:border-ink-2',
-        dimmed ? 'opacity-55' : 'opacity-100',
-        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-      ].join(' ')}
-    >
-      {side === 'a' ? '←' : '→'}
-    </button>
-  )
-}
-
 /** 두 장이 들어갈 한쪽 상자 크기.
  *
  *  창 크기를 산수로 추정하지 않고 **실제 컨테이너를 잰다.**
@@ -286,10 +209,10 @@ function useArenaBox(ref: React.RefObject<HTMLDivElement | null>, maxHeight?: nu
       const gap = window.innerWidth < 640 ? 16 : 32
 
       const width = Math.max(120, (rect.width - gap) / 2)
-      /* 버튼 줄과 아래 여백만 남기고 전부 이미지에 준다.
+      /* 아래 여백만 남기고 전부 이미지에 준다.
          **화면 기준으로 재는 건 투표 화면에서만 맞다.** 긴 페이지 중간에 끼면
          rect.top 이 커져서 usable 이 바닥값까지 주저앉고 이미지가 우표만 해진다 */
-      const usable = maxHeight ?? window.innerHeight - rect.top - BUTTON_GAP - BUTTON_HEIGHT - 28
+      const usable = maxHeight ?? window.innerHeight - rect.top - BOTTOM_ROOM
       // 비율을 0.5 까지만 허용하므로 폭이 정해지면 이미지는 그 두 배보다 높아질 수 없다.
       // 남는 세로를 그대로 잡아두면 좁은 화면에서 이미지 위로 빈 공간만 길어진다.
       const height = Math.max(160, Math.min(usable, width / MIN_RATIO))

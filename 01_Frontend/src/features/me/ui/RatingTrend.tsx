@@ -1,71 +1,176 @@
 /* 레이팅 추이.
  *
  * **차트 라이브러리를 넣지 않는다.** 선 하나 그리려고 수백 KB를 받을 이유가
- * 없다. 축도 눈금도 필요 없다 — 읽어야 하는 것은 「올랐나 내렸나」뿐이다.
+ * 없다. viewBox 로만 그리고 폭은 CSS 가 정한다.
  *
- * viewBox 로만 그리고 폭은 CSS 가 정한다. 부모 크기를 재지 않으므로
- * 리사이즈에 다시 그릴 일도 없다.
+ * ── 가로는 시간이다 ───────────────────────────────────────
+ *
+ * 전에는 점을 **순서대로 등간격**으로 찍고 축도 눈금도 두지 않았다. 읽을 것이
+ * 「올랐나 내렸나」뿐이라고 봤기 때문인데, 그러면 **하루에 몰아서 치른
+ * 20경기와 두 달에 걸친 20경기가 똑같은 그림**이 된다. 언제 움직였는지가
+ * 빠지면 무엇을 바꿔서 그렇게 됐는지 짚을 수가 없다.
+ *
+ *   가로  경기 시각. 눈금은 5일마다 — 길어지면 10·20·30일로 벌린다
+ *   세로  레이팅. 25 단위로 끊어 위아래를 넓히고 눈금 셋을 단다
+ *
+ * 그래프 밑에 `처음 / 증감 / 지금` 세 숫자를 한 줄 더 달았었다. 선이 이미
+ * 하는 말이라 **같은 것을 두 번** 적은 셈이었고, 지금 레이팅은 바로 위
+ * 성적 칸에도 또 있었다. 지웠다.
+ *
+ * ── 글자는 SVG 밖에 둔다 ──────────────────────────────────
+ *
+ * 선을 폭에 맞춰 늘이려고 `preserveAspectRatio="none"` 을 쓰는데, 그 안에
+ * `<text>` 를 넣으면 **글자까지 같이 늘어난다.** 눈금 글자는 HTML 로 얹고
+ * 위치만 퍼센트로 맞춘다.
  */
 
 interface Point {
-  at: number
+  /** 그 경기를 치른 시각 (ISO) */
+  at: string
   rating: number
 }
 
 const W = 600
-const H = 96
-const PAD = 8
+const H = 120
+const PAD_T = 10
+const PAD_B = 10
+
+const DAY = 86_400_000
+/** 눈금 간격 후보. 5일이 기본이고, 라벨이 여섯을 넘으면 벌린다 */
+const TICK_DAYS = [5, 10, 20, 30, 60]
+const MAX_TICKS = 6
+/** 세로 눈금 단위. 레이팅은 한 경기에 20~30 씩 움직인다 */
+const STEP = 25
 
 export function RatingTrend({ points }: { points: Point[] }) {
   if (points.length < 2) {
     return <p className="text-sm text-ink-2">추이를 그릴 만큼 경기가 쌓이지 않았습니다</p>
   }
 
+  const times = points.map((p) => Date.parse(p.at))
+  const t0 = times[0]!
+  const t1 = times[times.length - 1]!
+  // 하루 안에 다 치른 작품이면 0 으로 나눈다. 그때는 선이 한 칸에 선다
+  const tSpan = t1 - t0 || 1
+
   const values = points.map((p) => p.rating)
-  const lo = Math.min(...values)
-  const hi = Math.max(...values)
-  // 값이 전부 같으면 0 으로 나눈다. 그때는 가운데 직선으로 둔다
-  const span = hi - lo || 1
+  /* **값에 딱 붙이지 않는다.** lo·hi 를 그대로 쓰면 최고점과 최저점이 늘
+     테두리에 닿아서, 눈금을 달아도 어디까지 오른 건지 읽히지 않는다 */
+  const lo = Math.floor(Math.min(...values) / STEP) * STEP
+  const hi = Math.ceil(Math.max(...values) / STEP) * STEP
+  const span = hi - lo || STEP
 
-  const x = (i: number) => PAD + (i / (points.length - 1)) * (W - PAD * 2)
-  const y = (v: number) => PAD + (1 - (v - lo) / span) * (H - PAD * 2)
+  const px = (t: number) => ((t - t0) / tSpan) * W
+  const py = (v: number) => PAD_T + (1 - (v - lo) / span) * (H - PAD_T - PAD_B)
+  /** 세로 위치를 컨테이너 퍼센트로. HTML 눈금 글자가 같은 선에 서야 한다 */
+  const pct = (v: number) => (py(v) / H) * 100
 
-  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i)} ${y(p.rating)}`).join(' ')
-  const area = `${line} L ${x(points.length - 1)} ${H} L ${x(0)} ${H} Z`
+  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${px(times[i]!)} ${py(p.rating)}`)
+  const path = line.join(' ')
+  const area = `${path} L ${px(t1)} ${H} L ${px(t0)} ${H} Z`
 
   const first = values[0]!
   const last = values[values.length - 1]!
-  const delta = last - first
+
+  // 눈금은 첫 경기 날 자정에서 출발한다. 경기 시각에 맞추면 날짜가 안 떨어진다
+  const midnight = new Date(t0)
+  midnight.setHours(0, 0, 0, 0)
+  const days = TICK_DAYS.find((d) => tSpan / (d * DAY) <= MAX_TICKS) ?? TICK_DAYS.at(-1)!
+  const ticks: number[] = []
+  for (let t = midnight.getTime(); t <= t1; t += days * DAY) {
+    if (t >= t0) ticks.push(t)
+  }
+
+  /* 가운데 눈금도 **25 단위로 떨군다.** 그냥 반으로 자르면 「1,087.5」 처럼
+     소수가 찍히고, 40px 짜리 눈금 칸에서 두 줄로 접힌다.
+     위아래와 겹칠 만큼 폭이 좁으면 아예 안 단다 */
+  const mid = Math.round((lo + hi) / 2 / STEP) * STEP
+  const yTicks = mid > lo && mid < hi ? [hi, mid, lo] : [hi, lo]
 
   return (
     <div className="rounded-sm border border-line bg-surface p-2.5">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="h-24 w-full"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`레이팅 추이 ${first} 에서 ${last}`}
-      >
-        <path d={area} fill="var(--color-sunken)" />
-        <path
-          d={line}
-          fill="none"
-          stroke="var(--color-accent)"
-          strokeWidth={2}
-          strokeLinejoin="round"
-          // 폭이 늘어나도 선 두께는 그대로여야 한다
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
+      <div className="flex gap-2">
+        {/* 세로 눈금. 그래프와 같은 높이에서 퍼센트로 자리를 잡는다 */}
+        <div className="relative h-24 w-10 shrink-0">
+          {yTicks.map((v) => (
+            <span
+              key={v}
+              className="absolute right-0 -translate-y-1/2 font-mono text-[10px] tabular-nums text-mute"
+              style={{ top: `${pct(v)}%` }}
+            >
+              {v.toLocaleString()}
+            </span>
+          ))}
+        </div>
 
-      <div className="mt-2 flex items-baseline justify-between font-mono text-xs">
-        <span className="text-mute">{first.toLocaleString()}</span>
-        <span className={delta > 0 ? 'text-ok' : delta < 0 ? 'text-accent' : 'text-mute'}>
-          {delta > 0 ? '+' : ''}
-          {delta.toLocaleString()}
-        </span>
-        <span className="text-ink">{last.toLocaleString()}</span>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-24 w-full"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`레이팅 추이 ${first} 에서 ${last}`}
+        >
+          {/* 가로 눈금선. 선보다 뒤에 깔린다 */}
+          {yTicks.map((v) => (
+            <line
+              key={v}
+              x1={0}
+              x2={W}
+              y1={py(v)}
+              y2={py(v)}
+              stroke="var(--color-line)"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {/* 날짜 눈금. 어느 날 움직였는지를 짚는 선이다 */}
+          {ticks.map((t) => (
+            <line
+              key={t}
+              x1={px(t)}
+              x2={px(t)}
+              y1={PAD_T}
+              y2={H - PAD_B}
+              stroke="var(--color-line)"
+              strokeDasharray="2 4"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+
+          <path d={area} fill="var(--color-sunken)" />
+          <path
+            d={path}
+            fill="none"
+            stroke="var(--color-accent)"
+            strokeWidth={2}
+            strokeLinejoin="round"
+            // 폭이 늘어나도 선 두께는 그대로여야 한다
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+
+      {/* 날짜 라벨. 세로 눈금 칸(w-10 + gap-2)만큼 밀어서 그래프와 줄을 맞춘다 */}
+      <div className="relative ml-12 h-4">
+        {ticks.map((t, i) => (
+          <span
+            key={t}
+            className="absolute top-0 font-mono text-[10px] tabular-nums text-mute"
+            style={{
+              left: `${(px(t) / W) * 100}%`,
+              // 끝 눈금이 칸 밖으로 나가지 않게 마지막 것만 오른쪽으로 붙인다
+              transform: i === ticks.length - 1 && px(t) > W * 0.9 ? 'translateX(-100%)' : 'none',
+            }}
+          >
+            {dateLabel(t)}
+          </span>
+        ))}
       </div>
     </div>
   )
+}
+
+/** 9/2. 연도는 안 쓴다 — 한 작품의 경기 기록이 해를 넘기는 일은 드물다 */
+function dateLabel(t: number) {
+  const d = new Date(t)
+  return `${d.getMonth() + 1}/${d.getDate()}`
 }

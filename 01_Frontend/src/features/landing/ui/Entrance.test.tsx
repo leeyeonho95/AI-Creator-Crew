@@ -59,7 +59,7 @@ describe('Acrew entrance animation', () => {
   it('holds the completed logo, then reveals the landing while keeping it inert', () => {
     openEntrance()
 
-    act(() => vi.advanceTimersByTime(8900))
+    act(() => vi.advanceTimersByTime(7350))
     expect(screen.getByTestId('entrance-curtain')).toHaveAttribute('data-phase', 'approach')
     act(() => vi.advanceTimersByTime(100))
 
@@ -89,7 +89,7 @@ describe('Acrew entrance animation', () => {
   it('unlocks after the logo hold and records the session entrance', () => {
     openEntrance()
 
-    act(() => vi.advanceTimersByTime(9850))
+    act(() => vi.advanceTimersByTime(8350))
 
     expect(screen.queryByTestId('entrance-curtain')).not.toBeInTheDocument()
     expect(screen.getByTestId('entrance-content')).not.toHaveAttribute('inert')
@@ -127,7 +127,7 @@ describe('Acrew entrance animation', () => {
     sessionStorage.setItem(ENTRANCE_SEEN_KEY, '0')
     const view = render(<Entrance preview>미리보기</Entrance>)
     expect(screen.getByTestId('entrance-curtain')).toBeInTheDocument()
-    act(() => vi.advanceTimersByTime(9850))
+    act(() => vi.advanceTimersByTime(8350))
     expect(sessionStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('0')
     view.unmount()
     sessionStorage.setItem(ENTRANCE_SEEN_KEY, '1')
