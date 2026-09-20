@@ -20,6 +20,17 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# 팀 간 이름 계약을 먼저 본다.
+#
+# 변경된 서비스와 무관하게 **항상** 돈다. 이 고장은 한쪽만 바뀌어서 생기는데,
+# 바뀐 쪽만 검사하면 정작 안 바뀐 쪽이 어긋난 것을 놓친다. 실제로 05_ML/config.py
+# 사고는 05_ML 이 변경 대상일 때 났지만, compose 가 MINIO 이름을 바꿨을 때는
+# 06_Infra 만 바뀌어서 백엔드 테스트가 돌지도 않았다.
+#
+# grep 만 쓰므로 1초도 안 걸린다. **require_docker 보다 앞이다** — 도커가 필요 없고,
+# 이름이 어긋난 채로 컨테이너를 띄워봐야 시간만 버린다.
+bash "${SCRIPT_DIR}/check-contracts.sh"
+
 require_docker
 cd "$REPO_ROOT"
 

@@ -122,6 +122,76 @@ services:
         && mc mb --ignore-existing "local/$${MINIO_BUCKET}"
         && echo "버킷 준비됨: $${MINIO_BUCKET}"
 
+  # GPU 작업 큐.
+  #
+  # 2026-09-20 까지 EC2 **호스트에 직접 설치**(3.12.1)돼 있었고 저장소에는 아무 기록이 없었다.
+  # 서버를 다시 세우면 통째로 사라지는 상태였다. 여기로 옮긴다.
+  #
+  # **백엔드가 닿으려면 컨테이너여야 한다.** 호스트 브로커는 127.0.0.1:5672 에 묶여 있어
+  # 컨테이너 안에서 닿지 못한다(.claude/CLAUDE.md 의 루프백 함정). 서비스로 두면
+  # backend 가 rabbitmq:5672 로 붙는다.
+  #
+  # GPU 서버는 SSH 터널로 EC2 의 127.0.0.1:5672 를 본다. 아래 ports 가 그 자리를
+  # 그대로 채우므로 **터널 설정은 바꿀 필요가 없다.**
+  #
+  # ⚠️ hostname 을 고정하는 것이 중요하다. RabbitMQ 는 데이터 디렉터리를 노드 이름
+  #    (rabbit@<호스트명>)으로 만든다. 컨테이너를 재생성할 때마다 호스트명이 바뀌면
+  #    **빈 노드로 새로 뜨고 큐가 사라진다.**
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      # rabbitmq-init 이 같은 쿠키로 노드에 붙는다. 다르면 rabbitmqctl 이 거부된다.
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      TZ: Asia/Seoul
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # GPU 워커 계정과 권한. 한 번 돌고 끝난다. minio-init 과 같은 방식이다.
+  #
+  # ⚠️ write 를 '^gpu_' 로만 주면 발행이 전부 막힌다. 기본 exchange 로 보낼 때
+  #    RabbitMQ 는 큐가 아니라 **amq.default exchange 의 write** 를 검사한다.
+  #    거부 메시지가 `write access to exchange 'amq.default' refused` 로 나와
+  #    큐 권한 문제로 오인하기 쉽다. GPU 팀이 실제로 한 번 밟은 함정이다.
+  #
+  # 큐는 여기서 만들지 않는다. 선언은 Spring 이 한다 — 양쪽이 다른 인자로 선언하면
+  # 406 PRECONDITION_FAILED 가 나고 워커가 재접속 루프에 빠진다.
+  rabbitmq-init:
+    image: rabbitmq:3.13-management-alpine
+    profiles: ["init"]
+    restart: "no"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      GPU_WORKER_USER: ${GPU_WORKER_USER}
+      GPU_WORKER_PASSWORD: ${GPU_WORKER_PASSWORD}
+    # ⚠️ 모든 줄의 들여쓰기가 같아야 한다.
+    #    YAML folded scalar(>-)는 **더 깊게 들여쓴 줄의 줄바꿈을 보존한다.**
+    #    한 줄이라도 더 들여쓰면 거기서 명령이 끊기고, 이어지는 `|| ...` 가
+    #    줄 맨 앞에 와서 /bin/sh: syntax error: unexpected "||" 가 난다.
+    #    실제로 그렇게 짰다가 배포가 멈췄다. 접힌 결과가 1줄인지 확인할 것:
+    #      python -c "import yaml;print(yaml.safe_load(open('docker-compose.yml'))
+    #        ['services']['rabbitmq-init']['entrypoint'][-1].count(chr(10)))"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        rabbitmqctl -n rabbit@rabbitmq await_startup
+        && ( rabbitmqctl -n rabbit@rabbitmq add_user "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" || rabbitmqctl -n rabbit@rabbitmq change_password "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" )
+        && rabbitmqctl -n rabbit@rabbitmq set_permissions -p / "$${GPU_WORKER_USER}" '^gpu_' '^(gpu_.*|amq[.]default)$$' '^gpu_'
+        && echo "GPU 워커 계정 준비됨: $${GPU_WORKER_USER}"
+
   # ---------------------------------------------------------------- 애플리케이션
   # build 컨텍스트는 이 파일 기준 상대 경로다.
   # 배포 시에는 /srv/a302/<env>/ 에서 image: 만 써서 올리므로 컨텍스트가 없어도 된다.
@@ -175,6 +245,20 @@ services:
       MINIO_SECRET_KEY: ${MINIO_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
       ML_BASE_URL: http://ml:8000
+
+      # GPU 작업 큐. 이름은 02_Backend 의 application.yml 이 선언한 것을 따른다.
+      #
+      # host 는 컨테이너 네트워크의 서비스 이름이다. 기본값이 localhost 라
+      # 주입하지 않으면 컨테이너가 자기 자신의 5672 를 보다 실패한다.
+      #
+      # 큐 이름은 환경별로 다르다(오버라이드 참조). dev·prod 가 한 브로커를 쓰지
+      # 않더라도 GPU 서버는 하나뿐이라, 이름까지 같으면 나중에 두 스택의 결과가
+      # 서로에게 배달된다. 처음부터 갈라둔다.
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: /
       AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
       ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
       ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
@@ -361,3 +445,4 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
+  rabbitmqdata:

@@ -2,11 +2,10 @@ import { Link } from 'react-router'
 import { to } from '@/shared/config/routes'
 import { useMyMentorings, type MyMentoring } from '../api/queries'
 
-/* 내가 보낸 요청.
+/* 내가 보낸 요청의 목록. 제 페이지(`/mentor/sent`)의 알맹이다.
  *
- * **멘토 찾기에서 옮겨 왔다.** 거기 왼쪽에 붙여 두었는데, 찾는 화면과
- * 내 것을 보는 화면은 하는 일이 다르다. 받은 요청과 나란히 두는 게 맞다 —
- * 둘 다 「내 멘토링」이고, 하나는 파는 쪽 하나는 사는 쪽일 뿐이다.
+ * **받은 요청함 밑에 얹어 뒀다가 떼어냈다.** 받는 쪽과 보내는 쪽은 하는
+ * 일이 다르다 — MentorSentPage 주석 참조. 제목은 페이지가 단다.
  *
  * **예치한 토큰이 어디 있는지가 이 블록의 존재 이유다.** 보낸 뒤로 화면
  * 어디에도 안 보이면 「돈이 어디 갔지」가 된다.
@@ -32,8 +31,6 @@ export function SentRequests() {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-xs uppercase text-ink-2">보낸 요청</h2>
-
       {escrowed > 0 && (
         <p className="text-xs text-ink-2">
           <span className="font-mono tabular-nums text-ink">{escrowed} T</span> 가 예치되어

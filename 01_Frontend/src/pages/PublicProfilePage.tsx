@@ -6,7 +6,7 @@ import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { usePublicProfile } from '@/features/account/api/queries'
 import { StandingList } from '@/features/account/ui/StandingList'
-import { CopyLink } from '@/features/account/ui/CopyLink'
+import { WorkSlider } from '@/features/account/ui/WorkSlider'
 import { Avatar } from '@/features/account/ui/Avatar'
 import type { PublicProfile } from '@/shared/api/schema'
 
@@ -21,6 +21,11 @@ import type { PublicProfile } from '@/shared/api/schema'
  *
  * **변화량은 안 보여준다.** 남의 주간 등락은 포트폴리오에 쓸모가 없고,
  * 초보 배려(§7.4)는 본인에게 적용하는 규칙이다.
+ *
+ * **「공유」 칸을 두지 않는다.** 링크 복사 단추를 여기 달아 놨었는데, 이 화면은
+ * 남의 프로필에서도 똑같이 뜬다 — 남의 포트폴리오 주소를 집어 가라고
+ * 내주는 꼴이었다. 내 링크를 집는 자리는 내 프로필의 「공개 프로필」이고,
+ * 거기에 이미 같은 단추가 있다.
  */
 
 export default function PublicProfilePage() {
@@ -69,29 +74,19 @@ export default function PublicProfilePage() {
       {/* 이 화면에서 가장 중요한 한 줄이다 */}
       <p className="rounded-sm border border-line-2 bg-surface px-4 py-3 text-ink">{p.headline}</p>
 
+      {/* **작품이 지면을 쓴다.** 96px 정사각 여섯 칸에 깔아두고 있었다 —
+          포트폴리오로 보내는 화면인데 정작 작품이 제일 작았다.
+          한 점씩 크게 걸고 보는 사람이 넘긴다. 자르지 않는다. SC-04 */}
+      <Section title="대표작">
+        {p.bestWorks.length === 0 ? (
+          <p className="text-sm text-ink-2">아직 올린 작품이 없습니다</p>
+        ) : (
+          <WorkSlider works={p.bestWorks} styleName={nameOf} label="대표작" />
+        )}
+      </Section>
+
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
         <div className="space-y-4">
-          <Section title="대표작">
-            {p.bestWorks.length === 0 ? (
-              <p className="text-sm text-ink-2">아직 올린 작품이 없습니다</p>
-            ) : (
-              <ul className="grid grid-cols-3 gap-2">
-                {p.bestWorks.map((w) => (
-                  <li key={w.workId}>
-                    <Link to={to.work(w.workId)} title={nameOf(w.styleId)}>
-                      <img
-                        src={w.thumbUrl}
-                        alt=""
-                        className="aspect-square w-full rounded-sm bg-sunken object-cover transition hover:opacity-90"
-                        loading="lazy"
-                      />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-
           <Section title="스타일별 티어">
             <StandingList rows={p.standings} showDelta={false} />
           </Section>
@@ -120,12 +115,6 @@ export default function PublicProfilePage() {
               </div>
             </Section>
           )}
-
-          <Section title="공유">
-            <div className="rounded-sm border border-line bg-surface px-3 py-2.5">
-              <CopyLink url={`${window.location.origin}${to.publicProfile(p.handle)}`} />
-            </div>
-          </Section>
         </div>
       </div>
     </Shell>

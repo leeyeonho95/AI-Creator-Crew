@@ -165,10 +165,6 @@ export function StudioGate({ children }: { children: ReactNode }) {
           )}
         </div>
       </div>
-
-      <p className="pt-3 text-xs text-mute">
-        만들지 않고 둘러보기만 해도 됩니다. 지난 생성과 올리기는 지갑 없이 열립니다
-      </p>
     </div>
   )
 }

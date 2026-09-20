@@ -172,6 +172,17 @@ public class Artwork {
 		this.declaredStyleTagId = styleTagId;
 	}
 
+	/**
+	 * 갤러리에서 감춘다. 스튜디오 생성물이 출품 전까지 이 상태다.
+	 *
+	 * <p>{@code hidden} 과 {@code hiddenAt} 은 같이 움직여야 한다 — {@code ck_artworks_hidden_at}
+	 * 이 둘의 짝을 강제한다.
+	 */
+	public void hide(OffsetDateTime at) {
+		this.hidden = true;
+		this.hiddenAt = at;
+	}
+
 	public void refreshUploadExpiration(OffsetDateTime expiresAt) {
 		if (status != ArtworkStatus.UPLOAD_PENDING) {
 			throw new IllegalStateException("only pending artwork can refresh upload expiration");

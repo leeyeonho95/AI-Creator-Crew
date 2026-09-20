@@ -1,0 +1,304 @@
+.landing-door-stage {
+  position: relative;
+  align-self: end;
+  justify-self: center;
+  width: min(112%, 42rem);
+  max-width: none;
+  aspect-ratio: 1 / 0.92;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.landing-door-image {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  width: 92%;
+  height: auto;
+  filter: brightness(0.88) saturate(0.92);
+  transform: translateX(-50%);
+  user-select: none;
+}
+
+/* 인트로의 카펫과 같은 색 배열이다. 문 아래에서 좁게 시작해 화면 쪽으로
+   벌어져, 첫 장면이 끝나도 같은 길 위에 있다는 인상을 남긴다. */
+.landing-door-carpet {
+  position: absolute;
+  z-index: 1;
+  inset: 67% 0 0;
+  clip-path: polygon(40% 0, 60% 0, 98% 100%, 2% 100%);
+  background:
+    linear-gradient(90deg, transparent 17%, rgb(255 222 204 / 24%) 17.2% 17.5%, transparent 17.7%),
+    linear-gradient(90deg, transparent 82%, rgb(255 222 204 / 24%) 82.2% 82.5%, transparent 82.7%),
+    linear-gradient(90deg, #55151b 0%, #7d1d27 22%, #a12d38 50%, #7d1d27 78%, #55151b 100%);
+  filter: drop-shadow(0 0 1.8rem rgb(144 35 48 / 22%));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+}
+
+.landing-door-carpet::before {
+  position: absolute;
+  top: -0.55rem;
+  left: 40%;
+  width: 20%;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #ffd985 0%, rgb(255 217 133 / 54%) 46%, transparent 74%);
+  filter: blur(2px);
+  content: '';
+}
+
+.landing-door-traveler {
+  position: absolute;
+  z-index: 3;
+  top: 37%;
+  left: 50%;
+  width: clamp(6.5rem, 19vw, 11rem);
+  opacity: 0;
+  transform: translate(-50%, 58%) scale(0.48);
+  transform-origin: 50% 100%;
+  animation: landing-door-exit 4.8s cubic-bezier(0.38, 0, 0.58, 1) 1 both;
+  animation-play-state: paused;
+}
+
+.landing-door-traveler[data-paused] {
+  animation-play-state: paused !important;
+}
+
+/* 인트로가 reveal 단계에 들어간 바로 그때 걷기 시작한다. 이미 입장한
+   세션에서는 이 클래스가 첫 렌더부터 붙으므로 기다리지 않는다. */
+.entrance-content--visible .landing-door-traveler {
+  animation-play-state: running;
+}
+
+.landing-mascot {
+  position: relative;
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 0.6rem 0.6rem rgb(75 39 25 / 22%));
+  transform-origin: 50% 100%;
+}
+
+.landing-mascot-frames {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.landing-mascot-frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.landing-mascot-frame--still {
+  opacity: 0;
+}
+
+.landing-mascot-frame--left {
+  animation: landing-walk-left 900ms steps(1, end) infinite;
+}
+
+.landing-mascot-frame--right {
+  animation: landing-walk-right 900ms steps(1, end) infinite;
+}
+
+.landing-mascot:focus,
+.landing-mascot:focus-visible {
+  outline: none;
+}
+
+.landing-mascot[data-reacting] {
+  animation: landing-mascot-react 360ms ease-out both;
+}
+
+.landing-mascot[data-dancing] {
+  animation: landing-mascot-dance 720ms ease-in-out infinite;
+}
+
+.landing-mascot[data-dancing] .landing-mascot-frame--reaction {
+  transform-origin: 34% 68%;
+  animation: landing-mascot-wave 360ms ease-in-out infinite alternate;
+}
+
+.landing-mascot[data-reacting] .landing-mascot-frame--still,
+.landing-mascot[data-reacting] .landing-mascot-frame--left,
+.landing-mascot[data-reacting] .landing-mascot-frame--right {
+  opacity: 0;
+  animation: none;
+}
+
+.landing-work-rail {
+  position: relative;
+  padding-top: var(--landing-walkway-height);
+}
+
+.landing-work-section {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --landing-walkway-height: clamp(6.5rem, 15vw, 9rem);
+}
+
+.landing-work-traveler {
+  position: absolute;
+  z-index: 4;
+  bottom: var(--work-box);
+  left: 0;
+  width: clamp(4.8rem, 9vw, 7rem);
+  will-change: transform;
+}
+
+.landing-work-arrival {
+  animation: landing-work-arrive 700ms cubic-bezier(0.2, 0.75, 0.3, 1) both;
+}
+
+@keyframes landing-door-exit {
+  0%,
+  8% {
+    opacity: 1;
+    transform: translate(-50%, 58%) scale(0.48);
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, 82%) scale(0.62);
+  }
+  74% {
+    opacity: 1;
+    transform: translate(-42%, 112%) scale(0.84);
+  }
+  82%,
+  88% {
+    opacity: 1;
+    transform: translate(-30%, 132%) scale(0.96);
+  }
+  93% {
+    opacity: 1;
+    transform: translate(-20%, 108%) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-6%, 190%) scale(1.02);
+  }
+}
+
+@keyframes landing-work-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-4rem) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes landing-walk-left {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes landing-walk-right {
+  0%,
+  49.9% {
+    opacity: 0;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes landing-mascot-react {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes landing-mascot-dance {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg) scale(1);
+  }
+  25% {
+    transform: translateY(-0.45rem) rotate(5deg) scale(1.03, 0.98);
+  }
+  50% {
+    transform: translateY(0.08rem) rotate(7deg) scale(0.98, 1.02);
+  }
+  75% {
+    transform: translateY(-0.5rem) rotate(-5deg) scale(1.03, 0.98);
+  }
+}
+
+@keyframes landing-mascot-wave {
+  from {
+    transform: rotate(-2deg) translateX(-0.08rem);
+  }
+  to {
+    transform: rotate(3deg) translateX(0.08rem);
+  }
+}
+
+@media (max-width: 640px) {
+  .landing-door-stage {
+    width: min(108%, 30rem);
+  }
+  .landing-door-traveler {
+    width: clamp(5rem, 26vw, 7.5rem);
+  }
+  .landing-work-traveler {
+    width: clamp(4.5rem, 18vw, 5.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-door-traveler {
+    display: none;
+  }
+  .landing-work-traveler {
+    left: 8%;
+    transform: none !important;
+    will-change: auto;
+  }
+  .landing-mascot[data-reacting] {
+    animation: none;
+  }
+  .landing-mascot[data-dancing] {
+    animation: none;
+  }
+  .landing-mascot[data-dancing] .landing-mascot-frame--reaction {
+    animation: none;
+  }
+  .landing-mascot-frame--still {
+    opacity: 1;
+  }
+  .landing-mascot-frame--left,
+  .landing-mascot-frame--right {
+    opacity: 0;
+    animation: none;
+  }
+}

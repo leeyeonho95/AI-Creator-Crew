@@ -6,7 +6,7 @@ import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import GalleryPage from '@/pages/GalleryPage'
 import WorkDetailPage from '@/pages/WorkDetailPage'
-import { WORKS, workDetail } from '@/mocks/fixtures'
+import { workDetail } from '@/mocks/fixtures'
 
 /* 갤러리 통합 테스트.
  *
@@ -60,42 +60,61 @@ describe('SC-04 갤러리', () => {
     }
   })
 
-  it('총 결과 수가 표시된다', async () => {
-    renderWithProviders(<GalleryPage />)
-    expect(await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })).toBeInTheDocument()
-  })
+  /* 작품이 깔릴 때까지 기다린다.
+     **전에는 「240점」을 기다렸다.** 제호 줄을 없애면서 그 숫자가 화면에서
+     빠졌다 — 로딩 신호로 쓰던 것이라 카드로 바꾼다.
 
-  it('스타일 필터를 누르면 결과가 줄고 URL 에 남는다', async () => {
+     **`alt` 로 못 찾는다.** 카드의 `alt` 가 「작품 1224」에서 작품 이름으로
+     바뀌었다(서버가 주던 `title` 을 안 읽고 있었다). 이름은 목이 정하는
+     값이라 정규식으로 잡으면 목을 바꿀 때마다 테스트가 깨진다 — 카드를
+     세는 것이 목적이니 `figure` 로 센다 */
+  const cards = () =>
+    waitFor(() => {
+      const found = document.querySelectorAll('figure img')
+      expect(found.length).toBeGreaterThan(0)
+      return found
+    })
+  const firstCard = () => document.querySelector('figure img')!.getAttribute('src')
+
+  it('스타일 필터를 누르면 목록이 갈리고 URL 에 남는다', async () => {
     const user = userEvent.setup()
     const { router } = renderWithProviders(<GalleryPage />)
 
-    await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })
+    await cards()
+    const before = firstCard()
     await user.click(screen.getByRole('button', { name: /사실적/ }))
 
     await waitFor(() => {
       expect(router.state.location.search).toContain('style=1')
     })
-    const expected = WORKS.filter((w) => w.styleId === '1').length
-    expect(await screen.findByText(`${expected}점`)).toBeInTheDocument()
+    /* 개수를 못 보게 됐으므로 **목록이 실제로 갈렸는지**로 본다.
+       첫 장이 바뀌면 다른 질의가 돌아온 것이다 — 240점 중 첫 장과
+       사실적 30점 중 첫 장은 다른 작품이다 */
+    await waitFor(() => expect(firstCard()).not.toBe(before))
   })
 
-  it('해시태그는 겹칠수록 결과가 준다 — AND 다', async () => {
+  it('해시태그가 겹칠수록 좁혀진다 — URL 에 AND 로 쌓인다', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<GalleryPage />)
-    await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })
+    const { router } = renderWithProviders(<GalleryPage />)
+    await cards()
 
     const input = screen.getByLabelText('해시태그 검색')
     await user.type(input, '야경{Enter}')
+    await waitFor(() => {
+      expect(decodeURIComponent(router.state.location.search)).toContain('tags=야경')
+    })
 
-    const one = WORKS.filter((w) => w.tags.includes('야경')).length
-    expect(await screen.findByText(`${one}점`)).toBeInTheDocument()
-    expect(one).toBeLessThan(WORKS.length)
+    await user.type(screen.getByLabelText('해시태그 검색'), '골목{Enter}')
+    await waitFor(() => {
+      // 쉼표로 쌓인다. 서버는 이걸 AND 로 읽는다 — 목 핸들러의 every() 참조
+      expect(decodeURIComponent(router.state.location.search)).toContain('tags=야경,골목')
+    })
   })
 
   it('태그를 대문자·공백으로 넣어도 정규화된다', async () => {
     const user = userEvent.setup()
     const { router } = renderWithProviders(<GalleryPage />)
-    await screen.findByText(`${WORKS.length}점`, {}, { timeout: 4000 })
+    await cards()
 
     await user.type(screen.getByLabelText('해시태그 검색'), '  #야 경 {Enter}')
     await waitFor(() => {
@@ -117,7 +136,8 @@ describe('SC-05 작품 상세', () => {
     // 닉네임으로 확인한다. 아래 테스트가 「아이디는 안 나온다」를 지킨다
     const nickname = workDetail('1005')!.creator.nickname
     expect(await screen.findByText(nickname, {}, { timeout: 4000 })).toBeInTheDocument()
-    expect(screen.getByText('성적')).toBeInTheDocument()
+    // 성적 칸에는 제목을 안 단다. 라벨로 확인한다
+    expect(screen.getByText('레이팅')).toBeInTheDocument()
   })
 
   it('창작자 아이디와 티어는 안 나온다 — 서버 계약에 없는 값이다', async () => {
@@ -130,7 +150,7 @@ describe('SC-05 작품 상세', () => {
       route: '/works/1005',
       path: '/works/:id',
     })
-    await screen.findByText('성적', {}, { timeout: 4000 })
+    await screen.findByText('레이팅', {}, { timeout: 4000 })
 
     expect(screen.queryByText(/^@creator\d+$/)).toBeNull()
     expect(container.textContent).not.toMatch(/@creator/)
@@ -150,11 +170,29 @@ describe('SC-05 작품 상세', () => {
   })
 
   it('비공개 프롬프트는 그렇게 말한다', async () => {
-    // id 1002 → i=2 → private
-    renderWithProviders(<WorkDetailPage />, { route: '/works/1002', path: '/works/:id' })
+    // id 1005 → i=5 → private, 그리고 내 작품이 아니다
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1005', path: '/works/:id' })
     expect(
       await screen.findByText('창작자가 공개하지 않았습니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
+  })
+
+  /* **자기 것을 자기가 사는 화면이 되면 안 된다.** 판매로 걸어둔 프롬프트라도
+     주인에게는 파는 물건이 아니라 자기가 쓴 글이다 */
+  /* **판매로 걸어둔 내 프롬프트라도 주인에게는 파는 물건이 아니다.**
+     「열람하기」가 보이면 자기 것을 자기가 사는 화면이 된다 */
+  it('내 작품에는 프롬프트 사는 칸을 안 띄운다', async () => {
+    // 1112 는 내 작품이면서 프롬프트를 판매로 걸어둔 것
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1112', path: '/works/:id' })
+    await screen.findByText('프롬프트', {}, { timeout: 4000 })
+    expect(screen.queryByRole('button', { name: '열람하기' })).toBeNull()
+    expect(screen.getByText(/판매 중입니다/)).toBeInTheDocument()
+  })
+
+  it('내 작품이 비공개면 비공개라고만 적는다', async () => {
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1113', path: '/works/:id' })
+    await screen.findByText('프롬프트', {}, { timeout: 4000 })
+    expect(screen.getByText('비공개로 두었습니다')).toBeInTheDocument()
   })
 
   it('없는 작품이면 404', async () => {

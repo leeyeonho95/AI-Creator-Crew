@@ -7,7 +7,7 @@ import { request } from '@/shared/api/client'
  * 브라우저를 통째로 보내는 리다이렉트라 요청 본문이 없다 — 주소를 실어 보낼 자리가
  * 애초에 없다. 그래서 복귀한 뒤에 따로 보낸다.
  *
- *   1. 가입·로그인 화면에서 지갑 연결을 먼저 요구한다   (WalletRequired)
+ *   1. 지갑 없이 로그인한다                            (2026-09-18)
  *   2. GET /api/auth/{provider}/login 으로 나간다
  *   3. 콜백 후 프론트로 복귀
  *   4. GET /api/users/me 로 로그인 확인
