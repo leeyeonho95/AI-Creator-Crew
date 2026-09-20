@@ -37,6 +37,25 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
 
 
+# ── VLM 태거 ─────────────────────────────────────────────────
+# 주제 하위 태그와 유해 판정. CLIP 을 대체하지 않고 나란히 쓴다.
+#
+# 이 셋은 95dbf52·6dd8d85 에서 들어왔다가 dev 머지 과정에서 사라졌다.
+# tagging/vlm.py 와 router.py 는 계속 참조하고 있어 /analyze 가
+# AttributeError 로 죽었다 (tests/test_tagging.py 10건 실패).
+VLM_MODEL = os.getenv("VLM_MODEL", "qwen2.5vl:7b")
+VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
+
+# 엔진 기본값 — clip | hybrid | vlm. 요청이 ?engine= 으로 덮을 수 있다.
+#
+# ⚠️ **clip 이 기본이다.** hybrid 는 ollama 에 VLM 이 떠 있어야 하는데 ml 컨테이너에는
+#    없다. 없는 곳에서 기본으로 켜면 요청마다 연결을 시도하고, 주소가 살아 있되
+#    응답이 없으면 VLM_TIMEOUT(180초)까지 붙들린다.
+#    AI 서버에 VLM 을 올린 뒤 여기를 hybrid 로 바꾼다 — 코드는 안 바뀐다.
+#    06_Infra/docker-compose.yml 이 TAG_ENGINE: ${ML_ENGINE:-clip} 로 주입한다.
+TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
+
+
 # ── GPU 서버 배포 (이미지 생성 · 큐 연동) ─────────────────────
 # 여기부터는 **GPU 서버에서만 쓰는 값**이다. ml 컨테이너(CPU)는 건드리지 않는다.
 # 교육망 GPU 서버는 EC2 에서 들어오는 길이 막혀 있다 — 그래서 HTTP 로 부르지 못하고

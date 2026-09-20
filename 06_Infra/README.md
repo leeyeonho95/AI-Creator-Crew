@@ -51,6 +51,7 @@ Jenkins 컨테이너 (a302-infra)
     ├── build.sh                 이미지 빌드
     ├── test.sh                  서비스별 테스트
     ├── deploy.sh                배포 / 롤백 / 확정
+    ├── check-contracts.sh       팀 간 이름 계약 검사 (Test 맨 앞)
     ├── health-check.sh          응답 확인
     ├── queue-check.sh           GPU 작업 큐 소비자·적체 확인
     └── backup.sh                DB·MinIO 백업
@@ -155,6 +156,49 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
+
+### 이름 계약 검사 — Test 단계 맨 앞
+
+`scripts/check-contracts.sh` 가 **변경된 서비스와 무관하게 항상** 먼저 돈다.
+`require_docker` 보다도 앞이다 — grep 만 쓰므로 1초도 안 걸리고, 이름이 어긋난 채로
+컨테이너를 띄워봐야 시간만 버린다.
+
+잡는 것은 **한쪽만 바뀌어서 생기는 고장**이다.
+
+| | 검사 |
+| --- | --- |
+| ① | `05_ML` 코드가 쓰는 `config.*` 가 `config.py` 에 정의돼 있나 |
+| ② | 백엔드가 기본값 없이 요구하는 환경변수를 compose 가 주는가 |
+| ③ | compose 가 기본값 없이 요구하는 변수가 `.env.example` 에 있는가 |
+
+이 종류는 **컴파일도 되고 테스트도 통과하고 컨테이너도 healthy 하다.**
+기능을 실제로 써봐야 드러나서 배포 뒤에 발견된다. 세 번 겪고 만들었다.
+
+| 언제 | 무엇 | 증상 |
+| --- | --- | --- |
+| 09-17 | compose 는 `MINIO_USER`, 백엔드는 `MINIO_ACCESS_KEY` | 기동 성공, 업로드만 실패 |
+| 09-17 | compose 가 OAuth `CLIENT_ID` 를 아예 안 줌 | 기동 성공, 로그인만 500 |
+| 09-20 | 머지가 `config.py` 를 옛 버전으로 덮음 | `/analyze` AttributeError, 테스트 10건 실패 |
+
+**변경 감지에 걸지 않은 이유**가 있다. 두 번째 사고는 `06_Infra` 만 바뀌어서
+백엔드 테스트가 아예 돌지 않았다. 바뀐 쪽만 검사하면 안 바뀐 쪽이 어긋난 것을 놓친다.
+
+#### 못 잡는 것
+
+**기본값이 있으면 못 잡는다.** MinIO 사고에서 `ArtworkStorageConfiguration` 이
+`localhost:9000` 을 기본값으로 갖고 있었다. 이름을 맞춰줘도 값이 틀리면 조용히 실패한다.
+그건 `04_Test` 의 점검 페이지로 실제 호출해봐야 드러난다.
+
+두 가지는 역할이 다르다 — 이 검사는 **이름**, 점검 페이지는 **동작**을 본다.
+
+#### 주석 안의 `${VAR}` 는 걷어낸다
+
+왜 그 이름을 쓰는지 설명하는 자리라 주석에 자주 등장한다.
+걷어내지 않으면 "compose 가 `DB_HOST` 를 요구한다"는 오탐이 난다(실제로 났다).
+
+```bash
+strip_comments() { sed 's/#.*//' "$@"; }
+```
 
 ### 배포하지 않고 검사만 하는 대상
 
