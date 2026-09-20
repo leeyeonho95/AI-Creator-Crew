@@ -176,15 +176,20 @@ services:
       RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
       GPU_WORKER_USER: ${GPU_WORKER_USER}
       GPU_WORKER_PASSWORD: ${GPU_WORKER_PASSWORD}
+    # ⚠️ 모든 줄의 들여쓰기가 같아야 한다.
+    #    YAML folded scalar(>-)는 **더 깊게 들여쓴 줄의 줄바꿈을 보존한다.**
+    #    한 줄이라도 더 들여쓰면 거기서 명령이 끊기고, 이어지는 `|| ...` 가
+    #    줄 맨 앞에 와서 /bin/sh: syntax error: unexpected "||" 가 난다.
+    #    실제로 그렇게 짰다가 배포가 멈췄다. 접힌 결과가 1줄인지 확인할 것:
+    #      python -c "import yaml;print(yaml.safe_load(open('docker-compose.yml'))
+    #        ['services']['rabbitmq-init']['entrypoint'][-1].count(chr(10)))"
     entrypoint:
       - /bin/sh
       - -c
       - >-
         rabbitmqctl -n rabbit@rabbitmq await_startup
-        && (rabbitmqctl -n rabbit@rabbitmq add_user "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}"
-            || rabbitmqctl -n rabbit@rabbitmq change_password "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}")
-        && rabbitmqctl -n rabbit@rabbitmq set_permissions -p /
-             "$${GPU_WORKER_USER}" '^gpu_' '^(gpu_.*|amq[.]default)$$' '^gpu_'
+        && ( rabbitmqctl -n rabbit@rabbitmq add_user "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" || rabbitmqctl -n rabbit@rabbitmq change_password "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" )
+        && rabbitmqctl -n rabbit@rabbitmq set_permissions -p / "$${GPU_WORKER_USER}" '^gpu_' '^(gpu_.*|amq[.]default)$$' '^gpu_'
         && echo "GPU 워커 계정 준비됨: $${GPU_WORKER_USER}"
 
   # ---------------------------------------------------------------- 애플리케이션

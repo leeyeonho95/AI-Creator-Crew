@@ -702,8 +702,44 @@ docker exec a302-dev-rabbitmq-1 rabbitmqctl list_users
 ss -tlnp | grep 5672
 ```
 
+```bash
+# 5. **큐를 만든다.** 이 단계를 빠뜨리면 워커가 붙을 곳이 없다
+U=$(grep '^RABBITMQ_USER=' /srv/a302/dev/.env | cut -d= -f2-)
+P=$(grep '^RABBITMQ_PASSWORD=' /srv/a302/dev/.env | cut -d= -f2-)
+for q in gpu_queue gpu_result_queue; do
+  curl -fsS -u "$U:$P" -H 'content-type: application/json'     -X PUT "http://127.0.0.1:15672/api/queues/%2F/$q" -d '{"durable":true}'
+done
+```
+
+**5번을 빠뜨리기 쉽다.** 계약상 큐의 소유자는 EC2 이고 Spring 이 선언하는데,
+백엔드에 AMQP 가 들어오기 전이면 **아무도 만들지 않는다.** 워커는 설계상 만들지 않고
+(`DECLARE_QUEUES=0`), 새 볼륨은 비어 있다. 2026-09-20 마이그레이션에서 실제로 여기서 막혔다.
+
+`durable:true` 만 준다. 워커의 `queue_declare(durable=True)` 와 인자가 달라지면
+`406 PRECONDITION_FAILED` 가 나고 재접속 루프가 영원히 돈다.
+
 **큐에 쌓인 메시지는 따라오지 않는다.** 호스트 브로커의 mnesia 와 컨테이너 볼륨은 별개다.
 되돌리려면 2번을 반대로 하면 된다 (`systemctl enable --now rabbitmq-server`).
+
+#### 왕복이 됐는지 보는 법
+
+```bash
+bash 06_Infra/scripts/queue-check.sh --env dev
+docker exec a302-dev-rabbitmq-1 rabbitmqctl list_connections user peer_host state
+```
+
+`gpu_queue` 소비자 1 이면 터널·인증·큐 바인딩이 전부 살아 있다는 뜻이다.
+`peer_host` 는 `172.18.0.1`(도커 브리지 게이트웨이)로 보인다 — GPU 서버의 공인 IP 가 아니다.
+SSH 터널이 EC2 호스트에서 끝나고, 호스트가 게시 포트로 컨테이너에 넘기기 때문이다.
+
+결과 메시지는 소비하지 않고 들여다볼 수 있다.
+
+```bash
+curl -fsS -u "$U:$P" -H 'content-type: application/json'   -X POST http://127.0.0.1:15672/api/queues/%2F/gpu_result_queue/get   -d '{"count":5,"ackmode":"reject_requeue_true","encoding":"auto"}'
+```
+
+`reject_requeue_true` 라 읽고 다시 넣는다. **백엔드가 배포된 뒤에는 쓰지 않는다** —
+BE 가 읽을 메시지를 가로챈다.
 
 #### GPU 서버 쪽은 우리가 못 고친다
 
