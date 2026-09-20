@@ -300,6 +300,40 @@ validate_env() {
         warn "    GET /api/auth/<제공자>/login 이 500 으로 끝난다 (requireConfigured)"
     fi
 
+    # chain-listener 가 요구하는 값들.
+    #
+    # 2026-09-16 에 이것 때문에 리스너를 배포에서 뺐다. ADMIN_PRIVATE_KEY 가
+    # 0xchange-me 였고, 리스너는 형식이 틀리면 **기동 중에** 죽는다
+    # (03_Chain/listener/src/config.js 의 privateKey()).
+    # 그러면 Verify 가 실패하고 **이 서비스 하나 때문에 전체가 롤백**된다.
+    # 실제로 그랬고, 되돌릴 이미지가 없어 죽은 컨테이너가 남아 이후 배포까지 막혔다.
+    #
+    # 여기서 막으면 컨테이너가 뜨기 전에 끝난다. 롤백도 없다.
+    v="$(env_value ADMIN_PRIVATE_KEY)"
+    case "$v" in
+        ''|0x[0-9a-fA-F]*)
+            if [ -n "$v" ] && [ "${#v}" -ne 66 ]; then
+                warn "${ENV_FILE}: ADMIN_PRIVATE_KEY 는 0x + 64자리 hex 여야 한다 (현재 ${#v}자)"
+                errors=$((errors + 1))
+            fi ;;
+        *)  warn "${ENV_FILE}: ADMIN_PRIVATE_KEY 가 0x 로 시작하지 않는다"
+            errors=$((errors + 1)) ;;
+    esac
+
+    # WSS 와 HTTP 는 호스트가 다르다. 헷갈리기 쉽고, 틀리면 이벤트를 아예 못 받는다.
+    #   wss://rpc.ssafy-blockchain.com  → 201 만 돌려주고 업그레이드하지 않는다
+    #   wss://ws.ssafy-blockchain.com   → 정상
+    # 리스너는 뜨고 헬스체크도 통과해서, 이벤트가 안 오는 것으로만 드러난다.
+    v="$(env_value CHAIN_RPC_WS)"
+    case "$v" in
+        ''|wss://ws.*|ws://*) ;;
+        wss://rpc.*)
+            warn "${ENV_FILE}: CHAIN_RPC_WS 호스트가 rpc. 다 — ws. 여야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+        *)  warn "${ENV_FILE}: CHAIN_RPC_WS 는 wss:// 로 시작해야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.
     if grep -q 'change-me' "$ENV_FILE" 2>/dev/null; then

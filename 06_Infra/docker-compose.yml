@@ -403,10 +403,17 @@ services:
       TZ: Asia/Seoul
 
   chain-listener:
-    # profiles 가 붙은 서비스는 `compose up` 의 기본 대상에서 빠진다.
-    # 되살릴 때는 이 두 줄을 지우고 lib.sh 의 APP_SERVICES 에 다시 넣는다.
-    # 사유는 scripts/lib.sh 의 APP_SERVICES 주석 참조.
-    profiles: ["chain"]
+    # 2026-09-16 에 profiles: ["chain"] 으로 배포에서 뺐다가 되살렸다.
+    #
+    # 뺀 이유는 .env 의 ADMIN_PRIVATE_KEY 가 0xchange-me 였기 때문이다.
+    # 리스너는 0x + 64자리 hex 가 아니면 기동 중에 죽고(src/config.js 의 privateKey()),
+    # 그러면 Verify 가 실패해 **이 서비스 하나 때문에 전체가 롤백**됐다.
+    # 키를 채운 뒤 lib.sh 의 APP_SERVICES 에는 다시 넣었는데 이 줄만 남아 있었다.
+    #
+    # 그 상태로도 돌긴 했다 — compose v2 는 이름으로 직접 지정한 서비스의 profile 을
+    # 자동으로 켜고, deploy.sh 가 `up -d --no-deps chain-listener` 로 이름을 주기 때문이다.
+    # 하지만 `--base` 처럼 이름 없이 부르는 경로에서는 빠지고, compose 버전 동작에
+    # 기대는 것이라 조용히 달라질 수 있었다.
     image: a302/chain-listener:${LISTENER_TAG:-current}
     build:
       context: ../03_Chain/listener
