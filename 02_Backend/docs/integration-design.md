@@ -19,7 +19,7 @@ Blockchain 관련 미정 계약과 Vote 설계 선행 조건은 [블록체인 �
 
 초기의 `/internal/v1/tagging-jobs` 비동기 계약 초안은 사용하지 않는다. 실제 FastAPI 계약은 동기 `POST /analyze`이며, 어휘는 `GET /vocabulary`로 조회한다. 외부 계약의 정본은 [통합 API 명세서 §4](../../docs/API_명세서.md)다.
 
-Spring에는 `/health`, `/vocabulary`, `/analyze` Client와 vocabulary 검증·동기화가 구현되어 있다. 작품 업로드 완료 시 PostgreSQL 분석 Job을 생성하는 단계까지 구현되어 있으며, Worker가 Job을 선점하고 `/analyze`를 호출해 결과를 적용하는 흐름은 아직 구현 전이다. Backend는 PostgreSQL Job과 Spring Worker로 사용자 요청과 분석 실행을 분리한다.
+Spring에는 `/health`, `/vocabulary`, `/analyze` Client와 vocabulary 검증·동기화가 구현되어 있다. 업로드 완료 시 PostgreSQL 분석 Job을 만들고, Worker가 선점해 `/analyze` 결과를 적용하는 코드도 있다. Backend는 PostgreSQL Job과 Spring Worker로 사용자 요청과 분석 실행을 분리한다. 컴파일과 실제 서비스 간 통합 실행은 아직 검증되지 않았다.
 
 요청·응답, 상태 모델, 재시도와 저장 설계의 정본은 [작품 AI 분석 연동 설계](features/ai-analysis-integration-design.md)다.
 

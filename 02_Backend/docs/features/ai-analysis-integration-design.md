@@ -188,13 +188,13 @@ FastAPI가 닫힌 어휘의 정본이다. Spring은 응답을 별도 동기화 �
 정책:
 
 - 새 code는 추가한다.
-- 기존 code의 표시 이름·순서·parent·활성 상태를 갱신한다.
+- 기존 code는 정렬 순서·활성 상태·taxonomy version만 갱신한다. 표시 이름·소속 축·parent가 바뀌면 동기화를 중단하고 전체 트랜잭션을 롤백한다. 의미 변경이 필요하면 별도 migration에서 검토한다.
 - 응답에서 사라진 code는 삭제하거나 재사용하지 않고 `active=false`로 전환한다.
 - 이미 작품·경기에서 사용된 Tag FK는 보존한다.
 - `/vocabulary` 장애가 애플리케이션 시작 자체를 막지 않게 한다.
 - 분석 응답을 적용할 때 사용한 taxonomy version을 Job에 저장한다.
 - 관리자는 `POST /api/admin/ai/vocabulary/sync`로 명시적으로 동기화할 수 있다.
-- `AI_VOCABULARY_SYNC_ENABLED=true`일 때만 초기 지연 후 주기 동기화를 실행한다. 기본값은 `false`다.
+- `AI_VOCABULARY_SYNC_ENABLED=true`일 때 초기 지연 후 주기 동기화를 실행한다. 현재 기본값은 `true`다.
 - FastAPI 호출은 DB 트랜잭션 밖에서 수행하고, 검증을 모두 통과한 vocabulary만 하나의 트랜잭션으로 반영한다.
 
 현재 DB의 `style-7`, `style-8`처럼 FastAPI vocabulary에서 빠진 code가 있으면 비활성화하되, 과거 작품과 Evaluation 기록은 유지한다. 픽셀 아트의 정식 code는 `style-9`이며 `pixel-art`를 새 정식 code로 사용하지 않는다.
@@ -754,7 +754,7 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 - [x] moderation 실패·review·block 작품이 공개되지 않는다.
 - [x] 운영에서 mock 결과가 공개 승인으로 사용되지 않는다.
 - [x] AI 원본 Tag와 현재 적용 Tag를 구분해 저장한다.
-- [ ] 기존 Tag code를 삭제하거나 다른 의미로 재사용하지 않는다.
+- [x] 기존 Tag code를 삭제하거나 다른 의미로 재사용하지 않는다(동기화 시 이름·축·parent 불변 검사, 컴파일·통합 실행 미검증).
 - [ ] Job 실패·재시작 후 복구와 수동 재시도가 가능하다.
 - [ ] 분석 상태를 소유자가 운영 API로 조회할 수 있다.
 - [ ] WorkRegistry 코드는 이 브랜치에 포함하지 않는다.

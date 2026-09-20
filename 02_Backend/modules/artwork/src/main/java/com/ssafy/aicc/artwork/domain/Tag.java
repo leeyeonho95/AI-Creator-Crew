@@ -1,6 +1,7 @@
 package com.ssafy.aicc.artwork.domain;
 
 import java.time.OffsetDateTime;
+import java.util.Objects;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -101,6 +102,9 @@ public class Tag {
 	) {
 		if (category == TagCategory.HASHTAG) {
 			throw new IllegalStateException("HASHTAG cannot be synchronized from AI vocabulary");
+		}
+		if (!this.displayName.equals(displayName) || !Objects.equals(this.parentId, parentId)) {
+			throw new IllegalStateException("taxonomy code cannot change its meaning: " + code);
 		}
 		applyTaxonomy(displayName, sortOrder, parentId, taxonomyVersion);
 		this.active = true;

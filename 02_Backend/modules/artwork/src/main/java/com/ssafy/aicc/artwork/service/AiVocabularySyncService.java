@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,6 +61,7 @@ public class AiVocabularySyncService {
 			List<TaxonomyTagDefinition> definitions
 	) {
 		List<Tag> existingTags = tagRepository.findAllTaxonomyTagsForUpdate(TAXONOMY_CATEGORIES);
+		validateExistingMeaning(existingTags, definitions);
 		for (int index = 0; index < existingTags.size(); index++) {
 			existingTags.get(index).prepareTaxonomySortOrder(TEMPORARY_SORT_ORDER_BASE + index);
 		}
@@ -133,6 +135,33 @@ public class AiVocabularySyncService {
 
 		return new AiVocabularySyncResult(
 				vocabulary.version(), createdCount, updatedCount, deactivatedCount, definitions.size());
+	}
+
+	private static void validateExistingMeaning(List<Tag> existingTags, List<TaxonomyTagDefinition> definitions) {
+		Map<String, Tag> byCode = new HashMap<>();
+		Map<Long, Tag> byId = new HashMap<>();
+		for (Tag tag : existingTags) {
+			Tag previous = byCode.putIfAbsent(tag.getCode(), tag);
+			if (previous != null && previous.getCategory() != tag.getCategory()) {
+				throw invalid("historical tag code is used by multiple axes: " + tag.getCode());
+			}
+			byId.put(tag.getId(), tag);
+		}
+		for (TaxonomyTagDefinition definition : definitions) {
+			Tag existing = byCode.get(definition.code());
+			if (existing == null) continue;
+			Tag parent = existing.getParentId() == null ? null : byId.get(existing.getParentId());
+			if (existing.getParentId() != null
+					&& (parent == null || parent.getCategory() != existing.getCategory())) {
+				throw invalid("historical tag has an unknown parent: " + definition.code());
+			}
+			String existingParentCode = parent == null ? null : parent.getCode();
+			if (existing.getCategory() != definition.category()
+					|| !existing.getDisplayName().equals(definition.displayName())
+					|| !Objects.equals(existingParentCode, definition.parentCode())) {
+				throw invalid("historical tag code changed meaning: " + definition.code());
+			}
+		}
 	}
 
 	private static List<TaxonomyTagDefinition> validateAndFlatten(AiVocabularyResponse vocabulary) {
