@@ -87,7 +87,10 @@
 
 ### 1-6. 마이그레이션 번호
 
-설계 문서는 `V10` 이라 적었지만 V10·V11 이 이미 쓰였다. 이번은 **V12** 다.
+설계 문서는 `V10` 이라 적었지만 V10·V11 이 이미 쓰였다.
+**V12 로 잡았다가 V14 로 밀었다** — 같은 시기에 다른 브랜치도 V11·V12 를 썼고,
+머지 뒤 같은 번호가 둘씩 생겨 Flyway 가 기동을 거부했다(2026-09-21).
+studio_models 는 V13, 이 파일은 V14 다. FK 순서는 그대로 유지된다.
 
 ---
 
@@ -95,7 +98,7 @@
 
 순서대로. 각 항목의 「검증」은 그 단계가 끝났다고 말할 수 있는 근거다.
 
-### T1. `V12__create_studio_generate_jobs.sql`
+### T1. `V14__create_studio_generate_jobs.sql`
 
 설계 문서 5절의 칼럼을 그대로. `request_id uuid UNIQUE`(= 화면의 `jobId`),
 `user_id`, `model_id`, `prompt`, `negative`, `aspect`, `resolution`, `width`, `height`,
@@ -124,7 +127,7 @@
 
 ### T3. 생성 옵션 검증 — 홀드보다 먼저
 
-`{modelId, aspect, resolution}` 조합을 `studio_models` 로 확인한다. V11 의 CHECK 는
+`{modelId, aspect, resolution}` 조합을 `studio_models` 로 확인한다. V13 의 CHECK 는
 「프론트가 파싱할 수 있는가」만 보므로 모델이 지원하지 않는 조합도 통과한다. AI 서버의
 `resolve()` 는 그런 조합에 `ValueError` 를 던진다 — **환불 경로가 없으므로 홀드 전에 막는다.**
 

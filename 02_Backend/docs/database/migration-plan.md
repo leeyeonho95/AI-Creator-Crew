@@ -52,6 +52,8 @@ AI 담당과 Tag taxonomy 및 요청 계약이 정해진 뒤 추가한다.
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
 | `V11__create_ai_analysis_jobs.sql` | Artwork 분석 상태·선언 Style, Tag taxonomy 확장, ai_analysis_jobs 및 분석 revision의 Tag 근거 |
+| `V13__create_studio_models.sql` | 스튜디오 생성 모델 카탈로그. 처음 V11 로 올렸다가 번호 충돌로 밀었다 |
+| `V14__create_studio_generate_jobs.sql` | 스튜디오 생성 잡. V12 → V14 (studio_models FK 순서 유지) |
 
 AI 분석 실패가 Artwork 등록을 취소하지 않도록 Job을 별도 관리한다. 처음부터 범용 `outbox_jobs`를 추가하지 않고 `ai_analysis_jobs`가 재시도 큐 역할을 맡는다. 외부 작업 종류가 늘어나면 공통 Outbox 전환을 다시 검토한다.
 
@@ -111,11 +113,24 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 운영 DB에는 같은 ALTER를 손으로 먼저 적용했다. 같은 타입으로 다시 바꾸는 것은 무해하므로 이 마이그레이션은 어느 환경에서 돌아도 같은 상태로 수렴한다. unique 인덱스와 CHECK 제약은 타입 변경 시 유지된다.
 
+> **예약 번호는 계획일 뿐이다.** 실제로 머지되는 파일이 번호를 가져가고 계획은 밀린다.
+> 2026-09-21 에 studio 가 V13·V14 를 쓰면서 아래를 V15~V17 로 순연했다.
+>
+> 브랜치를 따로 파면 양쪽 다 "다음은 11"이라고 판단한다. 실제로 V11·V12 가
+> 각각 두 개씩 생겨 **Flyway 가 기동을 거부했고 테스트 244건이 한 번에 죽었다.**
+> 새 마이그레이션을 만들기 전에 `origin/dev` 의 마지막 번호를 확인할 것:
+>
+> ```bash
+> git fetch origin && git ls-tree --name-only origin/dev >   -- 02_Backend/app/src/main/resources/db/migration/ | sort -V | tail -3
+> ```
+>
+> `06_Infra/scripts/check-contracts.sh` 가 같은 번호 두 개를 배포 전에 잡는다.
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V13__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V15__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -123,7 +138,7 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V14__create_game_sets.sql` | game_sets, game_questions |
+| `V16__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -133,7 +148,7 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V15__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V17__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.

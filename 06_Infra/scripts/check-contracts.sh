@@ -121,6 +121,28 @@ if [ -f "$BE_SETTINGS" ] && [ -f "$BE_DOCKERFILE" ]; then
     report '④ 백엔드 gradle 모듈'         '02_Backend/Dockerfile 에 COPY <모듈>/build.gradle 줄을 추가한다'         "$gradle_missing"
 fi
 
+# ── ⑤ Flyway 마이그레이션 버전이 겹치지 않나
+#
+# 브랜치를 따로 파면 양쪽 다 "다음은 11"이라고 판단한다. 머지되면 같은 번호가
+# 둘이 되고 **Flyway 가 기동을 거부한다** — EntityManagerFactory 가 만들어지기 전이라
+# DB 를 쓰는 테스트가 전부 쓸려나간다. 2026-09-21 에 284개 중 244개가 그렇게 죽었다.
+#
+# 컴파일도 되고 계약도 맞아서 다른 검사로는 안 잡힌다. 파일 이름만 보면 되는 일이다.
+MIGRATION_DIR='02_Backend/app/src/main/resources/db/migration'
+if [ -d "$MIGRATION_DIR" ]; then
+    dup="$(ls -1 "$MIGRATION_DIR"/V*.sql 2>/dev/null         | sed 's|.*/V||; s|__.*||' | sort | uniq -d)"
+    if [ -n "$dup" ]; then
+        # 어느 파일들이 겹치는지까지 보여준다. 번호만 알려주면 다시 찾아야 한다
+        dup="$(for v in $dup; do
+                   printf 'V%s — ' "$v"
+                   ls -1 "$MIGRATION_DIR"/V"$v"__*.sql | xargs -n1 basename | tr '
+' ' '
+                   echo
+               done)"
+    fi
+    report '⑤ Flyway 마이그레이션 버전'         '나중에 머지된 쪽을 다음 번호로 민다. 이미 DB 에 적용된 번호는 바꾸지 않는다 (flyway_schema_history 확인)'         "$dup"
+fi
+
 if [ "$failed" -ne 0 ]; then
     die '이름 계약이 어긋났다. 위 목록을 맞추고 다시 실행할 것'
 fi
