@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { to } from '@/shared/config/routes'
+import { Avatar } from '@/features/account/ui/Avatar'
 import { useMonthlyCreatorRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
@@ -50,12 +51,7 @@ export default function RankMonthlyUsersPage() {
                   {c.rank}
                 </span>
 
-                <img
-                  src={c.topThumbUrl}
-                  alt=""
-                  className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                  loading="lazy"
-                />
+                <Avatar src={c.profileImage ?? null} name={c.nickname} size="sm" />
 
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-ink">{c.nickname}</span>

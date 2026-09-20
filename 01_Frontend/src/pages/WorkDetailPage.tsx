@@ -3,9 +3,10 @@ import { BackButton } from '@/shared/ui/BackButton'
 import { Chip } from '@/shared/ui/Chip'
 import { Button } from '@/shared/ui/Button'
 import { PATH, to } from '@/shared/config/routes'
-import { MEASURING_THRESHOLD } from '@/shared/lib/rating'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import { PromptBlock } from '@/features/gallery/ui/PromptBlock'
+import { TIER_TEXT } from '@/shared/ui/TierBadge'
+import { tierOf } from '@/shared/lib/rating'
 import { usePurchasePrompt } from '@/features/gallery/model/usePurchasePrompt'
 import NotFoundPage from './NotFoundPage'
 
@@ -33,8 +34,15 @@ export default function WorkDetailPage() {
   const ratio = w.height > 0 ? w.width / w.height : 1
 
   /* 판매 중일 때만 살 수 있다. 여기서 한 번 좁혀둬야 price 를 꺼낼 수 있다 —
-     JSX 안에서 좁히면 클로저를 건너면서 타입이 풀린다 */
-  const forSale = w.prompt.visibility === 'for_sale' ? w.prompt : null
+     JSX 안에서 좁히면 클로저를 건너면서 타입이 풀린다.
+
+     **내 작품이면 살 일이 없다.** 핸들러부터 안 만들어서 버튼이 열릴 길을
+     막는다 — PromptBlock 이 `owned` 로 한 번 더 막지만 로직 쪽에서도 닫는다.
+
+     `prompt.price` 는 **문자열**이다. 서버가 BigDecimal 을 문자열로 내려서
+     정밀도를 안 잃게 한다(BE 합의, 2026-09-18). 화면부터 트랜잭션 조립까지
+     문자열 그대로 들고 간다 — 중간에 `Number` 로 거치면 그 자리에서 잘린다 */
+  const forSale = !w.isMine && w.prompt.visibility === 'for_sale' ? w.prompt : null
   const onPurchase = forSale ? () => void buy.purchase(w.workId, forSale.price) : undefined
 
   return (
@@ -52,9 +60,9 @@ export default function WorkDetailPage() {
 
           잘리지는 않는다. 크롭 금지 SC-04 */}
       <div
-        className="grid gap-8 lg:grid-cols-[minmax(0,var(--work-col))_minmax(18rem,22rem)] lg:justify-center"
+        className="grid gap-8 lg:grid-cols-[minmax(0,var(--work-col))_minmax(20rem,27rem)] lg:justify-center"
         style={
-          { '--work-col': `calc((100dvh - 11rem) * ${ratio.toFixed(4)})` } as React.CSSProperties
+          { '--work-col': `calc((100dvh - 11.5rem) * ${ratio.toFixed(4)})` } as React.CSSProperties
         }
       >
         <img
@@ -63,10 +71,28 @@ export default function WorkDetailPage() {
           width={w.width}
           height={w.height}
           style={{ aspectRatio: `${w.width} / ${w.height}` }}
-          className="max-h-[calc(100dvh-11rem)] w-full self-start rounded-sm bg-surface object-contain"
+          className="max-h-[calc(100dvh-11.5rem)] w-full self-start rounded-sm bg-surface object-contain"
         />
 
-        <div className="space-y-7">
+        {/* **한 화면에 들어오게 만든다.**
+            작품 열은 이미 100dvh-11.5rem 으로 화면에 맞춰져 있는데 오른쪽
+            글이 넘쳐서 페이지가 통째로 스크롤됐다 — 스크롤하면 작품이 위로
+            빠져나간다. 보러 온 것이 화면에서 사라지는 셈이다.
+
+            둘을 했다. 칸 사이를 7에서 5로 좁히고(여섯 틈에서 48px),
+            그래도 모자라면 **이 열만 스스로 스크롤한다.** 1440×900 에서는
+            남아서 안 돌고, 720 처럼 낮은 화면에서만 돈다.
+
+            좁은 화면(세로로 쌓일 때)에는 안 건다 — 거기서는 작품과 글이
+            위아래라 페이지가 스크롤되는 게 맞다 */}
+        <div className="space-y-5 lg:max-h-[calc(100dvh-11.5rem)] lg:overflow-y-auto lg:pr-1">
+          {/* **작품 이름이 맨 위다.** 여기에 아무 이름도 없어서 작품 상세가
+              창작자 줄로 시작했다 — 올리기 화면에서 받아 서버에 저장까지
+              해놓고 어디에도 안 보여주고 있었다.
+
+              벽 라벨처럼 읽히게 둔다. 15자 안쪽이라 두 줄을 넘지 않는다 */}
+          <h1 className="font-display text-2xl leading-snug text-ink">{w.title}</h1>
+
           <div className="flex items-center gap-3">
             {/* **아이디와 티어를 안 보여준다.** 서버 계약이 창작자에 `userId`·
                 `nickname`·`isMentor` 셋만 준다 — `handle` 과 `tier` 는 명시적으로
@@ -117,32 +143,55 @@ export default function WorkDetailPage() {
             </Section>
           )}
 
-          <Section label="성적">
+          {/* **「성적」이라는 제목을 안 단다.** 숫자 넷이 이미 성적이라고
+              말하고 있어서 그 위의 한 줄은 자리만 먹었다 */}
+          <div>
             {measuring ? (
               <div className="rounded-sm border border-line bg-sunken px-4 py-3">
                 <p className="text-sm text-ink">측정 중</p>
-                <p className="mt-1 text-xs text-mute">
-                  {MEASURING_THRESHOLD}경기부터 레이팅이 나옵니다 · 현재 {w.matchCount}경기
-                </p>
+                <p className="mt-1 text-xs text-mute">{w.matchCount}경기</p>
               </div>
             ) : (
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <Stat label="레이팅" value={w.rating!.toLocaleString()} />
-                <Stat label="경기" value={`${w.matchCount}`} />
+              /* **넷이 한 판으로 읽히게 묶는다.** 전에는 여백만으로 떨어뜨려
+                 놔서 네 덩어리가 각자 떠 있었고, 라벨이 12px 회색이라 무엇을
+                 보고 있는지가 값보다 늦게 읽혔다.
+
+                 헤어라인으로 칸을 가른다 — 지면의 다른 곳과 같은 문법이고
+                 테두리를 더 그리지 않아도 표가 된다 */
+              <dl className="grid grid-cols-2 gap-px border border-line bg-line">
+                {/* **색은 판정에만 준다.** 레이팅은 티어라는 판정이 붙고,
+                    승률은 반을 넘겼는지가 판정이며, 순위는 시상대에 드는지가
+                    판정이다. 경기 수만 세는 값이라 색이 없다 */}
                 <Stat
+                  icon="rating"
+                  label="레이팅"
+                  value={w.rating!.toLocaleString()}
+                  strong
+                  className={TIER_TEXT[tierOf(w.rating!)]}
+                />
+                <Stat icon="match" label="경기" value={`${w.matchCount}`} />
+                <Stat
+                  icon="winrate"
                   label="승률"
                   value={w.winRate === null ? '—' : `${Math.round(w.winRate * 100)}%`}
+                  tone={w.winRate === null ? undefined : w.winRate >= 0.5 ? 'ok' : 'alert'}
                 />
                 <Stat
-                  label="스타일 내 순위"
+                  icon="rank"
+                  label="스타일 순위"
                   value={w.styleRank === null ? '—' : `${w.styleRank}위`}
+                  className={w.styleRank !== null && w.styleRank <= 3 ? 'text-oak' : undefined}
                 />
               </dl>
             )}
-          </Section>
+          </div>
 
+          {/* **내 작품에는 사는 칸을 안 띄운다.** 판매로 걸어둔 프롬프트라도
+              주인에게는 파는 물건이 아니라 자기가 쓴 글이다.
+              「열람하기」가 보이면 자기 것을 자기가 사는 화면이 된다 */}
           <PromptBlock
             prompt={w.prompt}
+            owned={w.isMine}
             onPurchase={onPurchase}
             busy={buy.phase !== 'idle' && buy.phase !== 'failed' && buy.phase !== 'done'}
             error={buy.error}
@@ -170,11 +219,45 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+/* 성적 한 칸.
+ *
+ * **아이콘은 라벨 앞에 붙는다.** 값 옆에 두면 숫자와 겨루고, 혼자 크게 두면
+ * 장식이 된다. 12px 회색 라벨이 눈에 안 걸리던 것을 아이콘이 잡아준다.
+ *
+ * 색은 판정이 있는 값에만 쓴다. 넷 다 칠하면 어느 것이 중요한지가 사라진다 —
+ * 미술관에서 색을 갖는 것은 작품뿐이라는 규칙의 최소 예외다. */
+function Stat({
+  icon,
+  label,
+  value,
+  strong,
+  tone,
+  className,
+}: {
+  icon: StatIconName
+  label: string
+  value: string
+  /** 레이팅. 이 칸의 머릿값이라 한 단 크다 */
+  strong?: boolean
+  tone?: 'ok' | 'alert'
+  /** 값에 직접 주는 색. 티어처럼 갈래가 많은 것에 쓴다 */
+  className?: string
+}) {
   return (
-    <div>
-      <dt className="text-xs text-mute">{label}</dt>
-      <dd className="font-mono text-lg text-ink">{value}</dd>
+    <div className="bg-bg px-3.5 py-3">
+      <dt className="flex items-center gap-1.5 text-xs text-mute">
+        <StatIcon name={icon} />
+        {label}
+      </dt>
+      <dd
+        className={[
+          'mt-1 font-mono tabular-nums',
+          strong ? 'text-2xl' : 'text-lg',
+          className ?? (tone === 'ok' ? 'text-ok' : tone === 'alert' ? 'text-alert' : 'text-ink'),
+        ].join(' ')}
+      >
+        {value}
+      </dd>
     </div>
   )
 }
@@ -192,5 +275,61 @@ function Skeleton() {
         </div>
       </div>
     </div>
+  )
+}
+
+/* 성적 칸의 작은 표시 넷.
+ *
+ * 스프라이트(public/icons.svg)에는 소셜 아이콘뿐이라 여기서 그린다.
+ * 넷 다 12px · 선 굵기 1.5 · currentColor 다 — 라벨 색을 그대로 따라간다.
+ *
+ * 뜻을 담아 고른다. 장식이면 없는 게 낫다.
+ *   rating   마름모. 값 하나로 서열이 정해지는 것
+ *   match    맞부딪히는 두 꺾쇠. 1대1로 붙은 횟수
+ *   winrate  반이 찬 원. 비율
+ *   rank     올라가는 세 막대. 줄 세운 것 중 어디쯤
+ */
+type StatIconName = 'rating' | 'match' | 'winrate' | 'rank'
+
+function StatIcon({ name }: { name: StatIconName }) {
+  const common = {
+    width: 12,
+    height: 12,
+    viewBox: '0 0 12 12',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.5,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    className: 'shrink-0',
+  }
+
+  if (name === 'rating') {
+    return (
+      <svg {...common}>
+        <path d="M6 1.2 10.8 6 6 10.8 1.2 6Z" />
+      </svg>
+    )
+  }
+  if (name === 'match') {
+    return (
+      <svg {...common}>
+        <path d="M4.2 2.4 1.4 6l2.8 3.6M7.8 2.4 10.6 6l-2.8 3.6" />
+      </svg>
+    )
+  }
+  if (name === 'winrate') {
+    return (
+      <svg {...common}>
+        <circle cx="6" cy="6" r="4.6" />
+        <path d="M6 1.4A4.6 4.6 0 0 1 6 10.6Z" fill="currentColor" stroke="none" />
+      </svg>
+    )
+  }
+  return (
+    <svg {...common}>
+      <path d="M2 9.6V7.4M6 9.6V4.6M10 9.6V2.4" />
+    </svg>
   )
 }

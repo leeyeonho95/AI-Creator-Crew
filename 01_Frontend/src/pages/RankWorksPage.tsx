@@ -1,13 +1,9 @@
-import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
-import { TierBadge } from '@/shared/ui/TierBadge'
-import { to } from '@/shared/config/routes'
 import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { useWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
-import { RankPodium } from '@/features/rank/ui/RankPodium'
-import type { RankRow } from '@/shared/api/schema'
+import { RankGrid } from '@/features/rank/ui/RankGrid'
 
 /* SC-17 랭킹 · 작품 · 누적.
  *
@@ -17,6 +13,9 @@ import type { RankRow } from '@/shared/api/schema'
  * 정렬은 레이팅, 승률은 참고용으로만 보여준다.
  *
  * 값은 **누적**이다. 그 달 성적은 월별 랭킹(/rank)이 따로 센다 — 그쪽이 기본 화면이다.
+ *
+ * **화면에는 작품과 등수만 남긴다.** 레이팅·경기·승률은 정렬을 정한 값이지
+ * 스무 줄씩 읽을 값이 아니다 — 작품 상세에 성적표가 따로 있다.
  */
 
 export default function RankWorksPage() {
@@ -24,8 +23,6 @@ export default function RankWorksPage() {
   const rank = useWorkRank(styleId)
 
   const rows = rank.data?.pages.flatMap((p) => p.items) ?? []
-  const podium = rows.slice(0, 3)
-  const rest = rows.slice(3)
 
   return (
     <RankShell styleId={styleId} onStyle={setStyle}>
@@ -38,14 +35,25 @@ export default function RankWorksPage() {
         />
       ) : (
         <>
-          <RankPodium
-            items={podium.map((r) => ({
+          {/* **세는 값은 화면이 정한다.** 누적은 레이팅으로 줄을 세우므로
+              레이팅이 첫 칸이고, 경기와 승률이 그 근거다 */}
+          <RankGrid
+            items={rows.map((r) => ({
               ...r,
-              value: r.rating.toLocaleString(),
+              stats: [
+                { label: '레이팅', value: r.rating.toLocaleString() },
+                { label: '경기', value: `${r.matchCount}` },
+                {
+                  label: '승률',
+                  value: r.winRate === null ? '—' : `${Math.round(r.winRate * 100)}%`,
+                  // 반을 넘겼는지가 한눈에 보여야 한다. 작품 상세와 같은 규칙
+                  ...(r.winRate === null
+                    ? {}
+                    : { tone: r.winRate >= 0.5 ? ('ok' as const) : ('alert' as const) }),
+                },
+              ],
             }))}
           />
-
-          <Table rows={rest} />
 
           {rank.hasNextPage && (
             <button
@@ -60,78 +68,6 @@ export default function RankWorksPage() {
         </>
       )}
     </RankShell>
-  )
-}
-
-function Table({ rows }: { rows: RankRow[] }) {
-  if (rows.length === 0) return null
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[34rem] border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-line text-left">
-            <Th className="w-16 pr-3 text-right">순위</Th>
-            <Th colSpan={2}>작품</Th>
-            <Th className="text-right">레이팅</Th>
-            <Th className="w-16 text-right">경기</Th>
-            <Th className="w-16 text-right">승률</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.workId} className="border-b border-line last:border-0 hover:bg-sunken/60">
-              <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-mute">{r.rank}</td>
-              <td className="w-12 py-2.5">
-                <Link to={to.work(r.workId)}>
-                  <img
-                    src={r.thumbUrl}
-                    alt=""
-                    className="size-[--size-plate] shrink-0 rounded-sm bg-sunken object-cover"
-                    loading="lazy"
-                  />
-                </Link>
-              </td>
-              <td className="py-2.5 pl-3">
-                {/* 창작자는 작게. 부차적이다 — 이 표의 주인공은 작품이다 */}
-                <Link to={to.work(r.workId)} className="block truncate text-ink">
-                  작품 {r.workId}
-                </Link>
-                <span className="flex items-center gap-1.5 text-xs text-mute">
-                  {r.creatorNickname}
-                  <TierBadge tier={r.tier} />
-                </span>
-              </td>
-              <td className="py-2.5 text-right font-mono tabular-nums text-ink">
-                {r.rating.toLocaleString()}
-              </td>
-              <td className="py-2.5 text-right font-mono tabular-nums text-ink-2">
-                {r.matchCount}
-              </td>
-              <td className="py-2.5 text-right font-mono tabular-nums text-mute">
-                {r.winRate === null ? '—' : `${Math.round(r.winRate * 100)}%`}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-function Th({
-  children,
-  className = '',
-  colSpan,
-}: {
-  children: React.ReactNode
-  className?: string
-  colSpan?: number
-}) {
-  return (
-    <th colSpan={colSpan} className={`pb-2 font-mono text-xs font-normal text-mute ${className}`}>
-      {children}
-    </th>
   )
 }
 

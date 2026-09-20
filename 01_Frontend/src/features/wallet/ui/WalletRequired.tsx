@@ -61,7 +61,6 @@ function InstallGuide() {
       <Button block variant="ghost" onClick={() => window.location.reload()}>
         설치했습니다 · 새로고침
       </Button>
-      <p className="text-xs text-mute">설치 후 이 페이지를 새로고침하면 이어서 진행됩니다.</p>
     </Shell>
   )
 }
@@ -77,9 +76,6 @@ function ConnectGuide({ wallet }: { wallet: ReturnType<typeof useWalletConnectio
         {wallet.busy ? '연결하는 중' : '지갑 연결하기'}
       </Button>
       {wallet.error && <p className="text-sm text-accent">{wallet.error}</p>}
-      <p className="text-xs text-mute">
-        MetaMask 창이 뜨면 계정을 고르고 SSAFY 네트워크 추가를 허용해주세요.
-      </p>
     </Shell>
   )
 }
@@ -90,7 +86,6 @@ function Shell({ title, lead, children }: { title: string; lead: string; childre
       <h1 className="mb-1 font-display text-3xl text-ink">{title}</h1>
       <p className="mb-8 text-sm text-ink-2">{lead}</p>
       <div className="space-y-3">{children}</div>
-      <p className="mt-8 text-xs text-mute">둘러보기와 투표는 지갑 없이 됩니다</p>
     </div>
   )
 }
