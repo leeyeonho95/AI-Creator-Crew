@@ -31,8 +31,14 @@ public class AiVocabularySyncScheduler {
 					result.taxonomyVersion(), result.createdCount(), result.updatedCount(),
 					result.deactivatedCount(), result.activeCount());
 		} catch (RuntimeException exception) {
-			log.warn("AI vocabulary synchronization failed. errorType={}",
-					exception.getClass().getSimpleName());
+			// **메시지를 같이 남긴다.** 예전에는 클래스 이름만 찍었는데,
+			// AiVocabularySyncException 의 값은 전부 메시지 안에 있다
+			// ("historical tag code changed meaning: style-3" 같은 식이다).
+			// 이름만 보고는 어느 규칙에 걸렸는지 알 수 없어, 2026-09-21 에
+			// 태그 동기화가 조용히 실패한 걸 추적하는 데 배포를 한 번 더 써야 했다.
+			// 담기는 것은 태그 코드와 축 이름뿐이라 감출 값이 없다.
+			log.warn("AI vocabulary synchronization failed. errorType={}, message={}",
+					exception.getClass().getSimpleName(), exception.getMessage());
 		}
 	}
 }

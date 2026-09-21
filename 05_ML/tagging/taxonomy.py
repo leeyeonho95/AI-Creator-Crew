@@ -302,8 +302,14 @@ def vocabulary() -> dict:
                 "min_tags": ax.min_tags, "min_confidence": ax.min_confidence,
                 # 하위를 같이 실어 보낸다 — BE 가 Tag 테이블을 한 번에 채우고
                 # FE 가 필터 칩(「인물」 누르면 여자·남자·…)을 그릴 수 있다
+                # 자식에도 "sub": [] 를 넣는다. **비어 있어도 키는 있어야 한다.**
+                # BE 의 AiVocabularySyncService 는 모든 항목에 sub 가 있는지 보고,
+                # 없으면 "sub list must be present" 로 동기화 전체를 중단한다.
+                # 2026-09-21 dev 에서 그 때문에 subject·mood 가 Tag 표에 한 줄도
+                # 못 들어갔고, 분석은 200 을 받고도 "unknown AI tag: subject-6" 로
+                # 전부 실패했다. style 축은 자식이 없어 증상이 안 보였다.
                 "entries": [{"code": e.code, "ko": e.ko, "order": i,
-                             "sub": [{"code": c.code, "ko": c.ko, "order": j}
+                             "sub": [{"code": c.code, "ko": c.ko, "order": j, "sub": []}
                                      for j, c in enumerate(SUB_OF.get(e.code, []))]}
                             for i, e in enumerate(ax.entries)],
             }
