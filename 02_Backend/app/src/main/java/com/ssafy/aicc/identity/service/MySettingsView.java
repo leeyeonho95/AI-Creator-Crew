@@ -3,7 +3,7 @@ package com.ssafy.aicc.identity.service;
 /**
  * 내 정보 화면(프론트 `SettingsSchema`).
  *
- * @param handle       `MyProfileView` 와 같은 규칙으로 파생한다(`u{userId}`)
+ * @param handle       `users.handle` (V17). `MyProfileView` 와 같은 값이다
  * @param profileImage 업로드 경로가 아직 없어 늘 null 이다. 컬럼은 V16 에 있다
  * @param mentor       멘토가 아니면 <b>객체째 null</b>이다 — 화면이 「없으면 이 칸이 아예 안 나온다」로 쓴다
  */

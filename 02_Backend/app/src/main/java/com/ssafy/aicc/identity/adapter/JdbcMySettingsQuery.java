@@ -14,7 +14,7 @@ import com.ssafy.aicc.identity.service.MySettingsQuery;
 class JdbcMySettingsQuery implements MySettingsQuery {
 
 	private static final String SELECT = """
-			SELECT nickname, profile_image, public_profile, rank_visible, prompt_default,
+			SELECT nickname, handle, profile_image, public_profile, rank_visible, prompt_default,
 			       is_mentor, mentor_price, mentor_daily_limit,
 			       notify_mentoring_request, notify_mentoring_answer,
 			       notify_tier_change, notify_weekly_digest
@@ -46,6 +46,7 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 				.param("userId", userId)
 				.query((rs, rowNumber) -> new Settings(
 						rs.getString("nickname"),
+						rs.getString("handle"),
 						rs.getString("profile_image"),
 						rs.getBoolean("public_profile"),
 						rs.getBoolean("rank_visible"),

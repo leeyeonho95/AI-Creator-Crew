@@ -6,9 +6,9 @@ import java.util.List;
 /**
  * 내 프로필 한 건(프론트 `MyProfileSchema`).
  *
- * @param handle     `users` 에 컬럼이 없어 {@code "u" + userId} 로 만든다.
- *                   명세의 `handle` 은 자체 가입의 로그인 아이디이고 그 흐름이 미확정이라
- *                   채울 값이 없다. 나중에 컬럼이 생기면 값만 바뀌고 모양은 그대로다
+ * @param handle     `users.handle` (V17). 자체 가입은 사용자가 고른 아이디이고,
+ *                   OAuth 가입은 {@code "u" + id} 다. 둘 다 URL 에 안전하고 닉네임과 달리
+ *                   바뀌지 않으므로 {@code /u/:handle} 링크가 안 깨진다
  * @param topTier    {@code standings} 중 가장 높은 티어. 자격 스타일이 없으면 null
  * @param standings  자격이 있는 스타일만 담는다. 하나도 없으면 빈 목록
  */

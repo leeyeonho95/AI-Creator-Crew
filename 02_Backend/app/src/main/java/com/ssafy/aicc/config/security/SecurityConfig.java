@@ -10,6 +10,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -96,6 +98,20 @@ public class SecurityConfig {
 						.anyRequest().denyAll());
 
 		return http.build();
+	}
+
+	/**
+	 * 자체 가입(provider = LOCAL)의 비밀번호 해시.
+	 *
+	 * <p>{@code {bcrypt}} 처럼 알고리즘 접두어가 붙어 저장된다. 나중에 알고리즘을 바꿔도
+	 * 옛 해시를 그대로 검증할 수 있다 - {@code auth_identities.password_hash} 를
+	 * varchar(100) 으로 잡아둔 이유다(BCrypt 자체는 60자).
+	 *
+	 * <p>OAuth 로그인은 이 빈을 쓰지 않는다.
+	 */
+	@Bean
+	PasswordEncoder passwordEncoder() {
+		return PasswordEncoderFactories.createDelegatingPasswordEncoder();
 	}
 
 	@Bean

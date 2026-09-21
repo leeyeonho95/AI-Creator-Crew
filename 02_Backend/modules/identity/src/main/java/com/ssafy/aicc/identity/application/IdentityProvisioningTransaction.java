@@ -57,6 +57,9 @@ class IdentityProvisioningTransaction {
 			Instant authenticatedAt
 	) {
 		User user = userRepository.save(User.create(initialNickname, authenticatedAt));
+		// handle 은 id 로 만든다. save 로 id 를 받은 뒤에 채워야 한다.
+		// 안 채우면 이 사용자만 handle 이 null 이라 `/u/:handle` 주소가 깨진다.
+		user.assignDefaultHandle(authenticatedAt);
 		AuthIdentity identity = authIdentityRepository.saveAndFlush(AuthIdentity.create(
 				user,
 				externalIdentity.provider(),

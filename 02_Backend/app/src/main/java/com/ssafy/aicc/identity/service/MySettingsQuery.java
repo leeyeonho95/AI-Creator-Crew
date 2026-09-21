@@ -16,6 +16,7 @@ public interface MySettingsQuery {
 
 	record Settings(
 			String nickname,
+			String handle,
 			String profileImage,
 			boolean publicProfile,
 			boolean rankVisible,
