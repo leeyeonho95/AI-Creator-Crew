@@ -52,11 +52,12 @@ class StudioResultTransaction {
 		return locked.isPresent();
 	}
 
-	record JobSnapshot(long userId, String outputKey, String prompt, boolean terminal) {
+	record JobSnapshot(long userId, String outputKey, String prompt, String modelId, boolean terminal) {
 
 		static JobSnapshot of(StudioGenerateJob job) {
 			return new JobSnapshot(
-					job.getUserId(), job.getOutputKey(), job.getPrompt(), job.getStatus().isTerminal());
+					job.getUserId(), job.getOutputKey(), job.getPrompt(), job.getModelId(),
+					job.getStatus().isTerminal());
 		}
 	}
 }

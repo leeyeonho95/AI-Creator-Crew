@@ -19,7 +19,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.domain.Artwork;
+import com.ssafy.aicc.artwork.domain.ArtworkGenerationMetadata;
+import com.ssafy.aicc.artwork.domain.PromptVisibility;
+import com.ssafy.aicc.artwork.repository.ArtworkGenerationMetadataRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkRepository;
+import com.ssafy.aicc.artwork.service.EthereumKeccak256;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage.StoredObject;
 import com.ssafy.aicc.studio.application.GeneratedArtworkPort;
@@ -51,12 +55,17 @@ class StudioGeneratedArtworkAdapter implements GeneratedArtworkPort {
 
 	private final ArtworkObjectStorage objectStorage;
 	private final ArtworkRepository artworkRepository;
+	private final ArtworkGenerationMetadataRepository metadataRepository;
 	private final Clock clock;
 
 	StudioGeneratedArtworkAdapter(
-			ArtworkObjectStorage objectStorage, ArtworkRepository artworkRepository, Clock clock) {
+			ArtworkObjectStorage objectStorage,
+			ArtworkRepository artworkRepository,
+			ArtworkGenerationMetadataRepository metadataRepository,
+			Clock clock) {
 		this.objectStorage = objectStorage;
 		this.artworkRepository = artworkRepository;
+		this.metadataRepository = metadataRepository;
 		this.clock = clock;
 	}
 
@@ -83,12 +92,21 @@ class StudioGeneratedArtworkAdapter implements GeneratedArtworkPort {
 		Artwork artwork = Artwork.createGeneratedPending(
 				command.creatorId(), command.title(), null, command.objectKey(), null, now);
 		artwork.completeUpload(
-				contentType(stored), bytes.length, dimensions.width(), dimensions.height(), sha256, now);
+				contentType(stored), bytes.length, dimensions.width(), dimensions.height(), sha256,
+				EthereumKeccak256.hash(bytes), now);
 		// 출품 전까지 감춘다. ACTIVE + hidden=false 로 넣으면 GET /api/works/{id}/download 가
 		// permitAll 이고 status·hidden 만 보므로, 소각도 유해 판정도 거치기 전에 순차 id 를
 		// 찍어 본 제3자가 원본을 내려받는다. 설계 문서 3절이 이 INSERT 를 "미출품"으로 정했다.
 		artwork.hide(now);
-		return new StoredArtwork(artworkRepository.save(artwork).getId(), false);
+		artworkRepository.save(artwork);
+		metadataRepository.save(ArtworkGenerationMetadata.create(
+				artwork,
+				command.prompt(),
+				command.modelName(),
+				command.seed(),
+				PromptVisibility.PRIVATE,
+				null));
+		return new StoredArtwork(artwork.getId(), false);
 	}
 
 	private StoredObject read(String objectKey) {

@@ -177,6 +177,7 @@ public class Artwork {
 			int width,
 			int height,
 			String sha256,
+			String keccak256,
 			OffsetDateTime completedAt
 	) {
 		if (status != ArtworkStatus.UPLOAD_PENDING) {
@@ -187,6 +188,7 @@ public class Artwork {
 		this.imageWidth = width;
 		this.imageHeight = height;
 		this.imageSha256Hash = sha256;
+		this.imageKeccak256Hash = requireHash(keccak256);
 		this.uploadCompletedAt = completedAt;
 		this.status = ArtworkStatus.ANALYSIS_PENDING;
 	}
@@ -311,6 +313,21 @@ public class Artwork {
 
 	public OffsetDateTime getOnchainConfirmedAt() {
 		return onchainConfirmedAt;
+	}
+
+	public void recordImageKeccak256Hash(String hash) {
+		String normalized = requireHash(hash);
+		if (imageKeccak256Hash != null && !imageKeccak256Hash.equals(normalized)) {
+			throw new IllegalStateException("image Keccak-256 hash cannot be changed");
+		}
+		imageKeccak256Hash = normalized;
+	}
+
+	private static String requireHash(String hash) {
+		if (hash == null || !hash.matches("^[0-9a-f]{64}$")) {
+			throw new IllegalArgumentException("Keccak-256 hash must be 64 lowercase hex characters");
+		}
+		return hash;
 	}
 
 	public void applyModeration(ArtworkStatus nextStatus) {

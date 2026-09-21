@@ -250,8 +250,8 @@ contentHash = 0x + keccak256(업로드된 원본 파일 바이트)
 - 기존 `image_sha256_hash`를 Keccak-256으로 다시 해시하지 않는다.
 - Java의 `SHA3-256`은 Ethereum의 Keccak-256과 padding 규칙이 다르므로 사용하지 않는다.
 - Ethereum Keccak-256을 명시적으로 지원하는 작은 검증된 구현을 사용한다.
-- 신규 업로드는 이미지 검사 시 SHA-256과 Keccak-256을 함께 계산해 파일을 다시 읽지 않는다.
-- 기존 `ACTIVE` 작품은 등록 준비 시 MinIO 원본을 읽어 Keccak-256을 계산하고 저장한다.
+- 신규 일반 업로드와 Studio 생성물은 이미지 검사·저장 시 SHA-256과 Keccak-256을 함께 계산해 파일을 다시 읽지 않는다. 구현 완료.
+- 기존 작품은 provenance 준비 시 `image_keccak256_hash`가 없을 때만 MinIO 원본을 읽어 계산하고, 작품 행 잠금 뒤 object key 불변 여부를 확인해 저장한다. 구현 완료.
 - DB에는 `0x`를 제외한 소문자 64 hex로 저장하고 Listener DTO를 만들 때 `0x`를 붙인다.
 
 기존 SHA-256은 현재 업로드 중복 검사와 파일 식별에 계속 사용한다. 두 해시는 목적이 다르므로 하나를 다른 하나로 대체하지 않는다.
@@ -296,6 +296,7 @@ metadataURI = s3://{bucket}/{objectKey}
 
 - metadata object는 서버가 직접 `application/json`으로 저장한다.
 - hash가 object key에 포함되므로 같은 hash의 재저장은 멱등하게 취급한다.
+- canonical JSON 전용 `JsonMapper`를 사용해 애플리케이션의 전역 pretty-print·직렬화 설정에 영향을 받지 않는다.
 - Prompt는 `PRIVATE` 또는 `FOR_SALE`일 수 있으므로 metadata bucket/object를 익명 공개하지 않는다.
 - `metadataURI`는 온체인에 공개되지만 실제 object 조회 권한은 별도 접근 정책을 따른다.
 - 외부 검증 기능을 만들 때는 권한을 확인한 뒤 snapshot bytes를 제공하고 `metadataHash`와 대조한다.
@@ -388,7 +389,6 @@ public interface ArtworkProvenanceService {
 public record ArtworkProvenance(
         long artworkId,
         long creatorId,
-        int styleId,
         String contentHash,
         String metadataHash,
         ArtworkOrigin origin,
@@ -396,6 +396,8 @@ public record ArtworkProvenance(
 ) {
 }
 ```
+
+실제 단위 2 구현의 `PreparedArtworkProvenance`는 작품 데이터가 소유하는 위 필드만 반환한다. 대표 Style과 지갑은 최신 AI 승인 Job을 검증하는 다음 Orchestration 단위에서 결합한다.
 
 블록체인 모듈:
 
@@ -649,6 +651,8 @@ MINIO_BUCKET=aicc-artworks
 - canonical metadata v1 생성
 - MinIO metadata object 저장
 - 기존 작품 lazy hash 계산
+
+구현 완료. 신규 일반 업로드와 Studio 생성물은 완료 시 Keccak-256을 저장한다. Studio 생성물에는 provenance snapshot에 필요한 Prompt·model·seed metadata도 함께 저장한다. 기존 metadata가 없는 legacy 행은 canonical JSON에 해당 값을 명시적인 `null`로 보존한다.
 
 수동 확인: 같은 작품을 반복 준비했을 때 같은 두 hash와 같은 object key가 나오는지 확인.
 
