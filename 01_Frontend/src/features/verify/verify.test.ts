@@ -77,8 +77,14 @@ describe('재계산', () => {
     const at = (id: string) => rating.get(id) ?? INITIAL_RATING_MILLI
     const cnt = (id: string) => count.get(id) ?? 0
 
-    for (const line of rows) {
-      const m = parseLogRow(line)
+    const parsed = rows.map((r) => parseLogRow(r))
+    parsed.sort((x, y) => {
+      if (x.votedAt !== y.votedAt) return x.votedAt < y.votedAt ? -1 : 1
+      if (x.matchId === y.matchId) return 0
+      return x.matchId < y.matchId ? -1 : 1
+    })
+
+    for (const m of parsed) {
       const a = m.workA.toString()
       const b = m.workB.toString()
       const winner = m.choice === 0 ? a : b
@@ -87,6 +93,7 @@ describe('재계산', () => {
         winnerMilli: at(winner),
         loserMilli: at(loser),
         winnerMatchCount: cnt(winner),
+        loserMatchCount: cnt(loser),
       })
       rating.set(winner, out.winnerMilli)
       rating.set(loser, out.loserMilli)
@@ -103,8 +110,15 @@ describe('재계산', () => {
     for (let i = 1; i < ranking.length; i++) {
       expect(ranking[i - 1]!.rating).toBeGreaterThanOrEqual(ranking[i]!.rating)
     }
-    // 총점이 보존된다 — 승자가 얻은 만큼 패자가 잃는다
-    const total = [...rating.values()].reduce((s, v) => s + v, 0n)
-    expect(total).toBe(INITIAL_RATING_MILLI * BigInt(rating.size))
+    /* ⛔ **총점은 보존되지 않는다.** 전에 「승자가 얻은 만큼 패자가 잃는다」로
+     *   적어뒀는데 틀렸다. 봉인된 규칙은 승자와 패자가 각자 자기 K 를 쓰고,
+     *   K 가 20경기에서 32000 → 16000 으로 떨어지므로 한쪽만 그 선을 넘은
+     *   경기에서 오른 값과 내린 값이 다르다.
+     *
+     *   이 믿음 때문에 `applyMatch` 가 승자 K 하나로 양쪽을 처리하고 있었고,
+     *   검증 화면이 시즌 9001 의 순위 해시를 못 맞췄다 (2026-09-21).
+     *
+     *   대신 **바닥이 지켜지는지**를 본다. 레이팅은 0 밑으로 안 내려간다. */
+    for (const v of rating.values()) expect(v).toBeGreaterThanOrEqual(0n)
   })
 })

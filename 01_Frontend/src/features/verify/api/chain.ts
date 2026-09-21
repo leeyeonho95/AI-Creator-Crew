@@ -36,6 +36,17 @@ export const CHAIN_ID = 31221
 /** feat/BE/Chain_Migration 의 deployments/ssafy.json */
 export const SEASON_REGISTRY = '0x2364449C3B15644e1196e63e6D563999fD077104' as const
 
+/* 컨트랙트가 배포된 블록. `getLogs` 의 `fromBlock` 으로 쓴다.
+ *
+ * ⛔ **0 을 쓰면 안 된다.** 싸피 체인이 1,100만 블록이라 35초가 걸려 브라우저에서
+ *   못 쓴다. 배포 블록부터면 0.4초다 (2026-09-17 체인 파트 실측).
+ * ⛔ **추측해서 크게 잡아도 안 된다.** 너무 크면 에러 없이 앞쪽 시즌이 빠진다.
+ *
+ * 정본은 `03_Chain/contracts/deployments/ssafy.json` 의 `deployBlocks` 다.
+ * 프론트에서 그 파일을 import 할 수 없어(최상위 폴더가 다르다) 여기 옮겨 적는다 —
+ * **재배포하면 같이 고쳐야 한다.** */
+export const SEASON_REGISTRY_BLOCK = 11235380n
+
 const client = createPublicClient({ transport: http(RPC_URL) })
 
 /** 배포된 SeasonRegistry.sol 기준. 이 화면이 쓰는 것만 적는다 */
@@ -158,4 +169,74 @@ export async function readSeason(styleId: number, seasonNo: number): Promise<Sea
       curl,
     },
   }
+}
+
+/* ── 봉인된 시즌 목록 ────────────────────────────────────────
+ *
+ * **서버에 물어보지 않는다.** `/api/verify/seasons` 를 만들면 우리 서버가 준
+ * 목록을 우리 서버가 준 값과 대조하는 꼴이라 아무것도 증명하지 못한다.
+ * 체인 로그를 직접 긁는다 (체인 파트 요청, 2026-09-21).
+ *
+ * ⚠ **이벤트만으로는 모자란다.** `SeasonSealed` 에 `matchCount` 가 없어서
+ *   시즌마다 `getSeason` 을 한 번 더 부른다. 봉인된 시즌이 다섯이라 부담 없다.
+ */
+const SEALED_EVENT = {
+  type: 'event',
+  name: 'SeasonSealed',
+  inputs: [
+    { name: 'seasonKey', type: 'bytes32', indexed: true },
+    { name: 'styleId', type: 'uint8', indexed: true },
+    { name: 'seasonNo', type: 'uint32', indexed: false },
+    { name: 'datasetRoot', type: 'bytes32', indexed: false },
+    { name: 'eloParamsHash', type: 'bytes32', indexed: false },
+    { name: 'rankingHash', type: 'bytes32', indexed: false },
+    { name: 'sealedAt', type: 'uint40', indexed: false },
+  ],
+} as const
+
+/** 규칙이 정해지기 전에 봉인된 시즌은 `rankingHash` 가 이 값이다 */
+export const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex
+
+export interface SealedSeasonRow {
+  styleId: number
+  seasonNo: number
+  datasetRoot: Hex
+  rankingHash: Hex
+  sealedAt: number
+  matchCount: number
+  workCount: number
+  txHash: Hex
+}
+
+/** 체인에 봉인된 시즌 전부. 최근 봉인이 앞에 온다 */
+export async function listSealedSeasons(): Promise<SealedSeasonRow[]> {
+  const logs = await client.getLogs({
+    address: SEASON_REGISTRY,
+    event: SEALED_EVENT,
+    fromBlock: SEASON_REGISTRY_BLOCK,
+    toBlock: 'latest',
+  })
+
+  const rows = await Promise.all(
+    logs.map(async (log) => {
+      /* viem 이 ABI 에서 타입을 뽑아준다. 다만 전부 optional 이라 확인하고 쓴다 —
+         uint40 은 number 로, bytes32 는 Hex 로 디코드된다 */
+      const a = log.args
+      const styleId = Number(a.styleId ?? 0)
+      const seasonNo = Number(a.seasonNo ?? 0)
+      const full = await readSeason(styleId, seasonNo)
+      return {
+        styleId,
+        seasonNo,
+        datasetRoot: a.datasetRoot ?? ZERO_HASH,
+        rankingHash: a.rankingHash ?? ZERO_HASH,
+        sealedAt: Number(a.sealedAt ?? 0),
+        matchCount: full.matchCount,
+        workCount: full.workCount,
+        txHash: log.transactionHash as Hex,
+      }
+    }),
+  )
+
+  return rows.sort((x, y) => y.sealedAt - x.sealedAt)
 }

@@ -31,8 +31,8 @@ import type { PublicProfile } from '@/shared/api/schema'
  */
 
 export default function PublicProfilePage() {
-  const { handle } = useParams()
-  const profile = usePublicProfile(handle)
+  const { userId } = useParams()
+  const profile = usePublicProfile(userId)
   const styles = useStyles()
 
   if (profile.isPending) return <Skeleton />
@@ -81,7 +81,7 @@ export default function PublicProfilePage() {
         </div>
 
         {p.mentor && (
-          <Link to={to.mentorAsk(p.handle)} className="ml-auto shrink-0">
+          <Link to={to.mentorAsk(userId!)} className="ml-auto shrink-0">
             <Button size="sm">멘토링 신청 · {p.mentor.price}T</Button>
           </Link>
         )}
