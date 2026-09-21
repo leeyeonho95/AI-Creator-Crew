@@ -48,9 +48,11 @@ public class SeasonMatchLogController {
 	/**
 	 * 그 달 경기 로그를 CSV 로.
 	 *
-	 * <p>시즌 컬럼이 아직 없어 기간으로 자른다(`-223` ①). 시즌 테이블이 생기면
-	 * {@code /api/seasons/{seasonId}/matches} 를 더하고 여기서 기간을 찾아 넘기면 된다 —
-	 * 응답 모양은 그대로다.
+	 * <p>시즌 컬럼이 아직 없어 기간으로 자른다(`-223` ①). 시즌 테이블이 생기면 <b>이 경로에
+	 * {@code ?season=} 을 더하고</b> {@code month} 를 둔다. 경로는 안 바뀐다.
+	 *
+	 * <p>아직 없는 주소를 여기 적어두지 않는다. 적어두면 프론트가 그쪽으로 붙였다가 404 를 보는데,
+	 * 이 종류는 배포 뒤 화면을 눌러봐야 드러난다.
 	 *
 	 * @param style 스타일 태그 id
 	 * @param month {@code YYYY-MM} (KST). 없으면 이번 달
