@@ -1,6 +1,6 @@
 # AICC 전체 API 명세
 
-작성 기준일: 2026-09-16
+작성 기준일: 2026-09-21
 업무 API Base URL: `http://localhost:8080` (local), 배포 환경은 동일한 `/api` 경로 사용
 
 이 문서는 현재 Backend 코드와 프로젝트 설계 문서를 합친 전체 API 목록이다. 상태가 **구현**인 항목만 지금 호출할 수 있다. **로컬 전용**은 `local` profile에서만 제공하며, **구현 예정** 항목의 경로와 필드는 구현 과정에서 변경될 수 있다.
@@ -138,6 +138,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
+| 구현 | GET | `/api/rankings/monthly/works` | 공개 | 스타일별 **월별** 작품 랭킹. 그 달 경기만으로 1000부터 다시 계산한 Elo |
 | 구현 | GET | `/api/rankings/me` | USER | 내 최고 작품 순위와 남은 경기 수. `delta`는 커밋 8까지 null |
 | 구현 | GET | `/api/play/availability` | USER | 스타일별 후보 수와 투표 가능 여부 |
 | 구현 | GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수와 토큰 현황 |
@@ -147,6 +148,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | 선택 저장과 양쪽 Rating 갱신 |
 | 구현 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 세션 완료, 결과 공개, 멱등 보상 청구 |
 | 로컬 전용 | GET | `/dev/play-test` | 공개 | 실제 투표→완료→보상 업무 API 수동 검증 페이지 |
+| 로컬 전용 | GET | `/dev/studio/ping` | 공개 | GPU 작업 큐 왕복 1회(`ops.health`). 터널·브로커·워커·AI를 한 번에 본다 |
+| 로컬 전용 | GET | `/dev/studio/models-diff` | 공개 | AI 레지스트리 카탈로그와 `studio_models` 시드 대조 |
 
 투표 세션 업무 API(`/api/play/**`)는 커밋 6, Rating·랭킹 조회(`/api/works/{workId}/rating`, `/api/rankings/**`)는 커밋 7-1~7-4로 구현됐다. `GET /api/rankings/me`만 로그인이 필요하며 공개 목록보다 앞에서 잡는다. gallery 상세에 Rating을 채우는 연동은 커밋 7-5다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
@@ -547,6 +550,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 |---|---|---|---|
 | GET | `/api/rankings/works` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹. 경기 20회 이상만 |
 | GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹. 상위 3작 평균 |
+| GET | `/api/rankings/monthly/works` | 공개 | `style`, `month`(생략 시 이번 달), `cursor`, `limit` → 월별 작품 랭킹. 응답에 `month`·`ongoing` 포함 |
 | GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 직전 Snapshot 대비 변화 |
 | GET | `/api/seasons/{seasonId}/rankings` | 공개 | 확정 순위 entries |
 | GET | `/api/seasons` | 공개 | `style` → 스타일별 Snapshot 목록과 현재 진행 기간 |
