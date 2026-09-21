@@ -25,6 +25,13 @@ BACKEND = os.getenv("MODEL_BACKEND", "clip")
 # CPU 로 옮길 일이 생기면 openai/clip-vit-base-patch32 (350MB) 로 내린다 — 코드는 그대로다.
 CLIP_MODEL = os.getenv("CLIP_MODEL", "openai/clip-vit-large-patch14")
 
+# clip | hybrid | vlm
+#
+# /analyze 가 engine 쿼리 없이 불릴 때의 기본값이다. 워커의 ROUTES 는 쿼리를 붙이지 않으므로
+# **큐로 들어오는 image.analyze 는 전부 이 값을 탄다.**
+# hybrid·vlm 은 VLM(qwen2.5vl:7b)이 있어야 한다 — 지금 ollama 에는 qwen2.5:7b 뿐이라 clip 이 기본이다.
+TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
+
 # 운영에서는 backend 가 컨테이너 네트워크로만 부르므로 CORS 가 필요 없다.
 # 프로토타입 페이지를 file:// 로 열면 Origin 이 null 이라 막히므로 개발에서만 연다.
 ALLOW_CORS = os.getenv("ALLOW_CORS") == "1"
@@ -48,6 +55,13 @@ OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
 # VRAM 에 같은 모델이 두 벌 올라간다.
 GEN_BACKEND = os.getenv("GEN_BACKEND", "a1111")
 SD_URL = os.getenv("SD_URL", "http://127.0.0.1:7860")
+
+# sd-server 는 체크포인트를 **하나만** 들고 뜨고 바꾸지 못한다. 그래서 모델을 늘리려면
+# 서버를 늘린다. 쉼표로 여러 대를 적으면 backends 가 /health 를 물어
+# 「어느 서버가 어느 repo 를 들고 있는지」 표를 만들고, checkpoint 로 골라 보낸다.
+#   예) SD_URLS=http://127.0.0.1:7860,http://127.0.0.1:7861
+SD_URLS = [u.strip() for u in os.getenv("SD_URLS", "").split(",") if u.strip()] or [SD_URL]
+SD_FLEET_TTL = float(os.getenv("SD_FLEET_TTL", "30"))   # 표를 다시 묻는 주기(초)
 SD_TOKEN = os.getenv("SD_TOKEN", "")
 GEN_TIMEOUT = float(os.getenv("GEN_TIMEOUT", "90"))    # FE 폴링 상한 120초보다 안쪽이어야 한다
 GEN_LOCAL_DIR = os.getenv("GEN_LOCAL_DIR", "~/server/generated")
