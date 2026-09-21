@@ -143,7 +143,8 @@ class MyRankingApiTests {
 	/** 다른 스타일의 내 작품은 섞이지 않는다. */
 	@Test
 	void keepsStylesSeparate() throws Exception {
-		long otherStyle = EvaluationFixtures.styleTagId(jdbc, "style-7");
+		// V10 이후 style-7 은 비활성이다. 활성 스타일이어야 랭킹 API 가 404 를 내지 않는다.
+		long otherStyle = EvaluationFixtures.styleTagId(jdbc, "style-2");
 		long otherWork = EvaluationFixtures.insertActiveArtwork(jdbc, me, otherStyle);
 		EvaluationFixtures.insertRating(jdbc, otherWork, 1_900_000L, 40, 0);
 

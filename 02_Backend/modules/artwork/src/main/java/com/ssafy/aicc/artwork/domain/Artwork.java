@@ -72,6 +72,9 @@ public class Artwork {
 	@Column(name = "primary_style_override_count", nullable = false)
 	private short primaryStyleOverrideCount;
 
+	@Column(name = "declared_style_tag_id")
+	private Long declaredStyleTagId;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
@@ -156,7 +159,28 @@ public class Artwork {
 		this.imageHeight = height;
 		this.imageSha256Hash = sha256;
 		this.uploadCompletedAt = completedAt;
-		this.status = ArtworkStatus.ACTIVE;
+		this.status = ArtworkStatus.ANALYSIS_PENDING;
+	}
+
+	public void declareStyle(Long styleTagId) {
+		if (status != ArtworkStatus.UPLOAD_PENDING) {
+			throw new IllegalStateException("only pending artwork can declare style");
+		}
+		if (styleTagId == null) {
+			throw new IllegalArgumentException("styleTagId is required");
+		}
+		this.declaredStyleTagId = styleTagId;
+	}
+
+	/**
+	 * 갤러리에서 감춘다. 스튜디오 생성물이 출품 전까지 이 상태다.
+	 *
+	 * <p>{@code hidden} 과 {@code hiddenAt} 은 같이 움직여야 한다 — {@code ck_artworks_hidden_at}
+	 * 이 둘의 짝을 강제한다.
+	 */
+	public void hide(OffsetDateTime at) {
+		this.hidden = true;
+		this.hiddenAt = at;
 	}
 
 	public void refreshUploadExpiration(OffsetDateTime expiresAt) {
@@ -167,6 +191,17 @@ public class Artwork {
 			throw new IllegalArgumentException("upload expiration is required");
 		}
 		this.uploadExpiresAt = expiresAt;
+	}
+
+	public void changeHidden(boolean hidden, OffsetDateTime changedAt) {
+		if (status != ArtworkStatus.ACTIVE) {
+			throw new IllegalStateException("only active artwork can change visibility");
+		}
+		if (this.hidden == hidden) {
+			return;
+		}
+		this.hidden = hidden;
+		this.hiddenAt = hidden ? changedAt : null;
 	}
 
 	public Long getId() {
@@ -227,5 +262,18 @@ public class Artwork {
 
 	public short getPrimaryStyleOverrideCount() {
 		return primaryStyleOverrideCount;
+	}
+
+	public Long getDeclaredStyleTagId() {
+		return declaredStyleTagId;
+	}
+
+	public void applyModeration(ArtworkStatus nextStatus) {
+		if (status != ArtworkStatus.ANALYSIS_PENDING ||
+				(nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REVIEW_NEEDED
+						&& nextStatus != ArtworkStatus.REJECTED)) {
+			throw new IllegalStateException("invalid AI analysis transition");
+		}
+		status = nextStatus;
 	}
 }

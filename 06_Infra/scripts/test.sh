@@ -97,12 +97,22 @@ node_modules_volume() { echo "a302-node-modules-$1"; }
 # (사본을 두면 원본이 바뀌어도 테스트가 통과해버리므로 의도적으로 그렇게 짰다).
 #   import vectorJson from '../../../../03_Chain/listener/test/fixtures/merkle-vector.json'
 # 작업 디렉터리만 서비스 쪽으로 옮기고 경로 구조는 저장소와 같게 둔다.
+# run_in 의 5번째 인자는 "볼륨이름:컨테이너경로" 한 벌을 더 붙인다.
+#
+# verify 가 이걸 쓴다. verify 는 자기 node_modules 만으로는 못 돈다 —
+# listener/src/merkle.js 를 상대경로로 가져오는데 그 파일이 ethers 를 require 한다.
+# Node 는 merkle.js 위치에서 위로만 올라가며 찾으므로 verify/node_modules 는
+# 쳐다보지도 않는다. 두 곳 다 깔려 있어야 한다.
 run_in() {
-    local image="$1" dir="$2" cmd="$3" nm_vol="${4:-}"
+    local image="$1" dir="$2" cmd="$3" nm_vol="${4:-}" extra_vol="${5:-}"
     local extra=()
     if [ -n "$nm_vol" ]; then
         ensure_cache_volume "$nm_vol"
         extra=(-v "${nm_vol}:/repo/${dir}/node_modules")
+    fi
+    if [ -n "$extra_vol" ]; then
+        ensure_cache_volume "${extra_vol%%:*}"
+        extra+=(-v "$extra_vol")
     fi
     docker run --rm \
         -v "${REPO_ROOT}:/repo" -w "/repo/${dir}" \
@@ -197,6 +207,30 @@ for svc in $SERVICES; do
                     "$(node_modules_volume contracts)"
             else
                 warn '03_Chain/contracts 없음 — 건너뜀'
+            fi
+            ;;
+        verify)
+            # 03_Chain/verify 는 봉인된 시즌을 재계산해 대조하는 CLI 다.
+            # 배포물이 아니라 심사위원이 손으로 받아 돌리는 코드다.
+            #
+            # listener 에도 npm ci 를 해야 한다. verify 가 merkle 계산을
+            # ../../listener/src/merkle 에서 그대로 가져오는데 그 파일이
+            # ethers 를 require 하고, Node 는 그 파일 위치에서 위로만 올라가며
+            # 찾으므로 verify/node_modules 에 깔린 ethers 를 못 본다.
+            # 사람이 손으로 돌릴 때도 같은 순서라 README 에 적혀 있다.
+            #
+            # 체인을 읽지 않는다. npm test 는 전부 로컬 계산이라
+            # RPC 도 개인키도 필요 없다 (verify.js 를 직접 부를 때만 체인을 읽는다).
+            if [ -f 03_Chain/verify/package.json ] && grep -q '"test"' 03_Chain/verify/package.json; then
+                log '03_Chain/verify — npm test'
+                run_in "$(node_image 03_Chain/verify)" 03_Chain/verify \
+                    'npm ci --no-audit --no-fund --prefer-offline \
+                       && npm ci --no-audit --no-fund --prefer-offline --prefix ../listener \
+                       && npm test' \
+                    "$(node_modules_volume verify)" \
+                    "$(node_modules_volume chain-listener):/repo/03_Chain/listener/node_modules"
+            else
+                warn '03_Chain/verify 테스트 없음 — 건너뜀'
             fi
             ;;
         *) warn "알 수 없는 서비스: ${svc}" ;;
