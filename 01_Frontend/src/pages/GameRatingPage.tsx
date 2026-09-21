@@ -99,7 +99,17 @@ export default function GameRatingPage() {
 
   return (
     <Shell>
-      <GameHud index={q.index} total={q.total} score={game.earned} />
+      <GameHud
+        index={q.index}
+        total={q.total}
+        score={game.earned}
+        action={
+          <LeaveGuard
+            active={game.stage === 'asking' || game.stage === 'revealed'}
+            onLeave={game.leave}
+          />
+        }
+      />
 
       <div key={q.quizId} className="arc-swap space-y-4 short:space-y-2">
         {/* **카드로 세우지 않는다.** 대결이 주인공이라 물음은 한 줄이면 된다 —
@@ -156,9 +166,6 @@ export default function GameRatingPage() {
       <p className="sr-only" aria-live="polite">
         {q.total}문제 중 {q.index}번째
       </p>
-
-      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
-      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }

@@ -76,6 +76,16 @@ public interface BlockchainRequestRepository extends JpaRepository<BlockchainReq
 			Pageable pageable
 	);
 
+	@Query("""
+			SELECT request.requestId
+			FROM BlockchainRequest request
+			WHERE request.requestType = com.ssafy.aicc.blockchain.domain.BlockchainRequestType.WORK_REGISTRATION
+			  AND request.referenceType = com.ssafy.aicc.blockchain.domain.BlockchainReferenceType.ARTWORK
+			  AND request.status = com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus.REQUESTED
+			ORDER BY request.createdAt ASC
+			""")
+	List<String> findWorkRegistrationSubmissionCandidates(Pageable pageable);
+
 	@Modifying
 	@Query("""
 			UPDATE BlockchainRequest request

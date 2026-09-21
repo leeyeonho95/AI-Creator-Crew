@@ -15,14 +15,18 @@ import './Intro.css'
 
 /* **예전 3D 입구(`Entrance.tsx`)와 같은 열쇠를 쓴다.**
  *
- * 「이 탭에서 이미 들어왔다」는 사실 자체는 연출이 바뀌어도 그대로다.
- * 열쇠를 새로 파면 기존 세션이 문을 한 번 더 지나고, main.tsx 주석이
- * 알려주는 `sessionStorage.removeItem('arc:entered')` 도 안 듣는다. */
+ * 「이미 들어왔다」는 사실 자체는 연출이 바뀌어도 그대로다. 열쇠를 새로
+ * 파면 기존 방문자가 문을 한 번 더 지나고, main.tsx 주석이 알려주는
+ * `localStorage.removeItem('arc:entered')` 도 안 듣는다.
+ *
+ * ⚠ **`localStorage` 다. `sessionStorage` 가 아니다.** 이 화면을 만들 때는
+ *   세션이었는데, 연호님이 172e323 에서 「새 탭마다 인트로가 다시 돈다」를
+ *   고치며 옮겼다. 세션으로 되돌리면 그 고침이 같이 사라진다. */
 export const INTRO_SEEN_KEY = 'arc:entered'
 
 function alreadyEntered() {
   try {
-    return globalThis.sessionStorage?.getItem(INTRO_SEEN_KEY) === '1'
+    return globalThis.localStorage?.getItem(INTRO_SEEN_KEY) === '1'
   } catch {
     return false
   }
@@ -38,7 +42,7 @@ function prefersReducedMotion() {
 
 function rememberIntro() {
   try {
-    globalThis.sessionStorage?.setItem(INTRO_SEEN_KEY, '1')
+    globalThis.localStorage?.setItem(INTRO_SEEN_KEY, '1')
   } catch {
     // 저장소가 막혀 있으면 다음 방문 때 인트로가 한 번 더 보일 뿐이다.
   }

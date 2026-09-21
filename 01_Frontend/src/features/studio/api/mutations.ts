@@ -58,6 +58,11 @@ export interface GenerateInput {
   negative: string
   aspect: Aspect
   resolution: Resolution
+  /** 같은 그림을 다시 뽑고 싶을 때. **안 보내면 서버가 정한다.**
+   *
+   *  ⚠️ 시드가 같아도 `resolution` · 모델 · 서버 쪽 steps·cfg 가 하나라도 다르면
+   *     다른 그림이 나온다. 재현하려면 나머지도 그대로 보내야 한다 */
+  seed?: number
 }
 
 export function startGenerate(body: GenerateInput) {

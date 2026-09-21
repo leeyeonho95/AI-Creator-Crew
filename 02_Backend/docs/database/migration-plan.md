@@ -114,7 +114,7 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 운영 DB에는 같은 ALTER를 손으로 먼저 적용했다. 같은 타입으로 다시 바꾸는 것은 무해하므로 이 마이그레이션은 어느 환경에서 돌아도 같은 상태로 수렴한다. unique 인덱스와 CHECK 제약은 타입 변경 시 유지된다.
 
 > **예약 번호는 계획일 뿐이다.** 실제로 머지되는 파일이 번호를 가져가고 계획은 밀린다.
-> 2026-09-21 에 studio 가 V13·V14 를 쓰면서 아래를 V15~V17 로 순연했다.
+> 2026-09-21 에 studio 가 V13·V14, WorkRegistry provenance가 V15를 사용하면서 아래를 V16~V18로 순연했다.
 >
 > 브랜치를 따로 파면 양쪽 다 "다음은 11"이라고 판단한다. 실제로 V11·V12 가
 > 각각 두 개씩 생겨 **Flyway 가 기동을 거부했고 테스트 244건이 한 번에 죽었다.**
@@ -126,11 +126,21 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 >
 > `06_Infra/scripts/check-contracts.sh` 가 같은 번호 두 개를 배포 전에 잡는다.
 
+## 작품 WorkRegistry provenance — V15
+
+작품 생성 출처와 온체인 등록 결과를 보존한다. 일반 업로드는 `UPLOADED`, Studio 생성 경로는 `GENERATED`를 애플리케이션이 지정한다. 기존 데이터는 `studio_generate_jobs.artwork_id` 참조가 있으면 `GENERATED`, 나머지는 `UPLOADED`로 backfill한다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V15__add_artwork_provenance.sql` | `artworks.origin`, `image_keccak256_hash`, `onchain_work_id`, `onchain_confirmed_at` 및 제약·인덱스 |
+
+txHash와 제출 상태는 기존 `blockchain_requests`, `blockchain_transaction_attempts`가 정본이므로 `artworks`에 중복 저장하지 않는다.
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V15__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V16__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -138,7 +148,7 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V16__create_game_sets.sql` | game_sets, game_questions |
+| `V17__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -148,7 +158,7 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V17__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V18__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.

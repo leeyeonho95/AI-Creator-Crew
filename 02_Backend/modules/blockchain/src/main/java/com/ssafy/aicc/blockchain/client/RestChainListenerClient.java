@@ -39,6 +39,11 @@ public class RestChainListenerClient implements ChainListenerClient {
 		return submit("/ops/reward/session-claim", request);
 	}
 
+	@Override
+	public ListenerSubmissionResponse registerWork(WorkRegistrationRequest request) {
+		return submit("/ops/work/register", request);
+	}
+
 	private ListenerSubmissionResponse submit(String uri, Object request) {
 		try {
 			ListenerSubmissionResponse response = restClient.post()

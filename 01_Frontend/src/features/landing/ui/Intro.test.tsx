@@ -32,7 +32,7 @@ const cta = () => screen.getByTestId('intro-cta')
 
 describe('아크크 입장 화면', () => {
   beforeEach(() => {
-    sessionStorage.clear()
+    localStorage.clear()
     setReducedMotion(false)
     vi.useFakeTimers()
   })
@@ -92,7 +92,7 @@ describe('아크크 입장 화면', () => {
     expect(screen.queryByTestId('intro-curtain')).not.toBeInTheDocument()
     expect(screen.getByTestId('intro-content')).not.toHaveAttribute('inert')
     expect(screen.getByTestId('intro-content')).not.toHaveAttribute('aria-hidden')
-    expect(sessionStorage.getItem(INTRO_SEEN_KEY)).toBe('1')
+    expect(localStorage.getItem(INTRO_SEEN_KEY)).toBe('1')
   })
 
   it('두 번 눌러도 한 번만 간다', () => {
@@ -135,11 +135,11 @@ describe('아크크 입장 화면', () => {
        이미 걷힌 커튼이 다시 선다. 실제로 이게 이 테스트의 전부다 */
     act(() => vi.advanceTimersByTime(INTRO_DONE_AT))
     expect(screen.queryByTestId('intro-curtain')).not.toBeInTheDocument()
-    expect(sessionStorage.getItem(INTRO_SEEN_KEY)).toBe('1')
+    expect(localStorage.getItem(INTRO_SEEN_KEY)).toBe('1')
   })
 
   it('이 탭에서 이미 들어왔으면 다시 안 세운다', () => {
-    sessionStorage.setItem(INTRO_SEEN_KEY, '1')
+    localStorage.setItem(INTRO_SEEN_KEY, '1')
     openIntro()
 
     expect(screen.queryByTestId('intro-curtain')).not.toBeInTheDocument()
@@ -155,18 +155,18 @@ describe('아크크 입장 화면', () => {
   })
 
   it('미리보기는 실제 방문 기록을 안 건드린다', () => {
-    sessionStorage.setItem(INTRO_SEEN_KEY, '0')
+    localStorage.setItem(INTRO_SEEN_KEY, '0')
     const view = render(<Intro preview>미리보기</Intro>)
     expect(screen.getByTestId('intro-curtain')).toBeInTheDocument()
     fireEvent.click(cta())
     act(() => vi.advanceTimersByTime(INTRO_DONE_AT))
-    expect(sessionStorage.getItem(INTRO_SEEN_KEY)).toBe('0')
+    expect(localStorage.getItem(INTRO_SEEN_KEY)).toBe('0')
     view.unmount()
 
-    sessionStorage.setItem(INTRO_SEEN_KEY, '1')
+    localStorage.setItem(INTRO_SEEN_KEY, '1')
     render(<Intro preview>미리보기</Intro>)
     expect(screen.getByTestId('intro-curtain')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }))
-    expect(sessionStorage.getItem(INTRO_SEEN_KEY)).toBe('1')
+    expect(localStorage.getItem(INTRO_SEEN_KEY)).toBe('1')
   })
 })

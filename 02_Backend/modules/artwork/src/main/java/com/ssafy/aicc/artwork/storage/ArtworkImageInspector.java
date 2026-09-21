@@ -15,6 +15,7 @@ import com.drew.metadata.jpeg.JpegDirectory;
 import com.drew.metadata.png.PngDirectory;
 import com.drew.metadata.webp.WebpDirectory;
 import com.ssafy.aicc.artwork.error.ArtworkErrorCode;
+import com.ssafy.aicc.artwork.service.EthereumKeccak256;
 import com.ssafy.aicc.common.error.BusinessException;
 
 @Component
@@ -44,7 +45,8 @@ public class ArtworkImageInspector {
 					bytes.length,
 					dimensions.width(),
 					dimensions.height(),
-					sha256(bytes)
+					sha256(bytes),
+					EthereumKeccak256.hash(bytes)
 			);
 		} catch (ImageProcessingException | java.io.IOException | com.drew.metadata.MetadataException exception) {
 			throw new BusinessException(ArtworkErrorCode.INVALID_IMAGE);
@@ -86,7 +88,8 @@ public class ArtworkImageInspector {
 		}
 	}
 
-	public record InspectedImage(String contentType, long sizeBytes, int width, int height, String sha256) {
+	public record InspectedImage(
+			String contentType, long sizeBytes, int width, int height, String sha256, String keccak256) {
 	}
 
 	private record Dimensions(int width, int height) {

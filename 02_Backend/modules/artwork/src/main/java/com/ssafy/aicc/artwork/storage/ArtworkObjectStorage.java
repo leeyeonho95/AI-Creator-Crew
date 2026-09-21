@@ -10,6 +10,8 @@ public interface ArtworkObjectStorage {
 
 	StoredObject read(String objectKey, long maximumBytes);
 
+	String write(String objectKey, byte[] bytes, String contentType);
+
 	record UploadTarget(String url, OffsetDateTime expiresAt, Map<String, String> requiredHeaders) {
 	}
 
