@@ -45,6 +45,14 @@ public final class MonthlyRatingCalculator {
 	}
 
 	/**
+	 * 모두가 출발하는 레이팅. 창작자 점수에서 모자란 자리를 채울 때도 이 값을 쓴다
+	 * ({@link MonthlyCreatorScorer}).
+	 */
+	public long initialRatingMilli() {
+		return calculator.initialRatingMilli();
+	}
+
+	/**
 	 * 경기를 받은 순서대로 적용해 작품별 최종 상태를 낸다.
 	 *
 	 * <p><b>순서가 결과를 바꾼다.</b> Elo 는 비가환이라 같은 경기라도 순서가 다르면 값이 달라진다.

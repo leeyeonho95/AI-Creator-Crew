@@ -14,6 +14,7 @@ import java.util.Collection;
 import org.junit.jupiter.api.Test;
 
 import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.evaluation.application.ArtworkCreatorLookup.ArtworkCreator;
 
 class MonthlyRankingServiceTest {
 
@@ -39,6 +40,7 @@ class MonthlyRankingServiceTest {
 		return new MonthlyRankingService(
 				(styleTagId, from, to) -> matches,
 				new StubSummaryLookup(),
+				new StubCreatorLookup(),
 				new StubStyleCatalog(true));
 	}
 
@@ -139,6 +141,7 @@ class MonthlyRankingServiceTest {
 					return List.of();
 				},
 				new StubSummaryLookup(),
+				new StubCreatorLookup(),
 				new StubStyleCatalog(true));
 
 		service.works(STYLE, "2026-06", null, 20);
@@ -178,10 +181,24 @@ class MonthlyRankingServiceTest {
 		MonthlyRankingService service = new MonthlyRankingService(
 				(styleTagId, from, to) -> List.of(),
 				new StubSummaryLookup(),
+				new StubCreatorLookup(),
 				new StubStyleCatalog(false));
 
 		assertThatThrownBy(() -> service.works(STYLE, "2026-06", null, 20))
 				.isInstanceOf(BusinessException.class);
+	}
+
+	/** 작품마다 창작자를 하나씩 지어낸다. 작품 id 를 100 으로 나눈 몫이 창작자다. */
+	private static final class StubCreatorLookup implements ArtworkCreatorLookup {
+
+		@Override
+		public Map<Long, ArtworkCreator> findCreators(Collection<Long> artworkIds) {
+			Map<Long, ArtworkCreator> map = new HashMap<>();
+			for (Long id : artworkIds) {
+				map.put(id, new ArtworkCreator(id, 100L + id, "작가" + id, false, true));
+			}
+			return map;
+		}
 	}
 
 	/** 스타일 존재 여부만 답하는 스텁. StyleCatalog 는 메서드가 둘이라 람다로 못 만든다. */

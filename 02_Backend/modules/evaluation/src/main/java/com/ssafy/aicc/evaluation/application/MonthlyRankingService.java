@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.evaluation.application.MonthlyCreatorScorer.ScoredCreator;
 import com.ssafy.aicc.evaluation.application.MonthlyRatingCalculator.RankedMonthlyArtwork;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
@@ -42,18 +43,23 @@ public class MonthlyRankingService {
 
 	private final MonthlyMatchSource matchSource;
 	private final ArtworkSummaryLookup summaryLookup;
+	private final ArtworkCreatorLookup creatorLookup;
 	private final StyleCatalog styleCatalog;
 	private final MonthlyRatingCalculator calculator;
+	private final MonthlyCreatorScorer scorer;
 
 	public MonthlyRankingService(
 			MonthlyMatchSource matchSource,
 			ArtworkSummaryLookup summaryLookup,
+			ArtworkCreatorLookup creatorLookup,
 			StyleCatalog styleCatalog
 	) {
 		this.matchSource = matchSource;
 		this.summaryLookup = summaryLookup;
+		this.creatorLookup = creatorLookup;
 		this.styleCatalog = styleCatalog;
 		this.calculator = MonthlyRatingCalculator.v1();
+		this.scorer = new MonthlyCreatorScorer(this.calculator.initialRatingMilli());
 	}
 
 	/**
@@ -120,6 +126,91 @@ public class MonthlyRankingService {
 		return new MonthlyRankingPage<>(
 				target.toString(), isOngoing(target), votes.size(),
 				items, nextCursor, hasNext, ranked.size());
+	}
+
+
+	/**
+	 * 월별 창작자 랭킹 한 페이지.
+	 *
+	 * <p>작품 순위를 먼저 내고 그것을 창작자로 묶는다. 점수 규칙은 {@link MonthlyCreatorScorer}에 있다.
+	 *
+	 * @param month {@code YYYY-MM}. null이면 이번 달(KST)
+	 */
+	@Transactional(readOnly = true)
+	public MonthlyRankingPage<RankedMonthlyCreator> creators(
+			long styleTagId, String month, String cursor, Integer limit) {
+
+		if (!styleCatalog.isActiveStyle(styleTagId)) {
+			throw new BusinessException(EvaluationErrorCode.STYLE_NOT_FOUND);
+		}
+		YearMonth target = requireMonth(month);
+		int pageSize = requireLimit(limit);
+		Position after = RankingCursor.decode(cursor);
+
+		List<MonthlyMatch> matches = matchSource.findMatches(
+				styleTagId,
+				target.atDay(1).atStartOfDay(ZONE).toInstant(),
+				target.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant());
+
+		List<RankedMonthlyArtwork> ranked = calculator.rankOf(matches);
+		Map<Long, Long> votes = MonthlyRatingCalculator.countVotes(matches);
+		List<ScoredCreator> scored = scorer.score(ranked, creatorLookup.findCreators(artworkIds(ranked)), votes);
+
+		int start = after == null ? 0 : creatorIndexAfter(scored, after);
+		int end = Math.min(start + pageSize, scored.size());
+		List<ScoredCreator> page = scored.subList(start, end);
+		boolean hasNext = end < scored.size();
+
+		// 대표 작품 썸네일만 따로 읽는다. Presigned URL 이라 매번 새로 발급해야 한다.
+		Set<Long> topIds = new LinkedHashSet<>();
+		for (ScoredCreator row : page) {
+			if (row.topDisplayableArtworkId() != null) {
+				topIds.add(row.topDisplayableArtworkId());
+			}
+		}
+		Map<Long, ArtworkSummary> tops = summaryLookup.findByIds(topIds);
+
+		List<RankedMonthlyCreator> items = new ArrayList<>(page.size());
+		for (int index = 0; index < page.size(); index++) {
+			ScoredCreator row = page.get(index);
+			ArtworkSummary top = row.topDisplayableArtworkId() == null
+					? null : tops.get(row.topDisplayableArtworkId());
+			items.add(new RankedMonthlyCreator(
+					start + index + 1L,
+					row.creatorId(),
+					row.nickname(),
+					row.isMentor(),
+					Math.toIntExact(row.scoreMilli() / MILLI_PER_POINT),
+					row.votes(),
+					row.matches(),
+					row.works(),
+					top == null ? null : top.artworkId(),
+					top == null ? null : top.mediumUrl()));
+		}
+
+		String nextCursor = null;
+		if (hasNext) {
+			ScoredCreator last = page.get(page.size() - 1);
+			nextCursor = RankingCursor.encode(last.scoreMilli(), last.creatorId());
+		}
+		return new MonthlyRankingPage<>(
+				target.toString(), isOngoing(target), votes.size(),
+				items, nextCursor, hasNext, scored.size());
+	}
+
+	/** 창작자 목록에서 커서 다음 위치. 작품 쪽과 같은 규칙이고 키만 (점수, 창작자 id) 다. */
+	private static int creatorIndexAfter(List<ScoredCreator> scored, Position after) {
+		for (int index = 0; index < scored.size(); index++) {
+			ScoredCreator row = scored.get(index);
+			if (row.scoreMilli() == after.sortValue() && row.creatorId() == after.tieBreaker()) {
+				return index + 1;
+			}
+			if (row.scoreMilli() < after.sortValue()
+					|| (row.scoreMilli() == after.sortValue() && row.creatorId() > after.tieBreaker())) {
+				return index;
+			}
+		}
+		return scored.size();
 	}
 
 	/**
