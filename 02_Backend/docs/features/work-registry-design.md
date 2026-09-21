@@ -4,7 +4,7 @@
 - Jira: [S15P21A302-234](https://ssafy.atlassian.net/browse/S15P21A302-234)
 - 브랜치: `feat/BE/work-registry`
 - 담당: 서동호
-- 최종 수정일: 2026-09-17
+- 최종 수정일: 2026-09-21
 
 ## 1. 목적
 
@@ -30,28 +30,33 @@
 - `artworks.creator_id`와 `users.wallet_address`로 작품 소유자와 지갑을 연결할 수 있다.
 - 작품 업로드 완료 시 원본 바이트를 검사하고 `image_sha256_hash`를 저장한다.
 - 작품당 대표 STYLE은 `artwork_tags.primary_style = true`로 조회할 수 있다.
+- 일반 작품 업로드는 완료 시 `ANALYSIS_PENDING`과 최초 `ai_analysis_jobs`를 같은 트랜잭션에 저장한다.
+- FastAPI 분석 결과와 원본 응답은 `ai_analysis_jobs`에 저장되며, moderation 결과에 따라 작품이 `ACTIVE`, `REVIEW_NEEDED`, `REJECTED`로 전이한다.
+- AI STYLE·SUBJECT·MOOD 결과는 `ai_analysis_job_tags`에 보존되고, 공개 승인된 작품에는 AI STYLE이 최종 대표 STYLE로 적용된다.
+- Studio 생성 결과를 `artworks`에 저장하는 경로가 구현돼 있다. 현재 이 경로는 작품을 `ANALYSIS_PENDING + hidden=true`로 만들지만 최초 AI 분석 Job은 만들지 않는다.
 - `blockchain_requests`와 `blockchain_transaction_attempts`가 논리 요청과 실제 트랜잭션 시도를 분리해 저장한다.
 - `BlockchainRequestType.WORK_REGISTRATION`과 `BlockchainReferenceType.ARTWORK`가 이미 정의돼 있다.
 - Listener의 `POST /ops/work/register`와 `WorkRegistry` 컨트랙트가 구현·배포돼 있다.
 - 배포된 `WorkRegistry` 주소는 `03_Chain/contracts/deployments/ssafy.json`의 `0xDFad8934269Db69f2736cf3eD9993bE723BB71E1`이다.
 
-### 2.2 구현 시작 전 동기화
+### 2.2 최신 코드 반영 상태
 
-현재 브랜치는 `S15P21A302-220`의 `feat/BE/blockchain-reward` MR이 `dev`에 병합되기 전 커밋에서 분기됐다. 해당 MR은 공통 블록체인 제출 코드와 지갑 연결 후 보상 Orchestration을 변경한다.
+`S15P21A302-220`의 블록체인 보상 연동과 FastAPI 작품 분석 연동은 `dev`에 병합됐고, 현재 브랜치에도 반영돼 있다. 따라서 구현은 현재의 공통 `blockchain_requests`·제출·receipt 구조와 `ai_analysis_jobs`를 직접 확장한다.
 
-따라서 실제 구현은 다음 순서로 시작한다.
+구현 시작 시점의 확인 결과는 다음과 같다.
 
-1. 220번 MR이 `dev`에 병합됐는지 확인한다.
-2. 이 브랜치에 최신 `dev`를 반영한다.
-3. 충돌을 해결한 실제 공통 코드 기준으로 이 문서의 클래스 계획을 다시 확인한다.
-
-이 문서 작성 시점에는 브랜치나 커밋을 추가로 조작하지 않는다.
+- 공통 Listener Client에는 보상 API 두 개만 있고 `/ops/work/register` 메서드는 아직 없다.
+- 공통 receipt 서비스는 모든 트랜잭션의 대상 주소를 CrewToken으로 가정한다.
+- RPC receipt 모델에는 event log가 없다.
+- 최신 DB migration은 `V14__create_studio_generate_jobs.sql`이다. WorkRegistry용 신규 migration은 충돌이 없다면 `V15`를 사용한다.
+- `origin`, Keccak-256 hash, metadata snapshot, 온체인 `workId` projection은 아직 구현되지 않았다.
 
 ### 2.3 현재 부족한 것
 
 - 현재 저장된 파일 해시는 SHA-256이고, Chain 계약은 Ethereum Keccak-256을 요구한다.
 - 작품에 `generated`와 `uploaded`를 구분하는 정본 필드가 없다.
-- 유해성 검사 결과와 `moderation_logs`가 Backend에 아직 구현돼 있지 않다.
+- 일반 업로드의 moderation 결과는 구현됐지만, WorkRegistry 등록 조건에서 최신 성공 Job의 `moderation_status=ok`, `moderation_decision=allow`, `mock_result=false`를 검증하는 로직이 없다.
+- Studio 생성 작품은 최초 AI 분석 Job을 만들지 않아 현재 상태로는 검수 완료까지 진행할 수 없다.
 - 등록 시점의 메타데이터를 고정한 불변 스냅샷과 그 위치가 없다.
 - 공통 Listener Client에는 `/ops/work/register` 호출 메서드가 없다.
 - 공통 receipt 처리는 현재 요청 종류와 무관하게 CrewToken 주소만 기대하므로 `WorkRegistry` 요청을 처리할 수 없다.
@@ -71,7 +76,8 @@
 - 요청 종류에 따른 기대 컨트랙트 주소 검증
 - `WorkRegistered` 이벤트에서 온체인 `workId` 추출
 - 작품에 온체인 `workId`와 등록 확정 시각 반영
-- 작품 업로드 완료 흐름과 등록 요청 생성 연결
+- 일반 업로드와 Studio 생성 작품이 동일한 AI 분석 정본을 갖도록 최초 분석 Job 생성 경로 정리
+- AI 분석 승인과 작품 공개 조건 충족 후 등록 요청 생성 연결
 - 등록 상태를 작품 상세 또는 개발용 검증 화면에서 확인할 방법 제공
 - 설정, API 명세, ERD와 관련 기능 문서 갱신
 
@@ -195,23 +201,28 @@ Listener에는 Spring `requestId` 조회·멱등 계약이 없다. timeout 직�
 
 ### 5.2 현재 브랜치에서 사용할 기준
 
-현재 Backend에는 moderation 결과와 별도 승인 상태가 없다. `ArtworkStatus.ACTIVE`가 업로드 완료와 공개 가능 상태를 동시에 표현하고 있으므로, 이 브랜치에서는 다음을 임시 등록 조건으로 사용한다.
+moderation 결과의 정본은 별도 `moderation_logs`가 아니라 **작품의 최신 `ai_analysis_jobs` 성공 행**으로 확정한다. `ArtworkStatus.ACTIVE`만으로는 AI 분석 연동 전에 만들어진 기존 작품이나 다른 저장 경로를 구분할 수 없으므로 단독 승인 근거로 사용하지 않는다.
 
 ```text
 status == ACTIVE
 AND hidden == false
+AND 최신 ai_analysis_job.status == SUCCEEDED
+AND 최신 ai_analysis_job.moderation_status == ok
+AND 최신 ai_analysis_job.moderation_decision == allow
+AND 최신 ai_analysis_job.mock_result == false
 AND primary style 존재
+AND primary style source == AI
 AND creator wallet 존재
 ```
 
-이 기준은 “유해성 검사를 통과했다”는 것을 실제로 증명하지 못한다. AI moderation이 도입되면 `ACTIVE`만 검사하지 않고 moderation 승인 결과를 필수 조건으로 교체해야 한다.
+태깅 실패 시 사용자 선언 Style을 fallback으로 유지하며 `ACTIVE`가 될 수 있는 현재 정책은 “대표 스타일을 서버가 확정한다”는 온체인 등록 조건을 충족하지 않는다. 따라서 `tagging_status=failed`이거나 대표 STYLE의 source가 `USER`인 작품은 공개될 수 있더라도 WorkRegistry에는 등록하지 않고 후속 재태깅 대상으로 남긴다.
 
-미검수 작품을 영구 기록할 위험을 줄이기 위해 다음 정책을 적용한다.
+기존 `ACTIVE` 작품 중 AI Job이 없는 행도 자동 등록하지 않는다. 필요한 경우 실제 이미지를 다시 분석해 승인 Job과 AI 대표 스타일을 만든 뒤 등록 대상으로 편입한다.
 
-- 운영 환경의 자동 등록 트리거 활성 여부를 설정으로 분리한다.
-- moderation 연동 전에는 기본값을 비활성화한다.
-- local 수동 검증은 실제 등록 조건과 실제 Chain 요청 경로를 사용하되, 화면에 “현재 ACTIVE를 임시 승인 조건으로 사용한다”는 경고를 표시한다.
-- AI moderation이 구현되면 임시 조건과 경고를 제거한다.
+- `AI_ANALYSIS_ENABLED=true`이고 실제 모델 결과인 경우에만 검수 파이프라인을 운영한다.
+- Work registration 자동 트리거는 별도 설정으로 분리하고 기본값은 비활성화한다.
+- local 수동 검증도 위 조건을 우회하지 않고 실제 분석 완료 작품만 사용한다.
+- mock, moderation 실패, review, block 결과는 실제 Chain에 제출하지 않는다.
 
 ## 6. 작품 생성 출처
 
@@ -222,7 +233,9 @@ AND creator wallet 존재
 | `GENERATED` | `generated` | 서비스 Studio가 생성해 Prompt를 서버가 보증할 수 있는 작품 |
 | `UPLOADED` | `uploaded` | 사용자가 외부에서 만든 뒤 업로드한 작품 |
 
-현재 일반 작품 업로드 API로 생성된 기존 작품은 `UPLOADED`로 본다. 향후 AI Studio 저장 흐름은 서버 내부에서 `GENERATED`를 지정하며, 사용자가 일반 업로드 API의 request body로 `GENERATED`를 자진 선택하게 하지 않는다.
+일반 작품 업로드 API로 만든 작품은 `UPLOADED`, `StudioGeneratedArtworkAdapter`가 만든 작품은 `GENERATED`로 서버가 지정한다. 사용자가 일반 업로드 API의 request body로 `GENERATED`를 자진 선택하게 하지 않는다.
+
+현재 Studio adapter는 출처를 저장하지 않고 `ANALYSIS_PENDING + hidden=true` 작품만 만든다. origin 필드 추가와 함께 `GENERATED`를 기록하고 일반 업로드와 동일한 최초 AI 분석 Job을 생성하도록 변경한다. 분석이 성공해도 `hidden=true`인 동안에는 등록하지 않으며, 향후 실제 출품 흐름이 공개 상태로 바꾼 뒤 등록 조건을 다시 평가한다.
 
 DB migration은 기존 행을 `UPLOADED`로 backfill한 뒤 NOT NULL과 CHECK 제약을 적용한다.
 
@@ -289,7 +302,7 @@ metadataURI = s3://{bucket}/{objectKey}
 
 ## 8. 데이터베이스 설계
 
-실제 migration 번호는 220번 MR과 최신 `dev`를 반영한 뒤 다시 확인한다. 이미 적용된 migration 파일은 수정하지 않는다.
+현재 최신 migration은 `V14__create_studio_generate_jobs.sql`이다. 신규 provenance migration은 병합 직전 최신 `dev`와 번호 충돌이 없는지 다시 확인한 뒤 `V15__add_artwork_provenance.sql`로 추가한다. 이미 적용된 migration 파일은 수정하지 않는다.
 
 ### 8.1 artworks 확장
 
@@ -414,7 +427,7 @@ ListenerSubmissionResponse registerWork(WorkRegistrationRequest request);
 
 `app`의 Orchestration은 다음 순서로 동작한다.
 
-1. 작품이 현재 등록 대상인지 확인한다.
+1. 작품과 최신 AI 분석 Job이 현재 등록 대상인지 확인한다.
 2. 창작자 지갑 주소가 연결돼 있는지 확인한다.
 3. content hash와 metadata snapshot을 준비한다.
 4. `WORK_REGISTRATION` Request를 멱등하게 저장한다.
@@ -425,7 +438,7 @@ ListenerSubmissionResponse registerWork(WorkRegistrationRequest request);
 ## 10. 요청 생성과 제출 흐름
 
 ```text
-Artwork upload complete
+Artwork AI analysis succeeds / hidden artwork is published
        |
        | DB commit
        v
@@ -567,13 +580,14 @@ reconciliation은 새 payload를 만들기 전에 기존 Request를 먼저 조�
 기존 `/dev/blockchain-test`에 작품 등록 검증 영역을 추가하는 방안을 사용한다.
 
 - 화면은 local 프로필에서만 열린다.
-- 작품 ID를 입력하면 실제 작품·지갑·스타일·hash 준비 결과를 조회한다.
+- `/dev/auth-test`의 실제 업로드·FastAPI 분석으로 `SUCCEEDED + ACTIVE` 작품을 먼저 만든다.
+- `/dev/blockchain-test`에서 작품 ID를 입력하면 실제 작품·최신 AI Job·지갑·AI 대표 스타일·hash 준비 결과를 조회한다.
 - 실제 Chain 등록 버튼은 경고와 2단계 확인을 거친다.
 - 요청 중 버튼을 비활성화한다.
 - 버튼은 별도 가짜 저장 로직이 아니라 실제 `WorkRegistrationService`를 호출한다.
 - 화면에 PostgreSQL과 MinIO가 변경되고 실제 체인 트랜잭션이 발생한다는 점을 표시한다.
-- 임시 `/dev/**` 업무 API가 필요하면 “moderation trigger 미구현을 대신한다”는 설명과 제거 조건을 코드·문서에 남긴다.
-- AI moderation 운영 trigger가 연결되면 임시 쓰기 API를 제거한다.
+- 분석 승인 조건을 대신하는 임시 `/dev/**` API는 만들지 않는다. local 화면도 실제 `ai_analysis_jobs` 승인 결과를 사용한다.
+- 자동 등록 트리거가 아직 연결되지 않은 구현 중간 단계에만 local 전용 수동 등록 API를 허용한다. 이 API는 실제 `WorkRegistrationService`를 호출하고 자동 트리거 연결과 함께 제거한다.
 
 확인 위치:
 
@@ -621,10 +635,10 @@ MINIO_BUCKET=aicc-artworks
 
 ### 단위 1 — 공통 계약과 저장 필드
 
-- 최신 `dev` 반영 후 공통 코드 재확인
 - WorkRegistry contract 설정 추가
 - 작품 origin, Keccak hash, 온체인 결과 컬럼 migration 및 Entity 반영
 - 기존 작품 `UPLOADED` backfill
+- 일반 업로드·Studio 저장 경로에서 origin 지정
 - 문서와 ERD 반영
 
 수동 확인: migration 적용, 애플리케이션 기동, 기존 작품 조회.
@@ -642,7 +656,8 @@ MINIO_BUCKET=aicc-artworks
 
 - `WorkRegistrationPayload`와 멱등 검증
 - `blockchain_requests` 원자적 insert
-- 작품·지갑·대표 스타일을 조합하는 app Orchestration
+- 작품·최신 AI 승인 Job·지갑·AI 대표 스타일을 조합하는 app Orchestration
+- Studio 생성 작품의 최초 AI 분석 Job 생성 경로 정리
 - 지갑 없음과 등록 조건 미충족 처리
 
 수동 확인: 같은 작품을 두 번 요청해 Request가 한 행만 생기는지 확인.
@@ -693,6 +708,8 @@ MINIO_BUCKET=aicc-artworks
 
 ## 17. 완료 조건
 
+- [ ] 최신 AI Job이 실제 결과로 moderation allow를 확정하고 AI 대표 스타일을 적용한 작품만 등록 대상이 된다.
+- [ ] 일반 업로드와 Studio 생성 작품 모두 최초 AI 분석 Job과 명시적인 origin을 가진다.
 - [ ] 등록 대상 작품만 Work registration Request를 만들 수 있다.
 - [ ] 창작자 지갑이 없으면 0 주소 등록 또는 작품 업로드 롤백이 발생하지 않는다.
 - [ ] 원본 파일 bytes의 Ethereum Keccak-256이 contentHash로 사용된다.
@@ -710,15 +727,18 @@ MINIO_BUCKET=aicc-artworks
 
 ## 18. 미결정 및 후속 사항
 
-### 18.1 moderation 정본
+### 18.1 moderation 정본 — 확정
 
-현재 가장 큰 미결정 사항이다. AI 담당 기능이 합쳐지면 다음 중 실제 정본을 확인해야 한다.
+WorkRegistry 등록 시점의 moderation 정본은 최신 `ai_analysis_jobs` 행으로 사용한다. `ArtworkStatus.ACTIVE`는 공개 상태를 빠르게 거르는 조건이고, 실제 승인 근거는 다음 조합이다.
 
-- Artwork 상태 확장
-- `moderation_logs`의 승인 action
-- AI analysis job의 최종 결과
+- Job `SUCCEEDED`
+- `moderation_status=ok`
+- `moderation_decision=allow`
+- `mock_result=false`
+- `tagging_status=ok`
+- 현재 대표 STYLE `source=AI`
 
-확정 전 운영 자동 등록은 활성화하지 않는다.
+별도 `moderation_logs` 테이블은 이번 기능을 위해 추가하지 않는다. 관리자 수동 검토가 구현되어 `REVIEW_NEEDED` 작품을 승인할 수 있게 되면 관리자 ID·사유·승인 시각을 보존하는 별도 감사 기록과 등록 조건을 후속 설계한다. 그 전에는 `REVIEW_NEEDED` 작품을 온체인에 등록하지 않는다.
 
 ### 18.2 대표 스타일 변경 시점
 
@@ -740,13 +760,13 @@ Prompt가 `PRIVATE` 또는 `FOR_SALE`인 경우 metadata object를 공개하면 
 
 ## 19. 예상 변경 파일
 
-실제 클래스명과 migration 번호는 최신 `dev` 반영 후 확정한다.
+실제 클래스명은 구현 시 기존 모듈 패턴에 맞춰 확정한다. migration은 병합 직전 충돌이 없다면 현재 최신 V14 다음인 V15를 사용한다.
 
 신규 후보:
 
 ```text
 02_Backend/docs/features/work-registry-design.md
-02_Backend/app/src/main/resources/db/migration/V<next>__add_artwork_provenance.sql
+02_Backend/app/src/main/resources/db/migration/V15__add_artwork_provenance.sql
 02_Backend/modules/artwork/src/main/java/.../domain/ArtworkOrigin.java
 02_Backend/modules/artwork/src/main/java/.../service/ArtworkProvenanceService.java
 02_Backend/modules/blockchain/src/main/java/.../application/WorkRegistrationPayload.java
@@ -754,6 +774,7 @@ Prompt가 `PRIVATE` 또는 `FOR_SALE`인 경우 metadata object를 공개하면 
 02_Backend/modules/blockchain/src/main/java/.../application/WorkRegistrationSubmissionService.java
 02_Backend/modules/blockchain/src/main/java/.../client/WorkRegistrationRequest.java
 02_Backend/app/src/main/java/.../blockchain/WorkRegistrationOrchestrationService.java
+02_Backend/app/src/main/java/.../studio/adapter/StudioGeneratedArtworkAdapter.java
 ```
 
 변경 후보:

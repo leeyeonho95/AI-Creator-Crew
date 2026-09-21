@@ -610,6 +610,38 @@ Worker는 매 attempt마다 새로운 GET URL을 발급한다. 이전 URL은 Job
 
 ## 17. 사람이 직접 확인하는 방법
 
+### 17.0 local 목업 페이지로 실제 분석 확인
+
+`02_Backend/.env.example`은 local 검증용으로 `AI_ANALYSIS_ENABLED=true`,
+`ML_READ_TIMEOUT=90s`를 예시로 둔다. 실제 `.env`에도 값을 설정하고 Spring을
+`local` 프로필로 실행한다. 운영 Compose의 `AI_ANALYSIS_ENABLED=false` 기본값은
+자동으로 바꾸지 않는다. Spring의 `ML_INTERNAL_KEY`와 FastAPI의 `INTERNAL_KEY`는
+같은 값을 사용한다. FastAPI의 `/health` 및 Spring에서 발급한 MinIO presigned GET
+URL에 FastAPI가 접근 가능한지도 확인한다.
+
+실제 태깅과 유해성 판정을 함께 보려면 FastAPI를 `MODEL_BACKEND=clip`,
+`TAG_ENGINE=hybrid`로 실행하고, `OLLAMA_URL`에서 `VLM_MODEL`을 제공해야 한다.
+Compose 기본값인 `mock + clip`은 이 검증을 대신하지 못한다. VLM 첫 로딩은
+Spring의 90초 read timeout과 Worker의 2분 lease 전에 미리 워밍업한다.
+긴 추론이 필요한 환경에서는 두 제한 시간을 함께 재설계해야 하며 read timeout만
+늘려서는 안 된다. mock 결과를 공개 승인으로 쓰는 `ML_ALLOW_MOCK_RESULTS=true`는
+실제 유해성 검사 확인용으로 설정하지 않는다.
+
+`http://localhost:8080/dev/auth-test`에서 local 로그인 후 이미지와 현재 API가
+필수로 요구하는 **임시 선언 Style**을 선택해 업로드한다. 화면은 실제
+`POST /api/works` → MinIO PUT → `POST /api/works/{id}/upload-complete` →
+`GET /api/works/{id}/analysis`를 호출한다. 업로드 완료의 `ANALYSIS_PENDING`은
+정상이며, 화면은 최대 10분 동안 3초 간격으로 분석 상태를 조회한다.
+`SUCCEEDED + ACTIVE`만 공개 상세·갤러리에서 확인한다. `REVIEW_NEEDED`와
+`REJECTED`는 분석이 끝난 비공개 판정이다. `FAILED`면 DB의 `error_code`와
+FastAPI 로그를 확인한 뒤 화면에서 수동 재시도한다. 조회 제한이 끝나도 Job은
+취소되지 않으며 `분석 상태 다시 조회`로 확인할 수 있다.
+
+현재 API의 필수 `primaryStyleId`는 AI 성공 시 교체되는 임시 선언값이다.
+사용자 스타일을 완전히 제거하는 정책 변경은 별도 작업이며, 이 목업 검증은
+그 정책이 구현됐음을 증명하지 않는다. 분석 원본·유해성 결과·AI 태그는 아래
+SQL의 `ai_analysis_jobs`, `ai_analysis_job_tags`, `artwork_tags`로 확인한다.
+
 ### 17.1 선행 환경
 
 ```text
