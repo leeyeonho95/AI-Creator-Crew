@@ -1,28 +1,43 @@
 import { toneOf } from '../model/styleTone'
 
-/* 화풍 견본. 그 화풍이 **쓰는 재료**를 작게 그려 둔다.
+/* 화풍 견본. 일곱 화풍은 같은 재질의 이모지형 이미지로 보여준다.
  *
- * ── 색만으로는 안 됐다 ───────────────────────────────────
+ * ── 기호만으로는 안 됐다 ─────────────────────────────────
  *
- * 처음엔 단색 네모를 걸었다. 일곱 개가 구분은 됐는데 **어느 색이 어느
- * 화풍인지가 임의**였다 — 픽셀아트가 왜 초록인지 설명할 길이 없으니
- * 결국 글자를 읽어야 했고, 색은 장식이 됐다.
- *
- * 재료를 그린다. 수채는 번지고, 픽셀아트는 격자로 끊기고, 3D 렌더는 빛을
- * 받는다. **보면 아는 것**을 그려야 색이 이름표 노릇을 한다.
- *
- * ⚠ 글자·이모지로 그리지 않는다. 지면 서체에 없는 글리프는 폭 0으로
- *   떨어져서 빈칸이 된다(슬라이드 화살표에서 겪었다). 전부 SVG 다.
+ * 단색 네모 다음에는 렌즈·붓질·도형을 SVG 로 그렸다. 작게는 잘 읽혔지만
+ * 「애니 눈」인지 「눈 아이콘」인지, 「그래픽」인지 「도형」인지가 모호했다.
+ * 그래서 화풍마다 가장 익숙한 결과물·도구를 같은 3D 이모지 재질로 만든다.
+ * 일러스트는 그림이 완성된 스케치북, 그래픽은 레이아웃이 잡힌 포스터다.
  *
  * ⚠ **이름으로 찾는다.** 화풍 목록은 서버가 주고 id 는 시드가 정한다.
- *   모르는 이름은 무늬 없는 단색으로 떨어진다 — 서버 시드가 아직 옛 8종
- *   이라 이 길이 실제로 쓰인다.
+ *   모르는 이름은 기존 SVG 견본으로 떨어진다.
  */
+
+const STYLE_ICON: Readonly<Record<string, string>> = {
+  사실적: '/vote/style-icons/realistic.png',
+  애니: '/vote/style-icons/anime-v3.png',
+  일러스트: '/vote/style-icons/illustration-v2.png',
+  수채화: '/vote/style-icons/watercolor.png',
+  '3D 렌더': '/vote/style-icons/3d-render.png',
+  그래픽: '/vote/style-icons/graphic-v2.png',
+  픽셀아트: '/vote/style-icons/pixel-art.png',
+}
 
 /** 견본 하나. 48px 안에서 읽혀야 하므로 획을 굵게 잡는다 */
 export function StyleSwatch({ name, className = '' }: { name: string; className?: string }) {
+  const icon = STYLE_ICON[name]
   const tone = toneOf(name)
   const ink = tone.swatch
+
+  if (icon) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`block bg-contain bg-center bg-no-repeat ${className}`}
+        style={{ backgroundImage: `url(${icon})` }}
+      />
+    )
+  }
 
   return (
     <svg
