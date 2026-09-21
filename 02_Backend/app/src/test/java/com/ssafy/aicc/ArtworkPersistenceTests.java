@@ -176,6 +176,7 @@ class ArtworkPersistenceTests {
 				    creator_id,
 				    title,
 				    status,
+				    origin,
 				    image_object_key,
 				    image_content_type,
 				    image_size_bytes,
@@ -183,12 +184,14 @@ class ArtworkPersistenceTests {
 				    image_height,
 				    image_sha256_hash,
 				    upload_expires_at,
-				    upload_completed_at
+				    upload_completed_at,
+				    origin
 				)
 				VALUES (
 				    :creatorId,
 				    'hash test artwork',
 				    'ACTIVE',
+				    'UPLOADED',
 				    :objectKey,
 				    'image/png',
 				    1048576,
@@ -196,7 +199,8 @@ class ArtworkPersistenceTests {
 				    1024,
 				    :imageHash,
 				    CURRENT_TIMESTAMP + INTERVAL '15 minutes',
-				    CURRENT_TIMESTAMP
+				    CURRENT_TIMESTAMP,
+				    'UPLOADED'
 				)
 				RETURNING id
 				""")
