@@ -33,7 +33,7 @@
 - 일반 작품 업로드는 완료 시 `ANALYSIS_PENDING`과 최초 `ai_analysis_jobs`를 같은 트랜잭션에 저장한다.
 - FastAPI 분석 결과와 원본 응답은 `ai_analysis_jobs`에 저장되며, moderation 결과에 따라 작품이 `ACTIVE`, `REVIEW_NEEDED`, `REJECTED`로 전이한다.
 - AI STYLE·SUBJECT·MOOD 결과는 `ai_analysis_job_tags`에 보존되고, 공개 승인된 작품에는 AI STYLE이 최종 대표 STYLE로 적용된다.
-- Studio 생성 결과를 `artworks`에 저장하는 경로가 구현돼 있다. 현재 이 경로는 작품을 `ANALYSIS_PENDING + hidden=true`로 만들지만 최초 AI 분석 Job은 만들지 않는다.
+- Studio 생성 결과는 `GENERATED`, `ANALYSIS_PENDING`, `hidden=true` 작품과 생성 metadata, 최초 AI 분석 Job을 같은 트랜잭션에 저장한다.
 - `blockchain_requests`와 `blockchain_transaction_attempts`가 논리 요청과 실제 트랜잭션 시도를 분리해 저장한다.
 - `BlockchainRequestType.WORK_REGISTRATION`과 `BlockchainReferenceType.ARTWORK`가 이미 정의돼 있다.
 - Listener의 `POST /ops/work/register`와 `WorkRegistry` 컨트랙트가 구현·배포돼 있다.
@@ -56,7 +56,7 @@
 - 현재 저장된 파일 해시는 SHA-256이고, Chain 계약은 Ethereum Keccak-256을 요구한다.
 - 작품에 `generated`와 `uploaded`를 구분하는 정본 필드가 없다.
 - 일반 업로드의 moderation 결과는 구현됐지만, WorkRegistry 등록 조건에서 최신 성공 Job의 `moderation_status=ok`, `moderation_decision=allow`, `mock_result=false`를 검증하는 로직이 없다.
-- Studio 생성 작품은 최초 AI 분석 Job을 만들지 않아 현재 상태로는 검수 완료까지 진행할 수 없다.
+- Studio 생성 작품의 분석 결과는 일반 업로드와 같은 `ai_analysis_jobs` 정본을 사용한다. 다만 출품·공개 전 `hidden=true`이므로 아직 등록 대상은 아니다.
 - 등록 시점의 메타데이터를 고정한 불변 스냅샷과 그 위치가 없다.
 - 공통 Listener Client에는 `/ops/work/register` 호출 메서드가 없다.
 - 공통 receipt 처리는 현재 요청 종류와 무관하게 CrewToken 주소만 기대하므로 `WorkRegistry` 요청을 처리할 수 없다.
@@ -235,7 +235,7 @@ AND creator wallet 존재
 
 일반 작품 업로드 API로 만든 작품은 `UPLOADED`, `StudioGeneratedArtworkAdapter`가 만든 작품은 `GENERATED`로 서버가 지정한다. 사용자가 일반 업로드 API의 request body로 `GENERATED`를 자진 선택하게 하지 않는다.
 
-현재 Studio adapter는 출처를 저장하지 않고 `ANALYSIS_PENDING + hidden=true` 작품만 만든다. origin 필드 추가와 함께 `GENERATED`를 기록하고 일반 업로드와 동일한 최초 AI 분석 Job을 생성하도록 변경한다. 분석이 성공해도 `hidden=true`인 동안에는 등록하지 않으며, 향후 실제 출품 흐름이 공개 상태로 바꾼 뒤 등록 조건을 다시 평가한다.
+Studio adapter는 `GENERATED` 출처와 `ANALYSIS_PENDING + hidden=true` 작품, 생성 metadata, 최초 AI 분석 Job을 함께 저장한다. 분석이 성공해도 `hidden=true`인 동안에는 등록하지 않으며, 향후 실제 출품 흐름이 공개 상태로 바꾼 뒤 등록 조건을 다시 평가한다.
 
 DB migration은 기존 행을 `UPLOADED`로 backfill한 뒤 NOT NULL과 CHECK 제약을 적용한다.
 
@@ -664,6 +664,15 @@ MINIO_BUCKET=aicc-artworks
 - Studio 생성 작품의 최초 AI 분석 Job 생성 경로 정리
 - 지갑 없음과 등록 조건 미충족 처리
 
+구현 완료. AI 결과 트랜잭션이 commit된 뒤 event listener가 실행되며,
+`BLOCKCHAIN_ENABLED=true`와 `WORK_REGISTRATION_ENABLED=true`일 때만 자동 요청 생성을 시도한다.
+provenance 준비 전 읽기 검증과 준비 후 잠금 재검증을 모두 수행하며, 두 검증 사이에 작품이
+숨겨지거나 승인 조건이 바뀌면 Request를 만들지 않는다. Listener HTTP 제출은 다음 단위다.
+
+Studio 생성물은 작품·생성 metadata·revision 1 AI Job을 같은 트랜잭션에서 저장한다.
+Studio 작품은 분석이 성공해도 `hidden=true`이므로 출품으로 공개되기 전에는 Work registration
+Request를 만들지 않는다.
+
 수동 확인: 같은 작품을 두 번 요청해 Request가 한 행만 생기는지 확인.
 
 ### 단위 4 — Listener 제출
@@ -712,8 +721,8 @@ MINIO_BUCKET=aicc-artworks
 
 ## 17. 완료 조건
 
-- [ ] 최신 AI Job이 실제 결과로 moderation allow를 확정하고 AI 대표 스타일을 적용한 작품만 등록 대상이 된다.
-- [ ] 일반 업로드와 Studio 생성 작품 모두 최초 AI 분석 Job과 명시적인 origin을 가진다.
+- [x] 최신 AI Job이 실제 결과로 moderation allow를 확정하고 AI 대표 스타일을 적용한 작품만 등록 대상이 된다.
+- [x] 일반 업로드와 Studio 생성 작품 모두 최초 AI 분석 Job과 명시적인 origin을 가진다.
 - [ ] 등록 대상 작품만 Work registration Request를 만들 수 있다.
 - [ ] 창작자 지갑이 없으면 0 주소 등록 또는 작품 업로드 롤백이 발생하지 않는다.
 - [ ] 원본 파일 bytes의 Ethereum Keccak-256이 contentHash로 사용된다.

@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.Optional;
+import java.util.UUID;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -19,9 +20,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.domain.Artwork;
+import com.ssafy.aicc.artwork.domain.AiAnalysisJob;
+import com.ssafy.aicc.artwork.domain.ArtworkStatus;
 import com.ssafy.aicc.artwork.domain.ArtworkGenerationMetadata;
 import com.ssafy.aicc.artwork.domain.PromptVisibility;
 import com.ssafy.aicc.artwork.repository.ArtworkGenerationMetadataRepository;
+import com.ssafy.aicc.artwork.repository.AiAnalysisJobRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 import com.ssafy.aicc.artwork.service.EthereumKeccak256;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
@@ -56,16 +60,19 @@ class StudioGeneratedArtworkAdapter implements GeneratedArtworkPort {
 	private final ArtworkObjectStorage objectStorage;
 	private final ArtworkRepository artworkRepository;
 	private final ArtworkGenerationMetadataRepository metadataRepository;
+	private final AiAnalysisJobRepository analysisJobs;
 	private final Clock clock;
 
 	StudioGeneratedArtworkAdapter(
 			ArtworkObjectStorage objectStorage,
 			ArtworkRepository artworkRepository,
 			ArtworkGenerationMetadataRepository metadataRepository,
+			AiAnalysisJobRepository analysisJobs,
 			Clock clock) {
 		this.objectStorage = objectStorage;
 		this.artworkRepository = artworkRepository;
 		this.metadataRepository = metadataRepository;
+		this.analysisJobs = analysisJobs;
 		this.clock = clock;
 	}
 
@@ -84,6 +91,7 @@ class StudioGeneratedArtworkAdapter implements GeneratedArtworkPort {
 		if (existing.isPresent()) {
 			// 같은 모델·프롬프트·seed 면 바이트가 같다. uk_artworks_creator_image_hash 가 막으므로
 			// INSERT를 시도해 예외를 잡는 대신 먼저 조회한다 - 예외로 흐르면 트랜잭션이 더러워진다.
+			queueAnalysisIfMissing(existing.get());
 			return new StoredArtwork(existing.get().getId(), true);
 		}
 
@@ -106,7 +114,15 @@ class StudioGeneratedArtworkAdapter implements GeneratedArtworkPort {
 				command.seed(),
 				PromptVisibility.PRIVATE,
 				null));
+		analysisJobs.save(AiAnalysisJob.queue(artwork.getId(), 1, UUID.randomUUID()));
 		return new StoredArtwork(artwork.getId(), false);
+	}
+
+	private void queueAnalysisIfMissing(Artwork artwork) {
+		if (artwork.getStatus() == ArtworkStatus.ANALYSIS_PENDING
+				&& analysisJobs.findByArtworkIdAndRevision(artwork.getId(), 1).isEmpty()) {
+			analysisJobs.save(AiAnalysisJob.queue(artwork.getId(), 1, UUID.randomUUID()));
+		}
 	}
 
 	private StoredObject read(String objectKey) {
