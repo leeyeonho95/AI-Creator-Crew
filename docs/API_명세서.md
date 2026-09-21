@@ -143,12 +143,14 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/works` | 공개 | `style, tags, sort, cursor, limit`. `sort=recent`(기본)·`rating`(20경기↑) |
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 상세 + `isMine` + Rating |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | Presigned URL로 `302` |
+| 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·tx·confirmation·온체인 workId |
 | 구현 | POST | `/api/works` | USER + CSRF | `UPLOAD_PENDING` 생성 + Presigned PUT(15분) |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ACTIVE` 전이. 멱등 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ANALYSIS_PENDING` 전이와 AI Job 생성. 멱등 |
 | 예정 | GET | `/api/users/me/works` | USER | 내 작품과 분석 상태 |
 | 예정 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |
-| 예정 | GET | `/api/works/{workId}/analysis` | 소유자 | AI 분석 job 상태와 태그 |
+| 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 AI 분석 job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최종 실패 Job에 새 revision 생성. `202` 반환 |
 
 업로드는 3단계다. `POST /api/works` → 브라우저가 Presigned URL로 직접 `PUT` →
 `POST /api/works/{workId}/upload-complete`. 서버에 multipart를 보내지 않는다.
@@ -196,7 +198,7 @@ DAILY_REWARD_CAP_EXCEEDED | REWARD_FAILED | REWARD_STATUS_UNKNOWN | null`이며,
 | Path | 용도 |
 | --- | --- |
 | `GET /dev/auth-test` | 로그인·닉네임·작품 업로드 수동 검증 |
-| `GET /dev/blockchain-test` | MetaMask 지갑 연결과 가입 보상 흐름 |
+| `GET /dev/blockchain-test` | MetaMask 지갑 연결, 가입 보상과 실제 작품 provenance 조회 |
 | `GET /dev/play-test` | 실제 `/api/play/**` 투표→완료→보상 파이프라인 |
 
 운영 profile에는 경로 자체가 등록되지 않는다.
@@ -268,9 +270,9 @@ BE가 `Tag` 테이블을 채우고 편집 화면을 그릴 때 쓰는 전부다.
 
 | 축 | 개수 | 용도 | 상한 | 편집 |
 | --- | ---: | --- | --- | --- |
-| `style` 화풍 | 8 | 월드컵 매칭 | 1개 · 최소 1개 필수 | **불가** |
-| `subject` 주제 | 9 | 추천 | 5개 | 가능 |
-| `mood` 분위기 | 0 | 추천 | 2개 | 가능 (어휘 보류) |
+| `style` 화풍 | 7 | 월드컵 매칭 | 1개 · 최소 1개 필수 | **불가** |
+| `subject` 주제 | 상위 9·하위 23 | 추천 | 상위 2개·하위 2개 | 가능 |
+| `mood` 분위기 | 9 | 추천 | 2개 | 가능 |
 | 유해 | 2 | 게이트 | — | 불가 · 비공개 |
 
 **`editable=false`인 축은 편집 화면에 띄우면 안 된다.** 화풍은 매칭 기준이라
@@ -283,13 +285,15 @@ BE가 `Tag` 테이블을 채우고 편집 화면을 그릴 때 쓰는 전부다.
 | 필드 | 위치 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `file` | form | 택1 | 이미지 binary. **테스트용** |
-| `image_url` | form | 택1 | MinIO 등의 이미지 주소. **기본 경로** |
+| `image_url` | form | 택1 | 외부 AI 서버에서도 접근 가능한 public presigned URL. **기본 경로** |
 | `artwork_id` | form | 아니오 | 응답에 그대로 echo |
 | `_fail` | query | 아니오 | `tagging` \| `moderation`. BE 오류 경로 테스트용 |
 | `_delay_ms` | query | 아니오 | 0~60000. 지연 강제 |
 
 `file`과 `image_url` 중 하나는 반드시 있어야 한다. 업로드로 받으면 같은 이미지가
 망을 두 번 흐르므로 **`image_url`이 기본**이다.
+
+`http://minio:9000/...` 같은 Docker 내부 주소는 외부 GPU 서버에서 접근할 수 없다. 처음부터 nginx를 통해 노출되는 `MINIO_PUBLIC_ENDPOINT` 기반의 짧은 TTL presigned GET URL을 전달한다.
 
 **200**
 
@@ -306,10 +310,15 @@ BE가 `Tag` 테이블을 채우고 편집 화면을 그릴 때 쓰는 전부다.
   "moderation": { "status": "ok", "decision": "allow",
                   "scores": { "sexual": 0.02, "violence": 0.11 }, "flags": [] },
   "model": { "tagger": "openai/clip-vit-large-patch14", "moderator": "none" },
+  "free_tags": [],
+  "free_parent": null,
+  "free_tags_en": [],
   "elapsed_ms": 680,
   "mock": false
 }
 ```
+
+`free_tags_en`은 자유 태그 번역 문제를 진단하는 필드다. Backend는 DTO로 수신하지만 별도 검색·Tag 테이블에는 저장하지 않고 원본 분석 응답에만 보존한다. 픽셀 아트의 정식 vocabulary code는 `style-9`이며 빠진 `style-7`, `style-8`을 재사용하지 않는다.
 
 | 오류 | 조건 |
 | ---: | --- |
@@ -463,7 +472,7 @@ Spring이 내부망에서 직접 호출한다. nginx를 거치지 않으므로 `
 | POST | `/ops/reward/game` | Spring | 미배선 (안목 게임 미구현) |
 | POST | `/ops/season/seal` | Spring | 미배선 |
 | POST | `/ops/checkpoint/seal` | Spring | 미배선 |
-| POST | `/ops/work/register` | Spring | 미배선 |
+| POST | `/ops/work/register` | Spring | `RestChainListenerClient` |
 | POST | `/ops/mentoring/release` | Spring | 미배선 |
 | GET | `/ops/tx/{txHash}` | 내부 운영 | — |
 | POST | `/internal/chain/confirmed` | **listener → Spring** | **미구현** — §6 |

@@ -4,9 +4,6 @@ import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { useStudioModels } from '@/features/studio/api/queries'
-import { useCreations } from '@/features/studio/api/mutations'
-/* ⚠️ **위 줄과 합치지 않는다.** dev 가 `HistoryStrip` 을 걷어내면서 저 import 를
-   통째로 지웠다. 한 줄로 합쳐두면 「저쪽은 삭제, 이쪽은 수정」이 되어 충돌한다 */
 import type { GenerateInput } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
 import { StudioGate } from '@/features/studio/ui/StudioGate'
@@ -14,7 +11,6 @@ import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
 import { PromptBar } from '@/features/studio/ui/PromptBar'
 import { Canvas } from '@/features/studio/ui/Canvas'
-import { HistoryStrip } from '@/features/studio/ui/HistoryStrip'
 import { CoachToggle } from '@/features/coach/ui/CoachToggle'
 import { CoachPanel } from '@/features/coach/ui/CoachPanel'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
@@ -75,7 +71,6 @@ export default function StudioCreatePage() {
   const { me } = useSession()
   const navigate = useNavigate()
   const models = useStudioModels()
-  const creations = useCreations()
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
@@ -358,8 +353,6 @@ export default function StudioCreatePage() {
 
             {/* 지갑은 여기서 처음 필요해진다. 가입 때가 아니다 */}
             <WalletNotice wallet={gen.wallet} />
-
-            <HistoryStrip items={creations.data ?? []} onReuse={setPrompt} />
 
             {/* 막혔을 때 나갈 길. 잔액이 모자라면 벌러 갈 수 있어야 한다 */}
             <div className="flex justify-center gap-5 text-sm">

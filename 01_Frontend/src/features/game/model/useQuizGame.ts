@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { request } from '@/shared/api/client'
@@ -31,10 +31,15 @@ export interface QuizGame<Q, A extends GameTally> {
   stage: Stage
   quiz: Q | null
   answer: A | null
+  /** 내가 고른 보기. 화면이 「내가 이걸 골랐다」를 표시하려면 있어야 한다.
+   *  결과와 같이 낡는다 — 다음 문제가 오면 null */
+  pickedId: string | null
   /** 지금까지 맞힌 수 */
   correctCount: number
   earned: number
   total: number
+  /** 두고 온 판이 있다. 시작 화면 단추가 「이어하기」가 된다 */
+  resumable: boolean
   /** 판을 연다. `ready` 에서만 뜻이 있다 */
   begin: () => void
   /** 다음 문제를 받아오는 중. **이때 「다음 문제」를 또 누를 수 있으면 안 된다** */
@@ -114,12 +119,21 @@ export function useQuizGame<Q, A extends GameTally>({
   const [step, setStep] = useState(0)
   /** 채점 결과. **어느 문제의 결과인지 같이 들고 있는다** — 다음 문제가
    *  도착하는 순간 저절로 낡아서 화면이 알아서 넘어간다 */
-  const [graded, setGraded] = useState<{ quizId: string; data: A } | null>(null)
+  const [graded, setGraded] = useState<{ quizId: string; picked: string; data: A } | null>(null)
   /** 맞힌 수·번 토큰은 판 전체 누계다. 문제가 바뀌어도 남는다 */
   const [tally, setTally] = useState<GameTally | null>(null)
   const [finished, setFinished] = useState(false)
-  /** 보던 판이 있으면 묻지 않고 이어간다 */
-  const [started, setStarted] = useState(() => readSaved(kind) !== null)
+  /* 보던 판이 있어도 **바로 이어가지 않는다.**
+   *
+   * 전에는 저장된 판이 있으면 시작 화면을 건너뛰고 곧장 이어갔다. 그런데
+   * 판이 도는 중에 다른 탭으로 가면 「그만둘까요」를 묻게 되면서(`LeaveGuard`)
+   * 나가는 것이 의도된 행동이 됐다. 의도해서 나간 사람을 다음에 들어올 때
+   * 말없이 판 한가운데로 되돌려 놓으면 그게 더 놀랍다.
+   *
+   * 시작 화면을 한 번 보여주고, 단추만 「이어하기」로 바꾼다. */
+  const [started, setStarted] = useState(false)
+  /** 두고 온 판이 있나. 시작 화면의 단추 이름이 이걸로 갈린다 */
+  const resumable = readSaved(kind) !== null && !started
 
   const game = useQuery({
     queryKey: ['game', kind, round],
@@ -164,8 +178,8 @@ export function useQuizGame<Q, A extends GameTally>({
         method: 'POST',
         body: { workId: choiceId },
       }),
-    onSuccess: (a) => {
-      if (quizId) setGraded({ quizId, data: a })
+    onSuccess: (a, choiceId) => {
+      if (quizId) setGraded({ quizId, picked: choiceId, data: a })
       setTally(a)
       // 번 만큼 잔액이 늘었다. 네브바가 같이 바뀌어야 한다
       void qc.invalidateQueries({ queryKey: meQueryKey })
@@ -173,7 +187,37 @@ export function useQuizGame<Q, A extends GameTally>({
   })
 
   /** 지금 화면에 있는 문제의 결과만 보여준다. 다음 문제가 오면 null 이 된다 */
-  const answer = graded && graded.quizId === quizId ? graded.data : null
+  const current = graded && graded.quizId === quizId ? graded : null
+  const answer = current?.data ?? null
+
+  /* 서버가 「끝난 게임입니다」로 닫았는데 **성적을 들고 있지 않은** 경우.
+   *
+   * 끝까지 풀고 「결과 보기」를 안 누른 채 나갔다가 돌아오면 이렇게 된다 —
+   * 저장된 판 번호는 남아 있고(그 버튼을 눌러야 지운다) 서버 쪽 판은 이미
+   * 끝나 있다.
+   *
+   * **여기서 결과 화면을 그리면 0점이라고 거짓말을 한다.** 맞힌 수와 번
+   * 토큰은 페이지가 들고 있던 값이라 다시 들어오면 비어 있는데, 화면은
+   * 그걸 그대로 `0 / 5`·`+0 T` 로 그린다. 실제로는 3개를 맞히고 15 T 를
+   * 벌었을 수도 있다(토큰은 문제마다 바로 적립되므로 지갑에는 들어 있다).
+   *
+   * 모르는 값을 지어내지 않는다. 저장된 판을 버리고 시작 화면으로 돌린다.
+   *
+   * 🟡 제대로 된 답은 **서버에 그 판의 성적을 물어보는 것**이다. 그 창구가
+   *    아직 없다 — BE 요청 건(2026-09-19). 생기면 여기서 받아서 보여준다. */
+  const staleGame = quiz.isError && tally === null
+
+  useEffect(() => {
+    if (!staleGame) return
+    writeSaved(kind, null)
+    setStarted(false)
+    /* ⚠ **저장소만 비우면 모자란다.** 판 번호는 `['game', kind, round]`
+       쿼리에도 들어 있고 그쪽은 `staleTime: Infinity` 라 안 지워진다.
+       그대로 두면 다시 「시작하기」를 눌러도 같은 번호를 캐시에서 꺼내
+       또 끝난 게임을 받고 곧바로 여기로 돌아온다 — 버튼이 먹통이 된다.
+       번호를 올리면 열쇠가 바뀌어 새 판을 만든다 */
+    setRound((r) => r + 1)
+  }, [staleGame, kind])
 
   const stage: Stage = !started
     ? 'ready'
@@ -188,12 +232,15 @@ export function useQuizGame<Q, A extends GameTally>({
             ? 'empty'
             : answer
               ? 'revealed'
-              : // 서버가 「끝난 게임입니다」로 닫았다
-                quiz.isError
-                ? 'done'
-                : quiz.data
-                  ? 'asking'
-                  : 'loading'
+              : staleGame
+                ? // 끝난 판인데 성적을 모른다. 위 효과가 시작 화면으로 돌린다
+                  'ready'
+                : // 서버가 「끝난 게임입니다」로 닫았고 성적은 들고 있다
+                  quiz.isError
+                  ? 'done'
+                  : quiz.data
+                    ? 'asking'
+                    : 'loading'
 
   /* 화면의 버튼이 열려 있는 조건과 **똑같이** 막는다. 여기서만 따로
      판단하면 버튼은 눌리는데 아무 일도 안 일어나는 상태가 생긴다 */
@@ -221,13 +268,20 @@ export function useQuizGame<Q, A extends GameTally>({
     setStep((s) => s + 1)
   }, [busy, tally, kind])
 
+  /* 「한 판 더」.
+   *
+   * **곧바로 새 판을 열지 않고 시작 화면으로 돌린다.** 판을 여는 순간 서버에
+   * 게임이 하나 만들어지는데, 결과를 보고 단추를 누른 사람이 그걸 원한 건지는
+   * 아직 모른다 — 몇 문제인지·얼마를 버는지 다시 보고 누르는 게 순서다.
+   * 들어오자마자 판을 안 여는 것과 같은 이유다. */
   const restart = useCallback(() => {
     writeSaved(kind, null)
-    setStarted(true)
+    setStarted(false)
     setGraded(null)
     setTally(null)
     setStep(0)
     setFinished(false)
+    // 열쇠를 바꿔야 `queryFn` 이 저장된 판을 안 보고 새로 만든다
     setRound((r) => r + 1)
   }, [kind])
 
@@ -235,9 +289,12 @@ export function useQuizGame<Q, A extends GameTally>({
     stage,
     quiz: quiz.data ?? null,
     answer,
+    pickedId: current?.picked ?? null,
     correctCount: tally?.correctCount ?? 0,
     earned: tally?.totalEarned ?? 0,
     total,
+    /** 두고 온 판이 있으면 그 판을, 없으면 새 판을 연다 */
+    resumable,
     begin: () => setStarted(true),
     busy,
     pick,

@@ -57,7 +57,7 @@ export default function WorkReportPage() {
           <img
             src={r.thumbUrl}
             alt={`작품 ${r.workId}`}
-            className="size-14 rounded-sm bg-sunken object-cover"
+            className="size-14 rounded-sm bg-sunken object-contain"
           />
         </Link>
         <div className="min-w-0">
@@ -71,13 +71,6 @@ export default function WorkReportPage() {
             </span>
           </p>
         </div>
-
-        {/* 20경기로 단정적인 문구를 쓰면 과신이다 */}
-        {r.lowSample && (
-          <p className="ml-auto rounded-sm bg-sunken px-3 py-1.5 text-xs text-ink-2">
-            표본이 적어 참고용입니다 · 50경기부터 안정됩니다
-          </p>
-        )}
       </div>
 
       {!r.analyzed ? (
@@ -407,7 +400,7 @@ function Thumb({
     <img
       src={opponent.thumbUrl}
       alt=""
-      className={`${box} shrink-0 rounded-sm bg-sunken object-cover`}
+      className={`${box} shrink-0 rounded-sm bg-sunken object-contain`}
       loading="lazy"
     />
   )

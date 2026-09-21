@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { Frame } from '@/shared/ui/Frame'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMentorInbox, useRespondToRequest } from '@/features/mentor/api/queries'
-import { SentRequests } from '@/features/mentor/ui/SentRequests'
 import type { MentoringRequest } from '@/shared/api/schema'
 
 /* SC-21 받은 요청함. 멘토 입장이다.
@@ -130,14 +130,19 @@ function Detail({ req, styleName }: { req: MentoringRequest; styleName: string }
         <p className="ml-auto font-mono text-sm tabular-nums text-ink">{req.price} T</p>
       </div>
 
-      <div className="flex gap-4">
+      {/* **그림과 질문이 한눈에 들어와야 한다.** 128px 짜리 썸네일을 글
+          옆에 붙여 놨었는데, 답을 쓰려면 결국 작품 상세를 새 탭으로 열어야
+          했다. 멘토링은 그림을 보고 답하는 일이다 — 액자를 제 크기로 건다 */}
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
         {req.work && (
-          <Link to={to.work(req.work.workId)} className="shrink-0">
-            <img
-              src={req.work.thumbUrl}
-              alt={`작품 ${req.work.workId}`}
-              className="size-32 rounded-sm bg-sunken object-cover transition hover:opacity-90"
-            />
+          <Link to={to.work(req.work.workId)} className="group block">
+            <Frame size="wall" className="aspect-[4/3] w-full">
+              <img
+                src={req.work.thumbUrl}
+                alt={`작품 ${req.work.workId}`}
+                className="size-full object-contain transition duration-200 group-hover:scale-[1.02]"
+              />
+            </Frame>
           </Link>
         )}
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{req.question}</p>
@@ -178,10 +183,8 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="mx-auto max-w-5xl space-y-6">
       {children}
 
-      {/* 보낸 것은 받은 것 아래에 둔다. 받은 요청은 72시간 시계가 돌아서
-          먼저 봐야 하고, 보낸 것은 기다리는 쪽이라 급하지 않다.
-          요청이 없으면 이 블록은 아예 안 나온다 */}
-      <SentRequests />
+      {/* 보낸 요청은 여기 없다. `/mentor/sent` 로 갈라놨다 —
+          받는 쪽과 보내는 쪽은 하는 일이 다르다 */}
     </div>
   )
 }

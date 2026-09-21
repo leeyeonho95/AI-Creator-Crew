@@ -122,6 +122,76 @@ services:
         && mc mb --ignore-existing "local/$${MINIO_BUCKET}"
         && echo "버킷 준비됨: $${MINIO_BUCKET}"
 
+  # GPU 작업 큐.
+  #
+  # 2026-09-20 까지 EC2 **호스트에 직접 설치**(3.12.1)돼 있었고 저장소에는 아무 기록이 없었다.
+  # 서버를 다시 세우면 통째로 사라지는 상태였다. 여기로 옮긴다.
+  #
+  # **백엔드가 닿으려면 컨테이너여야 한다.** 호스트 브로커는 127.0.0.1:5672 에 묶여 있어
+  # 컨테이너 안에서 닿지 못한다(.claude/CLAUDE.md 의 루프백 함정). 서비스로 두면
+  # backend 가 rabbitmq:5672 로 붙는다.
+  #
+  # GPU 서버는 SSH 터널로 EC2 의 127.0.0.1:5672 를 본다. 아래 ports 가 그 자리를
+  # 그대로 채우므로 **터널 설정은 바꿀 필요가 없다.**
+  #
+  # ⚠️ hostname 을 고정하는 것이 중요하다. RabbitMQ 는 데이터 디렉터리를 노드 이름
+  #    (rabbit@<호스트명>)으로 만든다. 컨테이너를 재생성할 때마다 호스트명이 바뀌면
+  #    **빈 노드로 새로 뜨고 큐가 사라진다.**
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      # rabbitmq-init 이 같은 쿠키로 노드에 붙는다. 다르면 rabbitmqctl 이 거부된다.
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      TZ: Asia/Seoul
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # GPU 워커 계정과 권한. 한 번 돌고 끝난다. minio-init 과 같은 방식이다.
+  #
+  # ⚠️ write 를 '^gpu_' 로만 주면 발행이 전부 막힌다. 기본 exchange 로 보낼 때
+  #    RabbitMQ 는 큐가 아니라 **amq.default exchange 의 write** 를 검사한다.
+  #    거부 메시지가 `write access to exchange 'amq.default' refused` 로 나와
+  #    큐 권한 문제로 오인하기 쉽다. GPU 팀이 실제로 한 번 밟은 함정이다.
+  #
+  # 큐는 여기서 만들지 않는다. 선언은 Spring 이 한다 — 양쪽이 다른 인자로 선언하면
+  # 406 PRECONDITION_FAILED 가 나고 워커가 재접속 루프에 빠진다.
+  rabbitmq-init:
+    image: rabbitmq:3.13-management-alpine
+    profiles: ["init"]
+    restart: "no"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      GPU_WORKER_USER: ${GPU_WORKER_USER}
+      GPU_WORKER_PASSWORD: ${GPU_WORKER_PASSWORD}
+    # ⚠️ 모든 줄의 들여쓰기가 같아야 한다.
+    #    YAML folded scalar(>-)는 **더 깊게 들여쓴 줄의 줄바꿈을 보존한다.**
+    #    한 줄이라도 더 들여쓰면 거기서 명령이 끊기고, 이어지는 `|| ...` 가
+    #    줄 맨 앞에 와서 /bin/sh: syntax error: unexpected "||" 가 난다.
+    #    실제로 그렇게 짰다가 배포가 멈췄다. 접힌 결과가 1줄인지 확인할 것:
+    #      python -c "import yaml;print(yaml.safe_load(open('docker-compose.yml'))
+    #        ['services']['rabbitmq-init']['entrypoint'][-1].count(chr(10)))"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        rabbitmqctl -n rabbit@rabbitmq await_startup
+        && ( rabbitmqctl -n rabbit@rabbitmq add_user "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" || rabbitmqctl -n rabbit@rabbitmq change_password "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" )
+        && rabbitmqctl -n rabbit@rabbitmq set_permissions -p / "$${GPU_WORKER_USER}" '^gpu_' '^(gpu_.*|amq[.]default)$$' '^gpu_'
+        && echo "GPU 워커 계정 준비됨: $${GPU_WORKER_USER}"
+
   # ---------------------------------------------------------------- 애플리케이션
   # build 컨텍스트는 이 파일 기준 상대 경로다.
   # 배포 시에는 /srv/a302/<env>/ 에서 image: 만 써서 올리므로 컨텍스트가 없어도 된다.
@@ -175,6 +245,28 @@ services:
       MINIO_SECRET_KEY: ${MINIO_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
       ML_BASE_URL: http://ml:8000
+
+      # GPU 작업 큐. 이름은 02_Backend 의 application.yml 이 선언한 것을 따른다.
+      #
+      # host 는 컨테이너 네트워크의 서비스 이름이다. 기본값이 localhost 라
+      # 주입하지 않으면 컨테이너가 자기 자신의 5672 를 보다 실패한다.
+      #
+      # 큐 이름은 환경별로 다르다(오버라이드 참조). dev·prod 가 한 브로커를 쓰지
+      # 않더라도 GPU 서버는 하나뿐이라, 이름까지 같으면 나중에 두 스택의 결과가
+      # 서로에게 배달된다. 처음부터 갈라둔다.
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: /
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
+      ML_READ_TIMEOUT: ${ML_READ_TIMEOUT:-30s}
+      ML_ALLOW_MOCK_RESULTS: ${ML_ALLOW_MOCK_RESULTS:-false}
+      AI_VOCABULARY_SYNC_ENABLED: ${AI_VOCABULARY_SYNC_ENABLED:-true}
+      AI_VOCABULARY_SYNC_DELAY: ${AI_VOCABULARY_SYNC_DELAY:-6h}
+      AI_VOCABULARY_INITIAL_DELAY: ${AI_VOCABULARY_INITIAL_DELAY:-1m}
       # 이름이 JWT_SECRET 에서 바뀌었다. application.yml 의
       #   aicc.security.jwt.secret-base64: ${JWT_SECRET_BASE64:}
       # 를 채우는 값이고, prod 프로파일에서는 없으면 기동이 실패한다.
@@ -185,6 +277,11 @@ services:
       # Spring의 블록체인 Client는 기본적으로 비활성화되어 있으므로 배포 환경에서 명시적으로 켠다.
       # listener 쓰기 요청은 Docker 내부 서비스명으로만 접근하고, receipt는 공개 HTTP RPC에서 조회한다.
       BLOCKCHAIN_ENABLED: ${BLOCKCHAIN_ENABLED:-true}
+      WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-true}
+      WORK_REGISTRATION_SUBMISSION_DELAY: ${WORK_REGISTRATION_SUBMISSION_DELAY:-5s}
+      WORK_REGISTRATION_SUBMISSION_BATCH_SIZE: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:-10}
+      WORK_REGISTRATION_RECONCILIATION_DELAY: ${WORK_REGISTRATION_RECONCILIATION_DELAY:-1m}
+      WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:-20}
       CHAIN_LISTENER_BASE_URL: http://chain-listener:3000
       CHAIN_RPC_URL: ${CHAIN_RPC_URL}
       CHAIN_ID: ${CHAIN_ID}
@@ -275,6 +372,7 @@ services:
       # (dev 1500M · prod 2G)에 걸려 죽고, 배포 Verify 가 실패해 자동 롤백된다.
       # AI 서버 배포처가 정해지면 ML_BACKEND=clip 으로 켠다.
       MODEL_BACKEND: ${ML_BACKEND:-mock}
+      INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
       # 엔진. clip = CLIP 만 · hybrid = CLIP 축 + VLM 하위·유해
       #
       # ⚠️ 기본을 hybrid 로 두면 안 된다. hybrid 는 ollama 에 VLM(6GB)이 떠 있어야
@@ -283,7 +381,6 @@ services:
       #    AI 서버에 VLM 을 올린 뒤 ML_ENGINE=hybrid 로 켠다 — 코드는 안 바뀐다.
       TAG_ENGINE: ${ML_ENGINE:-clip}
       OLLAMA_URL: ${OLLAMA_URL:-http://localhost:11434}
-      INTERNAL_KEY: ${INTERNAL_KEY}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}
@@ -311,10 +408,17 @@ services:
       TZ: Asia/Seoul
 
   chain-listener:
-    # profiles 가 붙은 서비스는 `compose up` 의 기본 대상에서 빠진다.
-    # 되살릴 때는 이 두 줄을 지우고 lib.sh 의 APP_SERVICES 에 다시 넣는다.
-    # 사유는 scripts/lib.sh 의 APP_SERVICES 주석 참조.
-    profiles: ["chain"]
+    # 2026-09-16 에 profiles: ["chain"] 으로 배포에서 뺐다가 되살렸다.
+    #
+    # 뺀 이유는 .env 의 ADMIN_PRIVATE_KEY 가 0xchange-me 였기 때문이다.
+    # 리스너는 0x + 64자리 hex 가 아니면 기동 중에 죽고(src/config.js 의 privateKey()),
+    # 그러면 Verify 가 실패해 **이 서비스 하나 때문에 전체가 롤백**됐다.
+    # 키를 채운 뒤 lib.sh 의 APP_SERVICES 에는 다시 넣었는데 이 줄만 남아 있었다.
+    #
+    # 그 상태로도 돌긴 했다 — compose v2 는 이름으로 직접 지정한 서비스의 profile 을
+    # 자동으로 켜고, deploy.sh 가 `up -d --no-deps chain-listener` 로 이름을 주기 때문이다.
+    # 하지만 `--base` 처럼 이름 없이 부르는 경로에서는 빠지고, compose 버전 동작에
+    # 기대는 것이라 조용히 달라질 수 있었다.
     image: a302/chain-listener:${LISTENER_TAG:-current}
     build:
       context: ../03_Chain/listener
@@ -353,3 +457,4 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
+  rabbitmqdata:

@@ -113,6 +113,11 @@ Frontend는 상태 코드를 그대로 노출하지 않고 화면 맥락에 맞�
 {"prompt":{"visibility":"for_sale","text":null,"model":null,"price":"1000000000000000000"}}
 ```
 
+`GET /api/works/{workId}/provenance`는 공개 작품의 WorkRegistry 진행 상태를 제공한다.
+`SUBMITTED`는 Listener가 트랜잭션을 받은 상태일 뿐 최종 성공이 아니다. Frontend는
+`status=CONFIRMED`와 `onchainWorkId`를 함께 확인한 경우에만 온체인 등록 완료로 표시한다.
+`onchainWorkId`, hash, token 단위 값은 JavaScript `number`로 변환하지 않고 문자열로 보존한다.
+
 ## Artwork Presigned upload
 
 Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 3단계를 수행한다.
@@ -125,7 +130,7 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
    → 브라우저가 requiredHeaders를 포함해 MinIO/S3에 직접 업로드
 
 3. POST /api/works/{workId}/upload-complete
-   → Backend가 객체와 이미지 조건을 검증하고 ACTIVE로 전환
+   → Backend가 객체와 이미지 조건을 검증하고 ANALYSIS_PENDING으로 전환
 ```
 
 PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/upload-url`을 호출해 같은 작품과 object key의 URL을 다시 발급받는다. 이때 `POST /api/works`를 다시 호출해 새 Pending 작품을 만들지 않는다. PUT은 성공했지만 완료 요청만 늦어진 경우에는 URL을 재발급하지 않고 기존 `upload-complete`를 그대로 호출할 수 있다.
@@ -147,10 +152,10 @@ PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/u
 }
 ```
 
-Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. 완료 응답은 실제 Storage 객체에서 검증한 값을 사용한다.
+Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. 완료 응답은 실제 Storage 객체에서 검증한 값을 사용한다. `ANALYSIS_PENDING`은 업로드가 접수되어 비동기 AI 분석을 기다리는 상태이며, 공개 완료 상태인 `ACTIVE`가 아니다.
 
 ```json
-{"data":{"workId":"201","status":"ACTIVE","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
+{"data":{"workId":"201","status":"ANALYSIS_PENDING","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
 ```
 
 지원 파일은 PNG/JPEG/WebP, 최대 10MB, 짧은 변 1024px 이상이다.
@@ -162,7 +167,7 @@ Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presign
 | `/api/me` | `/api/users/me` |
 | 사용자 지갑 저장 mock | `PATCH /api/users/me/wallet` |
 | `/api/artworks` 또는 기존 `/api/works` mock | `/api/works` 실제 계약으로 통일 |
-| `/api/me/works` | 내 작품 API 구현 시 `/api/users/me/works`로 확정 |
+| `/api/me/works` | 구현된 `/api/users/me/works` 사용. 숨김 변경은 `POST /api/users/me/works/{workId}/hidden` |
 | `POST /api/auth/oauth/{provider}` | `GET /api/auth/{provider}/login`으로 브라우저 이동 |
 | multipart `/api/studio/upload` | 위 Presigned 3단계 업로드 |
 | `/api/rank/*` | Rating/Ranking 구현 시 최종 경로 확정 |

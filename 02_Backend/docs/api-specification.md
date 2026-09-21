@@ -130,9 +130,12 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works` | 공개 | 공개 작품 목록. `sort=recent`(기본) 또는 `sort=rating`(경기 20회 이상만) |
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부. Rating·경기 수·승률·스타일 순위 포함(커밋 7-5) |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
+| 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·트랜잭션·컨펌 및 온체인 workId 조회 |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 작품 활성화 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증, `ANALYSIS_PENDING` 전이와 AI Job 생성 |
+| 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 분석 Job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
@@ -348,10 +351,38 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 | GET | `/api/works` | `style`, `tags`, `sort`, `cursor`, `limit` 선택 | 공개 작품 cursor 페이지 |
 | GET | `/api/works/{workId}` | 없음 | 작품 상세. 로그인 Cookie가 있으면 `isMine` 계산 |
 | GET | `/api/works/{workId}/download` | 없음 | 원본 다운로드 Presigned URL로 `302` redirect |
+| GET | `/api/works/{workId}/provenance` | 없음 | 작품 hash, WorkRegistry 요청·트랜잭션·온체인 확정 상태 |
 
 `GET /api/works`는 현재 `sort=recent`만 지원하며 기본 `limit=20`, 허용 범위는 1~100이다. `tags`는 쉼표로 구분하고 최대 10개까지 지정할 수 있다. 응답은 `items`, `nextCursor`, `hasNext`, `total`을 포함한다.
 
 상세 조회는 `ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. Prompt는 공개 범위에 따라 `public`, `for_sale`, `private` 형태로 제한하며 객체 저장소 key는 노출하지 않는다. `for_sale`의 `prompt.price`는 JavaScript 안전 정수 범위를 넘을 수 있으므로 양의 정수 문자열로 반환한다.
+
+#### `GET /api/works/{workId}/provenance`
+
+공개 중인 작품의 원본·메타데이터 hash와 WorkRegistry 등록 진행 상태를 반환한다. 등록 요청이
+아직 없으면 `status`는 `NOT_REQUESTED`이고 요청·트랜잭션 필드는 `null`이다. Listener의 202를
+받은 `SUBMITTED`는 온체인 확정이 아니며, `CONFIRMED`이면서 `onchainWorkId`와
+`onchainConfirmedAt`이 있어야 최종 등록 완료다.
+
+```json
+{
+  "data": {
+    "workId": "12",
+    "origin": "uploaded",
+    "contentHash": "0x...",
+    "metadataHash": "0x...",
+    "metadataUri": "s3://aicc-artworks/works/12/metadata-v1.json",
+    "requestId": "work:register:12",
+    "status": "CONFIRMED",
+    "txHash": "0x...",
+    "contractAddress": "0x...",
+    "blockNumber": 1234,
+    "confirmationCount": 3,
+    "onchainWorkId": "7",
+    "onchainConfirmedAt": "2026-09-21T12:00:00Z"
+  }
+}
+```
 
 #### `POST /api/works`
 
@@ -387,19 +418,43 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `POST /api/works/{workId}/upload-complete`
 
-작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ACTIVE`로 전환한다. 같은 요청을 이미 활성화된 작품에 다시 보내면 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
+작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ANALYSIS_PENDING`으로 전환하고 최초 AI 분석 Job을 같은 DB 트랜잭션에서 생성한다. FastAPI 분석은 후속 Worker가 비동기로 수행하므로 이 응답은 분석 완료를 의미하지 않는다. 같은 완료 요청을 다시 보내면 Job을 추가 생성하지 않고 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
 
 ```json
 {
   "data": {
     "workId": "15",
-    "status": "ACTIVE",
+    "status": "ANALYSIS_PENDING",
     "mediumUrl": "https://storage.example/presigned-get",
     "width": 1536,
     "height": 1536
   }
 }
 ```
+
+#### `GET /api/works/{workId}/analysis`
+
+작품 소유자만 조회할 수 있다. 업로드 완료 후 최신 revision의 Job을 반환한다. 다른 사용자의 작품, 없는 작품 또는 분석 Job이 아직 없는 작품은 `404 RESOURCE_NOT_FOUND`다. `tags`는 `ACTIVE` 작품에 실제 적용된 Tag만 담고, 검토·차단·대기 중에는 빈 배열이다. moderation 점수·flags와 내부 오류 메시지는 반환하지 않는다.
+
+```json
+{
+  "data": {
+    "workId": "15",
+    "artworkStatus": "ANALYSIS_PENDING",
+    "jobStatus": "RUNNING",
+    "revision": 1,
+    "taggingStatus": null,
+    "moderationDecision": null,
+    "retryable": false,
+    "updatedAt": "2026-09-18T12:00:00Z",
+    "tags": []
+  }
+}
+```
+
+#### `POST /api/works/{workId}/analysis/retry`
+
+작품 소유자와 CSRF header가 필요하다. 작품이 `ANALYSIS_PENDING`이고 최신 Job이 `FAILED`일 때만 새 revision의 `QUEUED` Job을 생성해 `202`와 위 응답 형식을 반환한다. 연동 실패가 아닌 moderation `review`는 재시도 대상이 아니다. 다른 상태는 `409 ANALYSIS_NOT_RETRYABLE`, AI 분석 비활성화 상태는 `503 AI_ANALYSIS_UNAVAILABLE`다. 동시 요청은 작품 행 잠금과 `(artwork_id, revision)` 제약으로 중복 생성을 막는다.
 
 ### 2.9 평가와 세션 보상
 
@@ -472,10 +527,23 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/users/me/works` | USER | 본인 작품과 분석 상태 |
+| GET | `/api/users/me/works` | USER | 본인의 `ACTIVE` 작품과 Rating 요약 |
 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
-| GET | `/api/works/{workId}/analysis` | 소유자 | 분석 job 상태, 태그, 재시도 가능 여부 |
+| GET | `/api/works/{workId}/analysis` | 소유자 | 구현. 최신 분석 job 상태, 공개 적용 태그, 재시도 가능 여부 |
+| POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 구현. 최신 Job이 `FAILED`이고 작품이 `ANALYSIS_PENDING`일 때만 새 revision 생성 |
 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
+
+`GET /api/users/me/works`는 `tab=submitted|archive`, 1부터 시작하는 `page`, `size`(기본 10, 최대 50),
+`filter=all|ranked|measuring|review|hidden`, `style`을 받는다. 현재 DB에는 Studio 출품 여부와 AI 검수
+상태가 없으므로 `submitted`의 `ACTIVE` 작품만 실제 목록으로 제공하며 `archive`와 `review`는 빈 목록이다.
+미완료 `UPLOAD_PENDING` 행을 보관 작품으로 간주하지 않는다. 응답은
+`{items,total,page,size}`이고 각 행은 `workId`, `thumbUrl`, 이미지 크기, `styleId`, `status`, Rating 요약,
+`isHidden`, `createdAt`을 담는다.
+
+`POST /api/users/me/works/{workId}/hidden`은 `{ "isHidden": true|false }`를 받아 본인의 `ACTIVE`
+작품만 숨기거나 다시 공개한다. 같은 상태의 반복 요청은 성공하며 `{ "isHidden": ... }`를 반환한다.
+숨긴 작품은 공개 갤러리와 투표 후보에서 제외되지만 기존 경기와 Rating은 유지된다. 다른 사용자의 작품은
+존재 여부를 노출하지 않고 `404 RESOURCE_NOT_FOUND`, 활성 상태가 아닌 작품은 `409 CONFLICT`를 반환한다.
 
 ### 4.4 AI Studio
 
@@ -553,8 +621,23 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 |---|---|---|---|
 | POST | `/api/admin/topics` | ADMIN + CSRF | Topic 생성 |
 | POST | `/api/admin/topics/{topicId}/publish` | ADMIN + CSRF | Topic 공개 상태 전이 |
+| POST | `/api/admin/ai/vocabulary/sync` | ADMIN + CSRF | FastAPI vocabulary를 검증해 Tag taxonomy에 추가·갱신·비활성 반영 |
 
 범용 상태 변경 endpoint보다 `publish`처럼 의미가 드러나는 행동 endpoint를 사용한다.
+
+Vocabulary 동기화 응답:
+
+```json
+{
+  "taxonomyVersion": "0.2",
+  "createdCount": 27,
+  "updatedCount": 7,
+  "deactivatedCount": 2,
+  "activeCount": 34
+}
+```
+
+이 API는 `AI_ANALYSIS_ENABLED=true`일 때만 등록된다. FastAPI 호출은 DB 트랜잭션 밖에서 실행하고, 유효한 전체 응답만 하나의 DB 트랜잭션으로 반영한다.
 
 ## 5. 경로 기준과 남은 결정
 

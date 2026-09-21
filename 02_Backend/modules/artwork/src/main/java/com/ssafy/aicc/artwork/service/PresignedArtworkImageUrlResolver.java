@@ -29,8 +29,14 @@ public class PresignedArtworkImageUrlResolver implements ArtworkImageUrlResolver
 
 	@Override
 	public String resolve(String objectKey) {
+		return resolve(objectKey, ttl);
+	}
+
+	@Override
+	public String resolve(String objectKey, Duration signatureDuration) {
 		var getObject = GetObjectRequest.builder().bucket(bucket).key(objectKey).build();
-		return presigner.presignGetObject(request -> request.signatureDuration(ttl).getObjectRequest(getObject))
+		return presigner
+				.presignGetObject(request -> request.signatureDuration(signatureDuration).getObjectRequest(getObject))
 				.url().toExternalForm();
 	}
 

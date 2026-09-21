@@ -69,6 +69,10 @@ docker compose -f docker-compose.infra.yml -p a302-infra up -d --build --force-r
 | --- | --- | --- |
 | `gitlab-credentials` | Username with password | GitLab 계정 ID + **Personal Access Token**(비밀번호 아님) |
 | `gitlab-webhook-token` | Secret text | 아무 랜덤 문자열. GitLab 웹훅 URL에도 같은 값을 넣는다 |
+| `mattermost-webhook` | Secret text | 메타모스트 Incoming Webhook URL 전체 (`https://meeting.ssafy.com/hooks/...`) |
+
+**웹훅 URL 은 저장소에 두지 않는다.** 그 주소를 아는 사람은 누구나 채널에 글을 쓸 수 있다.
+`Jenkinsfile.queue-watch` 는 `credentialsId: 'mattermost-webhook'` 으로만 참조한다.
 
 GitLab Personal Access Token은 `lab.ssafy.com → 우측 상단 프로필 → Preferences →
 Access Tokens` 에서 만든다. 스코프는 **`read_repository`** 면 충분하다.
@@ -114,6 +118,62 @@ Declarative Pipeline의 `triggers { }` 블록은 첫 빌드가 돌아야 등록�
 
 첫 빌드는 `.env` 나 배포 디렉터리가 없어서 실패할 수 있다. 정상이다.
 목적은 트리거 등록이다.
+
+---
+
+## 3-2. Job 생성 — `a302-queue-watch`
+
+GPU 작업 큐가 끊겼는지 15분마다 본다. **배포 Job 과 반드시 따로 만든다** —
+한 Job 에 넣으면 `disableConcurrentBuilds()` 때문에 배포가 감시를 기다리거나 그 반대가 된다.
+
+`새 Item → Pipeline` 으로 만들고 아래만 바꾼다.
+
+| 항목 | 값 |
+| --- | --- |
+| Definition | Pipeline script from SCM |
+| SCM | Git · 저장소 URL · Credentials `gitlab-credentials` |
+| Branch | `*/dev` |
+| Script Path | **`06_Infra/Jenkinsfile.queue-watch`** |
+
+빌드 트리거는 **건드리지 않는다.** `cron('H/15 * * * *')` 이 파이프라인 안에 있다.
+Jenkins 는 파이프라인의 `triggers` 를 **한 번 실행한 뒤에** 등록하므로,
+만들고 나서 `지금 빌드` 를 한 번 눌러야 주기 실행이 시작된다.
+
+### 무엇을 보나
+
+```bash
+bash 06_Infra/scripts/queue-check.sh --env dev
+```
+
+읽기 전용이다. `list_queues` 로 소비자 수와 적체만 조회하고 메시지를 건드리지 않는다.
+
+| 종료코드 | 빌드 | 뜻 |
+| --- | --- | --- |
+| 0 | 파랑 | 양쪽 다 연결됨 |
+| 1 | **빨강** | 소비자 0 — GPU 쪽이 죽었다 |
+| 2 | 노랑 | 적체 50건 초과 — 소비는 되는데 못 따라간다 |
+
+빨강과 노랑을 나눈 이유가 있다. **대응이 다르다** — 빨강은 터널·워커를 살려야 하고,
+노랑은 GPU 한 장으로 순차 처리하는 구조상 일시적 몰림일 수 있다.
+
+### 알림은 상태가 바뀔 때만 간다
+
+15분마다 보내면 하루 96번이고, 그러면 곧 아무도 보지 않는다.
+직전 빌드 결과와 다를 때만 메타모스트로 보낸다.
+
+### 이 Job 이 하지 않는 것
+
+**고쳐주지 않는다.** GPU 서버의 JupyterHub idle-culler 는 24시간 유휴면 cgroup 을
+통째로 죽이는데, 그쪽은 `sudo`·`systemd`·`cron` 이 전부 막혀 있어 인프라가 손댈 수 없다
+(`06_Infra/gpu-worker-context.md`).
+
+2026-09-19 에 그 일이 났고 **약 24시간 동안 아무도 몰랐다.** 이 Job 은 그 간격을
+15분으로 줄인다. 그게 전부이고, 그게 필요했던 것이다.
+
+### prod 는 아직 보지 않는다
+
+앱도 GPU 터널도 없어 **소비자가 항상 0** 이다. 지금 감시하면 매번 빨간불이 되고,
+그러면 아무도 이 Job 을 믿지 않게 된다. master 배포 후 `WATCH_ENV` 를 늘린다.
 
 ---
 

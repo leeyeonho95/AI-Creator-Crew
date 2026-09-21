@@ -40,6 +40,36 @@ import type { CSSProperties, ReactNode } from 'react'
 
 export type FrameSize = 'wall' | 'exhibit' | 'plate' | 'index'
 
+/* 몰딩을 로고 두 색으로 칠하는 선택지.
+ *
+ * **기본은 참나무다.** 작품이 주인공인 화면(갤러리 격자·랭킹·투표)에서는
+ * 액자가 색을 가지면 안 된다 — 걸린 그림마다 테두리 색이 달라지면 그림의
+ * 색을 견줄 수가 없다.
+ *
+ * 쓰는 곳은 **랜딩의 전시 줄 하나**다. 거기는 작품을 견주는 자리가 아니라
+ * 「이런 것이 걸려 있다」를 보여주는 자리라서, 줄 전체가 브랜드 색을 띠는
+ * 쪽이 낫다. 로고에 분홍 ㅋ 하나와 세이지 ㅋ 하나가 있는 것을 그대로 잇는다.
+ *
+ * ⚠ exhibit 에만 얹는다. 다른 크기는 몰딩이 1~3px 라 색을 줘도 안 보이고,
+ *   wall 은 투표 화면이라 위 이유로 칠하면 안 된다.
+ */
+export type FrameTint = 'rose' | 'sage'
+
+/* 여러 점을 나란히 걸 때 **자리 순서로** 색을 매긴다.
+ *
+ * 규칙을 여기 두는 이유 — 쓰는 곳이 둘이다(랜딩 전시 줄, 체험판 「내가 고른
+ * 것」). 각자 정하면 한쪽은 분홍부터 시작하고 다른 쪽은 세이지부터 시작해서
+ * 같은 지면 안에서 규칙이 둘로 갈린다.
+ *
+ * **작품이 아니라 자리가 색을 정한다.** 작품 번호나 아이디로 매기면 목록이
+ * 바뀔 때 같은 색이 두 번 붙는다. */
+export const frameTintAt = (i: number): FrameTint => (i % 2 === 0 ? 'rose' : 'sage')
+
+const TINT: Record<FrameTint, string> = {
+  rose: 'bg-rose bg-[image:var(--molding-face-rose)] shadow-[var(--frame-cast-rose)]',
+  sage: 'bg-sage bg-[image:var(--molding-face-sage)] shadow-[var(--frame-cast-sage)]',
+}
+
 /** plate·index 는 고정 치수다. wall·exhibit 는 쓰는 쪽이 잰 값을 넘긴다 */
 const FIXED: Partial<Record<FrameSize, number>> = {
   plate: 72,
@@ -82,6 +112,8 @@ export const FRAME_CHROME: Record<FrameSize, { base: number; sm: number }> = {
 
 interface FrameProps {
   size: FrameSize
+  /** 몰딩을 로고 두 색 중 하나로 칠한다. exhibit 전용 — 위 FrameTint 주석 참조 */
+  tint?: FrameTint
   /** wall·exhibit 에서 바깥 치수를 직접 줄 때 */
   width?: number
   height?: number
@@ -99,6 +131,7 @@ interface FrameProps {
 
 export function Frame({
   size,
+  tint,
   width,
   height,
   children,
@@ -113,19 +146,27 @@ export function Frame({
   const big = size === 'wall' || size === 'exhibit'
   // 장식 액자. 걸어놓고 보는 자리에만 — 위 주석 참조
   const ornate = size === 'exhibit'
+  /* 색은 장식 액자에만 얹는다. 다른 크기에 넘어와도 조용히 무시한다 —
+     몰딩이 1~3px 인 자리에 색을 칠하면 액자가 아니라 색 테두리로 보인다 */
+  const painted = ornate && tint ? TINT[tint] : ''
 
   return (
     <div
       className={[
         // 몰딩. 짙은 참나무라 회벽에서 작품이 떨어져 보인다
-        'relative bg-molding',
+        /* 몰딩 바탕색. 칠한 액자는 제 색을 쓴다 —
+           `bg-molding` 을 남겨두고 위에 얹으면 어느 쪽이 이기는지가
+           Tailwind 가 CSS 를 뽑는 순서에 달린다. 아예 하나만 넣는다 */
+        painted ? 'relative' : 'relative bg-molding',
         MOLDING[size],
         big ? 'rounded-[3px]' : 'rounded-sm',
-        ornate
-          ? 'bg-[image:var(--molding-face)] shadow-[0_0_0_1px_rgba(46,37,33,0.4),0_12px_30px_rgba(46,37,33,0.22)]'
-          : big
-            ? 'shadow-[0_3px_14px_rgba(46,37,33,0.16)]'
-            : '',
+        // 색칠한 액자는 몰딩면과 그늘을 그 색 것으로 갈아 끼운다
+        painted ||
+          (ornate
+            ? 'bg-[image:var(--molding-face)] shadow-[0_0_0_1px_rgba(46,37,33,0.4),0_12px_30px_rgba(46,37,33,0.22)]'
+            : big
+              ? 'shadow-[0_3px_14px_rgba(46,37,33,0.16)]'
+              : ''),
         'transition-[opacity,box-shadow,transform] duration-200 ease-out',
         lit ? 'shadow-[0_0_0_2px_var(--color-light),0_10px_30px_rgba(242,217,160,0.6)]' : '',
         dimmed ? 'opacity-40' : 'opacity-100',

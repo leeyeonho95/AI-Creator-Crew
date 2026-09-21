@@ -1,6 +1,7 @@
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
-import { useSettings, useUpdateSettings } from '@/features/account/api/queries'
+import { ApiError } from '@/shared/api/client'
+import { useSettings, useUpdateNickname, useUpdateSettings } from '@/features/account/api/queries'
 import { AvatarPicker } from '@/features/account/ui/AvatarPicker'
 import type { Settings } from '@/shared/api/schema'
 
@@ -20,6 +21,11 @@ import type { Settings } from '@/shared/api/schema'
  * 눌러야 반영되면 껐다고 믿고 나가는 사람이 생긴다.
  */
 
+/** 서버 `UpdateNicknameRequest` 의 `@Size(min = 2, max = 12)` 와 같은 값이다.
+ *  여기서 막아야 400 을 받고 나서 고치는 왕복이 없다 */
+const NICKNAME_MIN = 2
+const NICKNAME_MAX = 12
+
 const PROMPT_LABEL: Record<Settings['promptDefault'], string> = {
   public: '공개',
   for_sale: '판매',
@@ -29,6 +35,8 @@ const PROMPT_LABEL: Record<Settings['promptDefault'], string> = {
 export default function SettingsPage() {
   const settings = useSettings()
   const update = useUpdateSettings()
+  // 닉네임은 구현된 API 가 따로 있다 — 설정 묶음에 섞지 않는다
+  const renameMe = useUpdateNickname()
 
   if (settings.isPending) return <Skeleton />
   if (settings.isError || !settings.data) {
@@ -65,12 +73,21 @@ export default function SettingsPage() {
                 defaultValue={s.nickname}
                 onBlur={(e) => {
                   const v = e.target.value.trim()
-                  if (v && v !== s.nickname) patch({ nickname: v })
+                  if (v && v !== s.nickname) renameMe.mutate(v)
                 }}
+                maxLength={NICKNAME_MAX}
                 aria-label="닉네임"
                 className="w-40 rounded-sm border border-line-2 bg-bg px-2 py-1 text-right text-sm text-ink outline-none focus:border-ink-2"
               />
             </Field>
+            {renameMe.isError && (
+              <p role="alert" className="text-xs text-accent">
+                {renameMe.error instanceof ApiError &&
+                renameMe.error.serverCode === 'NICKNAME_ALREADY_EXISTS'
+                  ? '이미 쓰는 닉네임입니다'
+                  : `닉네임은 ${NICKNAME_MIN}~${NICKNAME_MAX}자여야 합니다`}
+              </p>
+            )}
             {/* 아이디는 공개 프로필 주소라서 바꾸면 남이 받은 링크가 깨진다 */}
             <Field label="아이디" hint="공개 프로필 주소로 쓰여 바꿀 수 없습니다">
               <span className="font-mono text-sm text-mute">@{s.handle}</span>

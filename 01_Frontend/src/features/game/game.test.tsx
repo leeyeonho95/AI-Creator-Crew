@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
+import { API_BASE } from '@/shared/api/client'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import GameRatingPage from '@/pages/GameRatingPage'
 import GamePromptPage from '@/pages/GamePromptPage'
@@ -244,7 +246,11 @@ describe('시작 화면', () => {
     }
   })
 
-  it('보던 판이 있으면 묻지 않고 이어간다 — 작품 보러 나갔다 오면 처음부터였다', async () => {
+  /* 전에는 **묻지 않고 곧장 이어갔다.** 판이 도는 중에 탭을 옮기면
+     「그만둘까요」를 묻게 되면서(`LeaveGuard`) 나가는 것이 의도된 행동이
+     됐고, 의도해서 나간 사람을 말없이 판 한가운데로 되돌리는 쪽이 더
+     놀랍다. 시작 화면을 한 번 보여주고 단추만 바꾼다 */
+  it('두고 온 판이 있으면 단추가 「이어하기」가 된다', async () => {
     const user = userEvent.setup()
     const first = renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
     await begin(user)
@@ -253,8 +259,14 @@ describe('시작 화면', () => {
 
     // 같은 탭에서 다시 들어온다
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
-    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: '이어하기' }, { timeout: 4000 }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '시작하기' })).toBeNull()
+
+    // 누르면 처음이 아니라 풀던 자리로 간다
+    await user.click(screen.getByRole('button', { name: '이어하기' }))
+    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
   })
 })
 
@@ -268,10 +280,10 @@ describe('SC-09 화면', () => {
     const choices = screen.getAllByRole('button', { name: /고르기/ })
     await user.click(choices[0]!)
 
-    await screen.findByText(/맞혔습니다|아쉽습니다/, {}, { timeout: 4000 })
+    await screen.findByText(/정답!|아쉽네요!/, {}, { timeout: 4000 })
     // 그래도 아직 1번째다. 눌러야 넘어간다
     expect(screen.getByText(/1번째/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '다음 문제' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /다음 대결|결과 보기/ })).toBeInTheDocument()
   })
 
   it('결과를 본 뒤에는 다시 못 고른다', async () => {
@@ -281,7 +293,7 @@ describe('SC-09 화면', () => {
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
-    await screen.findByText(/맞혔습니다|아쉽습니다/, {}, { timeout: 4000 })
+    await screen.findByText(/정답!|아쉽네요!/, {}, { timeout: 4000 })
 
     for (const b of screen.getAllByRole('button', { name: /고르기/ })) expect(b).toBeDisabled()
   })
@@ -293,10 +305,12 @@ describe('SC-09 화면', () => {
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
-    await user.click(await screen.findByRole('button', { name: '다음 문제' }, { timeout: 4000 }))
+    await user.click(
+      await screen.findByRole('button', { name: /다음 대결|결과 보기/ }, { timeout: 4000 }),
+    )
 
     expect(await screen.findByText(/2번째/, {}, { timeout: 4000 })).toBeInTheDocument()
-    expect(screen.queryByText(/맞혔습니다|아쉽습니다/)).toBeNull()
+    expect(screen.queryByText(/정답!|아쉽네요!/)).toBeNull()
   })
 
   it('다음 문제를 연타해도 문제를 한 번만 더 받아온다', async () => {
@@ -318,7 +332,11 @@ describe('SC-09 화면', () => {
       await screen.findByText(/1번째/, {}, { timeout: 4000 })
       await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
 
-      const next = await screen.findByRole('button', { name: '다음 문제' }, { timeout: 4000 })
+      const next = await screen.findByRole(
+        'button',
+        { name: /다음 대결|결과 보기/ },
+        { timeout: 4000 },
+      )
       // 한 틱에 몰아넣어야 연타가 된다. userEvent 는 사이에 await 가 끼어
       // 그 틈에 다음 문제가 도착해 버린다
       fireEvent.click(next)
@@ -326,7 +344,7 @@ describe('SC-09 화면', () => {
       fireEvent.click(next)
 
       await screen.findByText(/2번째/, {}, { timeout: 4000 })
-      await waitFor(() => expect(screen.queryByText(/맞혔습니다|아쉽습니다/)).toBeNull())
+      await waitFor(() => expect(screen.queryByText(/정답!|아쉽네요!/)).toBeNull())
 
       // 1번째 한 번, 2번째 한 번
       expect(quizzes).toHaveLength(2)
@@ -335,30 +353,161 @@ describe('SC-09 화면', () => {
     }
   })
 
-  it('난이도와 보상을 미리 말한다 — 걸린 것을 알고 골라야 한다', async () => {
+  /* 걸린 것을 알고 골라야 한다. **다만 문제 옆에 적지는 않는다** —
+     2026-09-18 에 게임 화면의 부가설명을 다 걷어냈다. 보상은 시작 화면에서
+     말하고, 판이 도는 동안에는 사진만 남긴다.
+
+     ⚠ 이 게임은 보상이 문제마다 다르다(레이팅 차가 작을수록 2 · 5 · 9 T).
+       「이번 문제가 몇 점짜리인지」를 화면에서 못 보게 된 것은 맞다.
+       되살린다면 부가설명 줄이 아니라 HUD 배지가 맞다. */
+  it('시작 화면이 보상 규칙을 말한다', async () => {
+    renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    expect(await screen.findByText(/2 · 5 · 9 T/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('판이 도는 동안에는 부가설명이 없다 — 사진만 남긴다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
     await begin(user)
+    await screen.findByText(/1번째/, {}, { timeout: 4000 })
+
+    expect(screen.queryByText(/(쉬움|보통|어려움) · 맞히면/)).toBeNull()
+    expect(screen.getByText('어떤 작품이 더 높은 점수를 받았을까요?')).toBeInTheDocument()
+  })
+})
+
+/* 끝난 판을 들고 다시 들어오는 길.
+ *
+ * 「결과 보기」를 안 누르고 나가면 저장된 판 번호가 남는다. 돌아오면 서버가
+ * 「끝난 게임」이라고 닫는데, 그때 **맞힌 수와 번 토큰은 페이지에 없다** —
+ * 그걸 0 으로 그리면 3개 맞히고 15 T 를 번 사람에게 0점이라고 말하게 된다.
+ *
+ * 모르는 값은 안 그린다. 저장된 판을 버리고 시작 화면으로 돌린다.
+ * (서버에 성적을 물어보는 창구가 생기면 그걸로 바꾼다 — BE 요청 건) */
+describe('끝난 판을 들고 다시 들어왔을 때', () => {
+  it('0점이라고 하지 않고 시작 화면으로 돌린다', async () => {
+    sessionStorage.setItem('game:prompt', JSON.stringify({ gameId: 'GONE', total: 5 }))
+    server.use(
+      http.get(`${API_BASE}/game/prompt/:gameId/quiz`, () =>
+        HttpResponse.json(
+          { code: 'GAME_FINISHED', message: '끝난 게임입니다.', traceId: 'mock', fields: [] },
+          { status: 409 },
+        ),
+      ),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+
+    // 두고 온 판으로 보이니 「이어하기」가 뜬다. 눌러야 끝난 판인 걸 안다
+    await user.click(await screen.findByRole('button', { name: '이어하기' }, { timeout: 4000 }))
+
     expect(
-      await screen.findByText(/(쉬움|보통|어려움) · 맞히면 \d+ T/, {}, { timeout: 4000 }),
+      await screen.findByRole('button', { name: '시작하기' }, { timeout: 4000 }),
     ).toBeInTheDocument()
+    expect(screen.queryByText('0 / 5')).toBeNull()
+    // 다음에 또 걸리지 않게 지운다
+    expect(sessionStorage.getItem('game:prompt')).toBeNull()
+  })
+
+  /* 저장소만 지우면 모자란다.
+   *
+   * 판 번호는 `['game', kind, round]` 쿼리에도 들어 있고 그쪽은
+   * `staleTime: Infinity` 다. 저장소를 비워도 캐시에 낡은 번호가 그대로
+   * 남아서, 다시 「시작하기」를 눌러도 같은 번호로 또 끝난 게임을 받고
+   * 곧바로 시작 화면으로 되돌아왔다 — **버튼이 먹통으로 보였다.** */
+  it('끝난 판을 지운 뒤 시작하기를 누르면 새 판이 열린다', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('game:prompt', JSON.stringify({ gameId: 'GONE', total: 5 }))
+    server.use(
+      http.get(`${API_BASE}/game/prompt/:gameId/quiz`, ({ params }) =>
+        params['gameId'] === 'GONE'
+          ? HttpResponse.json(
+              { code: 'GAME_FINISHED', message: '끝난 게임입니다.', traceId: 'mock', fields: [] },
+              { status: 409 },
+            )
+          : undefined,
+      ),
+    )
+
+    renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+
+    // 이어하기 → 끝난 판이라 시작 화면으로 되돌아온다 → 새로 시작
+    await user.click(await screen.findByRole('button', { name: '이어하기' }, { timeout: 4000 }))
+    await begin(user)
+
+    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
   })
 })
 
 describe('SC-10 화면', () => {
-  it('채점하면 프롬프트 안에서 단서를 짚는다', async () => {
+  /* 전에는 「단서는 4자보다 길다」를 박아뒀었다. 그게 쉼표 조각을 통째로
+     단서로 주던 시절의 규칙이라, **지문의 42% 가 물들어도 통과**했다.
+     그 정도면 어디가 단서였는지가 아니라 지문 다시 읽기다. 규칙을 뒤집는다 */
+  it('채점하면 단서를 짚는다 — 지문을 통째로 칠하지 않는다', async () => {
     const user = userEvent.setup()
     const { container } = renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
     await begin(user)
 
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
     await user.click(screen.getAllByRole('button', { name: /고르기/ })[0]!)
-    await screen.findByText(/맞혔습니다|아쉽습니다/, {}, { timeout: 4000 })
+    await screen.findByText(/정답!|아쉽네요!/, {}, { timeout: 4000 })
 
     await waitFor(() => expect(container.querySelectorAll('mark').length).toBeGreaterThan(0))
-    for (const m of container.querySelectorAll('mark')) {
-      expect(m.textContent!.length).toBeGreaterThan(4)
+
+    const marks = [...container.querySelectorAll('mark')]
+    const prompt = marks[0]!.closest('p')!.textContent!
+    const painted = marks.reduce((n, m) => n + m.textContent!.length, 0)
+    expect(painted / prompt.length).toBeLessThan(0.2)
+
+    /* 짚은 낱말이 결과 줄에 칩으로 다시 나온다. 둘이 같은 말이어야 눈이
+       「저기 저 말이었구나」로 이어진다 */
+    for (const m of marks) {
+      expect(screen.getAllByText(m.textContent!).length).toBeGreaterThan(1)
     }
+  })
+
+  /* 시험지가 아니라 게임으로 보여야 한다는 브리핑(2026-09-18).
+     **겉모습은 테스트로 못 잡지만 장치가 붙어 있는지는 잡힌다** —
+     보기가 A·B·C·D 로 불리고, 고르기 전에는 다음 버튼이 없고,
+     고른 뒤에 정답 쪽에 표시가 붙는다. */
+  it('보기를 A·B·C·D 로 부르고, 고르기 전에는 다음 버튼이 없다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+    await begin(user)
+    await screen.findByText(/1번째/, {}, { timeout: 4000 })
+
+    for (const mark of ['A', 'B', 'C', 'D']) {
+      expect(screen.getByRole('button', { name: `${mark} 고르기` })).toBeEnabled()
+    }
+    expect(screen.queryByRole('button', { name: /다음 문제|결과 보기/ })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'A 고르기' }))
+    await screen.findByText(/정답!|아쉽네요!/, {}, { timeout: 4000 })
+
+    // 넷 다 잠기고 다음으로 가는 길이 열린다
+    for (const mark of ['A', 'B', 'C', 'D']) {
+      expect(screen.getByRole('button', { name: `${mark} 고르기` })).toBeDisabled()
+    }
+    expect(screen.getByRole('button', { name: /다음 문제|결과 보기/ })).toBeInTheDocument()
+  })
+
+  /* 진행과 점수를 계기판으로 보여준다. **읽어주는 기계에도 남아야 한다** —
+     배지는 그림에 가까워서 진행 막대에 값을 실어 둔다 */
+  it('진행 막대가 문제를 넘길수록 찬다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+    await begin(user)
+    await screen.findByText(/1번째/, {}, { timeout: 4000 })
+
+    const bar = screen.getByRole('progressbar', { name: '진행' })
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+
+    await user.click(screen.getByRole('button', { name: 'A 고르기' }))
+    await user.click(await screen.findByRole('button', { name: /다음 문제|결과 보기/ }))
+
+    await screen.findByText(/2번째/, {}, { timeout: 4000 })
+    expect(screen.getByRole('progressbar', { name: '진행' })).toHaveAttribute('aria-valuenow', '1')
   })
 
   it('끝까지 풀면 성적과 번 토큰을 보여주고 한 판 더를 준다', async () => {

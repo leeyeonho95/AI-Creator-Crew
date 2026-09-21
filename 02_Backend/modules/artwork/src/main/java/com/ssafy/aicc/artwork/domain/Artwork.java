@@ -1,5 +1,6 @@
 package com.ssafy.aicc.artwork.domain;
 
+import java.math.BigInteger;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -72,6 +73,22 @@ public class Artwork {
 	@Column(name = "primary_style_override_count", nullable = false)
 	private short primaryStyleOverrideCount;
 
+	@Column(name = "declared_style_tag_id")
+	private Long declaredStyleTagId;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private ArtworkOrigin origin;
+
+	@Column(name = "image_keccak256_hash", length = 64)
+	private String imageKeccak256Hash;
+
+	@Column(name = "onchain_work_id", precision = 78, scale = 0)
+	private BigInteger onchainWorkId;
+
+	@Column(name = "onchain_confirmed_at")
+	private OffsetDateTime onchainConfirmedAt;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
@@ -102,6 +119,7 @@ public class Artwork {
 		this.imageObjectKey = imageObjectKey;
 		this.imageOriginalFilename = imageOriginalFilename;
 		this.uploadExpiresAt = uploadExpiresAt;
+		this.origin = ArtworkOrigin.UPLOADED;
 	}
 
 	public static Artwork createPending(
@@ -120,6 +138,20 @@ public class Artwork {
 				imageOriginalFilename,
 				uploadExpiresAt
 		);
+	}
+
+	public static Artwork createGeneratedPending(
+			Long creatorId,
+			String title,
+			String intentionDescription,
+			String imageObjectKey,
+			String imageOriginalFilename,
+			OffsetDateTime uploadExpiresAt
+	) {
+		Artwork artwork = createPending(
+				creatorId, title, intentionDescription, imageObjectKey, imageOriginalFilename, uploadExpiresAt);
+		artwork.origin = ArtworkOrigin.GENERATED;
+		return artwork;
 	}
 
 	public static Artwork createPending(
@@ -145,6 +177,7 @@ public class Artwork {
 			int width,
 			int height,
 			String sha256,
+			String keccak256,
 			OffsetDateTime completedAt
 	) {
 		if (status != ArtworkStatus.UPLOAD_PENDING) {
@@ -155,8 +188,30 @@ public class Artwork {
 		this.imageWidth = width;
 		this.imageHeight = height;
 		this.imageSha256Hash = sha256;
+		this.imageKeccak256Hash = requireHash(keccak256);
 		this.uploadCompletedAt = completedAt;
-		this.status = ArtworkStatus.ACTIVE;
+		this.status = ArtworkStatus.ANALYSIS_PENDING;
+	}
+
+	public void declareStyle(Long styleTagId) {
+		if (status != ArtworkStatus.UPLOAD_PENDING) {
+			throw new IllegalStateException("only pending artwork can declare style");
+		}
+		if (styleTagId == null) {
+			throw new IllegalArgumentException("styleTagId is required");
+		}
+		this.declaredStyleTagId = styleTagId;
+	}
+
+	/**
+	 * 갤러리에서 감춘다. 스튜디오 생성물이 출품 전까지 이 상태다.
+	 *
+	 * <p>{@code hidden} 과 {@code hiddenAt} 은 같이 움직여야 한다 — {@code ck_artworks_hidden_at}
+	 * 이 둘의 짝을 강제한다.
+	 */
+	public void hide(OffsetDateTime at) {
+		this.hidden = true;
+		this.hiddenAt = at;
 	}
 
 	public void refreshUploadExpiration(OffsetDateTime expiresAt) {
@@ -167,6 +222,17 @@ public class Artwork {
 			throw new IllegalArgumentException("upload expiration is required");
 		}
 		this.uploadExpiresAt = expiresAt;
+	}
+
+	public void changeHidden(boolean hidden, OffsetDateTime changedAt) {
+		if (status != ArtworkStatus.ACTIVE) {
+			throw new IllegalStateException("only active artwork can change visibility");
+		}
+		if (this.hidden == hidden) {
+			return;
+		}
+		this.hidden = hidden;
+		this.hiddenAt = hidden ? changedAt : null;
 	}
 
 	public Long getId() {
@@ -227,5 +293,65 @@ public class Artwork {
 
 	public short getPrimaryStyleOverrideCount() {
 		return primaryStyleOverrideCount;
+	}
+
+	public Long getDeclaredStyleTagId() {
+		return declaredStyleTagId;
+	}
+
+	public ArtworkOrigin getOrigin() {
+		return origin;
+	}
+
+	public String getImageKeccak256Hash() {
+		return imageKeccak256Hash;
+	}
+
+	public BigInteger getOnchainWorkId() {
+		return onchainWorkId;
+	}
+
+	public OffsetDateTime getOnchainConfirmedAt() {
+		return onchainConfirmedAt;
+	}
+
+	public void recordOnchainRegistration(BigInteger workId, OffsetDateTime confirmedAt) {
+		if (workId == null || workId.signum() <= 0) {
+			throw new IllegalArgumentException("onchain work id must be greater than zero");
+		}
+		if (confirmedAt == null) {
+			throw new IllegalArgumentException("onchain confirmation time is required");
+		}
+		if (onchainWorkId != null && !onchainWorkId.equals(workId)) {
+			throw new IllegalStateException("artwork is already linked to a different onchain work");
+		}
+		if (onchainWorkId == null) {
+			onchainWorkId = workId;
+			onchainConfirmedAt = confirmedAt;
+		}
+	}
+
+	public void recordImageKeccak256Hash(String hash) {
+		String normalized = requireHash(hash);
+		if (imageKeccak256Hash != null && !imageKeccak256Hash.equals(normalized)) {
+			throw new IllegalStateException("image Keccak-256 hash cannot be changed");
+		}
+		imageKeccak256Hash = normalized;
+	}
+
+	private static String requireHash(String hash) {
+		if (hash == null || !hash.matches("^[0-9a-f]{64}$")) {
+			throw new IllegalArgumentException("Keccak-256 hash must be 64 lowercase hex characters");
+		}
+		return hash;
+	}
+
+	public void applyModeration(ArtworkStatus nextStatus) {
+		if (status != ArtworkStatus.ANALYSIS_PENDING ||
+				(nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REVIEW_NEEDED
+						&& nextStatus != ArtworkStatus.REJECTED)) {
+			throw new IllegalStateException("invalid AI analysis transition");
+		}
+		status = nextStatus;
 	}
 }

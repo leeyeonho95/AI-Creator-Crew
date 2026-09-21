@@ -35,6 +35,10 @@ services:
       # 패키지는 com.ssafy.aicc 다. com.a302 로 적혀 있어 아무 효과가 없었다.
       LOGGING_LEVEL_COM_SSAFY_AICC: DEBUG
       # prod와 같은 host의 /dev 경로를 사용하므로 CSRF cookie 이름·범위를 분리한다.
+      # GPU 워커가 지금 이 큐를 소비하고 있다. 이름을 바꾸면 워커도 같이 바꿔야 한다
+      # (05_ML/config.py 의 JOB_QUEUE).
+      GPU_JOB_QUEUE: gpu_queue
+      GPU_RESULT_QUEUE: gpu_result_queue
       CSRF_COOKIE_NAME: AICC_DEV_XSRF_TOKEN
       CSRF_COOKIE_PATH: /dev
       # 인증 쿠키도 같은 이유로 이름을 나눈다.
@@ -74,6 +78,17 @@ services:
     deploy:
       resources:
         limits: { memory: 1G }
+
+  rabbitmq:
+    # GPU 서버의 SSH 터널이 EC2 의 127.0.0.1:5672 를 본다. 이 자리를 dev 가 쓴다.
+    # 관리 콘솔(15672)도 루프백에만 연다 — MinIO 콘솔을 안 열어둬서 워커 전용
+    # 계정을 못 만들었던 전례가 있다. 터널 하나면 브라우저로 볼 수 있다.
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    deploy:
+      resources:
+        limits: { memory: 512M }
 
   redis:
     # base 의 command 를 통째로 교체하므로 --requirepass 를 여기에도 써야 한다.

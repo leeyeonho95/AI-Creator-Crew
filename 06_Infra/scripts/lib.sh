@@ -43,9 +43,11 @@ DEV_ONLY_SERVICES="test"
 # 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
 # (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
 # 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
-CHECK_SERVICES="contracts ml"
+# 03_Chain/verify 는 봉인된 시즌을 재계산해 대조하는 CLI 다. 배포물이 아니라
+# 심사위원이 손으로 받아 돌리는 코드라 이미지를 굽지 않는다. 테스트만 돌린다.
+CHECK_SERVICES="contracts ml verify"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
-BASE_SERVICES="postgres redis minio"
+BASE_SERVICES="postgres redis minio rabbitmq"
 
 log()  { printf '\033[1;34m▶\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!\033[0m %s\n' "$*" >&2; }
@@ -73,7 +75,28 @@ service_dir() {
         test)           echo '04_Test' ;;
         chain-listener) echo '03_Chain/listener' ;;
         contracts)      echo '03_Chain/contracts' ;;
+        verify)         echo '03_Chain/verify' ;;
         *) die "알 수 없는 서비스: $1" ;;
+    esac
+}
+
+# 서비스 → 자기 디렉터리 밖인데도 이 서비스를 다시 테스트해야 하는 경로.
+#
+# verify 는 계산 코드를 스스로 갖고 있지 않다. 머클은 listener, Elo 는 contracts
+# 것을 상대경로로 그대로 가져다 쓴다 — 사본을 두면 원본이 바뀌어도 테스트가
+# 통과해버리므로 의도적으로 그렇게 짰다.
+#
+#   verify/lib/recompute.js  →  ../../listener/src/merkle
+#                               ../../contracts/elo/lib/elo
+#   verify/test/recompute.test.js → ../../contracts/elo/fixtures/elo-golden.json
+#
+# 그래서 merkle.js 나 elo 규칙이 바뀌면 verify 가 깨질 수 있는데, 디렉터리만
+# 보면 chain-listener 나 contracts 만 선택되고 verify 는 조용히 건너뛰어진다.
+# 이미 봉인된 시즌은 되돌릴 수 없으므로 그 조용함이 제일 비싸다.
+service_extra_paths() {
+    case "$1" in
+        verify) echo '03_Chain/listener/src/merkle.js 03_Chain/contracts/elo/' ;;
+        *)      echo '' ;;
     esac
 }
 
@@ -201,7 +224,7 @@ validate_env() {
     # 비어 있으면 안 되는 것들
     # MINIO_BUCKET 이 비면 compose 가 빈 문자열로 치환하고 minio-init 이
     # "local/" 을 만들려다 실패한다. MINIO_PUBLIC_ENDPOINT 는 아래에서 형식까지 본다.
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL                RABBITMQ_USER RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE                GPU_WORKER_USER GPU_WORKER_PASSWORD; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -226,6 +249,19 @@ validate_env() {
     v="$(env_value JWT_SECRET_BASE64)"
     if [ -n "$v" ] && [ "${#v}" -lt 44 ]; then
         warn "${ENV_FILE}: JWT_SECRET_BASE64 는 Base64 44자 이상이어야 한다 (현재 ${#v}자). openssl rand -base64 48"
+        errors=$((errors + 1))
+    fi
+
+    # 얼랭 쿠키가 짧으면 노드 간 인증이 약해진다. rabbitmq-init 이 같은 값으로 붙는다.
+    v="$(env_value RABBITMQ_ERLANG_COOKIE)"
+    if [ -n "$v" ] && [ "${#v}" -lt 20 ]; then
+        warn "${ENV_FILE}: RABBITMQ_ERLANG_COOKIE 는 20자 이상이어야 한다 (현재 ${#v}자)"
+        errors=$((errors + 1))
+    fi
+
+    # GPU 워커 계정을 관리자와 같은 값으로 두면 최소권한이 의미가 없어진다.
+    if [ -n "$(env_value GPU_WORKER_USER)" ]        && [ "$(env_value GPU_WORKER_USER)" = "$(env_value RABBITMQ_USER)" ]; then
+        warn "${ENV_FILE}: GPU_WORKER_USER 가 RABBITMQ_USER 와 같다 — 워커가 관리자 권한을 갖는다"
         errors=$((errors + 1))
     fi
 
@@ -263,6 +299,40 @@ validate_env() {
         warn "${ENV_FILE}: OAuth CLIENT_ID 가 셋 다 비어 있다 — 로그인이 동작하지 않는다"
         warn "    GET /api/auth/<제공자>/login 이 500 으로 끝난다 (requireConfigured)"
     fi
+
+    # chain-listener 가 요구하는 값들.
+    #
+    # 2026-09-16 에 이것 때문에 리스너를 배포에서 뺐다. ADMIN_PRIVATE_KEY 가
+    # 0xchange-me 였고, 리스너는 형식이 틀리면 **기동 중에** 죽는다
+    # (03_Chain/listener/src/config.js 의 privateKey()).
+    # 그러면 Verify 가 실패하고 **이 서비스 하나 때문에 전체가 롤백**된다.
+    # 실제로 그랬고, 되돌릴 이미지가 없어 죽은 컨테이너가 남아 이후 배포까지 막혔다.
+    #
+    # 여기서 막으면 컨테이너가 뜨기 전에 끝난다. 롤백도 없다.
+    v="$(env_value ADMIN_PRIVATE_KEY)"
+    case "$v" in
+        ''|0x[0-9a-fA-F]*)
+            if [ -n "$v" ] && [ "${#v}" -ne 66 ]; then
+                warn "${ENV_FILE}: ADMIN_PRIVATE_KEY 는 0x + 64자리 hex 여야 한다 (현재 ${#v}자)"
+                errors=$((errors + 1))
+            fi ;;
+        *)  warn "${ENV_FILE}: ADMIN_PRIVATE_KEY 가 0x 로 시작하지 않는다"
+            errors=$((errors + 1)) ;;
+    esac
+
+    # WSS 와 HTTP 는 호스트가 다르다. 헷갈리기 쉽고, 틀리면 이벤트를 아예 못 받는다.
+    #   wss://rpc.ssafy-blockchain.com  → 201 만 돌려주고 업그레이드하지 않는다
+    #   wss://ws.ssafy-blockchain.com   → 정상
+    # 리스너는 뜨고 헬스체크도 통과해서, 이벤트가 안 오는 것으로만 드러난다.
+    v="$(env_value CHAIN_RPC_WS)"
+    case "$v" in
+        ''|wss://ws.*|ws://*) ;;
+        wss://rpc.*)
+            warn "${ENV_FILE}: CHAIN_RPC_WS 호스트가 rpc. 다 — ws. 여야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+        *)  warn "${ENV_FILE}: CHAIN_RPC_WS 는 wss:// 로 시작해야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
 
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.

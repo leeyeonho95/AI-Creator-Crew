@@ -11,6 +11,16 @@ import { useSearchParams } from 'react-router'
 
 export type SortKey = 'recent' | 'rating'
 
+/* 레이팅순을 서버가 받는가.
+ *
+ * 한동안 `ArtworkCatalogService.getWorks` 가 `recent` 아니면 `INVALID_REQUEST`
+ * 를 던져서 갤러리가 통째로 400 이 됐다. **커밋 7 에서 열렸다** — 이제
+ * `recent`·`rating` 둘 다 받고, 레이팅순은 경기 20회 이상만 담는다(RTG-04).
+ *
+ * 플래그를 남겨두는 이유는 이 값이 **배포된 서버 버전에 달려 있기** 때문이다.
+ * 옛 빌드에 붙으면 다시 400 이 난다. */
+export const RATING_SORT_READY = true
+
 export interface GalleryParams {
   styleId: string | null
   tags: string[]
@@ -23,7 +33,7 @@ export function useGalleryParams() {
   const styleId = params.get('style')
   const rawTags = params.get('tags')
   const tags = rawTags ? rawTags.split(',').filter(Boolean) : []
-  const sort: SortKey = params.get('sort') === 'rating' ? 'rating' : 'recent'
+  const sort: SortKey = RATING_SORT_READY && params.get('sort') === 'rating' ? 'rating' : 'recent'
 
   function patch(next: Partial<GalleryParams>) {
     setParams(
@@ -40,7 +50,7 @@ export function useGalleryParams() {
         }
         if ('sort' in next) {
           // 기본값은 URL 에 남기지 않는다. 주소가 지저분해진다
-          if (next.sort === 'rating') p.set('sort', 'rating')
+          if (RATING_SORT_READY && next.sort === 'rating') p.set('sort', 'rating')
           else p.delete('sort')
         }
         return p

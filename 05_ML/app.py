@@ -15,6 +15,7 @@ from fastapi import FastAPI
 
 import config
 from coaching import router as coaching_router
+from generation import router as generation_router
 from tagging import router as tagging_router
 
 app = FastAPI(title="aI love it — AI 서버", version=config.SCHEMA_VERSION)
@@ -27,6 +28,10 @@ if config.ALLOW_CORS:
 
 app.include_router(tagging_router.router)
 app.include_router(coaching_router.router)
+
+# 이미지 생성은 GPU 서버에서만 켠다. ml 컨테이너(CPU 2GB)에는 그릴 것이 없다.
+if config.ENABLE_GENERATION:
+    app.include_router(generation_router.router)
 
 
 @app.get("/health")

@@ -3,9 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from 'react-router'
 import { router } from './app/router'
-import { setAuthLostHandler } from './shared/api/client'
+import { retryQuery, setAuthLostHandler } from './shared/api/client'
 import { meQueryKey } from './features/account/model/session'
-import { ThemeSwitch } from './shared/ui/ThemeSwitch'
 import { Entrance } from './features/landing/ui/Entrance'
 import './index.css'
 
@@ -15,7 +14,8 @@ const queryClient = new QueryClient({
       staleTime: 30_000,
       // 창을 다시 볼 때마다 전부 다시 부르면 목록이 튄다.
       refetchOnWindowFocus: false,
-      retry: 1,
+      // 4xx 는 다시 안 부른다. retryQuery 주석 참조 — 배경 탭에서 화면이 멈췄다
+      retry: retryQuery,
     },
   },
 })
@@ -76,8 +76,6 @@ prepare().then(() => {
             다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
         <Entrance>
           <RouterProvider router={router} />
-          {/* 시안 전환기. 목과 같이 개발 빌드에만 붙는다 */}
-          {import.meta.env.DEV && <ThemeSwitch />}
         </Entrance>
       </QueryClientProvider>
     </StrictMode>,
