@@ -135,20 +135,26 @@ export default function StudioCreatePage() {
   /* 빈칸이 보이는데 「입력해주세요」를 띄우는 건 잔소리다. 버튼만 잠근다.
      이유를 말해야 하는 건 화면을 봐도 모르는 것이다.
 
-     **잔액을 「모른다」와 「모자란다」를 갈라 말한다.** 지갑을 연결하지 않은 사람에게
-     「토큰 10 개 부족」이라고 하면 투표하러 가는데, 정작 할 일은 지갑 연결이다.
-     조회가 실패한 경우(대개 RPC 장애)는 서버도 생성을 503 으로 막으므로 같이 잠근다 */
+     ⚠️ **확실히 모자랄 때만 막는다.** 잔액을 모르거나 못 읽었을 때는 막지 않는다 —
+        서버가 그렇게 판정하기 때문이다. `StudioGenerateTransaction.requireAffordable` 은
+        잔액을 모르면 -1 을 돌려주고 **통과시킨다**(체인 미연동·지갑 미연결이 여기 해당).
+        화면만 막으면 서버는 허용하는데 버튼은 죽어 있는 상태가 된다 — 실제로 그렇게
+        잠겼다. 잔액 경로가 아직 배포되지 않았거나 지갑이 계정에 안 붙었을 때가 그렇다.
+
+        정말 모자라면 서버가 `INSUFFICIENT_TOKEN` 을 주고 `messageOf` 가
+        「N 개 모자랍니다」로 옮긴다. **판정의 정본은 서버 하나다.** */
   const blocked = !model
     ? '모델을 고르세요'
-    : balanceQuery.isError
-      ? '잔액을 확인할 수 없습니다'
-      : balanceQuery.isPending
-        ? '잔액을 확인하는 중'
-        : balance === null
-          ? '지갑을 연결해주세요'
-          : after !== null && after < 0
-            ? `토큰 ${price - balance} 개 부족`
-            : null
+    : balance !== null && after !== null && after < 0
+      ? `토큰 ${price - balance} 개 부족`
+      : null
+
+  /* 막지는 않지만 알려는 준다. 비용 패널에 「—」만 떠 있으면 왜 안 보이는지 모른다 */
+  const balanceHint = balanceQuery.isError
+    ? '잔액을 확인하지 못했습니다'
+    : !balanceQuery.isPending && balance === null
+      ? '지갑을 연결하면 잔액이 보입니다'
+      : null
 
   /** 생성을 건다. **무엇으로 만들었는지 같이 기억한다** — 재생성이 그걸 쓴다 */
   const start = useCallback(
@@ -319,6 +325,7 @@ export default function StudioCreatePage() {
               balance={balance}
               price={price}
               after={after}
+              hint={balanceHint}
               failed={balanceQuery.isError}
               refetching={balanceQuery.isFetching}
               onRetry={() => void balanceQuery.refetch()}
@@ -406,6 +413,7 @@ function CostPanel({
   balance,
   price,
   after,
+  hint,
   failed,
   refetching,
   onRetry,
@@ -413,6 +421,8 @@ function CostPanel({
   balance: number | null
   price: number
   after: number | null
+  /** 「—」가 뜬 이유. 막지는 않는다 */
+  hint: string | null
   failed: boolean
   refetching: boolean
   onRetry: () => void
@@ -430,18 +440,22 @@ function CostPanel({
         />
       </div>
 
-      {/* 실패를 조용히 「—」로 두면 지갑 미연결과 구분되지 않는다. 이유와 할 일을 같이 준다 */}
-      {failed && (
+      {/* 실패를 조용히 「—」로 두면 지갑 미연결과 구분되지 않는다. 이유와 할 일을 같이 준다.
+          **만들기를 막지는 않는다** — 서버가 잔액을 모를 때는 통과시키므로 여기서
+          잠그면 서버보다 엄격해진다 */}
+      {hint && (
         <div className="border-t border-line pt-1.5">
-          <p className="text-xs text-accent">잔액을 확인하지 못했습니다</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            disabled={refetching}
-            className="mt-1 text-xs text-accent underline underline-offset-4 disabled:opacity-50"
-          >
-            {refetching ? '확인하는 중' : '다시 확인'}
-          </button>
+          <p className={failed ? 'text-xs text-accent' : 'text-xs text-ink-2'}>{hint}</p>
+          {failed && (
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={refetching}
+              className="mt-1 text-xs text-accent underline underline-offset-4 disabled:opacity-50"
+            >
+              {refetching ? '확인하는 중' : '다시 확인'}
+            </button>
+          )}
         </div>
       )}
     </dl>

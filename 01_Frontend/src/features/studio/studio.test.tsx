@@ -103,6 +103,71 @@ describe('SC-12 만들기', () => {
     await waitFor(() => expect(send).toBeEnabled())
   })
 
+  /* 잔액을 모를 때 버튼을 잠그면 **서버보다 엄격해진다.**
+     `StudioGenerateTransaction.requireAffordable` 은 잔액을 모르면 -1 을 돌려주고
+     통과시킨다 — 체인 미연동·지갑 미연결이 거기 해당한다. 화면만 막으면 서버는
+     허용하는데 버튼이 죽어 있고, 실제로 그렇게 잠겨서 못 만들었다. */
+  it('잔액을 몰라도 보낼 수 있다 — 판정은 서버가 한다', async () => {
+    server.use(
+      http.get(`${API_BASE}/tokens/balance`, () =>
+        HttpResponse.json({
+          data: {
+            balance: null,
+            held: 0,
+            available: null,
+            provider: 'none',
+            asOf: '2026-09-21T10:00:00Z',
+          },
+        }),
+      ),
+    )
+    const user = await openStudio()
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await waitFor(() => expect(screen.getByRole('button', { name: '생성하기' })).toBeEnabled())
+    // 막지 않는 대신 왜 「—」인지는 말해준다
+    expect(screen.getByText(/지갑을 연결하면 잔액이 보입니다/)).toBeInTheDocument()
+  })
+
+  /** 조회가 실패해도 마찬가지다. 경로가 아직 배포되지 않았을 때가 여기 해당한다 */
+  it('잔액 조회가 실패해도 보낼 수 있다', async () => {
+    server.use(
+      http.get(`${API_BASE}/tokens/balance`, () =>
+        HttpResponse.json({ code: 'EXTERNAL_SERVICE_UNAVAILABLE', message: '' }, { status: 503 }),
+      ),
+    )
+    const user = await openStudio()
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await waitFor(() => expect(screen.getByRole('button', { name: '생성하기' })).toBeEnabled())
+    expect(screen.getByText(/잔액을 확인하지 못했습니다/)).toBeInTheDocument()
+  })
+
+  /** 반대로 **확실히** 모자라면 막는다. 서버에 헛걸음시킬 이유가 없다 */
+  it('잔액이 모자라면 막는다', async () => {
+    server.use(
+      http.get(`${API_BASE}/tokens/balance`, () =>
+        HttpResponse.json({
+          data: {
+            balance: 0,
+            held: 0,
+            available: 0,
+            provider: 'chain',
+            asOf: '2026-09-21T10:00:00Z',
+          },
+        }),
+      ),
+    )
+    const user = await openStudio()
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await waitFor(() => expect(screen.getByText(/개 부족/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '생성하기' })).toBeDisabled()
+  })
+
   it('지갑이 없으면 설치 안내가 뜬다', async () => {
     await openStudio()
     expect(
