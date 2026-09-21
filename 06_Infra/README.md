@@ -51,6 +51,8 @@ Jenkins 컨테이너 (a302-infra)
     ├── build.sh                 이미지 빌드
     ├── test.sh                  서비스별 테스트
     ├── deploy.sh                배포 / 롤백 / 확정
+    ├── preflight.sh             머지 전 Jenkins 흉내 (Detect→Build→Test)
+    ├── check-contracts.sh       팀 간 이름 계약 검사 (Test 맨 앞)
     ├── health-check.sh          응답 확인
     ├── queue-check.sh           GPU 작업 큐 소비자·적체 확인
     └── backup.sh                DB·MinIO 백업
@@ -155,6 +157,91 @@ Jenkins 워크스페이스는 빌드마다 지워진다(`cleanWs`).
 | **`03_Chain/contracts/**`** | **테스트만** — 배포하지 않는다 |
 | `06_Infra/docker-compose*`, `06_Infra/Jenkinsfile` | 전부 |
 | 그 외 (문서 등) | 없음 — 배포도 하지 않는다 |
+
+### 머지 전에 돌려본다 — `preflight.sh`
+
+```bash
+bash 06_Infra/scripts/preflight.sh            # origin/dev..HEAD 변경분
+bash 06_Infra/scripts/preflight.sh --all      # 전부
+```
+
+`Jenkinsfile` 의 Detect → Build → Test 와 **같은 스크립트를 같은 순서로** 부른다.
+여기가 통과하면 Jenkins 도 통과한다. 다르면 그건 이 스크립트의 버그다.
+
+배포가 막힌 일곱 번 중 **여섯 번**은 한 번만 돌려봤으면 머지 전에 잡혔다.
+
+| | 무엇이 | 어디서 났어야 |
+| --- | --- | --- |
+| gradle 모듈 누락 | `settings.gradle` 에 `modules:studio` 추가, Dockerfile 미반영 | ① |
+| `config.py` 상수 증발 | 머지가 옛 버전으로 덮음 | ① |
+| MinIO 환경변수 이름 | compose 와 백엔드가 서로 다른 이름 | ① |
+| OAuth CLIENT_ID 누락 | compose 가 안 넘김 | ① |
+| 스타일 8→7 | 마이그레이션만 고치고 테스트 안 고침 | ④ |
+| 투표 규칙 변경 | 동작을 바꾸고 테스트 안 고침 | ④ |
+
+**도커가 필요하다.** 백엔드 테스트가 Testcontainers 를 쓰므로 `/var/run/docker.sock` 이 있어야 한다.
+**Windows 에서는 ① 까지만 돈다** — 서버나 리눅스에서 돌린다.
+
+```bash
+ssh ubuntu@j15a302.p.ssafy.io
+cd ~/S15P21A302 && git fetch origin && git checkout <브랜치>
+bash 06_Infra/scripts/preflight.sh
+```
+
+이미지 태그는 `preflight-<시각>` 이라 `.tags` 를 건드리지 않는다.
+**실수로 배포될 일이 없다** — `deploy.sh` 는 `.tags` 만 본다.
+
+#### 실패하면 원인을 대신 뽑아준다
+
+백엔드 테스트가 깨지면 콘솔이 수백 줄이 되는데 대부분 쓸모가 없다.
+`DefaultCacheAwareContextLoaderDelegate:157` 은 **"앞에서 실패한 컨텍스트라 건너뛴다"**는
+표시일 뿐이고, 진짜 원인은 `:195` 하나에만 있다. 실제로 244개 중 243개가 그랬다.
+
+`preflight.sh` 는 실패 시 테스트 결과 XML 에서 `Caused by` 체인과 단정 실패 메시지를
+뽑아 보여준다. 사람이 매번 하던 일이다.
+
+### 이름 계약 검사 — Test 단계 맨 앞
+
+`scripts/check-contracts.sh` 가 **변경된 서비스와 무관하게 항상** 먼저 돈다.
+`require_docker` 보다도 앞이다 — grep 만 쓰므로 1초도 안 걸리고, 이름이 어긋난 채로
+컨테이너를 띄워봐야 시간만 버린다.
+
+잡는 것은 **한쪽만 바뀌어서 생기는 고장**이다.
+
+| | 검사 |
+| --- | --- |
+| ① | `05_ML` 코드가 쓰는 `config.*` 가 `config.py` 에 정의돼 있나 |
+| ② | 백엔드가 기본값 없이 요구하는 환경변수를 compose 가 주는가 |
+| ③ | compose 가 기본값 없이 요구하는 변수가 `.env.example` 에 있는가 |
+
+이 종류는 **컴파일도 되고 테스트도 통과하고 컨테이너도 healthy 하다.**
+기능을 실제로 써봐야 드러나서 배포 뒤에 발견된다. 세 번 겪고 만들었다.
+
+| 언제 | 무엇 | 증상 |
+| --- | --- | --- |
+| 09-17 | compose 는 `MINIO_USER`, 백엔드는 `MINIO_ACCESS_KEY` | 기동 성공, 업로드만 실패 |
+| 09-17 | compose 가 OAuth `CLIENT_ID` 를 아예 안 줌 | 기동 성공, 로그인만 500 |
+| 09-20 | 머지가 `config.py` 를 옛 버전으로 덮음 | `/analyze` AttributeError, 테스트 10건 실패 |
+
+**변경 감지에 걸지 않은 이유**가 있다. 두 번째 사고는 `06_Infra` 만 바뀌어서
+백엔드 테스트가 아예 돌지 않았다. 바뀐 쪽만 검사하면 안 바뀐 쪽이 어긋난 것을 놓친다.
+
+#### 못 잡는 것
+
+**기본값이 있으면 못 잡는다.** MinIO 사고에서 `ArtworkStorageConfiguration` 이
+`localhost:9000` 을 기본값으로 갖고 있었다. 이름을 맞춰줘도 값이 틀리면 조용히 실패한다.
+그건 `04_Test` 의 점검 페이지로 실제 호출해봐야 드러난다.
+
+두 가지는 역할이 다르다 — 이 검사는 **이름**, 점검 페이지는 **동작**을 본다.
+
+#### 주석 안의 `${VAR}` 는 걷어낸다
+
+왜 그 이름을 쓰는지 설명하는 자리라 주석에 자주 등장한다.
+걷어내지 않으면 "compose 가 `DB_HOST` 를 요구한다"는 오탐이 난다(실제로 났다).
+
+```bash
+strip_comments() { sed 's/#.*//' "$@"; }
+```
 
 ### 배포하지 않고 검사만 하는 대상
 
@@ -658,8 +745,44 @@ docker exec a302-dev-rabbitmq-1 rabbitmqctl list_users
 ss -tlnp | grep 5672
 ```
 
+```bash
+# 5. **큐를 만든다.** 이 단계를 빠뜨리면 워커가 붙을 곳이 없다
+U=$(grep '^RABBITMQ_USER=' /srv/a302/dev/.env | cut -d= -f2-)
+P=$(grep '^RABBITMQ_PASSWORD=' /srv/a302/dev/.env | cut -d= -f2-)
+for q in gpu_queue gpu_result_queue; do
+  curl -fsS -u "$U:$P" -H 'content-type: application/json'     -X PUT "http://127.0.0.1:15672/api/queues/%2F/$q" -d '{"durable":true}'
+done
+```
+
+**5번을 빠뜨리기 쉽다.** 계약상 큐의 소유자는 EC2 이고 Spring 이 선언하는데,
+백엔드에 AMQP 가 들어오기 전이면 **아무도 만들지 않는다.** 워커는 설계상 만들지 않고
+(`DECLARE_QUEUES=0`), 새 볼륨은 비어 있다. 2026-09-20 마이그레이션에서 실제로 여기서 막혔다.
+
+`durable:true` 만 준다. 워커의 `queue_declare(durable=True)` 와 인자가 달라지면
+`406 PRECONDITION_FAILED` 가 나고 재접속 루프가 영원히 돈다.
+
 **큐에 쌓인 메시지는 따라오지 않는다.** 호스트 브로커의 mnesia 와 컨테이너 볼륨은 별개다.
 되돌리려면 2번을 반대로 하면 된다 (`systemctl enable --now rabbitmq-server`).
+
+#### 왕복이 됐는지 보는 법
+
+```bash
+bash 06_Infra/scripts/queue-check.sh --env dev
+docker exec a302-dev-rabbitmq-1 rabbitmqctl list_connections user peer_host state
+```
+
+`gpu_queue` 소비자 1 이면 터널·인증·큐 바인딩이 전부 살아 있다는 뜻이다.
+`peer_host` 는 `172.18.0.1`(도커 브리지 게이트웨이)로 보인다 — GPU 서버의 공인 IP 가 아니다.
+SSH 터널이 EC2 호스트에서 끝나고, 호스트가 게시 포트로 컨테이너에 넘기기 때문이다.
+
+결과 메시지는 소비하지 않고 들여다볼 수 있다.
+
+```bash
+curl -fsS -u "$U:$P" -H 'content-type: application/json'   -X POST http://127.0.0.1:15672/api/queues/%2F/gpu_result_queue/get   -d '{"count":5,"ackmode":"reject_requeue_true","encoding":"auto"}'
+```
+
+`reject_requeue_true` 라 읽고 다시 넣는다. **백엔드가 배포된 뒤에는 쓰지 않는다** —
+BE 가 읽을 메시지를 가로챈다.
 
 #### GPU 서버 쪽은 우리가 못 고친다
 
@@ -671,6 +794,59 @@ ss -tlnp | grep 5672
 운용한다. 자세한 사고 기록·복구 절차·막힌 길은 `gpu-worker-context.md` 를 볼 것.
 
 인프라가 할 수 있는 건 **끊긴 것을 빨리 아는 것**뿐이다. 그래서 `queue-check.sh` 가 있다.
+
+### chain-listener 를 배포에 되돌렸다 (2026-09-21)
+
+2026-09-16 에 `profiles: ["chain"]` 으로 배포에서 뺐던 것을 되돌렸다.
+
+**뺀 이유는 코드가 아니라 `.env` 였다.** `ADMIN_PRIVATE_KEY` 가 `0xchange-me` 여서
+리스너가 기동 중에 죽었고(`src/config.js` 의 `privateKey()` 가 `0x`+64자리 hex 를 요구한다),
+Verify 가 실패해 **이 서비스 하나 때문에 전체가 롤백**됐다.
+게다가 최초 배포라 되돌릴 이미지가 없어 죽은 컨테이너가 남았고,
+`health-check.sh` 가 그걸 보고 **이후 배포까지 계속 막았다.**
+
+키를 채운 뒤 `lib.sh` 의 `APP_SERVICES` 에는 다시 넣었는데 compose 의
+`profiles` 줄만 남아 두 파일이 모순이었다. 그 상태로도 돌긴 했다 —
+compose v2 는 **이름으로 직접 지정한 서비스의 profile 을 자동으로 켜고**,
+`deploy.sh` 가 `up -d --no-deps chain-listener` 로 이름을 주기 때문이다.
+하지만 `--base` 처럼 이름 없이 부르는 경로에서는 빠지고, compose 버전 동작에
+기대는 것이라 조용히 달라질 수 있었다.
+
+#### 같은 일이 다시 나지 않게
+
+`validate_env` 가 두 가지를 본다. **컨테이너가 뜨기 전에 멈추므로 롤백이 없다.**
+
+| 검사 | 왜 |
+| --- | --- |
+| `ADMIN_PRIVATE_KEY` 가 `0x`+64자리 hex | 틀리면 리스너가 기동 중 죽는다 |
+| `CHAIN_RPC_WS` 호스트가 `ws.` | `rpc.` 는 201 만 돌려주고 업그레이드하지 않는다 |
+
+두 번째는 특히 고약하다. **리스너는 정상으로 뜨고 헬스체크도 통과한다.**
+이벤트가 안 오는 것으로만 드러나서 원인을 찾는 데 오래 걸린다.
+
+#### prod 는 이번이 처음이다
+
+dev 에서 며칠 돌았다고 prod 가 보장되지 않는다. `.env` 가 다르기 때문이다.
+**`ADMIN_PRIVATE_KEY` 는 dev 와 달라야 한다** — 정산용 서버 지갑이다.
+
+```bash
+for e in dev prod; do
+  echo "── $e"
+  awk -F= '/^ADMIN_PRIVATE_KEY=/{print ($2 ~ /^0x[0-9a-fA-F]{64}$/) ? "  형식 OK" : "  ★ 형식 아님"}' /srv/a302/$e/.env
+done
+```
+
+#### 인프라가 확인할 수 없는 것
+
+릴레이어 주소에 `SeasonRegistry` 의 **`sealer` 권한**이 있어야 시즌 봉인이 된다.
+없어도 리스너는 정상으로 뜨고, **실제 봉인 트랜잭션에서만 거부된다.**
+주소는 기동 로그에 찍힌다.
+
+```bash
+docker logs a302-dev-chain-listener-1 | grep 릴레이어
+```
+
+체인 팀에 그 주소의 권한을 확인할 것.
 
 ### 체인 설정이 바뀌었을 때
 

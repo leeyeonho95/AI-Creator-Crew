@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -24,6 +25,13 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	private static final String JSON_RPC_VERSION = "2.0";
 	private static final String GET_RECEIPT = "eth_getTransactionReceipt";
 	private static final String GET_BLOCK_NUMBER = "eth_blockNumber";
+	private static final String CALL = "eth_call";
+
+	/** keccak256("balanceOf(address)") 앞 4바이트. */
+	private static final String BALANCE_OF_SELECTOR = "0x70a08231";
+
+	/** eth_call 반환값은 32바이트 워드다. 0x + 64자리. */
+	private static final Pattern WORD = Pattern.compile("^0x[0-9a-fA-F]{64}$");
 	private static final Pattern TRANSACTION_HASH = Pattern.compile("^0x[0-9a-fA-F]{64}$");
 	private static final Pattern BLOCK_HASH = Pattern.compile("^0x[0-9a-fA-F]{64}$");
 	private static final Pattern CONTRACT_ADDRESS = Pattern.compile("^0x[0-9a-fA-F]{40}$");
@@ -81,7 +89,22 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 		return parseQuantity(response.result());
 	}
 
-	private <T> T execute(JsonRpcRequest request, Class<T> responseType) {
+	@Override
+	public BigInteger tokenBalanceOf(String tokenAddress, String holderAddress) {
+		validateAddress(tokenAddress);
+		validateAddress(holderAddress);
+		// ABI: selector + address 를 32바이트로 왼쪽 0 채움. 주소는 20바이트라 24자리를 채운다.
+		String data = BALANCE_OF_SELECTOR + "0".repeat(24) + holderAddress.substring(2).toLowerCase(Locale.ROOT);
+		RpcQuantityResponse response = execute(
+				new JsonRpcCallRequest(JSON_RPC_VERSION, REQUEST_ID, CALL,
+						List.of(new CallObject(tokenAddress, data), "latest")),
+				RpcQuantityResponse.class);
+		validateEnvelope(response == null ? null : response.jsonrpc(), response == null ? null : response.id());
+		throwIfRpcError(response.error());
+		return parseWord(response.result());
+	}
+
+	private <T> T execute(Object request, Class<T> responseType) {
 		try {
 			return restClient.post()
 					.body(request)
@@ -96,6 +119,23 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 		} catch (RestClientException exception) {
 			throw new ChainRpcException(ChainRpcFailure.UNAVAILABLE, null, exception);
 		}
+	}
+
+	private static void validateAddress(String address) {
+		if (address == null || !CONTRACT_ADDRESS.matcher(address).matches()) {
+			throw invalidResponse();
+		}
+	}
+
+	/**
+	 * 32바이트 워드를 그대로 읽는다. {@code parseQuantity} 를 쓸 수 없다 — 그쪽은 앞자리 0을
+	 * 거부하고 {@code long} 상한을 넘기면 예외를 던지는데, 18 decimals 잔액은 둘 다에 걸린다.
+	 */
+	private static BigInteger parseWord(String value) {
+		if (value == null || !WORD.matcher(value).matches()) {
+			throw invalidResponse();
+		}
+		return new BigInteger(value.substring(2), 16);
 	}
 
 	private static void validateTransactionHash(String txHash) {
@@ -143,6 +183,13 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	}
 
 	private record JsonRpcRequest(String jsonrpc, int id, String method, List<String> params) {
+	}
+
+	/** eth_call 의 params 는 객체와 문자열이 섞여 있어 {@code List<String>} 에 담기지 않는다. */
+	private record JsonRpcCallRequest(String jsonrpc, int id, String method, List<Object> params) {
+	}
+
+	private record CallObject(String to, String data) {
 	}
 
 	private record RpcReceiptResponse(String jsonrpc, Integer id, RpcReceiptResult result, JsonRpcError error) {

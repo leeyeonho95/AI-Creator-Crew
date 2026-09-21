@@ -67,7 +67,10 @@ public class SecurityConfig {
 				.addFilterBefore(jwtCookieAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-						.requestMatchers("/dev/assets/**", "/dev/auth-test", "/dev/blockchain-test", "/dev/play-test").permitAll()
+						// 모두 @Profile("local") 컨트롤러다. 배포 스택은 prod 프로필로 뜨므로
+						// 서버에는 핸들러 자체가 없고 이 규칙에 걸릴 요청도 없다.
+						.requestMatchers("/dev/assets/**", "/dev/auth-test", "/dev/blockchain-test",
+								"/dev/play-test", "/dev/studio/**").permitAll()
 						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
