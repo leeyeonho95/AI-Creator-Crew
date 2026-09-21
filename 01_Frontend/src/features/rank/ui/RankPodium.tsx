@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { to } from '@/shared/config/routes'
 import { RankMedal, type MedalRank } from './RankMedal'
 import type { RankGridItem } from './RankGrid'
+import { ASSET } from '@/shared/config/asset'
 
 /* 1·2·3 위 시상대.
  *
@@ -76,7 +77,7 @@ export function RankPodium({
     <div className={HEADROOM}>
       <div className="relative">
         <img
-          src="/brand/rank/podium.webp"
+          src={`${ASSET}brand/rank/podium.webp`}
           alt=""
           aria-hidden="true"
           width={2042}

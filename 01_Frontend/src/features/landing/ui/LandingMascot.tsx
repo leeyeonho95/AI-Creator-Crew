@@ -1,14 +1,15 @@
 import { forwardRef, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import './LandingMascot.css'
+import { ASSET } from '@/shared/config/asset'
 
-const MASCOT_IMAGE = '/brand/entrance-mascot-front-right.png'
-const MASCOT_STEP_LEFT = '/brand/entrance-mascot-front-left.png'
-const MASCOT_STEP_RIGHT = '/brand/entrance-mascot-front-right.png'
+const MASCOT_IMAGE = `${ASSET}brand/entrance-mascot-front-right.png`
+const MASCOT_STEP_LEFT = `${ASSET}brand/entrance-mascot-front-left.png`
+const MASCOT_STEP_RIGHT = `${ASSET}brand/entrance-mascot-front-right.png`
 const REACTION_IMAGES = [
-  '/brand/mascot-painter-wave.png',
-  '/brand/mascot-painter-bow.png',
-  '/brand/mascot-painter-cheer.png',
+  `${ASSET}brand/mascot-painter-wave.png`,
+  `${ASSET}brand/mascot-painter-bow.png`,
+  `${ASSET}brand/mascot-painter-cheer.png`,
 ] as const
 
 type LandingMascotProps = {
