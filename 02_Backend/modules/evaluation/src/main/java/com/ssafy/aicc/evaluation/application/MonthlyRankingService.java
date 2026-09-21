@@ -115,8 +115,11 @@ public class MonthlyRankingService {
 			RankedMonthlyArtwork last = page.get(page.size() - 1);
 			nextCursor = RankingCursor.encode(last.ratingMilli(), last.artworkId());
 		}
+		// entered 는 그 달에 한 번이라도 나온 작품 수다. countVotes 가 승자·패자를 모두 담으므로
+		// 그 크기가 곧 참여 수다. total(랭킹 대상)과 다른 수이며, 빈 화면 문구를 가르는 데 쓴다.
 		return new MonthlyRankingPage<>(
-				target.toString(), isOngoing(target), items, nextCursor, hasNext, ranked.size());
+				target.toString(), isOngoing(target), votes.size(),
+				items, nextCursor, hasNext, ranked.size());
 	}
 
 	/**

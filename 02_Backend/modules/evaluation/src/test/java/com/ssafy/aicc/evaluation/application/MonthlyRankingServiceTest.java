@@ -64,6 +64,50 @@ class MonthlyRankingServiceTest {
 		assertThat(third.nextCursor()).isNull();
 	}
 
+	/**
+	 * entered 와 total 이 갈리는가. 빈 화면 문구가 여기에 걸린다.
+	 *
+	 * <p>달 초에는 「겨룬 작품은 있는데 20경기를 채운 게 없는」 상태가 된다. total 만 보면
+	 * 「아무도 안 겨뤘다」와 구분이 안 되고, 그때 고장으로 보인다. (가상용님 요청, 2026-09-21)
+	 */
+	@Test
+	void separatesEnteredFromRankEligible() {
+		// 작품 6개가 5경기씩만 돈다 — 겨루긴 했는데 아무도 20경기를 못 채웠다
+		List<MonthlyMatch> early = new ArrayList<>();
+		for (long a = 1; a <= 5; a += 2) {
+			for (int i = 0; i < 5; i++) {
+				early.add(new MonthlyMatch(a, a + 1, a));
+			}
+		}
+		MonthlyRankingPage<RankedMonthlyWork> page = serviceOf(early).works(STYLE, "2026-06", null, 20);
+
+		assertThat(page.entered()).isEqualTo(6);
+		assertThat(page.total()).isZero();
+		assertThat(page.items()).isEmpty();
+	}
+
+	/** 아무도 안 겨뤘으면 둘 다 0 이다. 위와 다른 화면 문구가 나가야 하는 상태다. */
+	@Test
+	void reportsZeroEnteredWhenNobodyPlayed() {
+		MonthlyRankingPage<RankedMonthlyWork> page = serviceOf(List.of()).works(STYLE, "2026-06", null, 20);
+
+		assertThat(page.entered()).isZero();
+		assertThat(page.total()).isZero();
+	}
+
+	@Test
+	void countsEnteredIncludingWorksBelowThreshold() {
+		List<MonthlyMatch> matches = new ArrayList<>(tenWorks());
+		// 11·12번이 3경기만 치른다 — 순위에는 못 들지만 겨루기는 했다
+		for (int i = 0; i < 3; i++) {
+			matches.add(new MonthlyMatch(11L, 12L, 11L));
+		}
+		MonthlyRankingPage<RankedMonthlyWork> page = serviceOf(matches).works(STYLE, "2026-06", null, 20);
+
+		assertThat(page.entered()).isEqualTo(12);
+		assertThat(page.total()).isEqualTo(10);
+	}
+
 	@Test
 	void reportsMonthAndOngoing() {
 		MonthlyRankingService service = serviceOf(tenWorks());

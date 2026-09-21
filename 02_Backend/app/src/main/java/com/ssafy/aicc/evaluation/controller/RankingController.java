@@ -94,7 +94,8 @@ public class RankingController {
 		List<MonthlyRankedWorkResponse> items =
 				page.items().stream().map(MonthlyRankedWorkResponse::from).toList();
 		return ApiResponse.of(MonthlyRankPageResponse.of(
-				page.month(), page.ongoing(), items, page.nextCursor(), page.hasNext(), page.total()));
+				page.month(), page.ongoing(), page.entered(),
+				items, page.nextCursor(), page.hasNext(), page.total()));
 	}
 
 	@Operation(summary = "내 랭킹 위치와 남은 경기 수")
