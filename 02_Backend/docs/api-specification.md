@@ -597,11 +597,38 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/tokens/balance` | USER | 잔액, provider, 기준 시각 |
+| GET | `/api/tokens/balance` | USER | **구현됨(2026-09-21).** `{balance, held, available, provider, asOf}`. `balance`·`available` 은 모를 때 `null` 이고 `provider` 는 `chain`\|`none` 이다 |
 | GET | `/api/tokens/transactions` | USER | `cursor`, `size`, 상태 filter → 거래 내역 |
 | POST | `/api/works/{workId}/prompt-purchases` | USER + CSRF | 서버 가격 기준 멱등 구매. 처리 중이면 `202` |
 
 잔액 부족 시 `INSUFFICIENT_BALANCE`와 `{required,balance}` details를 반환하는 계약을 제안한다.
+
+`/api/tokens/balance` 는 **0과 「모른다」를 가른다.** 지갑 미연결·주소 미설정은 `null` 이다 —
+0으로 내리면 화면이 「토큰이 없다」로 읽고 투표하러 보내는데, 정작 할 일은 지갑 연결이다.
+체인 RPC 장애는 `EXTERNAL_SERVICE_UNAVAILABLE`(503)로 올린다. 스튜디오가 이 값으로
+생성 버튼을 잠그므로 「모른다」로 뭉개면 장애 동안 유료 게이트가 사라진다.
+`held` 는 생성이 잡아둔 홀드 합계이고 `available` 이 그것을 뺀 값이다 — 화면이 빼지 않는다.
+
+`GET /api/users/me` 에는 잔액을 싣지 않는다. 그 경로는 모든 화면이 세션 판정에 쓰는데
+거기에 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다.
+
+### 4.7-1 AI 가이드 프록시
+
+| Method | Path | 인증 | 계약 요약 |
+|---|---|---|---|
+| GET | `/api/coach/taxonomy` | USER | `category` → 질문 기준과 선택지 |
+| POST | `/api/coach/parse` | USER + CSRF | 첫 입력 분석 (LLM) |
+| POST | `/api/coach/classify` | USER + CSRF | 답변 분류 (LLM) |
+| POST | `/api/coach/subject-count` | USER + CSRF | 주어 개수 변환 (LLM) |
+| POST | `/api/coach/assemble` | USER + CSRF | 프롬프트 조립 |
+
+AI 서버 `/coach/*` 로 그대로 넘긴다. **저장하지 않고 가공하지 않는다** — 몸통은 ML 이 준
+JSON 그대로이고 키 이름을 바꾸지 않는다(스네이크케이스가 그대로 나간다). 봉투만 우리 것이다.
+정본은 `docs/coaching-api.md` 이고 응답 모양은 `05_ML/coaching/router.py` 다.
+
+프록시가 필요한 이유는 키다. 셋이 `X-Internal-Key` 를 요구하는데 브라우저에 두면
+devtools 에서 그대로 보인다. 읽기 제한은 LLM을 타는 셋(`COACH_LLM_READ_TIMEOUT`, 기본 60초)과
+나머지(`COACH_READ_TIMEOUT`, 기본 5초)가 다르다.
 
 ### 4.8 멘토링과 Portfolio
 

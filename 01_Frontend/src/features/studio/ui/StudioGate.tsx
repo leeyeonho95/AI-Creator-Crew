@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
-import { useSession } from '@/features/account/model/session'
+import { useTokenBalance } from '@/features/wallet/api/balance'
 import { useStudioModels } from '@/features/studio/api/queries'
 import { useWalletInstalled } from '@/features/wallet/model/useWalletInstalled'
 import { useWalletConnection } from '@/features/wallet/model/useWalletConnection'
@@ -47,8 +47,8 @@ function prefersReducedMotion() {
 }
 
 export function StudioGate({ children }: { children: ReactNode }) {
-  const { me } = useSession()
   const models = useStudioModels()
+  const balanceQuery = useTokenBalance()
   const installed = useWalletInstalled()
   const wallet = useWalletConnection(installed === true)
 
@@ -58,7 +58,9 @@ export function StudioGate({ children }: { children: ReactNode }) {
   const [passed, setPassed] = useState(false)
   const seen = alreadyEntered()
 
-  const balance = me?.tokenBalance
+  /* 서버가 홀드를 뺀 값을 준다. **`null` 은 「모른다」다** — 지갑 미연결·조회 실패가
+     여기 해당한다. 0 으로 치면 지갑을 연결하러 가야 할 사람을 투표하러 보낸다 */
+  const balance = balanceQuery.data?.available ?? null
   /* 가장 싼 모델 값을 쓴다. 「한 장에 얼마」를 묻는 사람에게는 최저가가
      답이다 — 비싼 모델을 기준으로 「모자라다」고 하면 만들 수 있는데도 막힌다 */
   const cheapest = models.data?.reduce<number | null>(
@@ -68,8 +70,7 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
   const noWallet =
     installed === false || (installed === true && !wallet.restoring && !wallet.address)
-  const poor =
-    balance !== undefined && cheapest !== null && cheapest !== undefined && balance < cheapest
+  const poor = balance !== null && cheapest !== null && cheapest !== undefined && balance < cheapest
   const blocked = noWallet || poor
 
   /* 판정이 끝나기 전에 문을 그리면, 이미 갖춘 사람에게 한 번 번쩍인다.
@@ -102,8 +103,8 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
         <dl className="divide-y divide-line">
           <Row label="잔액">
-            {balance === undefined ? (
-              // 서버가 아직 안 내려준다. 0 을 그리면 없는 것과 빈 것이 구분되지 않는다
+            {balance === null ? (
+              // 지갑 미연결이거나 조회 실패다. 0 을 그리면 없는 것과 모르는 것이 구분되지 않는다
               <span className="text-mute">—</span>
             ) : (
               <span className={poor ? 'text-accent' : ''}>{balance.toLocaleString()} T</span>

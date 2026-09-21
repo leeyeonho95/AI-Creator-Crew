@@ -5,6 +5,7 @@ import { meQueryKey } from '@/features/account/model/session'
 import type { Me } from '@/shared/api/schema'
 import { getConnectedAddress, subscribeToAccountsChanged } from '@/shared/lib/wallet'
 import { linkWallet } from '../api/linkWallet'
+import { balanceQueryKey } from '../api/balance'
 
 /* 로그인은 됐는데 계정에 지갑 주소가 아직 없는 상태를 메운다.
  *
@@ -82,6 +83,11 @@ export function useLinkWallet(me: Me | null): LinkWalletResult {
         setState('linked')
         // 서버가 저장한 값을 다시 읽는다 — 정규화 결과가 정본이다
         void qc.invalidateQueries({ queryKey: meQueryKey })
+        /* **잔액도 다시 묻는다.** 주소가 붙기 전에는 서버가 「모른다」를 줬고
+           (`ChainTokenBalanceAdapter` 가 `users.wallet_address` 를 본다), 그 값이
+           캐시에 남아 있으면 지갑을 연결해도 잔액이 계속 「—」다. 스튜디오는 그 값으로
+           비용을 그리므로 사용자는 연결이 안 된 줄 안다 */
+        void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
         if (!alive) return
         setState('failed')

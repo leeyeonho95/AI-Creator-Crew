@@ -61,4 +61,21 @@ public class AiAnalysisJobTag {
 		result.confidence = confidence;
 		return result;
 	}
+
+	/**
+	 * 등록 화면이 「이 화풍을 얼마나 확신하나」를 보여주는 데 쓴다.
+	 * 확신도는 여기에만 있다 — `artwork_tags` 에는 안 적는다(사람이 고친 태그와 섞여서).
+	 */
+	public Tag getTag() {
+		return tag;
+	}
+
+	public BigDecimal getConfidence() {
+		return confidence;
+	}
+
+	public TagCategory getAxis() {
+		return axis;
+	}
+
 }

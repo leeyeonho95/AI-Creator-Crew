@@ -1,33 +1,51 @@
+import { z } from 'zod'
+import { request } from '@/shared/api/client'
 import type { Assembled, Classify, Parsed, PromptStyle, Taxonomy } from './schema'
 
 /* 코칭 서버 호출.
  *
- * **지금은 05_ML 을 직접 부른다.** 임시다 — 원래는 `FE → BE → ML` 이고
- * BE 프록시 6개(`/api/coach/*`)가 붙으면 `VITE_COACH_BASE` 를 지우기만 하면
- * `/api/coach` 로 돌아간다. **코드는 안 바뀐다.**
+ * **기본은 BE 프록시(`/api/coach/*`)다.** 05_ML 을 직접 부르지 않는다 —
+ * 세 엔드포인트가 `X-Internal-Key` 를 요구하는데 브라우저에 그 키를 둘 수 없다.
+ * 프록시 계약은 `docs/coaching-api.md` 다.
  *
- * 직통으로 부르려면 05_ML 이 CORS 를 열어야 한다.
+ * ── 왜 `request()` 위에 올렸나 ────────────────────────────────
+ *
+ * 전에는 맨 `fetch` 였다. **그대로 두면 POST 넷이 403 이다** — `SecurityConfig` 가
+ * 쿠키 기반 CSRF 를 켜 두었는데 맨 fetch 는 `X-XSRF-TOKEN` 을 싣지 않는다.
+ * 401 재발급·오류 코드 변환·`{data}` 벗기기도 `request()` 가 이미 하는 일이라,
+ * 코칭만 그 밖에 두면 같은 것을 또 짜야 한다.
+ *
+ * **응답 모양은 검사하지 않는다.** 정본이 `05_ML/coaching/router.py` 이고 BE 는
+ * 그대로 넘기기만 한다. 여기서 zod 로 다시 적으면 ML 이 키를 하나 늘릴 때마다
+ * 화면이 먼저 깨진다 — 그건 우리가 원하는 실패가 아니다.
+ *
+ * ── 개발용 직통 ───────────────────────────────────────────────
+ *
+ * `VITE_COACH_BASE` 를 주면 BE 를 건너뛰고 05_ML 을 직접 부른다. **확인용이다.**
  *
  *     cd 05_ML
  *     $env:ALLOW_CORS="1"
  *     python -m uvicorn app:app --port 8000
  *
- * 그리고 `01_Frontend/.env.local` 에
- *
+ *     # 01_Frontend/.env.local
  *     VITE_COACH_BASE=http://127.0.0.1:8000/coach
  *
- * ⚠️ 이 경로는 **확인용이다.** 실제로는 BE 를 거쳐야 한다 —
- *    05_ML 은 `INTERNAL_KEY` 로 막히고 브라우저에 그 키를 둘 수 없다.
- *    (지금은 키가 비어 있어 인증이 꺼진 상태라 통과한다)
+ * 이 길에는 CSRF 도 쿠키도 없다. ML 의 `INTERNAL_KEY` 가 비어 있어야 통과한다.
  */
 
-const BASE = import.meta.env.VITE_COACH_BASE ?? '/api/coach'
+const DIRECT_BASE = import.meta.env.VITE_COACH_BASE
 
-/** 코칭이 실제 서버를 보고 있나. 화면에 표시해 mock 과 헷갈리지 않게 한다 */
-export const IS_DIRECT = Boolean(import.meta.env.VITE_COACH_BASE)
+/** 코칭이 BE 를 건너뛰고 05_ML 을 직접 보고 있나. 화면에 표시해 헷갈리지 않게 한다 */
+export const IS_DIRECT = Boolean(DIRECT_BASE)
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+/** 모양을 검사하지 않고 그대로 통과시킨다. 위 주석의 이유다 */
+function passthrough<T>() {
+  return z.custom<T>(() => true)
+}
+
+/** 개발용 직통. BE 를 거치지 않으므로 봉투도 CSRF 도 없다 */
+async function direct<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${DIRECT_BASE}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -40,16 +58,36 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return (await res.json()) as T
 }
 
-export const taxonomy = (category?: string) =>
-  call<Taxonomy>(`/taxonomy${category ? `?category=${encodeURIComponent(category)}` : ''}`)
+export const taxonomy = (category?: string) => {
+  if (DIRECT_BASE) {
+    return direct<Taxonomy>(
+      `/taxonomy${category ? `?category=${encodeURIComponent(category)}` : ''}`,
+    )
+  }
+  return request<Taxonomy>('/coach/taxonomy', passthrough<Taxonomy>(), { query: { category } })
+}
 
-export const parse = (text: string) => call<Parsed>('/parse', { text })
+export const parse = (text: string) => {
+  const body = { text }
+  if (DIRECT_BASE) return direct<Parsed>('/parse', body)
+  return request<Parsed>('/coach/parse', passthrough<Parsed>(), { method: 'POST', body })
+}
 
-export const classify = (text: string, askedAxis: string | null, allowAskback = true) =>
-  call<Classify>('/classify', { text, asked_axis: askedAxis, allow_askback: allowAskback })
+export const classify = (text: string, askedAxis: string | null, allowAskback = true) => {
+  const body = { text, asked_axis: askedAxis, allow_askback: allowAskback }
+  if (DIRECT_BASE) return direct<Classify>('/classify', body)
+  return request<Classify>('/coach/classify', passthrough<Classify>(), { method: 'POST', body })
+}
 
-export const subjectCount = (valueKo: string, countKo: string) =>
-  call<{ en: string | null }>('/subject-count', { value_ko: valueKo, count_ko: countKo })
+export const subjectCount = (valueKo: string, countKo: string) => {
+  const body = { value_ko: valueKo, count_ko: countKo }
+  type Counted = { en: string | null }
+  if (DIRECT_BASE) return direct<Counted>('/subject-count', body)
+  return request<Counted>('/coach/subject-count', passthrough<Counted>(), { method: 'POST', body })
+}
 
-export const assemble = (axes: Record<string, unknown>, promptStyle: PromptStyle = 'narrative') =>
-  call<Assembled>('/assemble', { axes, prompt_style: promptStyle })
+export const assemble = (axes: Record<string, unknown>, promptStyle: PromptStyle = 'narrative') => {
+  const body = { axes, prompt_style: promptStyle }
+  if (DIRECT_BASE) return direct<Assembled>('/assemble', body)
+  return request<Assembled>('/coach/assemble', passthrough<Assembled>(), { method: 'POST', body })
+}

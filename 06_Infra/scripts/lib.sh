@@ -22,8 +22,11 @@ DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
 #
-# ml 은 여기 없다. 아래 CHECK_SERVICES 를 볼 것.
-APP_SERVICES="frontend backend chain-listener test"
+# ml 이 2026-09-21 에 들어왔다. 「AI 서버는 별도 호스트」 결정은 **생성(SD)** 에 대한
+# 것이었고, CLIP 태깅은 GPU 가 필요 없다 — 실측 RSS 412MB · CPU 추론 0.8초다.
+# GPU 서버는 하루마다 idle-culler 로 죽는데, 업로드 태깅이 거기 묶여 있을 이유가 없다.
+# 자세한 근거는 docs/태깅_EC2_전환_계획.md.
+APP_SERVICES="frontend backend chain-listener ml test"
 
 # dev 스택에만 올리는 서비스.
 #
@@ -39,13 +42,11 @@ DEV_ONLY_SERVICES="test"
 # "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 # 배포는 사람이 hardhat 으로 직접 한다 (가스비가 든다).
 #
-# 05_ML 은 사정이 다르다. Dockerfile 이 있어서 그대로 두면 파이프라인이 자동으로
-# 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
-# (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
-# 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
+# 05_ML 은 2026-09-21 에 APP_SERVICES 로 옮겼다. 태깅은 이 서버에서 돈다.
+# 생성(SD)·VLM 은 여전히 GPU 서버이고, 그쪽은 큐로 붙는다(gpu_queue).
 # 03_Chain/verify 는 봉인된 시즌을 재계산해 대조하는 CLI 다. 배포물이 아니라
 # 심사위원이 손으로 받아 돌리는 코드라 이미지를 굽지 않는다. 테스트만 돌린다.
-CHECK_SERVICES="contracts ml verify"
+CHECK_SERVICES="contracts verify"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
 BASE_SERVICES="postgres redis minio rabbitmq"
 
