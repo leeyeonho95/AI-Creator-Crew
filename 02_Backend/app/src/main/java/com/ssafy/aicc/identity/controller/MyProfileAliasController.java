@@ -2,16 +2,25 @@ package com.ssafy.aicc.identity.controller;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.identity.token.TokenSubject;
 import com.ssafy.aicc.identity.dto.MyProfileResponse;
+import com.ssafy.aicc.identity.dto.MySettingsResponse;
+import com.ssafy.aicc.identity.dto.MyWalletResponse;
+import com.ssafy.aicc.identity.dto.UpdateMySettingsRequest;
 import com.ssafy.aicc.identity.service.MyProfileService;
+import com.ssafy.aicc.identity.service.MySettingsService;
+import com.ssafy.aicc.identity.service.MyWalletService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 
 /**
  * 전환 기간 동안만 사는 별칭. <b>이 파일은 지우기 위해 있다.</b>
@@ -38,14 +47,50 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 class MyProfileAliasController {
 
 	private final MyProfileService myProfileService;
+	private final MySettingsService mySettingsService;
+	private final MyWalletService myWalletService;
 
-	MyProfileAliasController(MyProfileService myProfileService) {
+	MyProfileAliasController(
+			MyProfileService myProfileService,
+			MySettingsService mySettingsService,
+			MyWalletService myWalletService
+	) {
 		this.myProfileService = myProfileService;
+		this.mySettingsService = mySettingsService;
+		this.myWalletService = myWalletService;
 	}
 
 	@Operation(summary = "내 프로필 (전환기 별칭 — /api/users/me/profile 을 쓸 것)", deprecated = true)
 	@GetMapping("/profile")
 	ApiResponse<MyProfileResponse> myProfile(@AuthenticationPrincipal TokenSubject subject) {
 		return ApiResponse.of(MyProfileResponse.from(myProfileService.get(subject.userId())));
+	}
+
+	@Operation(summary = "내 정보 (전환기 별칭)", deprecated = true)
+	@GetMapping("/settings")
+	ApiResponse<MySettingsResponse> mySettings(@AuthenticationPrincipal TokenSubject subject) {
+		return ApiResponse.of(MySettingsResponse.from(mySettingsService.get(subject.userId())));
+	}
+
+	@Operation(summary = "내 정보 수정 (전환기 별칭)", deprecated = true)
+	@PatchMapping("/settings")
+	ApiResponse<MySettingsResponse> updateMySettings(
+			@AuthenticationPrincipal TokenSubject subject,
+			@Valid @RequestBody UpdateMySettingsRequest request
+	) {
+		return ApiResponse.of(MySettingsResponse.from(
+				mySettingsService.update(subject.userId(), request.toPatch(), request.nickname())));
+	}
+
+	@Operation(summary = "토큰 내역 (전환기 별칭)", deprecated = true)
+	@GetMapping("/wallet")
+	ApiResponse<MyWalletResponse> myWallet(
+			@AuthenticationPrincipal TokenSubject subject,
+			@RequestParam(required = false) String reason,
+			@RequestParam(required = false) Integer page,
+			@RequestParam(required = false) Integer size
+	) {
+		return ApiResponse.of(MyWalletResponse.from(
+				myWalletService.get(subject.userId(), reason, page, size)));
 	}
 }

@@ -115,7 +115,10 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/auth/logout` | 공개, Cookie 선택 | Refresh Session 폐기와 Cookie 만료 |
 | 구현 | GET | `/api/users/me` | USER | 현재 사용자 조회 |
 | 구현 | GET | `/api/users/me/profile` | USER | 내 프로필. 성적·활동·최근 작품·토큰 잔액 |
-| 구현 | GET | `/api/me/profile` | USER | 전환기 별칭. `/api/users/me/profile` 과 같은 응답 |
+| 구현 | GET | `/api/users/me/settings` | USER | 내 정보(공개 범위·알림·멘토·프롬프트 기본값) |
+| 구현 | PATCH | `/api/users/me/settings` | USER + CSRF | 보낸 칸만 수정 |
+| 구현 | GET | `/api/users/me/wallet` | USER | 토큰 내역. `reason`·`page`·`size` |
+| 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | 전환기 별칭 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 지갑 주소 연결 |
 | 로컬 전용 | POST | `/api/auth/local/login` | 개발 key + CSRF | 로컬 개발 로그인 |

@@ -30,7 +30,7 @@
 # /api/me/profile — 2026-09-21 구현됨. 정본은 /api/users/me/profile 이고
 # /api/me/profile 은 MyProfileAliasController 가 받는 전환기 별칭이다.
 # 프론트가 경로를 옮기면 그 컨트롤러를 지운다 (docs/내_페이지_API_연동_계획.md §6)
-/api/me/settings
+# /api/me/settings — 2026-09-21 구현됨(V16 설정 컬럼 9개). 정본 /api/users/me/settings
 /api/me/profile-image
 # handle 은 명세상 **자체 회원가입의 로그인 아이디**다
 # (/api/auth/signup 본문 {handle,password,nickname}). 공개 프로필 slug 가 아니다.
@@ -42,8 +42,9 @@
 # 온체인 balanceOf 가 정본" 이라고 못박았는데 프론트는 balance·earned·spent·
 # items(원장) 를 기대한다. 잔액 조회 경로도 문서 둘이 서로 다르다(§6.2 6번:
 # Chain 문서 /api/me/balance vs Backend §4.7 /api/tokens/balance).
-# 경로를 옮기는 것만으로 닫히지 않는다. 설계 결정이 먼저다
-/api/me/wallet
+# /api/me/wallet — 2026-09-21 구현됨. 원장 표를 만들지 않고 이미 기록하는 것에서 조립한다
+# (가입 보상 · 투표 보상 · 생성 소비). 잔액은 계속 온체인 balanceOf 다 —
+# wallet-address-design.md 의 「오프체인 잔액 표를 두지 않는다」를 지켰다
 /api/users/me/works/{}/report
 
 # ── 멘토링 (테이블 자체가 없다) ──

@@ -242,3 +242,106 @@ JPA 로 모으면 화면 한 번에 질의가 여러 번 나간다.
 
 `/me/settings`(컬럼 9개) · `/me/wallet`(원장 설계) · `/me/profile-image`(저장 위치)
 — §2 그대로 남아 있다. 미구현 22종은 `check-contracts.sh` ⑥ 이 계속 센다.
+
+---
+
+## 8. 2차 — 내 정보 · 토큰 내역 (2026-09-21)
+
+내 프로필이 열렸으므로 남은 둘을 닫는다. §2 에서 「미룬다」로 둔 것들이고, 그때 막던 것이
+무엇이었는지와 이번에 어떻게 푸는지를 적는다.
+
+### 8.1 내 정보 — 컬럼 9개를 만든다
+
+`SettingsSchema` 가 요구하는 칸 중 `users` 에 있는 것은 `nickname` 과 `is_mentor` 뿐이다.
+나머지는 **마이그레이션 `V16` 으로 추가한다.** 기본값은 「가입 직후 화면이 자연스러운 값」으로 정했다.
+
+| 칸 | 컬럼 | 기본값 | 왜 그 값인가 |
+| --- | --- | --- | --- |
+| `publicProfile` | `public_profile` | `true` | 공개 프로필 링크를 걸 수 있어야 한다. 끄는 것은 선택이다 |
+| `rankVisible` | `rank_visible` | `true` | **꺼도 레이팅은 쌓인다.** 이름만 순위표에서 빠진다(화면 주석) |
+| `promptDefault` | `prompt_default` | `PRIVATE` | `artwork_generation_metadata.prompt_visibility` 와 **같은 기본값**이다. 다르면 업로드 화면과 설정 화면이 서로 다른 말을 한다 |
+| `notify.*` 4개 | `notify_*` | `true` | 알림을 기본으로 끄면 멘토링 요청을 놓친다. 72시간 만료가 있다 |
+| `mentor.price` | `mentor_price` | `null` | 멘토가 된 뒤 정한다 |
+| `mentor.dailyLimit` | `mentor_daily_limit` | `null` | 〃 |
+| `profileImage` | `profile_image` | `null` | 업로드 경로는 아직 없지만 **컬럼은 지금 만든다** — 없으면 `PATCH {profileImage: null}` 을 받을 자리가 없다 |
+
+`promptDefault` 는 DB 에 `PUBLIC|FOR_SALE|PRIVATE` 로 두고 화면에는 소문자로 내보낸다.
+화면 스키마가 `z.enum(['public','for_sale','private'])` 이고, DB 는 기존 테이블과 같은 표기를 쓴다.
+
+`mentor` 는 `is_mentor` 가 거짓이면 **객체째 `null`** 이다 — 화면이 「없으면 이 칸이 아예 안 나온다」로 쓴다.
+
+### 8.2 토큰 내역 — 새 표를 만들지 않고 **조립한다**
+
+`wallet-address-design.md` 는 「오프체인 잔액 표를 두지 않는다, 온체인 `balanceOf` 가 정본」으로
+못박았다. 그 결정을 지킨다 — **잔액은 계속 체인에서 읽는다.**
+
+원장 표를 새로 만드는 대신 **이미 기록하고 있는 것에서 조립한다.** 금액이 전부 결정적이라 가능하다.
+
+| 종류 | 출처 | 금액 | 부호 |
+| --- | --- | --- | --- |
+| `SIGNUP` | `blockchain_requests` `ACCRUED_REWARD` + `reference_id` = 내 지갑 | **40** (`AccruedRewardPayload.SIGNUP_REWARD_AMOUNT`) | + |
+| `VOTE_SESSION` | `play_sessions.reward_claim_id` 가 있는 완료 세션 | `completed_pairs × 2` (`RewardOutcome.confirmed`) | + |
+| `STUDIO_GENERATE` | `studio_generate_jobs` `SUCCEEDED` | `hold_amount` | − |
+
+`txHash` 는 `blockchain_transaction_attempts` 에서 가져온다. 없으면 `null` 이고, 화면은
+그것을 「오프체인 적립」으로 읽는다.
+
+> ⚠️ **`balanceAfter` 는 우리가 기록한 것의 누계다.** 사용자가 지갑에서 직접 전송하면
+> 체인의 실제 잔액과 어긋난다. 그래서 **맨 위 `balance` 는 누계가 아니라 온체인 값**을 쓴다.
+> 둘이 다를 수 있다는 것이 이 설계의 정직한 한계이고, 표를 새로 만들지 않기로 한 대가다.
+
+`GAME` · `MENTORING_*` · `PROMPT_*` 는 그 기능 자체가 없어 **행이 생기지 않는다.**
+`reason` 필터로 고르면 빈 목록이 온다 — 오류가 아니다.
+
+### 8.3 하지 않는 것
+
+`POST /api/me/profile-image` 는 이번에도 안 한다. MinIO 어디에 둘지·크기·형식 제한이 미정이고,
+그건 작품 업로드와 같은 3단계 흐름을 한 벌 더 만드는 일이다.
+다만 `PATCH /me/settings` 가 `{profileImage: null}` 은 받는다 — 화면의 「사진 지우기」가 동작한다.
+
+### 8.4 검증 계획
+
+| # | 확인 | 통과 기준 |
+| --- | --- | --- |
+| 1 | `V16` 적용 | 기존 사용자에게 기본값이 채워지고 `NOT NULL` 이 선다 |
+| 2 | 설정 테스트 | 기본값 · 부분 수정 · 멘토 아님이면 `mentor: null` · 잘못된 enum 거절 |
+| 3 | 지갑 테스트 | 빈 원장 · 세 종류 합산 · 페이지 · `reason` 필터 · 남의 것 안 섞임 |
+| 4 | `:app:test` 전체 | 기존 308건 그대로 통과 |
+| 5 | `check-contracts.sh` ⑥ | 22 → **20종** |
+
+### 8.5 검증 결과 (2026-09-21)
+
+| # | 확인 | 결과 |
+| --- | --- | --- |
+| 1 | `V16` 적용 | 기존 사용자에게 기본값이 채워짐 |
+| 2 | `MySettingsApiTests` | **9건 통과** |
+| 3 | `MyWalletApiTests` | **8건 통과** |
+| 4 | `:app:test` 전체 | **325건 · 실패 0** |
+| 5 | `check-contracts.sh` ⑥ | 22 → **20종** |
+
+**작업 중 잡은 문제**
+
+**① 레코드 컴포넌트 이름이 `notify` 라 컴파일이 깨졌다**
+
+`Object.notify()` 가 final 이라 레코드 접근자가 그것을 덮지 못한다. `notifications` 로 바꾸고
+`@JsonProperty("notify")` 로 JSON 키만 계약대로 맞췄다.
+
+**② Postgres 가 파라미터 타입을 못 정해 빈 원장에서 500 이 났다**
+
+`:walletAddress IS NOT NULL` 처럼 <b>비교 양쪽이 다 파라미터</b>인 자리는 추론할 근거가 없어
+`could not determine data type of parameter` 로 질의가 통째로 실패한다. `CAST(... AS varchar)` 를 붙였다.
+**빈 계정이 제일 먼저 밟는 길이라 테스트가 없었으면 데모 첫 화면에서 터졌을 것이다.**
+
+**③ 잔액 읽기가 두 곳에 생길 뻔했다**
+
+프로필과 지갑이 같은 값을 보여야 하는데 각자 체인을 읽으면 한쪽만 고쳤을 때 숫자가 갈린다.
+`TokenBalanceReader` 로 빼고 `MyProfileService` 도 그걸 쓰게 했다.
+
+**남은 한계**
+
+| 항목 | 현재 |
+| --- | --- |
+| `profileImage` | 컬럼은 생겼지만 업로드 경로가 없어 늘 `null` |
+| `balanceAfter` | 필터·2쪽부터는 0. 전체·1쪽에서만 누계를 낸다 |
+| `GAME`·`MENTORING_*`·`PROMPT_*` | 기능이 없어 행이 안 생긴다. 필터하면 빈 목록 |
+| `mentor.price` | 멘토인데 단가 미정이면 0 (스키마가 null 을 못 받는다) |
