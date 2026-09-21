@@ -114,6 +114,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/auth/refresh` | Refresh Cookie | 토큰 회전 |
 | 구현 | POST | `/api/auth/logout` | 공개, Cookie 선택 | Refresh Session 폐기와 Cookie 만료 |
 | 구현 | GET | `/api/users/me` | USER | 현재 사용자 조회 |
+| 구현 | GET | `/api/users/me/profile` | USER | 내 프로필. 성적·활동·최근 작품·토큰 잔액 |
+| 구현 | GET | `/api/me/profile` | USER | 전환기 별칭. `/api/users/me/profile` 과 같은 응답 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 지갑 주소 연결 |
 | 로컬 전용 | POST | `/api/auth/local/login` | 개발 key + CSRF | 로컬 개발 로그인 |
