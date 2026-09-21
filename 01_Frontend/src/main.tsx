@@ -49,8 +49,11 @@ async function prepare(): Promise<Promise<unknown> | null> {
 
   let booting: Promise<unknown>
   try {
-    const { startMocks } = await import('./mocks/browser')
+    const { startMocks, keepMocksAlive } = await import('./mocks/browser')
     booting = startMocks()
+    /* 탭을 두고 왔다 오면 목이 죽어 있다. 되살아나면 그 사이 실패한
+       요청을 다시 부른다 — 자세한 이유는 `mocks/browser` 주석 */
+    keepMocksAlive(() => void queryClient.invalidateQueries())
   } catch (e) {
     console.warn('[msw] 목을 불러오지 못했다. 실제 네트워크로 나간다.', e)
     return null
