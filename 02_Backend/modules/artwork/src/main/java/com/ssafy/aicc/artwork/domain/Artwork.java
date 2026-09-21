@@ -1,5 +1,6 @@
 package com.ssafy.aicc.artwork.domain;
 
+import java.math.BigInteger;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -75,6 +76,19 @@ public class Artwork {
 	@Column(name = "declared_style_tag_id")
 	private Long declaredStyleTagId;
 
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private ArtworkOrigin origin;
+
+	@Column(name = "image_keccak256_hash", length = 64)
+	private String imageKeccak256Hash;
+
+	@Column(name = "onchain_work_id", precision = 78, scale = 0)
+	private BigInteger onchainWorkId;
+
+	@Column(name = "onchain_confirmed_at")
+	private OffsetDateTime onchainConfirmedAt;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
@@ -105,6 +119,7 @@ public class Artwork {
 		this.imageObjectKey = imageObjectKey;
 		this.imageOriginalFilename = imageOriginalFilename;
 		this.uploadExpiresAt = uploadExpiresAt;
+		this.origin = ArtworkOrigin.UPLOADED;
 	}
 
 	public static Artwork createPending(
@@ -123,6 +138,20 @@ public class Artwork {
 				imageOriginalFilename,
 				uploadExpiresAt
 		);
+	}
+
+	public static Artwork createGeneratedPending(
+			Long creatorId,
+			String title,
+			String intentionDescription,
+			String imageObjectKey,
+			String imageOriginalFilename,
+			OffsetDateTime uploadExpiresAt
+	) {
+		Artwork artwork = createPending(
+				creatorId, title, intentionDescription, imageObjectKey, imageOriginalFilename, uploadExpiresAt);
+		artwork.origin = ArtworkOrigin.GENERATED;
+		return artwork;
 	}
 
 	public static Artwork createPending(
@@ -266,6 +295,22 @@ public class Artwork {
 
 	public Long getDeclaredStyleTagId() {
 		return declaredStyleTagId;
+	}
+
+	public ArtworkOrigin getOrigin() {
+		return origin;
+	}
+
+	public String getImageKeccak256Hash() {
+		return imageKeccak256Hash;
+	}
+
+	public BigInteger getOnchainWorkId() {
+		return onchainWorkId;
+	}
+
+	public OffsetDateTime getOnchainConfirmedAt() {
+		return onchainConfirmedAt;
 	}
 
 	public void applyModeration(ArtworkStatus nextStatus) {

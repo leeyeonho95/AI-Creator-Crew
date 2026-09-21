@@ -80,7 +80,7 @@ class StudioGeneratedArtworkAdapter implements GeneratedArtworkPort {
 
 		Dimensions dimensions = dimensions(bytes, command);
 		OffsetDateTime now = OffsetDateTime.now(clock);
-		Artwork artwork = Artwork.createPending(
+		Artwork artwork = Artwork.createGeneratedPending(
 				command.creatorId(), command.title(), null, command.objectKey(), null, now);
 		artwork.completeUpload(
 				contentType(stored), bytes.length, dimensions.width(), dimensions.height(), sha256, now);

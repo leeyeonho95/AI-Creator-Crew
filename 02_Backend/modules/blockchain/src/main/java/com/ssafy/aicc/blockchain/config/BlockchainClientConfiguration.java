@@ -92,6 +92,15 @@ public class BlockchainClientConfiguration {
 				|| !CONTRACT_ADDRESS.matcher(contracts.crewTokenAddress()).matches()) {
 			throw new IllegalStateException("CONTRACT_TOKEN_ADDRESS must be an Ethereum address");
 		}
+		if (properties.workRegistration() == null) {
+			throw new IllegalStateException("Blockchain work registration configuration is required");
+		}
+		if (properties.workRegistration().enabled()
+				&& (contracts.workRegistryAddress() == null
+						|| !CONTRACT_ADDRESS.matcher(contracts.workRegistryAddress()).matches())) {
+			throw new IllegalStateException(
+					"CONTRACT_WORK_ADDRESS must be an Ethereum address when work registration is enabled");
+		}
 	}
 
 	private static void validatePolling(BlockchainProperties properties) {

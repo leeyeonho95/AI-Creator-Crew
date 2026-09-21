@@ -493,7 +493,7 @@ aicc:
   blockchain:
     contracts:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
-      work-registry-address: ${CONTRACT_WORK_REGISTRY_ADDRESS:}
+      work-registry-address: ${CONTRACT_WORK_ADDRESS:}
 ```
 
 `BLOCKCHAIN_ENABLED=true`이면 두 주소의 형식을 검증한다. relayer 개인키는 Spring 설정에 추가하지 않는다.
@@ -617,7 +617,7 @@ ORDER BY attempt_no;
 ```text
 BLOCKCHAIN_ENABLED=false
 WORK_REGISTRATION_ENABLED=false
-CONTRACT_WORK_REGISTRY_ADDRESS=
+CONTRACT_WORK_ADDRESS=
 MINIO_BUCKET=aicc-artworks
 ```
 
