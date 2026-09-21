@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { CoachPanel } from '@/features/coach/ui/CoachPanel'
+import { CoachToggle } from '@/features/coach/ui/CoachToggle'
+
+/* AI 코칭 UI.
+ *
+ * **아직 mock 이다.** BE 프록시(`/api/coach/*`)가 붙기 전이라 고정 응답으로 돈다.
+ * 그래서 여기서 지키는 것은 **흐름과 약속**이지 판정 정확도가 아니다.
+ *
+ * 특히 「꺼진 동안은 평소 화면과 같다」는 약속을 고정해 둔다 —
+ * 스튜디오에 얹는 조건이 그거였다 (`docs/ai-coaching.md` §2).
+ *
+ * 되묻기는 **턴 단위**다. 한 카드에 기준 몇 개가 같이 펼쳐지고 「다음」으로 넘어간다.
+ * 한 문항씩 주고받던 때의 테스트를 그대로 두면 안 된다 — 흐름이 다르다.
+ */
+
+const TIMEOUT = { timeout: 4000 }
+
+/** 첫 입력을 보내고 첫 턴이 뜰 때까지 기다린다 */
+async function startWith(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.type(screen.getByRole('textbox'), text)
+  await user.click(screen.getByRole('button', { name: '보내기' }))
+  return screen.findByText(/^턴 1 \//, {}, TIMEOUT)
+}
+
+describe('코칭 토글', () => {
+  it('기본은 꺼져 있다', () => {
+    render(<CoachToggle on={false} onChange={() => {}} />)
+    expect(screen.getByRole('switch', { name: /AI 가이드/ })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+  })
+
+  it('켜지면 켜졌다는 것이 글자로도 보인다', () => {
+    /* 색만 바뀌면 토글이 먹었는지 모르고 다시 누르게 된다.
+     **색에 의존하지 않는 신호**가 하나는 있어야 한다 */
+    render(<CoachToggle on onChange={() => {}} />)
+    const btn = screen.getByRole('switch', { name: /AI 가이드/ })
+    expect(btn).toHaveAttribute('aria-checked', 'true')
+    expect(btn).toHaveTextContent('켜짐')
+  })
+})
+
+describe('코칭 대화', () => {
+  it('켠 직후 시작됐다는 것을 알린다', () => {
+    render(<CoachPanel onPrompt={() => {}} />)
+    expect(screen.getByText('AI 가이드가 시작됐어요')).toBeInTheDocument()
+    expect(screen.getByText('무엇을 만들고 싶으세요?')).toBeInTheDocument()
+  })
+
+  it('첫 입력을 받으면 한 턴에 여러 기준을 한 번에 묻는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '고양이')
+
+    /* 첫 턴은 화풍·조명·배경이다. 화풍이 먼저인 이유는 사진인지 그림인지에 따라
+       나머지 선택의 뜻이 달라지기 때문이다 */
+    expect(screen.getByText('어떤 그림체로 만들까요?')).toBeInTheDocument()
+    expect(screen.getByText('빛은 어떤 느낌인가요?')).toBeInTheDocument()
+    expect(screen.getByText('어디에서 본 장면인가요?')).toBeInTheDocument()
+  })
+
+  it('한 턴에 세 개를 넘겨 묻지 않는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '고양이')
+
+    /* 네 개부터는 아래 기준이 접혀서 「다음」만 누르고 지나가게 된다.
+     **상한을 화면에 고정해 둔다** — 기준이 늘어도 한 턴은 세 개다 */
+    expect(screen.getAllByRole('button', { name: '건너뛰기' })).toHaveLength(3)
+  })
+
+  it('이미 적은 것은 다시 묻지 않는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* 「노을」·「골목」이 들어 있으면 조명·배경이 채워져 그 둘을 안 묻는다.
+       상세하게 쓴 사람에게 이미 말한 걸 또 묻는 게 가장 나쁘다 */
+    await startWith(user, '노을 지는 골목의 여자')
+
+    expect(screen.queryByText('빛은 어떤 느낌인가요?')).not.toBeInTheDocument()
+    expect(screen.queryByText('어디에서 본 장면인가요?')).not.toBeInTheDocument()
+
+    /* **말풍선이 아니라 머리줄에 남는다.** 안내문이 대화를 채우면 질문이 안 보인다 */
+    const strip = screen.getByText('정해둔 것').parentElement as HTMLElement
+    expect(strip).toHaveTextContent('조명 노을빛')
+    expect(strip).toHaveTextContent('배경 좁은 골목')
+  })
+
+  it('안내는 말풍선으로 띄우지 않는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* 질문이 나오기도 전에 안내문이 대화를 채우면 정작 물어본 게 안 보인다.
+     **정해진 것·남은 개수는 상태지 대화가 아니다** — 머리줄로 옮겼다 */
+    await startWith(user, '노을 지는 골목의 여자')
+
+    expect(screen.queryByText(/이미 적어주셔서/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/적어주신 말 안에 있어서/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/나눠 여쭤볼게요/)).not.toBeInTheDocument()
+  })
+
+  it('막연하게만 말한 것은 그 말을 되비추며 다시 묻는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* `level: 1` — 말은 했지만 방향이 없다. **채워진 걸로 치면 안 된다.**
+       그렇다고 원래 질문을 그대로 띄우면 「아까 말했는데」가 된다 */
+    await startWith(user, '분위기 있는 여자')
+    /* 분위기는 마지막 턴에 있다 */
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText(/^턴 2 \//, {}, TIMEOUT)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+
+    expect(await screen.findByText(/「분위기 있게」라고 하셨는데/, {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('주제가 사람이 아니면 묻는 것이 달라진다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* 서버가 카테고리를 판정해 기준을 갈라 준다 — 표정·의상은 인물에만,
+       재질은 동물·사물·건축에만. **고양이에게 표정을 물으면 안 된다** */
+    await startWith(user, '고양이')
+
+    /* **무엇으로 봤는지는 말풍선으로 알린다.** 여기가 갈리면 묻는 것 자체가
+       달라지므로, 잘못 잡았을 때 사용자가 알아챌 수 있어야 한다.
+       「동물로」 — 받침이 ㄹ 이라 「으로」가 아니다 */
+    expect(screen.getByText('동물로 보고 진행할게요.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText(/^턴 2 \//, {}, TIMEOUT)
+
+    expect(screen.getByText('무엇으로 만들어졌나요?')).toBeInTheDocument()
+    expect(screen.queryByText('어떤 표정인가요?')).not.toBeInTheDocument()
+    /* 선택지도 갈린다. 고양이에게 「기대선」을 보여주면 안 된다 */
+    expect(screen.getByRole('button', { name: /부드러운 털/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /기대선/ })).not.toBeInTheDocument()
+  })
+
+  it('주제 안에 이미 적은 것은 다시 묻지 않는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* 「잠자는 고양이」라고 썼는데 「어떤 자세인가요? 자는 · 뛰는」을 또 물으면
+       쓴 걸 안 읽은 것으로 보인다.
+
+       ⚠️ **서버는 이걸 안 걸러준다** — 실측해보니 `pose` 가 level 0 으로 온다.
+          자세를 주제 문장에 통째로 넣고 축은 비워 둔다. 화면이 한 번 더 거른다 */
+    await startWith(user, '잠자는 고양이')
+
+    expect(screen.getByText('정해둔 것').parentElement).toHaveTextContent('자세 · 동작 자는')
+
+    /* 마지막 턴까지 자세를 안 묻는지 본다 */
+    for (let i = 0; i < 3; i += 1) {
+      expect(screen.queryByText('어떤 자세나 동작인가요?')).not.toBeInTheDocument()
+      const nextBtn = screen.queryByRole('button', { name: '다음' })
+      if (!nextBtn) break
+      await user.click(nextBtn)
+      await screen.findByText(new RegExp(`^턴 ${i + 2} /`), {}, TIMEOUT)
+    }
+  })
+
+  it('스튜디오에 쓰던 프롬프트를 채워두되 보내지는 않는다', () => {
+    render(<CoachPanel initial="비 온 뒤 골목" onPrompt={() => {}} />)
+
+    expect(screen.getByRole('textbox')).toHaveValue('비 온 뒤 골목')
+    /* 자동으로 보내면 사용자 의도를 앞지른다. 첫 화면이 그대로 있어야 한다 */
+    expect(screen.getByText('무엇을 만들고 싶으세요?')).toBeInTheDocument()
+  })
+
+  it('칩을 고르면 눌린 채로 남고 다시 누르면 취소된다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '고양이')
+
+    const chip = screen.getByRole('button', { name: /수채화/ })
+    /* 「검증됨」(✓)은 사전에 있는 표현에만 붙는다. 구제된 표현에 붙이면 거짓말이 된다 */
+    expect(chip).toHaveTextContent('✓')
+    /* 영어 표현을 같이 보여준다 — 페인 2(영어가 어렵다)가 코칭의 목적 중 하나다 */
+    expect(chip).toHaveTextContent('watercolour painting')
+
+    await user.click(chip)
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+
+    /* **되돌릴 수 있어야 한다.** 한 문항씩 주고받던 때는 잘못 누르면 끝이었다 */
+    await user.click(chip)
+    expect(chip).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('같은 기준에서는 하나만 남는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '고양이')
+
+    const water = screen.getByRole('button', { name: /수채화/ })
+    const photo = screen.getByRole('button', { name: /^사진/ })
+    await user.click(water)
+    await user.click(photo)
+
+    expect(photo).toHaveAttribute('aria-pressed', 'true')
+    expect(water).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('사전에 없는 표현은 직접 적어 살릴 수 있다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '고양이')
+
+    /* 칩만 있으면 사용자 머릿속 표현에서 막힌다. 직접 쓴 말은 서버가
+       「사전 밖이지만 방향은 있다」로 구제해 살려준다 */
+    await user.click(screen.getAllByRole('button', { name: '직접 적기' })[0])
+    await user.type(screen.getByRole('textbox', { name: '화풍 직접 적기' }), '동양화 느낌{Enter}')
+
+    expect(await screen.findByText(/「동양화 느낌」 로 넣을게요/, {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('프롬프트로 못 고치는 것은 되묻지 않고 알린다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '사람 손')
+
+    await user.click(screen.getAllByRole('button', { name: '직접 적기' })[0])
+    await user.type(
+      screen.getByRole('textbox', { name: '화풍 직접 적기' }),
+      '손가락이 이상해요{Enter}',
+    )
+
+    /* 고칠 수 있는 것처럼 되묻는 쪽이 못 고친다고 말하는 것보다 해롭다 */
+    expect(
+      await screen.findByText(/문장으로 고치기 어려운 편이에요/, {}, TIMEOUT),
+    ).toBeInTheDocument()
+  })
+
+  it('다음을 누르면 고른 것이 남고 다음 턴으로 넘어간다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '고양이')
+
+    await user.click(screen.getByRole('button', { name: /수채화/ }))
+    await user.click(screen.getByRole('button', { name: '다음' }))
+
+    expect(await screen.findByText(/^턴 2 \//, {}, TIMEOUT)).toBeInTheDocument()
+    /* 넘어간 뒤에도 무엇을 골랐는지 남아야 한다 */
+    expect(screen.getByText(/화풍 수채화/)).toBeInTheDocument()
+  })
+
+  it('이대로 만들기로 남은 턴을 건너뛸 수 있다', async () => {
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+    await startWith(user, '고양이')
+
+    /* **끝까지 답할 마음이 없는 사람을 붙잡아 두지 않는다** */
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+
+    expect(
+      await screen.findByRole('button', { name: '이 프롬프트로 만들기' }, { timeout: 6000 }),
+    ).toBeInTheDocument()
+    /* **코칭을 꺼도 결과가 남아야** 한다. 대화가 통째로 사라지면 헛수고가 된다 */
+    await waitFor(() => expect(handed).not.toBe(''))
+  })
+
+  it('끝까지 가면 고른 것이 프롬프트에 들어간다', async () => {
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+    await startWith(user, '고양이')
+
+    await user.click(screen.getByRole('button', { name: /수채화/ }))
+
+    /* 마지막 턴에서는 「다음」이 「프롬프트 만들기」가 된다. 같은 자리에 같은 뜻의
+       버튼이 둘 있으면 어느 쪽이 끝인지 알 수 없다 */
+    for (let i = 0; i < 5; i += 1) {
+      const nextBtn = screen.queryByRole('button', { name: '다음' })
+      if (!nextBtn) break
+      await user.click(nextBtn)
+      await waitFor(() => {
+        const card = screen.queryByText(/^턴 \d+ \//)
+        expect(card === null || !card.textContent?.includes(`턴 ${i + 1} /`)).toBe(true)
+      }, TIMEOUT)
+    }
+    await user.click(await screen.findByRole('button', { name: '프롬프트 만들기' }, TIMEOUT))
+
+    await waitFor(() => expect(handed).toContain('watercolour'), { timeout: 6000 })
+
+    /* 만들어진 프롬프트를 화면에서도 확인할 수 있어야 한다 */
+    const built = await screen.findByText(/만들어진 프롬프트/, {}, TIMEOUT)
+    expect(within(built.parentElement as HTMLElement).getByText(/watercolour/)).toBeInTheDocument()
+  })
+})

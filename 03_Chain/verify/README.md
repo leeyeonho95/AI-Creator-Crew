@@ -393,6 +393,24 @@ done
 
 ### ❌ 도 뜨는지 같이 본다 — `999001`
 
+> ⚠ **`999001` 의 CSV 는 `fixtures/` 에 없다. 찾지 말 것.**
+>
+> ```
+> fixtures/demo-season-9001.csv       9001
+> fixtures/demo-season-9002.csv       9002
+> fixtures/demo-season-9003.csv       9003
+> test/fixtures/golden.csv            9999 · 999001   ← 둘이 같이 쓴다
+> ```
+>
+> `999001` 과 `9999` 는 **같은 골든 픽스처를 봉인한 것**이라 `datasetRoot` 가 같다.
+> 그래서 사본을 만들지 않았다 — 두면 한쪽만 고쳐졌을 때 어느 것이 봉인된 로그인지
+> 알 수 없게 된다.
+>
+> ```
+> 999001   datasetRoot 0xe20cb4c2689e835a…
+> 9999     datasetRoot 0xe20cb4c2689e835a…   같다
+> ```
+
 위 세 줄은 **「맞을 때 ✅ 가 뜬다」만 확인한다.** 대조를 아예 안 하고 늘 통과시키는
 버그가 들어가도 세 줄은 그대로 `✅` 다.
 
@@ -418,9 +436,14 @@ node verify.js badges --style 255 --season 999001 --csv test/fixtures/golden.csv
 시즌 순위 해시       온체인 0x0000000000…   재계산 0x1392135741…   ❌
 ```
 
-CSV 는 `test/fixtures/golden.csv` 다. **따로 만들지 않는다** — `999001` 과 `9999` 는
-같은 골든 픽스처를 봉인한 것이라 `datasetRoot` 가 같다. 사본을 두면 한쪽만
-고쳐졌을 때 어느 것이 봉인된 로그인지 알 수 없게 된다.
+`9999` 를 같은 CSV 로 돌리면 **종료코드 0 이다.** 같은 로그를 봉인했는데 그쪽은
+`rankingHash` 가 규칙 확정 후에 박혀서 다섯 항목이 다 맞는다. **둘을 같이 돌리면
+「맞을 때 ✅ · 어긋날 때 ❌」가 한 파일로 확인된다.**
+
+```bash
+node verify.js --style 255 --season 9999   --csv test/fixtures/golden.csv   # 종료코드 0
+node verify.js --style 255 --season 999001 --csv test/fixtures/golden.csv   # 종료코드 1
+```
 
 > 이건 CI 에 넣지 않는다. 체인을 읽어야 하는데 CI 가 RPC 에 의존하면 남의 네트워크
 > 사정으로 빨간불이 뜬다. 테스트 57건이 골든 픽스처만 보는 것과 같은 이유다.

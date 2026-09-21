@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { CoachPanel } from '@/features/coach/ui/CoachPanel'
+import type { Shot } from '@/features/coach/model/useRevise'
+
+/* AI 가이드 — 만든 뒤 고쳐가기.
+ *
+ * 프로토타입의 `stage0` ~ `applyChange` 를 옮긴 부분이다.
+ * **여기가 가이드의 값이다** — 프롬프트를 한 번 만들어주는 것까지는 번역기도 한다.
+ *
+ * 여기서 지키는 것은 설계에서 온 규칙 셋이다.
+ *   ① 운과 문장을 **먼저 가른다**
+ *   ② 한 번에 **두 곳까지만** 바꾼다
+ *   ③ 바꾼 뒤 **이전과 지금을 나란히** 놓는다
+ *
+ * 생성은 페이지가 한다. 여기서는 `shots` 를 직접 넣어 그 자리를 대신한다 —
+ * 지갑·토큰·폴링까지 끌고 오면 무엇을 검사하는 테스트인지 알 수 없게 된다.
+ */
+
+const TIMEOUT = { timeout: 4000 }
+
+const SHOT = (n: number): Shot => ({ workId: `w${n}`, url: `/shot${n}.webp` })
+
+/** 되묻기를 건너뛰고 프롬프트까지 만든 상태로 간다 */
+async function buildPrompt(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByRole('textbox'), '고양이')
+  await user.click(screen.getByRole('button', { name: '보내기' }))
+  await screen.findByText(/^턴 1 \//, {}, TIMEOUT)
+  await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+  await screen.findByRole('button', { name: '이 프롬프트로 만들기' }, TIMEOUT)
+}
+
+/** 프롬프트를 만들고 한 장 받은 상태까지. 고쳐가기는 그 뒤의 이야기다 */
+async function renderWithShot() {
+  const user = userEvent.setup()
+  /* **횟수까지 센다.** 지정 변경도 한 장이 되면서 `count` 만으로는 첫 생성과
+     구분이 안 된다 — 기다리는 시늉만 하고 지나가는 테스트가 된다 */
+  const sent: { prompt: string; count: number }[] = []
+  let handed = ''
+  const props = (shots: Shot[]) => ({
+    onPrompt: (v: string) => {
+      handed = v
+    },
+    shots,
+    genBusy: false,
+    onGenerate: (prompt: string, count: number) => {
+      sent.push({ prompt, count })
+    },
+  })
+
+  const view = render(<CoachPanel {...props([])} />)
+  await buildPrompt(user)
+  await user.click(screen.getByRole('button', { name: '이 프롬프트로 만들기' }))
+
+  /** 페이지가 그림을 돌려준 것처럼 다시 그린다 */
+  const deliver = (shots: Shot[]) => view.rerender(<CoachPanel {...props(shots)} />)
+
+  deliver([SHOT(1)])
+  await screen.findByRole('button', { name: '고치고 싶어요' }, TIMEOUT)
+  return { user, deliver, sent, handed: () => handed }
+}
+
+/** 화풍을 수채화로 바꿔 한 장 받는 데까지 */
+async function swapStyle(user: ReturnType<typeof userEvent.setup>, sent: unknown[]) {
+  await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+  await user.click(screen.getByRole('button', { name: /문장 고치기/ }))
+  const style = screen.getAllByRole('button').find((b) => b.textContent?.startsWith('화풍'))
+  await user.click(style!)
+  await user.click(screen.getByRole('button', { name: '선택한 곳 바꾸기' }))
+  await user.click(await screen.findByRole('button', { name: /수채화/ }, TIMEOUT))
+  const before = sent.length
+  await user.click(screen.getByRole('button', { name: '이걸로 바꿔서 만들기' }))
+  await waitFor(() => expect(sent.length).toBe(before + 1), TIMEOUT)
+}
+
+describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
+  it('한 장 나오면 고를지 고칠지부터 묻는다', async () => {
+    await renderWithShot()
+
+    expect(screen.getByRole('button', { name: '이 그림으로 할게요' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '고치고 싶어요' })).toBeInTheDocument()
+  })
+
+  it('그림마다 저장을 내놓는다', async () => {
+    await renderWithShot()
+
+    /* 만든 그림을 가져갈 방법이 화면에 없으면 「올리기」 말고는 길이 없다 */
+    expect(screen.getByRole('button', { name: '저장' })).toBeInTheDocument()
+  })
+
+  it('문장을 고치기 전에 시드 탓인지 문장 탓인지를 먼저 가른다', async () => {
+    const { user } = await renderWithShot()
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+
+    /* **이 갈림길이 이 루프의 출발점이다.** 같은 문장으로도 결과는 매번 달라서,
+       여럿을 안 보고 문장부터 고치면 시드 탓이었던 걸 문장 탓으로 배운다 */
+    expect(screen.getByText('두 가지 길이 있어요')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /같은 문장으로 2장 더/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /문장 고치기/ })).toBeInTheDocument()
+
+    /* **왜 달라지는지를 말해야** 같은 문장으로 더 뽑는 이유가 설명된다.
+       「운」이라고만 하면 결과를 부를 뿐 원인이 안 보인다 */
+    expect(screen.getByText(/그림이 시작되는 난수/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /시드만 바꿉니다/ })).toBeInTheDocument()
+  })
+
+  it('「같은 문장으로 더」는 같은 문장으로 두 장을 부탁한다', async () => {
+    const { user, sent } = await renderWithShot()
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+
+    const before = sent[0]!.prompt
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+
+    /* 문장은 그대로여야 한다. 바뀌면 비교가 성립하지 않는다 */
+    expect(sent[1]).toEqual({ prompt: before, count: 2 })
+  })
+
+  it('세 곳을 같이 바꾸려 하면 막고 이유를 말한다', async () => {
+    const { user } = await renderWithShot()
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    await user.click(screen.getByRole('button', { name: /문장 고치기/ }))
+
+    const rows = screen.getAllByRole('button', { pressed: false })
+    const axisRows = rows.filter((b) => /정해둠|비어 있음/.test(b.textContent ?? ''))
+    expect(axisRows.length).toBeGreaterThanOrEqual(3)
+
+    await user.click(axisRows[0]!)
+    await user.click(axisRows[1]!)
+    await user.click(axisRows[2]!)
+
+    /* 잠그기만 하면 고장으로 보인다. **왜 안 되는지를 말한다** */
+    expect(screen.getByText(/2곳까지만 골라주세요/)).toBeInTheDocument()
+    expect(screen.getByText('2 / 2 선택')).toBeInTheDocument()
+    expect(axisRows[2]!).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('한 곳만 바꾸면 그 곳만 바뀐 문장을 이전과 나란히 보여준다', async () => {
+    const { user, deliver, sent } = await renderWithShot()
+    const first = sent[0]!.prompt
+
+    await swapStyle(user, sent)
+
+    /* **지정해서 바꿀 때는 한 장이다.** 고칠 때마다 두 배를 쓰면 여러 번
+       고쳐보는 걸 망설이게 되는데, 여러 번 고쳐보는 게 이 루프의 목적이다 */
+    const next = sent[1]!.prompt
+    expect(sent[1]!.count).toBe(1)
+    expect(next).not.toBe(first)
+    expect(next).toContain('watercolour')
+
+    deliver([SHOT(2)])
+
+    /* **나란히 놓아야 무엇이 달라졌는지 보인다** */
+    expect(await screen.findByText(/만 바꿨어요/, {}, TIMEOUT)).toBeInTheDocument()
+    expect(screen.getByText('이전')).toBeInTheDocument()
+    expect(screen.getByText('지금')).toBeInTheDocument()
+    expect(screen.getByText(first)).toBeInTheDocument()
+    expect(screen.getByText(next)).toBeInTheDocument()
+  })
+
+  it('되돌리면 바꾼 것이 남지 않는다', async () => {
+    const { user, deliver, sent } = await renderWithShot()
+
+    await swapStyle(user, sent)
+    deliver([SHOT(2)])
+    await screen.findByText(/만 바꿨어요/, {}, TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '되돌리기' }))
+
+    /* 문장과 기준 그림이 그대로 남는다 */
+    expect(await screen.findByText(/문장과 기준 그림이 그대로/, {}, TIMEOUT)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    /* 갈림길은 한 번만 본다 — 두 번째부터는 바로 「어디를」로 간다 */
+    expect(screen.getByText('어디를 바꿔볼까요?')).toBeInTheDocument()
+    /* 화풍은 **안 바뀌어 있어야** 한다 */
+    const styleRow = screen.getAllByRole('button').find((b) => b.textContent?.startsWith('화풍'))
+    expect(styleRow).not.toHaveTextContent('수채화')
+  })
+
+  it('「이걸로 유지」를 누르면 새 그림이 새 기준이 된다', async () => {
+    const { user, deliver, sent, handed } = await renderWithShot()
+
+    await swapStyle(user, sent)
+    const changed = sent[1]!.prompt
+    deliver([SHOT(2)])
+    await screen.findByText(/만 바꿨어요/, {}, TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '이걸로 유지' }))
+
+    /* ① 무엇이 됐는지 말해준다 */
+    expect(await screen.findByText(/새 기준이 됩니다/, {}, TIMEOUT)).toBeInTheDocument()
+    /* ② **바뀐 문장이 스튜디오로 올라간다** — 화면의 그림과 문장이 어긋나면 안 된다 */
+    expect(handed()).toBe(changed)
+    /* ③ 이어서 또 고칠 수 있다. 갈림길은 이미 봤으니 바로 「어디를」로 간다 */
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    expect(screen.getByText('어디를 바꿔볼까요?')).toBeInTheDocument()
+    /* ④ **화풍이 「수채화」로 정해져 있다** — 새 기준이 반영됐다는 뜻 */
+    const styleRow = screen.getAllByRole('button').find((b) => b.textContent?.startsWith('화풍'))
+    expect(styleRow).toHaveTextContent('수채화')
+  })
+})

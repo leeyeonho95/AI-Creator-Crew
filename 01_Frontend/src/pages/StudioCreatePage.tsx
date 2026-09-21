@@ -1,15 +1,18 @@
 import { useNavigate } from 'react-router'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { useStudioModels } from '@/features/studio/api/queries'
+import type { GenerateInput } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
 import { StudioGate } from '@/features/studio/ui/StudioGate'
 import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
 import { PromptBar } from '@/features/studio/ui/PromptBar'
 import { Canvas } from '@/features/studio/ui/Canvas'
+import { CoachToggle } from '@/features/coach/ui/CoachToggle'
+import { CoachPanel } from '@/features/coach/ui/CoachPanel'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
 
@@ -39,6 +42,27 @@ import type { Aspect, Resolution } from '@/shared/api/schema'
  * 몫이다. 만드는 화면에 조언을 섞으면 화면이 무거워진다.
  */
 
+/** 개발 중 **UI 흐름만** 보려는 우회.
+ *
+ *  `.env.local` 에 `VITE_FAKE_GEN=1` 을 넣으면 지갑·토큰·폴링을 다 건너뛰고
+ *  가짜 그림을 바로 돌려준다. 생성 서비스가 아직 없어서 AI 가이드의 **만든 뒤
+ *  고쳐가기**를 화면에서 걸어볼 방법이 이것뿐이다.
+ *
+ *  `import.meta.env.DEV` 는 빌드 시 `false` 로 치환되므로 프로덕션 번들에는
+ *  이 블록이 통째로 안 들어간다. */
+const FAKE_GEN = import.meta.env.DEV && import.meta.env.VITE_FAKE_GEN === '1'
+
+/** 번호가 찍힌 색 사각형. **서로 구분돼야** 「기준 고르기」·「이전/지금」이 보인다 */
+function fakeShot(n: number) {
+  const hue = (n * 67) % 360
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">` +
+    `<rect width="512" height="512" fill="hsl(${hue} 38% 80%)"/>` +
+    `<text x="50%" y="56%" font-size="120" text-anchor="middle" ` +
+    `font-family="sans-serif" fill="hsl(${hue} 45% 28%)">${n}</text></svg>`
+  return { workId: `fake-${n}`, url: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` }
+}
+
 const PROMPT_MAX = 800
 const ASPECTS: Aspect[] = ['1:1', '4:5', '3:2', '16:9', '9:16']
 const RESOLUTIONS: Resolution[] = [1024, 1536, 2048]
@@ -50,11 +74,40 @@ export default function StudioCreatePage() {
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
+  /* 코칭 토글. **기본은 꺼짐**이고, 꺼진 동안은 평소 화면과 완전히 같다 —
+     추가 호출도 없다 (`docs/ai-coaching.md` §2) */
+  const [coachOn, setCoachOn] = useState(false)
   const [negative, setNegative] = useState('')
   const [advanced, setAdvanced] = useState(false)
   const [pickedAspect, setPickedAspect] = useState<Aspect>('1:1')
   const [pickedResolution, setPickedResolution] = useState<Resolution>(1024)
   const [pickedModelId, setPickedModelId] = useState<string | null>(null)
+
+  /* 한 문장으로 여러 장을 **한 장씩** 만드는 기계. **AI 가이드가 쓴다** —
+   * 「같은 문장으로 2장 더」와 「바꿔서 만들기」가 여기로 온다.
+   *
+   * 스튜디오 자체에는 재생성 버튼을 두지 않는다. 대화형으로 가면 「한 장 더」라고
+   * 말하면 되는 일이라 버튼이 남을 이유가 없다 (STD-08 은 그 대화로 대신한다).
+   *
+   * ⚠️ **두 장을 한 번에 만들지 않는다.** 생성 API 에 장수가 없고, `useGenerate` 가
+   *    한 번에 한 작업만 들고 있어서 두 번 부르면 뒤엣것이 앞엣것을 덮는다.
+   *    그래서 **한 장씩 순서대로** 만든다.
+   *
+   * ⚠️ `await gen.run()` 으로 엮으면 안 된다. `run` 은 실패해도 던지지 않고
+   *    `phase` 만 바꾸는데, 그 `phase` 는 **이 렌더에 묶인 낡은 값**이라 두 번째
+   *    호출이 실패를 못 알아챈다. 그래서 남은 장수를 상태로 들고 효과가 꺼내 쓴다. */
+  const [remaining, setRemaining] = useState(0)
+  /** 그 그림을 만든 입력. **지금 입력줄이 아니다** — 사용자가 프롬프트를 고친 뒤
+   *  눌러도 「같은 프롬프트로」여야 한다 */
+  const [lastInput, setLastInput] = useState<GenerateInput | null>(null)
+
+  /** 이번 배치로 나온 그림들. **가이드의 고쳐가기가 이걸 본다** */
+  const [shots, setShots] = useState<{ workId: string; url: string }[]>([])
+  /** 이미 담은 결과. 배치를 새로 시작할 때 **직전 결과가 다시 담기는 걸** 막는다 */
+  const collected = useRef<unknown>(null)
+  /* 개발용 우회가 도는 동안. 진짜 생성의 `busy` 를 대신한다 */
+  const [fakeBusy, setFakeBusy] = useState(false)
+  const fakeSeq = useRef(0)
 
   const balance = me?.tokenBalance ?? 0
   const list = models.data
@@ -78,6 +131,71 @@ export default function StudioCreatePage() {
   // 빈칸이 보이는데 「입력해주세요」를 띄우는 건 잔소리다. 버튼만 잠근다.
   // 이유를 말해야 하는 건 화면을 봐도 모르는 것 — 모델 미선택과 잔액 부족뿐이다
   const blocked = !model ? '모델을 고르세요' : after < 0 ? `토큰 ${price - balance} 개 부족` : null
+
+  /** 생성을 건다. **무엇으로 만들었는지 같이 기억한다** — 재생성이 그걸 쓴다 */
+  const start = useCallback(
+    (input: GenerateInput) => {
+      setLastInput(input)
+      void gen.run(input)
+    },
+    [gen],
+  )
+
+  /* 남은 장수를 한 장씩 꺼낸다. **앞 장이 끝나야** 다음이 나간다.
+     `run` 이 첫 await 전에 `phase` 를 바꾸므로 같은 렌더에서 두 번 나가지 않는다.
+     `idle` 도 받는다 — 가이드가 첫 생성을 걸 때는 아직 만든 게 없다 */
+  useEffect(() => {
+    if (remaining <= 0 || !lastInput) return
+    if (gen.phase !== 'done' && gen.phase !== 'idle') return
+    setRemaining((n) => n - 1)
+    void gen.run(lastInput)
+  }, [remaining, gen, lastInput])
+
+  /* 나온 그림을 배치에 담는다. **같은 결과를 두 번 담지 않는다** —
+     배치를 새로 시작한 순간에는 아직 직전 결과가 `done` 으로 남아 있다 */
+  useEffect(() => {
+    const r = gen.result
+    if (gen.phase !== 'done' || !r || collected.current === r) return
+    collected.current = r
+    setShots((prev) => [...prev, { workId: r.workId, url: r.mediumUrl }])
+  }, [gen.phase, gen.result])
+
+  /** 이 문장으로 `n` 장을 **한 장씩** 만든다. 가이드가 부른다 */
+  const startBatch = useCallback(
+    (text: string, n: number) => {
+      if (FAKE_GEN) {
+        /* **한 번에 n 장을 같이 준다.** 한 장씩 흘려보내면 가이드가 배치가 끝난
+           줄 알고 다음 단계로 먼저 넘어간다 */
+        setShots([])
+        setFakeBusy(true)
+        setTimeout(() => {
+          setShots(Array.from({ length: n }, () => fakeShot((fakeSeq.current += 1))))
+          setFakeBusy(false)
+        }, 600)
+        return
+      }
+      if (!model) return
+      collected.current = gen.result
+      /* ⚠️ **직전 실패를 먼저 지운다.**
+         아래 실행 효과는 `done` 이나 `idle` 에서만 한 장을 꺼낸다. 직전 시도가
+         `failed` 로 끝나 있으면 남은 장수를 올려도 효과가 그냥 돌아가고,
+         실패 초기화 효과는 `phase` 가 안 바뀌어서 안 돈다 — **`remaining` 이
+         1 로 굳은 채 「그리는 중」에서 영영 멈춘다.** 실제로 그렇게 걸렸다 */
+      gen.reset()
+      setShots([])
+      setLastInput({ modelId: model.id, prompt: text, negative, aspect, resolution })
+      setRemaining(n)
+    },
+    [model, negative, aspect, resolution, gen],
+  )
+
+  /* 한 장이라도 실패하면 **거기서 멈춘다.** 토큰이 떨어져 실패한 것일 수 있는데
+     남은 장수를 계속 밀어 넣으면 같은 실패를 반복하고 잔액만 확인하러 간다 */
+  useEffect(() => {
+    if (gen.phase === 'failed') setRemaining(0)
+  }, [gen.phase])
+
+  const running = remaining > 0 || busy || fakeBusy
 
   return (
     /* 문은 만들기 화면에만 둔다. 올리기와 분류 확인은 토큰이 안 나가서
@@ -184,32 +302,52 @@ export default function StudioCreatePage() {
 
           {/* ── 캔버스 ────────────────────────────────── */}
           <section className="flex min-h-[32rem] flex-col gap-4">
-            <Canvas
-              phase={gen.phase}
-              label={gen.label}
-              progress={gen.progress}
-              etaSec={gen.etaSec}
-              error={gen.error}
-              result={gen.result}
-              onRetry={gen.reset}
-              onPublish={() => {
-                if (!gen.result) return
-                /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
+            {coachOn ? (
+              <CoachPanel
+                initial={prompt}
+                onPrompt={setPrompt}
+                shots={shots}
+                genBusy={running}
+                genLabel={gen.label}
+                genError={gen.error}
+                /* 우회 중에는 모델·잔액이 필요 없다 */
+                blockedReason={FAKE_GEN ? null : blocked}
+                onGenerate={startBatch}
+                /* **생성했다고 가이드를 끄지 않는다.** 만든 뒤 고쳐가는 게
+                   가이드의 절반이라, 여기서 끄면 무엇을 지정했는지가 사라진다 */
+                onFinish={() => setCoachOn(false)}
+              />
+            ) : (
+              <Canvas
+                phase={gen.phase}
+                label={gen.label}
+                progress={gen.progress}
+                etaSec={gen.etaSec}
+                error={gen.error}
+                result={gen.result}
+                onRetry={gen.reset}
+                onPublish={() => {
+                  if (!gen.result) return
+                  /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
                    거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
-                navigate(`${PATH.UPLOAD}?work=${gen.result.workId}`)
-              }}
-            />
+                  navigate(`${PATH.UPLOAD}?work=${gen.result.workId}`)
+                }}
+              />
+            )}
+
+            <CoachToggle on={coachOn} onChange={setCoachOn} />
 
             <PromptBar
               value={prompt}
               max={PROMPT_MAX}
               disabled={empty || busy}
-              blockedReason={blocked}
+              /* 우회 중에는 모델·잔액이 필요 없다 */
+              blockedReason={FAKE_GEN ? null : blocked}
               placeholder="비 온 뒤 골목, 네온 반사광, 35mm"
               onChange={setPrompt}
               onSubmit={() => {
                 if (!model) return
-                void gen.run({ modelId: model.id, prompt, negative, aspect, resolution })
+                start({ modelId: model.id, prompt, negative, aspect, resolution })
               }}
             />
 

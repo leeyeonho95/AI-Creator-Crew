@@ -137,7 +137,9 @@ envelope로 감싸지 않는다.
 | 로컬 | POST | `/api/auth/local/login` | 개발 key + CSRF | `LOCAL_AUTH_KEY` 필요 |
 | 구현 | GET | `/api/users/me` | USER | `{id, nickname, role, status, walletAddress}` |
 | 구현 | GET | `/api/users/me/profile` | USER | 내 프로필. 성적·활동·최근 작품·잔액을 한 번에 |
-| 구현 | GET | `/api/me/profile` | USER | **전환기 별칭.** 위와 같은 응답. 프론트가 옮기면 지운다 |
+| 구현 | GET·PATCH | `/api/users/me/settings` | USER (+CSRF) | 내 정보. **보낸 칸만** 바꾼다 |
+| 구현 | GET | `/api/users/me/wallet` | USER | 토큰 내역. `reason`·`page`·`size` |
+| 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | **전환기 별칭.** 프론트가 옮기면 지운다 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 2~12자 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 1회 지갑 연결, `204` |
 | 예정 | POST | `/api/auth/signup` · `/api/auth/login` | 공개 + CSRF | ID/PW 인증 도입 자체가 미확정 |
@@ -152,6 +154,13 @@ code·provider token·AICC JWT를 절대 싣지 않는다.
 `standings` 는 **창작자 랭킹과 같은 규칙**(20경기 이상 상위 3작 평균, RTG-05)이라 자격 없는
 스타일은 빠진다. `tokenBalance` 는 온체인 조회가 실패해도 **0 으로 내보내고 화면은 뜬다** —
 `/api/users/me` 에 얹지 않는 이유가 이것이다(세션 판정 경로에 체인을 물리면 안 된다).
+
+`GET /api/users/me/wallet` 은 **원장 표를 쓰지 않는다.** 이미 기록하고 있는 것에서 조립한다 —
+가입 보상(`blockchain_requests` 확정분, 40) · 투표 보상(`play_sessions`, 쌍 × 2) ·
+생성 소비(`studio_generate_jobs`, `hold_amount`). `wallet-address-design.md` 의
+「오프체인 잔액 표를 두지 않는다」를 지키는 방법이고, **`balance` 는 계속 온체인 `balanceOf`** 다.
+행의 `balanceAfter` 는 우리가 기록한 것의 누계라 지갑에서 직접 전송하면 체인과 갈린다 —
+그래서 필터를 걸거나 두 번째 쪽부터는 누계를 내지 않는다(0).
 
 `PATCH /api/users/me/wallet`은 커밋 후 주소당 1회 가입 보상 40 CREW Request를 만들어
 listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는다.
@@ -737,6 +746,8 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 | 화면 | 없는 API | 비고 |
 | --- | --- | --- |
 | ~~내 프로필~~ | ~~`/me/profile`~~ | **2026-09-21 해결.** 별칭으로 동작 중 |
+| ~~토큰 내역~~ | ~~`/me/wallet`~~ | **2026-09-21 해결** |
+| ~~내 정보~~ | ~~`/me/settings`~~ | **2026-09-21 해결** |
 | 토큰 내역 | `/me/wallet` | 원장 설계 미정 |
 | 내 정보 | `/me/settings` | `/users/me` 는 된다 |
 | 공개 프로필 | `/users/{handle}` | |
