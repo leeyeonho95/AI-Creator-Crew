@@ -181,6 +181,8 @@ Table artworks {
   image_width int
   image_height int
   image_sha256_hash varchar(64)
+  image_thumb_object_key varchar(1024) [note: '격자 화면용 파생본(긴 변 512px JPEG). nullable - V18 이전 작품과 생성 실패는 원본으로 떨어진다']
+  image_medium_object_key varchar(1024) [note: '큰 화면용 파생본(긴 변 1024px JPEG). thumb 과 짝이며 둘 다 있거나 둘 다 없다']
   upload_expires_at timestamptz [not null]
   upload_completed_at timestamptz
   primary_style_override_count smallint [not null, default: 0]
@@ -199,8 +201,10 @@ Table artworks {
     (creator_id, image_sha256_hash) [unique, name: 'uk_artworks_creator_image_hash']
     onchain_work_id [unique, name: 'uk_artworks_onchain_work_id', note: 'partial: onchain_work_id IS NOT NULL']
     origin
+    image_thumb_object_key [unique, name: 'uk_artworks_image_thumb_object_key', note: 'partial: NOT NULL']
+    image_medium_object_key [unique, name: 'uk_artworks_image_medium_object_key', note: 'partial: NOT NULL']
   }
-  Note: 'Topic 없는 일반 작품. 공개 갤러리는 ACTIVE이면서 hidden=false인 작품만 조회한다. 객체 키와 Prompt는 공개 DTO에 직접 포함하지 않는다.'
+  Note: 'Topic 없는 일반 작품. 공개 갤러리는 ACTIVE이면서 hidden=false인 작품만 조회한다. 객체 키와 Prompt는 공개 DTO에 직접 포함하지 않는다. 화면에 나가는 이미지는 원본이 아니라 파생본이다 - 격자는 thumb, 한 장을 크게 보는 화면은 medium, 원본은 다운로드에서만 나간다.'
 }
 
 Table artwork_generation_metadata {

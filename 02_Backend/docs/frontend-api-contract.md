@@ -134,6 +134,8 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
    → 끝 상태는 서버 설정에 따라 ANALYSIS_PENDING 또는 ACTIVE
 ```
 
+**응답의 이미지 URL은 원본이 아니다.** 격자에 그리는 `thumbUrl`은 긴 변 512px, 한 장을 크게 보는 `mediumUrl`은 긴 변 1024px JPEG다. 원본이 필요하면 `GET /api/works/{workId}/download`를 쓴다. 파생본이 없는 작품은 URL이 원본을 가리키므로 끊기지는 않지만 그만큼 무겁다.
+
 PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/upload-url`을 호출해 같은 작품과 object key의 URL을 다시 발급받는다. 이때 `POST /api/works`를 다시 호출해 새 Pending 작품을 만들지 않는다. PUT은 성공했지만 완료 요청만 늦어진 경우에는 URL을 재발급하지 않고 기존 `upload-complete`를 그대로 호출할 수 있다.
 
 등록 준비 응답 예시:

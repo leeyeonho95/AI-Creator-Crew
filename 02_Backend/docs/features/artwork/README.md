@@ -6,7 +6,7 @@
 
 | 대상 | 내용 | 의존 기능 |
 | --- | --- | --- |
-| `artworks` (V2, V11·V15로 확장) | `status`(`UPLOAD_PENDING`, `ANALYSIS_PENDING`, `ACTIVE`, `REVIEW_NEEDED`, `REJECTED`, `UPLOAD_EXPIRED`, `WITHDRAWN`), `hidden`, `creator_id`, `origin`, 이미지 메타데이터와 온체인 등록 결과 | Evaluation 후보 조건 |
+| `artworks` (V2, V11·V15·V18로 확장) | `status`(`UPLOAD_PENDING`, `ANALYSIS_PENDING`, `ACTIVE`, `REVIEW_NEEDED`, `REJECTED`, `UPLOAD_EXPIRED`, `WITHDRAWN`), `hidden`, `creator_id`, `origin`, 이미지 메타데이터, 화면용 파생본 objectKey 2종, 온체인 등록 결과 | Evaluation 후보 조건 |
 | `artwork_generation_metadata` (V2) | `prompt_visibility`(`PUBLIC`, `FOR_SALE`, `PRIVATE`) | 프롬프트 게임 출제 |
 | `tags`, `artwork_tags` (V3, V4, V10) | `category = 'STYLE'` 활성 7종, `artwork_tags.primary_style` 작품당 최대 1개 | Evaluation 범위 |
 | `artworks.primary_style_override_count` | 대표 스타일 1회 변경 허용 | 첫 경기 후 변경 금지 요청(D19) |

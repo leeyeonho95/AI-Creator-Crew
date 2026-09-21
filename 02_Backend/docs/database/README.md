@@ -2,7 +2,7 @@
 
 [erd.dbml](erd.dbml)은 **핵심 기능 완료 시점의 목표 누적 스키마**다. 실제 DB는 [단계별 DB 확장 및 Flyway 계획](migration-plan.md)에 따라 기능 개발 순서로 확장한다. ERD에 보인다는 이유만으로 모든 테이블을 첫 migration에서 한꺼번에 생성하지 않는다.
 
-DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V17은 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog, Mentor 표시 여부, 평가 세션·투표·Rating, 블록체인 요청 상태, 사용자 지갑 주소, AI 분석 Job, 스튜디오 생성, 작품 provenance, 사용자 설정, 관리자 검수 결정을 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 기능의 후속 테이블 V9~V10 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
+DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V18은 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog, Mentor 표시 여부, 평가 세션·투표·Rating, 블록체인 요청 상태, 사용자 지갑 주소, AI 분석 Job, 스튜디오 생성, 작품 provenance, 사용자 설정, 관리자 검수 결정, 이미지 파생본을 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 기능의 후속 테이블 V9~V10 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
 
 ## 핵심 테이블과 책임
 
@@ -10,7 +10,7 @@ DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마�
 | --- | --- |
 | `users` | 서비스 사용자, 역할, 계정 상태 |
 | `auth_identities` | 외부 로그인 제공자의 사용자 식별자 |
-| `artworks` | Topic 없는 일반 작품, 공개 상태, 숨김 여부, 이미지 규격과 내부 Storage 식별 정보 |
+| `artworks` | Topic 없는 일반 작품, 공개 상태, 숨김 여부, 이미지 규격과 내부 Storage 식별 정보. 원본 외에 화면용 파생본 두 개(thumb 512·medium 1024)의 objectKey |
 | `artwork_generation_metadata` | Prompt 원문, Model, Seed, Prompt 공개·판매 정책 |
 | `tags`, `artwork_tags` | STYLE·HASHTAG 정본과 작품의 N:M 관계; 태그 필터와 대표 Style 조회 지원 |
 | `ai_analysis_jobs` | 외부 AI 분석 요청, revision, 재시도와 실패 상태. AI를 끈 환경에서는 `tagger_model`·`moderator_model`이 `disabled`인 행으로 즉시 닫힌다 |
@@ -69,6 +69,7 @@ V14__create_studio_generate_jobs.sql
 V15__add_artwork_provenance.sql
 V16__add_user_settings.sql
 V17__create_artwork_review_decisions.sql
+V18__add_artwork_image_derivatives.sql
 ```
 
 **새 migration을 만들기 전에 `origin/dev`의 마지막 번호를 확인한다.** 브랜치를 따로 파면 양쪽
@@ -86,6 +87,7 @@ DBML 도구가 모든 PostgreSQL 제약을 표현하지 못하므로 Flyway SQL�
 | 공통 | 상태 문자열 CHECK, UTC `timestamptz`, 변경 가능한 aggregate의 optimistic lock version |
 | Artwork upload | 객체 키 unique, 파일 수치는 있으면 양수, 업로드 이후 상태이면 MIME·크기·해상도·hash와 완료 시각 필수 |
 | Artwork 공개 | Gallery 대상은 `ACTIVE AND hidden = false`; 숨김 여부는 공개 상태와 분리 |
+| Artwork 이미지 | 파생본 objectKey는 각각 부분 unique. 화면 조회는 `COALESCE(파생본, 원본)`으로 읽어 V18 이전 작품도 끊기지 않는다 |
 | Metadata | Artwork와 PK 공유 1:1, 일반 조회 DTO와 로그에서 Prompt 제외, FOR_SALE일 때만 양수 가격 허용 |
 | Tag | category는 STYLE/HASHTAG, code는 정규화, 작품당 대표 Style은 최대 하나 |
 | Play session | `session_key` unique, `target_pairs`는 null 또는 양수, 상태 문자열 CHECK |

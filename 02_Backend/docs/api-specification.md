@@ -16,6 +16,7 @@
 | 구현 예정 | 설계 또는 Frontend 계약 초안만 있고 Backend Controller는 없음 |
 
 - 외부 업무 API prefix는 `/api`이며 `/api/v1`을 사용하지 않는다.
+- 응답의 이미지 URL은 **원본이 아니라 화면용 파생본**이다(V18). `thumbUrl`은 긴 변 512px, `mediumUrl`은 긴 변 1024px JPEG의 Presigned GET이다. 원본은 `GET /api/works/{workId}/download`에서만 나간다. 파생본이 없는 작품(V18 이전 등록, 파생 생성 실패)은 원본으로 떨어지므로 URL이 끊기지는 않는다.
 - 응답의 영속 ID는 문자열로 표현한다. 일부 등록 요청의 ID는 현재 DTO 계약에 따라 JSON number이며, 토큰 보상 값도 현재 `long` DTO에 따라 JSON number다.
 - 시간은 UTC ISO-8601 문자열을 사용한다. 예: `2026-09-14T02:25:19.949Z`
 - 목록 API는 가능한 한 cursor pagination을 사용한다.
@@ -353,6 +354,18 @@ Callback 성공 시 환경변수의 로그인 성공 URI로 다음 query를 붙�
 Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `error`, `error_description`이다. callback은 브라우저 왕복용이므로 Frontend가 직접 호출하지 않는다.
 
 ### 2.8 작품 카탈로그와 업로드
+
+#### 이미지 URL의 종류
+
+| 필드 | 크기 | 쓰는 화면 |
+|---|---|---|
+| `thumbUrl` | 긴 변 512px JPEG | 갤러리 격자, 내 작품, 랭킹 목록, 프로필 최근 작품, 투표 완료 화면 |
+| `mediumUrl` | 긴 변 1024px JPEG | 작품 상세, 투표 비교 화면, 업로드 완료 응답, 관리자 검수 |
+| (없음) | 원본 | `GET /api/works/{workId}/download` 뿐 |
+
+업로드 완료 시 원본에서 두 파생본을 만들어 저장소에 올린다. **생성 실패는 등록을 막지 않는다** — 그림은 이미 저장소에 있고, 썸네일이 없다고 등록을 거부하면 사용자가 잃는 것이 더 크다. 그때는 해당 URL이 원본을 가리킨다.
+
+형식이 JPEG인 것은 JDK `ImageIO`에 WebP writer가 없어서다. 네이티브 라이브러리를 배포 이미지에 넣는 위험에 비해 얻는 것이 작다 — 줄어드는 양의 대부분은 크기를 줄이는 데서 온다. WebP 업로드는 reader도 없어 파생본이 생기지 않고 원본으로 떨어진다.
 
 #### 공개 조회
 
