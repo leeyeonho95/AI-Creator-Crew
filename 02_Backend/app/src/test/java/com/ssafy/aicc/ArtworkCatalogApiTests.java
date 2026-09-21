@@ -238,12 +238,12 @@ class ArtworkCatalogApiTests {
 		boolean completed = !"UPLOAD_PENDING".equals(status);
 		return jdbcClient.sql("""
 				INSERT INTO artworks (
-				    creator_id, title, status, hidden, hidden_at, image_object_key,
+				    creator_id, title, status, origin, hidden, hidden_at, image_object_key,
 				    image_content_type, image_size_bytes, image_width, image_height,
 				    image_sha256_hash, upload_expires_at, upload_completed_at, origin
 				)
 				VALUES (
-				    :creatorId, :title, :status, :hidden,
+				    :creatorId, :title, :status, 'UPLOADED', :hidden,
 				    CASE WHEN :hidden THEN CURRENT_TIMESTAMP ELSE NULL END,
 				    :objectKey,
 				    CASE WHEN :completed THEN 'image/png' ELSE NULL END,
