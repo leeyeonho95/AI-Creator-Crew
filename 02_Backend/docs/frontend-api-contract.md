@@ -113,6 +113,11 @@ Frontend는 상태 코드를 그대로 노출하지 않고 화면 맥락에 맞�
 {"prompt":{"visibility":"for_sale","text":null,"model":null,"price":"1000000000000000000"}}
 ```
 
+`GET /api/works/{workId}/provenance`는 공개 작품의 WorkRegistry 진행 상태를 제공한다.
+`SUBMITTED`는 Listener가 트랜잭션을 받은 상태일 뿐 최종 성공이 아니다. Frontend는
+`status=CONFIRMED`와 `onchainWorkId`를 함께 확인한 경우에만 온체인 등록 완료로 표시한다.
+`onchainWorkId`, hash, token 단위 값은 JavaScript `number`로 변환하지 않고 문자열로 보존한다.
+
 ## Artwork Presigned upload
 
 Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 3단계를 수행한다.
