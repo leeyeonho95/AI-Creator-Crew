@@ -1,5 +1,6 @@
 import { sampleEntrance } from './entranceTimeline'
 import { smooth } from './logoComposition'
+import { ASSET } from '@/shared/config/asset'
 
 const LOGO_RATIO = 623 / 1324
 
@@ -23,10 +24,10 @@ export function mountEntranceScene(host: HTMLElement, onReady: () => void, onErr
   scene.className = 'entrance-transition-scene'
   scene.style.visibility = 'hidden'
 
-  const logo = image('entrance-transition-logo', '/brand/arkk-logo.gif')
+  const logo = image('entrance-transition-logo', `${ASSET}brand/arkk-logo.gif`)
   const carpet = document.createElement('div')
   carpet.className = 'entrance-transition-carpet'
-  const door = image('entrance-transition-door', '/brand/door-3d.png')
+  const door = image('entrance-transition-door', `${ASSET}brand/door-3d.png`)
   const doorGlow = document.createElement('div')
   doorGlow.className = 'entrance-transition-door-glow'
 
@@ -34,16 +35,19 @@ export function mountEntranceScene(host: HTMLElement, onReady: () => void, onErr
   mascot.className = 'entrance-transition-mascot'
   const frontLeft = image(
     'entrance-transition-mascot-frame',
-    '/brand/entrance-mascot-front-left.png',
+    `${ASSET}brand/entrance-mascot-front-left.png`,
   )
   const frontRight = image(
     'entrance-transition-mascot-frame',
-    '/brand/entrance-mascot-front-right.png',
+    `${ASSET}brand/entrance-mascot-front-right.png`,
   )
-  const backLeft = image('entrance-transition-mascot-frame', '/brand/entrance-mascot-back-left.png')
+  const backLeft = image(
+    'entrance-transition-mascot-frame',
+    `${ASSET}brand/entrance-mascot-back-left.png`,
+  )
   const backRight = image(
     'entrance-transition-mascot-frame',
-    '/brand/entrance-mascot-back-right.png',
+    `${ASSET}brand/entrance-mascot-back-right.png`,
   )
   mascot.append(frontLeft, frontRight, backLeft, backRight)
 
