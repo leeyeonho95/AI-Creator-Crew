@@ -47,6 +47,9 @@ class AdminArtworkReviewApiTests {
 	@Autowired
 	private jakarta.persistence.EntityManager entityManager;
 
+	@Autowired
+	private com.ssafy.aicc.blockchain.WorkRegistrationRequestTransaction workRegistration;
+
 	@Test
 	void listsWorksWaitingForReview() throws Exception {
 		Fixture fixture = reviewNeededWork("queue-creator");
@@ -105,6 +108,64 @@ class AdminArtworkReviewApiTests {
 		Assertions.assertThat(primary)
 				.containsEntry("tag_id", fixture.aiStyleTagId())
 				.containsEntry("source", "AI");
+	}
+
+	/**
+	 * 승인한 작품이 WorkRegistry 온체인 등록 후보가 된다.
+	 *
+	 * <p><b>태그를 옮기는 것만으로는 부족하다.</b> 관리자가 승인해도 잡의 moderation 칸은
+	 * {@code failed/review} 로 남는다 — 사람이 승인한 것은 작품이지 잡이 아니다. 등록 조건이
+	 * 모델 판정만 본다면 배포 기본값({@code engine=clip})에서는 영영 아무것도 등록되지 않는다.
+	 */
+	@Test
+	void approvedWorkBecomesEligibleForOnchainRegistration() throws Exception {
+		Fixture fixture = reviewNeededWork("eligible-creator");
+		jdbcClient.sql("UPDATE users SET wallet_address = :w WHERE id = :id")
+				.param("w", "0x" + "1".repeat(40))
+				.param("id", fixture.creatorId())
+				.update();
+
+		Assertions.assertThat(workRegistration.isEligible(fixture.workId()))
+				.as("검수 대기 중에는 후보가 아니다")
+				.isFalse();
+
+		mockMvc.perform(post("/api/admin/works/{workId}/decide", fixture.workId())
+					.with(authentication(admin())).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"approved": true, "reason": null, "note": ""}
+							"""))
+				.andExpect(status().isOk());
+
+		entityManager.flush();
+		entityManager.clear();
+
+		Assertions.assertThat(workRegistration.isEligible(fixture.workId()))
+				.as("승인하면 사람이 통과시킨 것으로 보고 후보가 된다")
+				.isTrue();
+	}
+
+	/** 반려한 작품은 후보가 아니다. 공개되지 않으므로 당연하지만 조건이 느슨해지면 새기 쉽다. */
+	@Test
+	void rejectedWorkNeverBecomesEligible() throws Exception {
+		Fixture fixture = reviewNeededWork("ineligible-creator");
+		jdbcClient.sql("UPDATE users SET wallet_address = :w WHERE id = :id")
+				.param("w", "0x" + "2".repeat(40))
+				.param("id", fixture.creatorId())
+				.update();
+
+		mockMvc.perform(post("/api/admin/works/{workId}/decide", fixture.workId())
+					.with(authentication(admin())).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"approved": false, "reason": "HATE", "note": ""}
+							"""))
+				.andExpect(status().isOk());
+
+		entityManager.flush();
+		entityManager.clear();
+
+		Assertions.assertThat(workRegistration.isEligible(fixture.workId())).isFalse();
 	}
 
 	@Test

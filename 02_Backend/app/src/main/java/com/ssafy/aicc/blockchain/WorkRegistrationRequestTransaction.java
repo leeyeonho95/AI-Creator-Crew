@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.aicc.admin.domain.ArtworkReviewDecision;
+import com.ssafy.aicc.admin.repository.ArtworkReviewDecisionRepository;
 import com.ssafy.aicc.artwork.domain.AiAnalysisJob;
 import com.ssafy.aicc.artwork.domain.AiAnalysisJobStatus;
 import com.ssafy.aicc.artwork.domain.AiComponentStatus;
@@ -32,19 +34,22 @@ public class WorkRegistrationRequestTransaction {
 	private final ArtworkTagRepository artworkTags;
 	private final UserRepository users;
 	private final WorkRegistrationService registrations;
+	private final ArtworkReviewDecisionRepository reviewDecisions;
 
 	public WorkRegistrationRequestTransaction(
 			ArtworkRepository artworks,
 			AiAnalysisJobRepository analysisJobs,
 			ArtworkTagRepository artworkTags,
 			UserRepository users,
-			WorkRegistrationService registrations
+			WorkRegistrationService registrations,
+			ArtworkReviewDecisionRepository reviewDecisions
 	) {
 		this.artworks = artworks;
 		this.analysisJobs = analysisJobs;
 		this.artworkTags = artworkTags;
 		this.users = users;
 		this.registrations = registrations;
+		this.reviewDecisions = reviewDecisions;
 	}
 
 	@Transactional(readOnly = true)
@@ -78,9 +83,8 @@ public class WorkRegistrationRequestTransaction {
 		AiAnalysisJob job = analysisJobs.findTopByArtworkIdOrderByRevisionDesc(artwork.getId()).orElse(null);
 		if (job == null || job.getStatus() != AiAnalysisJobStatus.SUCCEEDED
 				|| job.getTaggingStatus() != AiComponentStatus.ok
-				|| job.getModerationStatus() != AiComponentStatus.ok
-				|| job.getModerationDecision() != ModerationDecision.allow
-				|| !Boolean.FALSE.equals(job.getMockResult())) {
+				|| !Boolean.FALSE.equals(job.getMockResult())
+				|| !moderationCleared(artwork, job)) {
 			return Optional.empty();
 		}
 		List<ArtworkTag> primaryStyles = artworkTags.findAllByIdArtworkId(artwork.getId()).stream()
@@ -98,6 +102,32 @@ public class WorkRegistrationRequestTransaction {
 			return Optional.empty();
 		}
 		return Optional.of(new RegistrationCandidate((int) styleId, creator.getWalletAddress()));
+	}
+
+	/**
+	 * 유해 판정을 통과했는가. <b>모델이 통과시켰거나, 사람이 통과시켰거나.</b>
+	 *
+	 * <p>모델 판정만 조건으로 두면 <b>배포 환경에서 아무것도 등록되지 않는다.</b> 기본값인
+	 * {@code TAG_ENGINE=clip} 에는 유해 판정기가 없어 ML 이 늘
+	 * {@code moderation.status=failed}·{@code decision=review} 를 돌려주고, 작품은 전부
+	 * {@code REVIEW_NEEDED} 로 간다. 관리자가 승인해 {@code ACTIVE} 가 돼도 잡의 moderation 칸은
+	 * 그대로 {@code failed/review} 다 — 사람이 승인한 것은 <b>작품</b>이지 잡이 아니다.
+	 *
+	 * <p>잡의 칸을 {@code ok/allow} 로 덮어쓰지 않는 이유가 여기 있다. 그러면 모델이 실제로 무엇을
+	 * 말했는지가 사라지고, 나중에 「이 작품은 모델이 통과시킨 것인가 사람이 통과시킨 것인가」를
+	 * 물을 수 없게 된다. 두 근거를 <b>따로 두고 여기서 합친다.</b>
+	 *
+	 * <p>{@code ai-analysis-integration-design.md} 18.1 이 「관리자 수동 검토가 구현되면 등록 조건을
+	 * 후속 설계한다」고 남겨 둔 자리다({@code work-registry-design.md} 18.1).
+	 */
+	private boolean moderationCleared(Artwork artwork, AiAnalysisJob job) {
+		if (job.getModerationStatus() == AiComponentStatus.ok
+				&& job.getModerationDecision() == ModerationDecision.allow) {
+			return true;
+		}
+		return reviewDecisions.findById(artwork.getId())
+				.filter(ArtworkReviewDecision::isApproved)
+				.isPresent();
 	}
 
 	private record RegistrationCandidate(int styleId, String walletAddress) {
