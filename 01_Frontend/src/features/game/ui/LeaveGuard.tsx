@@ -30,12 +30,14 @@ export function LeaveGuard({ active }: { active: boolean }) {
   return (
     <Confirm
       open={blocker.state === 'blocked'}
-      title="그만둘까요"
+      title="게임을 그만할까요?"
       confirmLabel="그만두기"
+      cancelLabel="계속 게임하기"
+      confirmVariant="danger"
       onConfirm={() => blocker.proceed?.()}
       onCancel={() => blocker.reset?.()}
     >
-      지금 판은 그대로 남습니다. 다시 들어오면 이어서 할 수 있습니다.
+      지금까지 진행한 판은 그대로 저장됩니다. 다시 들어오면 이어서 할 수 있습니다.
     </Confirm>
   )
 }
