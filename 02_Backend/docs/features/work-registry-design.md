@@ -207,13 +207,21 @@ moderation 결과의 정본은 별도 `moderation_logs`가 아니라 **작품의
 status == ACTIVE
 AND hidden == false
 AND 최신 ai_analysis_job.status == SUCCEEDED
-AND 최신 ai_analysis_job.moderation_status == ok
-AND 최신 ai_analysis_job.moderation_decision == allow
+AND 최신 ai_analysis_job.tagging_status == ok
 AND 최신 ai_analysis_job.mock_result == false
+AND (
+      (최신 ai_analysis_job.moderation_status == ok
+       AND 최신 ai_analysis_job.moderation_decision == allow)   -- 모델이 통과시킴
+   OR artwork_review_decisions.approved == true                 -- 사람이 통과시킴 (2026-09-21 추가)
+)
 AND primary style 존재
 AND primary style source == AI
 AND creator wallet 존재
 ```
+
+**moderation 조건이 OR 인 이유.** 모델 판정만 조건으로 두면 배포 환경에서 아무것도 등록되지 않는다. 기본값 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 늘 `failed/review`를 돌려주고 작품은 전부 `REVIEW_NEEDED`로 간다. 관리자가 승인해 `ACTIVE`가 돼도 **잡의 moderation 칸은 그대로 `failed/review`다** — 사람이 승인한 것은 작품이지 잡이 아니다.
+
+잡의 칸을 `ok/allow`로 덮어쓰지 않는다. 덮어쓰면 모델이 실제로 무엇을 말했는지가 사라지고, 나중에 「이 작품은 모델이 통과시킨 것인가 사람이 통과시킨 것인가」를 물을 수 없다. 두 근거를 따로 두고 등록 조건에서 합친다.
 
 태깅 실패 시 사용자 선언 Style을 fallback으로 유지하며 `ACTIVE`가 될 수 있는 현재 정책은 “대표 스타일을 서버가 확정한다”는 온체인 등록 조건을 충족하지 않는다. 따라서 `tagging_status=failed`이거나 대표 STYLE의 source가 `USER`인 작품은 공개될 수 있더라도 WorkRegistry에는 등록하지 않고 후속 재태깅 대상으로 남긴다.
 
@@ -787,8 +795,13 @@ WorkRegistry 등록 시점의 moderation 정본은 최신 `ai_analysis_jobs` 행
 - `mock_result=false`
 - `tagging_status=ok`
 - 현재 대표 STYLE `source=AI`
+- moderation을 **모델이나 관리자 중 하나가** 통과시켰을 것
 
-별도 `moderation_logs` 테이블은 이번 기능을 위해 추가하지 않는다. 관리자 수동 검토가 구현되어 `REVIEW_NEEDED` 작품을 승인할 수 있게 되면 관리자 ID·사유·승인 시각을 보존하는 별도 감사 기록과 등록 조건을 후속 설계한다. 그 전에는 `REVIEW_NEEDED` 작품을 온체인에 등록하지 않는다.
+~~별도 `moderation_logs` 테이블은 이번 기능을 위해 추가하지 않는다. 관리자 수동 검토가 구현되어 `REVIEW_NEEDED` 작품을 승인할 수 있게 되면 관리자 ID·사유·승인 시각을 보존하는 별도 감사 기록과 등록 조건을 후속 설계한다.~~
+
+**2026-09-21 해소.** `artwork_review_decisions`(V17)가 관리자 ID·사유·메모·결정 시각을 보존하고, 등록 조건은 위 18.1의 OR로 확장했다. `REVIEW_NEEDED` 상태 자체는 여전히 등록하지 않는다 — 승인으로 `ACTIVE`가 된 뒤에만 후보가 된다.
+
+승인 시 `ArtworkReviewDecisionService`가 `ai_analysis_job_tags`의 AI 태그를 `artwork_tags`로 옮긴다. 이것이 없으면 대표 STYLE의 `source`가 `USER`로 남아 위 조건에서 걸러진다.
 
 ### 18.2 대표 스타일 변경 시점
 

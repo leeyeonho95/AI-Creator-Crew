@@ -1,6 +1,6 @@
 Project aicc_backend {
   database_type: 'PostgreSQL'
-  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 자유 투표, Rating/Ranking, 투표 세션, 시즌 Snapshot, 안목 게임, 블록체인 봉인. Topic은 후순위 확장으로 정의만 보존한다.'
+  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 관리자 검수, 자유 투표, Rating/Ranking, 투표 세션, 시즌 Snapshot, 안목 게임, 블록체인 봉인. Topic은 후순위 확장으로 정의만 보존한다.'
 }
 
 Enum user_role {
@@ -35,6 +35,16 @@ Enum ai_job_status {
   RETRY_WAIT
   SUCCEEDED
   FAILED
+}
+
+Enum artwork_reject_reason {
+  SEXUAL
+  VIOLENCE
+  HATE
+  COPYRIGHT
+  NOT_AI
+  DUPLICATE
+  OTHER
 }
 
 Enum vote_result {
@@ -253,6 +263,7 @@ Table ai_analysis_jobs {
     (artwork_id, revision) [unique, name: 'uk_analysis_artwork_revision']
     (status, next_retry_at)
   }
+  Note: 'AI를 끈 환경(aicc.ai.enabled=false)에서는 upload-complete가 이 행을 만들자마자 SUCCEEDED로 닫고 작품을 ACTIVE로 보낸다. 그때 tagger_model·moderator_model은 disabled이고 response_payload는 {"skipped":true}다. 모델이 돈 것과 운영자가 끈 것을 이 두 칸으로 가른다.'
 }
 
 Table ai_analysis_job_tags {
@@ -280,6 +291,20 @@ Table artwork_tags {
     (artwork_id, tag_id) [pk]
     (tag_id, artwork_id)
   }
+}
+
+Table artwork_review_decisions {
+  artwork_id bigint [pk, note: '작품당 결정은 하나다. 번복은 이 행을 갱신하며 쌓지 않는다']
+  admin_id bigint [not null, note: '결정한 관리자. 사람이 한 판단이므로 누가 했는지가 기록의 일부다']
+  approved boolean [not null]
+  reason artwork_reject_reason [note: '반려일 때만. 승인이면 null']
+  note varchar(500) [not null, default: '', note: '관리자 메모. 라벨만으로는 판단 근거가 안 된다']
+  decided_at timestamptz [not null]
+  indexes {
+    decided_at [name: 'idx_artwork_review_decisions_decided_at', note: '처리함 탭이 최신순으로 읽는다']
+    artwork_id [name: 'idx_artwork_review_decisions_rejected', note: 'partial: approved = false. priorRejections 집계']
+  }
+  Note: 'REVIEW_NEEDED 작품에 대한 관리자 승인·반려(SC-30). artworks.status만으로는 왜 반려됐는지가 남지 않고, 창작자 통지·이의신청 판단·반복 위반 집계에 사유가 필요하다. 승인도 적는다 - 검사를 통과한 ACTIVE와 AI를 끈 채 올라온 ACTIVE를 구별해야 하기 때문이다. 반려에는 reason이 필수이고 승인에는 없다(CHECK).'
 }
 
 Table play_sessions {
@@ -520,6 +545,8 @@ Ref: tags.parent_id > tags.id
 Ref: artwork_tags.artwork_id > artworks.id
 Ref: artwork_tags.tag_id > tags.id
 Ref: topics.created_by > users.id
+Ref: artwork_review_decisions.artwork_id - artworks.id
+Ref: artwork_review_decisions.admin_id > users.id
 Ref: play_sessions.user_id > users.id
 Ref: play_sessions.style_tag_id > tags.id
 Ref: votes.play_session_id > play_sessions.id

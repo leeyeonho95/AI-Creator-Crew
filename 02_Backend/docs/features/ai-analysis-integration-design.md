@@ -103,7 +103,7 @@ UPLOAD_PENDING
 
 - FastAPI 모델·endpoint 구현 변경
 - Kafka 신규 도입과 별도 Worker 인스턴스 배포
-- 관리자 moderation 검토 화면과 승인·반려 API
+- ~~관리자 moderation 검토 화면과 승인·반려 API~~ → **2026-09-21 구현됨.** 21.2 참조
 - 사용자 Tag 편집 UI
 - 재태깅 운영 화면과 전체 과거 작품 일괄 재분석
 - AI Studio 이미지 생성
@@ -111,7 +111,9 @@ UPLOAD_PENDING
 - 이미지 embedding 검색
 - 자동 테스트 신규 작성
 
-관리자 검토 기능이 구현되기 전 `REVIEW_NEEDED` 작품은 공개되지 않으며 관리자가 DB를 직접 바꿔 통과시키는 방식을 운영 기능으로 간주하지 않는다.
+~~관리자 검토 기능이 구현되기 전 `REVIEW_NEEDED` 작품은 공개되지 않으며 관리자가 DB를 직접 바꿔 통과시키는 방식을 운영 기능으로 간주하지 않는다.~~
+
+**2026-09-21 정정.** `GET /api/admin/works`·`POST /api/admin/works/{workId}/decide`가 구현됐다. DB를 손으로 고칠 필요가 없다 — 21.2 참조.
 
 ## 5. FastAPI 계약
 
@@ -797,9 +799,15 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 
 인프라 담당자가 Kafka broker·topic·consumer group·local 실행 방법을 실제 저장소에 추가하면 Worker 전달 방식을 재검토한다. 그전까지 아키텍처 그림만 근거로 Kafka 의존성을 추가하지 않는다.
 
-### 21.2 관리자 검토
+### 21.2 관리자 검토 — 2026-09-21 구현 완료
 
-`REVIEW_NEEDED`를 처리할 관리자 승인·반려 API, 감사 로그, 권한과 UI가 필요하다. 이 기능이 없으면 `clip` 엔진처럼 moderation을 제공하지 않는 환경의 모든 작품이 검토 대기에 머문다.
+`GET /api/admin/works?tab=pending|appeal|done`과 `POST /api/admin/works/{workId}/decide`가 `REVIEW_NEEDED`를 매듭짓는다. 기록은 `artwork_review_decisions`(V17)에 작품당 한 행으로 남고 누가·언제·왜가 들어간다. 권한은 `SecurityConfig`의 `/api/admin/**` → `hasRole("ADMIN")`을 그대로 쓴다.
+
+**승인은 상태만 바꾸지 않는다.** 13절 표대로 `REVIEW_NEEDED`로 간 작품은 AI 태그가 `ai_analysis_job_tags`에만 있고 `artwork_tags`에는 적용되지 않은 상태다. 승인 시 그것을 옮기지 않으면 대표 화풍 Tag의 `source`가 `USER`로 남아 WorkRegistry 온체인 등록 후보에서 걸러진다(21.5). 해시태그는 사용자의 것이므로 남긴다.
+
+`scores`는 관리자 응답에만 실린다 — 342행의 「관리자 검토 API가 생길 때 권한이 있는 응답에만 포함한다」를 그대로 따랐다. 다만 `clip` 엔진에서는 점수 자체가 오지 않아 `0`으로 내려간다. **`0`은 「안전하다」가 아니라 「판정이 없다」는 뜻이다.**
+
+남은 것은 감사 로그 조회 화면과 이의신청이다. 이의신청 표가 없어 `tab=appeal`은 늘 빈 목록이고 `appeal` 필드는 늘 `null`이다.
 
 ### 21.3 Style 정책 확정
 
@@ -808,6 +816,15 @@ FastAPI 계약의 “STYLE 편집 불가”와 기존 Backend의 `primary_style_
 ### 21.4 실제 moderation 배포
 
 FastAPI가 `clip` 엔진이면 moderation은 항상 `failed/review`다. 자동 공개를 사용하려면 VLM 기반 `hybrid` 또는 다른 실제 moderation provider가 배포돼야 한다.
+
+그때까지 작품을 공개하는 길은 둘이다.
+
+| 길 | 조건 | 태그 출처 | 온체인 등록 |
+| --- | --- | --- | --- |
+| 관리자 검수 | `AI_ANALYSIS_ENABLED=true` | AI (승인 시 적용) | **된다** |
+| AI 끄기 | `AI_ANALYSIS_ENABLED=false` | 사용자 선언(`USER`) | 안 된다 |
+
+`false`는 ML 없이 도는 **로컬·데모용**이다. `upload-complete`가 Job을 만들자마자 `SUCCEEDED`로 닫고(`tagger_model`·`moderator_model` = `disabled`) 작품을 곧장 `ACTIVE`로 보낸다. 이 분기가 없으면 Job을 넣는 쪽만 돌고 꺼내는 쪽(`AiAnalysisWorker`)은 조건부 Bean이라 작품이 `ANALYSIS_PENDING`에 영구히 갇힌다.
 
 ### 21.5 WorkRegistry
 

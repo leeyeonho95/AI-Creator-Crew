@@ -59,7 +59,9 @@ POST /api/works
 → UPLOAD_PENDING 작품과 Presigned PUT URL 발급
 → 브라우저가 Object Storage에 직접 PUT
 → POST /api/works/{workId}/upload-complete
-→ 객체와 이미지를 검증하고 ANALYSIS_PENDING 전이 + AI 분석 Job 생성
+→ 객체와 이미지를 검증하고 AI 분석 Job 생성
+→ aicc.ai.enabled=true  : ANALYSIS_PENDING (Worker가 이어서 판정)
+→ aicc.ai.enabled=false : ACTIVE (검사 없이 곧장 공개. 로컬·데모용)
 ```
 
 등록 요청 예시:

@@ -114,7 +114,9 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 운영 DB에는 같은 ALTER를 손으로 먼저 적용했다. 같은 타입으로 다시 바꾸는 것은 무해하므로 이 마이그레이션은 어느 환경에서 돌아도 같은 상태로 수렴한다. unique 인덱스와 CHECK 제약은 타입 변경 시 유지된다.
 
 > **예약 번호는 계획일 뿐이다.** 실제로 머지되는 파일이 번호를 가져가고 계획은 밀린다.
-> 2026-09-21 에 studio 가 V13·V14, WorkRegistry provenance가 V15를 사용하면서 아래를 V16~V18로 순연했다.
+> 2026-09-21 에 studio 가 V13·V14, WorkRegistry provenance가 V15를 사용하면서 아래를 V16~V18로 순연했고,
+> 같은 날 사용자 설정이 **V16**, 관리자 검수 결정이 **V17** 을 가져가면서 아래를 다시 V18~V20 으로 순연했다.
+> 예약해 둔 번호가 두 번 연속 다른 기능에 먹혔다 — 이 표의 번호를 믿고 파일을 만들지 말 것.
 >
 > 브랜치를 따로 파면 양쪽 다 "다음은 11"이라고 판단한다. 실제로 V11·V12 가
 > 각각 두 개씩 생겨 **Flyway 가 기동을 거부했고 테스트 244건이 한 번에 죽었다.**
@@ -136,11 +138,35 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 txHash와 제출 상태는 기존 `blockchain_requests`, `blockchain_transaction_attempts`가 정본이므로 `artworks`에 중복 저장하지 않는다.
 
+## 내 정보 설정 — V16 (적용 완료)
+
+내 정보 화면(SC-27)이 요구하는 공개 범위·알림·멘토 단가를 `users`에 컬럼으로 추가한다. 별도 표를 만들지 않은 것은 전부 사용자당 한 값이고 조인이 늘 따라붙기 때문이다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V16__add_user_settings.sql` | `users`의 `public_profile`, `rank_visible`, `prompt_default`, `notify_*` 4종, `mentor_price`, `mentor_daily_limit`, `profile_image` |
+
+`profile_image` 는 업로드 경로(`POST /api/me/profile-image`)가 아직 없는데도 미리 만들었다. 없으면 `PATCH {profileImage: null}`(사진 지우기)를 받을 자리가 없다.
+
+## 관리자 작품 검수 — V17 (적용 완료)
+
+`REVIEW_NEEDED` 작품을 사람이 매듭짓는다(SC-30). **업로드 흐름의 마지막 관문이다** — 배포 기본값인 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 `decision=review`를 돌려주고, 승인하지 않으면 갤러리에 아무것도 올라가지 않는다.
+
+| Flyway 파일 | 생성 대상 |
+| --- | --- |
+| `V17__create_artwork_review_decisions.sql` | artwork_review_decisions |
+
+`artworks.status`만으로는 **왜** 반려됐는지가 남지 않는다. 창작자에게 사유가 가야 하고, 이의신청 때 판단 근거가 있어야 하며, 창작자별 반려 수가 반복 위반을 가려낸다. 승인도 함께 적는다 — 검사를 통과한 `ACTIVE`와 AI를 끈 채 올라온 `ACTIVE`를 구별할 수 없기 때문이다.
+
+작품당 결정은 하나이고 `artwork_id`가 PK다. 쌓으면 화면이 어느 것을 최종으로 볼지 매번 정해야 한다. 반려에는 `reason`이 필수, 승인에는 없어야 한다는 것을 CHECK로 막는다.
+
+이의신청 표는 만들지 않았다. `tab=appeal`은 늘 빈 목록이고 `appeal` 필드는 늘 `null`이다.
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V16__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V18__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -148,7 +174,7 @@ txHash와 제출 상태는 기존 `blockchain_requests`, `blockchain_transaction
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V17__create_game_sets.sql` | game_sets, game_questions |
+| `V19__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -158,7 +184,7 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V18__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V20__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
@@ -183,7 +209,7 @@ Topic, Mentoring, Creator Portfolio, AI Mentoring, AI Studio는 해당 Story가 
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 활성 Style 7종 전환은 V10, AI 분석 구조는 V11, 픽셀 아트 code 정정은 V12를 사용한다. 후속 계획 번호는 V13~V15이지만, 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 2026-09-21 기준 마지막은 **V17**(관리자 검수 결정)이고 다음은 V18이다. 이 문서의 Stage 4~6 번호는 **예약이지 확정이 아니다** — 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
 - 여러 브랜치가 동시에 DB를 수정할 때 문서의 제안 번호만 믿고 같은 버전을 만들지 않는다. 먼저 병합되는 migration이 번호를 차지하며, 아직 공유 DB에 적용되지 않은 후속 브랜치는 rebase 후 파일 번호를 다음 버전으로 재배정한다.
 - 더 낮은 미적용 번호를 남겨둔 채 높은 버전을 먼저 배포하지 않는다. Flyway `outOfOrder`에 기대지 않고 병합 순서대로 단조 증가시킨다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.
