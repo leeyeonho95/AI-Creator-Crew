@@ -11,6 +11,7 @@ import {
   GameStart,
 } from '@/features/game/ui/GameShell'
 import { GameHud } from '@/features/game/ui/GameHud'
+import { LeaveGuard } from '@/features/game/ui/LeaveGuard'
 import { MissionCard } from '@/features/game/ui/MissionCard'
 import { ChoiceGrid } from '@/features/game/ui/ChoiceGrid'
 import { GameReveal } from '@/features/game/ui/GameReveal'
@@ -63,7 +64,7 @@ export default function GamePromptPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart current="prompt" onBegin={game.begin} />
+        <GameStart resumable={game.resumable} current="prompt" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -150,6 +151,9 @@ export default function GamePromptPage() {
           {q.total}문제 중 {q.index}번째
         </p>
       </div>
+
+      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
+      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }
@@ -310,17 +314,26 @@ function Reveal({
         </>
       }
       detail={
-        /* 정답만 알려주면 찍기 게임이 된다. 무엇이 단서였는지를 말한다 */
+        /* 정답만 알려주면 찍기 게임이 된다. 무엇이 단서였는지를 말한다.
+         *
+         * **지문의 표시와 같은 색을 쓴다.** 위에서 노랗게 물든 낱말이 여기
+         * 그대로 다시 나와야 눈이 둘을 잇는다 — 색이 다르면 따로 읽힌다.
+         *
+         * 「위 프롬프트에서 … 가 단서였습니다」 였는데 문장을 걷어냈다.
+         * 읽을 것이 아니라 **짚을 것**이라 낱말만 남기는 편이 빠르다 */
         answer.clues.length > 0 ? (
-          <p className="text-sm text-ink-2">
-            위 프롬프트에서{' '}
-            {answer.clues.map((c, i) => (
-              <span key={c}>
-                {i > 0 && ', '}
-                <code className="rounded-sm bg-sunken px-1 font-mono text-xs text-ink">{c}</code>
-              </span>
-            ))}{' '}
-            가 단서였습니다
+          <p className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mute">
+              단서
+            </span>
+            {answer.clues.map((c) => (
+              <code
+                key={c}
+                className="rounded-sm bg-accent-soft px-1.5 py-0.5 font-mono text-sm text-ink"
+              >
+                {c}
+              </code>
+            ))}
           </p>
         ) : null
       }
@@ -330,7 +343,9 @@ function Reveal({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="w-full space-y-3">
+    /* 간격은 **레이팅 쪽과 같아야 한다.** 다르면 탭을 옮길 때 제목이
+       그 차이만큼 위아래로 튄다 — 12 와 8 이라 4px 이 튀었다 */
+    <div className="w-full space-y-4 short:space-y-2">
       <GameTabs />
       {children}
     </div>

@@ -143,6 +143,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/works` | 공개 | `style, tags, sort, cursor, limit`. `sort=recent`(기본)·`rating`(20경기↑) |
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 상세 + `isMine` + Rating |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | Presigned URL로 `302` |
+| 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·tx·confirmation·온체인 workId |
 | 구현 | POST | `/api/works` | USER + CSRF | `UPLOAD_PENDING` 생성 + Presigned PUT(15분) |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ANALYSIS_PENDING` 전이와 AI Job 생성. 멱등 |
 | 예정 | GET | `/api/users/me/works` | USER | 내 작품과 분석 상태 |
@@ -197,7 +198,7 @@ DAILY_REWARD_CAP_EXCEEDED | REWARD_FAILED | REWARD_STATUS_UNKNOWN | null`이며,
 | Path | 용도 |
 | --- | --- |
 | `GET /dev/auth-test` | 로그인·닉네임·작품 업로드 수동 검증 |
-| `GET /dev/blockchain-test` | MetaMask 지갑 연결과 가입 보상 흐름 |
+| `GET /dev/blockchain-test` | MetaMask 지갑 연결, 가입 보상과 실제 작품 provenance 조회 |
 | `GET /dev/play-test` | 실제 `/api/play/**` 투표→완료→보상 파이프라인 |
 
 운영 profile에는 경로 자체가 등록되지 않는다.
@@ -471,7 +472,7 @@ Spring이 내부망에서 직접 호출한다. nginx를 거치지 않으므로 `
 | POST | `/ops/reward/game` | Spring | 미배선 (안목 게임 미구현) |
 | POST | `/ops/season/seal` | Spring | 미배선 |
 | POST | `/ops/checkpoint/seal` | Spring | 미배선 |
-| POST | `/ops/work/register` | Spring | 미배선 |
+| POST | `/ops/work/register` | Spring | `RestChainListenerClient` |
 | POST | `/ops/mentoring/release` | Spring | 미배선 |
 | GET | `/ops/tx/{txHash}` | 내부 운영 | — |
 | POST | `/internal/chain/confirmed` | **listener → Spring** | **미구현** — §6 |

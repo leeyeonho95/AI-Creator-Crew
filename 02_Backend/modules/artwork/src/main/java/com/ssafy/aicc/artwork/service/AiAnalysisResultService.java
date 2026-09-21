@@ -9,6 +9,7 @@ import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.ssafy.aicc.artwork.client.AiAnalysisResult;
 import com.ssafy.aicc.artwork.client.AiAnalysisResponse;
@@ -36,15 +37,17 @@ public class AiAnalysisResultService {
 	private final TagRepository tags;
 	private final AiAnalysisJobTagRepository originalTags;
 	private final ArtworkTagRepository appliedTags;
+	private final ApplicationEventPublisher events;
 
 	public AiAnalysisResultService(AiAnalysisJobRepository jobs, ArtworkRepository artworks,
 			TagRepository tags, AiAnalysisJobTagRepository originalTags,
-			ArtworkTagRepository appliedTags) {
+			ArtworkTagRepository appliedTags, ApplicationEventPublisher events) {
 		this.jobs = jobs;
 		this.artworks = artworks;
 		this.tags = tags;
 		this.originalTags = originalTags;
 		this.appliedTags = appliedTags;
+		this.events = events;
 	}
 
 	@Transactional
@@ -79,6 +82,7 @@ public class AiAnalysisResultService {
 			"0.2", tagging, response.tagging().error(), moderation, decision,
 			response.model().tagger(), response.model().moderator(), response.mock(), response.elapsedMs());
 		artwork.applyModeration(target);
+		events.publishEvent(new ArtworkAnalysisCompletedEvent(artwork.getId()));
 	}
 
 	private void storeAxis(AiAnalysisJob job, Artwork artwork, List<AiAnalysisResponse.TagResult> values,

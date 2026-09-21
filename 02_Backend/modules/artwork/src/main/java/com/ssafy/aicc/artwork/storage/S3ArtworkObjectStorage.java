@@ -13,6 +13,7 @@ import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -73,6 +74,20 @@ public class S3ArtworkObjectStorage implements ArtworkObjectStorage {
 			if (exception.statusCode() == 404) {
 				throw new BusinessException(ArtworkErrorCode.UPLOAD_OBJECT_NOT_FOUND);
 			}
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+		}
+	}
+
+	@Override
+	public String write(String objectKey, byte[] bytes, String contentType) {
+		try {
+			client.putObject(PutObjectRequest.builder()
+					.bucket(bucket)
+					.key(objectKey)
+					.contentType(contentType)
+					.build(), RequestBody.fromBytes(bytes));
+			return "s3://" + bucket + "/" + objectKey;
+		} catch (S3Exception exception) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
 		}
 	}

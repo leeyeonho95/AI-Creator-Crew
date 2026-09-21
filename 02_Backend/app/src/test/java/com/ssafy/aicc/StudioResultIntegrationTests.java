@@ -35,7 +35,9 @@ import com.ssafy.aicc.studio.application.StudioResultService;
  * <p>MinIO 읽기는 포트를 mock으로 둔다. 여기서 지키는 것은 <b>잡 상태 전이와 멱등성</b>이다.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "aicc.studio.reaper.enabled=false")
+// 리퍼는 app/src/test/resources/application.properties 에서 전역으로 꺼져 있다.
+// 여기 properties 로 또 쓰면 값은 같은데 컨텍스트 캐시 키만 갈라져 기동이 한 번 더 든다.
+@SpringBootTest
 class StudioResultIntegrationTests {
 
 	@Autowired

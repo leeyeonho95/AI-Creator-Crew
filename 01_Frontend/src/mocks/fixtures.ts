@@ -363,7 +363,7 @@ export const WORKS = makeWorks(240)
  * 전에는 공개 프롬프트가 전부 같은 한 문장이었다. 갤러리에서는 안 보이지만
  * **프롬프트 맞히기(SC-10)가 성립하지 않는다** — 네 선택지가 같은 문제를
  * 들고 있으면 고를 근거가 없다. 태그와 스타일에서 뽑아 쉼표로 끊는다.
- * 쉼표 조각이 그대로 단서가 되므로 (`cluesOf`) 조각 하나가 말이 돼야 한다. */
+ * 조각 하나가 말이 돼야 한다. 단서는 그중 태그 둘이다(`promptCluesOf`). */
 const PROMPT_MOOD = ['이른 새벽', '늦은 오후', '해질 무렵', '한밤중', '비 갠 직후', '눈 내린 아침']
 const PROMPT_SHOT = [
   '35mm 광각',
@@ -404,17 +404,26 @@ const STYLE_WORD = [
   '필름 그레인 빈티지',
 ]
 
+/* 지문에서 **그림과 실제로 엮인 조각**. 이게 단서가 된다.
+ *
+ * 나머지 조각(무드·주제·디테일·렌즈)은 인덱스에서 나온 장식이라 그림과
+ * 무관하다. 그걸 단서라고 짚으면 **없는 것을 있다고 말하게 된다.**
+ * 태그는 그 작품에 실제로 붙어 있어서 갤러리 상세에서 확인된다. */
+export function promptCluesOf(tags: string[]) {
+  return [tags[0] ?? '골목', tags[1] ?? '빛']
+}
+
 function promptTextOf(i: number, styleId: string, tags: string[]) {
   const mood = PROMPT_MOOD[i % PROMPT_MOOD.length]!
   const shot = PROMPT_SHOT[(i * 3) % PROMPT_SHOT.length]!
   const style = STYLE_WORD[Number(styleId) - 1] ?? STYLE_WORD[0]!
   const subject = PROMPT_SUBJECT[(i * 5 + 2) % PROMPT_SUBJECT.length]!
   const detail = PROMPT_DETAIL[(i * 7 + 1) % PROMPT_DETAIL.length]!
-  const [a, b] = [tags[0] ?? '골목', tags[1] ?? '빛']
+  const [a, b] = promptCluesOf(tags)
 
-  /* 쉼표 조각이 그대로 단서가 된다(`cluesOf`). 조각 하나하나가 말이 돼야
-     하고, 앞의 두 조각이 **그림에서 확인되는 것**이어야 한다 — 뒤의
-     화풍·렌즈는 넷이 같은 스타일이라 가려낼 힘이 없다 */
+  /* 조각 하나하나가 말이 돼야 한다. **단서는 `a`·`b` 둘뿐이다** — 나머지는
+     인덱스에서 나온 장식이라 그림과 무관하고, 화풍·렌즈는 넷이 같은
+     스타일이라 가려낼 힘이 없다 */
   return `${mood}의 ${a}, ${subject} ${b} 위로 번지는 빛, ${detail}, ${style}, ${shot}`
 }
 
@@ -1642,19 +1651,6 @@ interface PromptGame {
 }
 const promptGames = new Map<string, PromptGame>()
 
-/** 프롬프트에서 단서 단어를 뽑는다.
- *
- *  🟡 미결 — 자동으로 찾을지 출제 시 손으로 표시할지. 목에서는 쉼표로 끊은
- *     조각 중 긴 것을 고른다. **단서 표시가 이 게임의 값이라** 없으면
- *     그냥 찍기 게임이 된다. */
-function cluesOf(prompt: string) {
-  return prompt
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 4)
-    .slice(0, 2)
-}
-
 export const PROMPT_REWARD = 5
 
 export function startPromptGame() {
@@ -1681,7 +1677,8 @@ export function startPromptGame() {
       answer: w.workId,
       choices: shuffle([w.workId, ...wrong]),
       prompt: text,
-      clues: cluesOf(text),
+      // 단서는 태그 낱말이다. 쉼표 조각을 통째로 주면 지문의 42% 가 물들었다
+      clues: promptCluesOf(w.tags),
     })
   }
 

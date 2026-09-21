@@ -31,7 +31,7 @@ ML·listener와 나란히 두는 문서다. **경로가 바뀌면 둘 다 고친
 | Identity — 사용자, JWT, OAuth 로그인 | [features/identity/](features/identity/README.md) | 구현 완료 (S15P21A302-175) |
 | Artwork — 작품 업로드, 갤러리, Style·Tag | [features/artwork/](features/artwork/README.md) | 구현 완료 (S15P21A302-176, 177). Rating 필드 연동은 Evaluation과 함께 |
 | Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | 업무 API(`/api/play/**`)와 Rating·랭킹 조회(`/api/works/{id}/rating`, `/api/rankings/**`) 구현 완료. Snapshot·시즌 봉인과 안목 게임은 미착수 |
-| Blockchain — 보상 요청과 listener 연동 | (기능 디렉터리 없음) [features/blockchain-reward-design.md](features/blockchain-reward-design.md) | 가입 보상·세션 보상 2종 listener 연동 완료. 봉인·작품 등록·멘토링은 listener에만 있고 Spring 배선 없음 |
+| Blockchain — 보상·WorkRegistry와 listener 연동 | [보상](features/blockchain-reward-design.md), [작품 등록](features/work-registry-design.md) | 가입·세션 보상과 AI 승인 작품의 WorkRegistry 요청·제출·receipt 확정 구현 완료 |
 
 각 기능 디렉터리는 다음 파일을 갖는다.
 

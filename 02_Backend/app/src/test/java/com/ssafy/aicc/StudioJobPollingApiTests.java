@@ -34,7 +34,9 @@ import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
  * <b>해당 상태의 필드만 나가야 한다</b> — 남는 키가 null로 섞여도 zod 파싱이 깨진다.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "aicc.studio.reaper.enabled=false")
+// 리퍼는 app/src/test/resources/application.properties 에서 전역으로 꺼져 있다.
+// 여기 properties 로 또 쓰면 값은 같은데 컨텍스트 캐시 키만 갈라져 기동이 한 번 더 든다.
+@SpringBootTest
 @AutoConfigureMockMvc
 class StudioJobPollingApiTests {
 

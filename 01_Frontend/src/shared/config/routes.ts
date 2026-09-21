@@ -112,6 +112,14 @@ interface NavEntry {
   match?: string
 }
 
+/* 순서는 **남의 것 → 내 것** 이다.
+ *
+ * 앞 넷은 남의 작품을 보고 평가하는 자리, 뒤 셋은 내 작품과 내 실력이다.
+ * 처음 온 사람은 갤러리에서 출발해 투표·게임으로 들어오고, 그러다 자기
+ * 작품을 내놓을 때 스튜디오·업로드로 간다. 멘토는 그다음이다.
+ *
+ * 전에는 멘토가 랭킹과 스튜디오 사이에 있었다. 성격이 다른 하나가 가운데
+ * 끼어서 「남의 것 / 내 것」 두 덩어리가 안 읽혔다. */
 export const SERVICE_NAV: readonly NavEntry[] = [
   { label: '갤러리', path: PATH.GALLERY },
   { label: '투표', path: PATH.PLAY },
@@ -120,9 +128,9 @@ export const SERVICE_NAV: readonly NavEntry[] = [
      점이 꺼졌다. 켜질 범위를 따로 적어둔다 */
   { label: '게임', path: PATH.GAME_RATING, match: '/game' },
   { label: '랭킹', path: PATH.RANK },
-  { label: '멘토', path: PATH.MENTOR },
   { label: '스튜디오', path: PATH.STUDIO },
   { label: '업로드', path: PATH.UPLOAD },
+  { label: '멘토', path: PATH.MENTOR },
 ]
 
 export const ADMIN_NAV = [

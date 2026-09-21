@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useLocation } from 'react-router'
 import { PATH, SERVICE_NAV } from '@/shared/config/routes'
@@ -6,6 +7,7 @@ import { NotifyBell } from '@/features/account/ui/NotifyBell'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
 import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
 import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
+import { ASSET } from '@/shared/config/asset'
 
 /** 서비스 레이아웃.
  *
@@ -34,6 +36,16 @@ import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
 export function ServiceLayout() {
   const { me } = useSession()
 
+  /* 스크롤을 내렸는가. 네브바 그림자만 이걸로 켠다.
+     `passive` 라 스크롤을 막지 않고, 값이 바뀔 때만 다시 그린다 */
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 0)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   /* 로그인은 됐는데 계정에 지갑 주소가 없으면 조용히 붙인다 (B안, Jira -219).
      OAuth 는 리다이렉트라 요청 본문이 없어서 주소를 실어 보낼 수 없다 —
      복귀한 뒤 여기서 따로 보낸다. 팝업은 뜨지 않는다(eth_accounts).
@@ -46,13 +58,21 @@ export function ServiceLayout() {
     <div className="min-h-full">
       {/* 높이를 토큰으로 못 박는다. 전시형 도구막대가 이 값만큼 띄워서 바로
           아래 맞물리므로, 여기서만 높이가 바뀌면 사이가 벌어지거나 겹친다 */}
-      <nav className="sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-4 border-b border-line bg-surface px-6">
+      {/* **경계선을 뺐다 (2026-09-21 피드백).** 선 하나가 늘 그어져 있으면
+          지면이 둘로 갈린다. 다만 `--color-bg` 와 `--color-surface` 가 둘 다
+          흰색이라 선만 빼면 스크롤할 때 본문이 네브바 밑으로 그냥 스며든다 —
+          **내려갔을 때만** 옅은 그림자로 갈라 둔다 */}
+      <nav
+        className={`sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-4 bg-surface px-6 transition-shadow duration-200 ${
+          scrolled ? 'shadow-[0_1px_12px_rgba(46,37,33,0.10)]' : ''
+        }`}
+      >
         {/* 로고는 왼쪽 끝이다. 읽는 순서가 시작하는 자리라 브랜드가 거기 있어야
             한다 — 가운데로 옮겨봤더니 이름이 눈에 안 걸렸다.
             아치와 글자가 한 덩어리라 링크 이름은 alt 가 맡는다 */}
         <NavLink to={PATH.HOME} className="shrink-0">
           <img
-            src="/brand/arkk-logo.gif"
+            src={`${ASSET}brand/arkk-logo.gif`}
             alt="아크크"
             width={692}
             height={322}
@@ -130,27 +150,18 @@ function NavItem({ label, path, match }: { label: string; path: string; match?: 
            눈에 안 걸렸다.
 
            **자간은 거의 없앴다.** 0.16em 은 13px 짜리 라틴 라벨에서 쓰던
-           값이다. 한글을 21px 로 키운 채 그대로 두면 표지판처럼 벌어진다 */
-          `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`)(
+           값이다. 한글을 21px 로 키운 채 그대로 두면 표지판처럼 벌어진다.
+
+           ── 점을 빼고 색으로만 (2026-09-21 피드백) ──────────
+           지금 보는 곳에 작은 점(●)을 찍어뒀었다. 지금은 **글자 색만**
+           갈린다 — 지금 곳은 먹색, 나머지는 흐리게. 점이 자리를 늘
+           차지하느라 라벨 사이가 떠 있던 것도 같이 없어졌다 */
+          `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] transition-colors ${isActive ? 'text-ink' : 'text-mute hover:text-ink-2'}`)(
           exact || inRange,
         )
       }
     >
-      {({ isActive: exact }) => (
-        <>
-          {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다.
-
-              **글자 「•」 가 아니라 도형이다.** 본문 서체에 그 글리프가
-              폭 0 으로 들어 있어서 글자로 찍으면 아무것도 안 그려진다 */}
-          <span
-            aria-hidden="true"
-            className={`mr-1.5 inline-block size-1 rounded-full bg-current align-middle ${
-              exact || inRange ? '' : 'invisible'
-            }`}
-          />
-          {label}
-        </>
-      )}
+      {label}
     </NavLink>
   )
 }

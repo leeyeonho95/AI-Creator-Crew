@@ -170,6 +170,14 @@ public class AiAnalysisJob {
 		return moderationDecision;
 	}
 
+	public AiComponentStatus getModerationStatus() {
+		return moderationStatus;
+	}
+
+	public Boolean getMockResult() {
+		return mockResult;
+	}
+
 	public OffsetDateTime getUpdatedAt() {
 		return updatedAt;
 	}
