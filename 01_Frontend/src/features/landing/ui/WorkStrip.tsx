@@ -77,8 +77,7 @@ const SECONDS_PER_WORK = 6
  * 이제 줄 전체가 기본 참나무다. 어둡다는 원래 지적은 액자 **색**이 아니라
  * 크기·간격으로 풀 문제다.
  *
- * ⚠ `frameTintAt` 과 `FrameTint` 는 `Frame` 에 그대로 남아 있다. 체험판
- *   「내가 고른 것」이 아직 쓴다 — 지우지 않았다. */
+ * 체험판 「내가 고른 것」도 같은 기본 액자로 맞춘다. */
 
 export function WorkStrip({
   works,
