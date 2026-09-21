@@ -1,0 +1,111 @@
+// GPU 작업 큐 감시. 15분마다 돈다.
+//
+// 배포 파이프라인(a302-deploy)과 **별개 Job** 이다. 같은 Job 에 넣으면
+// disableConcurrentBuilds() 때문에 배포가 감시를 기다리거나 그 반대가 된다.
+//
+// 왜 필요한가:
+//   2026-09-19 에 GPU 서버가 JupyterHub idle-culler 로 죽었고, 터널·워커·AI 가
+//   cgroup 째로 같이 내려갔다. **약 24시간 동안 아무도 몰랐다.**
+//   큐는 durable 이라 유실은 없었지만 그동안 사용자 요청은 전부 응답이 없었다.
+//
+// 이 Job 은 **고쳐주지 않는다.** 끊긴 것을 빨리 알려줄 뿐이다.
+// 컬링 자체는 GPU 서버 쪽 제약이라 인프라가 손댈 수 없다
+// (sudo·systemd·cron 이 전부 막혀 있다 — 06_Infra/gpu-worker-context.md 참조).
+//
+// Job 설정은 06_Infra/jenkins/README.md 참조.
+
+pipeline {
+    agent any
+
+    options {
+        // 하루 96개가 쌓인다. 오래 보관할 이유가 없다 — 최근 흐름만 보면 된다.
+        buildDiscarder(logRotator(numToKeepStr: '60'))
+        timeout(time: 5, unit: 'MINUTES')
+        timestamps()
+    }
+
+    triggers {
+        // H 는 Job 이름 해시로 분 단위를 흩는다. 다른 Job 과 같은 순간에 몰리지 않는다.
+        cron('H/15 * * * *')
+    }
+
+    environment {
+        // prod 는 보지 않는다. 앱도 GPU 터널도 없어 **소비자가 항상 0** 이라
+        // 매번 빨간불이 되고, 그러면 아무도 이 Job 을 믿지 않게 된다.
+        // master 배포 후에 추가한다.
+        WATCH_ENV = 'dev'
+    }
+
+    stages {
+        stage('Check') {
+            steps {
+                script {
+                    // queue-check.sh 의 종료코드를 그대로 쓴다.
+                    //   0 정상 · 1 끊김(소비자 0) · 2 적체
+                    int code = sh(
+                        returnStatus: true,
+                        script: "bash 06_Infra/scripts/queue-check.sh --env ${env.WATCH_ENV}"
+                    )
+
+                    // 끊김과 적체를 나눠야 대응이 갈린다.
+                    //   빨강 = GPU 쪽이 죽었다. 터널·워커를 살려야 한다
+                    //   노랑 = 소비는 되는데 못 따라간다. 급하지 않다
+                    String result = (code == 0) ? 'SUCCESS' : (code == 1 ? 'FAILURE' : 'UNSTABLE')
+                    currentBuild.result = result
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${result}"
+
+                    // **상태가 바뀔 때만 알린다.**
+                    // 15분마다 보내면 하루 96번이고, 그러면 곧 아무도 안 본다.
+                    // 첫 빌드는 이전이 없으므로 SUCCESS 로 보고 시작한다 —
+                    // 처음부터 끊겨 있으면 그때 한 번 알림이 간다.
+                    String previous = currentBuild.previousBuild?.result ?: 'SUCCESS'
+                    if (result != previous) {
+                        notify(result, previous, code)
+                    } else {
+                        echo "상태 유지 (${result}) — 알림 생략"
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 메타모스트로 보낸다.
+ *
+ * 웹훅 URL 은 **저장소에 두지 않는다.** 그 주소를 아는 사람은 누구나 채널에
+ * 글을 쓸 수 있다. Jenkins Credentials(Secret text, id: mattermost-webhook)에 둔다.
+ * CLAUDE.md 의 시크릿 규칙과 같다.
+ */
+void notify(String result, String previous, int code) {
+    String icon = (result == 'SUCCESS') ? ':white_check_mark:'
+                : (result == 'FAILURE') ? ':rotating_light:' : ':warning:'
+
+    String headline = (result == 'SUCCESS')
+        ? "GPU 큐 정상으로 복구 (이전: ${previous})"
+        : (result == 'FAILURE')
+            ? 'GPU 큐가 끊겼습니다 — 소비자 0'
+            : 'GPU 큐에 작업이 쌓이고 있습니다'
+
+    String hint = (result == 'FAILURE')
+        ? '\\n\\nGPU 서버의 tmux 세션과 SSH 터널을 먼저 봅니다. 터널이 반드시 먼저입니다 — 워커는 브로커에 못 붙으면 즉시 죽습니다.\\n복구 절차: `06_Infra/gpu-worker-context.md`'
+        : (result == 'UNSTABLE')
+            ? '\\n\\n소비는 되는데 못 따라가는 상태입니다. GPU 한 장으로 순차 처리하므로 일시적 몰림일 수 있습니다.'
+            : ''
+
+    String text = "${icon} **${headline}**\\n환경 `${env.WATCH_ENV}` · 종료코드 `${code}` · [빌드 로그](${env.BUILD_URL}console)${hint}"
+
+    withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_HOOK')]) {
+        // set +x 로 URL 이 콘솔에 찍히지 않게 한다.
+        // withCredentials 가 마스킹하지만 한 겹 더 둔다.
+        //
+        // 알림 실패가 감시를 망치면 안 된다. curl 이 죽어도 빌드 결과는 그대로 둔다 —
+        // 채널이 안 되는 것보다 큐가 끊긴 사실이 중요하다.
+        // 줄 연속(\)을 쓰지 않는다. Groovy 가 먼저 해석해 셸이 받는 모양이 달라진다 —
+        // compose 의 folded scalar 에서 같은 함정을 한 번 밟았다.
+        sh """
+            set +x
+            curl -sS -m 10 -X POST "\$MM_HOOK" -H 'Content-Type: application/json' -d '{"text": "${text}"}' > /dev/null || echo '메타모스트 알림 실패 — 큐 상태는 위 결과가 정본이다'
+        """
+    }
+}
