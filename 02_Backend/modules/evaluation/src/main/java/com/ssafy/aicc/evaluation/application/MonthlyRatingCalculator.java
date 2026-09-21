@@ -111,6 +111,28 @@ public final class MonthlyRatingCalculator {
 	}
 
 	/**
+	 * 작품별 그 달 표 수 — 선택된 횟수다.
+	 *
+	 * <p><b>순위에는 쓰지 않는다.</b> 화면에 「25표 / 30전」으로 같이 보여주기 위한 보조 지표다.
+	 * 2026-09-18 이전에는 이 값이 정렬 기준이었는데, 표 수는 `승률 × 경기 수`라 많이 나온 작품이
+	 * 유리해서 Elo로 바꿨다. 9001 시즌에서 승률 89%(28경기)가 표 수 10위였다.
+	 *
+	 * <p>체인 쪽 {@code lib/badges.js}의 {@code voteCounts}와 같은 값이다. 거기서도 순위와 분리해
+	 * 두고 있다.
+	 */
+	public static Map<Long, Long> countVotes(List<MonthlyMatch> matches) {
+		if (matches == null) {
+			throw new IllegalArgumentException("matches must not be null");
+		}
+		Map<Long, Long> votes = new HashMap<>();
+		for (MonthlyMatch match : matches) {
+			votes.merge(match.selectedArtworkId(), 1L, Long::sum);
+			votes.putIfAbsent(match.loserArtworkId(), 0L);
+		}
+		return votes;
+	}
+
+	/**
 	 * 그 달 순위 한 줄.
 	 *
 	 * @param ratingMilli 정렬에 쓰는 원값. 화면에 내보낼 때만 1000 으로 나눈다
