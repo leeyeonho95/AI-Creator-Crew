@@ -250,11 +250,11 @@ class StudioCreationsApiTests {
 	 * 숨겼으면 시각이 있어야 하고 안 숨겼으면 없어야 한다. 한쪽만 채우면 INSERT 가 튕긴다.
 	 */
 	private long insertArtwork(long creatorId, String objectKey, boolean hidden) {
-		return jdbc.sql("INSERT INTO artworks (creator_id, title, status, hidden, hidden_at, image_object_key,"
-						+ " image_content_type, image_size_bytes, image_width, image_height, image_sha256_hash,"
-						+ " upload_expires_at, upload_completed_at) VALUES (:creatorId, 'generated', 'ACTIVE',"
-						+ " :hidden, :hiddenAt, :objectKey, 'image/png', 1000, 1344, 768, :hash,"
-						+ " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id")
+		return jdbc.sql("INSERT INTO artworks (creator_id, title, status, origin, hidden, hidden_at,"
+						+ " image_object_key, image_content_type, image_size_bytes, image_width, image_height,"
+						+ " image_sha256_hash, upload_expires_at, upload_completed_at) VALUES (:creatorId,"
+						+ " 'generated', 'ACTIVE', 'GENERATED', :hidden, :hiddenAt, :objectKey, 'image/png',"
+						+ " 1000, 1344, 768, :hash, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id")
 				.param("creatorId", creatorId)
 				.param("objectKey", objectKey)
 				.param("hidden", hidden)
