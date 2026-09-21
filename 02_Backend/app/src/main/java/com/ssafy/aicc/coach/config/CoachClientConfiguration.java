@@ -41,6 +41,17 @@ public class CoachClientConfiguration {
 		validatePositiveDuration(readTimeout, timeoutName);
 
 		HttpClient httpClient = HttpClient.newBuilder()
+				// **HTTP/1.1 로 못 박는다.** HttpClient.newBuilder() 의 기본은 HTTP_2 이고,
+				// 상대가 http:// 평문이면 JDK 는 `Upgrade: h2c` 로 승격을 시도한다.
+				// 05_ML 의 uvicorn 은 h11 뿐이라 승격을 모르고, 그 과정에서 본문이 어긋나
+				// **헤더만 도착하고 본문은 0바이트**가 된다. multipart 처럼 Content-Length 를
+				// 미리 못 박지 않는 요청에서 특히 그렇다.
+				//
+				// 2026-09-21 dev 에서 실제로 터졌다. FastAPI 가 image_url 을 못 받아 400 을 냈고,
+				// BE 는 INVALID_REQUEST 로 재시도 없이 포기해 업로드 5건이 전부 FAILED 로 굳었다.
+				// ML 쪽 로그에 남은 흔적: "Invalid HTTP request received" (남은 본문 바이트를
+				// 새 요청으로 읽은 것이다).
+				.version(HttpClient.Version.HTTP_1_1)
 				.connectTimeout(properties.connectTimeout())
 				.build();
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
