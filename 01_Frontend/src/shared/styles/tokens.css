@@ -103,7 +103,10 @@
      대체 서체가 없으면 그 자리에 두부(□)가 뜬다. 없는 글자만 여기서 받는다 */
   --font-display: 'Memoment Kkukkukk', 'Gowun Batang', 'Nanum Myeongjo', serif;
   --font-sans: var(--font-display);
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  /* 숫자·해시는 IBM Plex Mono로 정렬하되, 이 폰트에 없는 한글은 브랜드
+     서체로 이어받는다. 시스템 monospace가 먼저 오면 한 줄 안에서 한글만
+     다른 글꼴로 보여 투표 진행 정보와 게임 결과 문구가 어긋난다. */
+  --font-mono: 'IBM Plex Mono', var(--font-display);
 
   /* ── 글자 크기 ───────────────────────────────────── */
   /* **전부 한 단계씩 올렸다.** 화면 431군데가 11~14px 로 짜여 있어서

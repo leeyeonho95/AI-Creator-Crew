@@ -72,8 +72,8 @@ prepare().then(() => {
         {/* 입구.
             **랜딩이 아니라 여기서 감싼다.** 랜딩에만 달아두면 `/gallery` 나
             작품 링크로 바로 들어온 사람은 문을 못 지난다. 한 탭에 한 번만
-            돌고(sessionStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
-            다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
+            돌고(localStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
+            다시 보려면 콘솔에서 `localStorage.removeItem('arc:entered')` */}
         <Entrance>
           <RouterProvider router={router} />
         </Entrance>
