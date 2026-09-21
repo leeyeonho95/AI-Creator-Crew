@@ -40,7 +40,7 @@ export function CoachToggle({ on, onChange }: CoachToggleProps) {
             on ? 'animate-pulse bg-accent-fg' : 'bg-line-2',
           ].join(' ')}
         />
-        AI 코칭
+        AI 가이드
         {on && <span className="text-xs opacity-80">켜짐</span>}
       </button>
 

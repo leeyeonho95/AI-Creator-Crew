@@ -380,6 +380,17 @@ export function useCoach() {
     await build(chosen)
   }, [build, busy, chosen, phase, summarize, turnAxes])
 
+  /** 고쳐가기에서 바꾼 것을 확정한다. **여기서만 `chosen` 이 뒤에서 바뀐다** —
+   *  되돌릴 수 있어야 해서 비교 화면까지는 건드리지 않는다 */
+  const applyChosen = useCallback((next: Record<string, ChosenAxis>) => {
+    setChosen(next)
+  }, [])
+
+  /** 고쳐가기가 만든 문장으로 갈아 끼운다 */
+  const setBuilt = useCallback((v: string) => {
+    setPrompt(v)
+  }, [])
+
   const reset = useCallback(() => {
     setPhase('idle')
     setMessages([])
@@ -407,7 +418,11 @@ export function useCoach() {
     /** 묻기 전에 이미 정해진 것. 머리줄에 둔다 — **대화에는 안 남긴다** */
     preset,
     chosen,
+    /** 고쳐가기가 기준·선택지를 다시 쓴다 */
+    tax,
     questionOf,
+    applyChosen,
+    setBuilt,
     start,
     choose,
     skipAxis,

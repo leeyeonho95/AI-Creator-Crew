@@ -28,14 +28,17 @@ async function startWith(user: ReturnType<typeof userEvent.setup>, text: string)
 describe('코칭 토글', () => {
   it('기본은 꺼져 있다', () => {
     render(<CoachToggle on={false} onChange={() => {}} />)
-    expect(screen.getByRole('switch', { name: /AI 코칭/ })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('switch', { name: /AI 가이드/ })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
   })
 
   it('켜지면 켜졌다는 것이 글자로도 보인다', () => {
     /* 색만 바뀌면 토글이 먹었는지 모르고 다시 누르게 된다.
      **색에 의존하지 않는 신호**가 하나는 있어야 한다 */
     render(<CoachToggle on onChange={() => {}} />)
-    const btn = screen.getByRole('switch', { name: /AI 코칭/ })
+    const btn = screen.getByRole('switch', { name: /AI 가이드/ })
     expect(btn).toHaveAttribute('aria-checked', 'true')
     expect(btn).toHaveTextContent('켜짐')
   })
@@ -44,7 +47,7 @@ describe('코칭 토글', () => {
 describe('코칭 대화', () => {
   it('켠 직후 시작됐다는 것을 알린다', () => {
     render(<CoachPanel onPrompt={() => {}} />)
-    expect(screen.getByText('AI 코칭이 시작됐어요')).toBeInTheDocument()
+    expect(screen.getByText('AI 가이드가 시작됐어요')).toBeInTheDocument()
     expect(screen.getByText('무엇을 만들고 싶으세요?')).toBeInTheDocument()
   })
 
