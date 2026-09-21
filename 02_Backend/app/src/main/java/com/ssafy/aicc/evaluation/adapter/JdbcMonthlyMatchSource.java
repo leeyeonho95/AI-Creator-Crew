@@ -1,6 +1,8 @@
 package com.ssafy.aicc.evaluation.adapter;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -52,12 +54,27 @@ class JdbcMonthlyMatchSource implements MonthlyMatchSource {
 	public List<MonthlyMatch> findMatches(long styleTagId, Instant from, Instant to) {
 		return jdbcClient.sql(MATCHES_SQL)
 				.param("styleTagId", styleTagId)
-				.param("from", from)
-				.param("to", to)
+				.param("from", at(from))
+				.param("to", at(to))
 				.query((rs, rowNum) -> new MonthlyMatch(
 						rs.getLong("artwork_a_id"),
 						rs.getLong("artwork_b_id"),
 						rs.getLong("selected_artwork_id")))
 				.list();
+	}
+
+	/**
+	 * {@link Instant}를 {@link OffsetDateTime}으로 바꿔 넘긴다.
+	 *
+	 * <p>pgjdbc가 {@code Instant}의 SQL 타입을 추론하지 못해 그대로 넘기면 바인딩 단계에서
+	 * {@code BadSqlGrammarException}이 난다 — "인스턴스에 사용할 SQL 유형을 추론할 수 없습니다".
+	 * 컴파일도 되고 단위 테스트도 통과하므로 <b>DB를 띄운 통합 테스트에서만 드러난다.</b>
+	 *
+	 * <p>UTC로 고정해도 되는 이유는 `voted_at`이 `timestamptz`이기 때문이다. 절대 시각이 같으면
+	 * 어느 오프셋으로 보내도 같은 행이 걸린다. 달 경계를 KST로 계산하는 것은 서비스의 몫이고
+	 * 여기서는 시간대를 해석하지 않는다.
+	 */
+	private static OffsetDateTime at(Instant instant) {
+		return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
 	}
 }
