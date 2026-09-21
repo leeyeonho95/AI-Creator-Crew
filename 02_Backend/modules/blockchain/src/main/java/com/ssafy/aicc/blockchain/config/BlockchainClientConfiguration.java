@@ -107,6 +107,12 @@ public class BlockchainClientConfiguration {
 		if (properties.workRegistration().submissionBatchSize() <= 0) {
 			throw new IllegalStateException("WORK_REGISTRATION_SUBMISSION_BATCH_SIZE must be greater than zero");
 		}
+		validatePositiveDuration(
+				properties.workRegistration().reconciliationDelay(),
+				"WORK_REGISTRATION_RECONCILIATION_DELAY");
+		if (properties.workRegistration().reconciliationBatchSize() <= 0) {
+			throw new IllegalStateException("WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE must be greater than zero");
+		}
 	}
 
 	private static void validatePolling(BlockchainProperties properties) {

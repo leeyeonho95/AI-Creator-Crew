@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.blockchain.application.BlockchainReceiptTransaction.ReceiptPreparation;
+import com.ssafy.aicc.blockchain.application.BlockchainReceiptTransaction.ConfirmedWorkRegistrationPreparation;
 import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.ChainRpcException;
 import com.ssafy.aicc.blockchain.client.ChainRpcFailure;
@@ -68,6 +69,27 @@ public class BlockchainReceiptService {
 				.orElse(null);
 		return receiptTransaction.markConfirmed(
 				preparation, receipt, storedConfirmationCount, now(), workRegistrationEvent);
+	}
+
+	public void reconcileConfirmedWorkRegistration(String requestId) {
+		ConfirmedWorkRegistrationPreparation preparation = receiptTransaction
+				.prepareConfirmedWorkRegistration(requestId, properties.chainId());
+		RpcTransactionReceipt receipt = chainRpcClient.getTransactionReceipt(preparation.txHash())
+				.orElseThrow(BlockchainReceiptService::invalidRpcResponse);
+		if (!receipt.successful()
+				|| !properties.contracts().workRegistryAddress().equalsIgnoreCase(receipt.contractAddress())
+				|| receipt.blockNumber() != preparation.blockNumber()
+				|| !receipt.blockHash().equalsIgnoreCase(preparation.blockHash())) {
+			throw invalidRpcResponse();
+		}
+		long latestBlock = chainRpcClient.getLatestBlockNumber();
+		if (latestBlock < receipt.blockNumber()
+				|| latestBlock - receipt.blockNumber() + 1 < properties.confirmations()) {
+			throw invalidRpcResponse();
+		}
+		WorkRegistrationEvent event = workRegistrationEventDecoder.decode(
+				receipt, properties.contracts().workRegistryAddress(), preparation.expectation());
+		receiptTransaction.reconcileConfirmedWorkRegistration(preparation, event);
 	}
 
 	private void verifyContract(ReceiptPreparation preparation, String actualAddress) {

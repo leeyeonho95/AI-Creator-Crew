@@ -22,7 +22,9 @@ public record BlockchainProperties(
 	public record WorkRegistration(
 			boolean enabled,
 			Duration submissionDelay,
-			int submissionBatchSize
+			int submissionBatchSize,
+			Duration reconciliationDelay,
+			int reconciliationBatchSize
 	) {
 	}
 

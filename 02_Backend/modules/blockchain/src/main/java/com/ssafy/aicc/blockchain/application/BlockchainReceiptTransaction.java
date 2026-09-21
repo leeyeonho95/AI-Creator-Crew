@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
+import com.ssafy.aicc.blockchain.domain.BlockchainAttemptStatus;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequest;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestType;
@@ -56,6 +57,35 @@ public class BlockchainReceiptTransaction {
 				request.getId(), attempt.getId(), requestId, request.getStatus(), attempt.getTxHash(),
 				attempt.getBlockNumber(), attempt.getConfirmationCount(), request.getRequestType(),
 				workRegistration);
+	}
+
+	@Transactional(readOnly = true)
+	public ConfirmedWorkRegistrationPreparation prepareConfirmedWorkRegistration(
+			String requestId,
+			long chainId
+	) {
+		BlockchainRequest request = findRequest(requestId);
+		if (request.getStatus() != BlockchainRequestStatus.CONFIRMED
+				|| request.getRequestType() != BlockchainRequestType.WORK_REGISTRATION
+				|| request.getFinalAttemptId() == null
+				|| request.getCompletedAt() == null) {
+			throw new BlockchainSubmissionStateException("request is not a confirmed work registration");
+		}
+		BlockchainTransactionAttempt attempt = attemptRepository.findById(request.getFinalAttemptId())
+				.orElseThrow(() -> new BlockchainSubmissionStateException("final blockchain attempt not found"));
+		if (!request.getId().equals(attempt.getBlockchainRequestId())
+				|| attempt.getStatus() != BlockchainAttemptStatus.CONFIRMED
+				|| attempt.getChainId() != chainId
+				|| attempt.getTxHash() == null
+				|| attempt.getBlockNumber() == null
+				|| attempt.getBlockHash() == null) {
+			throw new BlockchainSubmissionStateException("confirmed work registration attempt is invalid");
+		}
+		WorkRegistrationPayload payload = WorkRegistrationPayload.verify(request);
+		return new ConfirmedWorkRegistrationPreparation(
+				request.getId(), attempt.getId(), requestId, attempt.getTxHash(), attempt.getBlockNumber(),
+				attempt.getBlockHash(), request.getCompletedAt(), new WorkRegistrationReceiptExpectation(
+						payload.artworkId(), payload.styleId(), payload.creatorAddress()));
 	}
 
 	@Transactional
@@ -113,6 +143,30 @@ public class BlockchainReceiptTransaction {
 		return result(entities.request(), entities.attempt());
 	}
 
+	@Transactional
+	public void reconcileConfirmedWorkRegistration(
+			ConfirmedWorkRegistrationPreparation preparation,
+			WorkRegistrationEvent event
+	) {
+		BlockchainRequest request = requestRepository.findByRequestIdForUpdate(preparation.requestId())
+				.orElseThrow(() -> new BlockchainSubmissionStateException("blockchain request not found"));
+		BlockchainTransactionAttempt attempt = attemptRepository.findById(preparation.attemptId())
+				.orElseThrow(() -> new BlockchainSubmissionStateException("blockchain attempt not found"));
+		if (!request.getId().equals(preparation.blockchainRequestId())
+				|| request.getStatus() != BlockchainRequestStatus.CONFIRMED
+				|| !preparation.attemptId().equals(request.getFinalAttemptId())
+				|| !request.getId().equals(attempt.getBlockchainRequestId())
+				|| attempt.getStatus() != BlockchainAttemptStatus.CONFIRMED
+				|| !preparation.txHash().equalsIgnoreCase(attempt.getTxHash())) {
+			throw new BlockchainSubmissionStateException("confirmed work registration changed during reconciliation");
+		}
+		WorkRegistrationConfirmationProjection projection = workRegistrationProjection.getIfUnique();
+		if (projection == null) {
+			throw new BlockchainSubmissionStateException("work registration projection is not configured");
+		}
+		projection.confirm(preparation.expectation().artworkId(), event.workId(), preparation.confirmedAt());
+	}
+
 	private LockedReceiptEntities lockAndVerify(ReceiptPreparation preparation) {
 		BlockchainRequest request = requestRepository.findByRequestIdForUpdate(preparation.requestId())
 				.orElseThrow(() -> new BlockchainSubmissionStateException("blockchain request not found"));
@@ -160,6 +214,18 @@ public class BlockchainReceiptTransaction {
 			int confirmationCount,
 			BlockchainRequestType requestType,
 			Optional<WorkRegistrationReceiptExpectation> workRegistration
+	) {
+	}
+
+	public record ConfirmedWorkRegistrationPreparation(
+			Long blockchainRequestId,
+			Long attemptId,
+			String requestId,
+			String txHash,
+			long blockNumber,
+			String blockHash,
+			OffsetDateTime confirmedAt,
+			WorkRegistrationReceiptExpectation expectation
 	) {
 	}
 

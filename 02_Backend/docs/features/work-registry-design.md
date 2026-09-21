@@ -621,6 +621,8 @@ BLOCKCHAIN_ENABLED=false
 WORK_REGISTRATION_ENABLED=false
 WORK_REGISTRATION_SUBMISSION_DELAY=5s
 WORK_REGISTRATION_SUBMISSION_BATCH_SIZE=10
+WORK_REGISTRATION_RECONCILIATION_DELAY=1m
+WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE=20
 CONTRACT_WORK_ADDRESS=
 MINIO_BUCKET=aicc-artworks
 ```
@@ -720,6 +722,21 @@ projection reconciliation은 다음 단위에서 수동 확인 경로와 함께 
 - API 명세, `.env.example`, DB 문서 갱신
 - 임시 local API의 제거 조건 명시
 
+구현 완료. ID cursor와 제한된 batch를 사용하는 reconciliation worker가 다음 누락을 복구한다.
+
+- AI 승인 후 일시 오류 또는 당시 지갑 미연결로 Request가 없는 공개 작품
+- `CONFIRMED` Request가 있지만 작품의 `onchain_work_id` projection이 비어 있는 부분 실패
+
+두 번째 경우에는 저장된 txHash로 receipt를 다시 조회하고 기존 block hash·WorkRegistry 주소·
+confirmations·`WorkRegistered` 이벤트를 다시 검증한 뒤 projection만 멱등 반영한다. RPC 호출은
+DB 트랜잭션 밖에서 수행한다.
+
+공개 운영 API `GET /api/works/{workId}/provenance`를 추가해 hash, Request 상태, txHash,
+confirmation 수와 온체인 workId를 조회할 수 있다. local 전용 `/dev/blockchain-test` 화면은
+이 실제 `/api/**`만 호출하며 별도의 `/dev/**` 업무 API나 수동 등록 우회 버튼을 만들지 않는다.
+조회 버튼은 중복 실행 중 비활성화되고, 실제 체인 제출은 AI 승인 후 자동으로 발생한다는 경고를
+화면에 표시한다.
+
 수동 확인: 브라우저에서 중복 클릭 방지, 실제 tx 경고, 상태 전이를 확인.
 
 ## 16. 최소 검증 계획
@@ -754,9 +771,9 @@ projection reconciliation은 다음 단위에서 수동 확인 경로와 함께 
 - [x] `WorkRegistered` event의 workId, styleId, creatorAddress를 요청과 대조한다.
 - [x] 컨트랙트 workId가 `artworks.onchain_work_id`에 저장되고 receipt 확정 반영 시각이 `onchain_confirmed_at`에 저장된다.
 - [x] txHash와 상태의 정본은 공통 Blockchain Request/Attempt에만 존재한다.
-- [ ] `DUPLICATE_CONTENT`를 다른 사용자 작품의 성공으로 오인하지 않는다.
-- [ ] local 수동 등록은 실제 외부 상태 변경 경고와 중복 클릭 방지를 제공한다.
-- [ ] 관련 API·DB·환경 변수 문서가 실제 코드와 일치한다.
+- [x] `DUPLICATE_CONTENT`를 다른 사용자 작품의 성공으로 오인하지 않는다.
+- [x] local 검증 화면은 실제 외부 상태 변경 경고와 조회 중 중복 클릭 방지를 제공한다.
+- [x] 관련 API·DB·환경 변수 문서가 실제 코드와 일치한다.
 
 ## 18. 미결정 및 후속 사항
 

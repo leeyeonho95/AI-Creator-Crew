@@ -99,6 +99,8 @@ aicc:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
       submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}
       submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
+      reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}

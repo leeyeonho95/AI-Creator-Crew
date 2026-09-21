@@ -861,6 +861,7 @@ nano /srv/a302/prod/.env
 | 키 | 값 | 비고 |
 | --- | --- | --- |
 | `BLOCKCHAIN_ENABLED` | `true` | Spring Backend의 listener/RPC 연동 활성화 |
+| `WORK_REGISTRATION_ENABLED` | `true` | AI 승인 작품의 WorkRegistry 요청·제출·receipt 확정 활성화 |
 | `CHAIN_RPC_URL` | `https://rpc.ssafy-blockchain.com` | 조회·재동기화·트랜잭션 전송 |
 | `CHAIN_RPC_WS` | `wss://ws.ssafy-blockchain.com` | **호스트가 `ws.` 다.** `rpc.` 는 201 만 돌려준다 |
 | `CHAIN_ID` | `31221` | 리스너가 `eth_chainId` 와 대조 |
