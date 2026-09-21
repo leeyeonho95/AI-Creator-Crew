@@ -255,4 +255,12 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 - 영향: 파생 생성 실패는 업로드를 막지 않는다. 컬럼이 nullable이고 조회가 `COALESCE(파생본, 원본)`이라 V18 이전 작품도 끊기지 않는다. WebP 업로드는 reader도 없어 파생본이 생기지 않고 원본으로 떨어진다.
 - 실측(2026-09-21, 잡음 2048² 최악 입력): 썸네일 184KB · 중간본 743KB. 실제 작품은 이보다 훨씬 작다.
 
+## 2026-09-21: 게임 보상은 세션 보상 서비스를 확장하지 않고 따로 둔다
+
+- 상태: 구현 결정
+- 결정: 안목 게임 보상에 `GameRewardService.request(claimId, walletAddress, amountTokens)`를 새로 연다. 요청받은 대로 `SessionRewardService`에 금액 인자를 더하지 않는다.
+- 이유: 둘은 오프체인에서만 비슷하다. 체인에서는 `claimSessionReward`와 `claimGameReward`로 다른 함수이고, listener 경로도 `/ops/reward/session-claim`과 `/ops/reward/game`으로 갈린다. 세션은 단가를 컨트랙트가 정하고(쌍당 2 T) 게임은 난이도별 2·5·9 T를 오프체인에서 계산해 넘긴다.
+- 결정적인 근거: 한 서비스에 금액을 얹으면 `SESSION_REWARD`의 canonical payload 모양이 바뀐다. 이미 DB에 쌓인 요청의 payload hash가 전부 어긋난다.
+- 영향: 금액을 canonical payload(`GAME_REWARD|v1|claimId|주소|금액`)에 포함한다. 같은 세트를 다른 금액으로 재요청하면 멱등 통과가 아니라 충돌로 드러난다. `claimId`는 세션과 같은 `reward_claim_id_seq`를 쓴다 — 컨트랙트가 두 종류의 키 공간을 공유하기 때문이다.
+
 상태 머신/ERD는 위 제안을 구체화한 초안이다. 미정 정책을 상수나 운영 기본값으로 고정하지 않는다. 블록체인 사용이 프로젝트 필수이므로 개발 순서상 후반에 배치하더라도 **최종 데모 완료선에는 실제 봉인과 검증을 포함**하도록 계획한다. 해당 완료선은 이번 설계의 제안이다.
