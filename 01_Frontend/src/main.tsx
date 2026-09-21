@@ -56,8 +56,8 @@ const MOCK_BOOT_TIMEOUT_MS = 1000
  *
  * ⚠ 늦게 뜬 워커가 **이 판을 잡는다**는 전제다. `mockServiceWorker.js` 가
  *   `skipWaiting` + `clients.claim()` 을 하고 있어서 성립한다. */
-async function prepare(): Promise<Promise<unknown> | null> {
-  if (!import.meta.env.DEV) return null
+async function prepare(): Promise<void> {
+  if (!import.meta.env.DEV) return
 
   let booting: Promise<unknown>
   try {
@@ -68,24 +68,31 @@ async function prepare(): Promise<Promise<unknown> | null> {
     keepMocksAlive(() => void queryClient.invalidateQueries())
   } catch (e) {
     console.warn('[msw] 목을 불러오지 못했다. 실제 네트워크로 나간다.', e)
-    return null
+    return
   }
 
-  let late = true
+  let finished = false
   const settled = booting
     .then(() => {
-      late = false
+      finished = true
+      return true
     })
     .catch((e) => {
-      late = false
+      finished = true
       console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+      return false
     })
 
   await Promise.race([settled, new Promise((r) => setTimeout(r, MOCK_BOOT_TIMEOUT_MS))])
 
-  if (!late) return null
+  if (finished) return
   console.warn(`[msw] ${MOCK_BOOT_TIMEOUT_MS}ms 안에 못 떴다. 먼저 그리고, 뜨면 다시 부른다`)
-  return settled
+  /* async 함수가 Promise를 반환하면 바깥 Promise가 그 값을 자동으로 펼친다.
+     호출부로 settled를 넘겨 다시 기다리려 하면 완료 값(undefined)만 받게 된다.
+     늦은 시작의 후속 처리는 여기서 직접 등록해야 한다. */
+  void settled.then((started) => {
+    if (started) void queryClient.invalidateQueries()
+  })
 }
 
 /* 토큰 갱신까지 실패했을 때.
@@ -105,18 +112,15 @@ const root = document.getElementById('root')
 if (!root) throw new Error('#root 를 찾을 수 없다')
 
 // 목 서버가 준비되기 전에 렌더하면 첫 요청이 그냥 네트워크로 새어나간다.
-prepare().then((late) => {
-  // 늦게 붙었으면 그 사이 실패한 요청을 다시 부른다
-  void late?.then(() => queryClient.invalidateQueries())
-
+prepare().then(() => {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         {/* 입구.
             **랜딩이 아니라 여기서 감싼다.** 랜딩에만 달아두면 `/gallery` 나
             작품 링크로 바로 들어온 사람은 문을 못 지난다. 한 탭에 한 번만
-            돌고(sessionStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
-            다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
+            돌고(localStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
+            다시 보려면 콘솔에서 `localStorage.removeItem('arc:entered')` */}
         <Entrance>
           <RouterProvider router={router} />
         </Entrance>

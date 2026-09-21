@@ -70,7 +70,7 @@ export default function GalleryPage() {
                 title={RATING_SORT_READY ? undefined : '레이팅이 쌓이면 열립니다'}
                 onClick={() => setSort('rating')}
               >
-                레이팅순
+                인기순
               </SortButton>
             </div>
           </>

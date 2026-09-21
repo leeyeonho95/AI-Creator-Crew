@@ -110,7 +110,7 @@ export function useLogout() {
       qc.setQueryData(meQueryKey, null)
       qc.clear()
       try {
-        globalThis.sessionStorage?.removeItem(ENTRANCE_SEEN_KEY)
+        globalThis.localStorage?.removeItem(ENTRANCE_SEEN_KEY)
       } catch {
         // 저장소가 막혀 있으면 입장 연출만 한 번 건너뛴다
       }
