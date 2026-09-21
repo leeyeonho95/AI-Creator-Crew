@@ -268,6 +268,19 @@ describe('시작 화면', () => {
     await user.click(screen.getByRole('button', { name: '이어하기' }))
     expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
   })
+
+  it('진행 중인 게임에서 나가기 버튼으로 시작 화면에 돌아갈 수 있다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
+    await screen.findByText(/1번째/, {}, { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: '게임 나가기' }))
+    expect(screen.getByRole('heading', { name: '게임을 그만할까요?' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '그만두기' }))
+
+    expect(await screen.findByRole('button', { name: '이어하기' })).toBeInTheDocument()
+  })
 })
 
 describe('SC-09 화면', () => {
