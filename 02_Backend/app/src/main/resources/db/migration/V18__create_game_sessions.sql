@@ -1,8 +1,11 @@
 -- 끝난 안목 게임 한 판. 설계: docs/features/evaluation/README.md, 결정 D16
 --
--- 번호가 V18 이었다가 V20 이 됐다. feat/BE/Artwork_Activation 이 V17(작품 검수)·V18(썸네일
--- 파생)을 이미 쓰고 있어서 겹쳤다. 두 브랜치를 합쳐 보니 Flyway 가 "Found more than one
--- migration with version 18" 로 기동을 거부했다. V19 는 자체 가입 쪽에 비워 둔다.
+-- 번호는 머지 순서로 정했다. dev 에 적용된 것이 V16 이고 자체 가입이 V17 로 들어간다.
+-- 미리 잡아두면 겹친다 — 실제로 V17 을 셋이, V18 을 둘이 들고 있었다.
+-- 머지 직전에 dev 의 마지막 번호를 확인하고 그 다음 것을 쓴다.
+--
+-- ⚠ 낮은 번호가 아직 안 들어왔는데 이걸 먼저 머지하면 안 된다. Flyway 가
+--   out-of-order 를 안 켜 놔서 기동을 거부한다 (migration-plan.md 188줄).
 --
 -- 진행 중인 판은 여기 없다. Redis TTL 로만 산다 — 끝나지 않은 판은 남겨 둘 값이 없고,
 -- 보상이 걸리는 것은 판이 끝나는 순간이다. play_sessions 를 첫 pick 에서만 만드는 것과 같다.
