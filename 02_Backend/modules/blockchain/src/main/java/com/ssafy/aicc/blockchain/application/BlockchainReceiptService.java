@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.blockchain.application.BlockchainReceiptTransaction.ReceiptPreparation;
+import com.ssafy.aicc.blockchain.application.BlockchainReceiptTransaction.ConfirmedWorkRegistrationPreparation;
 import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.ChainRpcException;
 import com.ssafy.aicc.blockchain.client.ChainRpcFailure;
@@ -20,15 +21,18 @@ public class BlockchainReceiptService {
 
 	private final ChainRpcClient chainRpcClient;
 	private final BlockchainReceiptTransaction receiptTransaction;
+	private final WorkRegistrationEventDecoder workRegistrationEventDecoder;
 	private final BlockchainProperties properties;
 
 	public BlockchainReceiptService(
 			ChainRpcClient chainRpcClient,
 			BlockchainReceiptTransaction receiptTransaction,
+			WorkRegistrationEventDecoder workRegistrationEventDecoder,
 			BlockchainProperties properties
 	) {
 		this.chainRpcClient = chainRpcClient;
 		this.receiptTransaction = receiptTransaction;
+		this.workRegistrationEventDecoder = workRegistrationEventDecoder;
 		this.properties = properties;
 	}
 
@@ -43,7 +47,7 @@ public class BlockchainReceiptService {
 		}
 
 		RpcTransactionReceipt receipt = receiptOptional.get();
-		verifyContract(receipt.contractAddress());
+		verifyContract(preparation, receipt.contractAddress());
 		if (!receipt.successful()) {
 			return receiptTransaction.markVoided(preparation, receipt, now());
 		}
@@ -59,11 +63,42 @@ public class BlockchainReceiptService {
 		if (confirmationCount < properties.confirmations()) {
 			return receiptTransaction.markPending(preparation, receipt, storedConfirmationCount);
 		}
-		return receiptTransaction.markConfirmed(preparation, receipt, storedConfirmationCount, now());
+		WorkRegistrationEvent workRegistrationEvent = preparation.workRegistration()
+				.map(expectation -> workRegistrationEventDecoder.decode(
+						receipt, properties.contracts().workRegistryAddress(), expectation))
+				.orElse(null);
+		return receiptTransaction.markConfirmed(
+				preparation, receipt, storedConfirmationCount, now(), workRegistrationEvent);
 	}
 
-	private void verifyContract(String actualAddress) {
-		if (!properties.contracts().crewTokenAddress().equalsIgnoreCase(actualAddress)) {
+	public void reconcileConfirmedWorkRegistration(String requestId) {
+		ConfirmedWorkRegistrationPreparation preparation = receiptTransaction
+				.prepareConfirmedWorkRegistration(requestId, properties.chainId());
+		RpcTransactionReceipt receipt = chainRpcClient.getTransactionReceipt(preparation.txHash())
+				.orElseThrow(BlockchainReceiptService::invalidRpcResponse);
+		if (!receipt.successful()
+				|| !properties.contracts().workRegistryAddress().equalsIgnoreCase(receipt.contractAddress())
+				|| receipt.blockNumber() != preparation.blockNumber()
+				|| !receipt.blockHash().equalsIgnoreCase(preparation.blockHash())) {
+			throw invalidRpcResponse();
+		}
+		long latestBlock = chainRpcClient.getLatestBlockNumber();
+		if (latestBlock < receipt.blockNumber()
+				|| latestBlock - receipt.blockNumber() + 1 < properties.confirmations()) {
+			throw invalidRpcResponse();
+		}
+		WorkRegistrationEvent event = workRegistrationEventDecoder.decode(
+				receipt, properties.contracts().workRegistryAddress(), preparation.expectation());
+		receiptTransaction.reconcileConfirmedWorkRegistration(preparation, event);
+	}
+
+	private void verifyContract(ReceiptPreparation preparation, String actualAddress) {
+		String expectedAddress = switch (preparation.requestType()) {
+			case ACCRUED_REWARD, SESSION_REWARD, GAME_REWARD -> properties.contracts().crewTokenAddress();
+			case WORK_REGISTRATION -> properties.contracts().workRegistryAddress();
+			default -> throw invalidRpcResponse();
+		};
+		if (expectedAddress == null || !expectedAddress.equalsIgnoreCase(actualAddress)) {
 			throw invalidRpcResponse();
 		}
 	}

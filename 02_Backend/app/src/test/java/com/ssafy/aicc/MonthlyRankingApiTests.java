@@ -103,6 +103,7 @@ class MonthlyRankingApiTests {
 				.andExpect(jsonPath("$.data.month").value(MONTH))
 				.andExpect(jsonPath("$.data.ongoing").value(false))
 				.andExpect(jsonPath("$.data.total").value(2))
+				.andExpect(jsonPath("$.data.entered").value(2))
 				.andExpect(jsonPath("$.data.items[0].workId").value(String.valueOf(strong)))
 				.andExpect(jsonPath("$.data.items[0].rank").value(1))
 				.andExpect(jsonPath("$.data.items[0].votes").value(20))
@@ -178,6 +179,64 @@ class MonthlyRankingApiTests {
 		// 같은 경기를 시간순으로 계산했을 때의 값과 맞는지는 모듈 테스트가 본다. 여기서는
 		// 삽입 순서를 타지 않는다는 것만 확인한다 — 10승 10패씩이라 둘 다 20경기다.
 		assertThat(body).contains("\"matches\":20");
+	}
+
+	/** 겨룬 작품은 있는데 20경기를 채운 게 없는 상태. 빈 화면 문구가 여기서 갈린다. */
+	@Test
+	void reportsEnteredWhenNobodyReachedThreshold() throws Exception {
+		long a = artwork();
+		long b = artwork();
+		for (int i = 0; i < 5; i++) {
+			vote(a, b, a, "SELECTED", JUNE_START_KST.plusSeconds(60L * i));
+		}
+
+		mockMvc.perform(get("/api/rankings/monthly/works")
+						.param("style", String.valueOf(styleTagId))
+						.param("month", MONTH))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.entered").value(2))
+				.andExpect(jsonPath("$.data.total").value(0))
+				.andExpect(jsonPath("$.data.items").isEmpty());
+	}
+
+	/**
+	 * `GET /api/rankings/monthly/creators`. 여기서만 볼 수 있는 것은 창작자 조회 SQL 이다 —
+	 * 숨긴 작품도 점수에 들어가되 대표 작품으로는 안 나가는지.
+	 */
+	@Test
+	void ranksCreatorsAndKeepsHiddenWorkOutOfThumbnail() throws Exception {
+		long visible = artwork();
+		long hidden = artwork();
+		long rival = artwork();
+		// hidden 이 제일 강하다. 그래도 썸네일은 visible 이 나가야 한다.
+		for (int i = 0; i < 20; i++) {
+			vote(hidden, rival, hidden, "SELECTED", JUNE_START_KST.plusSeconds(60L * i));
+		}
+		for (int i = 0; i < 20; i++) {
+			vote(visible, rival, visible, "SELECTED", JUNE_START_KST.plusSeconds(3_000 + 60L * i));
+		}
+		// hidden 과 hidden_at 은 같이 가야 한다 (ck_artworks_hidden_at)
+		jdbc.sql("UPDATE artworks SET hidden = true, hidden_at = now() WHERE id = :id")
+				.param("id", hidden).update();
+
+		mockMvc.perform(get("/api/rankings/monthly/creators")
+						.param("style", String.valueOf(styleTagId))
+						.param("month", MONTH))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.month").value(MONTH))
+				.andExpect(jsonPath("$.data.entered").value(3))
+				// 셋 다 한 사람 것이라 창작자는 하나다
+				.andExpect(jsonPath("$.data.total").value(1))
+				.andExpect(jsonPath("$.data.items[0].works").value(3))
+				.andExpect(jsonPath("$.data.items[0].creator.userId").value(String.valueOf(creatorId)))
+				// handle 은 보내지 않는다
+				.andExpect(jsonPath("$.data.items[0].handle").doesNotExist())
+				// rating 이 아니라 score 다
+				.andExpect(jsonPath("$.data.items[0].score").isNumber())
+				.andExpect(jsonPath("$.data.items[0].rating").doesNotExist())
+				// 숨긴 작품이 최고점이어도 썸네일은 공개 작품이다
+				.andExpect(jsonPath("$.data.items[0].topWorkId")
+						.value(org.hamcrest.Matchers.not(String.valueOf(hidden))));
 	}
 
 	@Test

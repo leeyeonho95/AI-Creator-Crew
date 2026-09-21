@@ -32,4 +32,5 @@ Evaluation의 Rating 공개 기준을 사용하며, 숨김 작품은 공개 갤�
 
 - 브랜치 인수 문서: `docs/handoff/S15P21A302-176-next-session.md` (해당 브랜치)
 - 갤러리 API 초안: [api-specification.md](../../api-specification.md) 4.2, 4.3
+- 작품 지문 온체인 등록: [work-registry-design.md](../work-registry-design.md)
 - 작품 AI 분석 연동: [ai-analysis-integration-design.md](../ai-analysis-integration-design.md)

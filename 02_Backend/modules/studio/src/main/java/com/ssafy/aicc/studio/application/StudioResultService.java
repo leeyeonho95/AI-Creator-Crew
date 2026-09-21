@@ -71,6 +71,9 @@ public class StudioResultService {
 					job.userId(),
 					objectKey(job, result),
 					title(job.prompt()),
+					job.prompt(),
+					job.modelId(),
+					result.seed() == null ? null : result.seed().toString(),
 					result.width() == null ? 0 : result.width(),
 					result.height() == null ? 0 : result.height()));
 		} catch (GeneratedObjectMissingException exception) {

@@ -92,6 +92,27 @@ public class BlockchainClientConfiguration {
 				|| !CONTRACT_ADDRESS.matcher(contracts.crewTokenAddress()).matches()) {
 			throw new IllegalStateException("CONTRACT_TOKEN_ADDRESS must be an Ethereum address");
 		}
+		if (properties.workRegistration() == null) {
+			throw new IllegalStateException("Blockchain work registration configuration is required");
+		}
+		if (properties.workRegistration().enabled()
+				&& (contracts.workRegistryAddress() == null
+						|| !CONTRACT_ADDRESS.matcher(contracts.workRegistryAddress()).matches())) {
+			throw new IllegalStateException(
+					"CONTRACT_WORK_ADDRESS must be an Ethereum address when work registration is enabled");
+		}
+		validatePositiveDuration(
+				properties.workRegistration().submissionDelay(),
+				"WORK_REGISTRATION_SUBMISSION_DELAY");
+		if (properties.workRegistration().submissionBatchSize() <= 0) {
+			throw new IllegalStateException("WORK_REGISTRATION_SUBMISSION_BATCH_SIZE must be greater than zero");
+		}
+		validatePositiveDuration(
+				properties.workRegistration().reconciliationDelay(),
+				"WORK_REGISTRATION_RECONCILIATION_DELAY");
+		if (properties.workRegistration().reconciliationBatchSize() <= 0) {
+			throw new IllegalStateException("WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE must be greater than zero");
+		}
 	}
 
 	private static void validatePolling(BlockchainProperties properties) {

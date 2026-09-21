@@ -130,6 +130,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works` | 공개 | 공개 작품 목록. `sort=recent`(기본) 또는 `sort=rating`(경기 20회 이상만) |
 | 구현 | GET | `/api/works/{workId}` | 공개, Cookie 선택 | 공개 작품 상세와 소유 여부. Rating·경기 수·승률·스타일 순위 포함(커밋 7-5) |
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | 원본 파일명으로 다운로드하는 Presigned URL로 redirect |
+| 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·트랜잭션·컨펌 및 온체인 workId 조회 |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증, `ANALYSIS_PENDING` 전이와 AI Job 생성 |
@@ -353,10 +354,38 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 | GET | `/api/works` | `style`, `tags`, `sort`, `cursor`, `limit` 선택 | 공개 작품 cursor 페이지 |
 | GET | `/api/works/{workId}` | 없음 | 작품 상세. 로그인 Cookie가 있으면 `isMine` 계산 |
 | GET | `/api/works/{workId}/download` | 없음 | 원본 다운로드 Presigned URL로 `302` redirect |
+| GET | `/api/works/{workId}/provenance` | 없음 | 작품 hash, WorkRegistry 요청·트랜잭션·온체인 확정 상태 |
 
 `GET /api/works`는 현재 `sort=recent`만 지원하며 기본 `limit=20`, 허용 범위는 1~100이다. `tags`는 쉼표로 구분하고 최대 10개까지 지정할 수 있다. 응답은 `items`, `nextCursor`, `hasNext`, `total`을 포함한다.
 
 상세 조회는 `ACTIVE`이면서 숨김 처리되지 않은 작품만 반환한다. Prompt는 공개 범위에 따라 `public`, `for_sale`, `private` 형태로 제한하며 객체 저장소 key는 노출하지 않는다. `for_sale`의 `prompt.price`는 JavaScript 안전 정수 범위를 넘을 수 있으므로 양의 정수 문자열로 반환한다.
+
+#### `GET /api/works/{workId}/provenance`
+
+공개 중인 작품의 원본·메타데이터 hash와 WorkRegistry 등록 진행 상태를 반환한다. 등록 요청이
+아직 없으면 `status`는 `NOT_REQUESTED`이고 요청·트랜잭션 필드는 `null`이다. Listener의 202를
+받은 `SUBMITTED`는 온체인 확정이 아니며, `CONFIRMED`이면서 `onchainWorkId`와
+`onchainConfirmedAt`이 있어야 최종 등록 완료다.
+
+```json
+{
+  "data": {
+    "workId": "12",
+    "origin": "uploaded",
+    "contentHash": "0x...",
+    "metadataHash": "0x...",
+    "metadataUri": "s3://aicc-artworks/works/12/metadata-v1.json",
+    "requestId": "work:register:12",
+    "status": "CONFIRMED",
+    "txHash": "0x...",
+    "contractAddress": "0x...",
+    "blockNumber": 1234,
+    "confirmationCount": 3,
+    "onchainWorkId": "7",
+    "onchainConfirmedAt": "2026-09-21T12:00:00Z"
+  }
+}
+```
 
 #### `POST /api/works`
 
