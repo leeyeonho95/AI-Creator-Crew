@@ -138,7 +138,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·트랜잭션·컨펌 및 온체인 workId 조회 |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증, `ANALYSIS_PENDING` 전이와 AI Job 생성 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED`에 따라 `ANALYSIS_PENDING` 또는 `ACTIVE` |
 | 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 분석 Job 상태, 적용 태그, 재시도 가능 여부 |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
@@ -427,7 +427,20 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `POST /api/works/{workId}/upload-complete`
 
-작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ANALYSIS_PENDING`으로 전환하고 최초 AI 분석 Job을 같은 DB 트랜잭션에서 생성한다. FastAPI 분석은 후속 Worker가 비동기로 수행하므로 이 응답은 분석 완료를 의미하지 않는다. 같은 완료 요청을 다시 보내면 Job을 추가 생성하지 않고 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
+작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 최초 AI 분석 Job을 같은 DB 트랜잭션에서 생성한다. 같은 완료 요청을 다시 보내면 Job을 추가 생성하지 않고 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
+
+**끝 상태는 `AI_ANALYSIS_ENABLED`에 따라 갈린다.**
+
+| `aicc.ai.enabled` | 응답 `status` | AI Job | 뜻 |
+|---|---|---|---|
+| `true` | `ANALYSIS_PENDING` | `QUEUED` | 후속 Worker가 FastAPI `/analyze`를 거쳐 `ACTIVE`·`REVIEW_NEEDED`·`REJECTED`로 옮긴다. 이 응답은 분석 완료를 의미하지 않는다 |
+| `false` | `ACTIVE` | `SUCCEEDED` (`tagger_model`·`moderator_model` = `disabled`) | 태깅·유해 검사를 **하지 않고** 곧장 공개한다 |
+
+`false` 분기가 필요한 이유는 Job을 넣는 쪽이 스위치와 무관하게 늘 돌고 꺼내는 쪽(`AiAnalysisWorker`)만 `@ConditionalOnProperty(aicc.ai.enabled=true)`이기 때문이다. 분기가 없으면 AI를 끈 환경에서 작품이 `ANALYSIS_PENDING`에 영구히 갇히고, 갤러리·투표·랭킹이 모두 `status = 'ACTIVE'`를 보므로 아무 데도 나오지 않는다.
+
+태그는 비지 않는다. 업로드 1단계(`POST /api/works`)에서 사용자가 고른 대표 화풍과 해시태그가 이미 `TagSource.USER`로 저장돼 있고, AI는 그것을 덮어쓰는 쪽이다.
+
+**`false` 분기에서는 온체인 등록이 일어나지 않는다.** `WorkRegistrationRequestTransaction`이 대표 화풍 Tag의 `source`가 `AI`인 작품만 후보로 잡는다 — 사용자가 스스로 선언한 화풍을 `WorkRegistry`에 기록할 수 없기 때문이다. 이 경로는 ML 없이 도는 로컬·데모용이고, 검사를 실제로 거치는 운영 경로는 `AI_ANALYSIS_ENABLED=true`와 관리자 검토다.
 
 ```json
 {

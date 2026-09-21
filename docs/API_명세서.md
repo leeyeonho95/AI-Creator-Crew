@@ -177,7 +177,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | Presigned URL로 `302` |
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·tx·confirmation·온체인 workId |
 | 구현 | POST | `/api/works` | USER + CSRF | `UPLOAD_PENDING` 생성 + Presigned PUT(15분) |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ANALYSIS_PENDING` 전이와 AI Job 생성. 멱등 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED` 에 따라 갈린다(아래). 멱등 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Presigned PUT 재발급. 15분이 지나 업로드가 끊겼을 때 |
 | 구현 | GET | `/api/users/me/works` | USER | `tab=submitted\|archive`, `page`(1부터), `size`(기본 10·최대 50), `filter`, `style` |
 | 구현 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 본인 `ACTIVE` 작품 숨김/재공개 |
@@ -198,6 +198,23 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 업로드는 3단계다. `POST /api/works` → 브라우저가 Presigned URL로 직접 `PUT` →
 `POST /api/works/{workId}/upload-complete`. 서버에 multipart를 보내지 않는다.
 허용은 PNG/JPEG/WebP, 최대 10MB, 짧은 변 1024px 이상이다.
+
+**`upload-complete` 의 끝 상태는 `AI_ANALYSIS_ENABLED` 에 따라 갈린다.**
+
+| 스위치 | `status` | AI Job | 온체인 등록 |
+| --- | --- | --- | --- |
+| `true` | `ANALYSIS_PENDING` | `QUEUED` → 워커가 FastAPI `/analyze` | 판정이 `allow` 로 `ACTIVE` 가 된 건만 |
+| `false` | `ACTIVE` | `SUCCEEDED` (`tagger_model`·`moderator_model` = `disabled`) | **안 된다** |
+
+Job 을 넣는 쪽은 스위치와 무관하게 늘 돌고 꺼내는 쪽(`AiAnalysisWorker`)만
+`@ConditionalOnProperty(aicc.ai.enabled=true)` 다. 그래서 `false` 에서 그냥 두면 작품이
+`ANALYSIS_PENDING` 에 영구히 갇히고, 갤러리·투표·랭킹이 전부 `status = 'ACTIVE'` 를 보므로
+아무 데도 나오지 않는다. 태그는 비지 않는다 — 1단계에서 사용자가 고른 대표 화풍과 해시태그가
+`TagSource.USER` 로 이미 저장돼 있고 AI 는 그것을 덮어쓰는 쪽이다.
+
+`false` 에서 온체인 등록이 안 되는 것은 `WorkRegistrationRequestTransaction` 이 대표 화풍 Tag 의
+`source` 가 `AI` 인 작품만 후보로 잡기 때문이다. 사용자가 스스로 선언한 화풍을 `WorkRegistry` 에
+기록할 수는 없다. 이 경로는 **ML 없이 도는 로컬·데모용**이다.
 
 ### 3.4 평가 · 랭킹
 
