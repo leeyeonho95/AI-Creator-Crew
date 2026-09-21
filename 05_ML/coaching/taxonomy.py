@@ -456,28 +456,33 @@ DICT = {
             "verified": True
         }
     ],
+    # 화풍은 **월드컵 매칭 단위**라 태깅 체계(`05_ML/tagging/taxonomy.py` 의
+    # style-1~6 · style-9)와 대응이 맞아야 한다. 17개에서 9개로 줄이면서
+    # 태깅 7칸이 전부 차도록 골랐다 (2026-09-21).
+    #
+    #   사실적 · 필름 사진 -> style-1     일러스트       -> style-2
+    #   애니메이션 · 만화  -> style-3     3D 렌더        -> style-4
+    #   수채화            -> style-5     미니멀 · 그래픽 -> style-6
+    #   픽셀 아트          -> style-9
+    #
+    # 뺀 것 8개 — 사진(사실적인 사진과 겹침) · 영화 장면 · 유화 · 연필 스케치 ·
+    # 펜 드로잉 · 애니메이션(2D) · 애니메이션(3D) · 콘셉트 아트.
+    # **사용자가 구분 못 하는 것**이 섞여 있었다(「애니」/「애니메이션 (2D)」/「(3D)」).
+    #
+    # ⚠️ 「만화」와 「애니메이션」은 CLIP 에서 같은 칸(style-3)으로 떨어질 수 있다.
+    #    그림은 다르게 나오므로 생성 쪽은 문제없고, 월드컵 매칭에서만 한 칸이 된다.
     "style": [
         {
-            "ko": "사진",
-            "term": "photograph",
-            "clause": "A photograph",
-            "verified": True
-        },
-        {
-            "ko": "사실적인 사진",
+            "ko": "사실적",
             "term": "photorealistic photograph",
             "clause": "A photorealistic photograph",
             "verified": True
         },
         {
-            "ko": "영화 장면",
-            "term": "cinematic film still",
-            "clause": "A cinematic film still"
-        },
-        {
             "ko": "필름 사진",
             "term": "35mm film photograph",
-            "clause": "A 35mm film photograph"
+            "clause": "A 35mm film photograph",
+            "verified": True
         },
         {
             "ko": "일러스트",
@@ -486,50 +491,16 @@ DICT = {
             "verified": True
         },
         {
-            "ko": "수채화",
-            "term": "watercolor painting",
-            "clause": "A watercolor painting"
-        },
-        {
-            "ko": "유화",
-            "term": "oil painting",
-            "clause": "An oil painting"
-        },
-        {
-            "ko": "연필 스케치",
-            "term": "pencil sketch",
-            "clause": "A pencil sketch"
-        },
-        {
-            "ko": "펜 드로잉",
-            "term": "ink line drawing",
-            "clause": "An ink line drawing"
-        },
-        {
-            "ko": "애니",
+            "ko": "애니메이션",
             "term": "anime illustration",
             "clause": "An anime illustration",
             "verified": True
         },
         {
-            "ko": "애니메이션 (2D)",
-            "term": "2D animation still",
-            "clause": "A still frame from a 2D animated film"
-        },
-        {
-            "ko": "애니메이션 (3D)",
-            "term": "3D animated film still",
-            "clause": "A still frame from a 3D animated film"
-        },
-        {
             "ko": "만화",
             "term": "comic book illustration",
-            "clause": "A comic book illustration"
-        },
-        {
-            "ko": "콘셉트 아트",
-            "term": "concept art",
-            "clause": "A piece of concept art"
+            "clause": "A comic book illustration",
+            "verified": True
         },
         {
             "ko": "3D 렌더",
@@ -538,14 +509,24 @@ DICT = {
             "verified": True
         },
         {
-            "ko": "벡터 · 플랫",
+            "ko": "수채화",
+            "term": "watercolor painting",
+            "clause": "A watercolor painting",
+            "verified": True
+        },
+        {
+            # 이름을 태깅 style-6 과 같게 맞췄다(이전 「벡터 · 플랫」).
+            # 대응이 눈에 보여야 어느 칸으로 갈지 헷갈리지 않는다
+            "ko": "미니멀 · 그래픽",
             "term": "flat vector illustration",
-            "clause": "A flat vector illustration"
+            "clause": "A flat vector illustration",
+            "verified": True
         },
         {
             "ko": "픽셀 아트",
             "term": "pixel art",
-            "clause": "A pixel art image"
+            "clause": "Pixel art",
+            "verified": True
         }
     ],
     "expression": [

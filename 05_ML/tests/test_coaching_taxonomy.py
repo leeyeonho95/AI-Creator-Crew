@@ -15,8 +15,27 @@ from coaching import taxonomy as T  # noqa: E402
 
 def test_axis_and_entry_counts():
     assert len(T.QUESTIONS) == 15
-    assert sum(len(v) for v in T.DICT.values()) == 108
+    # 108 -> 100. 화풍을 17 -> 9 로 줄였다 (2026-09-21)
+    assert sum(len(v) for v in T.DICT.values()) == 100
     assert len(T.CATEGORIES) == 5
+
+
+def test_style_covers_every_tagging_bucket():
+    """화풍은 **월드컵 매칭 단위**다.
+
+    코칭이 내놓지 않는 화풍은 코칭으로 만든 그림이 영영 못 가는 칸이 된다.
+    태깅(`05_ML/tagging/taxonomy.py`)의 7칸이 전부 차 있어야 한다 —
+    style-1 사실적 · 2 일러스트 · 3 애니메이션풍 · 4 3D 렌더 ·
+    5 수채·회화 · 6 미니멀·그래픽 · 9 픽셀 아트.
+
+    **이름으로 대응을 확인한다.** CLIP 이 실제로 어디에 넣을지는 별개지만,
+    선택지가 아예 없으면 그 칸은 확실히 빈다.
+    """
+    ko = {e["ko"] for e in T.DICT["style"]}
+    assert len(ko) == 9
+    for need in ("사실적", "일러스트", "애니메이션", "3D 렌더",
+                 "수채화", "미니멀 · 그래픽", "픽셀 아트"):
+        assert need in ko, "태깅 칸 하나가 비었다: %s" % need
 
 
 def test_slot_and_order_have_known_axes():
