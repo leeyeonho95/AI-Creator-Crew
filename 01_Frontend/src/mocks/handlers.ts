@@ -119,11 +119,12 @@ let mockRole: Me['role'] = storedRole()
  *
  * **새로고침을 넘겨야 한다.** 모듈 변수로만 들고 있으면 목이 다시 뜨면서
  * 상태가 되돌아간다 — 로그인하고 새로고침했더니 다시 나가 있는 꼴이라,
- * 확인할 수가 없다. 그래서 sessionStorage 에 적는다(탭을 닫으면 사라진다).
+ * 확인할 수가 없다. 새 탭에서 작품을 열어도 로그인 상태가 이어져야 하므로
+ * localStorage 에 적는다. 실서비스에서는 서버의 인증 쿠키가 이 역할을 한다.
  *
  * 콘솔에서 상태를 뒤집을 수 있다.
  *
- *     sessionStorage.setItem('mock:loggedIn','1'); location.reload()
+ *     localStorage.setItem('mock:loggedIn','1'); location.reload()
  *
  * (2026-09-18 전에는 지갑 없는 브라우저에서 로그아웃하면 다시 못 들어왔다 —
  *  로그인 화면이 게이트에 막혔다. 게이트를 걷어내서 이제 그냥 들어간다.)
@@ -135,7 +136,7 @@ const DEFAULT_LOGGED_OUT = !import.meta.env.TEST
 
 function readLoggedOut() {
   try {
-    const v = globalThis.sessionStorage?.getItem(IN_KEY)
+    const v = globalThis.localStorage?.getItem(IN_KEY)
     if (v === '1') return false
     if (v === '0') return true
     return DEFAULT_LOGGED_OUT
@@ -150,9 +151,9 @@ function setLoggedOut(v: boolean) {
   loggedOut = v
   try {
     // 기본값과 같아도 **적어 둔다.** 안 적으면 새로고침에 되돌아간다
-    globalThis.sessionStorage?.setItem(IN_KEY, v ? '0' : '1')
+    globalThis.localStorage?.setItem(IN_KEY, v ? '0' : '1')
   } catch {
-    // 저장소가 막혀 있으면 이번 탭에서만 산다
+    // 저장소가 막혀 있으면 현재 문서에서만 산다
   }
 }
 
@@ -405,6 +406,25 @@ export const handlers = [
     s.picks.push(body.winnerId)
     return HttpResponse.json({ donePairs: s.picks.length })
   }),
+
+  /* 온체인 잔액. 스튜디오의 문·비용 패널·생성 게이트가 이 값 하나를 본다.
+   *
+   * 실서버는 `balance` 가 체인 값이고 `held` 가 생성 중 잡아둔 합계다. 목은 홀드 시점에
+   * 이미 `mockBalance` 를 빼므로 held 를 0 으로 둔다 — 두 번 빼면 화면이 어긋난다.
+   *
+   * `provider: 'none'` + `balance: null` 이 「지갑 미연결」이다. 그 화면을 보려면
+   * 아래 두 줄을 바꾼다. 0 으로 두면 「토큰 부족」이 되어 다른 안내가 뜬다 */
+  http.get(url('/tokens/balance'), () =>
+    HttpResponse.json({
+      data: {
+        balance: mockBalance,
+        held: 0,
+        available: mockBalance,
+        provider: 'chain',
+        asOf: new Date().toISOString(),
+      },
+    }),
+  ),
 
   /* ── 스튜디오 ─────────────────────────────────────────── */
 

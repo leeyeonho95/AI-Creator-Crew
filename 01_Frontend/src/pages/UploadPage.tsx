@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { PATH } from '@/shared/config/routes'
 import { UploadFlow } from '@/features/studio/ui/UploadFlow'
 import { useCreations } from '@/features/studio/api/mutations'
@@ -75,6 +76,16 @@ function FromStudio({ workId }: { workId: string }) {
 
   if (creations.isPending) {
     return <div className="h-64 animate-pulse rounded-sm bg-sunken" />
+  }
+
+  if (creations.isError) {
+    return (
+      <ErrorState
+        title="보관함을 불러오지 못했습니다"
+        hint="잠시 뒤에 다시 시도하거나 파일로 올려주세요"
+        onRetry={() => void creations.refetch()}
+      />
+    )
   }
 
   const item = creations.data?.find((c) => c.workId === workId)

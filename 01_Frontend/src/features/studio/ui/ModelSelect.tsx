@@ -13,13 +13,16 @@ import type { StudioModel } from '@/shared/api/schema'
 interface ModelSelectProps {
   models: StudioModel[]
   value: string | null
-  balance: number
+  /** 가용 잔액. **`null` 은 「모른다」다** — 지갑 미연결·조회 실패가 여기 해당한다 */
+  balance: number | null
   onChange: (id: string) => void
 }
 
 export function ModelSelect({ models, value, balance, onChange }: ModelSelectProps) {
   const picked = models.find((m) => m.id === value) ?? null
-  const short = picked ? picked.priceToken - balance : 0
+  /* 잔액을 모를 때 0 으로 치면 **모든 모델이 「모자랍니다」가 된다.** 지갑을 연결하지
+     않은 사람에게 「10 개 모자람」은 틀린 말이고, 할 일도 잘못 알려준다 */
+  const short = picked && balance !== null ? picked.priceToken - balance : 0
 
   return (
     <div>

@@ -17,8 +17,13 @@ RUN pip install --no-cache-dir -r requirements.txt && \
     pip install --no-cache-dir -r requirements-model.txt \
       --extra-index-url https://download.pytorch.org/whl/cpu
 
-COPY config.py auth.py app.py ./
+# app.py 가 세 패키지를 전부 import 한다. 하나라도 빠지면 ModuleNotFoundError 로 즉사한다 —
+# 이미지는 빌드에 성공하고 기동에서만 죽으므로, 만든 사람은 알아채기 어렵다.
+# generation 라우터는 ENABLE_GENERATION 으로 꺼져 있어도 **import 자체는 일어난다.**
+COPY config.py auth.py app.py storage.py ./
 COPY tagging ./tagging
+COPY coaching ./coaching
+COPY generation ./generation
 
 # 컨테이너 네트워크 안에서만 부른다. 호스트 포트는 compose 가 열지 않는다
 EXPOSE 8000

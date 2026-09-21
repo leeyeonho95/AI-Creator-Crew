@@ -129,6 +129,18 @@ export function retryQuery(failureCount: number, error: unknown) {
   return failureCount < 1
 }
 
+/** 정말로 「없는 것」인가.
+ *
+ * **오류를 전부 없음으로 말하면 안 된다.** 서버가 잠깐 넘어졌을 때
+ * 「없는 사용자입니다」라고 하면, 사용자는 계정이 사라진 줄 안다. 그리고
+ * 개발 중에는 목 서버가 이 판을 못 잡으면 `/api/*` 가 전부 프록시로 새어
+ * 502 가 되는데, 그때도 같은 말이 떴다 — 새로고침하면 낫는 그 증상이다.
+ *
+ * 404 만 없음이다. 나머지는 「불러오지 못했습니다」로 말하고 다시 시도를 준다. */
+export function isNotFound(error: unknown) {
+  return error instanceof ApiError && error.status === 404
+}
+
 /** 오류 응답. **성공과 달리 껍데기가 없다** — 최상위에 code 가 온다 */
 function parseErrorBody(body: unknown) {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>

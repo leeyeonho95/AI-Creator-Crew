@@ -46,6 +46,8 @@ export function Confirm({
   title,
   children,
   confirmLabel,
+  cancelLabel = '취소',
+  confirmVariant = 'primary',
   confirmDisabled,
   busy,
   onConfirm,
@@ -55,6 +57,10 @@ export function Confirm({
   title: string
   children: React.ReactNode
   confirmLabel: string
+  /** 「계속 투표하기」처럼 취소했을 때 벌어지는 일을 구체적으로 말한다 */
+  cancelLabel?: string
+  /** 삭제·중단처럼 되돌리기 어려운 확인은 경고색으로 구분한다 */
+  confirmVariant?: 'primary' | 'danger'
   /** 동의 체크 전처럼, 아직 누르면 안 될 때 */
   confirmDisabled?: boolean
   busy?: boolean
@@ -99,9 +105,14 @@ export function Confirm({
         {/* 되돌리는 쪽이 왼쪽, 진행하는 쪽이 오른쪽이다 */}
         <div className="flex justify-end gap-2 border-t border-line pt-4">
           <Button variant="ghost" size="sm" onClick={() => ref.current && closeDialog(ref.current)}>
-            취소
+            {cancelLabel}
           </Button>
-          <Button size="sm" onClick={onConfirm} disabled={confirmDisabled || busy}>
+          <Button
+            variant={confirmVariant}
+            size="sm"
+            onClick={onConfirm}
+            disabled={confirmDisabled || busy}
+          >
             {busy ? '보내는 중' : confirmLabel}
           </Button>
         </div>

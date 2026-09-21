@@ -1,10 +1,22 @@
 # 스튜디오 생성 — FE 가 기다리는 계약
 
-작성 기준일: 2026-09-21
+작성 기준일: 2026-09-21 · **갱신 2026-09-21 저녁**
 
-`02_Backend` 에도 `05_ML` 에도 **생성 엔드포인트가 없다.** 화면은 MSW 목으로만 돈다.
-이 문서는 **그 목이 지금 어떤 모양으로 도는지**를 적은 것이다 — 그대로 만들면
-프론트는 한 줄도 안 바뀐다.
+처음 쓸 때는 「`02_Backend` 에도 `05_ML` 에도 생성 엔드포인트가 없다」였다.
+**지금은 셋 중 둘이 있다.**
+
+| 경로 | BE |
+| --- | :---: |
+| `POST /api/studio/generate` | ✅ `StudioController` |
+| `GET /api/studio/jobs/{id}` | ✅ |
+| `POST /api/studio/jobs/{id}/settle` | ❌ 소각 서명 흐름 미정. 홀드가 30분 뒤 만료되는 것으로 버틴다 |
+
+목록(`GET /api/studio/creations`)도 2026-09-21 에 들어왔다.
+
+**잔액은 이 문서에 없다.** 화면이 보는 잔액은 `GET /api/tokens/balance` 에서 온다 —
+`docs/API_명세서.md` §3.8 과 [스튜디오_API_연동_계획.md](스튜디오_API_연동_계획.md) 참조.
+여기 나오는 `balanceAfterHold`·`balanceAfterSpend` 는 그 값을 **서버가 즉시 정정해 주는**
+것이고, 화면은 그것으로 캐시를 고쳐 쓴다.
 
 정본은 `01_Frontend/src/shared/api/schema.ts` 와 `src/mocks/handlers.ts` 다.
 

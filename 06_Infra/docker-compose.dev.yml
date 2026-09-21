@@ -57,7 +57,9 @@ services:
   ml:
     deploy:
       resources:
-        limits: { memory: 1500M }
+        # 2026-09-21 실측 412MB(ViT-L/14, CPU). 추론 중에도 안정적이었다.
+        # 여유를 두 배 가까이 둔다 — 모델을 바꾸거나 hybrid 로 켜면 늘어난다.
+        limits: { memory: 1G }
 
   test:
     # 호스트 nginx 가 /dev/test/ 로 프록시한다. 프론트 3010 · 백엔드 8081 과 같은 대역.

@@ -1,6 +1,6 @@
 # AICC 전체 API 명세
 
-작성 기준일: 2026-09-16
+작성 기준일: 2026-09-21
 업무 API Base URL: `http://localhost:8080` (local), 배포 환경은 동일한 `/api` 경로 사용
 
 이 문서는 현재 Backend 코드와 프로젝트 설계 문서를 합친 전체 API 목록이다. 상태가 **구현**인 항목만 지금 호출할 수 있다. **로컬 전용**은 `local` profile에서만 제공하며, **구현 예정** 항목의 경로와 필드는 구현 과정에서 변경될 수 있다.
@@ -114,6 +114,11 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/auth/refresh` | Refresh Cookie | 토큰 회전 |
 | 구현 | POST | `/api/auth/logout` | 공개, Cookie 선택 | Refresh Session 폐기와 Cookie 만료 |
 | 구현 | GET | `/api/users/me` | USER | 현재 사용자 조회 |
+| 구현 | GET | `/api/users/me/profile` | USER | 내 프로필. 성적·활동·최근 작품·토큰 잔액 |
+| 구현 | GET | `/api/users/me/settings` | USER | 내 정보(공개 범위·알림·멘토·프롬프트 기본값) |
+| 구현 | PATCH | `/api/users/me/settings` | USER + CSRF | 보낸 칸만 수정 |
+| 구현 | GET | `/api/users/me/wallet` | USER | 토큰 내역. `reason`·`page`·`size` |
+| 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | 전환기 별칭 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 지갑 주소 연결 |
 | 로컬 전용 | POST | `/api/auth/local/login` | 개발 key + CSRF | 로컬 개발 로그인 |
@@ -139,6 +144,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
+| 구현 | GET | `/api/rankings/monthly/works` | 공개 | 스타일별 **월별** 작품 랭킹. 그 달 경기만으로 1000부터 다시 계산한 Elo |
+| 구현 | GET | `/api/rankings/monthly/creators` | 공개 | 같은 규칙의 창작자 월별 랭킹. 상위 3작 평균 |
 | 구현 | GET | `/api/rankings/me` | USER | 내 최고 작품 순위와 남은 경기 수. `delta`는 커밋 8까지 null |
 | 구현 | GET | `/api/play/availability` | USER | 스타일별 후보 수와 투표 가능 여부 |
 | 구현 | GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수와 토큰 현황 |
@@ -148,6 +155,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/play/{sessionId}/pick` | USER + CSRF | 선택 저장과 양쪽 Rating 갱신 |
 | 구현 | POST | `/api/play/{sessionId}/finish` | USER + CSRF | 세션 완료, 결과 공개, 멱등 보상 청구 |
 | 로컬 전용 | GET | `/dev/play-test` | 공개 | 실제 투표→완료→보상 업무 API 수동 검증 페이지 |
+| 로컬 전용 | GET | `/dev/studio/ping` | 공개 | GPU 작업 큐 왕복 1회(`ops.health`). 터널·브로커·워커·AI를 한 번에 본다 |
+| 로컬 전용 | GET | `/dev/studio/models-diff` | 공개 | AI 레지스트리 카탈로그와 `studio_models` 시드 대조 |
 
 투표 세션 업무 API(`/api/play/**`)는 커밋 6, Rating·랭킹 조회(`/api/works/{workId}/rating`, `/api/rankings/**`)는 커밋 7-1~7-4로 구현됐다. `GET /api/rankings/me`만 로그인이 필요하며 공개 목록보다 앞에서 잡는다. gallery 상세에 Rating을 채우는 연동은 커밋 7-5다. 상세는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
 
@@ -553,7 +562,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | POST | `/api/studio/generate` | USER + CSRF | 모델, prompt, negative prompt, 비율, 해상도 → `202` job |
 | GET | `/api/studio/jobs/{jobId}` | USER | 생성 job의 `queued/running/done/failed` 상태 |
 | POST | `/api/studio/upload` | USER + CSRF | `multipart/form-data` 파일 업로드 → 작품 초안 |
-| GET | `/api/studio/creations` | USER | 오늘 생성·업로드한 작품 초안 |
+| GET | `/api/studio/creations` | USER | 오늘(KST) 생성한 작품. 파일 업로드분은 아직 포함하지 않는다 |
 | GET | `/api/studio/works/{workId}/classification` | 소유자 | AI 스타일·태그·안전성 분류 결과 |
 | POST | `/api/studio/works/{workId}/submit` | 소유자 + CSRF | 작품 출품 |
 
@@ -576,6 +585,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 |---|---|---|---|
 | GET | `/api/rankings/works` | 공개 | `style`, `cursor`, `limit` → 작품 랭킹. 경기 20회 이상만 |
 | GET | `/api/rankings/creators` | 공개 | `style`, `cursor`, `limit` → 창작자 랭킹. 상위 3작 평균 |
+| GET | `/api/rankings/monthly/works` | 공개 | `style`, `month`(생략 시 이번 달), `cursor`, `limit` → 월별 작품 랭킹. 응답에 `month`·`ongoing` 포함 |
 | GET | `/api/rankings/me` | USER | `style` → 내 최고 작품 순위와 직전 Snapshot 대비 변화 |
 | GET | `/api/seasons/{seasonId}/rankings` | 공개 | 확정 순위 entries |
 | GET | `/api/seasons` | 공개 | `style` → 스타일별 Snapshot 목록과 현재 진행 기간 |
@@ -587,11 +597,38 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
-| GET | `/api/tokens/balance` | USER | 잔액, provider, 기준 시각 |
+| GET | `/api/tokens/balance` | USER | **구현됨(2026-09-21).** `{balance, held, available, provider, asOf}`. `balance`·`available` 은 모를 때 `null` 이고 `provider` 는 `chain`\|`none` 이다 |
 | GET | `/api/tokens/transactions` | USER | `cursor`, `size`, 상태 filter → 거래 내역 |
 | POST | `/api/works/{workId}/prompt-purchases` | USER + CSRF | 서버 가격 기준 멱등 구매. 처리 중이면 `202` |
 
 잔액 부족 시 `INSUFFICIENT_BALANCE`와 `{required,balance}` details를 반환하는 계약을 제안한다.
+
+`/api/tokens/balance` 는 **0과 「모른다」를 가른다.** 지갑 미연결·주소 미설정은 `null` 이다 —
+0으로 내리면 화면이 「토큰이 없다」로 읽고 투표하러 보내는데, 정작 할 일은 지갑 연결이다.
+체인 RPC 장애는 `EXTERNAL_SERVICE_UNAVAILABLE`(503)로 올린다. 스튜디오가 이 값으로
+생성 버튼을 잠그므로 「모른다」로 뭉개면 장애 동안 유료 게이트가 사라진다.
+`held` 는 생성이 잡아둔 홀드 합계이고 `available` 이 그것을 뺀 값이다 — 화면이 빼지 않는다.
+
+`GET /api/users/me` 에는 잔액을 싣지 않는다. 그 경로는 모든 화면이 세션 판정에 쓰는데
+거기에 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다.
+
+### 4.7-1 AI 가이드 프록시
+
+| Method | Path | 인증 | 계약 요약 |
+|---|---|---|---|
+| GET | `/api/coach/taxonomy` | USER | `category` → 질문 기준과 선택지 |
+| POST | `/api/coach/parse` | USER + CSRF | 첫 입력 분석 (LLM) |
+| POST | `/api/coach/classify` | USER + CSRF | 답변 분류 (LLM) |
+| POST | `/api/coach/subject-count` | USER + CSRF | 주어 개수 변환 (LLM) |
+| POST | `/api/coach/assemble` | USER + CSRF | 프롬프트 조립 |
+
+AI 서버 `/coach/*` 로 그대로 넘긴다. **저장하지 않고 가공하지 않는다** — 몸통은 ML 이 준
+JSON 그대로이고 키 이름을 바꾸지 않는다(스네이크케이스가 그대로 나간다). 봉투만 우리 것이다.
+정본은 `docs/coaching-api.md` 이고 응답 모양은 `05_ML/coaching/router.py` 다.
+
+프록시가 필요한 이유는 키다. 셋이 `X-Internal-Key` 를 요구하는데 브라우저에 두면
+devtools 에서 그대로 보인다. 읽기 제한은 LLM을 타는 셋(`COACH_LLM_READ_TIMEOUT`, 기본 60초)과
+나머지(`COACH_READ_TIMEOUT`, 기본 5초)가 다르다.
 
 ### 4.8 멘토링과 Portfolio
 

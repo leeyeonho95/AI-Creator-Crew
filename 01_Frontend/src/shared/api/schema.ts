@@ -333,6 +333,23 @@ export const StudioModelSchema = z.object({
 export type StudioModel = z.infer<typeof StudioModelSchema>
 export const StudioModelListSchema = z.array(StudioModelSchema)
 
+/** GET /api/tokens/balance — 온체인 토큰 잔액.
+ *
+ *  **`null` 과 0 은 다르다.** 0 은 「없다」이고 `null` 은 「모른다」다(지갑 미연결·
+ *  주소 미설정). 갈라 그려야 한다 — 지갑을 안 연결한 사람에게 「0 T · 부족」이라고 하면
+ *  투표하러 보내게 되는데 정작 필요한 건 지갑 연결이다.
+ *
+ *  `available` 은 생성 중 잡아둔 홀드를 뺀 값이다. 프론트가 빼지 않는다 —
+ *  다른 탭에서 동시에 만들면 어긋난다. */
+export const TokenBalanceSchema = z.object({
+  balance: z.number().nullable(),
+  held: z.number(),
+  available: z.number().nullable(),
+  provider: z.enum(['chain', 'none']),
+  asOf: z.string(),
+})
+export type TokenBalance = z.infer<typeof TokenBalanceSchema>
+
 /** 지갑 서명이 필요한 행위.
  *
  *  **쓰는 것만 서명한다.** 버는 쪽(세션 보상)은 오라클이 대신 호출하므로

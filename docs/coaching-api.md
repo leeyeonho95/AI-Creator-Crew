@@ -1,6 +1,8 @@
 # AI 가이드 — BE 프록시 연동 명세
 
 작성 기준일: 2026-09-21 · 대상 브랜치: `feat/AI/Coaching_Tune`
+**구현됨 2026-09-21** — `CoachController` · `CoachProxyClient`. 바뀐 점은 §7 에 모았다.
+⚠️ **여섯 번째 `subject-ask` 만 아직 BE 에 없다.** 프록시 한 줄이면 된다 (§2).
 
 프론트의 **AI 가이드**가 사는 데 필요한 것은 **프록시 6개**뿐이다. 저장할 것도,
 가공할 것도 없다. 받아서 넘기고 받아서 돌려주면 끝이다.
@@ -14,8 +16,12 @@
 
 ```
 브라우저 ──▶ BE  /api/coach/*  ──▶ ML  http://<AI서버>:8000/coach/*
-        ◀──     (응답 그대로)   ◀──
+        ◀──  {data: 응답 그대로}  ◀──
 ```
+
+**몸통은 그대로, 봉투는 우리 것.** ML 이 준 JSON 을 한 글자도 고치지 않고
+`{data:…}` 안에 담는다. 나머지 API 가 전부 그 모양이고, 프론트가
+`shared/api/client.ts` 의 `request()` 로 부르기 때문이다 — 이유는 §7.
 
 ### 프록시가 필요한 이유
 
@@ -46,6 +52,10 @@
 | `/api/coach/subject-count` | `/coach/subject-count` | POST | **필요** |
 | `/api/coach/subject-ask` | `/coach/subject-ask` | POST | **필요** |
 | `/api/coach/assemble` | `/coach/assemble` | POST | — |
+
+**POST 넷은 CSRF 토큰(`X-XSRF-TOKEN`)이 필요하다.** 우리 쪽 규칙이고 ML 과는 무관하다.
+`request()` 가 알아서 붙인다 — 맨 `fetch` 로 부르면 403 이다(§7).
+로그인 검사는 `SecurityConfig` 의 `/api/**` 기본 규칙이 한다. 따로 적지 않았다.
 
 인증이 절반만 걸린 이유 — `taxonomy` 와 `assemble` 은 **LLM 을 안 탄다.**
 사전을 읽거나 문자열을 잇는 일이라 비용이 없다.
@@ -235,12 +245,13 @@ landscape ( 9) style, lighting, environment, composition_angle,
 
 엔드포인트마다 성격이 다르다. **하나로 묶으면 안 된다.**
 
-| | LLM | 권고 |
-|---|---|---|
-| `taxonomy` · `assemble` | 안 탄다 | 짧게 (5초) |
-| `parse` · `classify` · `subject-count` | **탄다** | 길게 — 실측 후 확정 |
+| | LLM | 설정 키 | 현재 값 |
+|---|---|---|---|
+| `taxonomy` · `assemble` | 안 탄다 | `COACH_READ_TIMEOUT` | **5초** |
+| `parse` · `classify` · `subject-count` | **탄다** | `COACH_LLM_READ_TIMEOUT` | **60초** |
 
-실측이 아직이다. ML 서버를 띄우고 아래로 재서 채운다.
+60초는 잠정값이다. ML 의 `OLLAMA_TIMEOUT` 이 120초라 그보다 먼저 끊는다 —
+스레드를 2분씩 잡고 있을 수 없다. **실측이 아직이므로** 아래로 재서 조정한다.
 
 ```powershell
 # 05_ML 을 띄운 상태에서
@@ -268,9 +279,7 @@ curl.exe -s -o NUL -w "%{time_total}s`n" -X POST http://127.0.0.1:8000/coach/par
 
 ---
 
-## 6. 프론트는 준비돼 있다
-
-프록시가 붙으면 **화면 코드는 한 줄도 안 바뀐다.**
+## 6. 프론트
 
 ```
 test        목  — 망을 타면 CI 에서 죽는다
@@ -278,5 +287,50 @@ test        목  — 망을 타면 CI 에서 죽는다
 개발        기본은 목. VITE_COACH_BASE 를 주면 05_ML 직통
 ```
 
-**토글은 기본 꺼짐이다.** 프록시가 붙기 전까지 가이드를 켜면
-「AI 서버에 닿지 못했어요」 말풍선이 뜬다 — 화면은 안 깨진다.
+프록시를 붙이면서 바뀐 것은 `features/coach/api/client.ts` 하나다 —
+`api/index.ts` 가 모듈을 통째로 갈아끼우는 구조라 그 아래(목·훅·화면)는 안 건드렸다.
+
+**토글은 기본 꺼짐이다.** 서버에 못 닿으면 「AI 서버에 닿지 못했어요」 말풍선이
+뜬다 — 화면은 안 깨진다.
+
+---
+
+## 7. 붙이면서 바뀐 것 (2026-09-21)
+
+문서가 처음 쓰일 때 놓친 것이 하나 있었다. **CSRF 다.**
+
+코치 클라이언트는 맨 `fetch` 였다. 그대로 두면 **POST 넷이 403** 이다 —
+`SecurityConfig` 가 쿠키 기반 CSRF 를 켜 두었는데 맨 `fetch` 는 `X-XSRF-TOKEN` 을
+싣지 않는다. 그래서 두 길 중 하나를 골라야 했다.
+
+| 안 | 내용 | 문제 |
+|---|---|---|
+| A | 봉투 없이 그대로 반환 + FE 가 CSRF 헤더를 직접 단다 | **우리 API 에 방언이 하나 생긴다.** 나머지 전부가 `{data}` 다 |
+| **B (채택)** | 프록시도 `{data}` 로 감싸고 FE 를 `request()` 위로 옮긴다 | `client.ts` 한 파일을 고친다 |
+
+B 를 고른 이유는 CSRF 만이 아니다. `request()` 는 401 한 번 재발급·오류 코드 변환·
+봉투 벗기기를 한 곳에서 한다. 코치만 그 밖에 두면 같은 일을 또 짜야 한다.
+
+**「화면 코드는 한 줄도 안 바뀐다」는 §6 의 문장은 그래서 틀렸다.** 한 파일이 바뀌었다.
+대신 그 파일 아래(화면·훅·목)는 정말로 그대로다.
+
+### `subject-ask` 가 빠져 있다
+
+`CoachController` 에 다섯 개뿐이다. **여섯 번째 `/api/coach/subject-ask` 를 넣어야 한다** —
+다른 POST 와 똑같이 `X-Internal-Key` 를 달고 `{data}` 로 감싸면 된다.
+
+```java
+@PostMapping("/subject-ask")
+public ApiResponse<JsonNode> subjectAsk(@RequestBody(required = false) JsonNode body) {
+    return ApiResponse.of(client.post("/coach/subject-ask", body, true));
+}
+```
+
+없어도 **화면은 안 깨진다.** 404 를 받으면 주제 되묻기를 조용히 건너뛰고 나머지를 묻는다
+(`useCoach` 의 `.catch(() => {})`). 있으면 좋은 것이지 없으면 못 쓰는 게 아니다.
+
+### 지금 세 개는 실패한다
+
+`parse`·`classify`·`subject-count` 는 Ollama 가 있어야 하는데 `ml` 컨테이너에는 없다
+(`06_Infra/NEXT-ACTIONS.md` P1-3). **503 이 정상 동작이고** 화면은 말풍선으로 받는다.
+`taxonomy`·`assemble` 둘은 LLM 을 안 타므로 지금 바로 동작한다.

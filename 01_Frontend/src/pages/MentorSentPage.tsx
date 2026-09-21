@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { ExhibitHead } from '@/shared/ui/Exhibit'
 import { PATH } from '@/shared/config/routes'
 import { SentRequests } from '@/features/mentor/ui/SentRequests'
@@ -36,6 +37,12 @@ export default function MentorSentPage() {
 
       {mine.isPending ? (
         <div className="h-48 animate-pulse rounded-sm bg-sunken" />
+      ) : mine.isError ? (
+        <ErrorState
+          title="보낸 요청을 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void mine.refetch()}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title="아직 보낸 요청이 없습니다"

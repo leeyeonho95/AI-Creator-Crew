@@ -125,10 +125,10 @@ class ArtworkUploadApiTests {
 		String objectKey = "works/complete-user/image.png";
 		long workId = jdbcClient.sql("""
 				INSERT INTO artworks (
-				    creator_id, title, image_object_key, image_original_filename,
+				    creator_id, title, origin, image_object_key, image_original_filename,
 				    image_content_type, image_size_bytes, upload_expires_at
 				)
-				VALUES (:creatorId, '완료 작품', :objectKey, 'image.png', 'image/png', :size,
+				VALUES (:creatorId, '완료 작품', 'UPLOADED', :objectKey, 'image.png', 'image/png', :size,
 				        CURRENT_TIMESTAMP + INTERVAL '15 minutes')
 				RETURNING id
 				""")

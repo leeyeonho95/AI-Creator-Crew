@@ -10,6 +10,7 @@
 GPU 는 한 장뿐인 자원이라 SD 서버가 이미 줄을 세운다(LOCK). 여기서 또 세면
 두 겹이 되어 타임아웃 원인을 못 찾는다 — 줄은 한 곳에서만 선다.
 """
+import io
 import time
 import uuid
 from typing import Optional
@@ -25,6 +26,27 @@ from . import registry as R
 from .backends import GenError, backend
 
 router = APIRouter(tags=["generation"])
+
+
+def _upscale(png: bytes, w: int, h: int) -> bytes:
+    """그린 그림을 목표 크기로 늘린다. 이미 그 크기면 그대로 돌려준다.
+
+    SDXL 은 1024² 근방에서 학습됐다. 그보다 크게 **그리면** 인물이 둘로 갈라지므로
+    registry 는 「크게 뽑지 않고 크게 키운다」를 택했다 — latent 크기로 그리고 여기서 늘린다.
+    이 단계가 없으면 resolution 1024 와 1536 이 **같은 크기를 내놓는다** (2026-09-21 실제로 그랬다).
+
+    단순 리샘플이다. 없던 디테일이 생기지는 않는다 —
+    초해상 모델(Real-ESRGAN 등)을 붙이려면 **이 함수만** 바꾸면 된다.
+    """
+    from PIL import Image          # 생성 경로에서만 쓴다 (backends.MockBackend 와 같은 방식)
+
+    im = Image.open(io.BytesIO(png))
+    if im.size == (w, h):
+        return png
+    im = im.convert("RGB").resize((w, h), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def _keep(job_id: str, i: int, png: bytes) -> str:
@@ -139,7 +161,9 @@ def generate(body: GenerateIn):
         req.update(applied)
         req["checkpoint"] = res["spec"].get("repo", "")
         req["upscale"] = res["dim"]["upscale"]
+        out_w, out_h = res["dim"]["out_width"], res["dim"]["out_height"]
     else:
+        out_w = out_h = 0          # model_id 없는 시험 경로는 원시 크기 그대로 둔다
         req["width"] = body.width or 1024
         req["height"] = body.height or 1024
         req["steps"] = body.steps or 20
@@ -154,12 +178,23 @@ def generate(body: GenerateIn):
         raise HTTPException(500, "생성 실패: %s" % str(e)[:200])
 
     seed = int(info.get("seed", body.seed))
+
+    # 저장하기 **전에** 늘린다. MinIO 에도, BE 가 받는 크기에도 같은 그림이 가야 한다.
+    if out_w and out_h:
+        try:
+            images = [_upscale(png, out_w, out_h) for png in images]
+        except Exception as e:
+            # 늘리다 실패해도 그림 자체는 살아 있다. 원본 크기로 내보내고 알린다.
+            warnings.append("업스케일 실패(원본 크기로 내보냅니다): %s" % str(e)[:120])
+            out_w = out_h = 0
+
     out, warning, stored = [], "", False
 
     for i, png in enumerate(images):
+        # **실제로 나간 크기**를 보고한다. applied 는 파이프라인에 준 값이라 늘리기 전 크기다.
         item = GeneratedImage(bytes=len(png), seed=seed,
-                              width=int(applied.get("width", 0)),
-                              height=int(applied.get("height", 0)))
+                              width=int(out_w or applied.get("width", 0)),
+                              height=int(out_h or applied.get("height", 0)))
         if storage.configured():
             # BE 가 키를 줬으면 **그 자리에 쓴다.** 재배달돼도 같은 키를 덮어써 멱등하다.
             # 여러 장이면 뒤에 번호를 붙인다.

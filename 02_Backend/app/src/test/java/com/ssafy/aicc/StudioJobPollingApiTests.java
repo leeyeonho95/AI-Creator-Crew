@@ -234,10 +234,11 @@ class StudioJobPollingApiTests {
 	}
 
 	private long insertArtwork(long creatorId, String objectKey) {
-		return jdbc.sql("INSERT INTO artworks (creator_id, title, status, image_object_key, image_content_type,"
-						+ " image_size_bytes, image_width, image_height, image_sha256_hash, upload_expires_at,"
-						+ " upload_completed_at) VALUES (:creatorId, 'a cat', 'ACTIVE', :objectKey, 'image/png',"
-						+ " 1000, 1344, 768, :hash, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id")
+		return jdbc.sql("INSERT INTO artworks (creator_id, title, status, origin, image_object_key,"
+						+ " image_content_type, image_size_bytes, image_width, image_height, image_sha256_hash,"
+						+ " upload_expires_at, upload_completed_at) VALUES (:creatorId, 'a cat', 'ACTIVE',"
+						+ " 'GENERATED', :objectKey, 'image/png', 1000, 1344, 768, :hash,"
+						+ " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id")
 				.param("creatorId", creatorId)
 				.param("objectKey", objectKey)
 				.param("hash", String.format("%064x", objectKey.hashCode() & 0xffffffffL))
