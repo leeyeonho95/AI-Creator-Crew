@@ -1,12 +1,12 @@
-package com.ssafy.aicc.blockchainservice;
+package com.ssafy.aicc;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class BlockchainServiceApplication {
+public class EvaluationServiceApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(BlockchainServiceApplication.class, args);
+		SpringApplication.run(EvaluationServiceApplication.class, args);
 	}
 }

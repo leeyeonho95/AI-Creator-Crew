@@ -1,4 +1,4 @@
-package com.ssafy.aicc.artworkservice;
+package com.ssafy.aicc;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
