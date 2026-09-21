@@ -1,12 +1,10 @@
 import { Link, NavLink } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { Frame } from '@/shared/ui/Frame'
 import { PATH } from '@/shared/config/routes'
-import { request } from '@/shared/api/client'
 import { useWorkPreview } from '@/features/gallery/api/queries'
-import { WorkPageSchema, type WorkCard } from '@/shared/api/schema'
+import type { WorkCard } from '@/shared/api/schema'
 
 /* 안목 게임 두 판의 공통 껍데기.
  *
