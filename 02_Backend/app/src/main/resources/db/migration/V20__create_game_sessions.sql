@@ -1,5 +1,9 @@
 -- 끝난 안목 게임 한 판. 설계: docs/features/evaluation/README.md, 결정 D16
 --
+-- 번호가 V18 이었다가 V20 이 됐다. feat/BE/Artwork_Activation 이 V17(작품 검수)·V18(썸네일
+-- 파생)을 이미 쓰고 있어서 겹쳤다. 두 브랜치를 합쳐 보니 Flyway 가 "Found more than one
+-- migration with version 18" 로 기동을 거부했다. V19 는 자체 가입 쪽에 비워 둔다.
+--
 -- 진행 중인 판은 여기 없다. Redis TTL 로만 산다 — 끝나지 않은 판은 남겨 둘 값이 없고,
 -- 보상이 걸리는 것은 판이 끝나는 순간이다. play_sessions 를 첫 pick 에서만 만드는 것과 같다.
 --
