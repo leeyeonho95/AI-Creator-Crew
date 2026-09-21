@@ -253,12 +253,62 @@ KST 자정이다 — 한 화면에서 어제 만든 그림과 오늘 받은 토�
 치수·스텝·cfg는 보내지 않는다. `modelId`·`aspect`·`resolution`만 주면 AI 서버의
 레지스트리가 정한다. 표가 두 곳에 있으면 한쪽만 고쳤을 때 티가 안 난다.
 
+### 3.8 토큰 잔액과 AI 가이드 (2026-09-21 추가)
+
+스튜디오 화면 두 곳이 끊겨 있던 것을 닫았다. 계획은
+[스튜디오_API_연동_계획.md](스튜디오_API_연동_계획.md) 다.
+
+#### `GET /api/tokens/balance` — USER
+
+```jsonc
+{ "balance": 12, "held": 3, "available": 9, "provider": "chain",
+  "asOf": "2026-09-21T10:40:00Z" }
+```
+
+| 칸 | 뜻 |
+| --- | --- |
+| `balance` | 온체인 `balanceOf`. **모르면 `null`** (지갑 미연결·주소 미설정) |
+| `held` | 생성 중 잡아둔 합계. 홀드는 30분 뒤 스스로 풀린다 |
+| `available` | `balance - held`. 화면이 빼지 않는다 — 다른 탭에서 동시에 만들면 어긋난다 |
+| `provider` | `chain` \| `none` |
+
+**`null` 과 0 은 다르다.** 0 은 「없다」, `null` 은 「모른다」다. 지갑을 연결하지 않은
+사람에게 「0 T · 토큰 부족」이라고 하면 투표하러 보내는데, 정작 할 일은 지갑 연결이다.
+
+**RPC 장애는 503 이다.** 「모른다」로 뭉개지 않는다 — 스튜디오가 이 값으로 만들기 버튼을
+잠그므로, 뭉개면 장애 동안 유료 게이트가 사라진다. 프로필·지갑 화면은 계속
+`TokenBalanceReader`(실패 시 0)를 쓴다. 그쪽은 표시 전용이라 판정이 달라도 된다.
+
+> **`/api/users/me` 에 `tokenBalance` 를 얹지 않는다.** 그 경로는 모든 화면이 세션
+> 판정에 쓰는데 거기에 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다
+> ([API_연결_계획.md](API_연결_계획.md) §2.3 의 결정).
+
+#### `/api/coach/*` 5종 — USER (+ POST 는 CSRF)
+
+AI 서버 `/coach/*` 로 **그대로 통과**시키는 프록시다. 저장하지 않고 가공하지 않는다.
+계약과 응답 모양은 [coaching-api.md](coaching-api.md) 가 정본이다.
+
+| 경로 | 메서드 | ML 로 | LLM |
+| --- | --- | --- | :---: |
+| `/api/coach/taxonomy?category=` | GET | `/coach/taxonomy` | — |
+| `/api/coach/parse` | POST | `/coach/parse` | ● |
+| `/api/coach/classify` | POST | `/coach/classify` | ● |
+| `/api/coach/subject-count` | POST | `/coach/subject-count` | ● |
+| `/api/coach/assemble` | POST | `/coach/assemble` | — |
+
+응답은 다른 API 와 같은 `{data:…}` 봉투에 담는다. **몸통은 ML 이 준 JSON 그대로**이고
+키 이름을 바꾸지 않는다 — 스네이크케이스(`value_en`·`asked_axis`)가 그대로 나간다.
+
+LLM 을 타는 셋은 Ollama 가 있어야 한다. `ml` 컨테이너에는 없으므로
+**지금은 503 이 정상 동작**이다([NEXT-ACTIONS.md](../06_Infra/NEXT-ACTIONS.md) P1-3).
+`taxonomy`·`assemble` 둘은 LLM 을 안 타므로 바로 동작한다.
+
 ### 3.6 아직 Controller가 없는 나머지
 
 | 영역 | 대표 경로 | 비고 |
 | --- | --- | --- |
 | 내 페이지 | `/api/users/me` 응답 확장 (`tokenBalance`·성적·최근 작품) | FE는 `/api/me/profile` 계열을 부른다 — §7.3 |
-| 토큰·구매 | `/api/tokens/balance`, `/api/tokens/transactions`, `/api/works/{id}/prompt-purchases` | 잔액 경로 미확정 — §7 |
+| 토큰·구매 | ~~`/api/tokens/balance`~~, `/api/tokens/transactions`, `/api/works/{id}/prompt-purchases` | **잔액은 2026-09-21 구현됨 — §3.8.** 나머지 둘은 아직 |
 | 멘토링 | `/api/mentoring/questions`, `/{id}/answers`, `/{id}/adoption` | FE는 `/api/mentorings` 사용 중 — §7 |
 | 검증 | `/api/ranking-snapshots/{id}/verification`, `/api/votes/{id}/proof`, `/api/chain/sign-payload`, `/api/chain/relay` | |
 | 관리자 | `/api/admin/topics`, `/{id}/publish` | FE는 5종 더 사용 중 — §7 |
@@ -684,7 +734,7 @@ Spring이 내부망에서 직접 호출한다. nginx를 거치지 않으므로 `
 | # | 내용 |
 | --- | --- |
 | 5 | `integration-design.md`의 AI 계약은 비동기 job(`POST /internal/v1/tagging-jobs`, `GET .../{jobId}`)인데 실제 ML은 동기 `POST /analyze` 하나다. 같은 문서가 "FastAPI 코드는 현재 체크아웃에 없다"고 적고 있으나 `05_ML/`은 존재한다 |
-| 6 | 잔액 조회 경로가 둘이다. Chain 문서는 `GET /api/me/balance`, Backend 명세 §4.7은 `GET /api/tokens/balance`다 |
+| 6 | ~~잔액 조회 경로가 둘이다~~ **2026-09-21 닫힘.** Backend 명세 §4.7의 `GET /api/tokens/balance`로 확정하고 구현했다(§3.8). Chain 문서의 `/api/me/balance`는 쓰지 않는다 |
 | 7 | 내부 API 키 header 이름이 서비스마다 다르다. ML은 `X-Internal-Key`, listener는 `X-Internal-Api-Key`인데 **값은 같은 `INTERNAL_KEY`** 를 쓴다 |
 | 8 | `docs/기능목록.md`가 링크한 `docs/functional-spec.md`가 없다 |
 

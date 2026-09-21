@@ -131,3 +131,85 @@ GPU 서버를 거치지 않는다.
 - **유해 판정을 게이트로 쓰지 않는다.** 아직 미구현이라 `moderation.status` 가 늘 `failed`,
   `decision` 이 `review` 다. 그대로 쓰면 **모든 작품이 공개 보류**가 된다
 - prod 는 `mock` 유지
+
+---
+
+## 7. 검증 결과 (2026-09-21)
+
+로컬 도커에서 실제 이미지를 띄워 측정했다. **추측한 숫자는 하나도 없다.**
+
+| # | 확인 | 결과 |
+| --- | --- | --- |
+| 1 | 이미지 빌드·기동 (`mock`) | ✅ 5초 만에 `/health` 200 |
+| 2 | 모델 적재 (`clip`) | ✅ `loaded: true` |
+| 3 | **분류 정확도** | ✅ 단색 배경 + 도형 이미지 → **`style-6` 미니멀·그래픽 (0.9992)** |
+| 4 | 메모리 | ✅ **318~412MB** (1G 한도의 31~41%) |
+| 5 | 추론 속도 | ✅ **0.8초/장** (CPU) |
+| 6 | 캐시 볼륨 | ✅ 1.6GB 가 볼륨에 남고 재시작 시 재다운로드 없음 |
+| 7 | 워밍업 | ✅ **요청 없이 10초 만에** 적재 완료 |
+| 8 | 05_ML 회귀 | ✅ **102건 통과** |
+| 9 | 계약 검사 | ✅ `check-contracts.sh` 전부 통과 |
+
+3번이 핵심이었다. 분류 문장이 「solid colors, geometric shapes on a plain background」인데
+그대로 생긴 이미지를 0.9992 로 골랐다 — **모델이 실제로 분류하고 있다.**
+
+### 7.1 측정이 계획을 바꾼 지점
+
+**① 메모리 걱정은 과했다**
+
+「CLIP ViT-L/14 1.7GB」는 **디스크 크기**였다. 실제 RSS 는 **412MB** 다 —
+safetensors 를 mmap 으로 읽어 가중치가 페이지 캐시에 남기 때문이다.
+
+그래서 §3 의 「모델을 안 바꾼다」가 더 분명해졌다. 정확도 88% 를 지키면서
+dev 한도를 1500M **에서 1G 로 오히려 내렸다.**
+
+**② 기동 시 워밍업이 없었다**
+
+Dockerfile 주석은 「뜰 때 한 번 올려둔다」고 적었지만 그런 코드가 없었다.
+20분을 띄워 둬도 `loaded:false`·메모리 42MB·캐시 0B 였다.
+
+지연 적재에는 이유가 있다(`tagger()` 주석 — 「뜰 때 올리면 모델이 없을 때 서버가 아예 못 뜬다」).
+그 성질을 지키려고 **별도 스레드**에서 올린다. 실패하면 삼키고 원래대로 첫 요청이 올린다.
+
+없으면 첫 `/analyze` 가 다운로드까지 떠안는데, 그 요청은 BE 가 **2분 리스**로 집은 잡이다.
+다운로드가 리스를 넘기면 **잡이 다시 잡혀 같은 다운로드를 또 한다.** 실측 첫 적재가
+152초였으니 실제로 일어난다.
+
+**③ 캐시 볼륨이 선언만 있고 없었다**
+
+`HF_HOME=/models` 는 있는데 compose 에 볼륨이 없었다. 붙이고 나니 재시작 적재가
+**152초 → 10초**가 됐다.
+
+### 7.2 바뀐 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `05_ML/Dockerfile` | `coaching`·`generation`·`storage.py` COPY 추가 — **이게 없어 이미지가 안 떴다** |
+| `05_ML/app.py` | 백그라운드 워밍업(`lifespan`) |
+| `06_Infra/docker-compose.yml` | `modelcache` 볼륨, `MODEL_BACKEND` 기본값 `clip` |
+| `06_Infra/docker-compose.dev.yml` | 메모리 1500M → **1G** (실측 근거) |
+| `06_Infra/scripts/lib.sh` | `ml` 을 `CHECK_SERVICES` → `APP_SERVICES` |
+| `06_Infra/.env.example` | `AI_ANALYSIS_ENABLED=true`, `ML_BACKEND` 안내를 실측으로 |
+
+### 7.3 서버에서 남은 일
+
+배포 전에 **서버 `.env` 를 고쳐야 한다.** `.env.example` 은 새로 세울 때의 본일 뿐이다.
+
+```bash
+cd /srv/a302/dev
+grep -n 'AI_ANALYSIS_ENABLED\|ML_BACKEND' .env     # 현재 값 확인
+# AI_ANALYSIS_ENABLED=true 로 바꾼다. ML_BACKEND 는 없으면 기본값 clip 이 쓰인다
+```
+
+그다음 배포하면 `ml` 이 처음으로 서버에 뜬다. **첫 기동은 1.6GB 다운로드로 몇 분 걸린다** —
+health-check 는 `ml` 을 「포트 미노출 — 상태만 확인」으로 다루므로 컨테이너가 살아 있기만
+하면 통과한다. 모델 적재는 그 뒤 백그라운드로 끝난다.
+
+### 7.4 남은 한계
+
+| 항목 | 현재 |
+| --- | --- |
+| 유해 판정 | `engine=clip` 에는 판정기가 없다. `moderation.status` 가 늘 `failed`·`review` 다. **게이트로 쓰면 모든 작품이 공개 보류가 된다** |
+| 하위 태그 | `free_tags` 가 빈 배열이다. VLM 이 하는 일이라 `engine=hybrid` + GPU 가 필요하다 |
+| 프론트 표시 | `GET /api/works/{id}/analysis` 는 있는데 **프론트가 안 부른다.** 태그가 화면에 안 나온다 |
+| prod | `MODEL_BACKEND` 기본값이 `clip` 이라 prod 도 켜진다. 메모리를 한 벌만 쓰려면 prod `.env` 에 `ML_BACKEND=mock` 을 둔다 |

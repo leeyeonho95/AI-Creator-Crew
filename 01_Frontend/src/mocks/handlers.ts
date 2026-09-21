@@ -407,6 +407,25 @@ export const handlers = [
     return HttpResponse.json({ donePairs: s.picks.length })
   }),
 
+  /* 온체인 잔액. 스튜디오의 문·비용 패널·생성 게이트가 이 값 하나를 본다.
+   *
+   * 실서버는 `balance` 가 체인 값이고 `held` 가 생성 중 잡아둔 합계다. 목은 홀드 시점에
+   * 이미 `mockBalance` 를 빼므로 held 를 0 으로 둔다 — 두 번 빼면 화면이 어긋난다.
+   *
+   * `provider: 'none'` + `balance: null` 이 「지갑 미연결」이다. 그 화면을 보려면
+   * 아래 두 줄을 바꾼다. 0 으로 두면 「토큰 부족」이 되어 다른 안내가 뜬다 */
+  http.get(url('/tokens/balance'), () =>
+    HttpResponse.json({
+      data: {
+        balance: mockBalance,
+        held: 0,
+        available: mockBalance,
+        provider: 'chain',
+        asOf: new Date().toISOString(),
+      },
+    }),
+  ),
+
   /* ── 스튜디오 ─────────────────────────────────────────── */
 
   http.get(url('/studio/models'), () =>

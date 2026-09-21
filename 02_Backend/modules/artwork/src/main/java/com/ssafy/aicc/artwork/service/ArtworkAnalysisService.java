@@ -1,8 +1,11 @@
 package com.ssafy.aicc.artwork.service;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -10,10 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.domain.AiAnalysisJob;
 import com.ssafy.aicc.artwork.domain.AiAnalysisJobStatus;
+import com.ssafy.aicc.artwork.domain.AiAnalysisJobTag;
 import com.ssafy.aicc.artwork.domain.Artwork;
 import com.ssafy.aicc.artwork.domain.ArtworkStatus;
 import com.ssafy.aicc.artwork.error.ArtworkErrorCode;
 import com.ssafy.aicc.artwork.repository.AiAnalysisJobRepository;
+import com.ssafy.aicc.artwork.repository.AiAnalysisJobTagRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkTagRepository;
 import com.ssafy.aicc.artwork.web.dto.WorkAnalysisResponse;
@@ -25,14 +30,19 @@ public class ArtworkAnalysisService {
 	private final ArtworkRepository artworks;
 	private final AiAnalysisJobRepository jobs;
 	private final ArtworkTagRepository artworkTags;
+	private final AiAnalysisJobTagRepository jobTags;
 	private final boolean analysisEnabled;
 
+	/** 대표 화풍 변경 가능 횟수. 무제한이면 레이팅 세탁에 쓰인다(명세 §8.5). */
+	private static final int STYLE_CHANGE_LIMIT = 1;
+
 	public ArtworkAnalysisService(ArtworkRepository artworks, AiAnalysisJobRepository jobs,
-			ArtworkTagRepository artworkTags,
+			ArtworkTagRepository artworkTags, AiAnalysisJobTagRepository jobTags,
 			@Value("${aicc.ai.enabled:false}") boolean analysisEnabled) {
 		this.artworks = artworks;
 		this.jobs = jobs;
 		this.artworkTags = artworkTags;
+		this.jobTags = jobTags;
 		this.analysisEnabled = analysisEnabled;
 	}
 
@@ -84,6 +94,72 @@ public class ArtworkAnalysisService {
 				job.getRevision(), job.getTaggingStatus() == null ? null : job.getTaggingStatus().name(),
 				job.getModerationDecision() == null ? null : job.getModerationDecision().name(),
 				artwork.getStatus() == ArtworkStatus.ANALYSIS_PENDING && job.getStatus() == AiAnalysisJobStatus.FAILED,
-				job.getUpdatedAt(), tags);
+				job.getUpdatedAt(), tags, classification(job, tags));
+	}
+
+	/**
+	 * 등록 화면이 읽는 블록을 만든다.
+	 *
+	 * <p>대표 화풍의 확신도는 <b>적용된 태그가 아니라 분석 잡의 결과</b>에서 온다.
+	 * {@code artwork_tags} 에는 확신도를 안 적기 때문이다 — 사용자가 직접 고친 태그와
+	 * AI 가 붙인 태그가 같은 표에 섞이는데, 사람이 고른 것에 확신도를 붙일 수 없다.
+	 *
+	 * <p>분석이 아직 안 끝났으면 {@code tags} 가 비어 있고 여기서도 {@code primary} 가
+	 * null 이 된다. 화면은 그것을 「AI 가 판단하지 못함」으로 읽고 사용자에게 직접 고르게 한다 —
+	 * <b>폴링 중인 상태와 모양이 같아도 된다.</b> 끝났는지는 {@code jobStatus} 로 본다.
+	 */
+	private WorkAnalysisResponse.Classification classification(
+			AiAnalysisJob job, List<WorkAnalysisResponse.AppliedTag> tags) {
+		Map<String, BigDecimal> confidences = jobTags.findAllByAnalysisJobId(job.getId()).stream()
+				.collect(Collectors.toMap(
+						tag -> tag.getTag().getCode(), AiAnalysisJobTag::getConfidence,
+						(first, second) -> first));
+
+		WorkAnalysisResponse.Classification.StyleGuess primary = tags.stream()
+				.filter(WorkAnalysisResponse.AppliedTag::primaryStyle)
+				.findFirst()
+				.map(tag -> new WorkAnalysisResponse.Classification.StyleGuess(
+						tag.code(),
+						// 사용자가 직접 고른 대표 화풍은 잡에 없다. 그때는 1.0 - 우리가 아는 한 확실하다.
+						confidences.getOrDefault(tag.code(), BigDecimal.ONE).doubleValue()))
+				.orElse(null);
+
+		List<String> secondary = tags.stream()
+				.filter(tag -> !tag.primaryStyle())
+				.map(WorkAnalysisResponse.AppliedTag::code)
+				.toList();
+		List<String> names = tags.stream()
+				.map(WorkAnalysisResponse.AppliedTag::name)
+				.toList();
+
+		return new WorkAnalysisResponse.Classification(
+				primary,
+				// 대표 외 후보 화풍을 저장하지 않는다. 화면은 빈 배열을 「서버가 확신함」으로 읽는다.
+				List.of(),
+				secondary,
+				names,
+				safety(job),
+				// 변경 횟수를 세는 컬럼이 없다. 1 로 두면 화면이 「한 번 바꿀 수 있다」로 그린다.
+				STYLE_CHANGE_LIMIT);
+	}
+
+	/**
+	 * 유해 판정.
+	 *
+	 * <p><b>지금은 사실상 늘 {@code review} 다.</b> `engine=clip` 에는 판정기가 없어
+	 * ML 이 {@code moderation.status=failed} · {@code decision=review} 를 돌려준다.
+	 * 이 값을 <b>공개 여부의 게이트로 쓰면 모든 작품이 보류된다</b> — 화면에 보여주기만 한다.
+	 */
+	private static WorkAnalysisResponse.Classification.Safety safety(AiAnalysisJob job) {
+		if (job.getModerationDecision() == null) {
+			return new WorkAnalysisResponse.Classification.Safety("review", "분석 전입니다.");
+		}
+		String verdict = switch (job.getModerationDecision().name()) {
+			case "PASS", "APPROVED" -> "pass";
+			case "BLOCK", "REJECTED" -> "block";
+			default -> "review";
+		};
+		return new WorkAnalysisResponse.Classification.Safety(
+				verdict, "review".equals(verdict) ? "사람 확인이 필요합니다." : null);
 	}
 }
