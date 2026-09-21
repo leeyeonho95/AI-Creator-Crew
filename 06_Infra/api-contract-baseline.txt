@@ -60,7 +60,7 @@
 # ── 스튜디오 — 생성 외 (studio_generate_jobs·ai_analysis_jobs 는 이미 있다) ──
 /api/studio/upload
 /api/studio/classify
-/api/studio/creations
+# /api/studio/creations — 2026-09-21 구현됨. 남은 다섯 줄과 달리 테이블이 이미 있었다
 /api/studio/jobs/{}/settle
 /api/studio/works/{}/classification
 /api/studio/works/{}/submit

@@ -527,7 +527,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | POST | `/api/studio/generate` | USER + CSRF | 모델, prompt, negative prompt, 비율, 해상도 → `202` job |
 | GET | `/api/studio/jobs/{jobId}` | USER | 생성 job의 `queued/running/done/failed` 상태 |
 | POST | `/api/studio/upload` | USER + CSRF | `multipart/form-data` 파일 업로드 → 작품 초안 |
-| GET | `/api/studio/creations` | USER | 오늘 생성·업로드한 작품 초안 |
+| GET | `/api/studio/creations` | USER | 오늘(KST) 생성한 작품. 파일 업로드분은 아직 포함하지 않는다 |
 | GET | `/api/studio/works/{workId}/classification` | 소유자 | AI 스타일·태그·안전성 분류 결과 |
 | POST | `/api/studio/works/{workId}/submit` | 소유자 + CSRF | 작품 출품 |
 

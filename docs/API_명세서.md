@@ -212,13 +212,22 @@ GPU 워커가 꺼내 그림을 그리고 `gpu_result_queue`로 돌려준다. 계
 | 구현 | GET | `/api/studio/models` | USER | 고를 수 있는 모델. `studio_models` 시드가 정본 |
 | 구현 | POST | `/api/studio/generate` | USER + CSRF | `{modelId, prompt, negativePrompt, aspect, resolution}` → `202` + `jobId` |
 | 구현 | GET | `/api/studio/jobs/{jobId}` | 소유자 | 2초 간격 폴링. **남의 job은 `404`** — `403`이면 그 id가 있다는 사실이 샌다 |
+| 구현 | GET | `/api/studio/creations` | USER | **오늘(KST) 만든** 그림 목록. **배열 하나**로 나간다 — 화면 스키마에 커서 칸이 없다 |
 | 예정 | POST | `/api/studio/jobs/{jobId}/settle` | 소유자 + CSRF | 생성 후 토큰 정산 |
 | 예정 | POST | `/api/studio/upload` · `/classify` · `/works/{id}/classification` · `/works/{id}/submit` | USER + CSRF | 생성물 등록 흐름 |
-| 예정 | GET | `/api/studio/creations` | USER | 내 생성 목록 |
 
 `generate`는 **토큰을 잡아두기만 하고 차감은 결과가 온 뒤에 한다.** 먼저 태우면
 실패했을 때 돌려줄 방법이 없다. 데드라인은 **90초**이고 FE 폴링 상한(120초)보다
 반드시 짧아야 한다 — 넘기면 리퍼가 홀드를 푼다.
+
+`creations` 는 **오늘(KST) 만든 것만** 준다. 경계는 투표의 「오늘」(`PlayService`)과 같은
+KST 자정이다 — 한 화면에서 어제 만든 그림과 오늘 받은 토큰의 기준일이 다르면 설명할 수 없다.
+
+`creations` 의 `submitted` 는 **`artworks.hidden` 의 반대**다. 생성 성공 시
+`StudioGeneratedArtworkAdapter` 가 작품을 만들면서 곧바로 숨긴다 — 출품 전에 공개해 두면
+`GET /api/works/{id}/download` 가 permitAll 이라 순차 id 를 찍어 본 제3자가 원본을 가져간다.
+작품이 지워진 잡(`artwork_id` 가 `ON DELETE SET NULL` 로 비워진 것)은 목록에서 뺀다.
+내보내면 `workId` 가 null 이 되어 화면이 **목록 전체를** 버린다.
 
 치수·스텝·cfg는 보내지 않는다. `modelId`·`aspect`·`resolution`만 주면 AI 서버의
 레지스트리가 정한다. 표가 두 곳에 있으면 한쪽만 고쳤을 때 티가 안 난다.
