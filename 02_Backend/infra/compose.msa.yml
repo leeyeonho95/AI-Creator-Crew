@@ -1,0 +1,62 @@
+name: aicc-msa-local
+
+services:
+  identity-service:
+    image: aicc/identity-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: identity-service
+        SERVICE_PORT: 8081
+    ports:
+      - "${IDENTITY_HOST_PORT:-8081}:8081"
+    restart: unless-stopped
+
+  artwork-service:
+    image: aicc/artwork-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: artwork-service
+        SERVICE_PORT: 8082
+    ports:
+      - "${ARTWORK_HOST_PORT:-8082}:8082"
+    restart: unless-stopped
+
+  evaluation-service:
+    image: aicc/evaluation-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: evaluation-service
+        SERVICE_PORT: 8083
+    ports:
+      - "${EVALUATION_HOST_PORT:-8083}:8083"
+    restart: unless-stopped
+
+  blockchain-service:
+    image: aicc/blockchain-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: blockchain-service
+        SERVICE_PORT: 8084
+    ports:
+      - "${BLOCKCHAIN_HOST_PORT:-8084}:8084"
+    restart: unless-stopped
+
+  studio-service:
+    image: aicc/studio-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: studio-service
+        SERVICE_PORT: 8085
+    ports:
+      - "${STUDIO_HOST_PORT:-8085}:8085"
+    restart: unless-stopped

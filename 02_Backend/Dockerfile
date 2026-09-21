@@ -28,6 +28,11 @@ COPY modules/artwork/build.gradle    modules/artwork/build.gradle
 COPY modules/evaluation/build.gradle modules/evaluation/build.gradle
 COPY modules/blockchain/build.gradle modules/blockchain/build.gradle
 COPY modules/studio/build.gradle     modules/studio/build.gradle
+COPY services/identity-service/build.gradle   services/identity-service/build.gradle
+COPY services/artwork-service/build.gradle    services/artwork-service/build.gradle
+COPY services/evaluation-service/build.gradle services/evaluation-service/build.gradle
+COPY services/blockchain-service/build.gradle services/blockchain-service/build.gradle
+COPY services/studio-service/build.gradle     services/studio-service/build.gradle
 
 RUN chmod +x gradlew \
     && ./gradlew :app:dependencies --no-daemon --console=plain > /dev/null
@@ -35,7 +40,7 @@ RUN chmod +x gradlew \
 COPY . .
 
 # chmod 를 여기서 한 번 더 한다.
-# 위 12단계에서 실행권한을 줬지만 COPY . . 가 원본 모드로 덮어쓴다.
+# 위 의존성 단계에서 실행권한을 줬지만 COPY . . 가 원본 모드로 덮어쓴다.
 # gradlew 는 윈도우에서 커밋돼 저장소에 100644 로 들어가 있었고,
 # 리눅스에서 빌드하면 여기서 "/bin/sh: ./gradlew: Permission denied" 가 났다.
 # git 쪽도 100755 로 고쳤지만, 누가 다시 644 로 올려도 빌드가 깨지지 않게 둔다.

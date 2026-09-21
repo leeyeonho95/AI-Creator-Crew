@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1
+
+# 하나의 Dockerfile로 서비스별 이미지를 만든다.
+# 예: docker build --build-arg SERVICE_NAME=identity-service
+#                    --build-arg SERVICE_PORT=8081 -f Dockerfile.service .
+FROM eclipse-temurin:21-jdk-alpine AS build
+WORKDIR /build
+
+ARG SERVICE_NAME
+ARG SERVICE_PORT
+
+# 오타가 조용히 빈 산출물 경로로 이어지지 않게 허용된 서비스만 받는다.
+RUN case "${SERVICE_NAME}" in \
+      identity-service|artwork-service|evaluation-service|blockchain-service|studio-service) ;; \
+      *) echo "Unsupported SERVICE_NAME: ${SERVICE_NAME}" >&2; exit 1 ;; \
+    esac \
+    && test -n "${SERVICE_PORT}"
+
+# Gradle 의존성 레이어를 소스와 분리한다. settings.gradle에 프로젝트가 추가되면
+# 기존 모놀리스 Dockerfile과 이 목록을 함께 갱신해야 한다.
+COPY gradlew ./
+COPY gradle/ gradle/
+COPY settings.gradle build.gradle ./
+COPY app/build.gradle                         app/build.gradle
+COPY shared/common/build.gradle               shared/common/build.gradle
+COPY modules/identity/build.gradle            modules/identity/build.gradle
+COPY modules/artwork/build.gradle             modules/artwork/build.gradle
+COPY modules/evaluation/build.gradle          modules/evaluation/build.gradle
+COPY modules/blockchain/build.gradle          modules/blockchain/build.gradle
+COPY modules/studio/build.gradle              modules/studio/build.gradle
+COPY services/identity-service/build.gradle   services/identity-service/build.gradle
+COPY services/artwork-service/build.gradle    services/artwork-service/build.gradle
+COPY services/evaluation-service/build.gradle services/evaluation-service/build.gradle
+COPY services/blockchain-service/build.gradle services/blockchain-service/build.gradle
+COPY services/studio-service/build.gradle     services/studio-service/build.gradle
+
+RUN chmod +x gradlew \
+    && ./gradlew ":services:${SERVICE_NAME}:dependencies" --no-daemon --console=plain > /dev/null
+
+COPY . .
+
+# 테스트는 CI의 별도 단계에서 실행한다. 이미지 빌드는 해당 서비스 산출물만 만든다.
+RUN chmod +x gradlew \
+    && ./gradlew ":services:${SERVICE_NAME}:bootJar" --no-daemon --console=plain -x test
+
+FROM eclipse-temurin:21-jre-alpine
+
+ARG SERVICE_NAME
+ARG SERVICE_PORT
+
+RUN addgroup -S app && adduser -S -G app app
+
+WORKDIR /app
+COPY --from=build --chown=app:app /build/services/${SERVICE_NAME}/build/libs/*.jar app.jar
+
+ENV SERVER_PORT=${SERVICE_PORT}
+
+USER app
+EXPOSE ${SERVICE_PORT}
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=5 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${SERVER_PORT}/actuator/health" || exit 1
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

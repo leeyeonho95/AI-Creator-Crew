@@ -2,6 +2,35 @@
 
 이 Compose 구성은 AICC 로컬 개발에 사용하는 PostgreSQL, Redis와 MinIO를 실행한다. 애플리케이션 자동화 테스트가 만드는 임시 Testcontainers와 별개이며, named volume을 사용하므로 컨테이너를 다시 만들어도 로컬 데이터가 유지된다.
 
+## MSA 서비스 골격 실행
+
+`compose.msa.yml`은 MSA 전환 중인 다섯 Spring Boot 서비스를 각각 별도 이미지와 컨테이너로 실행한다. 현재는 health와 공통 오류 응답만 제공하며 실제 업무 API는 기존 `app`에서 서비스별로 순차 이동한다.
+
+```powershell
+cd C:\workspace\S15P21A302\02_Backend\infra
+Copy-Item .env.example .env
+docker compose -f compose.msa.yml up -d --build
+docker compose -f compose.msa.yml ps
+```
+
+| 서비스 | 로컬 주소 | 컨테이너 내부 포트 |
+| --- | --- | --- |
+| Identity | `http://localhost:8081/actuator/health` | `8081` |
+| Artwork | `http://localhost:8082/actuator/health` | `8082` |
+| Evaluation | `http://localhost:8083/actuator/health` | `8083` |
+| Blockchain | `http://localhost:8084/actuator/health` | `8084` |
+| Studio | `http://localhost:8085/actuator/health` | `8085` |
+
+로컬 host port가 이미 사용 중이면 `.env`의 `*_HOST_PORT`만 바꾼다. 컨테이너 내부 포트와 Infra에 전달할 서비스 포트는 바꾸지 않는다.
+
+종료할 때는 다음 명령을 사용한다.
+
+```powershell
+docker compose -f compose.msa.yml down
+```
+
+`compose.msa.yml`은 현재 서비스 실행 경계 검증용이다. PostgreSQL·Redis·MinIO는 기존 `compose.yml`로 별도 실행하며, 업무 모듈을 서비스로 옮길 때 필요한 데이터 계층 환경변수와 내부 network를 단계별로 연결한다.
+
 ## 최초 실행
 
 PowerShell에서 예시 환경 파일을 복사한 뒤 필요한 로컬 값으로 변경한다.
