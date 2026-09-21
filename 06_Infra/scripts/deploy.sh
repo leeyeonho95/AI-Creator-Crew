@@ -128,6 +128,11 @@ compose_deploy up -d --no-deps $BASE_SERVICES
 log 'MinIO 버킷 확인'
 compose_deploy --profile init run --rm -T minio-init
 
+# GPU 워커 계정과 권한. minio-init 과 같은 이유로 profiles 에 묶여 있다.
+# add_user 는 이미 있으면 실패하므로 change_password 로 떨어진다 — 여러 번 돌려도 안전하다.
+log 'GPU 워커 계정 확인'
+compose_deploy --profile init run --rm -T rabbitmq-init
+
 # .env 가 바뀌었을 때, 이번에 교체하지 않은 앱 컨테이너도 새 값으로 다시 만든다.
 # 인자로 "방금 교체한 서비스 목록"을 받아 중복 재생성을 피한다.
 apply_env_to_stale() {

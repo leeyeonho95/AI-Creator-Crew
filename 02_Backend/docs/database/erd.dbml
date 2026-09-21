@@ -16,7 +16,10 @@ Enum user_status {
 
 Enum artwork_status {
   UPLOAD_PENDING
+  ANALYSIS_PENDING
   ACTIVE
+  REVIEW_NEEDED
+  REJECTED
   UPLOAD_EXPIRED
   WITHDRAWN
 }
@@ -24,6 +27,7 @@ Enum artwork_status {
 Enum ai_job_status {
   QUEUED
   RUNNING
+  RETRY_WAIT
   SUCCEEDED
   FAILED
 }
@@ -165,6 +169,7 @@ Table artworks {
   upload_expires_at timestamptz [not null]
   upload_completed_at timestamptz
   primary_style_override_count smallint [not null, default: 0]
+  declared_style_tag_id bigint
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
@@ -195,6 +200,8 @@ Table tags {
   code varchar(100) [not null]
   display_name varchar(100) [not null]
   sort_order int
+  parent_id bigint
+  taxonomy_version varchar(50)
   active boolean [not null, default: true]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -209,9 +216,18 @@ Table ai_analysis_jobs {
   artwork_id bigint [not null]
   revision int [not null]
   status ai_job_status [not null, default: 'QUEUED']
-  taxonomy_version varchar(50) [not null]
-  model_version varchar(100)
   request_id uuid [not null, unique]
+  schema_version varchar(20)
+  taxonomy_version varchar(50)
+  tagging_status varchar(20)
+  tagging_error varchar(500)
+  moderation_status varchar(20)
+  moderation_decision varchar(20)
+  tagger_model varchar(150)
+  moderator_model varchar(150)
+  mock_result boolean
+  elapsed_ms int
+  response_payload jsonb
   attempt_count int [not null, default: 0]
   next_retry_at timestamptz
   lease_until timestamptz
@@ -221,10 +237,25 @@ Table ai_analysis_jobs {
   started_at timestamptz
   completed_at timestamptz
   updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
   indexes {
     (artwork_id, revision) [unique, name: 'uk_analysis_artwork_revision']
     (status, next_retry_at)
   }
+}
+
+Table ai_analysis_job_tags {
+  analysis_job_id bigint [not null]
+  tag_id bigint [not null]
+  axis varchar(20) [not null, note: 'STYLE, SUBJECT, MOOD']
+  parent_tag_id bigint
+  confidence decimal(5,4) [not null]
+  created_at timestamptz [not null]
+  indexes {
+    (analysis_job_id, tag_id) [pk]
+    (tag_id, analysis_job_id)
+  }
+  Note: '특정 분석 revision의 원본 닫힌 vocabulary 결과. 현재 서비스에 적용된 Tag는 artwork_tags가 표현한다.'
 }
 
 Table artwork_tags {
@@ -468,8 +499,13 @@ Table blockchain_transaction_attempts {
 
 Ref: auth_identities.user_id - users.id
 Ref: artworks.creator_id > users.id
+Ref: artworks.declared_style_tag_id > tags.id
 Ref: artwork_generation_metadata.artwork_id - artworks.id
 Ref: ai_analysis_jobs.artwork_id > artworks.id
+Ref: ai_analysis_job_tags.analysis_job_id > ai_analysis_jobs.id
+Ref: ai_analysis_job_tags.tag_id > tags.id
+Ref: ai_analysis_job_tags.parent_tag_id > tags.id
+Ref: tags.parent_id > tags.id
 Ref: artwork_tags.artwork_id > artworks.id
 Ref: artwork_tags.tag_id > tags.id
 Ref: topics.created_by > users.id

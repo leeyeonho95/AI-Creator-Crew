@@ -61,6 +61,16 @@ describe('§6.4 · §6.6 집계 규칙', () => {
     expect(differs).toBe(true)
   })
 
+  /* 화면에서 레이팅 열이 사라져 DOM 으로는 못 본다.
+     「3전 3승 100%」가 1등이 되면 안 된다는 규칙이라 값 쪽에서 계속 지킨다 */
+  it('작품 랭킹은 레이팅 내림차순이다', () => {
+    const rows = rankWorks(null)
+    expect(rows.length).toBeGreaterThan(5)
+    for (let i = 1; i < rows.length; i++) {
+      expect(rows[i - 1]!.rating).toBeGreaterThanOrEqual(rows[i]!.rating)
+    }
+  })
+
   it('창작자 랭킹은 점수 내림차순이다', () => {
     const rows = rankCreators(null)
     for (let i = 1; i < rows.length; i++) {
@@ -98,33 +108,42 @@ describe('§6.4 · §6.6 집계 규칙', () => {
 })
 
 describe('SC-17 랭킹 화면', () => {
-  it('상위 3작만 액자, 나머지는 표', async () => {
+  it('상위 3작은 시상대, 4위부터는 칸을 맞춘 목록이다', async () => {
     renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
-    await screen.findByRole('table', {}, { timeout: 4000 })
+    const works = await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getAllByRole('row').length).toBeGreaterThan(3)
+    // 시상대 3 + 그 아래 목록
+    expect(works.length).toBeGreaterThan(3)
+    // 등수는 1위부터 빠짐없이 이어진다 — 목록이 순서를 안 뒤집는다
+    const ranks = works.map((img) => Number(img.getAttribute('alt')!.replace('위 작품', '')))
+    expect(ranks).toEqual(ranks.map((_, i) => i + 1))
+
+    /* **세는 값은 정렬 기준만 남긴다.** 누적은 레이팅으로 줄을 세우므로
+       레이팅·경기·승률이 그 근거다 */
+    expect(screen.getByText('레이팅')).toBeInTheDocument()
+    expect(screen.queryByText('창작자 랭킹')).toBeNull()
+
+    /* 창작자와 티어는 **한 줄 안에 있다.** 넓은 화면에서 작품 이름 칸이
+       912px 를 먹고 안에 글자가 60px 이던 것을 이걸로 채웠다. 서버가 이미
+       한 줄에 실어 보내는 값이다(`RankedWorkResponse`) */
+    expect(screen.getByText('티어')).toBeInTheDocument()
+    expect(screen.getAllByText('오후네시').length).toBeGreaterThan(0)
   })
 
-  it('승률 열은 있지만 정렬은 레이팅으로 한다', async () => {
+  /* 단상은 그림 한 장이고 액자를 그 위에 얹는다. **줄은 한 벌만 그린다** —
+     좁은 화면용을 따로 두면 위 세 작품의 `<img>` 가 문서에 두 번 들어간다 */
+  it('시상대 그림 위에 1·2·3 위가 한 번씩만 올라간다', async () => {
     renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
-    const table = await screen.findByRole('table', {}, { timeout: 4000 })
-    expect(within(table).getByText('승률')).toBeInTheDocument()
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
-    const ratings = within(table)
-      .getAllByRole('row')
-      .slice(1)
-      .map((tr) => Number(within(tr).getAllByRole('cell')[3]!.textContent!.replace(/,/g, '')))
-
-    expect(ratings.length).toBeGreaterThan(5)
-    for (let i = 1; i < ratings.length; i++) {
-      expect(ratings[i - 1]!).toBeGreaterThanOrEqual(ratings[i]!)
+    for (const rank of [1, 2, 3]) {
+      expect(screen.getAllByAltText(`${rank}위 작품`)).toHaveLength(1)
     }
   })
 
   it('「전체」가 없다 — 스타일이 항상 하나 골라져 있다', async () => {
     renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
-    await screen.findByRole('table', {}, { timeout: 4000 })
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
     expect(screen.queryByRole('button', { name: '전체' })).toBeNull()
     // 주소에 아무것도 없이 들어와도 첫 스타일이 눌려 있다
@@ -134,30 +153,32 @@ describe('SC-17 랭킹 화면', () => {
   it('스타일을 고르면 주소에 남는다 — 링크로 넘길 수 있어야 한다', async () => {
     const user = userEvent.setup()
     const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
-    await screen.findByRole('table', {}, { timeout: 4000 })
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
-    await user.click(screen.getByRole('button', { name: '사이버·SF' }))
-    expect(router.state.location.search).toBe('?style=7')
+    await user.click(screen.getByRole('button', { name: '그래픽' }))
+    expect(router.state.location.search).toBe('?style=6')
   })
 
   it('고른 스타일을 다시 눌러도 해제되지 않는다 — 빈 상태가 없는 필터다', async () => {
     const user = userEvent.setup()
     const { router } = renderWithProviders(<RankWorksPage />, { route: '/rank/total?style=3' })
-    await screen.findByRole('table', {}, { timeout: 4000 })
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
-    await user.click(screen.getByRole('button', { name: '애니메이션풍' }))
+    await user.click(screen.getByRole('button', { name: '일러스트' }))
     expect(router.state.location.search).toBe('?style=3')
   })
 
   it('주소에 없는 스타일 id 가 박혀 있어도 첫 스타일로 흘려보낸다', async () => {
     renderWithProviders(<RankWorksPage />, { route: '/rank/total?style=999' })
-    await screen.findByRole('table', {}, { timeout: 4000 })
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
 
     expect(screen.getByRole('button', { name: '사실적' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('내 위치는 변화량을 등수보다 앞에 둔다', async () => {
-    renderWithProviders(<RankWorksPage />, { route: '/rank/total' })
+    // 첫 스타일의 내 최고작은 이번 주에 막 올라온 것이라 변화량이 없다.
+    // 순서를 보는 테스트라 변화량이 있는 스타일로 연다
+    renderWithProviders(<RankWorksPage />, { route: '/rank/total?style=2' })
     // 화면 아래에 띄우면 1~3위 액자의 이름과 레이팅을 덮는다.
     // 지금은 도구막대 오른쪽 끝에 앉는다 — 좁아서 제목으로 설명을 넘겼다
     const link = await screen.findByTitle(/내 작품 중 최고/, {}, { timeout: 4000 })
@@ -181,9 +202,11 @@ describe('SC-17 랭킹 화면', () => {
     expect(monthly).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: '누적' })).not.toHaveAttribute('aria-current')
 
-    // 표 열이 레이팅이 아니라 표 수다
-    expect(await screen.findByText('표', {}, { timeout: 4000 })).toBeInTheDocument()
-    expect(screen.queryByText('레이팅')).toBeNull()
+    // 누적과 같은 모양이다 — 작품과 등수만
+    await screen.findAllByAltText(/위 작품$/, {}, { timeout: 4000 })
+    expect(screen.queryByRole('table')).toBeNull()
+    // 어느 달인지가 제목 옆에 붙는다
+    expect(screen.getByText(/\d{4}년 \d{1,2}월/)).toBeInTheDocument()
   })
 
   /* 내 위치는 **누적에만** 붙는다. /rank/me 가 누적 레이팅 순위라

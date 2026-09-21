@@ -47,6 +47,15 @@ class ArtworkUploadApiTests {
 	@Autowired
 	private JdbcClient jdbcClient;
 
+	/**
+	 * 이 클래스는 @Transactional 이라 MockMvc 호출이 테스트 트랜잭션에 합류한다.
+	 * JPA 변경은 영속성 컨텍스트에만 있고, **raw SQL 은 그걸 못 본다** —
+	 * Hibernate 는 JPQL 앞에서는 자동 flush 하지만 JdbcClient 앞에서는 하지 않는다.
+	 * DB 행을 직접 확인하기 전에 flush 가 필요하다.
+	 */
+	@Autowired
+	private jakarta.persistence.EntityManager entityManager;
+
 	@MockitoBean
 	private ArtworkObjectStorage objectStorage;
 
@@ -97,8 +106,18 @@ class ArtworkUploadApiTests {
 				.andExpect(jsonPath("$.data.upload.requiredHeaders.Content-Type").value("image/png"));
 	}
 
+	/**
+	 * upload-complete 는 더 이상 ACTIVE 로 끝나지 않는다.
+	 *
+	 * V11 에서 AI 분석이 들어오면서 흐름이 한 단계 늘었다 (api-specification.md 4.3):
+	 *   UPLOAD_PENDING → upload-complete → ANALYSIS_PENDING + ai_analysis_jobs.QUEUED
+	 *                  → 워커가 선점 → FastAPI /analyze → 판정에 따라 ACTIVE·REVIEW_NEEDED·REJECTED
+	 *
+	 * 이 응답은 **분석 완료를 뜻하지 않는다.** 설계가 Job 을 같은 DB 트랜잭션에서
+	 * 만든다고 못박았으므로 그것도 같이 본다 — 상태만 보면 Job 생성이 빠져도 통과한다.
+	 */
 	@Test
-	void verifiesStoredImageAndActivatesOwnedWork() throws Exception {
+	void verifiesStoredImageAndQueuesAnalysis() throws Exception {
 		long userId = jdbcClient.sql("INSERT INTO users (nickname) VALUES ('complete-u') RETURNING id")
 				.query(Long.class)
 				.single();
@@ -128,15 +147,26 @@ class ArtworkUploadApiTests {
 					.with(csrf()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.workId").value(String.valueOf(workId)))
-				.andExpect(jsonPath("$.data.status").value("ACTIVE"))
+				.andExpect(jsonPath("$.data.status").value("ANALYSIS_PENDING"))
 				.andExpect(jsonPath("$.data.width").value(1024))
 				.andExpect(jsonPath("$.data.height").value(1200));
+
+		entityManager.flush();
 
 		String status = jdbcClient.sql("SELECT status FROM artworks WHERE id = :workId")
 				.param("workId", workId)
 				.query(String.class)
 				.single();
-		org.assertj.core.api.Assertions.assertThat(status).isEqualTo("ACTIVE");
+		org.assertj.core.api.Assertions.assertThat(status).isEqualTo("ANALYSIS_PENDING");
+
+		Integer queued = jdbcClient.sql("""
+				SELECT count(*) FROM ai_analysis_jobs
+				WHERE artwork_id = :workId AND status = 'QUEUED'
+				""")
+				.param("workId", workId)
+				.query(Integer.class)
+				.single();
+		org.assertj.core.api.Assertions.assertThat(queued).isOne();
 	}
 
 	private byte[] png(int width, int height) throws Exception {

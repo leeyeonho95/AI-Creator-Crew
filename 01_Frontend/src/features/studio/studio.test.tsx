@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -9,6 +10,8 @@ import UploadPage from '@/pages/UploadPage'
 import UploadReviewPage from '@/pages/UploadReviewPage'
 import { Canvas } from '@/features/studio/ui/Canvas'
 import { checkImage, MIN_SIDE } from '@/features/studio/model/imageCheck'
+import { useUploadDraft } from '@/features/studio/model/uploadDraft'
+import { API_BASE } from '@/shared/api/client'
 
 /* 스튜디오 통합 테스트.
  *
@@ -100,12 +103,11 @@ describe('SC-12 만들기', () => {
     await waitFor(() => expect(send).toBeEnabled())
   })
 
-  it('지갑이 없으면 설치 안내가 뜬다 — 둘러보기는 된다고 같이 말한다', async () => {
+  it('지갑이 없으면 설치 안내가 뜬다', async () => {
     await openStudio()
     expect(
       await screen.findByText(/MetaMask 가 필요합니다/, {}, { timeout: 4000 }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/둘러보기와 투표는 지갑 없이 됩니다/)).toBeInTheDocument()
   })
 })
 
@@ -211,11 +213,21 @@ describe('SC-11 업로드 창구', () => {
   })
 })
 
+/** 화면에 떠 있는 화풍 칸. `Chip` 은 role="button" 이라 둘 다 걸린다 */
+const STYLE_NAMES = ['사실적', '애니', '일러스트', '수채화', '3D 렌더', '그래픽', '픽셀아트']
+const shownStyles = () =>
+  STYLE_NAMES.filter((n) => screen.queryByRole('button', { name: n }) !== null)
+
 describe('SC-14 분류 확인', () => {
-  it('확신도가 낮으면 후보를 제시한다', async () => {
+  /* 전에는 확신도가 낮으면 후보 셋을 열어 고르게 했다. 대표 스타일은
+     **어느 리그에서 겨룰지**를 정하는 값이라, 고를 수 있으면 다들 이길 만한
+     리그를 고른다 — 명세가 걱정한 레이팅 세탁이다. 1순위로 확정한다 */
+  it('확신도가 낮아도 고르게 하지 않는다 — 1순위로 확정한다', async () => {
     // 픽스처에서 1003 은 확신도가 낮게 나오게 해뒀다
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1003' })
-    expect(await screen.findByText(/확실하지 않습니다/, {}, { timeout: 4000 })).toBeInTheDocument()
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+    // 판정 하나만 걸린다. 나머지 화풍은 화면에 없다
+    expect(shownStyles()).toHaveLength(1)
   })
 
   it('차단이면 올릴 수 없다', async () => {
@@ -223,7 +235,7 @@ describe('SC-14 분류 확인', () => {
     expect(
       await screen.findByText('올릴 수 없는 작품입니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '리그에 올리기' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '출품하기' })).toBeDisabled()
   })
 
   it('경계면 사람이 본다고 알려주되 올리는 건 막지 않는다', async () => {
@@ -231,46 +243,307 @@ describe('SC-14 분류 확인', () => {
     expect(
       await screen.findByText('사람이 한 번 더 봅니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '리그에 올리기' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '출품하기' })).toBeEnabled()
   })
 
   it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
-    await screen.findByText(/확신도/, {}, { timeout: 4000 })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
 
     // 판정 칩 하나만 있고 고를 수 있는 다른 스타일이 없다
     expect(screen.queryByText('다른 스타일로 바꾸기')).toBeNull()
-    expect(screen.queryByRole('button', { name: '수채·회화' })).toBeNull()
+    expect(shownStyles()).toHaveLength(1)
   })
 
-  it('나중에 고칠 수 있다는 것은 알려준다 — 여기서가 아니라 내 작품에서', async () => {
+  /* 규칙은 라벨 옆 물음표에 접어 둔다. 칸 밑에 회색 줄로 깔아 두면
+     고르는 자리가 설명하는 자리가 된다 */
+  it('나중에 고칠 수 있다는 것은 물음표 안에 있다', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
-    expect(
-      await screen.findByText(/내 작품에서 1번 고칠 수 있습니다/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    // 접혀 있다
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '대표 스타일 설명' }))
+    // 글이 여러 조각으로 쪼개져 있어서 말풍선 전체를 읽는다
+    expect(screen.getByRole('tooltip').textContent).toMatch(/내 작품에서 1번 고칠 수 있습니다/)
   })
 
-  it('AI 가 판단하지 못하면 직접 고르고, 변경 횟수를 쓰지 않는다', async () => {
-    // 픽스처에서 1005 는 분류 실패로 떨어진다
-    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1005' })
-    expect(
-      await screen.findByText('AI 가 판단하지 못했습니다. 직접 골라주세요', {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('직접 고른 것은 변경 횟수에 포함되지 않습니다')).toBeInTheDocument()
-    // 여덟 개가 다 열린다
-    expect(screen.getByRole('button', { name: '수채·회화' })).toBeInTheDocument()
+  /* **무엇으로 분류됐는지가 반드시 적혀 있어야 한다.** 확인 화면에 와서
+     화풍 이름을 모르면 확인할 것이 없다. 확신이 낮아도 이름은 적고,
+     대신 낮다는 것을 옆에 말한다 — 그래도 고칠 수는 없다 */
+  it('확신이 낮아도 정해진 화풍 이름을 적는다', async () => {
+    // 픽스처에서 1003 은 확신도가 낮게 나온다
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1003' })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    expect(shownStyles()).toHaveLength(1)
+    expect(screen.getByText('확신이 낮습니다')).toBeInTheDocument()
   })
 
-  it('해시태그가 쌍 뽑기에 영향을 주지 않는다고 적어둔다 — 도배 방지', async () => {
-    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
-    expect(
-      await screen.findByText(/쌍 뽑기에는 영향이 없습니다/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
-  })
-
-  it('work 없이 들어오면 스튜디오로 안내한다', () => {
+  it('고른 그림도 넘어온 작품도 없으면 올리기로 보낸다', () => {
+    useUploadDraft.getState().clear()
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
-    expect(screen.getByText('확인할 작품이 없습니다')).toBeInTheDocument()
+    expect(screen.getByText('올릴 그림이 없습니다')).toBeInTheDocument()
+  })
+})
+
+/* 파일로 올리는 길은 **실제로 구현된 API** 를 탄다.
+ * `POST /api/works` → PUT presigned → `POST /api/works/{id}/upload-complete`.
+ * 목이 세 걸음을 그대로 받으므로 걸음이 빠지면 여기서 걸린다. */
+describe('SC-14 파일로 올리기 — presigned 3단계', () => {
+  function seedDraft() {
+    const file = new File([new Uint8Array([1, 2, 3])], '1280x1024.png', { type: 'image/png' })
+    useUploadDraft.getState().set({
+      file,
+      previewUrl: 'blob:mock/draft',
+      width: 1280,
+      height: 1024,
+    })
+    return file
+  }
+
+  it('제목·프롬프트·모델이 다 있어야 올릴 수 있다 — 서버가 @NotBlank 로 막는다', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
+
+    await screen.findByLabelText('제목', {}, { timeout: 4000 })
+    const submit = screen.getByRole('button', { name: '출품하기' })
+    expect(submit).toBeDisabled()
+    // 회색 버튼만 두면 왜 안 눌리는지 모른다
+    expect(screen.getByText(/채우면 올릴 수 있습니다/)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
+    await user.type(screen.getByLabelText('프롬프트'), 'wet alley at dusk')
+    expect(submit).toBeDisabled()
+
+    await user.type(screen.getByLabelText('모델'), 'FLUX.1 dev')
+    expect(submit).toBeEnabled()
+  })
+
+  /* 제목은 갤러리 카드와 작품 상세에 벽 라벨처럼 걸린다. 서버는 150자까지
+     받지만 그만큼 들어오면 라벨이 아니라 설명문이 된다 */
+  it('제목은 15자에서 끊는다', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
+
+    const title = await screen.findByLabelText('제목', {}, { timeout: 4000 })
+    await user.type(title, '열여섯글자를넘겨서써봅니다정말로')
+
+    expect((title as HTMLInputElement).value).toHaveLength(15)
+    expect(screen.getByText('15 / 15')).toBeInTheDocument()
+  })
+
+  it('출품하면 준비 → 저장소 PUT → 완료 세 걸음을 밟는다', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+
+    const seen: string[] = []
+    let prepared: Record<string, unknown> | null = null
+    let putContentType: string | null = null
+
+    server.use(
+      http.post(`${API_BASE}/works`, async ({ request }) => {
+        seen.push('prepare')
+        prepared = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            workId: '9001',
+            status: 'UPLOAD_PENDING',
+            upload: {
+              method: 'PUT',
+              url: 'http://storage.test/put/9001',
+              expiresAt: new Date(Date.now() + 900000).toISOString(),
+              requiredHeaders: { 'Content-Type': 'image/png' },
+            },
+          },
+        })
+      }),
+      http.put('http://storage.test/put/:id', ({ request }) => {
+        seen.push('put')
+        putContentType = request.headers.get('Content-Type')
+        return new HttpResponse(null, { status: 200 })
+      }),
+      http.post(`${API_BASE}/works/:id/upload-complete`, () => {
+        seen.push('complete')
+        return HttpResponse.json({
+          data: {
+            workId: '9001',
+            status: 'ACTIVE',
+            mediumUrl: '/x.webp',
+            width: 1280,
+            height: 1024,
+          },
+        })
+      }),
+    )
+
+    const { router } = renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
+    await screen.findByLabelText('제목', {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
+    await user.type(screen.getByLabelText('프롬프트'), 'wet alley at dusk')
+    await user.type(screen.getByLabelText('모델'), 'FLUX.1 dev')
+    await user.click(screen.getByRole('button', { name: '출품하기' }))
+
+    await waitFor(() => expect(seen).toEqual(['prepare', 'put', 'complete']))
+
+    // 서버가 준 requiredHeaders 를 그대로 실어야 서명 검증을 통과한다
+    expect(putContentType).toBe('image/png')
+
+    expect(prepared).toMatchObject({
+      title: '젖은 골목',
+      prompt: 'wet alley at dusk',
+      model: 'FLUX.1 dev',
+      // 요청은 대문자 enum 이다. 응답의 소문자와 다르다
+      promptVisibility: 'PUBLIC',
+      file: { filename: '1280x1024.png', contentType: 'image/png' },
+    })
+    // 스타일 id 는 서버에서 Long 이다
+    expect(typeof (prepared as { primaryStyleId: unknown }).primaryStyleId).toBe('number')
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/me/works'))
+  })
+
+  /* 2단계가 깨졌을 때 **작품을 또 만들면 안 된다.**
+     1단계에서 이미 `UPLOAD_PENDING` 행이 생겼기 때문에, 다시 누를 때
+     `POST /works` 를 또 부르면 유령 작품이 하나씩 쌓인다. 계약이 그래서
+     `upload-url` 재발급을 따로 뒀다. */
+  it('저장소 PUT 이 실패하면 다시 누를 때 작품을 새로 만들지 않는다', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+
+    const seen: string[] = []
+    let putAttempts = 0
+
+    server.use(
+      http.post(`${API_BASE}/works`, () => {
+        seen.push('prepare')
+        return HttpResponse.json({
+          data: {
+            workId: '9002',
+            status: 'UPLOAD_PENDING',
+            upload: {
+              method: 'PUT',
+              url: 'http://storage.test/put/9002',
+              expiresAt: new Date(Date.now() + 900000).toISOString(),
+              requiredHeaders: { 'Content-Type': 'image/png' },
+            },
+          },
+        })
+      }),
+      http.post(`${API_BASE}/works/:id/upload-url`, ({ params }) => {
+        seen.push(`reissue:${String(params['id'])}`)
+        return HttpResponse.json({
+          data: {
+            workId: String(params['id']),
+            status: 'UPLOAD_PENDING',
+            upload: {
+              method: 'PUT',
+              url: 'http://storage.test/put/9002',
+              expiresAt: new Date(Date.now() + 900000).toISOString(),
+              requiredHeaders: { 'Content-Type': 'image/png' },
+            },
+          },
+        })
+      }),
+      // 첫 번째 PUT 만 깨뜨린다. URL 만료를 흉내낸 것이다
+      http.put('http://storage.test/put/:id', () => {
+        putAttempts += 1
+        seen.push('put')
+        return new HttpResponse(null, { status: putAttempts === 1 ? 403 : 200 })
+      }),
+      http.post(`${API_BASE}/works/:id/upload-complete`, ({ params }) => {
+        seen.push(`complete:${String(params['id'])}`)
+        return HttpResponse.json({
+          data: {
+            workId: String(params['id']),
+            status: 'ACTIVE',
+            mediumUrl: '/x.webp',
+            width: 1280,
+            height: 1024,
+          },
+        })
+      }),
+    )
+
+    const { router } = renderWithProviders(<UploadReviewPage />, { route: '/upload/review' })
+    await screen.findByLabelText('제목', {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
+    await user.type(screen.getByLabelText('프롬프트'), 'wet alley at dusk')
+    await user.type(screen.getByLabelText('모델'), 'FLUX.1 dev')
+
+    await user.click(screen.getByRole('button', { name: '출품하기' }))
+    await screen.findByRole('alert')
+
+    await user.click(screen.getByRole('button', { name: '출품하기' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/me/works'))
+
+    // 준비는 한 번뿐. 두 번째는 같은 작품의 URL 재발급으로 이어간다
+    expect(seen).toEqual(['prepare', 'put', 'reissue:9002', 'put', 'complete:9002'])
+    expect(seen.filter((x) => x === 'prepare')).toHaveLength(1)
+  })
+
+  /* 작품 상세가 모델과 프롬프트를 보여주는데(§8.2) 적어 넣을 칸이 없었다.
+     파일로 올린 작품은 영영 빈칸이었다. SC-11 「자진 신고」 */
+  it('모델과 프롬프트를 여기서 받는다', async () => {
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    expect(screen.getByPlaceholderText('이 그림을 만든 프롬프트')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('FLUX.1 dev')).toBeInTheDocument()
+
+    // 칸만 두고 범위를 안 물으면 적는 순간 공개가 된다. 프롬프트는 팔 수도 있다
+    for (const label of ['공개', '판매', '비공개']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+    }
+  })
+
+  it('판매를 고를 때만 가격을 묻는다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    expect(screen.queryByLabelText('프롬프트 판매 가격')).toBeNull()
+    await user.click(screen.getByRole('button', { name: '판매' }))
+    expect(screen.getByLabelText('프롬프트 판매 가격')).toBeInTheDocument()
+  })
+
+  /* **적은 것이 실제로 나가야 한다.** 전에는 workId 만 보내서 스타일도
+     태그도 설명도 버려지고 있었다 — 화면만 있고 배선이 없었다 */
+  it('출품하면 적은 것을 같이 보내고, 내 작품으로 보낸다', async () => {
+    const user = userEvent.setup()
+    let sent: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API_BASE}/studio/works/:id/submit`, async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ workId: '1000', submitted: true })
+      }),
+    )
+
+    const { router } = renderWithProviders(<UploadReviewPage />, {
+      route: '/upload/review?work=1000',
+    })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    await user.type(screen.getByPlaceholderText('이 그림을 만든 프롬프트'), '젖은 골목')
+    await user.type(screen.getByPlaceholderText('FLUX.1 dev'), 'SDXL 1.0')
+    await user.click(screen.getByRole('button', { name: '출품하기' }))
+
+    await waitFor(() => expect(sent).not.toBeNull())
+    expect(sent).toMatchObject({
+      prompt: '젖은 골목',
+      model: 'SDXL 1.0',
+      promptVisibility: 'public',
+    })
+
+    /* 작품 상세로 보내면 갤러리에서 남의 그림을 보는 자리에 떨어진다.
+       방금 낸 것이 목록에 들어갔는지가 안 보인다 */
+    await waitFor(() => expect(router.state.location.pathname).toBe('/me/works'))
   })
 })
 

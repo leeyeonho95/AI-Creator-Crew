@@ -71,7 +71,21 @@ warn "변경 파일 $(printf '%s\n' "$CHANGED" | grep -c . || true) 개 (${BASE}
 selected=''
 for svc in $TARGETS; do
     dir="$(service_dir "$svc")"
+    # 자기 디렉터리에 더해, 밖에 있는 의존 경로도 본다. 둘 중 하나만 걸려도 선택한다.
+    # service_extra_paths 는 대부분 빈 문자열이라 안쪽 for 가 아예 돌지 않는다.
+    hit=0
     if printf '%s\n' "$CHANGED" | grep -q "^${dir}/"; then
+        hit=1
+    else
+        for extra in $(service_extra_paths "$svc"); do
+            if printf '%s\n' "$CHANGED" | grep -q "^${extra}"; then
+                warn "${svc}: ${extra} 가 바뀌었다 — 의존 경로라 함께 테스트한다"
+                hit=1
+                break
+            fi
+        done
+    fi
+    if [ "$hit" -eq 1 ]; then
         selected="${selected}${selected:+ }${svc}"
     fi
 done

@@ -1,5 +1,9 @@
 package com.ssafy.aicc;
 
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,14 +44,36 @@ class ArtworkCatalogApiTests {
 		assignTag(hiddenArtworkId, styleId, true);
 		assignTag(pendingArtworkId, styleId, true);
 
+		// 활성 화풍은 7종이다. V10 이 style-7(사이버·SF)·style-8(빈티지·레트로)을
+		// active = false 로 내리고 pixel-art 를 추가했다(a3cf54b).
+		// 행을 지우지 않고 비활성화만 했으므로 과거 작품의 태그 참조는 그대로 살아 있고,
+		// GET /api/styles 는 active 인 것만 돌려준다.
 		mockMvc.perform(get("/api/styles"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data", hasSize(8)))
+				// V10 이 활성 7종으로 줄이고 픽셀 아트를 더했다. style-7·style-8 은 과거 참조 무결성을
+				// 위해 행만 남기고 active=false 가 됐으며, 카탈로그 쿼리가 활성만 고르므로 7행이다.
+				//
+				// 표시명은 V12 가 정본이다. V10 이 줄여 쓴 것을 FastAPI vocabulary 0.2 에 맞춰
+				// 되돌렸다 — 애니→애니메이션풍 · 수채화→수채·회화 · 그래픽→미니멀·그래픽.
+				.andExpect(jsonPath("$.data", hasSize(7)))
 				.andExpect(jsonPath("$.data[0].name").value("사실적"))
 				.andExpect(jsonPath("$.data[0].slug").value("style-1"))
 				.andExpect(jsonPath("$.data[0].sortOrder").value(0))
 				.andExpect(jsonPath("$.data[0].isActive").value(true))
-				.andExpect(jsonPath("$.data[0].workCount").value(1));
+				.andExpect(jsonPath("$.data[0].workCount").value(1))
+				// sort_order 0~6: 사실적·애니메이션풍·일러스트·수채·회화·3D 렌더·미니멀·그래픽·픽셀 아트
+				.andExpect(jsonPath("$.data[1].slug").value("style-3"))
+				.andExpect(jsonPath("$.data[1].name").value("애니메이션풍"))
+				.andExpect(jsonPath("$.data[2].slug").value("style-2"))
+				.andExpect(jsonPath("$.data[2].name").value("일러스트"))
+				// V10 은 code 를 pixel-art 로 넣었지만 V12 가 style-9 로 정정했다.
+				// FastAPI vocabulary 의 정식 code 가 그쪽이다.
+				.andExpect(jsonPath("$.data[6].slug").value("style-9"))
+				.andExpect(jsonPath("$.data[6].name").value("픽셀 아트"))
+				// 비활성 style-7·style-8 은 목록에 없다.
+				.andExpect(jsonPath("$.data[*].slug", not(hasItem("style-7"))))
+				.andExpect(jsonPath("$.data[*].slug", not(hasItem("style-8"))))
+				.andExpect(jsonPath("$.data[*].isActive", everyItem(is(true))));
 	}
 
 	@Test

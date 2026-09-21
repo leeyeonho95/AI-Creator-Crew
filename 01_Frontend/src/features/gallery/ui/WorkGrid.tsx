@@ -26,18 +26,20 @@ const WIDE = 1.5
 
 /* 넓은 화면에서 노리는 한 칸 폭.
  *
- * **넷으로 고정돼 있었다.** 1600 짜리 화면에서 한 칸이 338px, 가로로 긴
- * 작품은 690px 이라 한 화면에 여섯 점밖에 안 들어왔다. 갤러리인데 한 점씩
- * 보는 화면이 됐다 — 크게 보는 자리는 작품 상세다.
+ * 넷으로 고정돼 있던 것을 220 으로 내렸다가 **다시 올렸다.** 한 화면에
+ * 더 많이 담으려고 줄였는데, 이 서비스에서 제일 중요한 것이 그림이라
+ * 갤러리가 섬네일 판이 돼버렸다. 많이 보여주는 것보다 크게 보여주는 쪽이다.
+ *
+ * 300 이면 1440 화면에서 네 칸(338px), 1920 에서 다섯 칸이다.
  *
  * 좁은 쪽은 건드리지 않는다. 900 미만에서 칸이 더 늘면 휴대폰에서
  * 그림이 우표만 해진다. 넓어질 때만 칸이 늘어난다. */
-const TARGET_CELL = 220
+const TARGET_CELL = 300
 
 function columnsFor(width: number) {
   if (width < 520) return 2
   if (width < 900) return 3
-  return Math.min(7, Math.max(4, Math.round((width + GAP) / (TARGET_CELL + GAP))))
+  return Math.min(5, Math.max(3, Math.round((width + GAP) / (TARGET_CELL + GAP))))
 }
 
 interface WorkGridProps {
@@ -95,8 +97,8 @@ export function WorkGrid({ works, hasNext, isFetchingNext, onLoadMore }: WorkGri
                 width={w.width}
                 height={w.height}
                 // 카드에 글자를 안 넣기로 했으므로 이름은 alt 로만 남는다.
-                // 제목 데이터가 없어서 번호를 쓴다
-                alt={`작품 ${w.workId}`}
+                // 번호를 쓰고 있었다 — 서버는 처음부터 제목을 주고 있었다
+                alt={w.title}
                 onClick={() => navigate(to.work(w.workId))}
               />
             </div>
