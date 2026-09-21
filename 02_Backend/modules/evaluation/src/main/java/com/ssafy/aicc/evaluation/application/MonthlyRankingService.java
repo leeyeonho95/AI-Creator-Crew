@@ -1,0 +1,178 @@
+package com.ssafy.aicc.evaluation.application;
+
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.evaluation.application.MonthlyRatingCalculator.RankedMonthlyArtwork;
+import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
+import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
+
+/**
+ * 월별 랭킹 조회(랭킹_기준.md §12~14).
+ *
+ * <p><b>저장된 레이팅을 읽지 않는다.</b> 그 달 경기를 다시 재생해서 순위를 낸다. 누적 레이팅은
+ * 평생 기록이라 「이번 달에 잘한 사람」을 뽑을 수 없기 때문이다.
+ *
+ * <p>캐시를 두지 않았다. 980경기 재계산이 0.3ms라 요청마다 계산해도 된다. 대신 <b>커서 페이지마다
+ * 다시 계산하지는 않는다</b> — 요청 한 번에 한 번만 재생하고 그 결과를 잘라 쓴다. 성능 문제가
+ * 실측되면 월+스타일 단위 캐시를 얹는다.
+ *
+ * <p>체인에 봉인된 값과 같은 규칙이다. 정렬이나 임계값을 여기서 바꾸면 이미 봉인된 시즌의
+ * `rankingHash`와 어긋난다.
+ */
+@Service
+public class MonthlyRankingService {
+
+	/** 집계 기준 시간대. 「달력 월」이 KST 기준이라는 뜻이다. */
+	public static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+
+	private static final long MILLI_PER_POINT = 1_000L;
+
+	private final MonthlyMatchSource matchSource;
+	private final ArtworkSummaryLookup summaryLookup;
+	private final StyleCatalog styleCatalog;
+	private final MonthlyRatingCalculator calculator;
+
+	public MonthlyRankingService(
+			MonthlyMatchSource matchSource,
+			ArtworkSummaryLookup summaryLookup,
+			StyleCatalog styleCatalog
+	) {
+		this.matchSource = matchSource;
+		this.summaryLookup = summaryLookup;
+		this.styleCatalog = styleCatalog;
+		this.calculator = MonthlyRatingCalculator.v1();
+	}
+
+	/**
+	 * 월별 작품 랭킹 한 페이지.
+	 *
+	 * @param month {@code YYYY-MM}. null이면 이번 달(KST)
+	 */
+	@Transactional(readOnly = true)
+	public MonthlyRankingPage<RankedMonthlyWork> works(
+			long styleTagId, String month, String cursor, Integer limit) {
+
+		if (!styleCatalog.isActiveStyle(styleTagId)) {
+			throw new BusinessException(EvaluationErrorCode.STYLE_NOT_FOUND);
+		}
+		YearMonth target = requireMonth(month);
+		int pageSize = requireLimit(limit);
+		Position after = RankingCursor.decode(cursor);
+
+		Instant from = target.atDay(1).atStartOfDay(ZONE).toInstant();
+		Instant to = target.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant();
+
+		List<MonthlyMatch> matches = matchSource.findMatches(styleTagId, from, to);
+		List<RankedMonthlyArtwork> ranked = calculator.rankOf(matches);
+		Map<Long, Long> votes = MonthlyRatingCalculator.countVotes(matches);
+
+		// 커서 위치를 목록에서 찾는다. 정렬 키가 (ratingMilli DESC, artworkId ASC) 두 값이라
+		// 위치가 유일하게 정해진다. 재계산이 아니라 자르기이므로 페이지가 늘어도 비용이 같다.
+		int start = after == null ? 0 : indexAfter(ranked, after);
+		int end = Math.min(start + pageSize, ranked.size());
+		List<RankedMonthlyArtwork> page = ranked.subList(start, end);
+		boolean hasNext = end < ranked.size();
+
+		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(artworkIds(page));
+		List<RankedMonthlyWork> items = new ArrayList<>(page.size());
+		for (int index = 0; index < page.size(); index++) {
+			RankedMonthlyArtwork row = page.get(index);
+			ArtworkSummary summary = summaries.get(row.artworkId());
+			if (summary == null) {
+				// 재생과 조회 사이에 숨겨졌거나 내려간 작품. 순위는 위치로 정하므로 그 번호가 비고
+				// 남은 항목의 순위는 흔들리지 않는다. 누적 랭킹도 같게 처리한다.
+				continue;
+			}
+			items.add(new RankedMonthlyWork(
+					start + index + 1L,
+					row.artworkId(),
+					summary.mediumUrl(),
+					summary.width(),
+					summary.height(),
+					Math.toIntExact(row.ratingMilli() / MILLI_PER_POINT),
+					votes.getOrDefault(row.artworkId(), 0L),
+					row.matchCount(),
+					summary.creatorId(),
+					summary.creatorNickname(),
+					summary.creatorIsMentor()));
+		}
+
+		String nextCursor = null;
+		if (hasNext) {
+			RankedMonthlyArtwork last = page.get(page.size() - 1);
+			nextCursor = RankingCursor.encode(last.ratingMilli(), last.artworkId());
+		}
+		return new MonthlyRankingPage<>(
+				target.toString(), isOngoing(target), items, nextCursor, hasNext, ranked.size());
+	}
+
+	/**
+	 * 커서가 가리키는 항목 <b>다음</b> 위치. 못 찾으면 목록 끝이다.
+	 *
+	 * <p>커서 값이 정렬 키 그대로이므로 값 비교로 찾는다. 사이에 경기가 더 쌓여 위치가 밀려도
+	 * 같은 기준으로 다시 찾으므로 건너뛰거나 겹치지 않는다.
+	 */
+	private static int indexAfter(List<RankedMonthlyArtwork> ranked, Position after) {
+		for (int index = 0; index < ranked.size(); index++) {
+			RankedMonthlyArtwork row = ranked.get(index);
+			if (row.ratingMilli() == after.sortValue() && row.artworkId() == after.tieBreaker()) {
+				return index + 1;
+			}
+			// 이미 지나쳤다면 그 자리가 다음이다 — 커서가 가리키던 항목이 사라진 경우다.
+			if (row.ratingMilli() < after.sortValue()
+					|| (row.ratingMilli() == after.sortValue() && row.artworkId() > after.tieBreaker())) {
+				return index;
+			}
+		}
+		return ranked.size();
+	}
+
+	/** 그 달이 아직 진행 중인가. 오늘이 속한 달이면 진행 중이다. */
+	private static boolean isOngoing(YearMonth target) {
+		return !target.isBefore(YearMonth.now(ZONE));
+	}
+
+	private static YearMonth requireMonth(String month) {
+		if (month == null || month.isBlank()) {
+			return YearMonth.now(ZONE);
+		}
+		try {
+			return YearMonth.parse(month.trim());
+		} catch (DateTimeParseException exception) {
+			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "month 는 YYYY-MM 형식이어야 합니다.");
+		}
+	}
+
+	private static int requireLimit(Integer limit) {
+		if (limit == null) {
+			return RankingQueryService.DEFAULT_LIMIT;
+		}
+		if (limit < 1 || limit > RankingQueryService.MAX_LIMIT) {
+			throw new BusinessException(
+					CommonErrorCode.INVALID_REQUEST,
+					"limit 은 1 이상 " + RankingQueryService.MAX_LIMIT + " 이하여야 합니다.");
+		}
+		return limit;
+	}
+
+	private static Set<Long> artworkIds(List<RankedMonthlyArtwork> rows) {
+		Set<Long> ids = new LinkedHashSet<>();
+		for (RankedMonthlyArtwork row : rows) {
+			ids.add(row.artworkId());
+		}
+		return ids;
+	}
+}
