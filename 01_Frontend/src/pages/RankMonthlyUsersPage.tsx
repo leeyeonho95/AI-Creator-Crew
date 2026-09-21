@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { to } from '@/shared/config/routes'
 import { Avatar } from '@/features/account/ui/Avatar'
 import { useMonthlyCreatorRank } from '@/features/rank/api/queries'
@@ -34,6 +35,12 @@ export default function RankMonthlyUsersPage() {
     >
       {rank.isPending ? (
         <div className="h-80 animate-pulse rounded-sm bg-sunken" />
+      ) : rank.isError ? (
+        <ErrorState
+          title="순위를 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void rank.refetch()}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           title="이번 달에 겨룬 창작자가 아직 없습니다"

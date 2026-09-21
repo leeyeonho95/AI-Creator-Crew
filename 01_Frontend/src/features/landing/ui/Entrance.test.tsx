@@ -36,7 +36,7 @@ function openEntrance() {
 
 describe('Acrew entrance animation', () => {
   beforeEach(() => {
-    sessionStorage.clear()
+    localStorage.clear()
     setReducedMotion(false)
     vi.useFakeTimers()
   })
@@ -86,7 +86,7 @@ describe('Acrew entrance animation', () => {
     document.body.style.overflow = ''
   })
 
-  it('unlocks after the logo hold and records the session entrance', () => {
+  it('unlocks after the logo hold and records the entrance across tabs', () => {
     openEntrance()
 
     act(() => vi.advanceTimersByTime(8350))
@@ -94,7 +94,7 @@ describe('Acrew entrance animation', () => {
     expect(screen.queryByTestId('entrance-curtain')).not.toBeInTheDocument()
     expect(screen.getByTestId('entrance-content')).not.toHaveAttribute('inert')
     expect(screen.getByTestId('entrance-content')).not.toHaveAttribute('aria-hidden')
-    expect(sessionStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('1')
+    expect(localStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('1')
   })
 
   it('skips immediately and unlocks the landing', () => {
@@ -104,11 +104,11 @@ describe('Acrew entrance animation', () => {
 
     expect(screen.queryByTestId('entrance-curtain')).not.toBeInTheDocument()
     expect(screen.getByTestId('entrance-content')).not.toHaveAttribute('inert')
-    expect(sessionStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('1')
+    expect(localStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('1')
   })
 
-  it('does not replay after the entrance was seen in this session', () => {
-    sessionStorage.setItem(ENTRANCE_SEEN_KEY, '1')
+  it('does not replay after the entrance was seen in another tab', () => {
+    localStorage.setItem(ENTRANCE_SEEN_KEY, '1')
     openEntrance()
 
     expect(screen.queryByTestId('entrance-curtain')).not.toBeInTheDocument()
@@ -124,17 +124,17 @@ describe('Acrew entrance animation', () => {
   })
 
   it('replays in preview mode without changing the normal site session', () => {
-    sessionStorage.setItem(ENTRANCE_SEEN_KEY, '0')
+    localStorage.setItem(ENTRANCE_SEEN_KEY, '0')
     const view = render(<Entrance preview>미리보기</Entrance>)
     expect(screen.getByTestId('entrance-curtain')).toBeInTheDocument()
     act(() => vi.advanceTimersByTime(8350))
-    expect(sessionStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('0')
+    expect(localStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('0')
     view.unmount()
-    sessionStorage.setItem(ENTRANCE_SEEN_KEY, '1')
+    localStorage.setItem(ENTRANCE_SEEN_KEY, '1')
     render(<Entrance preview>미리보기</Entrance>)
     expect(screen.getByTestId('entrance-curtain')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }))
-    expect(sessionStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('1')
+    expect(localStorage.getItem(ENTRANCE_SEEN_KEY)).toBe('1')
   })
 
   it('mounts the 3D stage instead of the old flat painter', () => {

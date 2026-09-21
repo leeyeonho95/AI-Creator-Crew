@@ -3,8 +3,10 @@ import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { PATH, to } from '@/shared/config/routes'
+import { isNotFound } from '@/shared/api/client'
 import { useMentorProfile } from '@/features/mentor/api/queries'
 import { AskForm } from '@/features/mentor/ui/AskForm'
 
@@ -51,6 +53,21 @@ export default function MentorAskPage() {
               <Button size="sm">멘토 찾기</Button>
             </Link>
           }
+        />
+      </Shell>
+    )
+  }
+
+  /* 404 만 「멘토가 아니다」로 읽는다. 서버가 넘어진 것까지 자격 문제로
+     말하면, 멀쩡한 멘토를 두고 자격이 닫혔다고 알리는 꼴이 된다 */
+  if (mentor.isError && !isNotFound(mentor.error)) {
+    return (
+      <Shell>
+        <BackButton />
+        <ErrorState
+          title="멘토를 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void mentor.refetch()}
         />
       </Shell>
     )

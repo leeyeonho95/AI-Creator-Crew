@@ -24,6 +24,11 @@ Enum artwork_status {
   WITHDRAWN
 }
 
+Enum artwork_origin {
+  GENERATED
+  UPLOADED
+}
+
 Enum ai_job_status {
   QUEUED
   RUNNING
@@ -170,6 +175,10 @@ Table artworks {
   upload_completed_at timestamptz
   primary_style_override_count smallint [not null, default: 0]
   declared_style_tag_id bigint
+  origin artwork_origin [not null]
+  image_keccak256_hash varchar(64)
+  onchain_work_id decimal(78,0)
+  onchain_confirmed_at timestamptz
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
@@ -178,6 +187,8 @@ Table artworks {
     (status, upload_expires_at)
     image_sha256_hash
     (creator_id, image_sha256_hash) [unique, name: 'uk_artworks_creator_image_hash']
+    onchain_work_id [unique, name: 'uk_artworks_onchain_work_id', note: 'partial: onchain_work_id IS NOT NULL']
+    origin
   }
   Note: 'Topic 없는 일반 작품. 공개 갤러리는 ACTIVE이면서 hidden=false인 작품만 조회한다. 객체 키와 Prompt는 공개 DTO에 직접 포함하지 않는다.'
 }

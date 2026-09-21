@@ -14,10 +14,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
+import com.ssafy.aicc.studio.application.StudioCreationQueryService;
+import com.ssafy.aicc.studio.application.StudioCreationView;
 import com.ssafy.aicc.studio.application.StudioGenerateCommand;
 import com.ssafy.aicc.studio.application.StudioGenerateService;
 import com.ssafy.aicc.studio.application.StudioJobQueryService;
 import com.ssafy.aicc.studio.application.StudioModelQueryService;
+import com.ssafy.aicc.studio.dto.StudioCreationResponse;
 import com.ssafy.aicc.studio.dto.StudioGenerateRequest;
 import com.ssafy.aicc.studio.dto.StudioGenerateResponse;
 import com.ssafy.aicc.studio.dto.StudioJobResponse;
@@ -38,6 +41,7 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/studio")
 public class StudioController {
 
+	private final StudioCreationQueryService creationQueryService;
 	private final StudioModelQueryService modelQueryService;
 	private final StudioGenerateService generateService;
 	private final StudioJobQueryService jobQueryService;
@@ -45,8 +49,10 @@ public class StudioController {
 	public StudioController(
 			StudioModelQueryService modelQueryService,
 			StudioGenerateService generateService,
-			StudioJobQueryService jobQueryService
+			StudioJobQueryService jobQueryService,
+			StudioCreationQueryService creationQueryService
 	) {
+		this.creationQueryService = creationQueryService;
 		this.modelQueryService = modelQueryService;
 		this.generateService = generateService;
 		this.jobQueryService = jobQueryService;
@@ -82,6 +88,23 @@ public class StudioController {
 	}
 
 	/** 2초 간격 폴링. 남의 잡은 404다 — 403이면 그 jobId가 존재한다는 사실이 새어 나간다. */
+	/**
+	 * 내가 만든 그림 목록.
+	 *
+	 * <p>응답이 <b>배열 하나</b>다. 다른 목록 API 의 커서 규약을 따르지 않는다 —
+	 * 화면(`StudioCreationListSchema`)이 한 번에 받아 필터만 건다. 대신 서버가 상한을 건다.
+	 *
+	 * <p>없으면 빈 배열이다. 「아직 만든 것이 없다」는 정상 상태라 404 가 아니다.
+	 */
+	@Operation(summary = "내가 만든 그림 목록")
+	@GetMapping("/creations")
+	public ApiResponse<List<StudioCreationResponse>> creations(
+			@AuthenticationPrincipal AuthenticatedPrincipal principal
+	) {
+		List<StudioCreationView> creations = creationQueryService.mine(principal.userId());
+		return ApiResponse.of(creations.stream().map(StudioCreationResponse::from).toList());
+	}
+
 	@Operation(summary = "생성 진행 상황")
 	@GetMapping("/jobs/{jobId}")
 	public ApiResponse<StudioJobResponse> job(

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { Frame, FRAME_CHROME, frameTintAt } from '@/shared/ui/Frame'
-import type { FrameTint } from '@/shared/ui/Frame'
+import { ErrorState } from '@/shared/ui/ErrorState'
+import { Frame, FRAME_CHROME } from '@/shared/ui/Frame'
 import { commonArea, fitToArea } from '@/shared/lib/fitArea'
 import { to } from '@/shared/config/routes'
-import type { RankRow } from '@/shared/api/schema'
+import type { WorkCard } from '@/shared/api/schema'
 import { LandingMascot } from './LandingMascot'
 
 /* 이번 주 전시 — 걸린 줄.
@@ -62,23 +62,36 @@ const FRAME_ROOM = 210
 /** 한 점이 지나가는 데 걸리는 시간. 작품이 늘면 그만큼 길어진다 */
 const SECONDS_PER_WORK = 6
 
-/* 액자 색. **로고의 두 ㅋ 을 줄에서 이어받는다.**
+/* ⛔ **액자에 색을 넣지 않는다** (2026-09-21 되돌림).
  *
- * 전에는 줄 전체가 짙은 참나무였다. 갤러리 격자와 같은 액자라 「걸려
- * 있다」는 읽혔지만, 랜딩에서 제일 눈에 띄어야 하는 줄이 지면에서 제일
- * 어두운 덩어리였다 — 흰 벽에 검은 띠가 지나가는 모양이었다.
+ * 로고의 분홍 ㅋ · 세이지 ㅋ 을 줄에 이어받아 바깥 테 10px 을 번갈아
+ * 칠했었다(`frameTintAt`). 「랜딩에서 제일 눈에 띄어야 하는 줄이 지면에서
+ * 제일 어두운 덩어리」라는 것이 이유였다.
  *
- * 한 색으로 통일하지 않고 번갈아 쓴다. 한 색이면 「분홍 액자 줄」이라는
- * 새 규칙이 하나 생기는 것이고, 둘이 번갈아 가면 **로고를 옮겨온 것**으로
- * 읽힌다 — 로고에도 분홍 ㅋ 하나와 세이지 ㅋ 하나가 나란히 있다.
+ * **그런데 색이 들어간 액자는 걸린 그림과 겨룬다.** 이 줄의 일은
+ * 「이런 것이 걸려 있다」 하나뿐이고, 그림마다 색이 다른데 테두리까지
+ * 두 색으로 갈리면 눈이 그림이 아니라 테를 따라간다. 갤러리·랭킹에서
+ * 액자에 색을 안 주는 규칙(`Frame` 주석)을 여기만 예외로 둘 근거가
+ * 약했다.
  *
- * 그림에는 손대지 않는다. 매트는 그대로 흰 보드고 안쪽 룰선도 그대로다 —
- * 색이 들어간 곳은 바깥 테 10px 뿐이다.
+ * 이제 줄 전체가 기본 참나무다. 어둡다는 원래 지적은 액자 **색**이 아니라
+ * 크기·간격으로 풀 문제다.
  *
- * 번갈아 매기는 규칙은 `frameTintAt` 이다. 체험판 「내가 고른 것」도 같은
- * 것을 쓴다 — 한 지면에서 규칙이 둘로 갈리지 않게. */
+ * ⚠ `frameTintAt` 과 `FrameTint` 는 `Frame` 에 그대로 남아 있다. 체험판
+ *   「내가 고른 것」이 아직 쓴다 — 지우지 않았다. */
 
-export function WorkStrip({ works, mascotArrived }: { works: RankRow[]; mascotArrived: boolean }) {
+export function WorkStrip({
+  works,
+  mascotArrived,
+  failed,
+  onRetry,
+}: {
+  works: WorkCard[]
+  mascotArrived: boolean
+  /** 목록을 못 가져왔다. **빈 것과 다르다** — 아래 주석 참조 */
+  failed?: boolean
+  onRetry?: () => void
+}) {
   const rail = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLUListElement>(null)
   const traveler = useRef<HTMLDivElement>(null)
@@ -179,7 +192,27 @@ export function WorkStrip({ works, mascotArrived }: { works: RankRow[]; mascotAr
     return () => cancelAnimationFrame(frame)
   }, [box, mascotArrived, works.length])
 
-  if (works.length === 0) return null
+  /* **못 가져온 것과 진짜로 빈 것을 가른다.**
+   *
+   * 전에는 둘 다 `return null` 이었다. 그래서 `/rankings/works` 가 실패하면
+   * 랜딩의 주인공인 전시 줄이 **통째로 사라졌다** — 오류도 안 뜨고 그냥
+   * 없어져서, 「사진이 안 보인다. 새로고침하면 뜬다」로 보였다.
+   *
+   * 진짜로 걸 작품이 없을 때는 그대로 아무것도 안 건다. 빈 벽이 맞다. */
+  if (works.length === 0) {
+    if (!failed) return null
+    return (
+      <section className="flex h-[calc(100dvh-6rem)] items-center px-6">
+        <div className="mx-auto w-full max-w-md">
+          <ErrorState
+            title="전시를 불러오지 못했습니다"
+            hint="이번 주 걸린 작품을 가져오는 중에 끊겼습니다"
+            onRetry={onRetry}
+          />
+        </div>
+      </section>
+    )
+  }
 
   /* 모든 작품이 액자 **안쪽**에 들어가는 공통 면적.
      한 점씩 자기 자신과 견줘 최대 면적을 구하고 그중 가장 작은 것을 쓴다 —
@@ -208,28 +241,23 @@ export function WorkStrip({ works, mascotArrived }: { works: RankRow[]; mascotAr
             } as React.CSSProperties
           }
         >
-          {/* 두 벌이다. 뒤 한 벌은 이음매를 메우는 그림자라 읽어주지 않는다.
-              **색은 자리 순서가 정한다**(작품 순서가 아니라). 두 벌을 이어
-              붙였을 때 이음매에서 같은 색이 두 번 붙지 않아야 하는데,
-              작품 수가 짝수면 자리 번호로 매기는 것만으로 맞는다 */}
-          {works.map((w, i) => (
+          {/* 두 벌이다. 뒤 한 벌은 이음매를 메우는 그림자라 읽어주지 않는다 */}
+          {works.map((w) => (
             <Hung
               key={w.workId}
               work={w}
               area={area}
               box={box}
-              tint={frameTintAt(i)}
               onEnter={holdForWork}
               onLeave={releaseWork}
             />
           ))}
-          {works.map((w, i) => (
+          {works.map((w) => (
             <Hung
               key={`echo-${w.workId}`}
               work={w}
               area={area}
               box={box}
-              tint={frameTintAt(works.length + i)}
               aria-hidden
               onEnter={holdForWork}
               onLeave={releaseWork}
@@ -256,15 +284,13 @@ function Hung({
   work,
   area,
   box,
-  tint,
   onEnter,
   onLeave,
   'aria-hidden': hidden,
 }: {
-  work: RankRow
+  work: WorkCard
   area: number
   box: number
-  tint: FrameTint
   onEnter: () => void
   onLeave: () => void
   'aria-hidden'?: boolean
@@ -281,7 +307,7 @@ function Hung({
         onPointerEnter={onEnter}
         onPointerLeave={onLeave}
       >
-        <Frame size="exhibit" tint={tint} width={box} height={box}>
+        <Frame size="exhibit" width={box} height={box}>
           <img
             src={work.thumbUrl}
             alt=""

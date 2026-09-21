@@ -143,6 +143,91 @@ if [ -d "$MIGRATION_DIR" ]; then
     report '⑤ Flyway 마이그레이션 버전'         '나중에 머지된 쪽을 다음 번호로 민다. 이미 DB 에 적용된 번호는 바꾸지 않는다 (flyway_schema_history 확인)'         "$dup"
 fi
 
+# ── ⑥ 프론트가 부르는 API 경로가 백엔드에 있는가
+#
+# 이 고장은 **배포된 뒤 화면을 눌러봐야** 드러난다. 컴파일도 되고 테스트도 통과하고
+# 컨테이너도 healthy 하다. 프론트는 MSW 목을 쓰므로 로컬에서는 전부 동작한다 —
+# 목은 import.meta.env.DEV 에서만 뜨고 배포 빌드에는 아예 없다(01_Frontend/src/main.tsx).
+#
+# 2026-09-21 에 dev 에서 「내 프로필」이 안 열렸다. 원인은 GET /api/me/profile 이
+# 백엔드에 없는 것이었는데, 그때까지 아무 검사도 이걸 몰랐다.
+#
+# **아직 안 만든 것이 많으므로 전부 실패로 보지 않는다.** 기준 목록에 적힌 것은
+# 「알고 있는 미구현」으로 넘기고, 거기 없는 것이 새로 생기면 그때 막는다.
+# 그래야 이 검사가 빌드를 멈추는 일 없이, 새로 어긋나는 것만 잡는다.
+FE_SRC='01_Frontend/src'
+BASELINE='06_Infra/api-contract-baseline.txt'
+
+# 프론트가 부르는 경로. shared/api/client.ts 의 request() 한 군데로 모여 있다.
+#   request('/users/me', …)  →  /api/users/me
+# 템플릿 리터럴의 ${...} 는 {} 로 바꿔 백엔드의 {id} 와 같은 모양으로 맞춘다.
+fe_api_paths() {
+    grep -rhoE "request[A-Za-z0-9_<>, ]*\([[:space:]]*[\`'\"]/[^\`'\"]*" "$FE_SRC" \
+            --include='*.ts' --include='*.tsx' \
+            --exclude-dir=mocks --exclude-dir=__tests__ \
+            --exclude='*.test.ts' --exclude='*.test.tsx' --exclude='*.spec.ts' 2>/dev/null \
+        | sed -E "s/.*[\`'\"]//" \
+        | sed -E 's/\$\{[^}]*\}/{}/g' \
+        | grep -v '\$' \
+        | sed -E 's#/+$##' \
+        | sed -E 's#^#/api#' \
+        | sort -u
+}
+
+# 백엔드가 가진 경로. 클래스의 @RequestMapping 을 접두어로 삼아 메서드 매핑에 붙인다.
+# @Profile("local") 인 컨트롤러는 뺀다 — 배포 스택은 prod 프로파일이라 거기 없다.
+be_api_paths() {
+    find 02_Backend -name '*.java' -path '*/src/main/*' -print0 2>/dev/null \
+    | xargs -0 awk '
+        FNR == 1 { base = ""; ctrl = 0; skip = 0 }
+        /@Profile\(["\x27]local["\x27]\)/ { skip = 1 }
+        /@RestController|@Controller$|@Controller[^A-Za-z]/ { ctrl = 1 }
+        /@RequestMapping\(/ {
+            if (base == "" && index($0, "\"") > 0) { n = split($0, a, "\""); if (n >= 2) base = a[2] }
+        }
+        /@(Get|Post|Put|Patch|Delete)Mapping/ {
+            if (ctrl == 1 && skip == 0) {
+                leaf = ""
+                if (index($0, "\"") > 0) { n = split($0, a, "\""); if (n >= 2) leaf = a[2] }
+                print base leaf
+            }
+        }' \
+    | sed -E 's/\{[^}]*\}/{}/g' \
+    | sed -E 's#/+$##' \
+    | sort -u
+}
+
+if [ -d "$FE_SRC" ] && [ -d 02_Backend ]; then
+    api_missing="$(comm -23 <(fe_api_paths) <(be_api_paths))"
+
+    # 관리자 화면은 뺀다. 운영 콘솔은 데모 범위 밖이라 통째로 미구현이고,
+    # 매번 같은 여덟 줄을 흘리면 진짜 새 어긋남이 그 사이에 묻힌다.
+    api_missing="$(printf '%s\n' "$api_missing" | grep -v '^/api/admin/' || true)"
+
+    if [ -f "$BASELINE" ]; then
+        known="$(sed 's/#.*//; s/[[:space:]]//g' "$BASELINE" | grep -v '^$' | sort -u)"
+        new_missing="$(comm -23 <(printf '%s\n' "$api_missing" | grep -v '^$' | sort -u) \
+                                <(printf '%s\n' "$known"))"
+        # 기준 목록에 남았는데 이제는 있는 것 — 백엔드가 만들었다는 뜻이다.
+        # 지우지 않으면 목록이 사실과 멀어져 다음 사람이 믿지 않게 된다.
+        done_now="$(comm -13 <(printf '%s\n' "$api_missing" | grep -v '^$' | sort -u) \
+                             <(printf '%s\n' "$known"))"
+        if [ -n "$done_now" ]; then
+            log "⑥ 백엔드가 새로 만든 것 — ${BASELINE} 에서 지울 것"
+            printf '%s\n' "$done_now" | sed 's/^/      /'
+        fi
+        pending="$(printf '%s\n' "$api_missing" | grep -v '^$' | wc -l | tr -d ' ')"
+        log "⑥ 알려진 미구현 ${pending}종 (기준: ${BASELINE})"
+    else
+        new_missing="$api_missing"
+    fi
+
+    report '⑥ 프론트가 부르는 API' \
+        "백엔드에 만들거나, 아직 안 만들 것이면 ${BASELINE} 에 한 줄 추가한다" \
+        "$new_missing"
+fi
+
+
 if [ "$failed" -ne 0 ]; then
     die '이름 계약이 어긋났다. 위 목록을 맞추고 다시 실행할 것'
 fi

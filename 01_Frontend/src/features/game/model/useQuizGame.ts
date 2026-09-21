@@ -46,6 +46,8 @@ export interface QuizGame<Q, A extends GameTally> {
   busy: boolean
   pick: (choiceId: string) => void
   next: () => void
+  /** 판을 저장한 채 시작 화면으로 나간다 */
+  leave: () => void
   restart: () => void
 }
 
@@ -299,6 +301,7 @@ export function useQuizGame<Q, A extends GameTally>({
     busy,
     pick,
     next,
+    leave: () => setStarted(false),
     restart,
   }
 }

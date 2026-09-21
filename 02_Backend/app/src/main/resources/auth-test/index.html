@@ -74,7 +74,7 @@
 </head>
 <body>
   <h1>AICC 로컬 기능 확인</h1>
-  <p class="subtitle">로그인부터 작품 업로드, Storage 저장, 공개 목록과 상세 이미지 표시까지 직접 확인합니다.</p>
+  <p class="subtitle">로그인부터 작품 업로드, MinIO 저장, FastAPI 분석 결과와 공개 상태까지 직접 확인합니다.</p>
   <nav class="dev-nav" aria-label="로컬 검증 페이지">
     <a class="dev-nav-link active" href="/dev/auth-test" aria-current="page"><span>01</span>로그인·작품</a>
     <a class="dev-nav-link" href="/dev/blockchain-test"><span>02</span>지갑 연결</a>
@@ -156,14 +156,14 @@
     <details class="collapsible">
       <summary>새 작품 업로드 입력 펼치기</summary>
       <div class="collapsible-body">
-    <p class="hint">제목·스타일·이미지를 입력하면 Presigned URL을 통해 MinIO에 저장하고 실제 작품 API로 등록합니다.</p>
+    <p class="hint">실제 작품 API로 MinIO 업로드 후 FastAPI 분석 상태를 조회합니다. 현재 API는 대표 Style을 필수로 받아 임시 선언값을 선택해야 합니다. AI 태깅이 성공하면 AI Style로 교체됩니다.</p>
     <div class="form-grid">
       <div class="field">
         <label for="work-title">제목</label>
         <input id="work-title" maxlength="150" value="로컬 업로드 확인 작품">
       </div>
       <div class="field">
-        <label for="primary-style">대표 Style</label>
+        <label for="primary-style">임시 선언 Style (현재 API 필수)</label>
         <select id="primary-style"><option value="">Style 불러오는 중</option></select>
       </div>
       <div class="field full">
@@ -212,15 +212,19 @@
     <div class="tool-actions">
       <button id="upload-work">작품 업로드 실행</button>
       <button class="secondary" id="reload-styles">Style 다시 조회</button>
+      <button class="secondary" id="refresh-analysis" type="button" disabled>분석 상태 다시 조회</button>
+      <button class="secondary" id="retry-analysis" type="button" hidden>실패한 분석 재시도</button>
     </div>
     <ol class="steps">
       <li id="step-prepare" class="step">1. 작품 등록 준비</li>
       <li id="step-put" class="step">2. MinIO Presigned PUT</li>
-      <li id="step-complete" class="step">3. 업로드 완료 및 ACTIVE 전환</li>
-      <li id="step-detail" class="step">4. 상세 재조회 및 이미지 표시</li>
-      <li id="step-gallery" class="step">5. 갤러리 목록 재조회</li>
+      <li id="step-complete" class="step">3. 업로드 완료 및 분석 Job 생성</li>
+      <li id="step-analysis" class="step">4. FastAPI 분석 결과 조회</li>
+      <li id="step-detail" class="step">5. 공개 상세 재조회 및 이미지 표시</li>
+      <li id="step-gallery" class="step">6. 갤러리 목록 재조회</li>
     </ol>
     <p id="upload-feedback" class="feedback"></p>
+    <pre id="analysis-result" hidden></pre>
     <div id="uploaded-work" class="work-result" hidden>
       <img id="uploaded-image" alt="업로드 완료 이미지">
       <div>
@@ -233,6 +237,13 @@
       <p class="hint">MinIO Console <a href="http://localhost:9001" target="_blank" rel="noreferrer">http://localhost:9001</a>의 <code>aicc-artworks</code> bucket에서 <code>works/{사용자 ID}/</code> 경로를 확인합니다.</p>
       <pre>SELECT * FROM artworks ORDER BY id DESC LIMIT 10;
 SELECT * FROM artwork_generation_metadata ORDER BY artwork_id DESC LIMIT 10;
+SELECT id, artwork_id, revision, status, tagging_status, moderation_status,
+       moderation_decision, mock_result, error_code, attempt_count,
+       response_payload -> 'moderation' AS moderation_result
+FROM ai_analysis_jobs ORDER BY id DESC LIMIT 10;
+SELECT jt.analysis_job_id, jt.axis, t.code, jt.confidence
+FROM ai_analysis_job_tags jt JOIN tags t ON t.id = jt.tag_id
+ORDER BY jt.analysis_job_id DESC, jt.axis, t.code;
 SELECT at.artwork_id, t.id, t.category, t.code, t.display_name
 FROM artwork_tags at JOIN tags t ON t.id = at.tag_id
 ORDER BY at.artwork_id DESC, t.id;</pre>
@@ -265,6 +276,9 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
     let stylesLoaded = false;
     let currentUser = null;
     let selectedImage = null;
+    let analysisWorkId = null;
+    let analysisPolling = false;
+    let analysisPollGeneration = 0;
 
     function record(event, data = {}) {
       const entry = { at: new Date().toISOString(), event, ...data };
@@ -349,19 +363,25 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
       const labels = {
         prepare: '1. 작품 등록 준비',
         put: '2. MinIO Presigned PUT',
-        complete: '3. 업로드 완료 및 ACTIVE 전환',
-        detail: '4. 상세 재조회 및 이미지 표시',
-        gallery: '5. 갤러리 목록 재조회'
+        complete: '3. 업로드 완료 및 분석 Job 생성',
+        analysis: '4. FastAPI 분석 결과 조회',
+        detail: '5. 공개 상세 재조회 및 이미지 표시',
+        gallery: '6. 갤러리 목록 재조회'
       };
       step.textContent = `${labels[name]}${detail ? ` · ${detail}` : ''}`;
     }
 
     function resetSteps() {
-      ['prepare', 'put', 'complete', 'detail', 'gallery'].forEach(name => setStep(name, ''));
+      analysisPollGeneration++;
+      analysisWorkId = null;
+      ['prepare', 'put', 'complete', 'analysis', 'detail', 'gallery'].forEach(name => setStep(name, ''));
       const feedback = document.querySelector('#upload-feedback');
       feedback.textContent = '';
       feedback.style.color = '';
       document.querySelector('#uploaded-work').hidden = true;
+      document.querySelector('#analysis-result').hidden = true;
+      document.querySelector('#refresh-analysis').disabled = true;
+      document.querySelector('#retry-analysis').hidden = true;
     }
 
     function commaValues(selector) {
@@ -491,6 +511,77 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
       return result;
     }
 
+    async function readAnalysis(workId) {
+      const result = await callApi('work-analysis-response', `/api/works/${encodeURIComponent(workId)}/analysis`);
+      if (!result.ok || !result.body?.data) {
+        setStep('analysis', 'failed', `조회 실패 · HTTP ${result.status || 'network error'}`);
+        document.querySelector('#upload-feedback').textContent = result.body?.message || result.message || '분석 상태를 조회하지 못했습니다. 다시 조회할 수 있습니다.';
+        return null;
+      }
+      const analysis = result.body.data;
+      const output = document.querySelector('#analysis-result');
+      output.hidden = false;
+      output.textContent = JSON.stringify(analysis, null, 2);
+      document.querySelector('#retry-analysis').hidden = !analysis.retryable;
+      setStep('analysis', analysis.jobStatus === 'FAILED' ? 'failed' : analysis.jobStatus === 'SUCCEEDED' ? 'done' : 'running',
+        `${analysis.jobStatus} · 작품 ${analysis.artworkStatus} · 태깅 ${analysis.taggingStatus ?? '대기'} · 유해 판정 ${analysis.moderationDecision ?? '대기'}`);
+      return analysis;
+    }
+
+    async function awaitAnalysis(workId) {
+      if (analysisPolling) return;
+      analysisPolling = true;
+      const generation = ++analysisPollGeneration;
+      const deadline = Date.now() + 10 * 60 * 1000;
+      const refresh = document.querySelector('#refresh-analysis');
+      refresh.disabled = true;
+      try {
+        while (generation === analysisPollGeneration) {
+          const analysis = await readAnalysis(workId);
+          if (generation !== analysisPollGeneration || !analysis) return;
+          if (analysis.jobStatus === 'FAILED') {
+            document.querySelector('#upload-feedback').textContent = '이미지는 저장됐지만 분석 Job이 실패했습니다. DB의 error_code와 FastAPI 로그를 확인한 뒤 재시도하세요.';
+            return;
+          }
+          if (analysis.jobStatus === 'SUCCEEDED') {
+            const feedback = document.querySelector('#upload-feedback');
+            if (analysis.artworkStatus !== 'ACTIVE') {
+              feedback.textContent = `분석 완료: ${analysis.artworkStatus}. 비공개 판정이므로 공개 상세·갤러리에는 나타나지 않습니다. DB의 moderation_status와 원본 응답을 확인하세요.`;
+              return;
+            }
+            setStep('detail', 'running', '조회 중');
+            const detail = await loadWorkDetail(workId);
+            if (!detail.ok) {
+              setStep('detail', 'failed', `HTTP ${detail.status || 'network error'}`);
+              feedback.textContent = '분석은 완료됐지만 공개 상세 조회에 실패했습니다.';
+              return;
+            }
+            setStep('detail', 'done', detail.body.data.isMine === true ? '내 작품 확인' : '소유자 표시 확인 필요');
+            setStep('gallery', 'running', '조회 중');
+            const gallery = await loadGallery(workId);
+            if (!gallery.ok) {
+              setStep('gallery', 'failed', gallery.message || `HTTP ${gallery.status || 'network error'}`);
+              feedback.textContent = gallery.message || '갤러리 조회에 실패했습니다.';
+              return;
+            }
+            setStep('gallery', 'done', '공개 목록에서 확인');
+            feedback.style.color = '#16794a';
+            feedback.textContent = `작품 ${workId} 분석·공개가 완료됐습니다. 분석 결과와 DB·MinIO 기록을 확인하세요.`;
+            return;
+          }
+          if (Date.now() >= deadline) {
+            setStep('analysis', 'failed', '10분 조회 제한 · Job은 계속 처리될 수 있음');
+            document.querySelector('#upload-feedback').textContent = '자동 조회를 멈췄습니다. 작품·Job은 DB에 남아 있으므로 분석 상태 다시 조회를 누르세요.';
+            return;
+          }
+          await new Promise(resolve => setTimeout(resolve, 3000));
+        }
+      } finally {
+        analysisPolling = false;
+        refresh.disabled = !analysisWorkId;
+      }
+    }
+
     async function uploadWork() {
       resetSteps();
       const feedback = document.querySelector('#upload-feedback');
@@ -552,33 +643,15 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
 
         setStep('complete', 'running', '검증 중');
         const completed = await callApi('work-upload-complete-response', `/api/works/${preparedWork.workId}/upload-complete`, { method: 'POST' });
-        if (!completed.ok || completed.body?.data?.status !== 'ACTIVE') {
+        if (!completed.ok || completed.body?.data?.status !== 'ANALYSIS_PENDING') {
           setStep('complete', 'failed', `HTTP ${completed.status || 'network error'}`);
           feedback.textContent = completed.body?.message || completed.message || '업로드 완료 처리에 실패했습니다.';
           return;
         }
-        setStep('complete', 'done', `ACTIVE · ${completed.body.data.width}×${completed.body.data.height}`);
-
-        setStep('detail', 'running', '조회 중');
-        const detail = await loadWorkDetail(preparedWork.workId);
-        if (!detail.ok) {
-          setStep('detail', 'failed', `HTTP ${detail.status || 'network error'}`);
-          feedback.textContent = '업로드는 완료됐지만 작품 상세 조회에 실패했습니다.';
-          return;
-        }
-        const mine = detail.body.data.isMine === true ? 'isMine=true' : 'isMine=false 확인 필요';
-        setStep('detail', detail.body.data.isMine === true ? 'done' : 'failed', mine);
-
-        setStep('gallery', 'running', '조회 중');
-        const gallery = await loadGallery(preparedWork.workId);
-        if (!gallery.ok) {
-          setStep('gallery', 'failed', gallery.message || `HTTP ${gallery.status || 'network error'}`);
-          feedback.textContent = gallery.message || '갤러리 재조회에 실패했습니다.';
-          return;
-        }
-        setStep('gallery', 'done', '목록에서 작품 확인');
-        feedback.style.color = '#16794a';
-        feedback.textContent = `작품 ${preparedWork.workId} 업로드가 완료됐습니다. 아래 이미지와 DB·MinIO 저장 내용을 확인하세요.`;
+        setStep('complete', 'done', `ANALYSIS_PENDING · ${completed.body.data.width}×${completed.body.data.height}`);
+        analysisWorkId = preparedWork.workId;
+        document.querySelector('#refresh-analysis').disabled = false;
+        await awaitAnalysis(analysisWorkId);
       } finally {
         button.disabled = false;
       }
@@ -649,6 +722,28 @@ ORDER BY at.artwork_id DESC, t.id;</pre>
     document.querySelector('#reload-styles').addEventListener('click', loadStyles);
     document.querySelector('#load-gallery').addEventListener('click', () => loadGallery());
     document.querySelector('#upload-work').addEventListener('click', uploadWork);
+    document.querySelector('#refresh-analysis').addEventListener('click', async () => {
+      if (!analysisWorkId || analysisPolling) return;
+      const analysis = await readAnalysis(analysisWorkId);
+      if (analysis && analysis.jobStatus !== 'FAILED') await awaitAnalysis(analysisWorkId);
+    });
+    document.querySelector('#retry-analysis').addEventListener('click', async () => {
+      if (!analysisWorkId || analysisPolling) return;
+      const button = document.querySelector('#retry-analysis');
+      if (!confirm(`작품 ${analysisWorkId}의 실패한 분석을 새 Job으로 재시도할까요? FastAPI를 다시 호출합니다.`)) return;
+      button.disabled = true;
+      try {
+        const result = await callApi('work-analysis-retry-response', `/api/works/${encodeURIComponent(analysisWorkId)}/analysis/retry`, { method: 'POST' });
+        if (!result.ok) {
+          document.querySelector('#upload-feedback').textContent = result.body?.message || result.message || '분석 재시도 요청에 실패했습니다.';
+          return;
+        }
+        button.hidden = true;
+        await awaitAnalysis(analysisWorkId);
+      } finally {
+        button.disabled = false;
+      }
+    });
     document.querySelector('#prompt-visibility').addEventListener('change', event => {
       const price = document.querySelector('#prompt-price');
       price.disabled = event.target.value !== 'FOR_SALE';

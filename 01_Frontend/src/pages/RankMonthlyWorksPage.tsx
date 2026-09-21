@@ -1,4 +1,5 @@
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { useMonthlyWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
@@ -33,6 +34,12 @@ export default function RankMonthlyWorksPage() {
     >
       {rank.isPending ? (
         <Skeleton />
+      ) : rank.isError ? (
+        <ErrorState
+          title="순위를 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void rank.refetch()}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           title="이번 달에 겨룬 작품이 아직 없습니다"

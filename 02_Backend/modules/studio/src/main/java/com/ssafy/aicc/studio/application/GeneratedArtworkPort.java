@@ -16,7 +16,16 @@ public interface GeneratedArtworkPort {
 	 * @param title  프롬프트에서 만든 제목. `artworks.title` 은 NOT NULL + 공백 금지다
 	 * @param width  워커가 알려준 치수. 우리 레지스트리가 정한 값이라 그대로 믿는다
 	 */
-	record StoreGeneratedArtwork(long creatorId, String objectKey, String title, int width, int height) {
+	record StoreGeneratedArtwork(
+			long creatorId,
+			String objectKey,
+			String title,
+			String prompt,
+			String modelName,
+			String seed,
+			int width,
+			int height
+	) {
 	}
 
 	/**

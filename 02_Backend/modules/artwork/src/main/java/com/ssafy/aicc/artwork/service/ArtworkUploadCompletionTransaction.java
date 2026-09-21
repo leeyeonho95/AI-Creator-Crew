@@ -62,6 +62,7 @@ public class ArtworkUploadCompletionTransaction {
 				image.width(),
 				image.height(),
 				image.sha256(),
+				image.keccak256(),
 				OffsetDateTime.now(Clock.systemUTC())
 		);
 		analysisJobRepository.save(AiAnalysisJob.queue(artworkId, INITIAL_ANALYSIS_REVISION, UUID.randomUUID()));

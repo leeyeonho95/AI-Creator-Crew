@@ -118,7 +118,17 @@ export default function GamePromptPage() {
        *   눌려서, 1440 짜리 화면에서 소개 지면이 658px 로 접히고 작품 넉 장이
        *   세로로 쌓였다. 시작 화면은 제 폭을 쓴다 */}
       <div className="mx-auto w-full space-y-3">
-        <GameHud index={q.index} total={q.total} score={game.earned} />
+        <GameHud
+          index={q.index}
+          total={q.total}
+          score={game.earned}
+          action={
+            <LeaveGuard
+              active={game.stage === 'asking' || game.stage === 'revealed'}
+              onLeave={game.leave}
+            />
+          }
+        />
 
         {/* **문제마다 다시 그린다.** `key` 가 바뀌면서 짧게 올라온다 —
           화면을 새로 고치지 않고도 문제가 갈린 것이 보인다 */}
@@ -151,9 +161,6 @@ export default function GamePromptPage() {
           {q.total}문제 중 {q.index}번째
         </p>
       </div>
-
-      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
-      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }
