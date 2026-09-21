@@ -75,9 +75,20 @@ class GameApiTests {
 		return artworkId;
 	}
 
-	/** 외래키 순서대로 치운다. 남기면 다음 테스트의 후보에 섞여 판이 달라진다. */
+	/**
+	 * 외래키 순서대로 치운다. 남기면 다음 테스트의 후보에 섞여 판이 달라진다.
+	 *
+	 * <p><b>game_sessions 를 먼저 지운다.</b> 판이 끝나면 한 줄이 남는데, 그 줄이
+	 * {@code fk_game_sessions_user}(ON DELETE RESTRICT)로 사용자 삭제를 막는다. 안 치우면
+	 * 내 테스트만 죽는 게 아니라 <b>사용자를 지우는 다른 테스트가 같이 죽는다.</b>
+	 * 테스트 DB 를 JVM 하나가 공유한다.
+	 */
 	@AfterEach
 	void clean() {
+		jdbc.sql("DELETE FROM game_sessions WHERE user_id IN (:me, :author)")
+				.param("me", meId)
+				.param("author", creatorId)
+				.update();
 		for (Long artworkId : artworks) {
 			jdbc.sql("DELETE FROM artwork_ratings WHERE artwork_id = :id").param("id", artworkId).update();
 			jdbc.sql("DELETE FROM artwork_tags WHERE artwork_id = :id").param("id", artworkId).update();

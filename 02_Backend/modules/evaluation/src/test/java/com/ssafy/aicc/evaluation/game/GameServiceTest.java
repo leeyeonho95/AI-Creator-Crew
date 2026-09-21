@@ -30,13 +30,15 @@ class GameServiceTest {
 	private static final long OTHER = 8L;
 
 	private final FakeGameSessionStore store = new FakeGameSessionStore();
+	private final FakeRewardLedger ledger = new FakeRewardLedger();
 
 	private GameService service(
 			List<GameRatingCandidate> ratings,
 			List<GamePromptCandidate> prompts,
 			ArtworkSummaryLookup artworks
 	) {
-		return new GameService(excluded -> ratings, excluded -> prompts, store, artworks, new Random(1));
+		return new GameService(
+				excluded -> ratings, excluded -> prompts, store, artworks, ledger, ledger, new Random(1));
 	}
 
 	private GameService ratingService(List<GameRatingCandidate> ratings) {
@@ -268,6 +270,57 @@ class GameServiceTest {
 		assertThat(store.has(gameId)).isFalse();
 	}
 
+	/* ── 보상 정산 ────────────────────────────────────────── */
+
+	@Test
+	void 판이_끝나야_보상을_청구한다() {
+		// 문제 셋짜리 판. 두 번째까지는 청구가 없어야 한다
+		GameService service = ratingService(wideStyle(1L, 1L, 20));
+		String gameId = service.start(GameKind.RATING, ME).gameId();
+		int total = store.find(gameId).orElseThrow().total();
+		assertThat(total).isGreaterThan(1);
+
+		GameAnswerResult first = service.answer(GameKind.RATING, gameId, ME, pickAnswer(gameId));
+		assertThat(first.done()).isFalse();
+		assertThat(ledger.grants).isEmpty();
+
+		GameAnswerResult last = null;
+		while (last == null || !last.done()) {
+			last = service.answer(GameKind.RATING, gameId, ME, pickAnswer(gameId));
+		}
+
+		assertThat(ledger.grants).hasSize(1);
+		assertThat(ledger.grants.get(0).tokens()).isEqualTo(last.totalEarned());
+		assertThat(ledger.grants.get(0).userId()).isEqualTo(ME);
+	}
+
+	@Test
+	void 한_문제도_못_맞히면_청구하지_않는다() {
+		GameService service = ratingService(List.of(rated(1, 1, 1000), rated(2, 1, 1700)));
+		String gameId = service.start(GameKind.RATING, ME).gameId();
+
+		GameAnswerResult result = service.answer(GameKind.RATING, gameId, ME, 1L);
+
+		assertThat(result.done()).isTrue();
+		assertThat(result.totalEarned()).isZero();
+		assertThat(ledger.grants).isEmpty();
+		assertThat(ledger.recorded()).isZero();
+	}
+
+	@Test
+	void 보상이_터져도_채점은_그대로다() {
+		// 체인이 안 받아도 맞힌 것은 맞힌 것이다. 「틀렸습니다」로 뒤집으면 안 된다
+		ledger.grantThrows = true;
+		GameService service = ratingService(List.of(rated(1, 1, 1000), rated(2, 1, 1700)));
+		String gameId = service.start(GameKind.RATING, ME).gameId();
+
+		GameAnswerResult result = service.answer(GameKind.RATING, gameId, ME, 2L);
+
+		assertThat(result.correct()).isTrue();
+		assertThat(result.totalEarned()).isEqualTo(2);
+		assertThat(result.done()).isTrue();
+	}
+
 	/* ── 전체 정답률 ──────────────────────────────────────── */
 
 	@Test
@@ -281,5 +334,9 @@ class GameServiceTest {
 				second.answer(GameKind.RATING, second.start(GameKind.RATING, OTHER).gameId(), OTHER, 1L);
 
 		assertThat(wrong.accuracy()).isEqualTo(0.5);
+	}
+	/** 지금 문제의 정답. 세션을 들여다봐야 알 수 있다 — 응답에는 안 나온다. */
+	private long pickAnswer(String gameId) {
+		return store.find(gameId).orElseThrow().current().answerArtworkId();
 	}
 }

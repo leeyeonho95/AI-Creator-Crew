@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +16,7 @@ import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.application.ArtworkSummary;
 import com.ssafy.aicc.evaluation.application.ArtworkSummaryLookup;
+import com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 
 /**
@@ -32,10 +35,14 @@ import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 @Service
 public class GameService {
 
+	private static final Logger log = LoggerFactory.getLogger(GameService.class);
+
 	private final GameRatingCandidateSource ratingCandidates;
 	private final GamePromptCandidateSource promptCandidates;
 	private final GameSessionStore store;
 	private final ArtworkSummaryLookup artworks;
+	private final FinishedGamePort finishedGames;
+	private final GameRewardPort rewards;
 	private final Random random;
 
 	/* 생성자가 둘이라 어느 쪽으로 만들지 표시해 둔다. 없으면 스프링이 기본 생성자를 찾다가 뜬다 */
@@ -44,9 +51,11 @@ public class GameService {
 			GameRatingCandidateSource ratingCandidates,
 			GamePromptCandidateSource promptCandidates,
 			GameSessionStore store,
-			ArtworkSummaryLookup artworks
+			ArtworkSummaryLookup artworks,
+			FinishedGamePort finishedGames,
+			GameRewardPort rewards
 	) {
-		this(ratingCandidates, promptCandidates, store, artworks, new SecureRandom());
+		this(ratingCandidates, promptCandidates, store, artworks, finishedGames, rewards, new SecureRandom());
 	}
 
 	/** 테스트는 씨를 고정한 {@link Random} 을 넣어 같은 판을 다시 만든다. */
@@ -55,12 +64,16 @@ public class GameService {
 			GamePromptCandidateSource promptCandidates,
 			GameSessionStore store,
 			ArtworkSummaryLookup artworks,
+			FinishedGamePort finishedGames,
+			GameRewardPort rewards,
 			Random random
 	) {
 		this.ratingCandidates = ratingCandidates;
 		this.promptCandidates = promptCandidates;
 		this.store = store;
 		this.artworks = artworks;
+		this.finishedGames = finishedGames;
+		this.rewards = rewards;
 		this.random = random;
 	}
 
@@ -148,6 +161,7 @@ public class GameService {
 		double accuracy = store.accuracyOf(item.answerArtworkId()).orElse(correct ? 1.0 : 0.0);
 
 		if (next.finished()) {
+			settle(next);
 			/* 끝난 판은 바로 치운다. 남겨 두면 「이어하기」가 끝난 판을 다시 열어
 			   GAME_SET_COMPLETED 만 받는다 */
 			store.remove(gameId);
@@ -168,6 +182,33 @@ public class GameService {
 				next.earned(),
 				next.total(),
 				next.finished());
+	}
+
+	/**
+	 * 판이 끝났다. 한 줄 남기고 보상을 요청한다.
+	 *
+	 * <p><b>문제마다가 아니라 판마다 한 번이다.</b> {@code CrewToken.claimGameReward} 가
+	 * {@code setId} 당 1회라 문제마다 부를 수 없다. 화면 주석에 「문제마다 바로 적립」이라고
+	 * 적혀 있지만 잔액이 실제로 움직이는 시점은 여기다.
+	 *
+	 * <p><b>여기서 터져도 채점은 되돌리지 않는다.</b> 답은 이미 맞았고 성적도 났다. 보상 길이
+	 * 막혔다고 「틀렸습니다」를 보여줄 이유가 없다. 남는 것은 로그다.
+	 */
+	private void settle(GameSessionState finished) {
+		if (finished.earned() <= 0) {
+			// 한 문제도 못 맞혔다. 기록도 청구도 할 것이 없다
+			return;
+		}
+		try {
+			long claimId = finishedGames.record(finished);
+			RewardOutcome outcome = rewards.grant(claimId, finished.userId(), finished.earned());
+			if (outcome.withheldReason() != null) {
+				log.info("게임 보상 보류 gameId={} claimId={} 사유={}",
+						finished.gameId(), claimId, outcome.withheldReason());
+			}
+		} catch (RuntimeException e) {
+			log.warn("게임 보상을 처리하지 못했다. 채점은 그대로 둔다 gameId={}", finished.gameId(), e);
+		}
 	}
 
 	private GameSessionState load(GameKind kind, String gameId, long userId) {
