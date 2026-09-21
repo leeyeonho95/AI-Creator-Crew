@@ -33,19 +33,44 @@ const queryClient = new QueryClient({
  *  그러면 예외가 없으니 catch 에도 안 걸리고 화면만 백지로 남는다. */
 const MOCK_BOOT_TIMEOUT_MS = 3000
 
-async function prepare() {
-  if (!import.meta.env.DEV) return
+/* 늦게 뜬 목을 기다리지 않되, **떴을 때 스스로 낫게 한다.**
+ *
+ * 3초를 넘기면 목 없이 그린다. 그러면 `/api/*` 가 전부 Vite 프록시로 새어
+ * 나가 502 가 되고, 4xx·5xx 한 번씩 재시도하고 끝난다 — 화면은 오류로
+ * 굳는다. 실제로 「사진이 안 보이는데 새로고침하면 뜬다」가 이것이었다.
+ *
+ * 워커가 4초쯤에 붙어도 이미 실패한 쿼리는 저절로 다시 안 불린다. 그래서
+ * 늦게라도 뜨면 `invalidateQueries()` 를 한 번 돌린다. 새로고침이 필요없다.
+ *
+ * ⚠ 늦게 뜬 워커가 **이 판을 잡는다**는 전제다. `mockServiceWorker.js` 가
+ *   `skipWaiting` + `clients.claim()` 을 하고 있어서 성립한다. */
+async function prepare(): Promise<Promise<unknown> | null> {
+  if (!import.meta.env.DEV) return null
+
+  let booting: Promise<unknown>
   try {
     const { startMocks } = await import('./mocks/browser')
-    await Promise.race([
-      startMocks(),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('시간 초과')), MOCK_BOOT_TIMEOUT_MS),
-      ),
-    ])
+    booting = startMocks()
   } catch (e) {
-    console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+    console.warn('[msw] 목을 불러오지 못했다. 실제 네트워크로 나간다.', e)
+    return null
   }
+
+  let late = true
+  const settled = booting
+    .then(() => {
+      late = false
+    })
+    .catch((e) => {
+      late = false
+      console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+    })
+
+  await Promise.race([settled, new Promise((r) => setTimeout(r, MOCK_BOOT_TIMEOUT_MS))])
+
+  if (!late) return null
+  console.warn(`[msw] ${MOCK_BOOT_TIMEOUT_MS}ms 안에 못 떴다. 먼저 그리고, 뜨면 다시 부른다`)
+  return settled
 }
 
 /* 토큰 갱신까지 실패했을 때.
@@ -65,7 +90,10 @@ const root = document.getElementById('root')
 if (!root) throw new Error('#root 를 찾을 수 없다')
 
 // 목 서버가 준비되기 전에 렌더하면 첫 요청이 그냥 네트워크로 새어나간다.
-prepare().then(() => {
+prepare().then((late) => {
+  // 늦게 붙었으면 그 사이 실패한 요청을 다시 부른다
+  void late?.then(() => queryClient.invalidateQueries())
+
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
