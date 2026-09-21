@@ -1,7 +1,6 @@
 import type { Style, WorkCard, WorkDetail } from '@/shared/api/schema'
 import { MEASURING_THRESHOLD, RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
 import { clearlyAbove, clearlyBelow } from '@/shared/lib/wilson'
-import { ASSET } from '@/shared/config/asset'
 
 /* 목 데이터.
  *
@@ -103,11 +102,19 @@ function placeholder(seed: number, w: number, h: number): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
+/** 로컬 화면 확인용 멘토 사진. 폴더 자체는 Git에서 제외한다.
+ * 파일이 없는 dev·다른 팀원 환경에서는 null이 되어 빈 프로필로 보인다. */
+const LOCAL_MENTOR_AVATAR: Record<string, string> = import.meta.glob('./mentor-avatars/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+
 const DEMO_MENTOR_AVATAR: Record<string, string> = {
-  creator1: `${ASSET}mentor/avatars/city-walk.webp`,
-  creator2: `${ASSET}mentor/avatars/night-texture.webp`,
-  creator3: `${ASSET}mentor/avatars/four-pm.webp`,
-  creator4: `${ASSET}mentor/avatars/nameless.webp`,
+  creator1: './mentor-avatars/city-walk.webp',
+  creator2: './mentor-avatars/night-texture.webp',
+  creator3: './mentor-avatars/four-pm.webp',
+  creator4: './mentor-avatars/nameless.webp',
 }
 
 /** 프로필 사진.
@@ -117,7 +124,7 @@ const DEMO_MENTOR_AVATAR: Record<string, string> = {
  *  비운다. 그림은 작품과 같은 도형 플레이스홀더를 쓴다 — 목인 게 보여야 한다 */
 export function avatarOf(handle: string): string | null {
   const mentorAvatar = DEMO_MENTOR_AVATAR[handle]
-  if (mentorAvatar) return mentorAvatar
+  if (mentorAvatar) return LOCAL_MENTOR_AVATAR[mentorAvatar] ?? null
   const n = Number(handle.replace(/\D/g, '')) || 0
   return n % 3 === 2 ? null : placeholder(n * 5 + 1, 96, 96)
 }
