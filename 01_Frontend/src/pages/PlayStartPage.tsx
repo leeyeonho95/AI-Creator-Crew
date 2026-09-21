@@ -143,9 +143,9 @@ export default function PlayStartPage() {
               보인다. 좁아지면 셋·둘로 저절로 접힌다.
 
               ── 견본 ────────────────────────────────────────────
-              단색 네모였다. 일곱이 구분은 됐는데 **어느 색이 어느 화풍인지가
-              임의**라 결국 글자를 읽어야 했다. 그 화풍이 쓰는 재료를 그린다 —
-              수채는 번지고 픽셀아트는 격자로 끊긴다. `StyleSwatch` 참조 */}
+              단색과 추상 SVG 만으로는 화풍을 바로 알아보기 어려웠다. 지금은
+              화풍마다 익숙한 결과물·도구를 같은 이모지 재질로 보여준다.
+              `StyleSwatch` 참조 */}
           <ul className="flex flex-wrap justify-center gap-3 px-4 pb-5">
             {styles.data?.map((s) => {
               const a = availOf(s.id)
@@ -160,7 +160,7 @@ export default function PlayStartPage() {
                     disabled={!playable}
                     style={playable ? ({ '--wash': tone.wash } as React.CSSProperties) : undefined}
                     className={[
-                      'group flex w-full flex-col items-center gap-2.5 border border-line-2 px-3 py-4',
+                      'group flex w-full flex-col items-center gap-2.5 border border-line-2 bg-surface px-3 py-4',
                       'transition duration-150 ease-out',
                       playable
                         ? 'hover:-translate-y-0.5 hover:border-ink-2 hover:bg-[var(--wash)]'
@@ -169,7 +169,7 @@ export default function PlayStartPage() {
                   >
                     <StyleSwatch
                       name={s.name}
-                      className="size-14 shrink-0 transition-transform duration-150 ease-out group-hover:scale-105"
+                      className="size-20 shrink-0 transition-transform duration-150 ease-out group-hover:scale-105"
                     />
 
                     <span className="font-display text-lg leading-tight text-ink">{s.name}</span>
@@ -337,7 +337,7 @@ function Step({
 
 /** 나란한 칸들. 셋이 한 줄에 들어간다 */
 function Row({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-px bg-line sm:grid-cols-3">{children}</div>
+  return <div className="grid gap-3 px-4 pb-5 sm:grid-cols-3">{children}</div>
 }
 
 /** 고르는 칸 하나. 누르면 다음 걸음으로 간다 */
@@ -358,11 +358,11 @@ function Choice({
       onClick={onClick}
       disabled={disabled}
       className={[
-        'flex h-full w-full flex-col items-start justify-end gap-1 bg-bg px-5 pb-5 pt-8 text-left',
+        'flex h-full w-full flex-col items-start justify-end gap-1 border border-line-2 bg-surface px-5 py-5 text-left',
         'transition duration-150 ease-out',
         disabled
           ? 'cursor-not-allowed opacity-45'
-          : 'hover:-translate-y-0.5 hover:bg-accent-soft/40',
+          : 'hover:-translate-y-0.5 hover:border-ink-2 hover:bg-accent-soft/40',
       ].join(' ')}
     >
       <span className="font-display text-xl leading-tight text-ink">{label}</span>
