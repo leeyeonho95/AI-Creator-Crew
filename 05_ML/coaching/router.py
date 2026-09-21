@@ -66,8 +66,20 @@ def taxonomy(category: Optional[str] = None):
             "name": ax,
             "ko": T.AXIS_KO.get(ax, ax),
             "question": T.QUESTIONS[ax].get("q0"),
+            # 막연한 답(level 1)을 **되비추는** 질문. `{value}` 자리에 사용자가
+            # 한 말이 들어간다 — 「지금은 분위기 있게 라고만 적혀 있어요」.
+            #
+            # 안 내보내던 동안 화면이 문구를 지어 썼다. 사전에 있는 말을 두고
+            # 화면이 따로 지으면 **두 벌이 되어 서로 어긋난다**
+            "question_vague": T.QUESTIONS[ax].get("q1"),
             "why": T.QUESTIONS[ax].get("why"),
             "priority": T.QUESTIONS[ax].get("priority"),
+            # 성격이 비슷한 기준끼리의 묶음. 1 장면 · 2 구도 · 3 분위기.
+            #
+            # 화면이 한 턴에 몇 개씩 펼칠 때 쓴다. 안 내보내던 동안에는
+            # `priority` 순으로 그냥 잘라서, 한 턴에 **자세(1)와 앵글(2)이
+            # 섞여** 「지금 무엇을 정하는 중인지」가 흐려졌다
+            "group": T.QUESTIONS[ax].get("group"),
             "options": options_for(ax, category),
         } for ax in order],
         "known_hard": T.KNOWN_HARD,

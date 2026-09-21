@@ -25,6 +25,7 @@ import httpx
 import config
 
 from . import taxonomy as T
+from .assemble import options_for
 
 HANGUL = re.compile(r"[가-힣]")
 NEGATIVE = re.compile(r"\bno\b|without", re.I)
@@ -303,6 +304,18 @@ PARSE_SYS = (
     '# 판정할 기준\n'
     'subject, {axes}\n'
     'level 은 0=언급 없음, 1=막연함, 2=구체적.\n\n'
+    '# 문장에 나온 것은 그 기준에도 채운다\n'
+    '**level 2 면 value_ko 를 반드시 채운다.** 사용자가 쓴 말을 그대로 옮긴다.\n'
+    '주제에 들어간 말이라도 기준에 해당하면 **양쪽 다** 채운다 — 주제에서 빼지 않는다.\n'
+    '  「비 온 뒤 골목을 걷는 여자」\n'
+    '    subject     a woman walking in an alley after the rain\n'
+    '    environment level 2 · value_ko "골목"\n'
+    '    pose        level 2 · value_ko "걷는"\n'
+    '  「잠자는 고양이」\n'
+    '    subject     a sleeping cat\n'
+    '    pose        level 2 · value_ko "자는"\n'
+    '문장에 없는 것은 **지어내지 않는다.** level 0 으로 두고 value_ko 는 비운다.\n'
+    '「분위기 있게」처럼 말은 했지만 방향이 없으면 level 1 이다.\n\n'
     '# subject 가 가장 중요하다\n'
     '**value_en 은 반드시 영어 명사구로 채운다. 비워두거나 한국어를 쓰면 안 된다.**\n'
     '사용자가 무엇을 그리려는지가 여기 담기고, 이 값이 없으면 프롬프트가 성립하지 않는다.\n'
@@ -314,9 +327,11 @@ PARSE_SYS = (
     'subject_count 는 화면에 보일 주체의 수(정수). 모르면 1.\n\n'
     '# category\n'
     'person|animal|object|landscape|architecture 중 하나. 애매하면 null.\n\n'
-    '# 출력 예시\n'
-    '{{"subject":{{"value_ko":"졸고있는 고양이","value_en":"a dozing cat","subject_count":1}},'
-    '"category":"animal","lighting":{{"level":0}},"environment":{{"level":0}}}}\n\n'
+    '# 출력 예시 — 「비 온 뒤 골목을 걷는 여자」\n'
+    '{{"subject":{{"value_ko":"비 온 뒤 골목을 걷는 여자",'
+    '"value_en":"a woman walking in an alley after the rain","subject_count":1}},'
+    '"category":"person","environment":{{"level":2,"value_ko":"골목"}},'
+    '"pose":{{"level":2,"value_ko":"걷는"}},"lighting":{{"level":0}}}}\n\n'
     'JSON 만 출력한다.')
 
 TRANSLATE_SYS = (
@@ -335,15 +350,59 @@ COUNT_SYS = (
     '설명 없이 {"en":"..."} 만 출력한다. 한국어를 쓰면 안 된다.')
 
 
+def snap_to_dict(axis: str, value_ko: str, category: Optional[str]) -> Optional[str]:
+    """모델이 쓴 말을 **그 기준의 사전 표현으로** 옮긴다. 못 찾으면 None.
+
+    ⚠️ **이게 없으면 한국어가 영어 프롬프트에 실려 나간다.**
+    모델은 사용자가 쓴 말을 그대로 준다 — 「골목」. 사전에는 「좁은 골목」으로
+    있어서 화면이 못 찾고 `extra: "골목"` 으로 두는데, 조립은 `extra` 를 그대로
+    문장에 넣는다. 그래서 여기서 사전 표현으로 맞춰 돌려준다.
+
+    **한쪽이 다른 쪽에 들어 있으면 같은 것으로 본다** — 「골목」⊂「좁은 골목」.
+    이미 기준이 정해진 뒤라 축을 넘나드는 오탐은 없다.
+
+    ⚠️ **후보가 둘 이상이면 고르지 않는다.** 「털」은 깃털·짧은 털·부드러운 털에
+       다 걸린다. 짧은 것을 집으면 「깃털」이 되어 **틀린 걸 맞다고 우기는** 꼴이다.
+       애매하면 None 을 돌려 되묻게 한다 — 놓치는 것보다 틀린 단정이 나쁘다.
+    """
+    want = (value_ko or "").strip()
+    if not want:
+        return None
+    opts = [e["ko"] for e in options_for(axis, category)]
+    if want in opts:
+        return want
+    near = [ko for ko in opts if want in ko or ko in want]
+    return near[0] if len(near) == 1 else None
+
+
 def normalize_parsed(out: dict, text: str) -> dict:
     axes: Dict[str, Any] = {}
     notes: List[str] = []
     out = out or {}
+    cat0 = out.get("category")
+    cat0 = cat0 if cat0 in T.CATEGORIES else None
     for ax in T.QUESTIONS:
         v = out.get(ax) or {}
-        lv = v.get("level")
-        axes[ax] = {"level": lv if lv in (0, 1, 2) else 0,
-                    "value_ko": v.get("value_ko") or None}
+        lv = v.get("level") if v.get("level") in (0, 1, 2) else 0
+        ko = v.get("value_ko") or None
+
+        if lv == 2 and ko:
+            snapped = snap_to_dict(ax, ko, cat0)
+            if snapped:
+                if snapped != ko:
+                    notes.append("%s: 「%s」 -> 사전 「%s」" % (ax, ko, snapped))
+                ko = snapped
+            else:
+                # 사전에 없으면 **묻는 쪽이 낫다.** 그대로 두면 한국어가
+                # 프롬프트에 실린다. 되물으면 classify 가 영어로 옮겨준다
+                notes.append("%s: 「%s」 사전에 없음 -> 다시 묻는다" % (ax, ko))
+                lv, ko = 0, None
+        elif lv == 2 and not ko:
+            # level 만 2 이고 값이 없으면 화면이 쓸 수가 없다
+            notes.append("%s: level 2 인데 value_ko 가 비었다 -> 0" % ax)
+            lv = 0
+
+        axes[ax] = {"level": lv, "value_ko": ko}
 
     s = out.get("subject") or {}
     ven = s.get("value_en")

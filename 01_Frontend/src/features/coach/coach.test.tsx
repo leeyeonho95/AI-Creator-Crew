@@ -112,12 +112,25 @@ describe('코칭 대화', () => {
     /* `level: 1` — 말은 했지만 방향이 없다. **채워진 걸로 치면 안 된다.**
        그렇다고 원래 질문을 그대로 띄우면 「아까 말했는데」가 된다 */
     await startWith(user, '분위기 있는 여자')
-    /* 분위기는 마지막 턴에 있다 */
-    await user.click(screen.getByRole('button', { name: '다음' }))
-    await screen.findByText(/^턴 2 \//, {}, TIMEOUT)
-    await user.click(screen.getByRole('button', { name: '다음' }))
 
-    expect(await screen.findByText(/「분위기 있게」라고 하셨는데/, {}, TIMEOUT)).toBeInTheDocument()
+    /* 분위기는 마지막 묶음(3 분위기)에 있다. 몇 턴째인지는 묶음에 달렸으니
+     **번호를 박지 않고** 나올 때까지 넘긴다 */
+    for (let i = 0; i < 5; i += 1) {
+      if (screen.queryByText(/지금은 「분위기 있게」 라고만/)) break
+      const nextBtn = screen.queryByRole('button', { name: '다음' })
+      if (!nextBtn) break
+      await user.click(nextBtn)
+      await waitFor(() => expect(screen.queryByText(/^턴 /)).toBeInTheDocument(), TIMEOUT)
+    }
+
+    /* **문구는 사전에서 온다.** 화면이 지어 쓰면 사전을 고쳐도 안 따라온다 */
+    expect(
+      await screen.findByText(
+        /분위기를 더 정해볼까요\? 지금은 「분위기 있게」 라고만/,
+        {},
+        TIMEOUT,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('주제가 사람이 아니면 묻는 것이 달라진다', async () => {

@@ -33,7 +33,7 @@ const AXIS_KO: Record<string, string> = {
   lighting: '조명',
   environment: '배경',
   expression: '표정',
-  composition_angle: '구도 · 앵글',
+  composition_angle: '보는 높이',
   pose: '자세 · 동작',
   material: '재질',
   count: '개수',
@@ -52,6 +52,8 @@ const ALL_AXES: MockAxis[] = [
     question: '어떤 그림체로 만들까요?',
     why: '사진인지 그림인지에 따라 나머지 선택의 뜻이 달라집니다',
     priority: 0,
+    question_vague: '화풍을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 1,
     options: [
       { ko: '사진', term: 'photograph', clause: 'A photograph', verified: true },
       { ko: '일러스트', term: 'illustration', clause: 'An illustration', verified: true },
@@ -72,6 +74,8 @@ const ALL_AXES: MockAxis[] = [
     question: '빛은 어떤 느낌인가요?',
     why: '공식 가이드 네 곳이 모두 조명을 별도 항목으로 둡니다',
     priority: 1,
+    question_vague: '빛을 더 구체적으로 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 1,
     options: [
       { ko: '노을빛', term: 'golden hour', clause: 'bathed in golden hour light', verified: true },
       { ko: '역광', term: 'backlit', clause: 'backlit', verified: true },
@@ -96,6 +100,8 @@ const ALL_AXES: MockAxis[] = [
     question: '어디에서 본 장면인가요?',
     why: '비워두면 모델이 임의로 채워서 산만해져요',
     priority: 2,
+    question_vague: '배경을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 1,
     options: [
       { ko: '좁은 골목', term: 'narrow alley', clause: 'in a narrow alley', verified: true },
       { ko: '도시 거리', term: 'city street', clause: 'on a city street', verified: true },
@@ -120,6 +126,8 @@ const ALL_AXES: MockAxis[] = [
     question: '어떤 표정인가요?',
     why: '인물 이미지에서 가장 크게 바뀌는 부분입니다',
     priority: 2,
+    question_vague: '표정을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 1,
     options: [
       { ko: '웃는', term: 'smiling', clause: 'smiling', verified: false },
       {
@@ -134,10 +142,12 @@ const ALL_AXES: MockAxis[] = [
   },
   {
     name: 'composition_angle',
-    ko: '구도 · 앵글',
+    ko: '보는 높이',
     question: '어느 높이에서 본 장면인가요?',
     why: '안 적으면 대체로 눈높이로 수렴합니다',
     priority: 3,
+    question_vague: '각도를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 2,
     options: [
       { ko: '눈높이', term: 'eye level', clause: 'at eye level', verified: true },
       { ko: '아래에서 올려다봄', term: 'low angle', clause: 'from a low angle', verified: true },
@@ -153,6 +163,8 @@ const ALL_AXES: MockAxis[] = [
     question: '무엇으로 만들어졌나요?',
     why: '재질이 사물의 인상을 거의 결정합니다',
     priority: 3,
+    question_vague: '재질을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 1,
     options: [
       {
         ko: '부드러운 털',
@@ -197,6 +209,8 @@ const ALL_AXES: MockAxis[] = [
     question: '어떤 자세나 동작인가요?',
     why: '비워두면 정면으로 서 있는 모습에 수렴합니다',
     priority: 3,
+    question_vague: '자세를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 1,
     options: [
       {
         ko: '서 있는',
@@ -250,6 +264,8 @@ const ALL_AXES: MockAxis[] = [
     question: '몇이 나오나요?',
     why: '개수를 안 적으면 모델이 임의로 늘립니다',
     priority: 5,
+    question_vague: '개수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 2,
     options: [
       { ko: '하나', term: 'a single subject', clause: 'a single subject', verified: true },
       { ko: '둘', term: 'two subjects', clause: 'two subjects', verified: true },
@@ -265,6 +281,8 @@ const ALL_AXES: MockAxis[] = [
     question: '어떤 색감과 기분인가요?',
     why: '비워두면 모델 기본값이 나옵니다',
     priority: 5,
+    question_vague: '분위기를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 3,
     options: [
       { ko: '차분한', term: 'muted', clause: 'in a muted palette', verified: true },
       { ko: '쨍하고 선명한', term: 'vibrant', clause: 'in vibrant colors', verified: true },
@@ -279,6 +297,8 @@ const ALL_AXES: MockAxis[] = [
     question: '날씨는 어떤가요?',
     why: '풍경의 공기와 빛을 함께 바꿉니다',
     priority: 6,
+    question_vague: '날씨를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 3,
     options: [
       { ko: '맑음', term: 'clear sky', clause: 'under a clear sky', verified: false },
       { ko: '흐림', term: 'overcast', clause: 'on an overcast day', verified: false },
