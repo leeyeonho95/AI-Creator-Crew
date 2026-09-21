@@ -154,10 +154,12 @@ public class ArtworkAnalysisService {
 		if (job.getModerationDecision() == null) {
 			return new WorkAnalysisResponse.Classification.Safety("review", "분석 전입니다.");
 		}
-		String verdict = switch (job.getModerationDecision().name()) {
-			case "PASS", "APPROVED" -> "pass";
-			case "BLOCK", "REJECTED" -> "block";
-			default -> "review";
+		// ModerationDecision 은 allow|review|block 이고, 화면 스키마는 pass|review|block 이다.
+		// 같은 뜻인데 이름이 하나 다르다 — 여기서 옮긴다.
+		String verdict = switch (job.getModerationDecision()) {
+			case allow -> "pass";
+			case block -> "block";
+			case review -> "review";
 		};
 		return new WorkAnalysisResponse.Classification.Safety(
 				verdict, "review".equals(verdict) ? "사람 확인이 필요합니다." : null);

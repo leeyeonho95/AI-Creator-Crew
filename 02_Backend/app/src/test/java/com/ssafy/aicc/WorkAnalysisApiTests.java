@@ -192,12 +192,25 @@ class WorkAnalysisApiTests {
 		return workId;
 	}
 
+	/**
+	 * 끝난 잡은 completed_at 과 response_payload 가 있어야 한다
+	 * (ck_ai_analysis_jobs_lifecycle · ck_ai_analysis_jobs_success_payload).
+	 * 상태만 바꾸면 INSERT 가 튕긴다.
+	 */
 	private long insertJob(long artworkId, String status) {
-		return jdbc.sql("INSERT INTO ai_analysis_jobs (artwork_id, revision, request_id, status)"
-						+ " VALUES (:artworkId, 1, CAST(:key AS uuid), :status) RETURNING id")
+		boolean done = "SUCCEEDED".equals(status) || "FAILED".equals(status);
+		return jdbc.sql("INSERT INTO ai_analysis_jobs (artwork_id, revision, request_id, status,"
+						+ " tagging_status, moderation_decision, completed_at, response_payload)"
+						+ " VALUES (:artworkId, 1, CAST(:key AS uuid), :status, :tagging, :decision,"
+						+ " CASE WHEN :done THEN CURRENT_TIMESTAMP ELSE NULL END,"
+						+ " CASE WHEN :done THEN CAST(:payload AS jsonb) ELSE NULL END) RETURNING id")
 				.param("artworkId", artworkId)
 				.param("key", UUID.randomUUID().toString())
 				.param("status", status)
+				.param("tagging", done ? "ok" : null)
+				.param("decision", done ? "review" : null)
+				.param("done", done)
+				.param("payload", "{}")
 				.query(Long.class).single();
 	}
 

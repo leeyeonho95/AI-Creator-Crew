@@ -183,8 +183,17 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 본인 `ACTIVE` 작품 숨김/재공개 |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 온체인 등록 내역. `txHash`·`contractAddress`·`blockNumber`·확정 수 |
-| 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 AI 분석 job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 AI 분석 job 상태, 적용 태그, 재시도 가능 여부 + **`classification` 블록** |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최종 실패 Job에 새 revision 생성. `202` 반환 |
+
+`GET /api/works/{workId}/analysis` 의 **`classification`** 은 등록 화면이 읽는 블록이다
+(프론트 `ClassificationSchema` 와 칸이 1:1). 위쪽 칸들은 운영 진단용이고, 이쪽은
+「대표 화풍이 무엇이고 얼마나 확신하나」만 담는다. **폴링 대상을 하나로 두려고** 한 응답에 넣었다 —
+화면이 「분석 끝났나(`jobStatus`)」와 「결과가 뭔가(`classification`)」를 한 번에 묻는다.
+
+지금의 한계: `candidates` 는 늘 빈 배열이고(대표 외 후보를 저장하지 않는다),
+`styleChangeLeft` 는 1 고정이며(변경 횟수 컬럼이 없다), `safety.verdict` 는 사실상 늘 `review` 다
+(`engine=clip` 에 판정기가 없다). **공개 게이트로 쓰면 모든 작품이 보류된다.**
 
 업로드는 3단계다. `POST /api/works` → 브라우저가 Presigned URL로 직접 `PUT` →
 `POST /api/works/{workId}/upload-complete`. 서버에 multipart를 보내지 않는다.
