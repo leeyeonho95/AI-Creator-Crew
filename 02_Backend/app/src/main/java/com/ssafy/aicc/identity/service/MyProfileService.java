@@ -63,7 +63,7 @@ public class MyProfileService {
 				.toList();
 
 		return new MyProfileView(
-				handleOf(userId),
+				user.handle(),
 				user.nickname(),
 				// users 에 컬럼이 없다. 스키마가 nullable 이라 null 이 정상이다.
 				null,
@@ -77,20 +77,6 @@ public class MyProfileService {
 						0L,
 						activity.joinedAt()),
 				recentWorks);
-	}
-
-	/**
-	 * `users` 에 handle 컬럼이 없다.
-	 *
-	 * <p>명세의 `handle` 은 <b>자체 가입의 로그인 아이디</b>이고(`POST /api/auth/signup` 본문)
-	 * 그 가입 흐름 자체가 미확정이라 채울 값이 없다. 닉네임을 쓰면 한글·공백이 섞여
-	 * {@code /u/:handle} 주소가 지저분해지고, 닉네임을 바꾸는 순간 링크가 깨진다.
-	 *
-	 * <p>그래서 URL 에 안전하고 바뀌지 않는 id 로 만든다. 나중에 컬럼이 생기면
-	 * <b>값만 바뀌고 응답 모양은 그대로다</b> — 프론트 계약이 안 깨진다.
-	 */
-	private static String handleOf(long userId) {
-		return "u" + userId;
 	}
 
 	private static MyProfileView.StyleStanding toStanding(MyProfileQuery.Standing standing) {

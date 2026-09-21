@@ -20,6 +20,7 @@ public class AuthIdentity {
 
 	private static final int MAX_PROVIDER_USER_ID_LENGTH = 255;
 	private static final int MAX_EMAIL_LENGTH = 255;
+	private static final int MAX_PASSWORD_HASH_LENGTH = 100;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,6 +39,17 @@ public class AuthIdentity {
 
 	@Column(name = "provider_email", length = MAX_EMAIL_LENGTH)
 	private String providerEmail;
+
+	/**
+	 * 자체 가입(provider = LOCAL)의 비밀번호 해시. <b>OAuth 행은 null 이다.</b>
+	 *
+	 * <p>별도 테이블로 빼지 않은 이유는 {@code auth_identities} 가 없는 사용자가 생기면
+	 * 이 연관이 {@code optional = false} 라 깨지기 때문이다.
+	 *
+	 * <p>값을 넣고 확인하는 쪽은 아직 없다 - 가입·로그인 흐름에서 붙인다.
+	 */
+	@Column(name = "password_hash", length = MAX_PASSWORD_HASH_LENGTH)
+	private String passwordHash;
 
 	@Column(name = "last_login_at")
 	private Instant lastLoginAt;
@@ -77,6 +89,31 @@ public class AuthIdentity {
 		return new AuthIdentity(user, provider, providerUserId, providerEmail, now);
 	}
 
+	/**
+	 * 자체 가입(provider = LOCAL).
+	 *
+	 * <p>{@code providerUserId} 에 handle 을 넣는다. {@code (provider, provider_user_id)} 가
+	 * unique 라 아이디 중복이 DB 에서도 막히고, local 프로필 개발 계정
+	 * ({@code local-developer})과도 부딪히지 않는다.
+	 *
+	 * <p>이메일은 받지 않는다 - 자체 가입에 이메일 확인 절차가 없다.
+	 */
+	public static AuthIdentity createLocal(User user, String handle, String passwordHash, Instant now) {
+		AuthIdentity identity = new AuthIdentity(user, AuthProvider.LOCAL, handle, null, now);
+		identity.passwordHash = requirePasswordHash(passwordHash);
+		return identity;
+	}
+
+	private static String requirePasswordHash(String passwordHash) {
+		if (passwordHash == null || passwordHash.isBlank()) {
+			throw new IllegalArgumentException("passwordHash must not be blank");
+		}
+		if (passwordHash.length() > MAX_PASSWORD_HASH_LENGTH) {
+			throw new IllegalArgumentException("passwordHash must not exceed 100 characters");
+		}
+		return passwordHash;
+	}
+
 	public void recordSuccessfulLogin(String providerEmail, Instant now) {
 		String normalizedEmail = normalizeEmail(providerEmail);
 		if (normalizedEmail != null) {
@@ -104,6 +141,10 @@ public class AuthIdentity {
 
 	public String getProviderEmail() {
 		return providerEmail;
+	}
+
+	public String getPasswordHash() {
+		return passwordHash;
 	}
 
 	public Instant getLastLoginAt() {

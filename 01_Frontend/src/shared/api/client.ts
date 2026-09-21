@@ -174,9 +174,27 @@ function unwrap(json: unknown): unknown {
  *   된다. 로그인도 투표도 업로드도 안 된다. 실제로 그랬다.
  *
  * 그래서 `*XSRF_TOKEN` 으로 끝나는 쿠키를 찾는다. 정확한 이름이 있으면 그걸
- * 먼저 쓰고, 없으면 접두어가 붙은 것을 받아들인다. 새 환경이 생겨도 안 깨진다. */
+ * 먼저 쓰고, 없으면 접두어가 붙은 것을 받아들인다. 새 환경이 생겨도 안 깨진다.
+ *
+ * ⚠⚠ **둘이 동시에 보일 수 있다.** prod 쿠키는 `Path=/` 라 `/dev` 페이지에서도
+ *   `document.cookie` 에 같이 나온다(dev 쿠키는 `Path=/dev` 라 반대는 아니다).
+ *   그래서 `AICC_XSRF_TOKEN` 을 먼저 찾으면 **dev 화면이 prod 토큰을 dev 서버로
+ *   보낸다.** 가입도 로그인도 투표도 전부 403 이다.
+ *
+ *   `/` 를 먼저 열어본 사람에게만 생기고, prod 가 아직 안 떠 있으면 드러나지도
+ *   않는다. master 머지 직후부터 터진다.
+ *
+ *   그래서 **지금 서빙되는 경로에 맞는 이름을 먼저 본다.** `BASE_URL` 이
+ *   `/dev/` 면 `AICC_DEV_XSRF_TOKEN` 이 우리 것이다 — 인프라가 그 규칙으로
+ *   이름을 지었다(`06_Infra/docker-compose.dev.yml`). */
 const CSRF_EXACT = 'AICC_XSRF_TOKEN'
 const CSRF_SUFFIX = 'XSRF_TOKEN'
+
+/** 서브경로로 서빙 중이면 그 이름이 붙은 쿠키가 우리 것이다. `/dev/` → `AICC_DEV_XSRF_TOKEN` */
+const CSRF_SCOPED: string | null = (() => {
+  const seg = (import.meta.env.BASE_URL ?? '/').split('/').filter(Boolean)[0]
+  return seg ? `AICC_${seg.toUpperCase()}_${CSRF_SUFFIX}` : null
+})()
 
 function readCookie(name: string): string | null {
   const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='))
@@ -184,13 +202,22 @@ function readCookie(name: string): string | null {
 }
 
 function readCsrf(): string | null {
-  const exact = readCookie(CSRF_EXACT)
-  if (exact) return exact
+  // 내 경로의 것을 먼저. 루트 배포(`/`)에는 이 이름이 없다
+  if (CSRF_SCOPED) {
+    const scoped = readCookie(CSRF_SCOPED)
+    if (scoped) return scoped
+  } else {
+    const exact = readCookie(CSRF_EXACT)
+    if (exact) return exact
+  }
 
+  /* 이름이 바뀌어도 살아남게 두는 자리. 다만 서브경로에 있는 동안에는
+     루트 쿠키를 집으면 안 된다 — 그게 위에 적은 403 이다 */
   for (const raw of document.cookie.split('; ')) {
     const eq = raw.indexOf('=')
     if (eq < 0) continue
     const key = raw.slice(0, eq)
+    if (CSRF_SCOPED && key === CSRF_EXACT) continue
     if (key.endsWith(CSRF_SUFFIX)) return decodeURIComponent(raw.slice(eq + 1))
   }
   return null
