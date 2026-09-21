@@ -246,7 +246,11 @@ describe('시작 화면', () => {
     }
   })
 
-  it('보던 판이 있으면 묻지 않고 이어간다 — 작품 보러 나갔다 오면 처음부터였다', async () => {
+  /* 전에는 **묻지 않고 곧장 이어갔다.** 판이 도는 중에 탭을 옮기면
+     「그만둘까요」를 묻게 되면서(`LeaveGuard`) 나가는 것이 의도된 행동이
+     됐고, 의도해서 나간 사람을 말없이 판 한가운데로 되돌리는 쪽이 더
+     놀랍다. 시작 화면을 한 번 보여주고 단추만 바꾼다 */
+  it('두고 온 판이 있으면 단추가 「이어하기」가 된다', async () => {
     const user = userEvent.setup()
     const first = renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
     await begin(user)
@@ -255,8 +259,14 @@ describe('시작 화면', () => {
 
     // 같은 탭에서 다시 들어온다
     renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
-    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: '이어하기' }, { timeout: 4000 }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '시작하기' })).toBeNull()
+
+    // 누르면 처음이 아니라 풀던 자리로 간다
+    await user.click(screen.getByRole('button', { name: '이어하기' }))
+    expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
   })
 })
 
@@ -386,7 +396,11 @@ describe('끝난 판을 들고 다시 들어왔을 때', () => {
       ),
     )
 
+    const user = userEvent.setup()
     renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+
+    // 두고 온 판으로 보이니 「이어하기」가 뜬다. 눌러야 끝난 판인 걸 안다
+    await user.click(await screen.findByRole('button', { name: '이어하기' }, { timeout: 4000 }))
 
     expect(
       await screen.findByRole('button', { name: '시작하기' }, { timeout: 4000 }),
@@ -402,7 +416,7 @@ describe('끝난 판을 들고 다시 들어왔을 때', () => {
    * `staleTime: Infinity` 다. 저장소를 비워도 캐시에 낡은 번호가 그대로
    * 남아서, 다시 「시작하기」를 눌러도 같은 번호로 또 끝난 게임을 받고
    * 곧바로 시작 화면으로 되돌아왔다 — **버튼이 먹통으로 보였다.** */
-  it('시작하기를 누르면 새 판이 열린다 — 낡은 판 번호로 또 물어보지 않는다', async () => {
+  it('끝난 판을 지운 뒤 시작하기를 누르면 새 판이 열린다', async () => {
     const user = userEvent.setup()
     sessionStorage.setItem('game:prompt', JSON.stringify({ gameId: 'GONE', total: 5 }))
     server.use(
@@ -417,6 +431,9 @@ describe('끝난 판을 들고 다시 들어왔을 때', () => {
     )
 
     renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
+
+    // 이어하기 → 끝난 판이라 시작 화면으로 되돌아온다 → 새로 시작
+    await user.click(await screen.findByRole('button', { name: '이어하기' }, { timeout: 4000 }))
     await begin(user)
 
     expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()

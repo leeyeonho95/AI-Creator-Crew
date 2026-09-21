@@ -38,6 +38,8 @@ export interface QuizGame<Q, A extends GameTally> {
   correctCount: number
   earned: number
   total: number
+  /** 두고 온 판이 있다. 시작 화면 단추가 「이어하기」가 된다 */
+  resumable: boolean
   /** 판을 연다. `ready` 에서만 뜻이 있다 */
   begin: () => void
   /** 다음 문제를 받아오는 중. **이때 「다음 문제」를 또 누를 수 있으면 안 된다** */
@@ -121,8 +123,17 @@ export function useQuizGame<Q, A extends GameTally>({
   /** 맞힌 수·번 토큰은 판 전체 누계다. 문제가 바뀌어도 남는다 */
   const [tally, setTally] = useState<GameTally | null>(null)
   const [finished, setFinished] = useState(false)
-  /** 보던 판이 있으면 묻지 않고 이어간다 */
-  const [started, setStarted] = useState(() => readSaved(kind) !== null)
+  /* 보던 판이 있어도 **바로 이어가지 않는다.**
+   *
+   * 전에는 저장된 판이 있으면 시작 화면을 건너뛰고 곧장 이어갔다. 그런데
+   * 판이 도는 중에 다른 탭으로 가면 「그만둘까요」를 묻게 되면서(`LeaveGuard`)
+   * 나가는 것이 의도된 행동이 됐다. 의도해서 나간 사람을 다음에 들어올 때
+   * 말없이 판 한가운데로 되돌려 놓으면 그게 더 놀랍다.
+   *
+   * 시작 화면을 한 번 보여주고, 단추만 「이어하기」로 바꾼다. */
+  const [started, setStarted] = useState(false)
+  /** 두고 온 판이 있나. 시작 화면의 단추 이름이 이걸로 갈린다 */
+  const resumable = readSaved(kind) !== null && !started
 
   const game = useQuery({
     queryKey: ['game', kind, round],
@@ -282,6 +293,8 @@ export function useQuizGame<Q, A extends GameTally>({
     correctCount: tally?.correctCount ?? 0,
     earned: tally?.totalEarned ?? 0,
     total,
+    /** 두고 온 판이 있으면 그 판을, 없으면 새 판을 연다 */
+    resumable,
     begin: () => setStarted(true),
     busy,
     pick,

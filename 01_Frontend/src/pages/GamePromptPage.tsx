@@ -11,6 +11,7 @@ import {
   GameStart,
 } from '@/features/game/ui/GameShell'
 import { GameHud } from '@/features/game/ui/GameHud'
+import { LeaveGuard } from '@/features/game/ui/LeaveGuard'
 import { MissionCard } from '@/features/game/ui/MissionCard'
 import { ChoiceGrid } from '@/features/game/ui/ChoiceGrid'
 import { GameReveal } from '@/features/game/ui/GameReveal'
@@ -63,7 +64,7 @@ export default function GamePromptPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart current="prompt" onBegin={game.begin} />
+        <GameStart resumable={game.resumable} current="prompt" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -150,6 +151,9 @@ export default function GamePromptPage() {
           {q.total}문제 중 {q.index}번째
         </p>
       </div>
+
+      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
+      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }
