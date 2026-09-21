@@ -1,4 +1,5 @@
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { useWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
@@ -28,6 +29,12 @@ export default function RankWorksPage() {
     <RankShell styleId={styleId} onStyle={setStyle}>
       {rank.isPending ? (
         <Skeleton />
+      ) : rank.isError ? (
+        <ErrorState
+          title="순위를 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void rank.refetch()}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           title="아직 순위에 오른 작품이 없습니다"
