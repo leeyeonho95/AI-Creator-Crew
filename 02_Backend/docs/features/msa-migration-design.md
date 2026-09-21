@@ -308,6 +308,21 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 업무 enum과 상태 전이
 - 공통이라는 이름의 원격 서비스 facade
 
+### 자동 경계 검증
+
+`verifyServiceBoundaries` Gradle task가 다음 project dependency 규칙을 검사한다.
+
+- `services/<name>-service`는 `shared:common`과 같은 이름의 `modules/<name>`만 의존할 수 있다.
+- `modules/*`는 `shared:common`만 의존할 수 있다.
+- `shared:common`은 `services/*`와 `modules/*`에 의존할 수 없다.
+- 전환 기간의 `app`은 기존 모듈을 조립해야 하므로 검사 대상에서 제외한다.
+
+```powershell
+.\gradlew.bat verifyServiceBoundaries
+```
+
+각 서비스의 `check` task도 이 검증을 먼저 실행한다. 다른 서비스의 코드를 사용해야 한다면 Gradle 의존성을 추가하는 대신 내부 HTTP client나 이벤트 계약을 설계한다.
+
 ## 9. 단계별 전환 순서
 
 ### 단계 0 — 경계 보호와 실행 기반

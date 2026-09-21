@@ -1,0 +1,69 @@
+import org.gradle.api.artifacts.ProjectDependency
+
+def serviceOwnedModules = [
+		':services:identity-service'   : ':modules:identity',
+		':services:artwork-service'    : ':modules:artwork',
+		':services:evaluation-service' : ':modules:evaluation',
+		':services:blockchain-service' : ':modules:blockchain',
+		':services:studio-service'     : ':modules:studio'
+]
+def serviceProjects = serviceOwnedModules.collectEntries { servicePath, ownedModulePath ->
+	[(servicePath): [project: rootProject.project(servicePath), ownedModulePath: ownedModulePath]]
+}
+def domainModuleProjects = rootProject.subprojects.findAll { it.path.startsWith(':modules:') }
+def sharedCommonProject = rootProject.project(':shared:common')
+
+def boundaryVerification = tasks.register('verifyServiceBoundaries') {
+	group = 'verification'
+	description = 'Fails when an MSA service or domain module declares a forbidden project dependency.'
+
+	doLast {
+		def violations = []
+
+		serviceProjects.each { servicePath, serviceDefinition ->
+			def allowedProjectPaths = [':shared:common', serviceDefinition.ownedModulePath] as Set
+			collectProjectDependencies(serviceDefinition.project).each { dependency ->
+				if (!allowedProjectPaths.contains(dependency.targetPath)) {
+					violations << "${servicePath}:${dependency.configuration} -> ${dependency.targetPath}"
+				}
+			}
+		}
+
+		domainModuleProjects.each { moduleProject ->
+			collectProjectDependencies(moduleProject).each { dependency ->
+				if (dependency.targetPath != ':shared:common') {
+					violations << "${moduleProject.path}:${dependency.configuration} -> ${dependency.targetPath}"
+				}
+			}
+		}
+
+		collectProjectDependencies(sharedCommonProject).each { dependency ->
+			violations << ":shared:common:${dependency.configuration} -> ${dependency.targetPath}"
+		}
+
+		if (!violations.isEmpty()) {
+			throw new GradleException('Forbidden project dependencies found:\n - ' + violations.sort().join('\n - '))
+		}
+	}
+}
+
+serviceProjects.values().each { serviceDefinition ->
+	serviceDefinition.project.tasks.named('check') {
+		dependsOn boundaryVerification
+	}
+}
+
+List<Map<String, String>> collectProjectDependencies(Project sourceProject) {
+	def dependencies = []
+	sourceProject.configurations.each { configuration ->
+		configuration.dependencies.withType(ProjectDependency).each { dependency ->
+			dependencies << [
+					configuration: configuration.name,
+					targetPath: dependency.path
+			]
+		}
+	}
+	return dependencies.unique { dependency ->
+		"${dependency.configuration}:${dependency.targetPath}"
+	}
+}

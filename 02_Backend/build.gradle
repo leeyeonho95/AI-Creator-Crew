@@ -47,3 +47,5 @@ subprojects {
 		useJUnitPlatform()
 	}
 }
+
+apply from: 'gradle/service-boundaries.gradle'
