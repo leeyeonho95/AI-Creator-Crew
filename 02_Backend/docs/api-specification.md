@@ -84,6 +84,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 409 | `UPLOAD_OBJECT_NOT_FOUND` | 업로드 완료 시 Storage 객체가 없음 |
 | 409 | `UPLOAD_DECLARATION_MISMATCH` | 사전 선언한 MIME·크기와 실제 객체가 다름 |
 | 409 | `DUPLICATE_CONTENT` | 같은 사용자가 동일한 이미지 콘텐츠를 이미 등록함 |
+| 409 | `REVIEW_NOT_PENDING` | 검수 대기 중이 아닌 작품에 승인·반려를 시도함 |
 | 410 | `UPLOAD_EXPIRED` | 15분의 업로드 가능 시간이 만료됨 |
 | 413 | `FILE_TOO_LARGE` | 이미지가 10MB를 초과함 |
 | 415 | `UNSUPPORTED_IMAGE_TYPE` | PNG, JPEG, WebP가 아닌 이미지 |
@@ -140,6 +141,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED`에 따라 `ANALYSIS_PENDING` 또는 `ACTIVE` |
 | 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 분석 Job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | GET | `/api/admin/works` | ADMIN | 검수 대기열. `tab=pending\|appeal\|done` |
+| 구현 | POST | `/api/admin/works/{workId}/decide` | ADMIN + CSRF | 승인·반려. 승인은 AI 태그를 함께 적용한다 |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
@@ -669,11 +672,54 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
+| GET | `/api/admin/works?tab=pending\|appeal\|done` | ADMIN | 검수 대기열. `{items, counts}` |
+| POST | `/api/admin/works/{workId}/decide` | ADMIN + CSRF | `{approved, reason, note}`로 승인·반려. 처리한 건을 돌려준다 |
 | POST | `/api/admin/topics` | ADMIN + CSRF | Topic 생성 |
 | POST | `/api/admin/topics/{topicId}/publish` | ADMIN + CSRF | Topic 공개 상태 전이 |
 | POST | `/api/admin/ai/vocabulary/sync` | ADMIN + CSRF | FastAPI vocabulary를 검증해 Tag taxonomy에 추가·갱신·비활성 반영 |
 
 범용 상태 변경 endpoint보다 `publish`처럼 의미가 드러나는 행동 endpoint를 사용한다.
+
+#### 작품 검수 (SC-30)
+
+**업로드 흐름의 마지막 관문이다.** 배포 기본값인 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 `moderation.status=failed`·`decision=review`를 돌려주고, 그래서 올라온 작품이 전부 `REVIEW_NEEDED`로 쌓인다. 여기서 승인하지 않으면 갤러리에 아무것도 올라가지 않는다.
+
+`decide`는 **상태만 바꾸지 않는다.** 승인하면 보류 중 계산해 둔 AI 태그를 `ai_analysis_job_tags`에서 `artwork_tags`로 옮긴다. `AiAnalysisResultService`가 판정이 `allow`로 곧장 `ACTIVE`가 될 때만 태그를 적용하기 때문에, 보류된 작품은 사용자가 선언한 `TagSource.USER` 화풍만 달고 있다. 옮기지 않으면 `WorkRegistrationRequestTransaction`이 대표 화풍 Tag의 `source`가 `AI`인 것만 후보로 잡으므로 **온체인 등록이 영영 일어나지 않는다.** 해시태그는 사용자의 것이므로 남긴다.
+
+| 항목 | 값 |
+|---|---|
+| 전이 | `REVIEW_NEEDED` → `ACTIVE`(승인) 또는 `REJECTED`(반려) |
+| 반려 사유 | `SEXUAL`·`VIOLENCE`·`HATE`·`COPYRIGHT`·`NOT_AI`·`DUPLICATE`·`OTHER`. 반려에는 **필수**이고 없으면 `400 INVALID_REQUEST` |
+| 재판정 | 하지 않는다. 이미 처리한 작품은 `409 REVIEW_NOT_PENDING` |
+| 기록 | `artwork_review_decisions`(V17). 작품당 한 행이며 누가·언제·왜가 남는다 |
+
+`scores`는 잡의 `response_payload`에서 꺼낸 ML moderation 점수다. **`0`은 「안전하다」가 아니라 「판정이 없다」는 뜻일 수 있다** — `engine=clip`에는 판정기가 없어 점수 자체가 오지 않는다. 이 숫자만으로 승인을 자동화해서는 안 된다.
+
+`appeal`은 늘 `null`이고 `tab=appeal`은 늘 빈 목록이다. 이의신청 테이블이 없다.
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "workId": "15",
+        "mediumUrl": "https://storage.example/presigned-get",
+        "width": 1024,
+        "height": 1024,
+        "creator": { "handle": "u7", "nickname": "창작자" },
+        "styleId": "3",
+        "source": "UPLOAD",
+        "scores": { "sexual": 0.42, "violence": 0.10, "hate": 0.00 },
+        "priorRejections": 0,
+        "submittedAt": "2026-09-21T12:00:00Z",
+        "appeal": null,
+        "decision": null
+      }
+    ],
+    "counts": { "pending": 1, "appeal": 0, "done": 0 }
+  }
+}
+```
 
 Vocabulary 동기화 응답:
 

@@ -354,4 +354,23 @@ public class Artwork {
 		}
 		status = nextStatus;
 	}
+
+	/**
+	 * 관리자 검수 결과를 반영한다(SC-30).
+	 *
+	 * <p>{@link #applyModeration}과 <b>출발점이 다르다.</b> 저쪽은 AI 가
+	 * {@code ANALYSIS_PENDING} 을 옮기는 1차 판정이고, 이쪽은 그 결과 보류된
+	 * {@code REVIEW_NEEDED} 를 사람이 매듭짓는 2차 판정이다. 한 메서드로 합치면
+	 * 「AI 가 REVIEW_NEEDED 를 ACTIVE 로 되돌린다」 같은 전이까지 열린다.
+	 *
+	 * <p>되돌리기는 없다. 이미 {@code ACTIVE} 이거나 {@code REJECTED} 인 작품을 다시
+	 * 판정하려 하면 던진다 — 공개된 작품을 조용히 내리거나 되살리는 길을 여기 두지 않는다.
+	 */
+	public void applyReviewDecision(ArtworkStatus nextStatus) {
+		if (status != ArtworkStatus.REVIEW_NEEDED
+				|| (nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REJECTED)) {
+			throw new IllegalStateException("invalid admin review transition");
+		}
+		status = nextStatus;
+	}
 }
