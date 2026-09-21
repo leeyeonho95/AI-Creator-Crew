@@ -737,11 +737,16 @@ export const handlers = [
         handle: b.handle,
         nickname: b.nickname,
         role: 'USER',
-        tokenBalance: 100,
+        tokenBalance: 40,
         profileImage: null,
         walletAddress: null,
       },
-      grantedTokens: 100,
+      /* 40 이다. 화면도 「토큰 40개를 드립니다」라고 적혀 있다.
+         100 으로 두고 있었는데 컨트랙트가 40 을 준다 —
+         `03_Chain/contracts/contracts/CrewToken.sol` 의 claimAccruedReward 주석,
+         서버는 `AccruedRewardPayload.SIGNUP_REWARD_AMOUNT = "40"`.
+         (100 → 40 으로 한 번 바뀐 것을 목만 못 따라갔다) */
+      grantedTokens: 40,
     })
   }),
 
