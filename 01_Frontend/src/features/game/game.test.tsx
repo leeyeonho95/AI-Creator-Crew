@@ -424,7 +424,10 @@ describe('끝난 판을 들고 다시 들어왔을 때', () => {
 })
 
 describe('SC-10 화면', () => {
-  it('채점하면 프롬프트 안에서 단서를 짚는다', async () => {
+  /* 전에는 「단서는 4자보다 길다」를 박아뒀었다. 그게 쉼표 조각을 통째로
+     단서로 주던 시절의 규칙이라, **지문의 42% 가 물들어도 통과**했다.
+     그 정도면 어디가 단서였는지가 아니라 지문 다시 읽기다. 규칙을 뒤집는다 */
+  it('채점하면 단서를 짚는다 — 지문을 통째로 칠하지 않는다', async () => {
     const user = userEvent.setup()
     const { container } = renderWithProviders(<GamePromptPage />, { route: '/game/prompt' })
     await begin(user)
@@ -434,8 +437,16 @@ describe('SC-10 화면', () => {
     await screen.findByText(/정답!|아쉽네요!/, {}, { timeout: 4000 })
 
     await waitFor(() => expect(container.querySelectorAll('mark').length).toBeGreaterThan(0))
-    for (const m of container.querySelectorAll('mark')) {
-      expect(m.textContent!.length).toBeGreaterThan(4)
+
+    const marks = [...container.querySelectorAll('mark')]
+    const prompt = marks[0]!.closest('p')!.textContent!
+    const painted = marks.reduce((n, m) => n + m.textContent!.length, 0)
+    expect(painted / prompt.length).toBeLessThan(0.2)
+
+    /* 짚은 낱말이 결과 줄에 칩으로 다시 나온다. 둘이 같은 말이어야 눈이
+       「저기 저 말이었구나」로 이어진다 */
+    for (const m of marks) {
+      expect(screen.getAllByText(m.textContent!).length).toBeGreaterThan(1)
     }
   })
 

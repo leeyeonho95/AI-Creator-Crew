@@ -257,13 +257,20 @@ export function useQuizGame<Q, A extends GameTally>({
     setStep((s) => s + 1)
   }, [busy, tally, kind])
 
+  /* 「한 판 더」.
+   *
+   * **곧바로 새 판을 열지 않고 시작 화면으로 돌린다.** 판을 여는 순간 서버에
+   * 게임이 하나 만들어지는데, 결과를 보고 단추를 누른 사람이 그걸 원한 건지는
+   * 아직 모른다 — 몇 문제인지·얼마를 버는지 다시 보고 누르는 게 순서다.
+   * 들어오자마자 판을 안 여는 것과 같은 이유다. */
   const restart = useCallback(() => {
     writeSaved(kind, null)
-    setStarted(true)
+    setStarted(false)
     setGraded(null)
     setTally(null)
     setStep(0)
     setFinished(false)
+    // 열쇠를 바꿔야 `queryFn` 이 저장된 판을 안 보고 새로 만든다
     setRound((r) => r + 1)
   }, [kind])
 

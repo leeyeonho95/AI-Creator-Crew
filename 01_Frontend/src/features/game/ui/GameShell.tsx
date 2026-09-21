@@ -212,15 +212,23 @@ export function GameStart({ current, onBegin }: { current: GameKey; onBegin: () 
   const shown = (top.data?.items ?? []).slice(0, 4)
 
   return (
-    /* **남는 세로를 위아래로 나눠 가진다.** 위에 붙여두면 1080 짜리 화면에서
-       아래 600px 이 그냥 빈다 — 의도한 여백이 아니라 남은 자리로 보인다 */
-    <div className="flex min-h-[calc(100dvh-11.75rem)] items-center">
+    /* **위아래를 고정하고 가운데가 늘어난다.**
+     *
+     * 전에는 `items-center` 로 지면을 통째로 가운데 두었다. 그런데 두 게임의
+     * 지면 높이가 다르다 — 레이팅 623, 프롬프트 546(설명이 한 줄 짧고 액자가
+     * 작다). 가운데 정렬이면 짧은 쪽이 아래로 내려가서, **탭을 옮길 때마다
+     * 제목이 32px 씩 튀었다.**
+     *
+     * 지금은 지면이 남는 세로를 다 차지하고, 그 안에서 작품 줄만 늘어난다.
+     * 눈썹·제목은 늘 같은 자리에서 시작하고 시작하기 단추도 늘 같은 자리에
+     * 있다. 남는 자리는 작품 둘레로 간다 — 아래가 뭉텅 비지 않는다 */
+    <div className="flex min-h-[calc(100dvh-11.75rem)] items-stretch">
       {/* **한 단이다.** 오른쪽에 미리보기 칸을 두었었는데, 실제 판이 바로
           아래 「시작하기」 뒤에 있으니 줄여 그린 그림을 따로 볼 이유가 없었다.
           빼고 나니 좁은 창(1280 아래)에서 아래가 잘리던 것도 같이 없어졌다 —
           두 단으로 쪼개면 왼쪽 단이 좁아져서 글이 그만큼 더 접혔다. */}
-      <div className="mx-auto w-full max-w-5xl">
-        <section className="px-8 py-6 lg:px-10 short:py-4">
+      <div className="mx-auto flex w-full max-w-5xl flex-col">
+        <section className="flex flex-1 flex-col px-8 py-6 lg:px-10 short:py-4">
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">{here.eyebrow}</p>
 
           {/* 제목이 이 지면에서 제일 크다. 눈이 여기서 출발한다 */}
@@ -316,12 +324,14 @@ function RuleIcon({ name }: { name: string }) {
  */
 function Hanging({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
   const shown = works.slice(0, pairs ? 2 : 4)
-  if (shown.length === 0) return <div className="mt-8 h-40 short:mt-5 short:h-28" />
+  if (shown.length === 0) return <div className="mt-8 h-40 flex-1 short:mt-5 short:h-28" />
 
   const tilt = pairs ? ['-2deg', '2deg'] : ['-1.5deg', '1deg', '-1deg', '1.5deg']
 
   return (
-    <div className="mt-8 short:mt-5">
+    /* `flex-1` — **남는 세로를 여기서 먹는다.** 위아래가 고정이라 두 게임의
+       높이 차이가 전부 이 칸의 둘레 여백으로 흡수된다 */
+    <div className="mt-8 flex flex-1 flex-col justify-center short:mt-5">
       <div className="flex flex-wrap items-end justify-center gap-5 sm:gap-7">
         {shown.map((w, i) => (
           <figure
@@ -334,7 +344,7 @@ function Hanging({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
                달리기 때문이다. 변수는 한 겹이라 그런 일이 없다 */
             className={`shrink-0 sm:w-[var(--art)] ${
               pairs
-                ? 'w-[8.5rem] [--art:12.5rem] short:[--art:10rem]'
+                ? 'w-[8.5rem] [--art:12.5rem] short:[--art:9rem]'
                 : 'w-[6.5rem] [--art:10rem] short:[--art:8.25rem]'
             }`}
             style={{ transform: `rotate(${tilt[i] ?? '0deg'})` }}
