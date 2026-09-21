@@ -13,6 +13,7 @@ import {
   GameStart,
 } from '@/features/game/ui/GameShell'
 import { GameHud } from '@/features/game/ui/GameHud'
+import { LeaveGuard } from '@/features/game/ui/LeaveGuard'
 import { GameReveal } from '@/features/game/ui/GameReveal'
 import { VersusBoard } from '@/features/game/ui/VersusBoard'
 import {
@@ -57,7 +58,7 @@ export default function GameRatingPage() {
   if (game.stage === 'ready') {
     return (
       <Shell>
-        <GameStart current="rating" onBegin={game.begin} />
+        <GameStart resumable={game.resumable} current="rating" onBegin={game.begin} />
       </Shell>
     )
   }
@@ -155,6 +156,9 @@ export default function GameRatingPage() {
       <p className="sr-only" aria-live="polite">
         {q.total}문제 중 {q.index}번째
       </p>
+
+      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
+      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }

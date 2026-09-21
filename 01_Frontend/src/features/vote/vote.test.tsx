@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -289,17 +289,21 @@ describe('SC-07 투표 진행 — 동작', () => {
     }
   })
 
+  /* 전에는 `window.confirm` 을 염탐했다. 지면 확인창(`shared/ui/Confirm`)으로
+     바꾸면서, 창이 뜨는지와 **취소하면 안 나가는지**를 같이 본다 */
   it('그만하기를 누르면 확인을 거친다', async () => {
     const user = userEvent.setup()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
 
     await startSession(10)
-    renderWithProviders(<PlayRunPage />)
+    const { router } = renderWithProviders(<PlayRunPage />)
     await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
 
     await user.click(screen.getByRole('button', { name: '그만하기' }))
-    expect(confirm).toHaveBeenCalled()
-    confirm.mockRestore()
+    expect(await screen.findByText('그만할까요')).toBeInTheDocument()
+
+    // 취소하면 그대로 남는다
+    await user.click(screen.getByRole('button', { name: '취소' }))
+    expect(router.state.location.pathname).not.toBe('/play/done')
   })
 
   it('세션 없이 들어오면 시작 화면으로 보낸다', async () => {

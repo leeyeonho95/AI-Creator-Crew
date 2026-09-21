@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router'
 import { PATH } from '@/shared/config/routes'
+import { ASSET } from '@/shared/config/asset'
 
 /** 몰입 레이아웃.
  *
@@ -30,7 +31,7 @@ export function FocusLayout() {
           title="나가기 — 갤러리로"
         >
           <img
-            src="/brand/arkk-logo.gif"
+            src={`${ASSET}brand/arkk-logo.gif`}
             alt="아크크 — 나가기"
             width={692}
             height={322}

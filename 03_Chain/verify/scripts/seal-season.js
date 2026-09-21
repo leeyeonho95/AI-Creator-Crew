@@ -7,12 +7,12 @@
 // ⚠ 봉인은 되돌릴 수 없다. (styleId, seasonNo) 조합 하나가 영구히 소모된다.
 //   그래서 기본 동작을 dry-run 으로 두고, --send 를 명시해야만 트랜잭션을 보낸다.
 //
-// 기본값은 styleId 255 · seasonNo 9999 다. 둘 다 실제 범위 밖이다 — 스타일은 8종이고
-// (기술 스펙 419), 시즌은 달력 월마다 1씩 오른다. 진짜 스타일의 이력에 가짜 시즌을
+// 기본값은 styleId 255 · seasonNo 9999 다. 둘 다 실제 범위 밖이다 — 스타일은 7종이고
+// (-245 확정, 기술 스펙 419), 시즌은 달력 월마다 1씩 오른다. 진짜 스타일의 이력에 가짜 시즌을
 // 끼워 넣지 않으려는 것이다. SeasonSealed 이벤트를 styleId 로 긁으면 실제 스타일의
 // 목록에 데모가 섞여 보이기 때문이다.
 //
-// ★ 실제 스타일(1~8)도 봉인할 수 있게 열었다 — 시연에서 멘토 자격을 보여주려면
+// ★ 실제 스타일(1~7)도 봉인할 수 있게 열었다 — 시연에서 멘토 자격을 보여주려면
 //   진짜 스타일의 시즌이 봉인돼 있어야 한다(#167, 2026-09-16). 다만 실제 스타일은
 //   틀린 값으로 한 번 나가면 그 시즌이 영구히 검증 불능이 되므로 --i-know-its-real
 //   을 추가로 요구한다. 데모 번호에는 요구하지 않는다.
@@ -29,9 +29,15 @@ const { DEFAULT_RPC, CHAIN_ID } = require("../lib/season");
 const DEMO_STYLE = 255;
 const DEMO_SEASON = 9999;
 
-/** 실제 스타일 id 범위. fixtures.ts 의 STYLES 와 같다(1부터 8까지 8종). */
+/** 실제 스타일 id 범위. 프론트 `fixtures.ts` 의 `STYLES` 와 같아야 한다.
+ *
+ *  **7종이다** (-245 확정). 2026-09-21 까지 여기가 8 이었다 — 그러면 존재하지 않는
+ *  styleId 8 이 「실제 스타일」로 분류되고, --i-know-its-real 만 주면 없는 스타일의
+ *  시즌이 영구히 박힌다. 봉인은 되돌릴 수 없으므로 이 가드가 정확해야 한다.
+ *
+ *  화풍이 늘거나 줄면 여기도 같이 고친다. */
 const REAL_STYLE_MIN = 1;
-const REAL_STYLE_MAX = 8;
+const REAL_STYLE_MAX = 7;
 
 const DEFAULT_CSV = path.join(__dirname, "..", "test", "fixtures", "golden.csv");
 const DEPLOYMENTS = path.join(__dirname, "..", "..", "contracts", "deployments", "ssafy.json");
@@ -110,7 +116,7 @@ async function main() {
   console.log(" 시즌 봉인" + (send ? "" : "  (dry-run — 아직 안 보냄)"));
   console.log("═".repeat(70));
   console.log(`  SeasonRegistry  ${address}`);
-  console.log(`  styleId         ${style}   ${real ? "⚠ 실제 스타일이다" : "(실제 스타일 8종의 범위 밖)"}`);
+  console.log(`  styleId         ${style}   ${real ? "⚠ 실제 스타일이다" : "(실제 스타일 7종의 범위 밖)"}`);
   console.log(`  seasonNo        ${season}`);
   console.log(`  경기 로그       ${path.relative(process.cwd(), csv)}`);
   console.log(`  기간            ${kst(startsAt)}  →  ${kst(endsAt)}`);
@@ -143,7 +149,7 @@ async function main() {
   // 실제 스타일은 틀린 값으로 한 번 나가면 그 시즌이 영구히 검증 불능이 된다.
   // --send 하나로는 부족하다 — 데모 번호를 지우는 것과 무게가 다르다.
   if (real && !opts.realOk) {
-    console.error(`\n  styleId ${style} 은 실제 스타일이다(1~8). --i-know-its-real 을 같이 줄 것.`);
+    console.error(`\n  styleId ${style} 은 실제 스타일이다(1~7). --i-know-its-real 을 같이 줄 것.`);
     console.error("  틀린 값으로 봉인되면 그 시즌은 영구히 검증 불능이 된다.\n");
     process.exit(1);
   }
