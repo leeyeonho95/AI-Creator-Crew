@@ -1,0 +1,660 @@
+/* 입장 화면.
+ *
+ * ── 이 파일만 파스텔이다 ─────────────────────────────────
+ *
+ * 서비스 본체는 미술관이다 — 흰 벽, 헤어라인, 둥근 모서리도 그림자도
+ * 색도 안 쓴다(LandingPage 지면 주석). 여기는 **그 문 밖이다.** 문 밖은
+ * 말랑하고 반들거리고 알록달록해도 된다. 문을 지나면 그게 전부 걷힌다.
+ *
+ * 그래서 색을 `tokens.css` 에 올리지 않고 `.intro` 안에만 둔다.
+ * 여기 있는 어떤 값도 바깥 화면에 새어나가면 안 된다.
+ *
+ * ── 좌표계: 판(plane) ────────────────────────────────────
+ *
+ * 마스코트가 딛는 바닥도, 걸어가 닿는 문지방도, 빛이 새는 자리도 전부
+ * **배경 그림 위의 한 점**이다. 화면 비율이 달라져도 그 점들은 서로
+ * 어긋나면 안 된다 — 어긋나면 마스코트가 허공을 딛거나 문 옆으로 걷는다.
+ *
+ * 그래서 `.intro-plane` 이라는 **배경 그림과 정확히 같은 크기의 판**을
+ * 하나 만들고, 배경·로고·마스코트·빛을 전부 그 안에 넣는다. 판 크기는
+ * `cover` 와 같은 계산이다 — 화면을 덮는 가장 작은 16:9 상자.
+ *
+ *     너비 = max(100vw, 100dvh × 그림비율)
+ *     높이 = max(100dvh, 100vw ÷ 그림비율)
+ *
+ * 판 안에서는 평범한 `%` 가 **그림의 가로·세로 % 와 1:1 이다** — 자식이
+ * 절대 배치돼 있으니 % 의 기준이 곧 판이기 때문이다. 아래 좌표 블록의
+ * 숫자는 그림(1672×941)에 격자를 얹어 잰 값을 그대로 적은 것이다.
+ *
+ * 예외가 둘 있다. **자기 크기가 기준이면 안 되는 값**들이다 —
+ * 걷는 거리(`translate` 의 % 는 요소 자신 기준이다)와 흐림 반경.
+ * 그 둘만 `cqw`/`cqh` 로 쓴다. 그래서 판에 `container-type: size` 가 있다.
+ *
+ * 판이 화면보다 크면 넘치는 쪽이 잘린다. 어디를 보여줄지는
+ * `--intro-focus-x/y` 가 정한다 — 그 지점이 화면 한가운데로 온다.
+ *
+ * ⚠ 배경 그림을 바꾸면 `--intro-ar` 와 아래 좌표를 다시 재야 한다.
+ */
+.intro {
+  position: fixed;
+  inset: 0;
+  /* 개발 빌드의 시안 전환기가 `--z-devtool: 80` 으로 늘 맨 앞에 뜬다.
+     60 으로 뒀더니 문 위에 전환기가 떠 있었다 — 예전 커튼과 같은 층에 둔다.
+     서비스 화면에서 제일 높은 것은 `z-50` 이라 그 위이기도 하다 */
+  z-index: calc(var(--z-devtool) + 1);
+  overflow: hidden;
+
+  /* 배경 그림 1672×941 */
+  --intro-ar: 1.7768;
+
+  --intro-glow: #fff3cf;
+  --intro-glow-core: #fffdf4;
+  --intro-rose: #f292b0;
+  --intro-rose-lo: #d76c90;
+  --intro-cocoa: #6b4a3d;
+
+  /* 그림이 아직 안 왔을 때 깔리는 색. 그림의 벽과 같은 붉은색이라
+     교체되는 순간이 안 튄다 */
+  background: #793026;
+}
+
+/* 빛이 다 터진 뒤 커튼이 걷힌다. `ease-in` 이라 앞쪽 절반은 아직 밝다 —
+   `linear` 로 두면 터지자마자 흐려져서 「터졌다」가 안 남는다 */
+.intro[data-phase='revealing'] {
+  opacity: 0;
+  transition: opacity var(--intro-reveal-ms) ease-in;
+}
+
+.intro-content {
+  opacity: 0;
+  scale: 1.04;
+  pointer-events: none;
+}
+/* 커튼이 걷히는 동안 **뒤에서 같이 떠오른다.** 다 걷힌 다음에 띄우면
+   흰 화면이 한 번 스치고, 그 사이 갤러리 이미지가 늦게 뜬다 */
+.intro-content--visible {
+  opacity: 1;
+  scale: 1;
+  pointer-events: auto;
+  /* 커튼(`.intro`)은 body 로 포탈돼 나가 있어서 거기 걸린 변수가 여기까지
+     안 내려온다. 그래서 `Intro.tsx` 가 이 칸에도 따로 내려준다 —
+     커튼이 걷히는 시간과 어긋나면 홈이 늦게 떠서 흰 화면이 한 번 스친다 */
+  transition:
+    opacity var(--intro-reveal-ms) ease-out,
+    scale var(--intro-reveal-ms) ease-out;
+}
+
+.intro-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* ── 판 ───────────────────────────────────────────────── */
+
+.intro-plane {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, calc(100dvh * var(--intro-ar)));
+  height: max(100dvh, calc(100vw / var(--intro-ar)));
+  /* `left/top: 50%` 이 판의 왼쪽 위 모서리를 화면 한가운데 두고, 여기서
+     초점만큼 되돌린다 — 결과적으로 **초점이 화면 한가운데** 온다 */
+  translate: calc(-1 * var(--intro-focus-x)) calc(-1 * var(--intro-focus-y));
+  container-type: size;
+  /* 판은 자기 자신을 컨테이너로 질의할 수 없다. 다행히 `transform-origin`
+     의 % 는 원래 자기 박스 기준이라 같은 값이 나온다 */
+  transform-origin: var(--intro-door-x) var(--intro-door-y);
+}
+
+/* 문턱을 넘는 동안 카메라가 조금 다가간다. 마스코트가 사라진 뒤에도
+   화면이 멈춰 있으면 「들어갔다」가 아니라 「없어졌다」가 된다.
+   `entering` 과 `revealing` 에 **같은 선언**을 주는 게 중요하다 —
+   선언이 달라지면 단계가 바뀔 때 애니메이션이 처음부터 다시 돈다 */
+.intro:is([data-phase='entering'], [data-phase='revealing']) .intro-plane {
+  animation: intro-push calc(var(--intro-enter-ms) + var(--intro-reveal-ms)) ease-in forwards;
+}
+@keyframes intro-push {
+  to {
+    scale: 1.45;
+  }
+}
+
+.intro-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+/* ── 문에서 나오는 빛 ─────────────────────────────────── */
+
+/* 그림 속 빛은 멈춰 있다. 숨쉬는 것은 이 한 겹이고, 화면혼합(screen)이라
+   밑그림을 덮지 않고 **밝은 곳만 더 밝힌다** — 보통으로 얹으면 문틀까지
+   뿌옇게 덮여서 그림에 낀 안개가 된다 */
+.intro-glow {
+  position: absolute;
+  bottom: calc(100% - var(--intro-door-y));
+  left: var(--intro-door-x);
+  width: 15%;
+  height: 40%;
+  translate: -50% 0;
+  border-radius: 50% 50% 40% 40%;
+  background: radial-gradient(
+    ellipse at 50% 62%,
+    var(--intro-glow-core) 0%,
+    var(--intro-glow) 34%,
+    rgb(255 226 150 / 42%) 58%,
+    transparent 76%
+  );
+  mix-blend-mode: screen;
+  filter: blur(1.4cqh);
+  animation: intro-glow-pulse 3.4s ease-in-out infinite;
+}
+
+/* 숨쉬는 정도다. 더 키우면 문이 뛰는 게 아니라 깜빡이는 걸로 보인다 */
+@keyframes intro-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.32;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.62;
+    scale: 1.07;
+  }
+}
+
+/* 마스코트가 문에 닿는 순간부터 빛이 커진다 */
+.intro:not([data-phase='idle']) .intro-glow {
+  animation: intro-glow-swell var(--intro-walk-ms) ease-in forwards;
+}
+@keyframes intro-glow-swell {
+  from {
+    opacity: 0.4;
+    scale: 1;
+  }
+  to {
+    opacity: 1;
+    scale: 1.6;
+  }
+}
+
+/* ── 로고 ─────────────────────────────────────────────── */
+
+/* **둥실둥실.** 위아래로 뜨면서 아주 조금 기운다 — 흔들림까지 같은
+   주기로 돌면 기계적으로 보여서 주기를 다르게 잡았다(5.2s / 7.4s).
+   서로 안 맞아떨어지니까 같은 자리를 두 번 지나지 않는다 */
+.intro-wordmark {
+  position: absolute;
+  bottom: calc(100% - var(--intro-word-y));
+  left: var(--intro-word-x);
+  width: var(--intro-word-w);
+  /* 잘라낸 원본 그대로(1301×775). 안 적으면 그림이 도착하기 전 높이가 0 이라
+     둥실 뜨는 기준(자기 높이의 50%)이 0 이 돼서 글자가 한 번 튄다.
+
+     ⚠ **투명 여백을 잘라내고 넣는다.** 받은 원본은 1672×941 캔버스 한가운데
+       글자가 놓여 있어 실제 글자는 그 중 77% 뿐이었다. 그대로 쓰면 폭을 얼마로
+       주든 보이는 크기가 그보다 작고, 여백이 좌우로 달라서 중심도 어긋난다 */
+  aspect-ratio: 1301 / 775;
+  translate: -50% 50%;
+  user-select: none;
+  /* **네온.** `drop-shadow` 는 `box-shadow` 와 달리 알파를 따라가서 글자
+     모양 그대로 번진다 — 네모 상자가 아니라 ㅏ크크 윤곽이 빛난다.
+
+     세 겹인 이유는 진짜 네온관이 그렇게 보이기 때문이다. 관 바로 옆은
+     희고 좁고, 조금 떨어지면 관 색이 돌고, 더 멀면 넓게 깔린다.
+     한 겹으로 크게 주면 빛이 아니라 글자에 낀 안개가 된다.
+
+     색은 로고에서 가져왔다(금 · 분홍 · 연두). 붉은 벽 위라 분홍이 제일
+     잘 살아서 가운데 겹을 분홍으로 뒀다.
+
+     마지막 한 겹만 그림자다. 빛만 주면 벽에서 떠 있는 느낌이 안 난다.
+
+     ⚠ 이 값이 **움직임을 끈 사람이 보는 그림**이다. 아래 `intro-neon`
+       은 이걸 밝았다 어두웠다 하는 것뿐이라, 애니메이션이 꺼지면 여기서
+       멈춘다 — 그래서 여기가 이미 네온이어야 한다 */
+  filter: drop-shadow(0 0 0.5cqh rgb(255 244 214 / 92%))
+    drop-shadow(0 0 2.2cqh rgb(255 150 196 / 68%)) drop-shadow(0 0 5.5cqh rgb(255 110 170 / 40%))
+    drop-shadow(0 1.6cqh 1.4cqh rgb(58 14 12 / 38%));
+  animation:
+    intro-bobble 5.2s ease-in-out infinite,
+    intro-sway 7.4s ease-in-out infinite,
+    intro-neon 3.1s ease-in-out infinite;
+}
+
+/* 네온이 숨쉰다. 주기(3.1s)를 둥실(5.2s)·기울기(7.4s)와 어긋나게 잡아서
+   셋이 같은 자리를 두 번 지나지 않는다 — 맞아떨어지면 기계로 보인다.
+
+   깜빡이지 않는다. 껐다 켜는 네온은 「고장 난 간판」이고, 여기는 들어오라고
+   부르는 자리다. 밝기만 오르내린다 */
+@keyframes intro-neon {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0.5cqh rgb(255 244 214 / 92%))
+      drop-shadow(0 0 2.2cqh rgb(255 150 196 / 68%)) drop-shadow(0 0 5.5cqh rgb(255 110 170 / 40%))
+      drop-shadow(0 1.6cqh 1.4cqh rgb(58 14 12 / 38%));
+  }
+  50% {
+    filter: drop-shadow(0 0 0.8cqh rgb(255 250 232 / 100%))
+      drop-shadow(0 0 3.4cqh rgb(255 168 208 / 86%)) drop-shadow(0 0 8cqh rgb(255 120 176 / 58%))
+      drop-shadow(0 1.6cqh 1.4cqh rgb(58 14 12 / 38%));
+  }
+}
+@keyframes intro-bobble {
+  0%,
+  100% {
+    translate: -50% 50%;
+  }
+  50% {
+    translate: -50% calc(50% - 2.4cqh);
+  }
+}
+@keyframes intro-sway {
+  0%,
+  100% {
+    rotate: -1.1deg;
+  }
+  50% {
+    rotate: 1.1deg;
+  }
+}
+
+/* 마스코트가 걸어 들어가면 글자는 먼저 비킨다. 하얗게 타는 것보다
+   조용히 빠지는 편이 낫다 */
+.intro:not([data-phase='idle']) .intro-wordmark {
+  opacity: 0;
+  transition: opacity 620ms ease-out;
+}
+
+/* ── 마스코트 ─────────────────────────────────────────── */
+
+/* 바깥 껍데기는 **자리와 걸음**만 맡는다. 떠 있는 것은 안쪽이다 */
+.intro-mascot {
+  position: absolute;
+  bottom: calc(100% - var(--intro-mascot-y));
+  left: var(--intro-mascot-x);
+  width: var(--intro-mascot-w);
+  /* 잘라낸 원본 그대로(1240×1202) */
+  aspect-ratio: 1240 / 1202;
+  padding: 0;
+  border: 0;
+  translate: -50% 0;
+  background: none;
+  cursor: pointer;
+  /* 발밑을 기준으로 작아진다. 가운데를 기준으로 하면 멀어지는 게 아니라
+     바닥에서 떠오르는 것처럼 보인다 */
+  transform-origin: 50% 100%;
+}
+.intro-mascot:disabled {
+  cursor: default;
+}
+
+/* **바닥 그림자.** 이게 없으면 마스코트가 바닥에 선 게 아니라 그림 위에
+   얹힌 스티커로 보인다. 발밑에 그림자가 있어야 「저 자리에 서 있다」가 된다.
+
+   `::before` 라 몸통(`__body`)보다 먼저 그려진다 — 뒤에 깔린다.
+
+   **바깥 껍데기에 붙인다.** 몸통에 붙이면 둥실 뜰 때 그림자도 같이 떠올라서
+   발에 붙어 다니는 얼룩이 된다. 그림자는 바닥에 남아 있어야 한다.
+
+   걸어 들어갈 때는 껍데기가 통째로 작아지므로(`transform-origin: 50% 100%`)
+   그림자도 같은 비율로 줄어든다. 따로 맞출 것이 없다.
+
+   가로 48% 인 것은 그림에서 두 발이 왼쪽으로 조금 치우쳐 있어서다. */
+.intro-mascot::before {
+  content: '';
+  position: absolute;
+  left: 48%;
+  bottom: 2.5%;
+  width: 52%;
+  /* 바닥을 비스듬히 내려다보는 그림이라 그림자가 원이 아니라 납작하다 */
+  aspect-ratio: 3.4;
+  translate: -50% 0;
+  border-radius: 50%;
+  /* 회색이 아니라 **바닥색을 어둡게 한 것**이다. 대리석이 따뜻한 분홍이라
+     회색 그림자를 얹으면 그 자리만 색이 죽어서 구멍처럼 보인다.
+
+     두 겹이다. 진짜 그림자는 닿는 자리가 진하고 좁고, 멀어질수록 옅고
+     넓다 — 한 겹으로 고르게 깔면 발밑에 깔아둔 매트로 보인다.
+
+     바닥이 햇빛을 받아 밝고 반들거려서 옅게 주면 아예 안 보인다.
+     처음에 46% 로 뒀다가 화면에서 못 찾았다. */
+  background:
+    radial-gradient(ellipse 36% 54% at 50% 52%, rgb(68 24 22 / 62%) 0%, transparent 100%),
+    radial-gradient(ellipse 50% 50% at 50% 50%, rgb(104 46 42 / 34%) 0%, transparent 78%);
+  /* 0.8cqh 로 뭉개면 닿는 자리가 사라져서 발이 바닥에서 1cm 떠 보인다 */
+  filter: blur(0.45cqh);
+  animation: intro-mascot-shadow 3.2s ease-in-out infinite;
+}
+
+/* 몸이 뜨면 그림자는 **작아지고 옅어진다.** 주기를 `intro-float` 과 똑같이
+   3.2s 로 맞춰야 한다 — 어긋나면 발은 내려왔는데 그림자는 아직 작아서
+   떠 있는 것처럼 보인다. 여기만 유일하게 주기를 맞추는 자리다 */
+@keyframes intro-mascot-shadow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 0.85 0.78;
+    opacity: 0.7;
+  }
+}
+
+.intro-mascot__body {
+  position: absolute;
+  inset: 0;
+  animation: intro-float 3.2s ease-in-out infinite;
+}
+
+.intro-mascot__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  user-select: none;
+  filter: drop-shadow(0 1.5cqh 1.4cqh rgb(150 110 120 / 30%));
+}
+/* 서 있을 때는 앞모습 한 장 */
+.intro[data-phase='idle'] .intro-mascot__frame:first-child {
+  opacity: 1;
+}
+
+@keyframes intro-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -1.6cqh;
+  }
+}
+
+/* 걷는 동안. 한 선언으로 걷기와 사라짐을 **같이** 건다 —
+   사라짐은 걷기가 끝나는 시점까지 미뤄둔다(animation-delay).
+   단계마다 선언을 갈아끼우면 그때마다 처음부터 다시 돈다 */
+.intro:not([data-phase='idle']) .intro-mascot {
+  animation:
+    intro-walk var(--intro-walk-ms) cubic-bezier(0.36, 0.06, 0.4, 1) forwards,
+    intro-vanish var(--intro-enter-ms) ease-in var(--intro-walk-ms) forwards;
+}
+
+@keyframes intro-walk {
+  to {
+    translate: calc(-50% + var(--intro-walk-x)) var(--intro-walk-y);
+    scale: var(--intro-walk-scale);
+  }
+}
+/* 문턱을 넘으면 빛에 먹힌다. 그냥 투명해지기만 하면 유령처럼 보여서
+   밝기를 같이 올린다 — 빛 속으로 들어가 하얗게 날아가는 모양이다 */
+@keyframes intro-vanish {
+  from {
+    opacity: 1;
+    filter: brightness(1);
+  }
+  to {
+    opacity: 0;
+    filter: brightness(2.8);
+  }
+}
+
+/* **뒤돌아 걷는다.** 앞모습을 끄고 뒷모습 두 장을 번갈아 보여준다 —
+   반 박자씩 어긋난 같은 파형이다 */
+.intro:not([data-phase='idle']) .intro-mascot__body {
+  animation: intro-bob 0.5s ease-in-out infinite;
+}
+.intro:not([data-phase='idle']) .intro-mascot__frame:nth-child(2) {
+  animation: intro-step-a 0.5s steps(1, end) infinite;
+}
+.intro:not([data-phase='idle']) .intro-mascot__frame:nth-child(3) {
+  animation: intro-step-b 0.5s steps(1, end) infinite;
+}
+
+@keyframes intro-step-a {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes intro-step-b {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  50.01%,
+  100% {
+    opacity: 1;
+  }
+}
+/* 걸을 때의 위아래. 떠 있을 때(intro-float)보다 짧고 빠르다 */
+@keyframes intro-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -0.8cqh;
+  }
+}
+
+/* ── 빛 터짐 ──────────────────────────────────────────── */
+
+.intro-bloom {
+  position: absolute;
+  bottom: calc(100% - var(--intro-door-y));
+  left: var(--intro-door-x);
+  width: 10%;
+  height: calc(10% * var(--intro-ar));
+  translate: -50% 40%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--intro-glow-core) 46%, var(--intro-glow) 100%);
+  opacity: 0;
+}
+.intro:is([data-phase='entering'], [data-phase='revealing']) .intro-bloom {
+  animation: intro-bloom calc(var(--intro-enter-ms) + var(--intro-reveal-ms)) ease-in forwards;
+}
+@keyframes intro-bloom {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  45% {
+    opacity: 0.9;
+    scale: 5;
+  }
+  100% {
+    opacity: 1;
+    scale: 22;
+  }
+}
+
+/* ── 입장 버튼 ────────────────────────────────────────── */
+
+.intro-ui {
+  position: absolute;
+  right: 0;
+  bottom: 6dvh;
+  left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+/* 말랑한 알약 버튼. **바깥 서비스에는 이런 버튼이 없다** —
+   여기가 문 밖이라 되는 것이다(파일 첫 주석) */
+.intro-cta {
+  /* 글자 기준(em)이라 아래 `font-size` 만 따라가면 비율이 안 깨진다 */
+  padding: 0.68em 1.9em;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffb3cb 0%, var(--intro-rose) 62%, var(--intro-rose-lo) 100%);
+  box-shadow:
+    inset 0 0.12em 0 rgb(255 255 255 / 60%),
+    0 0.3em 0.9em rgb(198 92 124 / 42%);
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(1rem, 2.6vmin, 1.45rem);
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    translate 160ms ease-out,
+    box-shadow 160ms ease-out,
+    opacity 420ms ease-out;
+}
+.intro-cta:hover:not(:disabled) {
+  translate: 0 -0.12em;
+  box-shadow:
+    inset 0 0.12em 0 rgb(255 255 255 / 60%),
+    0 0.5em 1.2em rgb(198 92 124 / 48%);
+}
+.intro-cta:active:not(:disabled) {
+  translate: 0 0.06em;
+  box-shadow:
+    inset 0 0.12em 0 rgb(255 255 255 / 45%),
+    0 0.12em 0.4em rgb(198 92 124 / 45%);
+}
+/* 누른 뒤에는 마스코트가 걷는 중이다. 버튼은 조용히 빠진다 */
+.intro-cta:disabled {
+  cursor: default;
+  opacity: 0;
+}
+
+/* ── 건너뛰기 ─────────────────────────────────────────── */
+
+/* 판 밖, 화면 모서리다. 구도 안에 넣으면 장식으로 읽힌다 */
+.intro-skip {
+  position: absolute;
+  top: 2.2rem;
+  right: 2.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid rgb(107 74 61 / 22%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 62%);
+  color: var(--intro-cocoa);
+  font-family: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition:
+    background 160ms ease-out,
+    border-color 160ms ease-out,
+    opacity 420ms ease-out;
+}
+.intro-skip:hover {
+  border-color: rgb(107 74 61 / 44%);
+  background: rgb(255 255 255 / 88%);
+}
+/* 연출이 도는 동안에는 방해가 되지 않게 물러난다. 그래도 누를 수는 있다 */
+.intro:not([data-phase='idle']) .intro-skip {
+  opacity: 0.3;
+}
+
+/* ── 넓은 화면 구도 ───────────────────────────────────── */
+
+/* 배경 그림(1672×941)에 격자를 얹어 잰 값이다. 전부 그림 기준 % 다.
+     문 개구부 계단   가로 29.5% · 세로 66%   ← 걸어가 닿는 곳
+     마스코트         가로 17% 중심 · 발끝 세로 89% · 폭 25%
+     로고             가로 59% 중심 · 세로 45% 중심 · 폭 30.75%
+
+   배경을 두 번 바꿨다(2026-09-21). 두 번째 그림에서 **아치가 왼쪽으로
+   4% 옮겨가고 작아졌다** — 문 33.5%→29.5%, 문지방 68%→66%.
+
+     마스코트도 같이 옮겼다(20%→17%). 그대로 두면 문과의 간격이 13.5%에서
+     9.5% 로 좁아져 **몸이 문 개구부를 가린다.** 간격을 유지하는 편이 낫다 —
+     걸어 들어갈 거리도 그만큼 남아야 걷는 것으로 읽힌다.
+
+     빈 벽이 가로 42%~83% 로 넓어졌다. 로고는 43.6%~74.4% 로 **벽의 왼쪽에
+     붙인다.** 가운데(62.5%)에 두면 아치와 사이가 벌어져서 문과 간판이 따로
+     노는 그림이 된다 — 마스코트가 걸어 들어가는 문이 주인공이라, 간판은
+     그 옆에 붙어 있어야 한 장면으로 읽힌다.
+
+     오른쪽에 남는 9% 는 비워둔다. 벽기둥(83%)까지 채우면 균형은 맞는데
+     문에서 다시 멀어진다.
+
+   ⚠ 마스코트나 문 좌표를 옮기면 `--intro-walk-*` 도 같이 옮겨야 한다.
+     걷는 거리는 「문 - 마스코트」로 미리 계산해 박아둔 값이다 */
+.intro {
+  --intro-focus-x: 50%;
+  --intro-focus-y: 50%;
+
+  --intro-door-x: 29.5%;
+  --intro-door-y: 66%;
+
+  --intro-mascot-x: 17%;
+  --intro-mascot-y: 89%;
+  --intro-mascot-w: 25%;
+
+  --intro-word-x: 59%;
+  --intro-word-y: 45%;
+  --intro-word-w: 30.75%;
+
+  /* 20% → 33.5% = 13.5cqw. 발끝 89% → 계단 위 71% = 18cqh 위로.
+     예전 배경에는 문 안에 먼저 들어간 사람의 실루엣이 있어서 그 앞에
+     멈춰야 했는데, 지금 배경은 문이 비어 있다 — 그래서 계단 위까지
+     더 들어가고 더 작아진다 */
+  --intro-walk-x: 12.5cqw;
+  --intro-walk-y: -19cqh;
+  --intro-walk-scale: 0.42;
+}
+
+/* ── 좁은 화면 구도 ───────────────────────────────────── */
+
+/* 16:9 그림을 좁은 화면에 덮으면 가로가 크게 잘린다. 마스코트가 원래
+   자리(17.5%)에 있으면 화면 밖으로 나간다 — **문 쪽으로 당겨 세우고**
+   로고는 아치 위로 올린다. 초점도 문으로 옮긴다.
+
+   여기서는 **빈 벽을 쓸 수 없다.** 세로로 긴 화면에서 보이는 것은 문
+   언저리뿐이다 — 390×844 면 판 폭 1500px 중 390px, 가로 26% 만 남는다.
+   벽은 그 밖이라 아무리 넓어도 화면에 안 들어온다. */
+@media (max-aspect-ratio: 3/2) {
+  .intro {
+    --intro-focus-x: 29.5%;
+    --intro-focus-y: 50%;
+
+    --intro-mascot-x: 23%;
+    --intro-mascot-y: 89%;
+    --intro-mascot-w: 16%;
+
+    /* 폭은 보이는 26% 안에 들어가야 한다. 27% 로 두면 390px 화면에서
+       405px 이 돼 양 끝이 잘린다 — 24% 면 360px 이라 한 뼘 남는다 */
+    --intro-word-x: 29.5%;
+    --intro-word-y: 15%;
+    --intro-word-w: 13%;
+
+    /* 23% → 29.5% = 6.5cqw */
+    --intro-walk-x: 6.5cqw;
+    --intro-walk-y: -19cqh;
+    --intro-walk-scale: 0.55;
+  }
+
+  .intro-skip {
+    top: 1.1rem;
+    right: 1.1rem;
+  }
+}
+
+/* ── 움직임을 줄이는 사람 ─────────────────────────────── */
+
+/* `Intro.tsx` 가 이 경우 커튼 자체를 안 띄운다. 이 블록은 그 판단이
+   빗나갔을 때(설정을 도중에 바꾸는 등)의 안전망이다 — 화면은 그대로
+   서 있고 누르면 바로 들어간다 */
+@media (prefers-reduced-motion: reduce) {
+  .intro *,
+  .intro *::before,
+  .intro *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .intro-content {
+    scale: 1;
+  }
+}
