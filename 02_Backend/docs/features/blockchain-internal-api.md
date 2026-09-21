@@ -1,0 +1,250 @@
+# Blockchain Service 내부 API 계약
+
+- 상태: 설계 확정, Controller 미구현
+- 대상 서비스: `blockchain-service`
+- 호출자: Identity, Evaluation, Artwork, Studio Service
+- 기준일: 2026-09-21
+
+## 1. 목적과 경계
+
+모듈러 모놀리스에서는 `app` 어댑터가 Identity·Evaluation·Artwork·Studio와 Blockchain application service를 Java 호출로 연결한다. MSA 전환 뒤에는 이 직접 호출을 아래 내부 HTTP 계약으로 교체한다.
+
+Blockchain Service는 전달받은 업무 snapshot으로 멱등 요청을 생성하고 listener 제출·receipt 확인을 담당한다. 다른 서비스 DB를 조회해 보상 자격, 작품 공개 상태 또는 지갑 소유권을 다시 판정하지 않는다.
+
+이 문서는 Spring 서비스 사이의 계약이다. Node listener의 `/ops/**` 계약은 기존 Chain API 명세를 계속 사용한다.
+
+## 2. 공통 규칙
+
+### 접근 경로
+
+```text
+http://blockchain-service:8084/internal/v1/**
+```
+
+- 외부 Nginx/Gateway는 `/internal/**`를 `404`로 차단한다.
+- 서비스 간 호출은 Docker network 또는 private network에서 직접 수행한다.
+- 운영에서는 mTLS 또는 서비스별 자격 증명으로 교체할 수 있다. 전환기에는 `X-Internal-Api-Key`를 사용한다.
+
+```http
+X-Internal-Api-Key: ${AICC_SERVICE_INTERNAL_KEY}
+X-Trace-Id: <호출 요청의 trace ID>
+Content-Type: application/json
+```
+
+### 응답 형식
+
+성공 응답은 기존 공통 envelope를 사용한다.
+
+```json
+{
+  "data": {}
+}
+```
+
+오류 응답은 `ApiErrorResponse`를 사용한다.
+
+```json
+{
+  "code": "BLOCKCHAIN_IDEMPOTENCY_CONFLICT",
+  "message": "같은 업무 식별자에 다른 요청 값이 전달되었습니다.",
+  "traceId": "7dca...",
+  "fields": [],
+  "details": null
+}
+```
+
+### 상태와 HTTP
+
+| 상황 | HTTP |
+| --- | ---: |
+| 새 Request 생성 | `202 Accepted` |
+| 동일 payload의 기존 Request 반환 | `200 OK` |
+| 입력 검증 실패 | `400 Bad Request` |
+| 같은 업무 ID에 다른 payload | `409 Conflict` |
+| 내부 인증 실패 | `401 Unauthorized` |
+| 요청 없음 | `404 Not Found` |
+| listener/RPC를 호출할 수 없음 | `503 Service Unavailable` |
+
+`202`와 `SUBMITTED`는 온체인 확정이 아니다. 호출자는 응답의 `status`를 기준으로 판단하고 필요하면 상태 조회 API를 사용한다.
+
+## 3. 공통 Request 상태 응답
+
+```json
+{
+  "data": {
+    "requestId": "reward:session:123",
+    "type": "SESSION_REWARD",
+    "referenceType": "REWARD_CLAIM",
+    "referenceId": "123",
+    "status": "SUBMITTED",
+    "created": true,
+    "txHash": "0x...",
+    "errorCode": null,
+    "blockNumber": null,
+    "confirmationCount": 0,
+    "completedAt": null
+  }
+}
+```
+
+`status` 값은 현재 `BlockchainRequestStatus`와 동일하다.
+
+```text
+REQUESTED, SUBMITTING, SUBMITTED, CONFIRMING,
+CONFIRMED, VOIDED, REJECTED, UNKNOWN
+```
+
+## 4. 가입 보상
+
+Identity Service가 지갑 주소 저장을 완료한 뒤 호출한다. 지갑 저장 transaction 안에서 호출하지 않는다.
+
+```http
+POST /internal/v1/rewards/signup
+```
+
+```json
+{
+  "userId": "42",
+  "walletAddress": "0x1234567890abcdef1234567890abcdef12345678"
+}
+```
+
+멱등 계약:
+
+```text
+requestId = reward:accrued:{normalizedWalletAddress}
+amount    = 40 CREW
+```
+
+`userId`는 추적 정보이며 canonical payload와 온체인 입력은 기존 구현처럼 정규화된 지갑 주소를 기준으로 한다. Identity Service 재시도는 동일 결과를 돌려받는다.
+
+## 5. 세션 보상
+
+Evaluation Service가 세션 완료 transaction을 커밋한 뒤 호출한다.
+
+```http
+POST /internal/v1/rewards/sessions
+```
+
+```json
+{
+  "claimId": "123",
+  "userId": "42",
+  "walletAddress": "0x1234567890abcdef1234567890abcdef12345678",
+  "completedPairs": 10
+}
+```
+
+검증:
+
+- `claimId > 0`
+- `completedPairs`는 `1..65535`
+- `walletAddress`는 20-byte Ethereum 주소
+
+멱등 계약:
+
+```text
+requestId        = reward:session:{claimId}
+canonicalPayload = SESSION_REWARD|v1|{claimId}|{normalizedWallet}|{completedPairs}
+```
+
+`userId`는 추적 정보다. 같은 `claimId`에 지갑이나 완료 쌍 수가 다르면 `409 BLOCKCHAIN_IDEMPOTENCY_CONFLICT`다.
+
+## 6. 작품 등록
+
+Artwork Service가 AI 분석·moderation·대표 Style·지갑 조건을 확인하고 metadata를 고정한 뒤 호출한다. Blockchain Service는 작품 테이블을 다시 조회하지 않는다.
+
+```http
+POST /internal/v1/work-registrations
+```
+
+```json
+{
+  "artworkId": "201",
+  "styleId": 3,
+  "contentHash": "64-character-lowercase-keccak256-hex-without-0x",
+  "metadataHash": "64-character-lowercase-keccak256-hex-without-0x",
+  "origin": "uploaded",
+  "creatorAddress": "0x1234567890abcdef1234567890abcdef12345678",
+  "metadataUri": "s3://aicc-artworks/metadata/201-v1.json"
+}
+```
+
+검증과 멱등 계약은 현재 `WorkRegistrationPayload`를 그대로 사용한다.
+
+```text
+styleId          = 0..255
+origin           = uploaded | generated
+requestId        = work:register:{artworkId}
+canonicalPayload = WORK_REGISTRATION|v1|{artworkId}|{styleId}|{contentHash}|
+                   {metadataHash}|{origin}|{normalizedCreatorAddress}|{metadataUri}
+```
+
+같은 `artworkId`에 고정된 provenance 값이 달라지면 자동 갱신하지 않고 `409`로 중단한다.
+
+## 7. Request 상태 조회
+
+```http
+GET /internal/v1/requests/{requestId}
+```
+
+`requestId`에는 `:`가 포함되므로 Client는 path segment를 URL encoding한다.
+
+```text
+reward%3Asession%3A123
+work%3Aregister%3A201
+```
+
+응답은 3절의 공통 Request 상태 응답을 사용한다. 조회 자체가 listener 제출을 다시 실행하지 않는다.
+
+## 8. 토큰 잔액 조회
+
+```http
+GET /internal/v1/wallets/{walletAddress}/token-balance
+```
+
+```json
+{
+  "data": {
+    "walletAddress": "0x1234567890abcdef1234567890abcdef12345678",
+    "amountRaw": "120000000000000000000",
+    "decimals": 18,
+    "symbol": "CREW",
+    "blockNumber": "94821"
+  }
+}
+```
+
+- `amountRaw`와 `blockNumber`는 JavaScript 정밀도 손실을 피하기 위해 문자열이다.
+- Studio Service는 사람이 읽는 단위로 바꾸기 전에 `decimals`를 확인한다.
+- RPC 장애를 잔액 0으로 처리하지 않고 `503`으로 반환한다.
+- 현재 `balanceOf` RPC는 구현되어 있지만 이 내부 Controller는 아직 구현되지 않았다.
+
+## 9. timeout과 재시도
+
+- Client 권장 connect timeout: `2s`
+- Client 권장 read timeout: `10s`
+- `GET` 상태·잔액 조회는 짧은 backoff로 재시도할 수 있다.
+- `POST`는 연결 실패만 보고 무조건 재전송하지 않는다.
+- timeout 뒤에는 deterministic `requestId`로 상태를 조회한다.
+- 상태가 없을 때만 동일 payload로 POST를 재시도한다.
+- `UNKNOWN`은 listener가 requestId 조회·멱등 계약을 제공하기 전까지 자동 재제출하지 않는다.
+
+## 10. 구현 순서
+
+1. Blockchain Service에 내부 인증 filter와 DTO 추가
+2. 가입·세션 보상 Controller를 기존 application service에 연결
+3. 작품 등록 Controller를 `WorkRegistrationService`에 연결
+4. 공통 Request 상태 조회 projection 추가
+5. Token `balanceOf` 조회 Controller 추가
+6. Identity/Evaluation/Artwork/Studio의 직접 Java adapter를 내부 HTTP client로 교체
+7. 다른 서비스 module dependency와 교차 DB 접근 제거
+
+Controller가 구현되기 전에는 이 문서의 endpoint가 존재한다고 간주하지 않는다.
+
+## 11. 관련 문서
+
+- [MSA 전환 설계](msa-migration-design.md)
+- [Blockchain Client 설계](blockchain-client-design.md)
+- [Blockchain 보상 연동](blockchain-reward-design.md)
+- [블록체인 후속 확인 사항](blockchain-open-items.md)

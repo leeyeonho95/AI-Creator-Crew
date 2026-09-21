@@ -168,6 +168,8 @@
 
 요청에는 업무에 필요한 불변 snapshot을 담는다. 처리 도중 Identity나 Artwork DB를 조회하지 않는다. 예를 들어 세션 보상 요청에는 `userId`, `walletAddress`, `claimId`, `completedPairs`를 전달한다.
 
+Spring 서비스 사이의 상세 HTTP 계약은 [Blockchain Service 내부 API 계약](blockchain-internal-api.md)을 따른다.
+
 ### 4.5 Studio Service
 
 책임:
@@ -209,9 +211,13 @@ Gateway routing 예시:
 | 외부 경로 | 대상 |
 | --- | --- |
 | `/api/auth/**`, `/api/users/**` | Identity |
-| `/api/works/**`, `/api/styles`, `/api/tags/**` | Artwork |
+| `/api/users/me/works/**` | Artwork. 더 넓은 `/api/users/**`보다 우선 |
+| `/api/works/**`, `/api/styles`, `/api/tags/**`, `/api/admin/ai/**` | Artwork |
+| `/api/works/{workId}/rating` | Evaluation. 더 넓은 `/api/works/**`보다 우선 |
 | `/api/play/**`, `/api/rankings/**`, `/api/seasons/**`, `/api/games/**` | Evaluation |
 | `/api/studio/**` | Studio |
+
+현재 모놀리스의 `/api/system/status`는 공용 DB 연결을 확인하는 endpoint라 database-per-service 목표와 맞지 않는다. 각 서비스의 `/actuator/health`로 대체하고, 외부에 집계 상태가 필요하면 Gateway 전용 상태 API를 별도 설계한다.
 
 보안 책임은 다음처럼 나눈다.
 
@@ -398,6 +404,17 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 
 실제 도메인 이동은 단계별 브랜치와 MR로 분리한다. 각 단계는 이전 단계가 배포 가능한 상태에서만 시작한다.
 
+### 2026-09-21 구현 결과
+
+- 다섯 서비스의 독립 Boot application과 `bootJar` 구성을 추가했다.
+- 공통 Trace ID·오류 응답·health·graceful shutdown 규약을 적용했다.
+- Gradle project dependency 경계 검증을 추가했다.
+- 서비스별 이미지를 만드는 `Dockerfile.service`와 로컬 MSA Compose를 추가했다.
+- Nginx Gateway의 외부 API route와 `/internal/**` 차단 규칙을 추가했다.
+- Blockchain Service 내부 HTTP 계약을 문서화했다.
+
+이 브랜치에서는 업무 Controller, Entity, migration을 새 서비스로 이동하지 않았다. 다음 단계는 9절의 순서대로 별도 브랜치에서 진행한다.
+
 ## 11. 주요 위험과 대응
 
 | 위험 | 대응 |
@@ -435,5 +452,6 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - [Artwork](artwork/README.md)
 - [Evaluation](evaluation/README.md)
 - [Blockchain 보상 연동](blockchain-reward-design.md)
+- [Blockchain Service 내부 API 계약](blockchain-internal-api.md)
 - [Studio 이미지 생성](studio-image-generation.md)
 - [전체 API 명세](../api-specification.md)

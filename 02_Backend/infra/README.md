@@ -15,6 +15,7 @@ docker compose -f compose.msa.yml ps
 
 | 서비스 | 로컬 주소 | 컨테이너 내부 포트 |
 | --- | --- | --- |
+| Gateway | `http://localhost:8080/actuator/health` | `8080` |
 | Identity | `http://localhost:8081/actuator/health` | `8081` |
 | Artwork | `http://localhost:8082/actuator/health` | `8082` |
 | Evaluation | `http://localhost:8083/actuator/health` | `8083` |
@@ -30,6 +31,10 @@ docker compose -f compose.msa.yml down
 ```
 
 `compose.msa.yml`은 현재 서비스 실행 경계 검증용이다. PostgreSQL·Redis·MinIO는 기존 `compose.yml`로 별도 실행하며, 업무 모듈을 서비스로 옮길 때 필요한 데이터 계층 환경변수와 내부 network를 단계별로 연결한다.
+
+브라우저는 Gateway의 `http://localhost:8080/api/**`만 호출한다. `8081~8085` host port 공개는 로컬에서 각 서비스 health와 오류 응답을 직접 확인하기 위한 것이다. 배포 환경에서는 Gateway만 외부에 연결하고 서비스 포트는 내부 network에만 노출한다.
+
+Gateway는 `/internal/**`를 외부 서비스로 전달하지 않는다. 서비스 간 내부 호출은 `http://blockchain-service:8084/internal/**`처럼 Docker 서비스 이름으로 직접 호출한다.
 
 ## 최초 실행
 
