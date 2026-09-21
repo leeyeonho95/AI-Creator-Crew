@@ -40,7 +40,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 	 */
 	private static final String RECENT_WORKS = """
 			SELECT artwork.id                AS artwork_id,
-			       artwork.image_object_key  AS object_key,
+			       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
 			       primary_style.tag_id      AS style_id
 			  FROM artworks artwork
 			  JOIN artwork_tags primary_style

@@ -16,7 +16,9 @@ class JdbcReviewQueueQuery implements ReviewQueueQuery {
 
 	private static final String SELECT = """
 			SELECT artwork.id,
-			       artwork.image_object_key,
+			       -- 검수는 그림을 보고 판단한다. 격자용 썸네일로는 못 가린다
+			       COALESCE(artwork.image_medium_object_key, artwork.image_object_key)
+			           AS image_object_key,
 			       artwork.image_width,
 			       artwork.image_height,
 			       artwork.creator_id,

@@ -62,7 +62,8 @@ public class ArtworkUploadCompletionTransaction {
 	}
 
 	@Transactional
-	public Artwork complete(long creatorId, long artworkId, ArtworkImageInspector.InspectedImage image) {
+	public Artwork complete(long creatorId, long artworkId, ArtworkImageInspector.InspectedImage image,
+			ArtworkImageKeys derivatives) {
 		Artwork artwork = artworkRepository.findByIdForUpdate(artworkId)
 				.filter(candidate -> candidate.getCreatorId().equals(creatorId))
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
@@ -93,6 +94,9 @@ public class ArtworkUploadCompletionTransaction {
 				image.keccak256(),
 				OffsetDateTime.now(Clock.systemUTC())
 		);
+		if (derivatives.isPresent()) {
+			artwork.attachImageDerivatives(derivatives.thumbObjectKey(), derivatives.mediumObjectKey());
+		}
 		AiAnalysisJob job = analysisJobRepository.save(
 				AiAnalysisJob.queue(artworkId, INITIAL_ANALYSIS_REVISION, UUID.randomUUID()));
 		if (!analysisEnabled) {
