@@ -385,7 +385,7 @@ describe('SC-09 화면', () => {
     await screen.findByText(/1번째/, {}, { timeout: 4000 })
 
     expect(screen.queryByText(/(쉬움|보통|어려움) · 맞히면/)).toBeNull()
-    expect(screen.getByText('어떤 작품이 더 높은 점수를 받았을까요?')).toBeInTheDocument()
+    expect(screen.getByText('어느 쪽이 더 많은 선택을 받았을까요?')).toBeInTheDocument()
   })
 })
 

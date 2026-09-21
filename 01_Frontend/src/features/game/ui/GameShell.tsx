@@ -32,7 +32,7 @@ export function GameTabs() {
     <div className="flex justify-center">
       <nav className="inline-flex gap-1 rounded-full border border-line bg-surface p-1">
         <NavLink to={PATH.GAME_RATING} className={tab}>
-          레이팅 맞히기
+          대중의 픽은?
         </NavLink>
         <NavLink to={PATH.GAME_PROMPT} className={tab}>
           프롬프트 맞히기
@@ -139,9 +139,9 @@ export interface GameRule {
 export const GAMES = {
   rating: {
     path: PATH.GAME_RATING,
-    label: '레이팅 맞히기',
+    label: '대중의 픽은?',
     eyebrow: 'RATING GAME',
-    title: '어느 쪽이 레이팅이 높을까',
+    title: '어느쪽이 더 많은 선택을 받았을까',
     lead: '두 작품 중 블라인드 평가에서 더 높은 쪽을 고릅니다. 작품이 없어도 보는 눈으로 토큰을 법니다.',
     /** 시작 버튼 밑 한 줄 */
     nudge: '작품을 보고, 당신의 안목을 시험해보세요',
