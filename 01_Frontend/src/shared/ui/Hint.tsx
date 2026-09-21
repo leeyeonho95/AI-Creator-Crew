@@ -22,7 +22,17 @@
 
 import { useId, useState } from 'react'
 
-export function Hint({ children, label = '설명' }: { children: React.ReactNode; label?: string }) {
+export function Hint({
+  children,
+  label = '설명',
+  below,
+}: {
+  children: React.ReactNode
+  label?: string
+  /** 아래로 연다. **위에 자리가 없을 때 쓴다** — 지면 머리 줄에 붙은
+   *  물음표는 위로 열면 화면 밖이라 풍선이 잘렸다 (2026-09-21 피드백) */
+  below?: boolean
+}) {
   const id = useId()
   const [open, setOpen] = useState(false)
 
@@ -47,12 +57,15 @@ export function Hint({ children, label = '설명' }: { children: React.ReactNode
       </button>
 
       {open && (
-        /* 위로 띄운다. 아래로 열면 바로 밑의 고르는 칸을 덮어서,
-           설명을 읽으려다 엉뚱한 것을 누르게 된다 */
+        /* 기본은 위로 띄운다. 아래로 열면 바로 밑의 고르는 칸을 덮어서,
+           설명을 읽으려다 엉뚱한 것을 누르게 된다.
+           위에 자리가 없는 곳에서만 `below` 로 뒤집는다 */
         <span
           id={id}
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-20 mb-1.5 w-60 -translate-x-1/2 border border-line-2 bg-surface px-3 py-2 text-xs leading-relaxed text-ink-2 shadow-[0_6px_20px_rgba(46,37,33,0.18)]"
+          className={`absolute left-1/2 z-20 w-60 -translate-x-1/2 border border-line-2 bg-surface px-3 py-2 text-xs leading-relaxed text-ink-2 shadow-[0_6px_20px_rgba(46,37,33,0.18)] ${
+            below ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+          }`}
         >
           {children}
         </span>
