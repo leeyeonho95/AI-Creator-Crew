@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
+import { useWorkPreview } from '@/features/gallery/api/queries'
 import { WorkPageSchema } from '@/shared/api/schema'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
@@ -107,12 +108,10 @@ export default function LandingPage() {
    *
    * 이 자리는 「1등부터 8등」이 아니라 **「괜찮은 그림 여덟 장」**이면 된다.
    * 갤러리 목록이 그 일을 한다 — `style` 은 선택이고 `sort` 는
-   * `recent`(기본)·`rating` 둘이다. **랜딩과 같은 열쇠라 한 번만 받는다.** */
-  const top = useQuery({
-    queryKey: ['works', 'preview'],
-    queryFn: () => request('/works', WorkPageSchema, { query: { sort: 'rating', limit: 8 } }),
-    staleTime: 5 * 60 * 1000,
-  })
+   * `recent`(기본)·`rating` 둘이다. **랜딩과 같은 열쇠라 한 번만 받는다.**
+   *
+   * 투표 전에는 `rating` 이 0건이라 최신으로 떨어뜨린다 — `useWorkPreview` 주석 참조 */
+  const top = useWorkPreview()
 
   return (
     /* 문은 `main.tsx` 가 연다 — 랜딩만이 아니라 **어디로 들어와도** 한 번
