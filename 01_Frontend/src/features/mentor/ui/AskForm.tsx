@@ -129,7 +129,10 @@ export function AskForm({
             높이를 억지로 맞출 일이 없어졌다 */}
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-xs uppercase text-ink-2">작품 (선택)</h2>
-          {workId !== null && (
+          {/* **안 고른 것도 상태다.** 전에는 고른 뒤에만 「작품 없이 묻기」가
+              떴고, 안 고른 동안에는 화면에 아무 말이 없었다 — 붙이는 중인지
+              아닌지를 본인도 모른 채 보냈다 (2026-09-21 피드백) */}
+          {workId !== null ? (
             <button
               type="button"
               onClick={() => setWorkId(null)}
@@ -137,6 +140,8 @@ export function AskForm({
             >
               작품 없이 묻기
             </button>
+          ) : (
+            <span className="text-xs text-mute">작품 없이 묻는 중</span>
           )}
         </div>
 
@@ -145,23 +150,26 @@ export function AskForm({
             아직 그린 작품이 없습니다. 작품 없이 물어볼 수 있습니다
           </p>
         ) : (
-          <Carousel label="붙일 작품">
-            {works.map((w) => {
-              const picked = workId === w.workId
-              return (
-                <button
-                  key={w.workId}
-                  type="button"
-                  onClick={() => setWorkId(picked ? null : w.workId)}
-                  aria-pressed={picked}
-                  aria-label={`작품 ${w.workId} 붙이기`}
-                  className="block w-full text-left"
-                >
-                  {/* 고른 것에 불이 들어온다. 액자가 이미 그 장치를 갖고 있다.
-                      **불만으로는 안 됐다** — 조명은 은은해서 옆 칸이 안 보일
-                      때 켜졌는지 꺼졌는지를 못 가린다. 체크를 액자 모서리에
-                      같이 건다. 순위 메달이 앉는 그 자리다 */}
-                  {/* **높이를 화면이 정한다.** 비율(`aspect-[3/2]`)로 두면
+          /* 아무것도 안 붙은 동안에는 줄 전체를 흐린다. 「지금 붙는 게
+             없다」가 글자보다 빨리 읽힌다. 눌러서 고르면 바로 돌아온다 */
+          <div className={workId === null ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+            <Carousel label="붙일 작품">
+              {works.map((w) => {
+                const picked = workId === w.workId
+                return (
+                  <button
+                    key={w.workId}
+                    type="button"
+                    onClick={() => setWorkId(picked ? null : w.workId)}
+                    aria-pressed={picked}
+                    aria-label={`작품 ${w.workId} 붙이기`}
+                    className="block w-full text-left"
+                  >
+                    {/* 고른 표시는 **모서리 체크 하나뿐이다.**
+                        액자 조명(`lit`)은 노란빛이 지면에서 튀어서 뺐고,
+                        대신 넣어봤던 바깥 테두리도 「너무 별로」라 뺐다
+                        (2026-09-21 피드백). 체크만으로 충분하다 */}
+                    {/* **높이를 화면이 정한다.** 비율(`aspect-[3/2]`)로 두면
                       높이가 열 폭에 묶여서, 질문 칸이 화면 끝까지 늘어난
                       뒤에도 왼쪽만 400px 에서 멈추고 밑이 비었다.
                       남는 높이를 액자가 먹는다 — 이 화면에서 제일 크게
@@ -179,31 +187,31 @@ export function AskForm({
                       ⚠ 폭은 안 건드린다. 폭까지 주면 `object-contain` 이
                         아니라 액자 자체가 찌그러진다 — 세로 작품은 좌우
                         매트가 넓어질 뿐이다 */}
-                  <Frame
-                    size="wall"
-                    className="aspect-[3/2] w-full lg:aspect-auto lg:h-[max(16rem,calc(100dvh-17rem))]"
-                    lit={picked}
-                    corner={<Check on={picked} />}
-                  >
-                    <img src={w.thumbUrl} alt="" className="size-full object-contain p-2" />
-                  </Frame>
-                  {/* **「눌러서 붙이기」를 안 적는다.** 누를 수 있게 생긴 것을
+                    <Frame
+                      size="wall"
+                      className="aspect-[3/2] w-full lg:aspect-auto lg:h-[max(16rem,calc(100dvh-17rem))]"
+                      corner={<Check on={picked} />}
+                    >
+                      <img src={w.thumbUrl} alt="" className="size-full object-contain p-2" />
+                    </Frame>
+                    {/* **「눌러서 붙이기」를 안 적는다.** 누를 수 있게 생긴 것을
                       눌러 보라고 또 적으면 벽 라벨이 안내문이 된다.
                       고른 것은 액자 모서리의 체크가 말한다 */}
-                  <p className="mt-2 flex items-baseline gap-2 text-sm">
-                    <span className={picked ? 'text-ink' : 'text-ink-2'}>작품 {w.workId}</span>
-                    {/* 아직 안 올린 그림이라는 것만 표시한다. 출품작과 섞여
+                    <p className="mt-2 flex items-baseline gap-2 text-sm">
+                      <span className={picked ? 'text-ink' : 'text-ink-2'}>작품 {w.workId}</span>
+                      {/* 아직 안 올린 그림이라는 것만 표시한다. 출품작과 섞여
                         있으면 「이거 올린 거였나」가 된다 */}
-                    {archivedIds.has(w.workId) && (
-                      <span className="border border-line-2 px-1.5 py-0.5 text-xs text-mute">
-                        보관함
-                      </span>
-                    )}
-                  </p>
-                </button>
-              )
-            })}
-          </Carousel>
+                      {archivedIds.has(w.workId) && (
+                        <span className="border border-line-2 px-1.5 py-0.5 text-xs text-mute">
+                          보관함
+                        </span>
+                      )}
+                    </p>
+                  </button>
+                )
+              })}
+            </Carousel>
+          </div>
         )}
       </section>
 
@@ -255,17 +263,21 @@ export function AskForm({
         {/* 왜 못 누르는지는 여기서 말한다. 버튼이 위에 있어서 옆에 붙이면
             머리 줄이 경고문으로 덮인다 */}
         <div className="space-y-1 text-sm">
+          {/* 못 보내는 이유는 **빨간 글씨에 별표**로 통일한다. 전에는 흐린
+              회색과 강조색이 섞여 있어서, 어떤 줄이 막는 줄이고 어떤 줄이
+              그냥 안내인지 구별이 안 됐다 (2026-09-21 피드백) */}
           {poor && (
-            <p className="text-accent">
-              토큰이 {mentor.price - (me?.tokenBalance ?? 0)} T 모자랍니다
+            <p className="text-alert">
+              * 토큰이 {mentor.price - (me?.tokenBalance ?? 0)} T 모자랍니다.
             </p>
           )}
-          {short && question.length > 0 && <p className="text-mute">질문이 너무 짧습니다</p>}
+          {short && question.length > 0 && <p className="text-alert">* 10자 이상 입력해주세요.</p>}
           {ask.isError && (
-            <p className="text-accent">
+            <p className="text-alert">
+              *{' '}
               {ask.error instanceof ApiError && ask.error.code === 'INSUFFICIENT_TOKEN'
-                ? '토큰이 모자랍니다'
-                : '보내지 못했습니다. 잠시 후 다시 시도해주세요'}
+                ? '토큰이 모자랍니다.'
+                : '보내지 못했습니다. 잠시 후 다시 시도해주세요.'}
             </p>
           )}
         </div>
@@ -277,7 +289,7 @@ export function AskForm({
       {actionSlot &&
         createPortal(
           <>
-            <Hint label="예치 설명">
+            <Hint label="예치 설명" below>
               보내는 순간 토큰이 예치됩니다. 멘토에게 바로 가지 않습니다. 답변이 올라오면 멘토에게
               넘어가고, 거절되거나 72시간이 지나면 그대로 돌아옵니다.
             </Hint>
@@ -318,10 +330,10 @@ export function AskForm({
         </dl>
 
         <ul className="space-y-1 border-t border-line pt-3 text-xs">
-          <li>보내는 순간 토큰이 예치됩니다. 멘토에게 바로 가지 않습니다</li>
-          <li>답변이 올라오면 멘토에게 넘어갑니다</li>
-          <li>거절되거나 72시간이 지나면 그대로 돌아옵니다</li>
-          <li>대화는 이 안에서만 오갑니다. 밖에서 주고받으면 돌려드릴 수 없습니다</li>
+          <li>보내는 순간 토큰이 예치됩니다. 멘토에게 바로 가지 않습니다.</li>
+          <li>답변이 올라오면 멘토에게 넘어갑니다.</li>
+          <li>거절되거나 72시간이 지나면 그대로 돌아옵니다.</li>
+          <li>대화는 이 안에서만 오갑니다. 밖에서 주고받으면 돌려드릴 수 없습니다.</li>
         </ul>
 
         <label className="flex cursor-pointer items-start gap-2 border-t border-line pt-3 text-sm text-ink">

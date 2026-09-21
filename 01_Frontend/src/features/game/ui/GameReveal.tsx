@@ -20,9 +20,9 @@ export function GameReveal({
   busy,
 }: {
   correct: boolean
-  /** 판정 옆에 서는 짧은 값들. 점수 차·정답률·작품 링크 */
+  /** 단서 뒤에 작게 붙는 곁다리. 점수 차·정답률·작품 링크 */
   meta?: React.ReactNode
-  /** 판정 줄에 같이 서는 긴 값. 단서처럼 문장이 되는 것 */
+  /** 판정 옆에 서는 **배운 것**. 프롬프트 게임의 단서가 여기 온다 */
   detail?: React.ReactNode
   /** 마지막 문제였다. 버튼이 「결과 보기」로 바뀐다 */
   last: boolean
@@ -38,17 +38,26 @@ export function GameReveal({
         correct ? 'border-ok/40 bg-ok-bg/50' : 'border-line-2 bg-surface',
       ].join(' ')}
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {/* **한 줄에 세우되 무게로 가른다.**
+       *
+       * 줄을 둘로 나눠봤더니 결과 줄이 88 에서 112px 이 됐고, 그만큼을 미리
+       * 비워두느라 사진이 24px 작아졌다. 이 화면의 주인공은 사진이라 줄로
+       * 가르는 대신 크기와 색으로 가른다.
+       *
+       *   판정   20px 판형 서체        — 맞았나 틀렸나
+       *   단서   지문과 같은 노란 칩    — 왜 그런가
+       *   곁다리 12px 흐린 글씨        — 정답률·점수 차·작품 링크
+       *
+       * 눈이 왼쪽에서 오른쪽으로 가면서 굵기가 빠진다. 전에는 다섯이 같은
+       * 크기 회색이라 무엇을 먼저 읽을지가 없었다 */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <p className={`font-display text-xl leading-none ${correct ? 'text-ok' : 'text-ink-2'}`}>
           {correct ? '정답!' : '아쉽네요!'}
         </p>
 
-        {meta}
-
-        {/* **한 줄에 같이 세운다.** 아래로 내렸더니 결과 줄이 120px 이 되고,
-            그만큼을 미리 비워두느라 사진이 작아졌다. 넓은 화면에서는 단서
-            문장도 이 줄에 들어간다 — 좁으면 알아서 다음 줄로 접힌다 */}
         {detail}
+
+        {meta}
 
         <span className="ml-auto">
           <Button onClick={onNext} disabled={busy}>

@@ -5,7 +5,6 @@ import { RouterProvider } from 'react-router'
 import { router } from './app/router'
 import { retryQuery, setAuthLostHandler } from './shared/api/client'
 import { meQueryKey } from './features/account/model/session'
-import { ThemeSwitch } from './shared/ui/ThemeSwitch'
 import { Entrance } from './features/landing/ui/Entrance'
 import './index.css'
 
@@ -77,8 +76,6 @@ prepare().then(() => {
             다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
         <Entrance>
           <RouterProvider router={router} />
-          {/* 시안 전환기. 목과 같이 개발 빌드에만 붙는다 */}
-          {import.meta.env.DEV && <ThemeSwitch />}
         </Entrance>
       </QueryClientProvider>
     </StrictMode>,
