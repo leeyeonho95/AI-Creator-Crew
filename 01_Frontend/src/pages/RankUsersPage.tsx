@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { to } from '@/shared/config/routes'
 import { Avatar } from '@/features/account/ui/Avatar'
@@ -29,6 +30,12 @@ export default function RankUsersPage() {
     <RankShell styleId={styleId} onStyle={setStyle}>
       {rank.isPending ? (
         <div className="h-80 animate-pulse rounded-sm bg-sunken" />
+      ) : rank.isError ? (
+        <ErrorState
+          title="순위를 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void rank.refetch()}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           title="아직 순위에 오른 창작자가 없습니다"

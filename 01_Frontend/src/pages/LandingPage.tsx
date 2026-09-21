@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
-import { RankPageSchema } from '@/shared/api/schema'
+import { WorkPageSchema } from '@/shared/api/schema'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
@@ -94,9 +94,23 @@ export default function LandingPage() {
   const { isLoggedIn } = useSession()
   const [mascotArrived, setMascotArrived] = useState(false)
   const finishMascotEntrance = useCallback(() => setMascotArrived(true), [])
+  /* 걸어둘 작품.
+   *
+   * ⛔ **`/rankings/works` 를 쓰면 안 된다.** 그쪽은 `style` 이 **필수**다
+   *   (`RankingController` 의 `@RequestParam long style`). 화풍을 안 주면
+   *   배포에서 400 이 나고 작품이 한 장도 안 온다 — 2026-09-21 에 실제로
+   *   랜딩 전시 줄과 게임 시작 화면이 그래서 비어 있었다.
+   *
+   *   빠뜨린 게 아니라 **순위가 화풍 안에서만 존재해서** 그렇다. 레이팅은
+   *   같은 화풍끼리 붙인 경기로만 계산되므로, 화풍을 가로지르는 순위는
+   *   뜻이 없다. 서버가 요구하는 게 맞다.
+   *
+   * 이 자리는 「1등부터 8등」이 아니라 **「괜찮은 그림 여덟 장」**이면 된다.
+   * 갤러리 목록이 그 일을 한다 — `style` 은 선택이고 `sort` 는
+   * `recent`(기본)·`rating` 둘이다. **랜딩과 같은 열쇠라 한 번만 받는다.** */
   const top = useQuery({
-    queryKey: ['rank', 'preview'],
-    queryFn: () => request('/rankings/works', RankPageSchema, { query: { limit: 8 } }),
+    queryKey: ['works', 'preview'],
+    queryFn: () => request('/works', WorkPageSchema, { query: { sort: 'rating', limit: 8 } }),
     staleTime: 5 * 60 * 1000,
   })
 
@@ -106,7 +120,12 @@ export default function LandingPage() {
     <div>
       <Masthead onMascotExit={finishMascotEntrance} />
 
-      <WorkStrip works={top.data?.items ?? []} mascotArrived={mascotArrived} />
+      <WorkStrip
+        works={top.data?.items ?? []}
+        mascotArrived={mascotArrived}
+        failed={top.isError}
+        onRetry={() => void top.refetch()}
+      />
 
       {/* 단계 — **가로로 놓인 원판 셋.**
 

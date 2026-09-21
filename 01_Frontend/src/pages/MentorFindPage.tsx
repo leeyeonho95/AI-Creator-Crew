@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { Chip } from '@/shared/ui/Chip'
 import { ExhibitBar, ExhibitHead } from '@/shared/ui/Exhibit'
 import { PATH, to } from '@/shared/config/routes'
@@ -150,6 +151,14 @@ export default function MentorFindPage() {
 
       <div className="space-y-10 pt-8">
         {list.isPending && <Skeleton />}
+
+        {list.isError && (
+          <ErrorState
+            title="멘토 목록을 불러오지 못했습니다"
+            hint="잠시 뒤에 다시 시도해주세요"
+            onRetry={() => void list.refetch()}
+          />
+        )}
 
         {list.data && list.data.recommended.length > 0 && (
           <section className="space-y-5">

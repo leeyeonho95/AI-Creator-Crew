@@ -33,19 +33,54 @@ const queryClient = new QueryClient({
  *  그러면 예외가 없으니 catch 에도 안 걸리고 화면만 백지로 남는다. */
 const MOCK_BOOT_TIMEOUT_MS = 3000
 
-async function prepare() {
+/* 늦게 뜬 목을 기다리지 않되, **떴을 때 스스로 낫게 한다.**
+ *
+ * 3초를 넘기면 목 없이 그린다. 그러면 `/api/*` 가 전부 Vite 프록시로 새어
+ * 나가 502 가 되고, 4xx·5xx 한 번씩 재시도하고 끝난다 — 화면은 오류로
+ * 굳는다. 실제로 「사진이 안 보이는데 새로고침하면 뜬다」가 이것이었다.
+ *
+ * 워커가 4초쯤에 붙어도 이미 실패한 쿼리는 저절로 다시 안 불린다. 그래서
+ * 늦게라도 뜨면 `invalidateQueries()` 를 한 번 돌린다. 새로고침이 필요없다.
+ *
+ * ⚠ 늦게 뜬 워커가 **이 판을 잡는다**는 전제다. `mockServiceWorker.js` 가
+ *   `skipWaiting` + `clients.claim()` 을 하고 있어서 성립한다. */
+async function prepare(): Promise<void> {
   if (!import.meta.env.DEV) return
+
+  let booting: Promise<unknown>
   try {
-    const { startMocks } = await import('./mocks/browser')
-    await Promise.race([
-      startMocks(),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('시간 초과')), MOCK_BOOT_TIMEOUT_MS),
-      ),
-    ])
+    const { startMocks, keepMocksAlive } = await import('./mocks/browser')
+    booting = startMocks()
+    /* 탭을 두고 왔다 오면 목이 죽어 있다. 되살아나면 그 사이 실패한
+       요청을 다시 부른다 — 자세한 이유는 `mocks/browser` 주석 */
+    keepMocksAlive(() => void queryClient.invalidateQueries())
   } catch (e) {
-    console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+    console.warn('[msw] 목을 불러오지 못했다. 실제 네트워크로 나간다.', e)
+    return
   }
+
+  let finished = false
+  const settled = booting
+    .then(() => {
+      finished = true
+      return true
+    })
+    .catch((e) => {
+      finished = true
+      console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+      return false
+    })
+
+  await Promise.race([settled, new Promise((r) => setTimeout(r, MOCK_BOOT_TIMEOUT_MS))])
+
+  if (finished) return
+  console.warn(`[msw] ${MOCK_BOOT_TIMEOUT_MS}ms 안에 못 떴다. 먼저 그리고, 뜨면 다시 부른다`)
+  /* async 함수가 Promise를 반환하면 바깥 Promise가 그 값을 자동으로 펼친다.
+     호출부로 settled를 넘겨 다시 기다리려 하면 완료 값(undefined)만 받게 된다.
+     늦은 시작의 후속 처리는 여기서 직접 등록해야 한다. */
+  void settled.then((started) => {
+    if (started) void queryClient.invalidateQueries()
+  })
 }
 
 /* 토큰 갱신까지 실패했을 때.

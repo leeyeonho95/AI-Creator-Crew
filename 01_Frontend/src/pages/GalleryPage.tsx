@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { ExhibitBar, ExhibitNote } from '@/shared/ui/Exhibit'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
@@ -116,6 +117,12 @@ export default function GalleryPage() {
       <div className="pt-6">
         {works.isPending ? (
           <GridSkeleton />
+        ) : works.isError ? (
+          <ErrorState
+            title="작품을 불러오지 못했습니다"
+            hint="갤러리를 가져오는 중에 끊겼습니다"
+            onRetry={() => void works.refetch()}
+          />
         ) : items.length === 0 ? (
           <EmptyResult hasFilter={tags.length > 0 || styleId !== null} />
         ) : (
