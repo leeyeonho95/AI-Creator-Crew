@@ -299,10 +299,13 @@ describe('SC-07 투표 진행 — 동작', () => {
     await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
 
     await user.click(screen.getByRole('button', { name: '그만하기' }))
-    expect(await screen.findByText('그만할까요')).toBeInTheDocument()
+    expect(await screen.findByText('투표를 그만할까요?')).toBeInTheDocument()
+    expect(
+      screen.getByText('아직 완료한 투표가 없어 반영되는 결과가 없습니다.'),
+    ).toBeInTheDocument()
 
-    // 취소하면 그대로 남는다
-    await user.click(screen.getByRole('button', { name: '취소' }))
+    // 버튼만 읽어도 어디로 돌아가는지 안다. 누르면 그대로 남는다
+    await user.click(screen.getByRole('button', { name: '계속 투표하기' }))
     expect(router.state.location.pathname).not.toBe('/play/done')
   })
 
