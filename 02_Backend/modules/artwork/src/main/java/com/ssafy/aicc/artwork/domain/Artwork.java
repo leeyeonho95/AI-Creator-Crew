@@ -46,6 +46,19 @@ public class Artwork {
 	@Column(name = "image_object_key", nullable = false, length = 1024)
 	private String imageObjectKey;
 
+	/**
+	 * 격자 화면용 파생본(긴 변 512px JPEG)의 objectKey. URL 이 아니다 — Presigned URL 은 수명이 짧다.
+	 *
+	 * <p><b>null 일 수 있다.</b> V18 이전에 올라온 작품에는 없고, 파생 생성이 실패해도 등록은 막지
+	 * 않는다. 읽는 쪽은 비어 있으면 원본으로 떨어진다.
+	 */
+	@Column(name = "image_thumb_object_key", length = 1024)
+	private String imageThumbObjectKey;
+
+	/** 한 장을 크게 보는 화면용 파생본(긴 변 1024px JPEG)의 objectKey. 위와 같은 이유로 nullable 이다. */
+	@Column(name = "image_medium_object_key", length = 1024)
+	private String imageMediumObjectKey;
+
 	@Column(name = "image_original_filename", length = 255)
 	private String imageOriginalFilename;
 
@@ -261,6 +274,28 @@ public class Artwork {
 
 	public String getImageObjectKey() {
 		return imageObjectKey;
+	}
+
+	public String getImageThumbObjectKey() {
+		return imageThumbObjectKey;
+	}
+
+	public String getImageMediumObjectKey() {
+		return imageMediumObjectKey;
+	}
+
+	/**
+	 * 파생본 키를 붙인다. 업로드 완료 트랜잭션에서 한 번만 부른다.
+	 *
+	 * <p>둘 다 채우거나 둘 다 비워 둔다. 하나만 있는 상태를 허용하면 읽는 쪽이 매번
+	 * 「어느 쪽이 있나」를 따져야 한다 — 파생은 한 번의 디코딩에서 같이 나오므로 그럴 일이 없다.
+	 */
+	public void attachImageDerivatives(String thumbObjectKey, String mediumObjectKey) {
+		if ((thumbObjectKey == null) != (mediumObjectKey == null)) {
+			throw new IllegalArgumentException("image derivatives must be set together");
+		}
+		this.imageThumbObjectKey = thumbObjectKey;
+		this.imageMediumObjectKey = mediumObjectKey;
 	}
 
 	public String getImageOriginalFilename() {
