@@ -5,7 +5,7 @@ import { RouterProvider } from 'react-router'
 import { router } from './app/router'
 import { retryQuery, setAuthLostHandler } from './shared/api/client'
 import { meQueryKey } from './features/account/model/session'
-import { Entrance } from './features/landing/ui/Entrance'
+import { Intro } from './features/landing/ui/Intro'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -73,10 +73,17 @@ prepare().then(() => {
             **랜딩이 아니라 여기서 감싼다.** 랜딩에만 달아두면 `/gallery` 나
             작품 링크로 바로 들어온 사람은 문을 못 지난다. 한 탭에 한 번만
             돌고(sessionStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
-            다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
-        <Entrance>
+            다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')`
+
+            ⚠ 2026-09-21 에 **자동 재생에서 누르는 화면으로 바꿨다.**
+              예전 3D 입구(`Entrance.tsx` + `landing/three/`)는 8.35 초를
+              혼자 돌았다. 지금은 문 앞에 서 있다가 「아크크 입장하기」나
+              마스코트를 누르면 걸어 들어간다.
+              **예전 파일은 안 지웠다** — 여기를 `<Entrance>` 로 되돌리면
+              그대로 돈다. 아무도 안 부를 뿐이다 */}
+        <Intro>
           <RouterProvider router={router} />
-        </Entrance>
+        </Intro>
       </QueryClientProvider>
     </StrictMode>,
   )
