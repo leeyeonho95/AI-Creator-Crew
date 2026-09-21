@@ -89,6 +89,31 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	@Transactional
+	public WorkRegistrationPreparation prepareWorkRegistration(String requestId, long chainId) {
+		BlockchainRequest request = findRequestForUpdate(requestId);
+		if (request.getRequestType() != BlockchainRequestType.WORK_REGISTRATION
+				|| request.getReferenceType() != BlockchainReferenceType.ARTWORK) {
+			throw new BlockchainSubmissionStateException("request is not a work registration");
+		}
+		if (request.getStatus() != BlockchainRequestStatus.REQUESTED) {
+			throw new BlockchainSubmissionStateException(
+					"request is not ready for submission: " + request.getStatus());
+		}
+		WorkRegistrationPayload payload = WorkRegistrationPayload.verify(request);
+		int attemptNo = attemptRepository
+				.findTopByBlockchainRequestIdOrderByAttemptNoDesc(request.getId())
+				.map(attempt -> attempt.getAttemptNo() + 1)
+				.orElse(1);
+		BlockchainTransactionAttempt attempt = attemptRepository.save(
+				BlockchainTransactionAttempt.create(request.getId(), attemptNo, chainId));
+		request.beginSubmission();
+		return new WorkRegistrationPreparation(
+				request.getId(), attempt.getId(), request.getRequestId(), payload.styleId(),
+				"0x" + payload.contentHash(), "0x" + payload.metadataHash(), payload.origin(),
+				payload.creatorAddress(), payload.metadataUri());
+	}
+
+	@Transactional
 	public void markSubmitted(SubmissionPreparation preparation, String txHash, OffsetDateTime now) {
 		BlockchainRequest request = findRequestForUpdate(preparation.requestId());
 		BlockchainTransactionAttempt attempt = findAttempt(preparation.attemptId());
@@ -136,7 +161,8 @@ public class BlockchainSubmissionTransaction {
 		}
 	}
 
-	public sealed interface SubmissionPreparation permits AccruedRewardPreparation, SessionRewardPreparation {
+	public sealed interface SubmissionPreparation permits AccruedRewardPreparation, SessionRewardPreparation,
+			WorkRegistrationPreparation {
 		Long blockchainRequestId();
 
 		Long attemptId();
@@ -160,6 +186,19 @@ public class BlockchainSubmissionTransaction {
 			String walletAddress,
 			Long claimId,
 			Integer completedPairs
+	) implements SubmissionPreparation {
+	}
+
+	public record WorkRegistrationPreparation(
+			Long blockchainRequestId,
+			Long attemptId,
+			String requestId,
+			int styleId,
+			String contentHash,
+			String metadataHash,
+			String origin,
+			String creatorAddress,
+			String metadataUri
 	) implements SubmissionPreparation {
 	}
 }
