@@ -368,6 +368,19 @@ export const GenerateJobSchema = z.discriminatedUnion('status', [
     mediumUrl: z.string(),
     width: z.number(),
     height: z.number(),
+    /** 이 그림을 만든 시드.
+     *
+     *  **같은 시드·같은 설정이면 같은 그림이 나온다** — 디퓨전 모델은 시드로 초기
+     *  노이즈를 정하고 거기서 결정론적으로 푼다. SDXL 에서 두 번 뽑아 파일 해시가
+     *  같은 것까지 확인했다.
+     *
+     *  ⚠️ **zod 는 모르는 키를 조용히 버린다**(`passthrough` 를 안 쓴다). 그래서
+     *     서버가 실어 보내도 여기 적어두지 않으면 화면까지 오지 않는다.
+     *
+     *  지금은 생성 서비스가 아직 없어서 `optional` 이다. 들어오기 시작하면
+     *  「같은 그림 다시」와 「토큰으로 프롬프트 열람」이 성립하고,
+     *  AI 가이드는 비교용 장수를 2에서 1로 줄일 수 있다 (`useRevise` 의 `SHOTS`) */
+    seed: z.number().optional(),
   }),
   z.object({
     status: z.literal('failed'),

@@ -196,8 +196,10 @@ export default function PlayRunPage() {
       {/* 고른 것이 날아가는지가 제일 궁금한 자리다. 그것부터 말한다 */}
       <Confirm
         open={quitting}
-        title="그만할까요"
+        title="투표를 그만할까요?"
         confirmLabel="그만하기"
+        cancelLabel="계속 투표하기"
+        confirmVariant="danger"
         onConfirm={leave}
         onCancel={() => setQuitting(false)}
       >
@@ -206,7 +208,7 @@ export default function PlayRunPage() {
             글자는 지면에 남아 있다 */}
         {donePairs > 0
           ? `지금까지 고른 ${donePairs}쌍은 그대로 반영됩니다.`
-          : '아직 반영될 것이 없습니다.'}
+          : '아직 완료한 투표가 없어 반영되는 결과가 없습니다.'}
       </Confirm>
     </div>
   )

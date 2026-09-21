@@ -76,7 +76,26 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 			throw invalidResponse();
 		}
 		return Optional.of(new RpcTransactionReceipt(
-				result.transactionHash(), blockNumber, result.blockHash(), result.to(), successful));
+				result.transactionHash(), blockNumber, result.blockHash(), result.to(), successful,
+				parseLogs(result.logs())));
+	}
+
+	private static List<RpcLog> parseLogs(List<RpcLogResult> logs) {
+		if (logs == null) {
+			throw invalidResponse();
+		}
+		return logs.stream().map(log -> {
+			if (log == null || log.address() == null || !CONTRACT_ADDRESS.matcher(log.address()).matches()
+					|| log.topics() == null || log.data() == null || !log.data().matches("^0x(?:[0-9a-fA-F]{2})*$")) {
+				throw invalidResponse();
+			}
+			for (String topic : log.topics()) {
+				if (topic == null || !WORD.matcher(topic).matches()) {
+					throw invalidResponse();
+				}
+			}
+			return new RpcLog(log.address(), List.copyOf(log.topics()), log.data());
+		}).toList();
 	}
 
 	@Override
@@ -203,7 +222,15 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 			String blockNumber,
 			String blockHash,
 			String to,
-			String status
+			String status,
+			List<RpcLogResult> logs
+	) {
+	}
+
+	private record RpcLogResult(
+			String address,
+			List<String> topics,
+			String data
 	) {
 	}
 
