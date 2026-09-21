@@ -19,13 +19,13 @@ import { canonicalStyleName, toneOf } from '../model/styleTone'
  */
 
 const STYLE_ICON: Readonly<Record<string, string>> = {
-  사실적: '/vote/style-icons/realistic.png',
-  애니메이션풍: '/vote/style-icons/anime-v3.png',
-  일러스트: '/vote/style-icons/illustration-v2.png',
-  '수채·회화': '/vote/style-icons/watercolor.png',
-  '3D 렌더': '/vote/style-icons/3d-render.png',
-  '미니멀·그래픽': '/vote/style-icons/graphic-v2.png',
-  '픽셀 아트': '/vote/style-icons/pixel-art.png',
+  사실적: '/vote/style-icons/realistic.webp',
+  애니메이션풍: '/vote/style-icons/anime-v3.webp',
+  일러스트: '/vote/style-icons/illustration-v2.webp',
+  '수채·회화': '/vote/style-icons/watercolor.webp',
+  '3D 렌더': '/vote/style-icons/3d-render.webp',
+  '미니멀·그래픽': '/vote/style-icons/graphic-v2.webp',
+  '픽셀 아트': '/vote/style-icons/pixel-art.webp',
 }
 
 /** 견본 하나. 48px 안에서 읽혀야 하므로 획을 굵게 잡는다 */
