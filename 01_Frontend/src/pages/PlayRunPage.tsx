@@ -6,6 +6,7 @@ import { PLAY_MODE_LABEL, pairsLabel } from '@/features/vote/model/labels'
 import { useStyles } from '@/features/gallery/api/queries'
 import { fetchPairs, sendPick } from '@/features/vote/api/queries'
 import { VoteArena } from '@/features/vote/ui/VoteArena'
+import { Confirm } from '@/shared/ui/Confirm'
 
 /* SC-07 투표 진행.
  *
@@ -138,11 +139,16 @@ export default function PlayRunPage() {
     [session, pair, shownAt, advance, addPending, syncDone],
   )
 
-  function quit() {
-    const msg =
-      donePairs > 0 ? `지금까지 고른 ${donePairs}쌍은 반영됩니다. 그만할까요?` : '그만할까요?'
-    if (!window.confirm(msg)) return
-    navigate(donePairs > 0 ? PATH.PLAY_DONE : PATH.PLAY, { replace: true })
+  /* 그만두기 확인.
+   *
+   * **`window.confirm` 이었다.** 브라우저 기본 창이라 지면과 따로 놀고,
+   * 주소가 먼저 뜨는 데다 서체·색이 하나도 안 맞았다. 확인창 부품이
+   * 이미 있어서(`shared/ui/Confirm`) 그걸 쓴다 — 멘토링 보내기와 같은 창이다. */
+  const [quitting, setQuitting] = useState(false)
+
+  function leave() {
+    setQuitting(false)
+    void navigate(donePairs > 0 ? PATH.PLAY_DONE : PATH.PLAY, { replace: true })
   }
 
   if (!session) return null
@@ -165,7 +171,10 @@ export default function PlayRunPage() {
             <span className="ml-3">{donePairs + 1}번째</span>
           </span>
           {/* 중요한 탈출구다. mute(3.2:1) 로 두면 AA 미달이고 눈에도 안 띈다 */}
-          <button onClick={quit} className="text-sm text-ink-2 underline-offset-4 hover:underline">
+          <button
+            onClick={() => setQuitting(true)}
+            className="text-sm text-ink-2 underline-offset-4 hover:underline"
+          >
             그만하기
           </button>
         </div>
@@ -183,6 +192,22 @@ export default function PlayRunPage() {
       ) : (
         <p className="py-24 text-center font-mono text-xs text-mute">다음 쌍을 가져오는 중</p>
       )}
+
+      {/* 고른 것이 날아가는지가 제일 궁금한 자리다. 그것부터 말한다 */}
+      <Confirm
+        open={quitting}
+        title="그만할까요"
+        confirmLabel="그만하기"
+        onConfirm={leave}
+        onCancel={() => setQuitting(false)}
+      >
+        {/* ⚠ **보상 얘기를 여기 쓰지 않는다.** 투표 중에는 받을 토큰을
+            보여주지 않는 게 규칙이다(SC-07 블라인드) — 닫힌 확인창이라도
+            글자는 지면에 남아 있다 */}
+        {donePairs > 0
+          ? `지금까지 고른 ${donePairs}쌍은 그대로 반영됩니다.`
+          : '아직 반영될 것이 없습니다.'}
+      </Confirm>
     </div>
   )
 }
