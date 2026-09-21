@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useBlocker } from 'react-router'
 import { Confirm } from '@/shared/ui/Confirm'
 
@@ -21,21 +22,44 @@ import { Confirm } from '@/shared/ui/Confirm'
  *
  * ⚠ 「정답 작품 보기」는 `target="_blank"` 라 이동이 아니다. 안 걸린다.
  */
-export function LeaveGuard({ active }: { active: boolean }) {
+export function LeaveGuard({ active, onLeave }: { active: boolean; onLeave: () => void }) {
+  const [asking, setAsking] = useState(false)
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       active && currentLocation.pathname !== nextLocation.pathname,
   )
 
   return (
-    <Confirm
-      open={blocker.state === 'blocked'}
-      title="그만둘까요"
-      confirmLabel="그만두기"
-      onConfirm={() => blocker.proceed?.()}
-      onCancel={() => blocker.reset?.()}
-    >
-      지금 판은 그대로 남습니다. 다시 들어오면 이어서 할 수 있습니다.
-    </Confirm>
+    <>
+      <button
+        type="button"
+        onClick={() => setAsking(true)}
+        className="shrink-0 rounded-[10px] border border-line-2 bg-surface px-3 py-2 text-sm text-ink-2 transition-colors hover:border-ink-2 hover:text-ink"
+      >
+        게임 나가기
+      </button>
+
+      <Confirm
+        open={asking || blocker.state === 'blocked'}
+        title="게임을 그만할까요?"
+        confirmLabel="그만두기"
+        cancelLabel="계속 게임하기"
+        confirmVariant="danger"
+        onConfirm={() => {
+          if (asking) {
+            setAsking(false)
+            onLeave()
+            return
+          }
+          blocker.proceed?.()
+        }}
+        onCancel={() => {
+          setAsking(false)
+          blocker.reset?.()
+        }}
+      >
+        지금까지 진행한 판은 그대로 저장됩니다. 다시 들어오면 이어서 할 수 있습니다.
+      </Confirm>
+    </>
   )
 }

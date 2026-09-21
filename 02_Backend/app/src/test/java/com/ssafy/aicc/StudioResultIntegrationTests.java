@@ -199,10 +199,11 @@ class StudioResultIntegrationTests {
 	}
 
 	private long insertArtwork(String hashPrefix) {
-		return jdbc.sql("INSERT INTO artworks (creator_id, title, status, image_object_key, image_content_type,"
-						+ " image_size_bytes, image_width, image_height, image_sha256_hash, upload_expires_at,"
-						+ " upload_completed_at, origin) VALUES (:creatorId, 'a cat', 'ACTIVE', :objectKey, 'image/png',"
-						+ " 1000, 1024, 1024, :hash, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'GENERATED') RETURNING id")
+		return jdbc.sql("INSERT INTO artworks (creator_id, title, status, origin, image_object_key,"
+						+ " image_content_type, image_size_bytes, image_width, image_height, image_sha256_hash,"
+						+ " upload_expires_at, upload_completed_at) VALUES (:creatorId, 'a cat', 'ACTIVE',"
+						+ " 'GENERATED', :objectKey, 'image/png', 1000, 1024, 1024, :hash,"
+						+ " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id")
 				.param("creatorId", userId)
 				.param("objectKey", "works/" + userId + "/" + hashPrefix + ".png")
 				.param("hash", hashPrefix.repeat(16))

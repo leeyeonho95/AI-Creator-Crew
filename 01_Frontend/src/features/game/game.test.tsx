@@ -247,7 +247,7 @@ describe('시작 화면', () => {
   })
 
   /* 전에는 **묻지 않고 곧장 이어갔다.** 판이 도는 중에 탭을 옮기면
-     「그만둘까요」를 묻게 되면서(`LeaveGuard`) 나가는 것이 의도된 행동이
+     「게임을 그만할까요?」를 묻게 되면서(`LeaveGuard`) 나가는 것이 의도된 행동이
      됐고, 의도해서 나간 사람을 말없이 판 한가운데로 되돌리는 쪽이 더
      놀랍다. 시작 화면을 한 번 보여주고 단추만 바꾼다 */
   it('두고 온 판이 있으면 단추가 「이어하기」가 된다', async () => {
@@ -267,6 +267,19 @@ describe('시작 화면', () => {
     // 누르면 처음이 아니라 풀던 자리로 간다
     await user.click(screen.getByRole('button', { name: '이어하기' }))
     expect(await screen.findByText(/1번째/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('진행 중인 게임에서 나가기 버튼으로 시작 화면에 돌아갈 수 있다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<GameRatingPage />, { route: '/game/rating' })
+    await begin(user)
+    await screen.findByText(/1번째/, {}, { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: '게임 나가기' }))
+    expect(screen.getByRole('heading', { name: '게임을 그만할까요?' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '그만두기' }))
+
+    expect(await screen.findByRole('button', { name: '이어하기' })).toBeInTheDocument()
   })
 })
 

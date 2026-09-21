@@ -33,12 +33,15 @@ export function GameHud({
   index,
   total,
   score,
+  action,
 }: {
   /** 지금 몇 번째 문제인가. 1 부터 */
   index: number
   total: number
   /** 이번 판에서 번 토큰 누계 */
   score: number
+  /** 진행 중 판에서 빠져나가는 동작 */
+  action?: React.ReactNode
 }) {
   const shown = useCountUp(score)
 
@@ -72,6 +75,8 @@ export function GameHud({
         {shown.toLocaleString()}
         <span className="text-mute"> T</span>
       </Badge>
+
+      {action}
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 import { BackButton } from '@/shared/ui/BackButton'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { PATH, to } from '@/shared/config/routes'
 import { useCreations } from '@/features/studio/api/mutations'
 
@@ -21,6 +22,16 @@ export default function StudioResultPage() {
 
   if (creations.isPending) {
     return <div className="mx-auto h-96 max-w-3xl animate-pulse rounded-sm bg-sunken" />
+  }
+
+  if (creations.isError) {
+    return (
+      <ErrorState
+        title="생성 기록을 불러오지 못했습니다"
+        hint="잠시 뒤에 다시 시도해주세요"
+        onRetry={() => void creations.refetch()}
+      />
+    )
   }
 
   if (!item) {

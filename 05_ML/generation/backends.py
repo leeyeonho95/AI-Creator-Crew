@@ -31,31 +31,75 @@ class A1111Backend:
 
     name = "a1111-proxy"
 
-    def __init__(self, url: str, token: str = ""):
-        self.url = url.rstrip("/")
+    def __init__(self, urls, token: str = ""):
+        if isinstance(urls, str):
+            urls = [urls]
+        self.urls = [u.rstrip("/") for u in urls if u]
+        self.url = self.urls[0] if self.urls else ""
         self.token = token
+        self._fleet_at, self._fleet_map = 0.0, {}
+
+    def _fleet(self) -> dict:
+        """repo -> url 표. 서버마다 `/health` 를 물어 만든다.
+
+        sd-server 는 뜰 때 받은 체크포인트 하나만 들고 있고 바꾸지 못한다.
+        그래서 모델을 늘리려면 **서버를 늘린다.** 여기서 어느 서버가 무엇을
+        들고 있는지 모아 두고, `txt2img` 이 checkpoint 로 골라 보낸다.
+
+        매 요청마다 묻지 않는다 — `GET /models` 를 BE 가 자주 부를 수 있다.
+        같은 repo 를 둘이 들고 있으면 **먼저 적힌 쪽**을 쓴다.
+        """
+        now = time.time()
+        if self._fleet_map and now - self._fleet_at < config.SD_FLEET_TTL:
+            return self._fleet_map
+        fleet = {}
+        for u in self.urls:
+            try:
+                r = httpx.get(u + "/health", timeout=5)
+                m = ((r.json() or {}).get("model") or "").strip()
+            except Exception:
+                continue
+            if m:
+                fleet.setdefault(m, u)
+        if fleet:                      # 전부 실패하면 옛 표를 남겨 둔다
+            self._fleet_at, self._fleet_map = now, fleet
+        return fleet
 
     def model(self) -> str:
-        try:
-            r = httpx.get(self.url + "/health", timeout=5)
-            return (r.json() or {}).get("model", "unknown")
-        except Exception:
-            return "unreachable"
+        f = self._fleet()
+        return ", ".join(sorted(f)) if f else "unreachable"
 
     def ready(self, model_id: str) -> bool:
         """이 백엔드가 그 모델을 **지금** 그릴 수 있나.
 
-        sd-server 는 뜰 때 받은 체크포인트 하나만 들고 있고 바꾸지 못한다.
-        그래서 거기 올라간 모델 하나만 켠다 — 나머지는 `GET /models` 에서 빠지고,
-        FE 선택지에도 안 나온다. (함대 백엔드가 붙으면 여기만 바뀐다.)
+        함대 안 어느 서버든 그 repo 를 들고 있으면 켠다. 없으면 `GET /models` 에서
+        빠지고 FE 선택지에도 안 나온다 — 첫 요청 때 7GB 를 받는 일을 막는다.
         """
         from . import registry as R
         spec = R.MODELS.get(model_id) or {}
         repo = spec.get("repo", "")
-        return bool(repo) and repo == self.model()
+        return bool(repo) and repo in self._fleet()
 
     def txt2img(self, req: dict) -> list:
         """PNG 바이트 목록을 돌려준다. seed 는 info 에서 되받는다."""
+        # 레지스트리가 넣어 준 checkpoint 로 담당 서버를 고른다.
+        #
+        # ⚠️ **폴백하지 않는다.** 표에 없다고 첫 서버로 보내면 sdxl-lightning-4 요청이
+        #    base 서버에서 4스텝·cfg0 으로 그려져 **형체 없는 그림이 조용히 나온다.**
+        #    (2026-09-21 실제로 당했다 — 틀린 그림이 에러 없이 MinIO 까지 올라갔다.)
+        #    표가 낡았을 수 있으니 한 번만 다시 묻고, 그래도 없으면 **실패로 알린다.**
+        want = (req.get("checkpoint") or "").strip()
+        if want:
+            url = self._fleet().get(want)
+            if not url:
+                self._fleet_at = 0.0          # 캐시 무효화 후 재조회
+                url = self._fleet().get(want)
+            if not url:
+                raise GenError(
+                    "이 모델을 든 SD 서버가 없습니다: %s (함대: %s)"
+                    % (want, ", ".join(self.urls) or "없음"))
+        else:
+            url = self.url                    # model_id 없이 원시 인자로 부르는 시험 경로
         headers = {"X-Token": self.token} if self.token else {}
         body = {
             "prompt": req["prompt"],
@@ -67,10 +111,10 @@ class A1111Backend:
             "seed": req.get("seed", -1),
         }
         try:
-            r = httpx.post(self.url + "/sdapi/v1/txt2img", json=body,
+            r = httpx.post(url + "/sdapi/v1/txt2img", json=body,
                            headers=headers, timeout=config.GEN_TIMEOUT)
         except Exception as e:
-            raise GenError("SD 서버에 못 붙었습니다 (%s): %s" % (self.url, e))
+            raise GenError("SD 서버에 못 붙었습니다 (%s): %s" % (url, e))
         if r.status_code != 200:
             raise GenError("SD 서버 %d: %s" % (r.status_code, r.text[:200]))
 
@@ -129,5 +173,5 @@ def backend():
         if config.GEN_BACKEND == "mock":
             _BACKEND = MockBackend()
         else:
-            _BACKEND = A1111Backend(config.SD_URL, config.SD_TOKEN)
+            _BACKEND = A1111Backend(config.SD_URLS, config.SD_TOKEN)
     return _BACKEND
