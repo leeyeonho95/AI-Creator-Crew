@@ -17,6 +17,7 @@ ML·listener와 나란히 두는 문서다. **경로가 바뀌면 둘 다 고친
 | [api-design.md](api-design.md) | 애플리케이션 구조와 API 설계 원칙 |
 | [domain-policy.md](domain-policy.md), [state-machine.md](state-machine.md) | 초기 설계의 업무 규칙과 상태 전이. 기능 문서가 있으면 그쪽이 우선 |
 | [integration-design.md](integration-design.md) | AI·Blockchain 연동 계약 초안 |
+| [features/msa-migration-design.md](features/msa-migration-design.md) | 모듈러 모놀리스에서 서비스별 Spring Boot 애플리케이션으로 전환하는 목표·경계·순서 |
 | [database/](database/README.md) | 목표 ERD와 Flyway 확장 계획 |
 | [decisions.md](decisions.md) | 날짜별 설계 결정과 미결 항목(D 번호) |
 | [sprint-plan.md](sprint-plan.md) | Story 단위 작업 계획과 완료 조건 |
