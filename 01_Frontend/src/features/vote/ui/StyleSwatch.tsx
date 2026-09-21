@@ -1,4 +1,4 @@
-import { toneOf } from '../model/styleTone'
+import { canonicalStyleName, toneOf } from '../model/styleTone'
 
 /* 화풍 견본. 일곱 화풍은 같은 재질의 이모지형 이미지로 보여준다.
  *
@@ -11,21 +11,26 @@ import { toneOf } from '../model/styleTone'
  *
  * ⚠ **이름으로 찾는다.** 화풍 목록은 서버가 주고 id 는 시드가 정한다.
  *   모르는 이름은 기존 SVG 견본으로 떨어진다.
+ *
+ * ⚠ **열쇠는 서버 이름이다.** 목은 「애니」인데 서버는 「애니메이션풍」이라
+ *   목 이름으로 표를 만들면 배포에서 일곱 중 넷이 SVG 로 떨어진다.
+ *   색(`toneOf`)이 같은 함정에 빠져 있었고 그래서 배포에서만 회색이었다.
+ *   `canonicalStyleName` 으로 옮겨서 찾는다 — 색과 같은 열쇠다.
  */
 
 const STYLE_ICON: Readonly<Record<string, string>> = {
   사실적: '/vote/style-icons/realistic.png',
-  애니: '/vote/style-icons/anime-v3.png',
+  애니메이션풍: '/vote/style-icons/anime-v3.png',
   일러스트: '/vote/style-icons/illustration-v2.png',
-  수채화: '/vote/style-icons/watercolor.png',
+  '수채·회화': '/vote/style-icons/watercolor.png',
   '3D 렌더': '/vote/style-icons/3d-render.png',
-  그래픽: '/vote/style-icons/graphic-v2.png',
-  픽셀아트: '/vote/style-icons/pixel-art.png',
+  '미니멀·그래픽': '/vote/style-icons/graphic-v2.png',
+  '픽셀 아트': '/vote/style-icons/pixel-art.png',
 }
 
 /** 견본 하나. 48px 안에서 읽혀야 하므로 획을 굵게 잡는다 */
 export function StyleSwatch({ name, className = '' }: { name: string; className?: string }) {
-  const icon = STYLE_ICON[name]
+  const icon = STYLE_ICON[canonicalStyleName(name)]
   const tone = toneOf(name)
   const ink = tone.swatch
 
@@ -52,7 +57,8 @@ export function StyleSwatch({ name, className = '' }: { name: string; className?
 }
 
 function Texture({ name, ink }: { name: string; ink: string }) {
-  switch (name) {
+  /* 색과 **같은 열쇠**로 찾는다. 목 이름과 서버 이름이 넷 다르다 — `styleTone` 참조 */
+  switch (canonicalStyleName(name)) {
     /* 사실적 — 렌즈. 이 화풍의 재료는 「재료가 안 보이는 것」이라
        그릴 질감이 없다. 대신 그것을 찍는 도구를 그린다 */
     case '사실적':
@@ -65,7 +71,7 @@ function Texture({ name, ink }: { name: string; ink: string }) {
       )
 
     /* 애니 — 셀 채색. 평평한 색면을 굵은 윤곽선이 가둔다 */
-    case '애니':
+    case '애니메이션풍':
       return (
         <>
           <path d="M10 30 L24 12 L38 30 Z" fill={ink} opacity="0.35" />
@@ -103,7 +109,7 @@ function Texture({ name, ink }: { name: string; ink: string }) {
       )
 
     /* 수채화 — 번짐. 경계가 없고 겹친 데가 진해진다 */
-    case '수채화':
+    case '수채·회화':
       return (
         <>
           <circle cx="19" cy="21" r="11" fill={ink} opacity="0.3" />
@@ -124,7 +130,7 @@ function Texture({ name, ink }: { name: string; ink: string }) {
       )
 
     /* 그래픽 — 인쇄 망점과 도형. 손이 아니라 판이 찍는다 */
-    case '그래픽':
+    case '미니멀·그래픽':
       return (
         <>
           <rect x="8" y="8" width="15" height="15" fill={ink} opacity="0.5" />
@@ -138,7 +144,7 @@ function Texture({ name, ink }: { name: string; ink: string }) {
       )
 
     /* 픽셀아트 — 격자. 곡선이 없고 계단으로 내려간다 */
-    case '픽셀아트':
+    case '픽셀 아트':
       return (
         <>
           {[

@@ -14,8 +14,17 @@
  *
  * ⚠ **이름으로 찾는다.** 화풍 목록은 `GET /api/styles` 가 주고 id 는
  *   서버 시드가 정한다. id 로 묶어두면 시드가 바뀌는 날 색이 통째로
- *   어긋난다. 모르는 이름은 중립색으로 떨어뜨린다 — 서버 시드가 아직
- *   옛 8종이라 이 길이 실제로 쓰인다.
+ *   어긋난다. 실제로 지금 서버 id 는 **1·2·3·4·5·6·9** 다 — 7도 8도
+ *   없어서 「1~7」로 묶었으면 픽셀 아트가 통째로 빠졌다.
+ *
+ * ── 그런데 이름도 서로 다르다 (2026-09-21) ────────────────
+ *
+ * 배포 서버를 열어보니 넷이 어긋나 있었다. 목은 「애니」인데 서버는
+ * 「애니메이션풍」이다. 이름으로 찾으니 **일곱 중 넷이 중립색으로
+ * 떨어져서**, 투표 시작 화면의 견본이 배포에서만 회색이었다.
+ *
+ * 그래서 별명표를 둔다. 서버 이름을 정본으로 삼고 목 이름을 그리로 보낸다.
+ * **목이 서버 이름을 따라가면 이 표는 지워도 된다.**
  */
 
 /** 화풍 하나의 색. 진한 쪽이 스와치, 옅은 쪽이 칸 배경이다 */
@@ -26,23 +35,37 @@ export interface StyleTone {
 
 const NEUTRAL: StyleTone = { swatch: '#8C8279', wash: 'rgba(140, 130, 121, 0.10)' }
 
+/* 같은 화풍을 가리키는 다른 이름. 왼쪽이 목, 오른쪽이 서버다.
+   ⚠ 서버가 정본이다 — 화면에 뜨는 글자는 `GET /api/styles` 가 준 것이다 */
+const ALIAS: Record<string, string> = {
+  애니: '애니메이션풍',
+  수채화: '수채·회화',
+  그래픽: '미니멀·그래픽',
+  픽셀아트: '픽셀 아트',
+}
+
+/** 별명을 정본 이름으로 옮긴다. 색과 견본이 같은 열쇠를 써야 해서 밖으로 뺀다 */
+export function canonicalStyleName(name: string): string {
+  return ALIAS[name] ?? name
+}
+
 const TONE: Record<string, StyleTone> = {
   // 사진의 차분한 청회색. 재료를 안 드러내는 것이 이 화풍의 재료다
   사실적: { swatch: '#5F7180', wash: 'rgba(95, 113, 128, 0.12)' },
   // 셀 채색의 맑은 하늘
-  애니: { swatch: '#3E85CC', wash: 'rgba(62, 133, 204, 0.12)' },
+  애니메이션풍: { swatch: '#3E85CC', wash: 'rgba(62, 133, 204, 0.12)' },
   // 잉크와 과슈의 진홍
   일러스트: { swatch: '#C04A35', wash: 'rgba(192, 74, 53, 0.12)' },
   // 번져 나가는 물빛
-  수채화: { swatch: '#3F9A90', wash: 'rgba(63, 154, 144, 0.12)' },
+  '수채·회화': { swatch: '#3F9A90', wash: 'rgba(63, 154, 144, 0.12)' },
   // 스튜디오 조명이 금속에 닿을 때의 보라
   '3D 렌더': { swatch: '#6F5FBE', wash: 'rgba(111, 95, 190, 0.12)' },
   // 인쇄 잉크 머스터드
-  그래픽: { swatch: '#BE9A1E', wash: 'rgba(190, 154, 30, 0.14)' },
+  '미니멀·그래픽': { swatch: '#BE9A1E', wash: 'rgba(190, 154, 30, 0.14)' },
   // CRT 형광
-  픽셀아트: { swatch: '#3F9B4E', wash: 'rgba(63, 155, 78, 0.12)' },
+  '픽셀 아트': { swatch: '#3F9B4E', wash: 'rgba(63, 155, 78, 0.12)' },
 }
 
 export function toneOf(styleName: string): StyleTone {
-  return TONE[styleName] ?? NEUTRAL
+  return TONE[canonicalStyleName(styleName)] ?? NEUTRAL
 }

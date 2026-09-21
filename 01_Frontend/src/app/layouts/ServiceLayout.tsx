@@ -63,7 +63,7 @@ export function ServiceLayout() {
           흰색이라 선만 빼면 스크롤할 때 본문이 네브바 밑으로 그냥 스며든다 —
           **내려갔을 때만** 옅은 그림자로 갈라 둔다 */}
       <nav
-        className={`sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-4 bg-surface px-6 transition-shadow duration-200 ${
+        className={`sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-5 bg-surface px-6 transition-shadow duration-200 sm:gap-7 ${
           scrolled ? 'shadow-[0_1px_12px_rgba(46,37,33,0.10)]' : ''
         }`}
       >

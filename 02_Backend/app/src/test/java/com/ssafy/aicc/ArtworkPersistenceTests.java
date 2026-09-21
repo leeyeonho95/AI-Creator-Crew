@@ -184,8 +184,7 @@ class ArtworkPersistenceTests {
 				    image_height,
 				    image_sha256_hash,
 				    upload_expires_at,
-				    upload_completed_at,
-				    origin
+				    upload_completed_at
 				)
 				VALUES (
 				    :creatorId,
@@ -199,8 +198,7 @@ class ArtworkPersistenceTests {
 				    1024,
 				    :imageHash,
 				    CURRENT_TIMESTAMP + INTERVAL '15 minutes',
-				    CURRENT_TIMESTAMP,
-				    'UPLOADED'
+				    CURRENT_TIMESTAMP
 				)
 				RETURNING id
 				""")

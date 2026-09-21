@@ -5,7 +5,7 @@ import { EmptyState } from '@/shared/ui/EmptyState'
 import { Frame } from '@/shared/ui/Frame'
 import { PATH } from '@/shared/config/routes'
 import { request } from '@/shared/api/client'
-import { RankPageSchema, type RankRow } from '@/shared/api/schema'
+import { WorkPageSchema, type WorkCard } from '@/shared/api/schema'
 
 /* 안목 게임 두 판의 공통 껍데기.
  *
@@ -220,11 +220,23 @@ export function GameStart({
 }) {
   const here = GAMES[current]
 
-  /* 걸어둘 작품. **랜딩이 쓰는 것과 같은 열쇠다** — 이미 받아둔 게 있으면
-     그대로 쓴다. 없으면 자리만 비워두고 화면은 그대로 선다 */
+  /* 걸어둘 작품.
+   *
+   * ⛔ **`/rankings/works` 를 쓰면 안 된다.** 그쪽은 `style` 이 **필수**다
+   *   (`RankingController` 의 `@RequestParam long style`). 화풍을 안 주면
+   *   배포에서 400 이 나고 작품이 한 장도 안 온다 — 2026-09-21 에 실제로
+   *   랜딩 전시 줄과 게임 시작 화면이 그래서 비어 있었다.
+   *
+   *   빠뜨린 게 아니라 **순위가 화풍 안에서만 존재해서** 그렇다. 레이팅은
+   *   같은 화풍끼리 붙인 경기로만 계산되므로, 화풍을 가로지르는 순위는
+   *   뜻이 없다. 서버가 요구하는 게 맞다.
+   *
+   * 이 자리는 「1등부터 8등」이 아니라 **「괜찮은 그림 여덟 장」**이면 된다.
+   * 갤러리 목록이 그 일을 한다 — `style` 은 선택이고 `sort` 는
+   * `recent`(기본)·`rating` 둘이다. **랜딩과 같은 열쇠라 한 번만 받는다.** */
   const top = useQuery({
-    queryKey: ['rank', 'preview'],
-    queryFn: () => request('/rankings/works', RankPageSchema, { query: { limit: 8 } }),
+    queryKey: ['works', 'preview'],
+    queryFn: () => request('/works', WorkPageSchema, { query: { sort: 'rating', limit: 8 } }),
     staleTime: 5 * 60 * 1000,
   })
   const shown = (top.data?.items ?? []).slice(0, 4)
@@ -385,7 +397,7 @@ function RuleIcon({ name }: { name: string }) {
  *   아래 「시작하기」가 그 말을 이미 하고 있었고, 두 액자 사이에 VS 를
  *   세우면서 **묻는 그림**이 글자 없이도 읽히게 됐다.
  */
-function Hanging({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
+function Hanging({ works, pairs }: { works: WorkCard[]; pairs: boolean }) {
   const shown = works.slice(0, pairs ? 2 : 4)
   if (shown.length === 0) return <div className="mt-5 h-40 flex-1 short:mt-3 short:h-28" />
 

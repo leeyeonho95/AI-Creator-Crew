@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { Chip } from '@/shared/ui/Chip'
 import { ExhibitBar, ExhibitHead } from '@/shared/ui/Exhibit'
 import { PATH, to } from '@/shared/config/routes'
@@ -63,7 +64,7 @@ const TIER_TEXT: Record<Tier, string> = {
 }
 
 const SORT_LABEL: Record<MentorSort, string> = {
-  rating: '레이팅순',
+  rating: '인기순',
   response: '응답률순',
   price: '가격순',
 }
@@ -151,6 +152,14 @@ export default function MentorFindPage() {
       <div className="space-y-10 pt-8">
         {list.isPending && <Skeleton />}
 
+        {list.isError && (
+          <ErrorState
+            title="멘토 목록을 불러오지 못했습니다"
+            hint="잠시 뒤에 다시 시도해주세요"
+            onRetry={() => void list.refetch()}
+          />
+        )}
+
         {list.data && list.data.recommended.length > 0 && (
           <section className="space-y-5">
             <h2 className="text-xs uppercase text-ink-2">추천</h2>
@@ -201,7 +210,7 @@ function Grid({ children }: { children: React.ReactNode }) {
   return <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{children}</ul>
 }
 
-/** 정렬 한 칸. 갤러리의 「최신순 · 레이팅순」과 같은 모양이다 */
+/** 정렬 한 칸. 갤러리의 「최신순 · 인기순」과 같은 모양이다 */
 function SortButton({
   active,
   onClick,
