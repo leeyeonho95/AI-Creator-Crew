@@ -69,3 +69,52 @@ def test_category_changes_both_questions_and_options():
 
     ko = {o["ko"] for o in land["lighting"]["options"]}
     assert "하이키" not in ko, "인물 전용 조명이 풍경에 새면 안 된다"
+
+
+def test_subject_ask_drops_a_thin_or_dirty_answer():
+    """모델 출력을 코드로 거른다. **되묻기와 같은 규칙** — 3개 미만이면 버린다.
+
+    둘 중에 고르라는 건 고르라는 게 아니다. 그리고 영어에 한글이 섞이면
+    프롬프트에 그대로 실려 나간다.
+    """
+    from coaching.llm import verify_subject_ask
+
+    ok = verify_subject_ask({
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "샴", "en": "a siamese cat"},
+                    {"ko": "턱시도", "en": "a tuxedo cat"},
+                    {"ko": "검은 고양이", "en": "a black cat"}]})
+    assert ok["needed"] and len(ok["options"]) == 3
+
+    thin = verify_subject_ask({
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "샴", "en": "a siamese cat"},
+                    {"ko": "턱시도", "en": "a tuxedo cat"}]})
+    assert thin["needed"] is False, "2개는 고르라는 게 아니다"
+
+    dirty = verify_subject_ask({
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "샴", "en": "샴 고양이"},          # 영어가 아니다
+                    {"ko": "턱시도", "en": "a tuxedo cat"},
+                    {"ko": "검은", "en": "a black cat"}]})
+    assert dirty["needed"] is False, "한글 섞인 en 을 빼면 2개만 남는다"
+
+
+def test_subject_ask_drops_duplicates_that_only_differ_by_label():
+    """라벨만 다르고 결과가 같으면 고를 이유가 없다."""
+    from coaching.llm import verify_subject_ask
+
+    got = verify_subject_ask({
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "샴", "en": "a siamese cat"},
+                    {"ko": "샴고양이", "en": "A SIAMESE CAT"},
+                    {"ko": "턱시도", "en": "a tuxedo cat"},
+                    {"ko": "검은 고양이", "en": "a black cat"}]})
+    assert [o["ko"] for o in got["options"]] == ["샴", "턱시도", "검은 고양이"]
+
+
+def test_subject_ask_stays_quiet_when_already_specific():
+    from coaching.llm import verify_subject_ask
+
+    got = verify_subject_ask({"needed": False, "question": "", "options": []})
+    assert got == {"needed": False, "question": "", "options": []}

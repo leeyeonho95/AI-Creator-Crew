@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ChosenAxis, CoachAxis, CoachOption, ParsedAxis, Taxonomy } from '../api/schema'
 
@@ -31,6 +31,9 @@ const TURN_SIZE = 3
  *  들어가기만 해도 걸린다 — 「둘레길」에 「둘」이 있다. 개수는 서버에
  *  `/coach/subject-count` 라는 제 길이 따로 있다. */
 const ABSORB_EXEMPT = new Set(['count'])
+
+/** 목록에서 주제를 가리키는 이름. 기준 하나처럼 다루지만 사전이 없다 */
+const SUBJECT = 'subject'
 
 export type Phase = 'idle' | 'parsing' | 'asking' | 'assembling' | 'done'
 
@@ -140,9 +143,22 @@ export function useCoach() {
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
 
+  /** 주인공 되묻기를 기준 하나처럼 꾸민 것. 서버가 만들어 준 선택지로 채운다.
+   *  `null` 이면 안 묻는다 — 이미 구체적이거나 서버가 쓸 만한 걸 못 만든 경우 */
+  const [subjectAxis, setSubjectAxis] = useState<CoachAxis | null>(null)
+  /** 되묻기 전의 주제. 골랐다가 취소하면 여기로 돌아온다 */
+  const origSubject = useRef<ChosenAxis | null>(null)
+  /** 지금 몇 번째 턴인가. **뒤에서 온 응답이 볼 수 있어야** 한다 —
+   *  효과 밖에서 읽으므로 상태로는 낡은 값을 본다 */
+  const tiRef = useRef(0)
+  useEffect(() => {
+    tiRef.current = ti
+  }, [ti])
+
   const byName = useCallback(
-    (name: string): CoachAxis | undefined => tax?.axes.find((a) => a.name === name),
-    [tax],
+    (name: string): CoachAxis | undefined =>
+      name === SUBJECT ? (subjectAxis ?? undefined) : tax?.axes.find((a) => a.name === name),
+    [tax, subjectAxis],
   )
 
   /** 지금 턴에 펼칠 기준들 */
@@ -307,6 +323,44 @@ export function useCoach() {
           return
         }
         setPhase('asking')
+
+        /* **주인공을 되묻는다 — 다만 첫 턴을 띄운 뒤에.**
+           주제가 제일 중요하니 맨 앞에서 물어야 할 것 같지만, 그러면 LLM 한 번을
+           더 기다린 뒤에야 첫 화면이 뜬다. 사용자가 화풍·조명을 고르는 동안
+           뒤에서 받아두면 **대기가 0** 이고, 준비되면 다음 턴으로 끼운다.
+
+           실패해도 조용히 넘어간다 — 있으면 좋은 것이지 없으면 못 쓰는 게 아니다 */
+        origSubject.current = filled[SUBJECT] ?? null
+        void api
+          .subjectAsk(subj?.value_ko ?? text, p.category ?? undefined)
+          .then((ask) => {
+            if (!ask.needed || ask.options.length < 3) return
+            setSubjectAxis({
+              name: SUBJECT,
+              ko: '주제',
+              question: ask.question,
+              why: '주인공이 그림을 가장 크게 바꿉니다',
+              question_vague: null,
+              priority: -1,
+              group: null,
+              /* `en` 은 조각이 아니라 **완성된 주제**다. 그래서 `clause` 에도
+                 같은 값을 넣는다 — 조립은 주제를 `value_en` 으로 따로 읽는다 */
+              options: ask.options.map((o) => ({
+                ko: o.ko,
+                term: o.en,
+                clause: o.en,
+                verified: false,
+              })),
+            })
+            /* **지금 턴 바로 다음에** 끼운다. 맨 앞에 넣으면 이미 고르고 있던
+               카드가 뒤로 밀려 사용자가 하던 일이 사라진 것처럼 보인다 */
+            setTurns((prev) => {
+              if (prev.some((t2) => t2.includes(SUBJECT))) return prev
+              const at = Math.min(tiRef.current + 1, prev.length)
+              return [...prev.slice(0, at), [SUBJECT], ...prev.slice(at)]
+            })
+          })
+          .catch(() => {})
       } catch (e) {
         fail(e)
       }
@@ -321,6 +375,16 @@ export function useCoach() {
   const choose = useCallback((name: string, o: CoachOption) => {
     setChosen((prev) => {
       const next = { ...prev }
+      /* 주제는 키 이름이 다르다(`value_en`·`value_ko`) — 조립이 번역된 영어를
+         문장 머리에 그대로 쓴다. 그리고 **비워둘 수 없다.** 취소하면 지우는 게
+         아니라 되묻기 전의 주제로 돌아간다 */
+      if (name === SUBJECT) {
+        const same = prev[SUBJECT]?.value_en === o.term
+        next[SUBJECT] = same
+          ? (origSubject.current ?? { value_en: o.term, value_ko: o.ko })
+          : { value_en: o.term, value_ko: o.ko }
+        return next
+      }
       if (prev[name]?.entry?.ko === o.ko) delete next[name]
       else next[name] = { entry: o }
       return next
@@ -332,6 +396,12 @@ export function useCoach() {
   const skipAxis = useCallback((name: string) => {
     setChosen((prev) => {
       const next = { ...prev }
+      /* ⚠️ **주제는 비워두면 안 된다.** `skipped` 로 두면 조립이 걸러내서
+         주인공 없는 문장이 나간다. 되묻기 전의 주제로 돌린다 */
+      if (name === SUBJECT) {
+        if (origSubject.current) next[SUBJECT] = origSubject.current
+        return next
+      }
       if (prev[name]?.skipped) delete next[name]
       else next[name] = { skipped: true }
       return next
@@ -437,6 +507,8 @@ export function useCoach() {
     setParsed({})
     setPreset([])
     setCategoryKo(null)
+    setSubjectAxis(null)
+    origSubject.current = null
     setPrompt('')
   }, [])
 

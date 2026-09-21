@@ -9,7 +9,15 @@
  *
  * 월요일에 `client.ts` 로 갈아끼운다. 그때 지울 파일이다.
  */
-import type { Assembled, Classify, CoachAxis, CoachOption, Parsed, Taxonomy } from './schema'
+import type {
+  Assembled,
+  Classify,
+  CoachAxis,
+  CoachOption,
+  Parsed,
+  SubjectAsk,
+  Taxonomy,
+} from './schema'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -427,6 +435,26 @@ export async function parse(text: string): Promise<Parsed> {
   }
 
   return { category, axes, notes: [] }
+}
+
+/** 주인공 되묻기. **실서버는 LLM 이 그때그때 만든다** — 주제마다 물어볼 게 다르다.
+ *  mock 은 「고양이」 하나만 흉내 낸다. 화면이 「받으면 다음 턴으로 끼운다」를
+ *  제대로 하는지 보는 게 목적이지 판정 품질이 아니다. */
+export async function subjectAsk(valueKo: string, _category?: string): Promise<SubjectAsk> {
+  await wait(900) // 실서버는 LLM 을 타서 느리다. 그래서 **뒤에서** 부른다
+  if (!valueKo.includes('고양이') || valueKo.length > 8) {
+    return { needed: false, question: '', options: [] }
+  }
+  return {
+    needed: true,
+    question: '어떤 고양이인가요?',
+    options: [
+      { ko: '샴', en: 'a siamese cat' },
+      { ko: '턱시도', en: 'a tuxedo cat' },
+      { ko: '치즈 태비', en: 'an orange tabby cat' },
+      { ko: '검은 고양이', en: 'a black cat' },
+    ],
+  }
 }
 
 /* 답변 한 줄을 네 갈래(A/B/C/D)로 가른다.

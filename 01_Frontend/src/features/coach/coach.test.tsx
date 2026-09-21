@@ -307,3 +307,68 @@ describe('코칭 대화', () => {
     expect(within(built.parentElement as HTMLElement).getByText(/watercolour/)).toBeInTheDocument()
   })
 })
+
+describe('주인공 되묻기', () => {
+  it('첫 턴을 막지 않고, 준비되면 다음 턴으로 끼운다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* **첫 화면이 먼저 뜬다.** 주제가 제일 중요하다고 맨 앞에서 기다리게 하면
+       LLM 한 번만큼 첫 화면이 늦어진다. 고르는 동안 뒤에서 받아둔다 */
+    await startWith(user, '고양이')
+    expect(screen.getByText('어떤 그림체로 만들까요?')).toBeInTheDocument()
+    expect(screen.queryByText('어떤 고양이인가요?')).not.toBeInTheDocument()
+
+    /* 받아오면 턴이 하나 늘어난다 */
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    expect(await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('고르면 주제가 통째로 바뀐다', async () => {
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+
+    await startWith(user, '고양이')
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
+
+    /* 선택지의 영어는 **조각이 아니라 완성된 주제**다 — 「샴」이 아니라 a siamese cat.
+       그래서 고른 뒤에 서버를 또 부르지 않아도 된다 */
+    await user.click(screen.getByRole('button', { name: /샴/ }))
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+
+    await waitFor(() => expect(handed).toContain('a siamese cat'), { timeout: 6000 })
+  })
+
+  it('주제는 비워둘 수 없다 — 「그대로 둘게요」는 원래 주제로 돌린다', async () => {
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+
+    await startWith(user, '고양이')
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
+
+    /* 건너뛰기로 비워두면 **주인공 없는 문장**이 나간다. 그래서 되돌리기만 한다 */
+    await user.click(screen.getByRole('button', { name: '그대로 둘게요' }))
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+
+    await waitFor(() => expect(handed).not.toBe(''), { timeout: 6000 })
+    expect(handed).toContain('a cat')
+  })
+
+  it('이미 구체적이면 안 묻는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '창가에 앉은 샴 고양이')
+    /* 턴이 늘지 않는다 — 서버가 needed:false 를 준다 */
+    await new Promise((r) => setTimeout(r, 1200))
+    expect(screen.queryByText(/어떤 고양이인가요/)).not.toBeInTheDocument()
+  })
+})

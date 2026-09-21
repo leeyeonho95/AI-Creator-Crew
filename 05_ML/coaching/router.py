@@ -44,6 +44,11 @@ class CountIn(BaseModel):
     count_ko: str = Field(..., description="개수 표현. 「셋」 「여럿 (대략)」")
 
 
+class SubjectAskIn(BaseModel):
+    value_ko: str = Field(..., description="주제의 한국어. 「고양이」")
+    category: Optional[str] = Field(None, description="person|animal|object|landscape|architecture")
+
+
 # ── 사전 ─────────────────────────────────────────────────────
 @router.get("/taxonomy")
 def taxonomy(category: Optional[str] = None):
@@ -150,6 +155,29 @@ async def subject_count(body: CountIn):
     except llm.LlmError as e:
         raise HTTPException(502, str(e))
     return {"en": en, "meter": meter}
+
+
+@router.post("/subject-ask", dependencies=[Depends(require_key)])
+async def subject_ask(body: SubjectAskIn):
+    """주제를 더 또렷하게 할 선택지를 만든다.
+
+    **주인공을 안 묻고 있었다.** 「고양이」라고만 써도 주제는 확정으로 치고
+    조명·배경을 아홉 개나 물었는데, 품종·색·나이가 그림을 제일 크게 바꾼다.
+
+    축과 달리 사전을 못 만든다 — 주제마다 물어볼 게 다르다. 그래서 모델이
+    그때그때 만들고, **3개 미만이면 통째로 버린다**(`verify_subject_ask`).
+    둘 중에 고르라는 건 고르라는 게 아니다.
+
+    선택지의 `en` 은 **조각이 아니라 완성된 주제**다 — 「샴」이 아니라
+    `a siamese cat`. 고른 뒤에 합치려고 LLM 을 또 부르지 않아도 된다.
+
+    이미 구체적이면 `needed: false` 다. 화면은 그때 아무것도 안 띄운다.
+    """
+    try:
+        r, meter = await llm.subject_ask(body.value_ko, body.category)
+    except llm.LlmError as e:
+        raise HTTPException(502, str(e))
+    return {**r, "meter": meter}
 
 
 # ── 조립 ─────────────────────────────────────────────────────

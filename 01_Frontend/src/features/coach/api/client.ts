@@ -1,4 +1,4 @@
-import type { Assembled, Classify, Parsed, PromptStyle, Taxonomy } from './schema'
+import type { Assembled, Classify, Parsed, PromptStyle, SubjectAsk, Taxonomy } from './schema'
 
 /* 코칭 서버 호출.
  *
@@ -47,6 +47,9 @@ export const parse = (text: string) => call<Parsed>('/parse', { text })
 
 export const classify = (text: string, askedAxis: string | null, allowAskback = true) =>
   call<Classify>('/classify', { text, asked_axis: askedAxis, allow_askback: allowAskback })
+
+export const subjectAsk = (valueKo: string, category?: string) =>
+  call<SubjectAsk>('/subject-ask', { value_ko: valueKo, category: category ?? null })
 
 export const subjectCount = (valueKo: string, countKo: string) =>
   call<{ en: string | null }>('/subject-count', { value_ko: valueKo, count_ko: countKo })
