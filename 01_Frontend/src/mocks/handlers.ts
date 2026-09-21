@@ -2,61 +2,63 @@ import { http, HttpResponse, delay } from 'msw'
 import type { Me } from '@/shared/api/schema'
 import { RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
 import {
-  createSession,
-  drawPairs,
-  finishSession,
-  getSession,
   DAILY_REWARD_CAP,
   MIN_WORKS_TO_PLAY,
+  MY_HANDLE,
   STUDIO_MODELS,
+  STYLES,
+  WORKS,
+  addStyle,
+  adminDashboard,
+  adminStyles,
+  adminUsers,
+  answerPrompt,
+  answerRating,
+  answerThread,
+  askMentor,
   classify,
   classifyFile,
   createJob,
-  jobStatus,
-  maxPairsFor,
-  myWorks,
-  workReport,
-  myProfile,
-  publicProfile,
-  ledger,
-  settings,
-  MY_HANDLE,
-  seasons,
-  seasonLogCsv,
-  startRatingGame,
-  ratingQuiz,
-  answerRating,
-  startPromptGame,
-  promptQuiz,
-  answerPrompt,
+  createSession,
   currentMonth,
+  isMentorHandle,
+  decideReview,
+  drawPairs,
+  finishSession,
+  getSession,
+  jobStatus,
+  ledger,
+  maxPairsFor,
+  mentorInbox,
+  mentorList,
+  mentorProfile,
+  mentoringThread,
+  monthlyEntered,
+  myMentorings,
+  myProfile,
+  myWorks,
+  promptQuiz,
+  publicProfile,
   rankCreators,
   rankMonthlyCreators,
   rankMonthlyWorks,
   rankWorks,
-  studioCreations,
-  STYLES,
-  WORKS,
-  workDetail,
-  mentorList,
-  mentorProfile,
-  mentorInbox,
-  mentoringThread,
-  myMentorings,
-  askMentor,
-  respondToRequest,
-  answerThread,
   rateThread,
-  setThreadArchived,
-  adminDashboard,
-  reviewQueue,
-  decideReview,
-  adminUsers,
-  sanctionUser,
-  adminStyles,
-  setStyleActive,
-  addStyle,
+  ratingQuiz,
   resolveStyleAppeal,
+  respondToRequest,
+  reviewQueue,
+  sanctionUser,
+  seasonLogCsv,
+  seasons,
+  setStyleActive,
+  setThreadArchived,
+  settings,
+  startPromptGame,
+  startRatingGame,
+  studioCreations,
+  workDetail,
+  workReport,
 } from './fixtures'
 
 /* 목 핸들러.
@@ -816,9 +818,11 @@ export const handlers = [
     })
   }),
 
-  /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
-     어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
-     자격을 말하면 내일 바뀐다 */
+  /* 월별. **그 달 경기만으로 1000 부터 다시 계산한 Elo** 로 줄을 세운다.
+     표 수가 아니다 — 그건 2026-09-18 에 뒤집혔고 지금 규칙은 체인에 봉인돼 있다.
+
+     `entered`(겨룬 작품 수)와 `total`(20경기를 채운 수)을 둘 다 내려준다.
+     달 초에는 둘이 크게 다르고, 화면이 빈 이유를 그 차이로 가른다 */
   http.get(url('/rankings/monthly/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const limit = Number(q.get('limit') ?? PAGE_SIZE)
@@ -831,7 +835,8 @@ export const handlers = [
 
     return HttpResponse.json({
       ...currentMonth(),
-      items: slice.map(({ work, votes, matches }, i) => {
+      entered: monthlyEntered(q.get('style')),
+      items: slice.map(({ work, votes, matches, rating }, i) => {
         const d = workDetail(work.workId)!
         return {
           rank: cursor + i + 1,
@@ -839,6 +844,7 @@ export const handlers = [
           thumbUrl: work.thumbUrl,
           width: work.width,
           height: work.height,
+          rating,
           votes,
           matches,
           creator: {
@@ -863,7 +869,20 @@ export const handlers = [
 
     return HttpResponse.json({
       ...currentMonth(),
-      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      entered: monthlyEntered(q.get('style')),
+      /* `handle` 을 안 보낸다. `users` 에 그 컬럼이 없어서 서버가 못 만든다 —
+         목이 보내면 화면이 그걸로 링크를 걸고 실서버에서 깨진다 */
+      items: slice.map((c, i) => ({
+        rank: cursor + i + 1,
+        creator: { userId: c.handle, nickname: c.nickname, isMentor: isMentorHandle(c.handle) },
+        score: c.score,
+        votes: c.votes,
+        matches: c.matches,
+        works: c.works,
+        profileImage: c.profileImage,
+        topWorkId: c.topWorkId,
+        topThumbUrl: c.topThumbUrl,
+      })),
       nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
       hasNext: cursor + PAGE_SIZE < rows.length,
       total: rows.length,

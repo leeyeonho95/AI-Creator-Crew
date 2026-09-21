@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { ErrorState } from '@/shared/ui/ErrorState'
 import { to } from '@/shared/config/routes'
 import { Avatar } from '@/features/account/ui/Avatar'
@@ -43,37 +44,45 @@ export default function RankMonthlyUsersPage() {
         />
       ) : rows.length === 0 ? (
         <EmptyState
-          title="이번 달에 겨룬 창작자가 아직 없습니다"
-          hint="투표가 한 번이라도 돌면 여기에 올라옵니다"
+          title={
+            (first?.entered ?? 0) > 0
+              ? `아직 ${RANKING_THRESHOLD}경기를 채운 작품이 없습니다`
+              : '이번 달에 겨룬 창작자가 아직 없습니다'
+          }
+          hint={
+            (first?.entered ?? 0) > 0
+              ? `${first?.entered}작이 겨루는 중입니다. 한 장이라도 ${RANKING_THRESHOLD}경기를 채우면 올라옵니다`
+              : '투표가 한 번이라도 돌면 여기에 올라옵니다'
+          }
         />
       ) : (
         <ol className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
           {rows.map((c) => (
-            <li key={c.handle}>
+            <li key={c.creator.userId}>
               <Link
-                to={to.publicProfile(c.handle)}
+                to={to.publicProfile(c.creator.userId)}
                 className="flex items-center gap-3 px-4 py-3 transition hover:bg-sunken/60"
               >
                 <span className="w-6 shrink-0 text-right font-mono text-sm tabular-nums text-mute">
                   {c.rank}
                 </span>
 
-                <Avatar src={c.profileImage ?? null} name={c.nickname} size="sm" />
+                <Avatar src={c.profileImage ?? null} name={c.creator.nickname} size="sm" />
 
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ink">{c.nickname}</span>
-                  <span className="block font-mono text-xs text-mute">@{c.handle}</span>
+                  <span className="block truncate text-ink">{c.creator.nickname}</span>
+                  {/* 표 수가 아니라 점수로 줄을 세운다. 몇 장으로 받은 점수인지를
+                      같이 보여준다 — 한 장으로 받은 것과 세 장으로 받은 것은 다르다 */}
+                  <span className="block font-mono text-xs text-mute">
+                    {c.works}장 · {c.votes.toLocaleString()}표 · {winRateOf(c.votes, c.matches)}
+                  </span>
                 </span>
 
                 <span className="shrink-0 text-right">
                   <span className="block font-mono text-sm tabular-nums text-ink">
-                    {c.votes.toLocaleString()}표
+                    {c.score.toLocaleString()}
                   </span>
-                  {/* 몇 장으로 그 표를 모았는지. 한 장으로 모은 것과
-                      열 장으로 모은 것은 다른 성적이다 */}
-                  <span className="block font-mono text-xs text-mute">
-                    {c.works}장 · {winRateOf(c.votes, c.matches)}
-                  </span>
+                  <span className="block text-xs text-mute">이달 점수</span>
                 </span>
               </Link>
             </li>
