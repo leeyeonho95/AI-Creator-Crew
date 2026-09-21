@@ -1,8 +1,8 @@
 # AI 가이드 — BE 프록시 연동 명세
 
-작성 기준일: 2026-09-21 · 대상 브랜치: `feat/FE/Coaching_UI`
+작성 기준일: 2026-09-21 · 대상 브랜치: `feat/AI/Coaching_Tune`
 
-프론트의 **AI 가이드**가 사는 데 필요한 것은 **프록시 5개**뿐이다. 저장할 것도,
+프론트의 **AI 가이드**가 사는 데 필요한 것은 **프록시 6개**뿐이다. 저장할 것도,
 가공할 것도 없다. 받아서 넘기고 받아서 돌려주면 끝이다.
 
 정본은 `05_ML/coaching/router.py` 다. 이 문서와 어긋나면 코드가 먼저다.
@@ -36,7 +36,7 @@
 
 ---
 
-## 2. 엔드포인트 5개
+## 2. 엔드포인트 6개
 
 | FE 가 부르는 것 | ML 로 | 메서드 | `X-Internal-Key` |
 |---|---|---|---|
@@ -44,6 +44,7 @@
 | `/api/coach/parse` | `/coach/parse` | POST | **필요** |
 | `/api/coach/classify` | `/coach/classify` | POST | **필요** |
 | `/api/coach/subject-count` | `/coach/subject-count` | POST | **필요** |
+| `/api/coach/subject-ask` | `/coach/subject-ask` | POST | **필요** |
 | `/api/coach/assemble` | `/coach/assemble` | POST | — |
 
 인증이 절반만 걸린 이유 — `taxonomy` 와 `assemble` 은 **LLM 을 안 탄다.**
@@ -69,8 +70,10 @@
   "axes": [
     { "name": "style", "ko": "화풍",
       "question": "어떤 그림체로 만들까요?",
+      "question_vague": "화풍을 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요",
       "why": "사진인지 그림인지에 따라 나머지 선택의 뜻이 달라집니다",
       "priority": 0,
+      "group": 1,
       "options": [
         { "ko": "사진", "term": "photograph",
           "clause": "A photograph", "verified": true }
@@ -94,6 +97,16 @@ animal    (10) style, lighting, environment, composition_angle, material,
 landscape ( 9) style, lighting, environment, composition_angle,
                composition_shot, mood, time_of_day, weather, season
 ```
+
+`question_vague` 와 `group` 은 **화면이 그대로 쓴다.**
+
+| 키 | 쓰임 |
+|---|---|
+| `question_vague` | 막연한 답(`level: 1`)에 되비추는 문구. `{value}` 자리에 사용자가 한 말이 들어간다. **지금은 잠자고 있다** — §3-2 참고 |
+| `group` | **1 장면 · 2 구도 · 3 분위기.** 한 턴에 무엇을 같이 물을지를 정한다 |
+
+둘 다 안 내보내던 동안 화면이 문구를 지어 쓰고 `priority` 순으로 턴을 잘랐다.
+그러면 한 턴에 자세(장면)와 앵글(구도)이 섞인다.
 
 ### 3-2. `POST /coach/parse`
 
@@ -123,8 +136,16 @@ landscape ( 9) style, lighting, environment, composition_angle,
 | `level` | 뜻 | 화면 동작 |
 |---|---|---|
 | 0 | 언급 없음 | 묻는다 |
-| 1 | **막연함** (「분위기 있게」) | **묻는다** — 채운 걸로 치면 막연한 말이 프롬프트에 그대로 들어간다 |
+| 1 | 막연함 | **이제 안 나온다** (아래) |
 | 2 | 구체적 | 안 묻는다 |
+
+> ⚠️ **`parse` 는 `level: 1` 을 내지 않는다.** 「분위기 있는 여자」의 「분위기 있는」을
+> 되물어 봐야 **고를 답이 없다** — 분위기 선택지는 색감 계열뿐이다. 그래서 막연한 말은
+> 되묻지 않고 **주제 영어에 녹여 넣는다**: `a woman with a moody atmosphere`.
+> 「고화질로」처럼 그림에 영향이 없는 말은 조용히 버린다.
+>
+> 타입과 `question_vague` 문구는 **남겨 뒀다.** 판정을 되돌릴 때 화면을 안 고쳐도 되고,
+> 지우면 되돌릴 길이 사라진다.
 
 ### 3-3. `POST /coach/classify`
 
@@ -149,7 +170,33 @@ landscape ( 9) style, lighting, environment, composition_angle,
 | C | `extra` | 사전 밖이지만 방향은 있다 → 영어로 옮겨 살린다 |
 | D | `askback` | 막연하다 → 선택지를 주고 다시 묻는다 |
 
-### 3-4. `POST /coach/subject-count`
+### 3-4. `POST /coach/subject-ask`
+
+**주인공을 되묻는다.** 「고양이」라고만 써도 주제는 확정으로 치고 조명·배경을
+아홉 개나 물었는데, 정작 품종·색·나이가 그림을 제일 크게 바꾼다.
+
+```jsonc
+// 요청
+{ "value_ko": "고양이", "category": "animal" }
+
+// 응답
+{ "needed": true, "question": "어떤 고양이인가요?",
+  "options": [ { "ko": "샴",   "en": "a siamese cat" },
+               { "ko": "턱시도", "en": "a tuxedo cat" },
+               { "ko": "검은 고양이", "en": "a black cat" } ] }
+
+// 이미 구체적이면
+{ "needed": false, "question": "", "options": [] }
+```
+
+> ⚠️ **`en` 은 조각이 아니라 완성된 주제다** — 「샴」이 아니라 `a siamese cat`.
+> 화면이 첫 턴을 띄운 뒤 **뒤에서** 이걸 부르는 구조라(대기 0), 고른 뒤에
+> 합치려고 서버를 또 부르면 그 이점이 사라진다.
+
+축과 달리 사전을 못 만든다 — 주제마다 물어볼 게 다르다. 서버가 그때그때 만들고
+**3개 미만이면 통째로 버린다.** 둘 중에 고르라는 건 고르라는 게 아니다.
+
+### 3-5. `POST /coach/subject-count`
 
 주어를 개수에 맞춰 다시 옮긴다. 복수형이 불규칙해서(person/people) 코드로는 틀린다.
 
@@ -157,7 +204,7 @@ landscape ( 9) style, lighting, environment, composition_angle,
 { "value_ko": "산책하는 강아지", "count_ko": "셋" }   →   { "en": "three dogs on a walk" }
 ```
 
-### 3-5. `POST /coach/assemble`
+### 3-6. `POST /coach/assemble`
 
 **LLM 을 안 부른다.** 순수 문자열 조립이라 빠르다.
 
