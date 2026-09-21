@@ -82,21 +82,49 @@ describe('applyMatch', () => {
       winnerMilli: INITIAL_RATING_MILLI,
       loserMilli: INITIAL_RATING_MILLI,
       winnerMatchCount: 0,
+      loserMatchCount: 0,
     })
     expect(r.deltaMilli).toBe(16_000n)
     expect(r.winnerMilli).toBe(1_016_000n)
     expect(r.loserMilli).toBe(984_000n)
   })
 
-  it('제로섬이다 — 오른 만큼 내린다', () => {
+  /* ⛔ **제로섬이 아니다.** 전에 「오른 만큼 내린다」로 적어뒀는데 틀렸다.
+   *
+   * 봉인된 규칙은 승자와 패자가 **각자 자기 K** 를 쓴다. K 는 20경기를
+   * 경계로 32000 → 16000 으로 떨어지므로, 한쪽만 그 선을 넘었으면 오른 값과
+   * 내린 값이 다르다.
+   *
+   * 이 잘못된 믿음 때문에 프론트 `applyMatch` 가 승자 K 하나로 양쪽을
+   * 처리하고 있었고, 검증 화면이 시즌 9001 의 순위 해시를 못 맞췄다.
+   * (2026-09-21, `03_Chain/contracts/elo/lib/elo.js` 와 대조해 확인) */
+  it('경기 수가 같으면 오른 만큼 내린다', () => {
     for (const [w, l, n] of [
       [1_000_000n, 1_000_000n, 0],
       [1_600_000n, 1_000_000n, 100],
       [1_000_000n, 1_600_000n, 5],
     ] as const) {
-      const r = applyMatch({ winnerMilli: w, loserMilli: l, winnerMatchCount: n })
+      const r = applyMatch({
+        winnerMilli: w,
+        loserMilli: l,
+        winnerMatchCount: n,
+        loserMatchCount: n,
+      })
       expect(r.winnerMilli - w).toBe(l - r.loserMilli)
     }
+  })
+
+  it('경기 수가 다르면 제로섬이 아니다 — 각자 자기 K 를 쓴다', () => {
+    // 승자는 19경기(K 32000), 패자는 20경기(K 16000)
+    const r = applyMatch({
+      winnerMilli: INITIAL_RATING_MILLI,
+      loserMilli: INITIAL_RATING_MILLI,
+      winnerMatchCount: 19,
+      loserMatchCount: 20,
+    })
+    expect(r.deltaMilli).toBe(16_000n)
+    expect(r.loserDeltaMilli).toBe(-8_000n)
+    expect(r.winnerMilli - INITIAL_RATING_MILLI).not.toBe(INITIAL_RATING_MILLI - r.loserMilli)
   })
 
   it('강자가 약자를 이기면 거의 안 움직인다', () => {
@@ -104,6 +132,7 @@ describe('applyMatch', () => {
       winnerMilli: 1_600_000n,
       loserMilli: 1_000_000n,
       winnerMatchCount: 100,
+      loserMatchCount: 100,
     })
     expect(r.deltaMilli).toBeLessThan(1_500n)
   })
@@ -113,6 +142,7 @@ describe('applyMatch', () => {
       winnerMilli: 1_000_000n,
       loserMilli: 1_600_000n,
       winnerMatchCount: 100,
+      loserMatchCount: 100,
     })
     expect(r.deltaMilli).toBeGreaterThan(14_000n)
   })
@@ -122,6 +152,7 @@ describe('applyMatch', () => {
       winnerMilli: 1_234_567n,
       loserMilli: 1_098_765n,
       winnerMatchCount: 7,
+      loserMatchCount: 7,
     })
     expect(typeof r.winnerMilli).toBe('bigint')
     expect(typeof r.deltaMilli).toBe('bigint')

@@ -4,11 +4,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import {
-  readSeason,
   RPC_URL,
   SEASON_REGISTRY,
+  listSealedSeasons,
+  readSeason,
   type SealedSeason,
 } from '@/features/verify/api/chain'
+import { logUrlOf, nameOfStyle, slugOfStyle } from '@/features/verify/model/seasons'
 import { useRecompute } from '@/features/verify/model/useRecompute'
 import { useStyles } from '@/features/gallery/api/queries'
 
@@ -24,7 +26,9 @@ import { useStyles } from '@/features/gallery/api/queries'
  * 그것도 숨기지 않고 「아직 봉인되지 않았습니다」로 보여준다.
  */
 
-type Status = 'idle' | 'match' | 'mismatch' | 'unsealed'
+/* `partial` — 로그는 맞는데 순위 해시는 못 맞추는 경우. 999001 이 그렇다.
+   이 상태가 없으면 어긋난 시즌이 초록불로 뜬다 */
+type Status = 'idle' | 'match' | 'mismatch' | 'partial' | 'unsealed'
 
 export default function VerifySeasonPage() {
   const { styleSlug, seasonNo } = useParams()
@@ -43,15 +47,29 @@ export default function VerifySeasonPage() {
     return () => clearTimeout(t)
   }, [copied])
 
-  const style = styles.data?.find((s) => s.slug === styleSlug)
   const no = Number(seasonNo ?? 1)
+
+  /* **화풍을 `/styles` 에서 찾지 않는다.** 봉인된 시즌이 전부 styleId 255 라
+     거기엔 없고, 게다가 `useStyles` 는 `isActive` 까지 거른다. 그래서
+     `enabled` 가 영영 false 였고 **상세 화면이 한 건도 안 돌았다.**
+     목록이 이미 styleId 를 들고 있으니 그걸 쓴다 — 255 든 1 이든 같은 길이다 */
+  const seasons = useQuery({
+    queryKey: ['verify', 'seasons'],
+    queryFn: listSealedSeasons,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  })
+  const season = seasons.data?.find(
+    (x) => slugOfStyle(x.styleId) === styleSlug && x.seasonNo === no,
+  )
+  const style = styles.data?.find((s) => s.slug === styleSlug)
 
   /* 체인은 우리 API 가 아니라 RPC 로 직접 읽는다.
      react-query 를 쓰되 queryFn 안에서 viem 이 RPC 로 나간다 */
   const chain = useQuery({
-    queryKey: ['chain', 'season', style?.id, no],
-    queryFn: () => readSeason(Number(style!.id), no),
-    enabled: style !== undefined,
+    queryKey: ['chain', 'season', season?.styleId, no],
+    queryFn: () => readSeason(season!.styleId, no),
+    enabled: season !== undefined,
     retry: false,
   })
 
@@ -59,8 +77,13 @@ export default function VerifySeasonPage() {
     setDownloading(true)
     setDownloadError(null)
     try {
-      // CSV 라 공통 JSON 경로를 안 탄다. 파일 다운로드는 envelope 대상이 아니다
-      const res = await fetch(`/api/verify/${styleSlug}/${no}/log`, { credentials: 'include' })
+      /* **서버에서 받지 않는다.** 저장소의 CSV 를 그대로 쓴다 — 우리 서버가 준
+         로그로 우리 서버가 준 루트를 맞추면 증명이 아니다.
+         주소를 짓는 일은 `logUrlOf` 하나에 몰아둔다. 나중에 진짜 API 가
+         생기면 그 함수만 바꾼다 */
+      const url = logUrlOf(no)
+      if (!url) throw new Error('이 시즌은 경기 로그가 공개되지 않았습니다')
+      const res = await fetch(url)
       if (!res.ok) throw new Error('로그를 받지 못했습니다')
       setCsv(await res.text())
     } catch {
@@ -68,7 +91,7 @@ export default function VerifySeasonPage() {
     } finally {
       setDownloading(false)
     }
-  }, [styleSlug, no])
+  }, [no])
 
   // 로그가 들어오면 바로 다시 계산한다. 버튼을 두 번 누르게 할 이유가 없다
   useEffect(() => {
@@ -80,26 +103,48 @@ export default function VerifySeasonPage() {
   const mine = recompute.result?.matchRoot
   const theirs = chain.data?.datasetRoot
 
+  /* 대조는 **둘**이다. 전에는 머클 루트 하나만 봤다.
+   *
+   *   경기 로그 머클루트  datasetRoot   — 로그가 봉인된 그 로그가 맞나
+   *   최종 순위 해시      rankingHash   — 그 로그로 낸 순위가 봉인된 순위와 같나
+   *
+   * ⚠ **순위 해시를 안 보면 999001 이 초록불로 뜬다.** 그 시즌은 규칙이
+   *   정해지기 전에 봉인돼 `rankingHash` 가 0x00…00 이라 영원히 안 맞는데,
+   *   루트만 보면 「통과」가 된다 — 어긋난 것을 통과로 보여주는 셈이다.
+   *
+   * 그래서 상태가 하나 늘었다. 「로그는 맞는데 순위는 못 맞춤」이 그것이다. */
+  const eq = (a: string | undefined, b: string | undefined) =>
+    a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase()
+
+  const rootOk = eq(mine, theirs)
+  const myRanking = recompute.result?.rankingHash
+  const theirRanking = chain.data?.rankingHash
+  /** 규칙이 정해지기 전에 봉인된 시즌. 대조 자체가 성립하지 않는다 */
+  const rankingUnsealed = theirRanking !== undefined && /^0x0+$/.test(theirRanking)
+  const rankingOk = eq(myRanking, theirRanking)
+
   const status: Status = !chain.data
     ? 'idle'
     : !sealed
       ? 'unsealed'
-      : mine && theirs
-        ? mine.toLowerCase() === theirs.toLowerCase()
-          ? 'match'
-          : 'mismatch'
-        : 'idle'
+      : !mine || !myRanking
+        ? 'idle'
+        : !rootOk
+          ? 'mismatch'
+          : rankingUnsealed || !rankingOk
+            ? 'partial'
+            : 'match'
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex items-center gap-3">
         <BackButton inline />
         <h1 className="font-display text-2xl text-ink">
-          {style?.name ?? styleSlug} · 시즌 {no}
+          {nameOfStyle(season?.styleId ?? -1, style?.name)} · 시즌 {no}
         </h1>
       </div>
 
-      <Verdict status={status} chain={chain.data} mine={mine} />
+      <Verdict status={status} chain={chain.data} mine={mine} rankingUnsealed={rankingUnsealed} />
 
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
         <div className="space-y-4">
@@ -248,10 +293,13 @@ function Verdict({
   status,
   chain,
   mine,
+  rankingUnsealed,
 }: {
   status: Status
   chain: SealedSeason | undefined
   mine: string | undefined
+  /** 순위 해시가 0x00…00 이라 대조 자체가 성립 안 하는 시즌인가 */
+  rankingUnsealed?: boolean
 }) {
   if (status === 'unsealed') {
     return (
@@ -264,8 +312,20 @@ function Verdict({
   if (status === 'match') {
     return (
       <Banner tone="ok">
-        <strong className="text-ink">일치합니다.</strong> 이 브라우저가 로그로 만든 루트가 체인에
-        봉인된 값과 같습니다. 우리가 계산한 값을 받아 쓴 게 아닙니다.
+        <strong className="text-ink">일치합니다.</strong> 이 브라우저가 로그로 만든 경기 루트와 최종
+        순위 해시가 둘 다 체인에 봉인된 값과 같습니다. 우리가 계산한 값을 받아 쓴 게 아닙니다.
+      </Banner>
+    )
+  }
+  /* **반쯤 맞는 것을 반쯤 맞다고 말한다.** 여기서 초록불을 켜면 화면이
+     어긋난 것을 통과로 보여주게 된다 — 그러면 이 화면 전체를 믿을 이유가 없다 */
+  if (status === 'partial') {
+    return (
+      <Banner tone="bad">
+        <strong className="text-ink">경기 로그는 맞고, 최종 순위는 대조할 수 없습니다.</strong>{' '}
+        {rankingUnsealed
+          ? '순위 해시 규칙이 정해지기 전에 봉인된 시즌이라 체인에 0x00…00 이 들어 있습니다. 이 시즌만 영원히 순위 대조가 성립하지 않습니다.'
+          : '로그로 만든 순위가 체인에 봉인된 순위와 다릅니다.'}
       </Banner>
     )
   }
