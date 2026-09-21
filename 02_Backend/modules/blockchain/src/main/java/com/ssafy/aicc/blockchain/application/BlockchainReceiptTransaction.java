@@ -1,13 +1,16 @@
 package com.ssafy.aicc.blockchain.application;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequest;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
+import com.ssafy.aicc.blockchain.domain.BlockchainRequestType;
 import com.ssafy.aicc.blockchain.domain.BlockchainTransactionAttempt;
 import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
 import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptRepository;
@@ -19,13 +22,16 @@ public class BlockchainReceiptTransaction {
 
 	private final BlockchainRequestRepository requestRepository;
 	private final BlockchainTransactionAttemptRepository attemptRepository;
+	private final ObjectProvider<WorkRegistrationConfirmationProjection> workRegistrationProjection;
 
 	public BlockchainReceiptTransaction(
 			BlockchainRequestRepository requestRepository,
-			BlockchainTransactionAttemptRepository attemptRepository
+			BlockchainTransactionAttemptRepository attemptRepository,
+			ObjectProvider<WorkRegistrationConfirmationProjection> workRegistrationProjection
 	) {
 		this.requestRepository = requestRepository;
 		this.attemptRepository = attemptRepository;
+		this.workRegistrationProjection = workRegistrationProjection;
 	}
 
 	@Transactional(readOnly = true)
@@ -40,9 +46,16 @@ public class BlockchainReceiptTransaction {
 		if (attempt.getChainId() != chainId || attempt.getTxHash() == null) {
 			throw new BlockchainSubmissionStateException("attempt chain or transaction hash is invalid");
 		}
+		Optional<WorkRegistrationReceiptExpectation> workRegistration = Optional.empty();
+		if (request.getRequestType() == BlockchainRequestType.WORK_REGISTRATION) {
+			WorkRegistrationPayload payload = WorkRegistrationPayload.verify(request);
+			workRegistration = Optional.of(new WorkRegistrationReceiptExpectation(
+					payload.artworkId(), payload.styleId(), payload.creatorAddress()));
+		}
 		return new ReceiptPreparation(
 				request.getId(), attempt.getId(), requestId, request.getStatus(), attempt.getTxHash(),
-				attempt.getBlockNumber(), attempt.getConfirmationCount());
+				attempt.getBlockNumber(), attempt.getConfirmationCount(), request.getRequestType(),
+				workRegistration);
 	}
 
 	@Transactional
@@ -63,9 +76,24 @@ public class BlockchainReceiptTransaction {
 			ReceiptPreparation preparation,
 			RpcTransactionReceipt receipt,
 			int confirmationCount,
-			OffsetDateTime now
+			OffsetDateTime now,
+			WorkRegistrationEvent workRegistrationEvent
 	) {
 		LockedReceiptEntities entities = lockAndVerify(preparation);
+		if (preparation.workRegistration().isPresent()) {
+			if (workRegistrationEvent == null) {
+				throw new BlockchainSubmissionStateException("work registration event is required");
+			}
+			WorkRegistrationConfirmationProjection projection = workRegistrationProjection.getIfUnique();
+			if (projection == null) {
+				throw new BlockchainSubmissionStateException("work registration projection is not configured");
+			}
+			projection.confirm(
+					preparation.workRegistration().orElseThrow().artworkId(),
+					workRegistrationEvent.workId(), now);
+		} else if (workRegistrationEvent != null) {
+			throw new BlockchainSubmissionStateException("unexpected work registration event");
+		}
 		entities.attempt().markConfirmed(
 				receipt.blockNumber(), receipt.blockHash(), receipt.contractAddress(), confirmationCount, now);
 		entities.request().markConfirmed(entities.attempt().getId(), now);
@@ -129,7 +157,9 @@ public class BlockchainReceiptTransaction {
 			BlockchainRequestStatus status,
 			String txHash,
 			Long blockNumber,
-			int confirmationCount
+			int confirmationCount,
+			BlockchainRequestType requestType,
+			Optional<WorkRegistrationReceiptExpectation> workRegistration
 	) {
 	}
 

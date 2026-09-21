@@ -700,12 +700,21 @@ Attempt를 만들고 제출 상태를 선점한다. Listener의 202 응답은 `S
 - request type별 contract 검증
 - `WorkRegistered` event 검증 및 workId 추출
 - 작품 온체인 결과와 Request 확정의 원자적 반영
-- 누락 projection reconciliation
+
+구현 완료. JSON-RPC receipt의 event log를 보존하고 Request 종류에 따라 CrewToken 또는
+WorkRegistry 주소를 검증한다. Work registration은 정확히 하나의 `WorkRegistered` 이벤트에서
+양수 `workId`를 추출하고, indexed `styleId`와 `creatorAddress`가 요청 payload와 일치할 때만
+확정한다. 작품의 `onchain_work_id`·`onchain_confirmed_at` 반영과 Request·Attempt의
+`CONFIRMED` 전이는 하나의 DB 트랜잭션에서 수행한다.
+
+같은 `workId`의 재반영은 허용하지만 다른 `workId`가 이미 연결된 작품은 중단한다. 누락
+projection reconciliation은 다음 단위에서 수동 확인 경로와 함께 구현한다.
 
 수동 확인: confirmations 이후 `CONFIRMED`, `onchain_work_id`, explorer/RPC 값을 대조.
 
 ### 단위 6 — 사람이 확인할 경로와 문서 정리
 
+- 누락 projection reconciliation
 - 기존 local 검증 화면을 실제 운영 서비스 경로에 연결
 - 작품 상세 provenance 조회 여부 결정·반영
 - API 명세, `.env.example`, DB 문서 갱신
@@ -741,10 +750,10 @@ Attempt를 만들고 제출 상태를 선점한다. Listener의 202 응답은 `S
 - [x] 같은 작품의 동시·반복 요청이 하나의 논리 Request로 수렴한다.
 - [x] Listener 202를 최종 성공으로 처리하지 않는다.
 - [x] timeout 결과를 `UNKNOWN`으로 보존하고 자동 중복 전송하지 않는다.
-- [ ] receipt의 `to` 주소가 WorkRegistry 주소인지 검증한다.
-- [ ] `WorkRegistered` event의 workId, styleId, creatorAddress를 요청과 대조한다.
-- [ ] 컨트랙트 workId가 `artworks.onchain_work_id`에 저장되고 receipt 확정 반영 시각이 `onchain_confirmed_at`에 저장된다.
-- [ ] txHash와 상태의 정본은 공통 Blockchain Request/Attempt에만 존재한다.
+- [x] receipt의 `to` 주소가 WorkRegistry 주소인지 검증한다.
+- [x] `WorkRegistered` event의 workId, styleId, creatorAddress를 요청과 대조한다.
+- [x] 컨트랙트 workId가 `artworks.onchain_work_id`에 저장되고 receipt 확정 반영 시각이 `onchain_confirmed_at`에 저장된다.
+- [x] txHash와 상태의 정본은 공통 Blockchain Request/Attempt에만 존재한다.
 - [ ] `DUPLICATE_CONTENT`를 다른 사용자 작품의 성공으로 오인하지 않는다.
 - [ ] local 수동 등록은 실제 외부 상태 변경 경고와 중복 클릭 방지를 제공한다.
 - [ ] 관련 API·DB·환경 변수 문서가 실제 코드와 일치한다.

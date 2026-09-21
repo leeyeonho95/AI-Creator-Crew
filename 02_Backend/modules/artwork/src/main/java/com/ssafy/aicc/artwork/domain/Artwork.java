@@ -315,6 +315,22 @@ public class Artwork {
 		return onchainConfirmedAt;
 	}
 
+	public void recordOnchainRegistration(BigInteger workId, OffsetDateTime confirmedAt) {
+		if (workId == null || workId.signum() <= 0) {
+			throw new IllegalArgumentException("onchain work id must be greater than zero");
+		}
+		if (confirmedAt == null) {
+			throw new IllegalArgumentException("onchain confirmation time is required");
+		}
+		if (onchainWorkId != null && !onchainWorkId.equals(workId)) {
+			throw new IllegalStateException("artwork is already linked to a different onchain work");
+		}
+		if (onchainWorkId == null) {
+			onchainWorkId = workId;
+			onchainConfirmedAt = confirmedAt;
+		}
+	}
+
 	public void recordImageKeccak256Hash(String hash) {
 		String normalized = requireHash(hash);
 		if (imageKeccak256Hash != null && !imageKeccak256Hash.equals(normalized)) {
