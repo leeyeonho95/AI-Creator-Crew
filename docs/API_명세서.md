@@ -136,6 +136,8 @@ envelope로 감싸지 않는다.
 | 구현 | GET | `/api/auth/kakao/login` · `/callback` | 공개 | 〃 |
 | 로컬 | POST | `/api/auth/local/login` | 개발 key + CSRF | `LOCAL_AUTH_KEY` 필요 |
 | 구현 | GET | `/api/users/me` | USER | `{id, nickname, role, status, walletAddress}` |
+| 구현 | GET | `/api/users/me/profile` | USER | 내 프로필. 성적·활동·최근 작품·잔액을 한 번에 |
+| 구현 | GET | `/api/me/profile` | USER | **전환기 별칭.** 위와 같은 응답. 프론트가 옮기면 지운다 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 2~12자 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 1회 지갑 연결, `204` |
 | 예정 | POST | `/api/auth/signup` · `/api/auth/login` | 공개 + CSRF | ID/PW 인증 도입 자체가 미확정 |
@@ -143,6 +145,13 @@ envelope로 감싸지 않는다.
 
 OAuth 성공/실패 redirect query는 `?result=success&provider=` / `?result=failure&provider=&reason=`이며
 code·provider token·AICC JWT를 절대 싣지 않는다.
+
+`GET /api/users/me/profile` 의 `handle` 은 `users` 에 컬럼이 없어 **`u{userId}` 로 파생**한다.
+명세의 `handle`(§3.2 `/api/auth/signup` 본문)은 자체 가입의 로그인 아이디이고 그 흐름이 미확정이다.
+`profileImage` 는 컬럼이 없어 항상 `null`, `activity.mentorings` 는 테이블이 없어 항상 `0` 이다.
+`standings` 는 **창작자 랭킹과 같은 규칙**(20경기 이상 상위 3작 평균, RTG-05)이라 자격 없는
+스타일은 빠진다. `tokenBalance` 는 온체인 조회가 실패해도 **0 으로 내보내고 화면은 뜬다** —
+`/api/users/me` 에 얹지 않는 이유가 이것이다(세션 판정 경로에 체인을 물리면 안 된다).
 
 `PATCH /api/users/me/wallet`은 커밋 후 주소당 1회 가입 보상 40 CREW Request를 만들어
 listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는다.
@@ -727,7 +736,7 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 
 | 화면 | 없는 API | 비고 |
 | --- | --- | --- |
-| 내 프로필 | `/me/profile` | §7.3 |
+| ~~내 프로필~~ | ~~`/me/profile`~~ | **2026-09-21 해결.** 별칭으로 동작 중 |
 | 토큰 내역 | `/me/wallet` | 원장 설계 미정 |
 | 내 정보 | `/me/settings` | `/users/me` 는 된다 |
 | 공개 프로필 | `/users/{handle}` | |
