@@ -168,8 +168,12 @@ export function WorkStrip({ works, mascotArrived }: { works: RankRow[]; mascotAr
       const frameLeft = first ? first.left - hostLeft : 0
       const center = x + actorWidth / 2
       const phase = ((((center - frameLeft) % stride) + stride) % stride) / stride
-      /* 액자 테두리와 24px 간격을 넘는 마지막 구간에서만 점프한다. */
-      const jumpPhase = Math.max(0, Math.min(1, (phase - 0.76) / 0.24))
+      /* 액자 폭이 정확히 끝나는 지점부터 뛴다. 고정 비율(0.76)로 시작하면
+         액자 크기가 달라질 때 사진 위에서 너무 일찍 떠오른다. 한 번의 점프는
+         다음 액자 초입까지 이어지므로 순환한 phase도 같은 구간으로 잇는다. */
+      const frameEndPhase = box / stride
+      const afterFrameEnd = (phase - frameEndPhase + 1) % 1
+      const jumpPhase = afterFrameEnd <= 0.24 ? afterFrameEnd / 0.24 : 0
       const jump = Math.sin(jumpPhase * Math.PI) * Math.min(24, box * 0.055)
       const tilt = jump > 1 ? -4 + jumpPhase * 8 : 0
       actor.style.transform = `translate3d(${x}px, ${-jump}px, 0) rotate(${tilt}deg)`
