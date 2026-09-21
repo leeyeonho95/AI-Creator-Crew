@@ -126,10 +126,10 @@ class ArtworkUploadApiTests {
 		long workId = jdbcClient.sql("""
 				INSERT INTO artworks (
 				    creator_id, title, image_object_key, image_original_filename,
-				    image_content_type, image_size_bytes, upload_expires_at
+				    image_content_type, image_size_bytes, upload_expires_at, origin
 				)
 				VALUES (:creatorId, '완료 작품', :objectKey, 'image.png', 'image/png', :size,
-				        CURRENT_TIMESTAMP + INTERVAL '15 minutes')
+				        CURRENT_TIMESTAMP + INTERVAL '15 minutes', 'UPLOADED')
 				RETURNING id
 				""")
 				.param("creatorId", userId)

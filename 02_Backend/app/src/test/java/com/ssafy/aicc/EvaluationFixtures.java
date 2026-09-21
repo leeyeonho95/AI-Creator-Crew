@@ -32,13 +32,20 @@ final class EvaluationFixtures {
 		return insertArtwork(jdbc, creatorId, styleTagId, "ACTIVE", false);
 	}
 
+	/**
+	 * 픽스처 작품 하나.
+	 *
+	 * <p>{@code origin}은 {@code UPLOADED}로 둔다. V15가 이 컬럼을 NOT NULL로 추가하면서 기본값을
+	 * 주지 않으므로 반드시 채워야 한다. 픽스처는 스튜디오 생성물이 아니라 올린 작품에 해당한다 —
+	 * {@code studio_generate_jobs}에 대응하는 행이 없으므로 마이그레이션의 백필 규칙과도 같다.
+	 */
 	static long insertArtwork(JdbcClient jdbc, long creatorId, long styleTagId, String status, boolean hidden) {
 		String unique = UUID.randomUUID().toString().replace("-", "");
 		boolean uploaded = status.equals("ACTIVE") || status.equals("WITHDRAWN");
 		long artworkId = jdbc.sql("""
 				INSERT INTO artworks (creator_id, title, status, hidden, hidden_at, image_object_key,
 				                      image_content_type, image_size_bytes, image_width, image_height, image_sha256_hash,
-				                      upload_expires_at, upload_completed_at)
+				                      upload_expires_at, upload_completed_at, origin)
 				VALUES (:creatorId, :title, :status, :hidden,
 				        CASE WHEN :hidden THEN CURRENT_TIMESTAMP ELSE NULL END,
 				        :objectKey,
@@ -48,7 +55,8 @@ final class EvaluationFixtures {
 				        CASE WHEN :uploaded THEN 1024 ELSE NULL END,
 				        CASE WHEN :uploaded THEN :sha ELSE NULL END,
 				        CURRENT_TIMESTAMP + INTERVAL '15 minutes',
-				        CASE WHEN :uploaded THEN CURRENT_TIMESTAMP ELSE NULL END)
+				        CASE WHEN :uploaded THEN CURRENT_TIMESTAMP ELSE NULL END,
+				        'UPLOADED')
 				RETURNING id
 				""")
 				.param("creatorId", creatorId)
