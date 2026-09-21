@@ -66,8 +66,7 @@
 /api/studio/works/{}/submit
 
 # ── 그 밖 ──
-# 월간 작품은 2026-09-21 에 들어왔다(#167). 창작자 쪽은 아직이다
-/api/rankings/monthly/creators
+# 월간 작품·창작자 둘 다 2026-09-21 에 들어왔다(#167). 이 줄은 지웠다
 /api/verify/seasons
 # 로컬 로그인용. 배포 스택은 OAuth 만 쓴다(/api/auth/local/login 은 @Profile local)
 /api/auth/login

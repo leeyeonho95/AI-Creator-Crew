@@ -140,6 +140,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 스타일별 창작자 랭킹. 상위 3작 평균, 숨긴 작품도 점수에 포함 |
 | 구현 | GET | `/api/rankings/monthly/works` | 공개 | 스타일별 **월별** 작품 랭킹. 그 달 경기만으로 1000부터 다시 계산한 Elo |
+| 구현 | GET | `/api/rankings/monthly/creators` | 공개 | 같은 규칙의 창작자 월별 랭킹. 상위 3작 평균 |
 | 구현 | GET | `/api/rankings/me` | USER | 내 최고 작품 순위와 남은 경기 수. `delta`는 커밋 8까지 null |
 | 구현 | GET | `/api/play/availability` | USER | 스타일별 후보 수와 투표 가능 여부 |
 | 구현 | GET | `/api/play/today` | USER | 오늘(KST) 저장된 투표 수와 토큰 현황 |

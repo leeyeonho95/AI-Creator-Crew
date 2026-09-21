@@ -164,6 +164,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/users/me/works` | USER | `tab=submitted\|archive`, `page`(1부터), `size`(기본 10·최대 50), `filter`, `style` |
 | 구현 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 본인 `ACTIVE` 작품 숨김/재공개 |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |
+| 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 온체인 등록 내역. `txHash`·`contractAddress`·`blockNumber`·확정 수 |
 | 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 AI 분석 job 상태, 적용 태그, 재시도 가능 여부 |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최종 실패 Job에 새 revision 생성. `202` 반환 |
 
@@ -186,6 +187,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹(20경기↑), cursor |
 | 구현 | GET | `/api/rankings/creators` | 공개 | 상위 3작 평균 |
 | 구현 | GET | `/api/rankings/monthly/works` | 공개 | `style`, `month`(생략 시 이번 달), `cursor`, `limit`. **그 달 경기만으로 1000부터 다시 계산한 Elo** |
+| 구현 | GET | `/api/rankings/monthly/creators` | 공개 | 같은 규칙의 창작자 월별 랭킹. 상위 3작 평균 |
 | 구현 | GET | `/api/rankings/me` | USER | 내 최고 작품 순위와 남은 경기 수 |
 | 예정 | POST | `/api/games/sets` · `/{setId}/answers` · `/{setId}/finish` | USER + CSRF | 안목 게임 |
 | 예정 | GET | `/api/seasons` · `/api/seasons/{id}` · `/{id}/rankings` | 공개 | 시즌·확정 순위 |
@@ -201,7 +203,7 @@ DAILY_REWARD_CAP_EXCEEDED | REWARD_FAILED | REWARD_STATUS_UNKNOWN | null`이며,
 `rankings/monthly/works`는 누적 랭킹과 **세는 값이 다르다.** 저장된 Rating을 읽지 않고
 그 달 경기를 재생해 1000부터 다시 계산한다 — 체인에 봉인되는 `rankingHash`와 같은 규칙이다.
 응답에 `month`와 `ongoing`(진행 중인 달인지)이 함께 온다.
-**창작자 월별(`/rankings/monthly/creators`)은 아직 없다** — FE는 이미 부르고 있다(§7.3).
+창작자 월별도 같은 규칙으로 들어왔다(#167).
 
 ### 3.5 AI Studio (이미지 생성)
 
@@ -680,7 +682,8 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 > **이 표는 손으로 관리하지 않는다.** `06_Infra/scripts/check-contracts.sh` ⑥이 매 빌드마다
 > FE의 `request()` 경로와 BE의 `@*Mapping`을 대조한다. 기준 목록은
 > `06_Infra/api-contract-baseline.txt`이고, 거기 없는 어긋남이 새로 생기면 배포가 막힌다.
-> 2026-09-21 기준 **관리자 제외 25종**이 미구현이다.
+> 2026-09-21 기준 **관리자 제외 23종**이 미구현이다
+> (`monthly/creators`·`studio/creations` 가 닫혔다).
 
 | FE가 부르는 경로 | BE 계약 | 판정 |
 | --- | --- | --- |
@@ -703,7 +706,47 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 `/rankings/{works,creators,me}`, `/rankings/monthly/works`,
 `/studio/models`, `/studio/generate`, `/studio/jobs/{id}`, `/auth/logout`.
 
-### 7.4 규칙은 지켜지고 있는 것
+### 7.4 화면별 적용 현황 (2026-09-21)
+
+페이지가 실제로 부르는 훅을 따라가 대조한 결과다. **디렉터리 단위로 세면 과대 집계된다** —
+`features/account` 를 임포트했다고 그 안의 모든 호출을 쓰는 것이 아니다.
+
+**동작하는 화면 (13)**
+
+| 화면 | 쓰는 API |
+| --- | --- |
+| 랜딩 | `/play/demo` · `/rankings/works` |
+| 갤러리 · 작품 상세 | `/works` · `/works/{id}` · `/styles` · `/tags/suggest` |
+| 투표 (시작·진행·완료) | `/play/availability` · `/today` · `/start` · `/{id}/next` · `/{id}/pick` · `/{id}/finish` |
+| 랭킹 4종 | `/rankings/works` · `/creators` · `/monthly/works` · `/monthly/creators` |
+| 스튜디오 생성 | `/studio/models` · `/generate` · `/jobs/{id}` |
+| 스튜디오 결과 · 업로드 | `/studio/creations` |
+| 검증 상세 | **백엔드를 거치지 않는다.** viem 으로 체인을 직접 읽는다 |
+
+**막힌 화면 (17)**
+
+| 화면 | 없는 API | 비고 |
+| --- | --- | --- |
+| 내 프로필 | `/me/profile` | §7.3 |
+| 토큰 내역 | `/me/wallet` | 원장 설계 미정 |
+| 내 정보 | `/me/settings` | `/users/me` 는 된다 |
+| 공개 프로필 | `/users/{handle}` | |
+| 내 작품 | `/users/me/works/{id}/report` · `/studio/works/{id}/submit` | 목록·숨김은 된다 |
+| 작품 리포트 | `/users/me/works/{id}/report` | |
+| 업로드 확인 | `/studio/classify` · `/works/{id}/classification` · `/submit` | 작품 조회는 된다 |
+| 멘토링 6종 | `/mentors` · `/mentorings/**` | 테이블 없음 |
+| 게임 2종 | `/game/{kind}/start` · `/quiz` · `/answer` | 테이블 없음 |
+| 검증 목록 | `/verify/seasons` | |
+| 가입 | `/auth/signup` | |
+| 로그인 | `/auth/login` | **OAuth 는 된다** — 아래 참조 |
+| 관리자 4종 | `/admin/**` | 데모 범위 밖 |
+
+> **로그인 화면은 실제로 동작한다.** 막힌 `/auth/login` 은 ID/PW 양식 쪽이고,
+> OAuth 는 `request()` 가 아니라 `window.location.assign(`${API_BASE}/auth/{provider}/login`)`
+> 으로 브라우저를 직접 보낸다(`features/account/api/auth.ts:56`). 그래서 이 대조표에는
+> 안 잡히지만 실제로는 통한다.
+
+### 7.5 규칙은 지켜지고 있는 것
 
 - 외부 업무 API는 모두 `/api` prefix이고 `/api/v1`을 쓰지 않는다.
 - 성공 envelope `{data}`와 오류 최상위 `{code, message, traceId, fields, details}`가 코드·문서·FE 클라이언트에서 일치한다.
