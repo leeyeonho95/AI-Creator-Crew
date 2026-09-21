@@ -19,7 +19,11 @@ public record BlockchainProperties(
 	public record Contracts(String crewTokenAddress, String workRegistryAddress) {
 	}
 
-	public record WorkRegistration(boolean enabled) {
+	public record WorkRegistration(
+			boolean enabled,
+			Duration submissionDelay,
+			int submissionBatchSize
+	) {
 	}
 
 	public record Listener(

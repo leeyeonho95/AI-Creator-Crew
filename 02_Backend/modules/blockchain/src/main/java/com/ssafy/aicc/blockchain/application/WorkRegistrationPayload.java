@@ -65,6 +65,22 @@ record WorkRegistrationPayload(
 		return expected;
 	}
 
+	static WorkRegistrationPayload verify(BlockchainRequest request) {
+		String[] values = request.getCanonicalPayload().split("\\|", 9);
+		if (values.length != 9
+				|| !BlockchainRequestType.WORK_REGISTRATION.name().equals(values[0])
+				|| !PAYLOAD_VERSION.equals(values[1])) {
+			throw new BlockchainIdempotencyConflictException();
+		}
+		try {
+			return verify(request, new WorkRegistrationCommand(
+					Long.parseLong(values[2]), Integer.parseInt(values[3]), values[4], values[5],
+					values[6], values[7], values[8]));
+		} catch (IllegalArgumentException exception) {
+			throw new BlockchainIdempotencyConflictException();
+		}
+	}
+
 	private static String normalizeHash(String value, String field) {
 		String normalized = value == null ? "" : value.toLowerCase(Locale.ROOT);
 		if (!HASH.matcher(normalized).matches()) {

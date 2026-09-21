@@ -101,6 +101,12 @@ public class BlockchainClientConfiguration {
 			throw new IllegalStateException(
 					"CONTRACT_WORK_ADDRESS must be an Ethereum address when work registration is enabled");
 		}
+		validatePositiveDuration(
+				properties.workRegistration().submissionDelay(),
+				"WORK_REGISTRATION_SUBMISSION_DELAY");
+		if (properties.workRegistration().submissionBatchSize() <= 0) {
+			throw new IllegalStateException("WORK_REGISTRATION_SUBMISSION_BATCH_SIZE must be greater than zero");
+		}
 	}
 
 	private static void validatePolling(BlockchainProperties properties) {

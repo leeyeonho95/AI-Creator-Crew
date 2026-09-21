@@ -619,6 +619,8 @@ ORDER BY attempt_no;
 ```text
 BLOCKCHAIN_ENABLED=false
 WORK_REGISTRATION_ENABLED=false
+WORK_REGISTRATION_SUBMISSION_DELAY=5s
+WORK_REGISTRATION_SUBMISSION_BATCH_SIZE=10
 CONTRACT_WORK_ADDRESS=
 MINIO_BUCKET=aicc-artworks
 ```
@@ -681,6 +683,15 @@ Request를 만들지 않는다.
 - Work 전용 submission service와 worker
 - 202, 4xx, 409, 503, timeout 상태 처리
 
+구현 완료. `REQUESTED` Work registration Request를 제한된 batch로 조회한 뒤 DB 잠금 안에서
+Attempt를 만들고 제출 상태를 선점한다. Listener의 202 응답은 `SUBMITTED`, 명확한 영구 오류는
+`REJECTED`, timeout과 일시적인 서버 오류처럼 처리 결과를 확정할 수 없는 경우는 `UNKNOWN`으로
+기록한다. `UNKNOWN`은 이미 체인에 제출됐을 가능성이 있으므로 자동 재전송하지 않는다.
+
+제출 worker는 `BLOCKCHAIN_ENABLED=true`와 `WORK_REGISTRATION_ENABLED=true`일 때만 동작한다.
+`WORK_REGISTRATION_SUBMISSION_DELAY`와 `WORK_REGISTRATION_SUBMISSION_BATCH_SIZE`로 실행 간격과
+한 번에 처리할 요청 수를 제한한다. receipt와 event 확정은 다음 단위다.
+
 수동 확인: Listener 연결 환경에서 `txHash`, Request와 Attempt 상태 확인.
 
 ### 단위 5 — receipt event 확정
@@ -723,13 +734,13 @@ Request를 만들지 않는다.
 
 - [x] 최신 AI Job이 실제 결과로 moderation allow를 확정하고 AI 대표 스타일을 적용한 작품만 등록 대상이 된다.
 - [x] 일반 업로드와 Studio 생성 작품 모두 최초 AI 분석 Job과 명시적인 origin을 가진다.
-- [ ] 등록 대상 작품만 Work registration Request를 만들 수 있다.
-- [ ] 창작자 지갑이 없으면 0 주소 등록 또는 작품 업로드 롤백이 발생하지 않는다.
-- [ ] 원본 파일 bytes의 Ethereum Keccak-256이 contentHash로 사용된다.
-- [ ] 등록 당시 canonical metadata bytes와 metadataHash를 재현할 수 있다.
-- [ ] 같은 작품의 동시·반복 요청이 하나의 논리 Request로 수렴한다.
-- [ ] Listener 202를 최종 성공으로 처리하지 않는다.
-- [ ] timeout 결과를 `UNKNOWN`으로 보존하고 자동 중복 전송하지 않는다.
+- [x] 등록 대상 작품만 Work registration Request를 만들 수 있다.
+- [x] 창작자 지갑이 없으면 0 주소 등록 또는 작품 업로드 롤백이 발생하지 않는다.
+- [x] 원본 파일 bytes의 Ethereum Keccak-256이 contentHash로 사용된다.
+- [x] 등록 당시 canonical metadata bytes와 metadataHash를 재현할 수 있다.
+- [x] 같은 작품의 동시·반복 요청이 하나의 논리 Request로 수렴한다.
+- [x] Listener 202를 최종 성공으로 처리하지 않는다.
+- [x] timeout 결과를 `UNKNOWN`으로 보존하고 자동 중복 전송하지 않는다.
 - [ ] receipt의 `to` 주소가 WorkRegistry 주소인지 검증한다.
 - [ ] `WorkRegistered` event의 workId, styleId, creatorAddress를 요청과 대조한다.
 - [ ] 컨트랙트 workId가 `artworks.onchain_work_id`에 저장되고 receipt 확정 반영 시각이 `onchain_confirmed_at`에 저장된다.
