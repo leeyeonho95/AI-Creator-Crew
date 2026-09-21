@@ -1041,7 +1041,7 @@ export const MentorCardSchema = z.object({
 })
 export type MentorCard = z.infer<typeof MentorCardSchema>
 
-export const MentorSortSchema = z.enum(['rating', 'response', 'price'])
+export const MentorSortSchema = z.enum(['rating', 'response'])
 export type MentorSort = z.infer<typeof MentorSortSchema>
 
 /** GET /api/mentors?style=…&sort=… — SC-18 */

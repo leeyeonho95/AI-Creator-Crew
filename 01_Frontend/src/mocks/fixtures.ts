@@ -1824,7 +1824,7 @@ function mentorCardOf(handle: string) {
   }
 }
 
-export function mentorList(styleId: string | null, sort: 'rating' | 'response' | 'price') {
+export function mentorList(styleId: string | null, sort: 'rating' | 'response') {
   // 나 자신은 목록에 없다. 자기한테 물어볼 수는 없다
   let cards = mentorHandles()
     .filter((h) => h !== MY_HANDLE)
@@ -1838,7 +1838,6 @@ export function mentorList(styleId: string | null, sort: 'rating' | 'response' |
       score(b.handle) - score(a.handle),
     response: (a: (typeof cards)[number], b: (typeof cards)[number]) =>
       b.responseRate - a.responseRate,
-    price: (a: (typeof cards)[number], b: (typeof cards)[number]) => a.price - b.price,
   }[sort]
 
   const sorted = [...cards].sort(by)
