@@ -57,6 +57,9 @@ def moderate(data: bytes) -> Moderation:
     (AWS Rekognition 을 쓰려던 계획은 폐기했다 — VLM 단계형으로 충분했고
      외부 의존과 비용이 줄었다.)
     """
+    if config.MOD_FALLBACK == "allow":
+        return Moderation(status="ok", decision="allow",
+                          error="no moderator in this engine (MOD_FALLBACK=allow)")
     return Moderation(status="failed", decision="review",
                       error="no moderator in this engine (use engine=hybrid)")
 

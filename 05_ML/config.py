@@ -46,6 +46,13 @@ OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
 VLM_MODEL = os.getenv("VLM_MODEL", "qwen2.5vl:7b")
 VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 
+# 판정기 없는 엔진(clip)에서 무엇으로 볼지 — review | allow.
+#
+# 기본은 review 다. 지금까지의 동작 그대로다.
+# allow 는 **유해 검사를 건너뛴다는 뜻**이라 dev 에서만 켠다
+# (06_Infra/docker-compose.dev.yml). VLM 이 올라가면 이 분기는 타지 않는다.
+MOD_FALLBACK = os.getenv("MOD_FALLBACK", "review")
+
 # 엔진 기본값 — clip | hybrid | vlm. 요청이 ?engine= 으로 덮을 수 있다.
 #
 # ⚠️ **clip 이 기본이다.** hybrid 는 ollama 에 VLM 이 떠 있어야 하는데 ml 컨테이너에는
