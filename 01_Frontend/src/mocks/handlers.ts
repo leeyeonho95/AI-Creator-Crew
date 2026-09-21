@@ -164,7 +164,10 @@ let mockWalletAddress: string | null = null
 
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
-  id: '1',
+  /* **작품의 `creator.userId` 와 같아야 한다.** `'1'` 로 두고 있었는데 목의
+     작품은 전부 `creator5` 가 그린 것이라, 공개 프로필을 `userId` 로 열면
+     내 프로필만 「없는 사용자」가 됐다. 목에서는 id 와 handle 이 같은 값이다 */
+  id: MY_HANDLE,
   // 로그인한 사람은 MY_HANDLE 한 명이다. 네브바는 「도시산책」인데 내 프로필은
   // 「레인」이면 같은 화면 안에서 사람이 둘이 된다
   handle: MY_HANDLE,
@@ -1099,8 +1102,8 @@ export const handlers = [
   }),
 
   /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
-  http.get(url('/users/:handle'), async ({ params }) => {
-    const p = publicProfile(String(params['handle']))
+  http.get(url('/users/:userId'), async ({ params }) => {
+    const p = publicProfile(String(params['userId']))
     await delay(180)
     return p
       ? HttpResponse.json(p)

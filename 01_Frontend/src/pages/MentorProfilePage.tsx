@@ -80,7 +80,7 @@ export default function MentorProfilePage() {
 
           <div className="space-y-2 border-t border-line pt-4">
             <p className="font-mono text-2xl tabular-nums text-ink">{m.price} T</p>
-            <Link to={to.mentorAsk(m.handle)} className="block">
+            <Link to={to.mentorAsk(m.userId)} className="block">
               <Button block disabled={!m.acceptingToday}>
                 {m.acceptingToday ? '멘토링 요청' : '오늘 마감'}
               </Button>
@@ -102,7 +102,7 @@ export default function MentorProfilePage() {
           </dl>
 
           <Link
-            to={to.publicProfile(m.handle)}
+            to={to.publicProfile(m.userId)}
             className="block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
           >
             작품 전체 보기
