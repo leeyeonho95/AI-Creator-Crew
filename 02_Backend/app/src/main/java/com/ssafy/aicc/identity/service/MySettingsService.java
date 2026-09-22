@@ -54,6 +54,16 @@ public class MySettingsService {
 		return toView(userId, settingsQuery.find(userId));
 	}
 
+	/**
+	 * 프로필 사진을 지운다. 수정과 마찬가지로 <b>다시 읽어서</b> 돌려준다 —
+	 * 화면이 응답 전체를 캐시에 덮어쓴다.
+	 */
+	@Transactional
+	public MySettingsView clearProfileImage(long userId) {
+		settingsQuery.clearProfileImage(userId);
+		return toView(userId, settingsQuery.find(userId));
+	}
+
 	private MySettingsView toView(long userId, MySettingsQuery.Settings settings) {
 		return new MySettingsView(
 				settings.nickname(),

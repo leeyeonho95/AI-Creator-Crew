@@ -14,6 +14,19 @@ public interface MySettingsQuery {
 	/** null 인 칸은 건드리지 않는다. 화면이 바뀐 것만 보내기 때문이다(`Partial<Settings>`). */
 	void update(long userId, Patch patch);
 
+	/**
+	 * 프로필 사진을 지운다.
+	 *
+	 * <p><b>{@link Patch} 로는 못 한다.</b> 거기서 null 은 「안 바꾼다」는 뜻이라 「비운다」를
+	 * 표현할 칸이 없다. 화면이 스위치 하나만 바꿔 보내도 {@code profileImage} 는 늘 null 로
+	 * 들어오므로, 그걸 「지우기」로 읽으면 <b>토글을 누를 때마다 사진이 날아간다.</b>
+	 *
+	 * <p>Jackson 으로는 「키 없음」과 「명시적 null」을 가를 수 없다 — {@code Optional} 도 둘 다
+	 * {@code Optional.empty()} 로 준다. 그래서 지우기는 제 엔드포인트를 갖는다
+	 * ({@code DELETE /api/users/me/profile-image}). 올리기가 같은 자리에 POST 로 붙는다.
+	 */
+	void clearProfileImage(long userId);
+
 	record Settings(
 			String nickname,
 			String handle,
