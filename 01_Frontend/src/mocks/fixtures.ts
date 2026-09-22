@@ -1445,14 +1445,15 @@ const LEDGER_KINDS = [
 
 export const ledger = (() => {
   const rows = []
-  let balance = 100
+  let balance = 40
   rows.push({
     id: 'L0',
     reason: 'SIGNUP' as const,
-    amount: 100,
+    amount: 40,
     balanceAfter: balance,
     at: new Date(Date.UTC(2026, 6, 12, 2, 0)).toISOString(),
-    txHash: null,
+    // 가입 시점이 아니라 지갑 연결 뒤 온체인 지급이 확정된 시각의 기록이다.
+    txHash: `0x${'40'.padStart(64, '0')}`,
   })
 
   for (let i = 0; i < 46; i++) {
@@ -1466,6 +1467,21 @@ export const ledger = (() => {
       at: new Date(Date.UTC(2026, 6, 13 + Math.floor(i / 2), 3 + (i % 12), 0)).toISOString(),
       // 지갑 연결 전 적립분은 오프체인 원장에만 있다. 블록체인 협의 B-2
       txHash: i < 6 ? null : `0x${(0xa1b2c3 + i * 7919).toString(16).padStart(64, '0')}`,
+    })
+  }
+
+  /* 가입 보상을 100 → 40 으로 바로잡아도 오래 활동한 목 계정의 현재 잔액까지
+     60 줄어들면 220 T 멘토링 시나리오가 막힌다. 가입 보상으로 메우지 않고,
+     실제 규칙인 10쌍 완주 × 2 T 세 번으로 번 내역을 둔다. */
+  for (let i = 0; i < 3; i++) {
+    balance += 20
+    rows.push({
+      id: `L${47 + i}`,
+      reason: 'VOTE_SESSION' as const,
+      amount: 20,
+      balanceAfter: balance,
+      at: new Date(Date.UTC(2026, 7, 6 + i, 3, 0)).toISOString(),
+      txHash: `0x${(0xb1c2d3 + i * 7919).toString(16).padStart(64, '0')}`,
     })
   }
   // 최근 것이 위로
