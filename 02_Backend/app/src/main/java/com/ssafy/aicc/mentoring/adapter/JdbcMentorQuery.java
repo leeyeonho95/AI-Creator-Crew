@@ -1,0 +1,250 @@
+package com.ssafy.aicc.mentoring.adapter;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
+import com.ssafy.aicc.mentoring.service.MentorQuery;
+
+@Component
+class JdbcMentorQuery implements MentorQuery {
+
+	/** 멘토가 한도를 안 정했을 때. 기술 스펙 0장 확정값(범위 1~10). */
+	private static final int DEFAULT_DAILY_LIMIT = 3;
+
+	/** 랭킹 자격. <b>숫자를 여기 적지 않는다</b> — 창작자 랭킹과 한쪽만 바뀌면 순위가 갈린다. */
+	private static final int MIN_MATCHES = RatingDisclosure.RANK_ELIGIBLE_FROM;
+	private static final int TOP_WORKS = 3;
+
+	/**
+	 * 멘토 카드의 뼈대.
+	 *
+	 * <p>응답 지표를 스칼라 서브쿼리로 뽑는다. JOIN 으로 묶으면 <b>투표 수 × 요청 수가
+	 * 곱해져</b> 같은 행을 여러 번 센다({@code JdbcMyProfileQuery} 에서 겪은 것과 같다).
+	 *
+	 * <p>「내가 뽑은 횟수」는 보는 사람마다 다르다. 그래서 캐시가 안 되고 매번 센다 —
+	 * {@code votes.selected_artwork_id} 로 그 창작자의 작품을 몇 번 골랐는지다.
+	 */
+	private static final String CARDS = """
+			SELECT u.id                                  AS user_id,
+			       u.handle                              AS handle,
+			       u.nickname                            AS nickname,
+			       u.profile_image                       AS profile_image,
+			       COALESCE(u.mentor_price, 0)           AS price,
+			       COALESCE(u.mentor_daily_limit, :defaultLimit) AS daily_limit,
+			       (SELECT count(*) FROM mentoring_threads t
+			         WHERE t.mentor_id = u.id AND t.asked_at >= :since)          AS today_count,
+			       (SELECT count(*) FROM mentoring_threads t
+			         WHERE t.mentor_id = u.id
+			           AND t.status IN ('ACCEPTED', 'ANSWERED', 'DECLINED'))     AS responded_count,
+			       (SELECT count(*) FROM mentoring_threads t
+			         WHERE t.mentor_id = u.id AND t.status = 'EXPIRED')          AS ignored_count,
+			       (SELECT count(*) FROM mentoring_threads t
+			         WHERE t.mentor_id = u.id AND t.status = 'ANSWERED')         AS answered_count,
+			       (SELECT avg(EXTRACT(EPOCH FROM (
+			                  LEAST(COALESCE(t.responded_at, t.answered_at),
+			                        COALESCE(t.answered_at, t.responded_at)) - t.asked_at)) / 3600.0)
+			          FROM mentoring_threads t
+			         WHERE t.mentor_id = u.id
+			           AND (t.responded_at IS NOT NULL OR t.answered_at IS NOT NULL)) AS response_hours,
+			       (SELECT count(*) FROM votes v
+			          JOIN artworks picked ON picked.id = v.selected_artwork_id
+			         WHERE v.voter_id = :viewerId AND picked.creator_id = u.id)  AS picked_by_me
+			  FROM users u
+			 WHERE u.is_mentor = true
+			   AND u.status = 'ACTIVE'
+			   AND u.id <> :viewerId
+			""";
+
+	/**
+	 * 화풍별 성적. 창작자 랭킹(RTG-05)과 <b>같은 규칙</b>이다 — 다르면 프로필의 티어와
+	 * 랭킹 화면의 티어가 갈린다.
+	 */
+	private static final String STANDINGS = """
+			WITH eligible AS (
+			    SELECT primary_style.tag_id AS style_id,
+			           artwork.creator_id,
+			           rating.rating_milli,
+			           ROW_NUMBER() OVER (
+			               PARTITION BY artwork.creator_id, primary_style.tag_id
+			               ORDER BY rating.rating_milli DESC, rating.artwork_id ASC
+			           ) AS rating_rank
+			      FROM artwork_ratings rating
+			      JOIN artworks artwork
+			        ON artwork.id = rating.artwork_id
+			       AND artwork.status = 'ACTIVE'
+			      JOIN artwork_tags primary_style
+			        ON primary_style.artwork_id = artwork.id
+			       AND primary_style.primary_style = true
+			     WHERE rating.comparison_count >= :minMatches
+			       AND artwork.creator_id IN (:mentorIds)
+			)
+			SELECT creator_id,
+			       style_id,
+			       CAST(SUM(rating_milli) AS bigint) / CAST(:topWorks AS bigint) AS score_milli,
+			       COUNT(*) AS works
+			  FROM eligible
+			 WHERE rating_rank <= :topWorks
+			 GROUP BY creator_id, style_id
+			HAVING COUNT(*) = :topWorks
+			 ORDER BY score_milli DESC
+			""";
+
+	/** 대표작. 숨긴 작품은 안 내보낸다 — 남에게 보이는 자리다. */
+	private static final String TOP_WORKS_SQL = """
+			SELECT creator_id, artwork_id, object_key, style_id, rating_milli
+			  FROM (
+			    SELECT artwork.creator_id                AS creator_id,
+			           artwork.id                        AS artwork_id,
+			           COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
+			           primary_style.tag_id              AS style_id,
+			           COALESCE(rating.rating_milli, 0)  AS rating_milli,
+			           ROW_NUMBER() OVER (
+			               PARTITION BY artwork.creator_id
+			               ORDER BY COALESCE(rating.rating_milli, 0) DESC, artwork.id ASC
+			           ) AS seat
+			      FROM artworks artwork
+			      JOIN artwork_tags primary_style
+			        ON primary_style.artwork_id = artwork.id
+			       AND primary_style.primary_style = true
+			      LEFT JOIN artwork_ratings rating ON rating.artwork_id = artwork.id
+			     WHERE artwork.creator_id IN (:mentorIds)
+			       AND artwork.status = 'ACTIVE'
+			       AND artwork.hidden = false
+			  ) ranked
+			 WHERE seat <= :perMentor
+			 ORDER BY creator_id, seat
+			""";
+
+	/** 공개에 동의한 답변만. 동의 안 한 대화를 미리보기로 내보내면 안 된다. */
+	private static final String ARCHIVED_ANSWERS = """
+			SELECT t.id AS thread_id, t.style_tag_id AS style_id, t.question AS question,
+			       t.answer_text AS answer_text, t.helpful AS helpful, t.answered_at AS answered_at
+			  FROM mentoring_threads t
+			 WHERE t.mentor_id = :mentorId
+			   AND t.archived = true
+			   AND t.answer_text IS NOT NULL
+			 ORDER BY t.answered_at DESC
+			 LIMIT :limit
+			""";
+
+	private final JdbcClient jdbcClient;
+
+	JdbcMentorQuery(JdbcClient jdbcClient) {
+		this.jdbcClient = jdbcClient;
+	}
+
+	@Override
+	public List<Card> cards(long viewerId, Long styleTagId) {
+		/* 화풍으로 거를 때는 그 화풍에 자격이 있는 사람만 남긴다. 「가르칠 수 있는 화풍」이
+		   곧 성적이 있는 화풍이다 - 자격 없는 화풍으로 멘토를 하겠다는 것은 막는다 */
+		String sql = CARDS + (styleTagId == null ? "" : """
+				   AND EXISTS (
+				     SELECT 1 FROM artworks a
+				      JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
+				      JOIN artwork_ratings r ON r.artwork_id = a.id
+				     WHERE a.creator_id = u.id AND a.status = 'ACTIVE'
+				       AND s.tag_id = :styleTagId AND r.comparison_count >= :minMatches)
+				""");
+		var spec = jdbcClient.sql(sql)
+				.param("viewerId", viewerId)
+				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
+				.param("since", startOfToday());
+		if (styleTagId != null) {
+			spec = spec.param("styleTagId", styleTagId).param("minMatches", MIN_MATCHES);
+		}
+		return spec.query(JdbcMentorQuery::toCard).list();
+	}
+
+	@Override
+	public Optional<Card> card(long viewerId, long mentorId) {
+		return jdbcClient.sql(CARDS + " AND u.id = :mentorId")
+				.param("viewerId", viewerId)
+				.param("mentorId", mentorId)
+				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
+				.param("since", startOfToday())
+				.query(JdbcMentorQuery::toCard)
+				.optional();
+	}
+
+	@Override
+	public List<Standing> standings(List<Long> mentorIds) {
+		if (mentorIds.isEmpty()) {
+			return List.of();
+		}
+		return jdbcClient.sql(STANDINGS)
+				.param("mentorIds", mentorIds)
+				.param("minMatches", MIN_MATCHES)
+				.param("topWorks", TOP_WORKS)
+				.query((resultSet, rowNumber) -> new Standing(
+						resultSet.getLong("creator_id"),
+						String.valueOf(resultSet.getLong("style_id")),
+						resultSet.getLong("score_milli"),
+						resultSet.getLong("works")))
+				.list();
+	}
+
+	@Override
+	public List<Work> topWorks(List<Long> mentorIds, int perMentor) {
+		if (mentorIds.isEmpty()) {
+			return List.of();
+		}
+		return jdbcClient.sql(TOP_WORKS_SQL)
+				.param("mentorIds", mentorIds)
+				.param("perMentor", perMentor)
+				.query((resultSet, rowNumber) -> new Work(
+						resultSet.getLong("creator_id"),
+						resultSet.getLong("artwork_id"),
+						resultSet.getString("object_key"),
+						String.valueOf(resultSet.getLong("style_id")),
+						resultSet.getLong("rating_milli")))
+				.list();
+	}
+
+	@Override
+	public List<AnswerPreview> archivedAnswers(long mentorId, int limit) {
+		return jdbcClient.sql(ARCHIVED_ANSWERS)
+				.param("mentorId", mentorId)
+				.param("limit", limit)
+				.query((resultSet, rowNumber) -> {
+					String text = resultSet.getString("answer_text");
+					OffsetDateTime at = resultSet.getObject("answered_at", OffsetDateTime.class);
+					return new AnswerPreview(
+							resultSet.getLong("thread_id"),
+							String.valueOf(resultSet.getLong("style_id")),
+							resultSet.getString("question"),
+							// 미리보기다. 전문을 주면 열람료를 낼 이유가 없어진다
+							text.length() <= 120 ? text : text.substring(0, 120) + "…",
+							resultSet.getObject("helpful", Boolean.class),
+							at == null ? null : at.toInstant());
+				})
+				.list();
+	}
+
+	private static Card toCard(ResultSet resultSet, int rowNumber) throws SQLException {
+		return new Card(
+				resultSet.getLong("user_id"),
+				resultSet.getString("handle"),
+				resultSet.getString("nickname"),
+				resultSet.getString("profile_image"),
+				resultSet.getInt("price"),
+				resultSet.getInt("daily_limit"),
+				resultSet.getLong("today_count"),
+				resultSet.getLong("responded_count"),
+				resultSet.getLong("ignored_count"),
+				resultSet.getLong("answered_count"),
+				resultSet.getObject("response_hours", Double.class),
+				resultSet.getLong("picked_by_me"));
+	}
+
+	private static OffsetDateTime startOfToday() {
+		OffsetDateTime now = OffsetDateTime.now();
+		return now.toLocalDate().atStartOfDay().atOffset(now.getOffset());
+	}
+}
