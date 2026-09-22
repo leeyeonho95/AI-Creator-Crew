@@ -135,7 +135,17 @@ export default function MentorProfilePage() {
 
         <div className="space-y-6">
           <Section title="대표작" hint="가르치는 스타일에서만 고릅니다">
-            <WorkSlider works={m.bestWorks} styleName={styleName} label="대표작" />
+            {/* **자격과 대표작은 따로 논다.** 자격은 창작자 랭킹과 같은 규칙이라 숨긴
+                작품도 세지만(RTG-05), 남에게 보여주는 자리에는 숨긴 것을 걸 수 없다.
+                그래서 「3작」이라고 적힌 사람의 대표작이 비어 있을 수 있다 —
+                제목만 남겨 두면 안 뜬 것처럼 보인다 */}
+            {m.bestWorks.length === 0 ? (
+              <p className="text-sm text-mute">
+                공개된 대표작이 없습니다. 자격에 든 작품을 멘토가 숨겨 두었습니다
+              </p>
+            ) : (
+              <WorkSlider works={m.bestWorks} styleName={styleName} label="대표작" />
+            )}
           </Section>
 
           <Section

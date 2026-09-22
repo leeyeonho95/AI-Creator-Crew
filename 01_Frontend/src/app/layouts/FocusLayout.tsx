@@ -41,11 +41,12 @@ export function FocusLayout() {
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* 얇게 간다. 여기서 높이를 쓰면 그만큼 그림이 작아진다.
-          다만 **줄일 것은 헤더지 로고가 아니다.** 로고를 h-4(16px)로 뒀더니
-          692×322 원본이 34px 폭으로 찍혀 깨진 것처럼 보였다. 헤더가 이미
-          48px 로 고정이라 그 안에서 로고를 키워도 그림은 한 픽셀도 안 줄어든다 */}
-      <header className="flex h-12 shrink-0 items-center px-6">
+      {/* **머리 줄을 네브바와 같은 치수로 둔다.** 몰입 화면이라고 얇게 잡았더니
+          (헤더 48px · 로고 28px) 다른 지면에서 오던 사람 눈에 로고만 쪼그라든
+          것으로 보였다. 높이도 로고도 `ServiceLayout` 과 같은 값을 쓴다 —
+          `--h-nav`(64px)와 h-12(48px). 16px 더 쓰는 값으로 「같은 서비스의
+          같은 머리 줄」이 된다 */}
+      <header className="flex h-[var(--h-nav)] shrink-0 items-center px-6">
         <NavLink
           to={PATH.GALLERY}
           className="opacity-60 transition hover:opacity-100"
@@ -56,7 +57,7 @@ export function FocusLayout() {
             alt="아크크, 나가기"
             width={692}
             height={322}
-            className="h-7 w-auto select-none"
+            className="h-12 w-auto select-none"
           />
         </NavLink>
 

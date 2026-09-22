@@ -51,9 +51,12 @@ export function ServiceLayout() {
      OAuth 는 리다이렉트라 요청 본문이 없어서 주소를 실어 보낼 수 없다 —
      복귀한 뒤 여기서 따로 보낸다. 팝업은 뜨지 않는다(eth_accounts).
 
-     반환값의 error 를 아직 화면에 안 그린다. 지갑 상태 UI 는
-     features/wallet/ui/WalletStatus.tsx 쪽이라 거기서 받는 게 맞다. */
-  useLinkWallet(me)
+     **실패를 여기서 말한다.** 전에는 반환값을 버리고 「지갑 상태 UI 는
+     WalletStatus 쪽」이라고 미뤄 뒀는데, 그 화면은 사람이 찾아 들어가야 보인다.
+     그동안 메타마스크는 붙었으니 네브바의 연결 권유가 사라지고 — 계정에는 주소가
+     없어서 잔액도 안 뜨고 멘토링도 못 보낸다. **붙은 것처럼 보이는데 안 붙은
+     상태**가 가장 나쁘다. 같은 지갑을 다른 계정이 이미 쓰고 있을 때 늘 이렇게 된다 */
+  const link = useLinkWallet(me)
 
   return (
     <div className="min-h-full">
@@ -116,7 +119,16 @@ export function ServiceLayout() {
                   이건 아직 안 한 일이라, 계정 묶음 뒤에 선을 하나 긋고 뗀다 —
                   앞에 두면 늘 있는 것들 사이에 끼어 같은 무게로 읽힌다 */}
               <span className="hidden h-4 w-px bg-line-2 sm:block" aria-hidden="true" />
-              <WalletConnectNudge />
+              {link.state === 'failed' ? (
+                <span
+                  role="alert"
+                  className="max-w-56 whitespace-normal text-left text-xs leading-snug text-alert"
+                >
+                  {link.error}
+                </span>
+              ) : (
+                <WalletConnectNudge />
+              )}
             </>
           ) : (
             <NavLink
