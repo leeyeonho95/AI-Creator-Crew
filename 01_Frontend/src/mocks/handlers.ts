@@ -652,12 +652,24 @@ export const handlers = [
     return HttpResponse.json(classify(String(params['id'])))
   }),
 
-  /* 파일로 올린 그림의 분류. **서버에 아직 없다** — 목에서만 돈다.
-     확인 화면이 대표 스타일을 적으려면 출품 전에 분류가 나와야 한다 */
+  /* 파일로 올린 그림의 분류. 확인 화면이 대표 스타일을 적으려면 출품 전에 나와야 한다.
+
+     **multipart 다.** 전에는 `{ filename, sizeBytes }` 를 JSON 으로 받았는데, 그건
+     목만 보고 만든 모양이라 바이트가 없었다 — 서버가 붙어도 분류가 될 수 없었다.
+     지금은 `POST /api/studio/classify` 가 파일 파트를 받아 CLIP 으로 돌린다.
+     목도 같은 모양으로 받아야 화면 코드가 양쪽에서 같게 동작한다. */
   http.post(url('/studio/classify'), async ({ request }) => {
-    const body = (await request.json().catch(() => ({}))) as { filename?: string }
+    const form = await request.formData().catch(() => null)
+    const file = form?.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      return HttpResponse.json(
+        { code: 'INVALID_IMAGE', message: '이미지를 올려주세요.' },
+        { status: 400 },
+      )
+    }
+    // 실제 모델은 1~3초다. 그 사이 화면이 「분류하는 중」을 띄우는지 목에서도 보이게 한다.
     await delay(900)
-    return HttpResponse.json(classifyFile(body.filename ?? 'untitled'))
+    return HttpResponse.json(classifyFile(file.name))
   }),
 
   /* 출품. **확인 화면이 적어 보낸 것을 받아 적는다** — 목이 몸통을 버리면

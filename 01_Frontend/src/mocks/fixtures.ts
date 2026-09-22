@@ -503,9 +503,12 @@ export function workDetail(id: string): WorkDetail | null {
  * 바로 올리는 길에는 번호가 아직 없다 — **출품하기 전에 분류가 나와야
  * 대표 스타일을 화면에 적을 수 있다.**
  *
- * ⚠ 서버에 이 API 가 없다. 목에서만 돈다. 파일 이름으로 값을 만들어서
- *   새로고침해도 같은 결과가 나오게 한다 — 누를 때마다 화풍이 바뀌면
- *   「AI 가 정한다」는 말이 거짓말이 된다. BE 요청 건.
+ * 2026-09-22 부터 서버에도 있다 — `POST /api/studio/classify` 가 파일을 받아
+ * CLIP 으로 돌린다. 목은 파일 이름으로 값을 만들어서 새로고침해도 같은 결과가
+ * 나오게 한다 — 누를 때마다 화풍이 바뀌면 「AI 가 정한다」는 말이 거짓말이 된다.
+ *
+ * **styleId 는 숫자 문자열이다**(`/api/styles` 의 id). 서버도 같은 값을 준다 —
+ * 확인 화면이 `Number()` 로 바꿔 `primaryStyleId` 로 보내기 때문이다.
  */
 export function classifyFile(filename: string) {
   let h = 0

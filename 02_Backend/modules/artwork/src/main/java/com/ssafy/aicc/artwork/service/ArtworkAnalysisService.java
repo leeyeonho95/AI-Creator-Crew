@@ -80,21 +80,26 @@ public class ArtworkAnalysisService {
 	}
 
 	private WorkAnalysisResponse response(Artwork artwork, AiAnalysisJob job) {
-		List<WorkAnalysisResponse.AppliedTag> tags = artwork.getStatus() == ArtworkStatus.ACTIVE
-				? artworkTags.findAllByIdArtworkId(artwork.getId()).stream()
-						.map(link -> new WorkAnalysisResponse.AppliedTag(
-								link.getTag().getCode(), link.getTag().getDisplayName(),
-								link.getTag().getCategory().name(), link.isPrimaryStyle()))
-						.sorted(Comparator.comparing(WorkAnalysisResponse.AppliedTag::category)
-								.thenComparing(WorkAnalysisResponse.AppliedTag::code))
-						.toList()
-				: List.of();
+		var links = artwork.getStatus() == ArtworkStatus.ACTIVE
+				? artworkTags.findAllByIdArtworkId(artwork.getId())
+				: List.<com.ssafy.aicc.artwork.domain.ArtworkTag>of();
+		List<WorkAnalysisResponse.AppliedTag> tags = links.stream()
+				.map(link -> new WorkAnalysisResponse.AppliedTag(
+						link.getTag().getCode(), link.getTag().getDisplayName(),
+						link.getTag().getCategory().name(), link.isPrimaryStyle()))
+				.sorted(Comparator.comparing(WorkAnalysisResponse.AppliedTag::category)
+						.thenComparing(WorkAnalysisResponse.AppliedTag::code))
+				.toList();
+		// 코드 -> 숫자 id. classification 이 화면에 줄 styleId 를 만드는 데 쓴다.
+		Map<String, Long> idByCode = links.stream().collect(Collectors.toMap(
+				link -> link.getTag().getCode(), link -> link.getTag().getId(),
+				(first, second) -> first));
 		return new WorkAnalysisResponse(
 				String.valueOf(artwork.getId()), artwork.getStatus().name(), job.getStatus().name(),
 				job.getRevision(), job.getTaggingStatus() == null ? null : job.getTaggingStatus().name(),
 				job.getModerationDecision() == null ? null : job.getModerationDecision().name(),
 				artwork.getStatus() == ArtworkStatus.ANALYSIS_PENDING && job.getStatus() == AiAnalysisJobStatus.FAILED,
-				job.getUpdatedAt(), tags, classification(job, tags));
+				job.getUpdatedAt(), tags, classification(job, tags, idByCode));
 	}
 
 	/**
@@ -109,7 +114,7 @@ public class ArtworkAnalysisService {
 	 * <b>폴링 중인 상태와 모양이 같아도 된다.</b> 끝났는지는 {@code jobStatus} 로 본다.
 	 */
 	private WorkAnalysisResponse.Classification classification(
-			AiAnalysisJob job, List<WorkAnalysisResponse.AppliedTag> tags) {
+			AiAnalysisJob job, List<WorkAnalysisResponse.AppliedTag> tags, Map<String, Long> idByCode) {
 		Map<String, BigDecimal> confidences = jobTags.findAllByAnalysisJobId(job.getId()).stream()
 				.collect(Collectors.toMap(
 						tag -> tag.getTag().getCode(), AiAnalysisJobTag::getConfidence,
@@ -119,14 +124,17 @@ public class ArtworkAnalysisService {
 				.filter(WorkAnalysisResponse.AppliedTag::primaryStyle)
 				.findFirst()
 				.map(tag -> new WorkAnalysisResponse.Classification.StyleGuess(
-						tag.code(),
+						// **숫자 id 다.** 화면은 이 값을 /api/styles 의 id 와 맞춰 이름을 찾고,
+						// 등록할 때 Number() 로 바꿔 primaryStyleId 로 보낸다. 코드(style-1)를
+						// 주면 거기서 NaN 이 되어 "스타일 id 가 숫자가 아니다" 로 죽는다.
+						styleId(idByCode, tag.code()),
 						// 사용자가 직접 고른 대표 화풍은 잡에 없다. 그때는 1.0 - 우리가 아는 한 확실하다.
 						confidences.getOrDefault(tag.code(), BigDecimal.ONE).doubleValue()))
 				.orElse(null);
 
 		List<String> secondary = tags.stream()
 				.filter(tag -> !tag.primaryStyle())
-				.map(WorkAnalysisResponse.AppliedTag::code)
+				.map(tag -> styleId(idByCode, tag.code()))
 				.toList();
 		List<String> names = tags.stream()
 				.map(WorkAnalysisResponse.AppliedTag::name)
@@ -141,6 +149,12 @@ public class ArtworkAnalysisService {
 				safety(job),
 				// 변경 횟수를 세는 컬럼이 없다. 1 로 두면 화면이 「한 번 바꿀 수 있다」로 그린다.
 				STYLE_CHANGE_LIMIT);
+	}
+
+	/** 태그 코드를 화면이 쓰는 숫자 id 로. 표에 없으면 코드를 그대로 둔다 — 지우면 칸이 빈다. */
+	private static String styleId(Map<String, Long> idByCode, String code) {
+		Long id = idByCode.get(code);
+		return id == null ? code : String.valueOf(id);
 	}
 
 	/**

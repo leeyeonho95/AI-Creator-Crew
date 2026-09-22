@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -90,7 +91,31 @@ public class RestAiAnalysisClient implements AiAnalysisClient {
 		MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
 		form.add("image_url", imageUrl.toString());
 		form.add("artwork_id", artworkId);
+		return post(form, artworkId);
+	}
 
+	@Override
+	public AiAnalysisResult analyze(byte[] image, String filename, String artworkId) {
+		if (image == null || image.length == 0 || artworkId == null || artworkId.isBlank()) {
+			throw new IllegalArgumentException("image and artworkId are required");
+		}
+
+		MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+		// 파일 파트로 실으려면 ByteArrayResource 여야 한다. 맨 byte[] 를 넣으면
+		// Spring 이 filename 없는 일반 파트로 쓰고, 그러면 FastAPI 가 UploadFile 이 아니라
+		// 문자열 필드로 읽어 "file 또는 image_url 중 하나가 필요합니다" 400 이 난다.
+		form.add("file", new ByteArrayResource(image) {
+			@Override
+			public String getFilename() {
+				return filename == null || filename.isBlank() ? "draft.png" : filename;
+			}
+		});
+		form.add("artwork_id", artworkId);
+		return post(form, artworkId);
+	}
+
+	/** 두 analyze 가 공유하는 부분. 보내는 파트만 다르고 검증은 같다. */
+	private AiAnalysisResult post(MultiValueMap<String, Object> form, String artworkId) {
 		String body = execute(() -> restClient.post()
 				.uri("/analyze")
 				.header(INTERNAL_KEY_HEADER, properties.internalKey())
