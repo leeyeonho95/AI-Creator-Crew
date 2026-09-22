@@ -1,6 +1,6 @@
 # 안목 게임 보상 체인 연동 설계
 
-- 상태: Draft
+- 상태: 구현 완료 · **실제 체인 검증 대기**
 - Jira: 미정
 - 브랜치: `fix/BE/Game_Chain_Reward`
 - 담당: 서동호
@@ -18,8 +18,8 @@
 GameService.settle                    ✅ 있다
   └ FinishedGamePort.record           ✅ 있다 (game_sessions, V18)
   └ GameRewardPort.grant              ✅ 인터페이스는 있다
-      └ NoopGameRewardPort            ⛔ 유일한 구현. 아무것도 안 하고 notConnected() 를 돌려준다
-      └ BlockchainGameRewardAdapter   ⛔ 없다  ← 이 문서가 만드는 것
+      └ NoopGameRewardPort            ✅ 블록체인을 껐을 때만 뜬다
+      └ BlockchainGameRewardAdapter   ✅ 2026-09-22 추가  ← 이 문서가 만든 것
           └ GameRewardService         ✅ 있다
           └ GameRewardSubmissionService ✅ 있다
               └ POST /ops/reward/game ✅ 있다
@@ -76,13 +76,13 @@ GameService.settle                    ✅ 있다
 - `CrewToken.claimGameReward(player, setId, amount)` — `REWARD_MINTER_ROLE` 전용, `setId` 당 1회,
   하루 누적 상한은 **투표 보상과 합산**된다(`DAILY_REWARD_CAP = 100e18`).
 
-### 3.4 빠진 것 — 세 가지
+### 3.4 빠져 있던 것 — 세 가지 (2026-09-22 닫음)
 
-| # | 빠진 것 | 근거 | 결과 |
-|---|---|---|---|
-| 1 | `GameRewardPort` 의 실제 구현 | `implements GameRewardPort` 는 `NoopGameRewardPort` 하나뿐 | 체인에 아무것도 안 나간다 |
-| 2 | `NoopGameRewardPort` 의 활성 조건 | `@ConditionalOnProperty` 가 없다 | 실어댑터를 더하면 **Bean 이 둘이라 기동이 깨진다** |
-| 3 | 게임 금액용 `RewardOutcome` 생성자 | `confirmed(int completedPairs)` 가 `×2` 를 고정으로 곱한다 | 그대로 쓰면 9 T 가 18 T 로 보고된다 |
+| # | 빠진 것 | 근거 | 결과 | 닫은 커밋 |
+|---|---|---|---|---|
+| 1 | `GameRewardPort` 의 실제 구현 | `implements GameRewardPort` 는 `NoopGameRewardPort` 하나뿐이었다 | 체인에 아무것도 안 나갔다 | `7697af6` |
+| 2 | `NoopGameRewardPort` 의 활성 조건 | `@ConditionalOnProperty` 가 없었다 | 실어댑터를 더하면 **Bean 이 둘이라 기동이 깨진다** | `7697af6` |
+| 3 | 게임 금액용 `RewardOutcome` 생성자 | `confirmed(int completedPairs)` 가 `×2` 를 고정으로 곱한다 | 그대로 쓰면 9 T 가 18 T 로 보고된다 | `9147b60` |
 
 3번은 놓치기 쉽다. 투표는 「쌍 수」를 받아 단가를 곱하는 것이 맞지만 게임은 이미 계산된
 **금액**을 들고 있다. 같은 메서드를 재사용하면 조용히 두 배가 된다.
@@ -343,16 +343,23 @@ migration 은 없다. 새 테이블도 새 컬럼도 필요하지 않다.
 
 ## 12. 완료 조건
 
+코드로 확인한 것과 **실제로 돌려봐야 아는 것**을 나눈다. 아래 체크는 앞의 것만이다.
+
+- [x] 금액이 난이도 합계와 같다. **두 배가 되지 않는다** — `confirmedTokens` 를 쓴다
+- [x] 지갑 미연결·한도 초과·실패·불명이 서로 구분된다 — §7.4 변환표대로 구현
+- [x] listener 202 를 지급 확정으로 오인하지 않는다 — `SUBMITTED` 는 `pending()` 이다
+- [x] 보상 실패가 채점을 롤백하지 않는다 — `GameService.settle` 의 `catch` 가 그대로다
+- [x] `GameRewardPort` 구현이 설정으로 배타적이다 — `havingValue` 가 `true` ↔ `false`+`matchIfMissing`
+- [x] 낡은 javadoc 이 남아 있지 않다
+- [x] `:app:compileJava` · `:modules:evaluation:compileJava` 가 통과한다
+
+실제 체인에서 확인해야 닫히는 것:
+
 - [ ] 판이 끝나면 `POST /ops/reward/game` 이 정확한 payload 로 한 번 호출된다
 - [ ] `setId` 로 `game_sessions.reward_claim_id` 를 쓴다
-- [ ] 금액이 난이도 합계와 같다. **두 배가 되지 않는다**
 - [ ] 같은 판의 Request 와 제출이 중복 생성되지 않는다
-- [ ] listener 202 를 지급 확정으로 오인하지 않는다
 - [ ] receipt polling 이 최종 상태를 기록한다
-- [ ] 지갑 미연결·한도 초과·실패·불명이 서로 구분된다
-- [ ] 보상 실패가 채점을 롤백하지 않는다
-- [ ] `BLOCKCHAIN_ENABLED` 세 경우 모두 정상 기동한다
-- [ ] 낡은 javadoc 이 남아 있지 않다
+- [ ] `BLOCKCHAIN_ENABLED` 세 경우 모두 정상 기동한다 (§11.1)
 
 ## 13. 관련 문서
 
