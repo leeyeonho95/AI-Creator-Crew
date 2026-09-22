@@ -281,6 +281,37 @@ interface RequestOptions extends Omit<RequestInit, 'body'> {
   query?: Record<string, string | number | boolean | undefined>
 }
 
+/** JSON 봉투가 아닌 공개 텍스트 응답을 읽는다. CSV처럼 원문이 계약인 조회에만 쓴다. */
+export async function requestText(
+  path: string,
+  options: Pick<RequestOptions, 'query' | 'headers'> = {},
+): Promise<string> {
+  const url = new URL(`${BASE}${path}`, window.location.origin)
+  for (const [key, value] of Object.entries(options.query ?? {})) {
+    if (value !== undefined) url.searchParams.set(key, String(value))
+  }
+
+  const res = await fetch(url.toString(), {
+    credentials: 'include',
+    headers: options.headers,
+  })
+  if (!res.ok) {
+    const raw: unknown = await res.json().catch(() => null)
+    const e = parseErrorBody(raw)
+    throw new ApiError({
+      status: res.status,
+      code: e.code,
+      serverCode: e.serverCode,
+      message: e.message || res.statusText,
+      fields: e.fields,
+      traceId: e.traceId ?? res.headers.get('X-Trace-Id') ?? undefined,
+      detail: e.detail,
+    })
+  }
+
+  return res.text()
+}
+
 export async function request<T>(
   path: string,
   schema: ZodType<T>,

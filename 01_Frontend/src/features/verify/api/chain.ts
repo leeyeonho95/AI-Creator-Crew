@@ -98,6 +98,8 @@ interface RawSeason {
 
 export interface SealedSeason {
   key: Hex
+  startsAt: number
+  endsAt: number
   datasetRoot: Hex
   eloParamsHash: Hex
   rankingHash: Hex
@@ -156,6 +158,8 @@ export async function readSeason(styleId: number, seasonNo: number): Promise<Sea
 
   return {
     key,
+    startsAt: Number(r.startsAt),
+    endsAt: Number(r.endsAt),
     datasetRoot: r.datasetRoot,
     eloParamsHash: r.eloParamsHash,
     rankingHash: r.rankingHash,
@@ -200,6 +204,8 @@ export const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex
 export interface SealedSeasonRow {
   styleId: number
   seasonNo: number
+  startsAt: number
+  endsAt: number
   datasetRoot: Hex
   rankingHash: Hex
   sealedAt: number
@@ -228,6 +234,8 @@ export async function listSealedSeasons(): Promise<SealedSeasonRow[]> {
       return {
         styleId,
         seasonNo,
+        startsAt: full.startsAt,
+        endsAt: full.endsAt,
         datasetRoot: a.datasetRoot ?? ZERO_HASH,
         rankingHash: a.rankingHash ?? ZERO_HASH,
         sealedAt: Number(a.sealedAt ?? 0),
