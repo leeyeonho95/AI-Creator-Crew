@@ -1127,6 +1127,11 @@ export const MentorProfileSchema = z.object({
   handle: z.string(),
   nickname: z.string(),
   profileImage: z.string().nullable(),
+  /** 예치를 걸 상대. **화면이 이 주소로 트랜잭션을 보낸다.**
+   *
+   *  `MentoringEscrow.request(mentor, styleId)` 의 첫 인자다. 멘토가 지갑을 안
+   *  연결했으면 null 이고, 그때는 요청 버튼을 막아야 한다 — 예치할 곳이 없다 */
+  walletAddress: z.string().nullable(),
   price: z.number(),
   responseRate: z.number(),
   responseHours: z.number().nullable(),
@@ -1181,6 +1186,8 @@ export const MentoringRequestSchema = z.object({
   askedAt: z.string(),
   /** 남은 시간(분). 지나면 자동 반환이라 멘토가 알아야 한다 */
   minutesLeft: z.number(),
+  /** 거절 서명에 쓴다 */
+  escrowRequestId: z.string().nullable(),
 })
 export type MentoringRequest = z.infer<typeof MentoringRequestSchema>
 
@@ -1226,6 +1233,11 @@ export const MentoringThreadSchema = z.object({
   /** 🟡 미결 13 — 수익 분배 비율. 서버가 확정값을 내려준다 */
   archiveShare: z.object({ mentor: z.number(), asker: z.number() }),
   minutesLeft: z.number().nullable(),
+  /** 컨트랙트가 발급한 예치 번호.
+   *
+   *  **멘토가 거절할 때 필요하다** — `decline(id)` 는 멘토 본인만 부를 수 있어서
+   *  서버가 대신 못 한다. 화면이 이 번호로 서명한다 */
+  escrowRequestId: z.string().nullable(),
 })
 export type MentoringThread = z.infer<typeof MentoringThreadSchema>
 

@@ -7,6 +7,8 @@ import { useStyles } from '@/features/gallery/api/queries'
 import { fetchPairs, sendPick } from '@/features/vote/api/queries'
 import { VoteArena } from '@/features/vote/ui/VoteArena'
 import { Confirm } from '@/shared/ui/Confirm'
+import { createPortal } from 'react-dom'
+import { useFocusHeaderSlot } from '@/app/layouts/FocusLayout'
 
 /* SC-07 투표 진행.
  *
@@ -41,6 +43,7 @@ export default function PlayRunPage() {
   const { session, queue, donePairs, shownAt, enqueue, advance, addPending, syncDone } =
     usePlayStore()
   const styles = useStyles()
+  const headerSlot = useFocusHeaderSlot()
 
   const fetching = useRef(false)
   /* 후보가 바닥났다. **이게 없으면 화면이 영원히 「가져오는 중」에 선다** —
@@ -153,31 +156,46 @@ export default function PlayRunPage() {
 
   if (!session) return null
 
+  /* 머리 줄에 들어갈 것. 자리는 둘 중 하나고 내용은 하나다 */
+  const meta = (
+    <>
+      {/* 시작에서 고른 것. 몇 쌍인지가 여기 있으므로 진행은 「n번째」면 된다 */}
+      <span className="min-w-0 truncate font-mono text-sm text-ink-2">
+        {session && (
+          <span className="text-mute">
+            {styles.data?.find((s) => s.id === session.styleId)?.name ?? ''} ·{' '}
+            {PLAY_MODE_LABEL[session.mode]} · {pairsLabel(session.targetPairs)}
+          </span>
+        )}
+        <span className="ml-3">{donePairs + 1}번째</span>
+      </span>
+      {/* 중요한 탈출구다. mute(3.2:1) 로 두면 AA 미달이고 눈에도 안 띈다 */}
+      <button
+        onClick={() => setQuitting(true)}
+        className="ml-auto shrink-0 text-sm text-ink-2 underline-offset-4 hover:underline"
+      >
+        그만하기
+      </button>
+    </>
+  )
+
   return (
     // 아레나를 수직 가운데 정렬하지 않는다.
     // 높이를 재려면 위치가 필요한데 가운데 정렬은 높이에 따라 위치가 변해서
     // 서로 물린다. 첫 측정값에 갇혀 이미지가 화면의 1/3 밖에 못 썼다
     <div>
+      {/* 진행 상황과 탈출구는 **레이아웃 머리 줄에 꽂는다.**
+          여기에 그리면 줄이 하나 더 생겨 그만큼 그림이 작아진다.
+
+          슬롯이 없으면 제자리에 그린다 — 레이아웃 밖에서도 화면은 서야 한다.
+          같은 마크업을 두 벌 쓰지 않으려고 내용은 위에서 한 번만 만든다 */}
+      {headerSlot ? (
+        createPortal(meta, headerSlot)
+      ) : (
+        <div className="mb-2 flex items-baseline gap-4">{meta}</div>
+      )}
+
       <div className="mb-5">
-        <div className="mb-2 flex items-baseline justify-between gap-4">
-          {/* 시작에서 고른 것. 몇 쌍인지가 여기 있으므로 진행은 「n번째」면 된다 */}
-          <span className="min-w-0 truncate font-mono text-sm text-ink-2">
-            {session && (
-              <span className="text-mute">
-                {styles.data?.find((s) => s.id === session.styleId)?.name ?? ''} ·{' '}
-                {PLAY_MODE_LABEL[session.mode]} · {pairsLabel(session.targetPairs)}
-              </span>
-            )}
-            <span className="ml-3">{donePairs + 1}번째</span>
-          </span>
-          {/* 중요한 탈출구다. mute(3.2:1) 로 두면 AA 미달이고 눈에도 안 띈다 */}
-          <button
-            onClick={() => setQuitting(true)}
-            className="text-sm text-ink-2 underline-offset-4 hover:underline"
-          >
-            그만하기
-          </button>
-        </div>
         {/* 트랙을 sunken 으로 두면 크림 배경과 1.06:1 이라 아예 안 보인다 */}
         <div className="h-[3px] w-full overflow-hidden rounded-full bg-line-2">
           <div

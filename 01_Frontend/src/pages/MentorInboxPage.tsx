@@ -150,12 +150,17 @@ function Detail({ req, styleName }: { req: MentoringRequest; styleName: string }
 
       {req.status === 'PENDING' ? (
         <div className="flex flex-wrap items-center gap-3 border-t border-line-2 pt-3">
-          <Button onClick={() => respond.mutate(true)} disabled={respond.isPending}>
+          <Button
+            onClick={() => respond.mutate({ accept: true, escrowRequestId: req.escrowRequestId })}
+            disabled={respond.isPending}
+          >
             수락
           </Button>
+          {/* **거절은 지갑 서명이 붙는다.** 컨트랙트가 멘토 본인만 부르게 막아서
+              서버가 대신 못 한다. 누르면 MetaMask 가 뜬다 */}
           <Button
             variant="ghost"
-            onClick={() => respond.mutate(false)}
+            onClick={() => respond.mutate({ accept: false, escrowRequestId: req.escrowRequestId })}
             disabled={respond.isPending}
           >
             거절
