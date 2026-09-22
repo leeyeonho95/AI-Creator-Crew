@@ -1,4 +1,5 @@
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { ErrorState } from '@/shared/ui/ErrorState'
 import { useMonthlyWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
@@ -41,18 +42,32 @@ export default function RankMonthlyWorksPage() {
           onRetry={() => void rank.refetch()}
         />
       ) : rows.length === 0 ? (
+        /* **「겨룬 적이 없다」와 「20경기를 못 채웠다」는 다른 말이다.**
+           달 초에는 늘 뒤엣것이다 — 그때 「겨룬 작품이 없습니다」라고 하면
+           투표가 안 돈 줄로 읽힌다. 서버가 주는 `entered` 로 가른다 */
         <EmptyState
-          title="이번 달에 겨룬 작품이 아직 없습니다"
-          hint="투표가 한 번이라도 돌면 여기에 올라옵니다"
+          title={
+            (first?.entered ?? 0) > 0
+              ? `아직 ${RANKING_THRESHOLD}경기를 채운 작품이 없습니다`
+              : '이번 달에 겨룬 작품이 아직 없습니다'
+          }
+          hint={
+            (first?.entered ?? 0) > 0
+              ? `${first?.entered}작이 겨루는 중입니다. ${RANKING_THRESHOLD}경기를 채우면 순위에 오릅니다`
+              : '투표가 한 번이라도 돌면 여기에 올라옵니다'
+          }
         />
       ) : (
         <>
-          {/* 월별은 **그 달에 받은 표**로 줄을 세운다. 누적 레이팅이 아니다 —
-              칸 이름을 누적과 같이 두면 같은 값을 센 것처럼 읽힌다 */}
+          {/* **그 달 Elo 로 줄을 세운다.** 표 수가 아니다.
+              칸 이름을 「이달 레이팅」으로 둬서 누적과 구분한다 — 누적은 평생
+              레이팅이고 이건 그 달 경기만으로 1000 부터 다시 센 값이라 다른
+              숫자다. 표·경기는 정렬에 안 쓰지만 근거로 같이 보여준다 */}
           <RankGrid
             items={rows.map((r) => ({
               ...r,
               stats: [
+                { label: '이달 레이팅', value: r.rating.toLocaleString() },
                 { label: '표', value: r.votes.toLocaleString() },
                 { label: '경기', value: `${r.matches}` },
               ],

@@ -67,10 +67,10 @@ describe('SC-24 내 프로필', () => {
 })
 
 describe('SC-25 공개 프로필', () => {
-  const open = (handle: string) =>
+  const open = (userId: string) =>
     renderWithProviders(<PublicProfilePage />, {
-      route: `/u/${handle}`,
-      path: '/u/:handle',
+      route: `/u/${userId}`,
+      path: '/u/:userId',
     })
 
   it('숫자가 아니라 문장으로 말한다', async () => {

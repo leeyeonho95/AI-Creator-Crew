@@ -1,10 +1,16 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
-import { request } from '@/shared/api/client'
 import { Button } from '@/shared/ui/Button'
 import { to } from '@/shared/config/routes'
-import { RPC_URL, SEASON_REGISTRY } from '@/features/verify/api/chain'
+import { listSealedSeasons, RPC_URL, SEASON_REGISTRY } from '@/features/verify/api/chain'
+import {
+  hasLog,
+  isDemoStyle,
+  limitOf,
+  nameOfStyle,
+  slugOfStyle,
+} from '@/features/verify/model/seasons'
+import { useStyles } from '@/features/gallery/api/queries'
 
 /* SC-28 투명성 검증 — 들머리.
  *
@@ -16,16 +22,10 @@ import { RPC_URL, SEASON_REGISTRY } from '@/features/verify/api/chain'
  * 초록색이든 빨간색이든 믿을 이유가 없다.
  */
 
-const SeasonSchema = z.object({
-  styleId: z.string(),
-  styleSlug: z.string(),
-  styleName: z.string(),
-  seasonNo: z.number(),
-  sealedAt: z.string().nullable(),
-  txHash: z.string().nullable(),
-  matchCount: z.number(),
-})
-const SeasonListSchema = z.array(SeasonSchema)
+/* ⛔ 예전에는 `GET /api/verify/seasons` 를 스키마로 받았다. 그 엔드포인트는
+   **만들지 않기로 했다** — 검증 화면이 우리 서버가 준 목록을 쓰면 우리가 준
+   값을 우리가 준 값과 대조하는 꼴이라 아무것도 증명하지 못한다.
+   목록은 `listSealedSeasons()` 가 체인 로그에서 직접 만든다. */
 
 const STEPS = [
   '경기 로그를 내려받는다',
@@ -37,9 +37,17 @@ const STEPS = [
 ]
 
 export default function VerifyPage() {
+  /* 실제 화풍 이름은 서버가 준다. 시연용(255)만 우리가 이름을 붙인다 */
+  const styles = useStyles()
+  const styleName = (id: number) => styles.data?.find((x) => x.id === String(id))?.name
+  /* **서버에 물어보지 않는다.** 우리 서버가 준 목록으로 우리 서버가 준 값을
+     대조하면 아무것도 증명하지 못한다. 체인 로그를 직접 긁는다.
+     한 번 받으면 오래 쓴다 — 봉인은 되돌릴 수 없어서 바뀔 일이 없다 */
   const list = useQuery({
     queryKey: ['verify', 'seasons'],
-    queryFn: () => request('/verify/seasons', SeasonListSchema),
+    queryFn: listSealedSeasons,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
   })
 
   return (
@@ -96,26 +104,45 @@ export default function VerifyPage() {
             </div>
           ) : (
             <ul className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
-              {list.data.map((s) => (
-                <li key={s.styleSlug} className="flex items-center gap-3 px-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-ink">
-                      {s.styleName} · 시즌 {s.seasonNo}
-                    </p>
-                    <p className="font-mono text-xs text-mute">
-                      {s.matchCount.toLocaleString()}경기 ·{' '}
-                      {s.sealedAt
-                        ? `${new Date(s.sealedAt).toLocaleDateString('ko-KR')} 봉인`
-                        : '봉인 대기 중'}
-                    </p>
-                  </div>
-                  <Link to={to.verifySeason(s.styleSlug, s.seasonNo)} className="shrink-0">
-                    <Button variant="ghost" size="sm">
-                      확인하기
-                    </Button>
-                  </Link>
-                </li>
-              ))}
+              {list.data.map((s) => {
+                const slug = slugOfStyle(s.styleId)
+                const limit = limitOf(s)
+                return (
+                  <li
+                    key={`${s.styleId}-${s.seasonNo}`}
+                    className="flex items-center gap-3 px-3 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-ink">
+                        {nameOfStyle(s.styleId, styleName(s.styleId))} · 시즌 {s.seasonNo}
+                        {isDemoStyle(s.styleId) && (
+                          <span className="ml-2 rounded-full bg-sunken px-2 py-0.5 text-xs text-ink-2">
+                            시연용
+                          </span>
+                        )}
+                      </p>
+                      <p className="font-mono text-xs text-mute">
+                        {s.matchCount.toLocaleString()}경기 ·{' '}
+                        {s.sealedAt
+                          ? `${new Date(s.sealedAt * 1000).toLocaleDateString('ko-KR')} 봉인`
+                          : '봉인 대기 중'}
+                      </p>
+                      {/* **못 여는 줄도 숨기지 않는다.** 봉인은 다섯인데 셋만
+                          보여주면 그것부터가 고른 것이다. 왜 못 여는지를 적는다 */}
+                      {limit && <p className="mt-0.5 text-xs text-alert">{limit}</p>}
+                    </div>
+                    {hasLog(s.seasonNo) ? (
+                      <Link to={to.verifySeason(slug, s.seasonNo)} className="shrink-0">
+                        <Button variant="ghost" size="sm">
+                          확인하기
+                        </Button>
+                      </Link>
+                    ) : (
+                      <span className="shrink-0 px-3 text-xs text-mute">열 수 없음</span>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </section>

@@ -1,3 +1,4 @@
+import { ASSET } from '@/shared/config/asset'
 import { canonicalStyleName, toneOf } from '../model/styleTone'
 
 /* 화풍 견본. 일곱 화풍은 같은 재질의 이모지형 이미지로 보여준다.
@@ -16,16 +17,20 @@ import { canonicalStyleName, toneOf } from '../model/styleTone'
  *   목 이름으로 표를 만들면 배포에서 일곱 중 넷이 SVG 로 떨어진다.
  *   색(`toneOf`)이 같은 함정에 빠져 있었고 그래서 배포에서만 회색이었다.
  *   `canonicalStyleName` 으로 옮겨서 찾는다 — 색과 같은 열쇠다.
+ *
+ * ⚠ **주소는 `ASSET` 으로 시작한다.** dev 배포가 `/dev/` 밑이라 코드에 박힌
+ *   `/vote/...` 는 도메인 바로 밑을 부르고 502 로 떨어진다. 실제로 배포에서
+ *   견본 일곱이 전부 안 떴다 (2026-09-21).
  */
 
 const STYLE_ICON: Readonly<Record<string, string>> = {
-  사실적: '/vote/style-icons/realistic.png',
-  애니메이션풍: '/vote/style-icons/anime-v3.png',
-  일러스트: '/vote/style-icons/illustration-v2.png',
-  '수채·회화': '/vote/style-icons/watercolor.png',
-  '3D 렌더': '/vote/style-icons/3d-render.png',
-  '미니멀·그래픽': '/vote/style-icons/graphic-v2.png',
-  '픽셀 아트': '/vote/style-icons/pixel-art.png',
+  사실적: `${ASSET}vote/style-icons/realistic.webp`,
+  애니메이션풍: `${ASSET}vote/style-icons/anime-v3.webp`,
+  일러스트: `${ASSET}vote/style-icons/illustration-v2.webp`,
+  '수채·회화': `${ASSET}vote/style-icons/watercolor.webp`,
+  '3D 렌더': `${ASSET}vote/style-icons/3d-render.webp`,
+  '미니멀·그래픽': `${ASSET}vote/style-icons/graphic-v2.webp`,
+  '픽셀 아트': `${ASSET}vote/style-icons/pixel-art.webp`,
 }
 
 /** 견본 하나. 48px 안에서 읽혀야 하므로 획을 굵게 잡는다 */
