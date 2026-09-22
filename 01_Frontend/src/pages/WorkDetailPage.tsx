@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { BackButton } from '@/shared/ui/BackButton'
 import { Chip } from '@/shared/ui/Chip'
 import { Button } from '@/shared/ui/Button'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
+import { useToggleHidden } from '@/features/me/api/queries'
+import { WorkEditForm } from '@/features/me/ui/WorkEditForm'
 import { PromptBlock } from '@/features/gallery/ui/PromptBlock'
 import { TIER_TEXT } from '@/shared/ui/TierBadge'
 import { tierOf } from '@/shared/lib/rating'
@@ -23,6 +26,10 @@ export default function WorkDetailPage() {
   /* 구매는 지갑 서명 두 번과 확정 대기다. PromptBlock 은 표시만 하고
      로직은 여기 둔다 — 화면을 고칠 때 로직이 딸려오지 않게 */
   const buy = usePurchasePrompt()
+  /* 숨김은 목록(SC-15)과 같은 뮤테이션을 쓴다. 상세에서 눌러도 목록·갤러리·
+     이 화면이 같이 갱신되도록 훅 쪽에서 캐시를 비운다 */
+  const hide = useToggleHidden()
+  const [editing, setEditing] = useState(false)
 
   if (work.isPending) return <Skeleton />
   if (work.isError || !work.data) return <NotFoundPage />
@@ -93,6 +100,16 @@ export default function WorkDetailPage() {
               벽 라벨처럼 읽히게 둔다. 15자 안쪽이라 두 줄을 넘지 않는다 */}
           <h1 className="font-display text-2xl leading-snug text-ink">{w.title}</h1>
 
+          {/* **숨긴 작품은 창작자에게만 이 화면이 열린다.** 그런데 겉보기가 공개된
+              작품과 똑같으면 지금 상태를 모른다 — 「다시 보이기」 버튼만으로는
+              그 버튼을 볼 때까지 모른다. 내 작품 목록(SC-15)과 같은 배지를 단다 */}
+          {w.isHidden && (
+            <p className="flex items-center gap-2 text-xs text-mute">
+              <span className="rounded-sm bg-sunken px-1.5 py-0.5">숨김</span>
+              갤러리와 투표에서 빠져 있습니다. 이 화면은 나만 볼 수 있습니다
+            </p>
+          )}
+
           <div className="flex items-center gap-3">
             {/* **아이디와 티어를 안 보여준다.** 서버 계약이 창작자에 `userId`·
                 `nickname`·`isMentor` 셋만 준다 — `handle` 과 `tier` 는 명시적으로
@@ -101,17 +118,41 @@ export default function WorkDetailPage() {
               <span className="size-9 shrink-0 rounded-full bg-sunken" />
               <span className="text-ink">{w.creator.nickname}</span>
             </Link>
+            {/* **버튼 둘이 눌러도 아무 일이 없었다.** `onClick` 이 없는 마크업만
+                있었다 — 목록(SC-15)에는 숨김 배선이 돼 있는데 상세에만 빠져
+                있었고, 수정은 서버에 경로조차 없었다. 둘을 같이 붙였다.
+                계약은 `02_Backend/docs/features/artwork/work-actions.md` */}
             {w.isMine && (
               <span className="ml-auto flex gap-2">
-                <Button variant="ghost" size="sm">
-                  수정
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={editing}
+                  onClick={() => setEditing((v) => !v)}
+                  title="해시태그·설명·프롬프트 공개 범위를 고칩니다"
+                >
+                  {editing ? '수정 닫기' : '수정'}
                 </Button>
-                <Button variant="danger" size="sm">
-                  숨김
+                <Button
+                  variant={w.isHidden ? 'ghost' : 'danger'}
+                  size="sm"
+                  disabled={hide.isPending}
+                  onClick={() => hide.mutate({ workId: w.workId, isHidden: !w.isHidden })}
+                  title={
+                    w.isHidden
+                      ? '다시 공개하고 투표에 내보냅니다'
+                      : '남에게 안 보이고 투표에도 안 나옵니다. 기록과 레이팅은 남습니다'
+                  }
+                >
+                  {w.isHidden ? '다시 보이기' : '숨김'}
                 </Button>
               </span>
             )}
           </div>
+
+          {/* **창을 넘기지 않고 이 자리에서 편다.** 별도 화면으로 빼면 고친 것이
+              작품에 어떻게 붙는지 못 보면서 고치게 된다 */}
+          {w.isMine && editing && <WorkEditForm work={w} onDone={() => setEditing(false)} />}
 
           <Section label="스타일">
             <div className="flex flex-wrap gap-2">
