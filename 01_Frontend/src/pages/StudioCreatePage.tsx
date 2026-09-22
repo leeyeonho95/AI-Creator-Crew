@@ -6,7 +6,7 @@ import { useTokenBalance } from '@/features/wallet/api/balance'
 import { useStudioModels } from '@/features/studio/api/queries'
 import type { GenerateInput } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
-import { StudioGate } from '@/features/studio/ui/StudioGate'
+import { StudioGate, useStudioLeave } from '@/features/studio/ui/StudioGate'
 import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
 import { PromptBar } from '@/features/studio/ui/PromptBar'
@@ -226,6 +226,8 @@ export default function StudioCreatePage() {
        확인할 것이 없다 */
     <StudioGate>
       <div className="mx-auto max-w-7xl">
+        <LeaveStudio />
+
         <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
           {/* ── 설정 레일 ─────────────────────────────── */}
           <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
@@ -495,5 +497,35 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <h2 className="mb-2 text-xs uppercase text-ink-2">{label}</h2>
       {children}
     </section>
+  )
+}
+
+/* 작업실에서 나간다 — 이젤 화면으로 돌아간다.
+ *
+ * **다른 데로 보내지 않는다.** 스튜디오를 떠나고 싶은 사람은 네브바를 쓴다.
+ * 이 버튼은 「들어오기 전으로」다.
+ *
+ * 왼쪽 위에 둔 것은 읽는 순서 때문이다. 오른쪽에 두면 「만들기」 같은
+ * 진행 버튼들과 같은 쪽에 서서 무엇이 앞으로 가는 것인지 흐려진다. */
+function LeaveStudio() {
+  const leave = useStudioLeave()
+
+  return (
+    <button
+      type="button"
+      onClick={leave}
+      className="mb-4 -ml-1 inline-flex items-center gap-1.5 rounded-sm px-1 py-1 text-sm text-ink-2 transition-colors hover:text-ink"
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none">
+        <path
+          d="M8.5 3.5 5 7l3.5 3.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      나가기
+    </button>
   )
 }

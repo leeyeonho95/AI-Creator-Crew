@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -17,20 +17,57 @@ import { API_BASE } from '@/shared/api/client'
  *
  * 브라우저로 끝까지 돌려보며 확인한 것을 고정한다.
  * 지갑이 없는 환경이므로 생성 흐름은 「지갑이 필요합니다」에서 멈추는 것까지 본다.
+ *
+ * **다만 문은 지갑을 붙여야 열린다.** 이젤의 버튼이 지금 막고 있는 것 하나를
+ * 골라 그 일을 시키기 때문에, 지갑이 없으면 큰 버튼이 「MetaMask 설치」다.
+ * 안을 보는 테스트는 연결된 지갑을 흉내 내서 「스튜디오 입장」을 띄운다.
  */
+
+/** 설치 + 승인된 계정 + 싸피 체인(0x79f5). 이젤이 「스튜디오 입장」을 띄우는 상태 */
+function installConnectedWallet() {
+  ;(window as unknown as { ethereum: unknown }).ethereum = {
+    request: vi.fn().mockImplementation(({ method }: { method: string }) => {
+      if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
+        return Promise.resolve(['0xAbC0000000000000000000000000000000000001'])
+      }
+      if (method === 'eth_chainId') return Promise.resolve('0x79f5')
+      return Promise.resolve(null)
+    }),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  }
+}
+
+function uninstallWallet() {
+  delete (window as unknown as { ethereum?: unknown }).ethereum
+}
 
 const server = setupServer(...handlers)
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  /* **지갑도 치운다.** 안 치우면 앞 테스트가 붙여둔 지갑이 남아서,
+     「지갑이 없으면」을 보는 테스트가 있는 지갑을 만난다 */
+  uninstallWallet()
+  /* **문을 지난 기록도 지운다.** 한 번 들어가면 세션에 표시가 남는데,
+     지갑까지 갖춘 상태에서는 그 표시만으로 이젤을 건너뛴다(StudioGate).
+     안 지우면 두 번째 테스트부터 이젤이 아예 안 뜬다 */
+  try {
+    sessionStorage.removeItem('arc:studio-entered')
+  } catch {
+    // jsdom 이 막아도 상관없다. 그러면 애초에 기록이 안 남는다
+  }
+})
 afterAll(() => server.close())
 
 /* 작업실에는 문이 하나 있다 — 들어가기 전에 잔액·단가·지갑을 보여준다.
-   지갑이 없는 환경이라 매번 열리므로, 안을 보는 테스트는 문을 지나서 시작한다 */
+   안을 보는 테스트는 문을 지나서 시작한다 */
 async function openStudio() {
+  installConnectedWallet()
   const user = userEvent.setup()
   renderWithProviders(<StudioCreatePage />, { route: '/studio' })
-  await user.click(await screen.findByRole('button', { name: '들어가기' }, { timeout: 4000 }))
+  await user.click(await screen.findByRole('button', { name: '스튜디오 입장' }, { timeout: 4000 }))
   return user
 }
 
@@ -46,7 +83,18 @@ describe('SC-12 작업실 문', () => {
     expect(screen.getByText('설치되지 않았습니다')).toBeInTheDocument()
   })
 
-  it('막지는 않는다 — 들어가기는 늘 열려 있다', async () => {
+  it('지갑이 없으면 큰 버튼이 설치로 바뀐다 — 들어가기와 나란히 두지 않는다', async () => {
+    uninstallWallet()
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+
+    expect(
+      await screen.findByRole('link', { name: 'MetaMask 설치' }, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    // 지갑 없이 들어가는 길은 없다. 들어가 봐야 아무것도 못 만든다
+    expect(screen.queryByRole('button', { name: '스튜디오 입장' })).toBeNull()
+  })
+
+  it('지갑을 다 갖추면 스튜디오 입장이 되고 안으로 들어간다', async () => {
     const user = await openStudio()
     expect(await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(user).toBeDefined()
@@ -168,12 +216,12 @@ describe('SC-12 만들기', () => {
     expect(screen.getByRole('button', { name: '생성하기' })).toBeDisabled()
   })
 
-  it('지갑이 없으면 설치 안내가 뜬다', async () => {
-    await openStudio()
-    expect(
-      await screen.findByText(/MetaMask 가 필요합니다/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
-  })
+  /* 「안에서 지갑이 없으면 안내가 뜬다」를 보던 자리였다. 이제 문이 지갑을
+     요구해서 **안에서는 그 상태에 닿을 수 없다** — 문을 지나려면 설치·연결·
+     싸피 체인이 다 갖춰져야 한다.
+
+     같은 것을 「SC-12 작업실 문」의 `지갑이 없으면 큰 버튼이 설치로 바뀐다` 가
+     본다. WalletNotice 자체는 방어로 남겨 두었다(들어간 뒤 연결이 끊길 수 있다). */
 })
 
 describe('SC-11 올리기 · 규격 검사', () => {

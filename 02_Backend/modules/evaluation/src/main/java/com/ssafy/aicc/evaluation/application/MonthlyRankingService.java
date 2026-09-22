@@ -82,8 +82,26 @@ public class MonthlyRankingService {
 		Instant to = target.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant();
 
 		List<MonthlyMatch> matches = matchSource.findMatches(styleTagId, from, to);
-		List<RankedMonthlyArtwork> ranked = calculator.rankOf(matches);
+		List<RankedMonthlyArtwork> all = calculator.rankOf(matches);
 		Map<Long, Long> votes = MonthlyRatingCalculator.countVotes(matches);
+
+		/* **숨겨진 작품은 순위를 매기기 전에 뺀다.**
+		 *
+		 * 전에는 페이지를 자른 뒤 작품 정보가 없는 줄을 건너뛰었다. 계산과 조회 사이에
+		 * 숨겨지는 찰나를 가정한 처리였는데, 영구히 숨긴 작품에는 맞지 않았다 —
+		 * 그 번호가 영영 비어서 시상대의 2위 칸이 빈 채로 남았고, `total` 도 숨긴 것까지
+		 * 세고 있었다.
+		 *
+		 * **`votes` 에서 거르지 않는 것이 중요하다.** 경기 하나에 작품이 둘이라, 한쪽이
+		 * 숨겨졌다고 그 경기를 빼면 상대의 Elo 까지 바뀐다 — 숨긴 작품과 싸워 이긴 기록이
+		 * 없던 일이 된다. 숨긴 작품도 경기는 실제로 했다. 계산에는 넣고 보여줄 때만 뺀다.
+		 *
+		 * 조회는 한 번이다. `rankOf` 가 이미 그 달 전체를 메모리에 올려 두므로 요약도
+		 * 한꺼번에 받는 편이 쪽마다 따로 묻는 것보다 낫다. */
+		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(artworkIds(all));
+		List<RankedMonthlyArtwork> ranked = all.stream()
+				.filter(row -> summaries.containsKey(row.artworkId()))
+				.toList();
 
 		// 커서 위치를 목록에서 찾는다. 정렬 키가 (ratingMilli DESC, artworkId ASC) 두 값이라
 		// 위치가 유일하게 정해진다. 재계산이 아니라 자르기이므로 페이지가 늘어도 비용이 같다.
@@ -91,15 +109,12 @@ public class MonthlyRankingService {
 		int end = Math.min(start + pageSize, ranked.size());
 		List<RankedMonthlyArtwork> page = ranked.subList(start, end);
 		boolean hasNext = end < ranked.size();
-
-		Map<Long, ArtworkSummary> summaries = summaryLookup.findByIds(artworkIds(page));
 		List<RankedMonthlyWork> items = new ArrayList<>(page.size());
 		for (int index = 0; index < page.size(); index++) {
 			RankedMonthlyArtwork row = page.get(index);
 			ArtworkSummary summary = summaries.get(row.artworkId());
 			if (summary == null) {
-				// 재생과 조회 사이에 숨겨졌거나 내려간 작품. 순위는 위치로 정하므로 그 번호가 비고
-				// 남은 항목의 순위는 흔들리지 않는다. 누적 랭킹도 같게 처리한다.
+				// 위에서 이미 걸렀으므로 여기까지 오지 않는다. 안전망으로만 둔다
 				continue;
 			}
 			items.add(new RankedMonthlyWork(

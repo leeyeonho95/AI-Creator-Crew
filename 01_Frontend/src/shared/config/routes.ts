@@ -130,11 +130,11 @@ interface NavEntry {
 export const SERVICE_NAV: readonly NavEntry[] = [
   { label: '갤러리', path: PATH.GALLERY },
   { label: '투표', path: PATH.PLAY },
+  { label: '랭킹', path: PATH.RANK },
   /* 게임은 두 종류(`/game/rating`·`/game/prompt`)라 **주소 하나로는 못 잡는다.**
      `NavLink` 는 `/game/rating` 을 기준으로 보므로 프롬프트 게임에 들어가면
      점이 꺼졌다. 켜질 범위를 따로 적어둔다 */
   { label: '게임', path: PATH.GAME_RATING, match: '/game' },
-  { label: '랭킹', path: PATH.RANK },
   { label: '스튜디오', path: PATH.STUDIO },
   { label: '업로드', path: PATH.UPLOAD },
   { label: '멘토', path: PATH.MENTOR },

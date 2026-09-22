@@ -7,6 +7,7 @@ import { NotifyBell } from '@/features/account/ui/NotifyBell'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
 import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
 import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
+import { TokenBadge } from '@/features/wallet/ui/TokenBadge'
 import { ASSET } from '@/shared/config/asset'
 
 /** 서비스 레이아웃.
@@ -94,13 +95,15 @@ export function ServiceLayout() {
 
           {me ? (
             <>
-              {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
-                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
-              {me.tokenBalance !== undefined && (
-                <span className="whitespace-nowrap font-mono text-base text-ink-2">
-                  {me.tokenBalance.toLocaleString()} T
-                </span>
-              )}
+              {/* 잔액은 `/api/users/me` 에 없다. **거기 얹으면 안 되는 값이다** —
+                  모든 화면이 세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때
+                  전원이 로그아웃된다(`features/wallet/api/balance` 주석).
+                  그래서 전용 경로(`/api/tokens/balance`)로 따로 부른다.
+
+                  `me.tokenBalance` 를 읽던 자리였는데 서버가 그 필드를 안 줘서
+                  **잔액이 영영 안 보였다.** 지갑을 붙이기 전에는 여기도 비어 있는 게
+                  맞다 - 그때는 서버가 balance 를 null 로 준다 */}
+              <TokenBadge />
               {/* 소식이 오는 자리. 프로필 바로 왼쪽이다 — 설정 화면에
                   스위치만 있고 켠 것이 어디로 오는지가 없었다 */}
               <NotifyBell />
