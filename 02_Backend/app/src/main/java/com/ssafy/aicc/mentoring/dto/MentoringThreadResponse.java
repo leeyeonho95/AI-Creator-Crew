@@ -24,7 +24,14 @@ public record MentoringThreadResponse(
 		Boolean helpful,
 		boolean archived,
 		ArchiveShare archiveShare,
-		Long minutesLeft
+		Long minutesLeft,
+		/**
+		 * 컨트랙트가 발급한 예치 번호.
+		 *
+		 * <p><b>멘토가 거절할 때 필요하다</b> — {@code decline(id)} 를 멘토 본인이 서명해야
+		 * 하므로 화면이 이 번호를 알아야 한다. 요청자에게는 쓸 일이 없지만 숨길 값도 아니다.
+		 */
+		String escrowRequestId
 ) {
 
 	public record Party(String userId, String handle, String nickname) {

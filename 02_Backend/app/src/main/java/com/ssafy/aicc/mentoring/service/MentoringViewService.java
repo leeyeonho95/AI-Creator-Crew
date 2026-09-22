@@ -58,7 +58,8 @@ public class MentoringViewService {
 						row.price(),
 						row.askedAt(),
 						// 끝난 건은 0 이다. 화면이 「곧 반환」을 안 그리게
-						minutesLeft(row) == null ? 0L : minutesLeft(row)))
+						minutesLeft(row) == null ? 0L : minutesLeft(row),
+						row.escrowRequestId()))
 				.toList();
 
 		return new MentorInboxResponse(
@@ -103,7 +104,8 @@ public class MentoringViewService {
 				detail.helpful(),
 				detail.archived(),
 				new MentoringThreadResponse.ArchiveShare(ARCHIVE_SHARE_MENTOR, ARCHIVE_SHARE_ASKER),
-				minutesLeft(row));
+				minutesLeft(row),
+				row.escrowRequestId());
 	}
 
 	/**

@@ -273,6 +273,69 @@ export function buildPurchaseTransaction(
   }
 }
 
+const ESCROW_ABI = [
+  {
+    type: 'function',
+    name: 'request',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'mentor', type: 'address' },
+      { name: 'styleId', type: 'uint8' },
+    ],
+    outputs: [{ name: 'id', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'decline',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'id', type: 'uint256' }],
+    outputs: [],
+  },
+] as const
+
+/** 멘토링 예치. **승인이 먼저 있어야 한다** — 컨트랙트가 `transferFrom` 으로 끌어간다.
+ *
+ *  금액을 안 넘긴다. 컨트랙트가 **호출 시점의 멘토 설정값**으로 잠그고 그 값을
+ *  이벤트에 박는다. 화면이 금액을 정하면 멘토가 값을 바꾼 사이 어긋난다. */
+export function buildMentoringRequestTransaction(
+  escrowAddress: Address,
+  from: Address,
+  mentorAddress: Address,
+  /** `tags.id`. 컨트랙트가 uint8 로 받으므로 255 를 넘으면 안 된다 */
+  styleId: number,
+): SpendTransaction {
+  return {
+    from,
+    to: escrowAddress,
+    data: encodeFunctionData({
+      abi: ESCROW_ABI,
+      functionName: 'request',
+      args: [mentorAddress, styleId],
+    }),
+  }
+}
+
+/** 멘토링 거절. **멘토 본인만 부를 수 있다** — 컨트랙트가 `NotMentor` 로 막는다.
+ *
+ *  그래서 서버가 대신 못 하고 멘토가 직접 서명한다. 접근제어가 없으면 아무나 남의
+ *  요청을 취소시켜 멘토 수입을 막을 수 있다. */
+export function buildMentoringDeclineTransaction(
+  escrowAddress: Address,
+  from: Address,
+  /** 컨트랙트가 발급한 요청 번호. 서버가 `Requested` 이벤트에서 읽어 들고 있다 */
+  escrowRequestId: string,
+): SpendTransaction {
+  return {
+    from,
+    to: escrowAddress,
+    data: encodeFunctionData({
+      abi: ESCROW_ABI,
+      functionName: 'decline',
+      args: [BigInt(escrowRequestId)],
+    }),
+  }
+}
+
 /** 이미 승인해 둔 금액을 읽는다.
  *
  *  **승인을 건너뛰기 위해서다.** 사용자가 1차 승인만 하고 2차에서 거부했다가

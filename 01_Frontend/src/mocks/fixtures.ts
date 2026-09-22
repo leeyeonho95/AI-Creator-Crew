@@ -1980,6 +1980,9 @@ export function mentorProfile(userId: string) {
     handle: userId,
     nickname: CREATORS[c - 1]!,
     profileImage: avatarOf(userId),
+    /* 예치를 걸 상대. 목에서는 사람마다 다른 가짜 주소를 준다 —
+       하나로 두면 「남의 멘토에게 건 예치」를 가르는 시험을 못 쓴다 */
+    walletAddress: `0x${String(c).padStart(40, '0')}`,
     price: mentorPriceOf(userId),
     ...responseStatsOf(userId),
     credentials: creds,
@@ -2188,6 +2191,8 @@ function threadView(t: Thread) {
     archived: t.archived,
     archiveShare: ARCHIVE_SHARE,
     minutesLeft: t.minutesLeft,
+    // 멘토의 거절 서명에 쓴다. 컨트랙트가 발급하는 번호라 목에서는 스레드 번호로 둔다
+    escrowRequestId: t.threadId,
   }
 }
 
@@ -2214,6 +2219,8 @@ export function mentorInbox() {
         price: t.price,
         askedAt: t.askedAt,
         minutesLeft: t.minutesLeft ?? 0,
+        // 거절 서명에 쓴다. 목에서는 스레드 번호를 그대로 쓴다
+        escrowRequestId: t.threadId,
       }
     })
 

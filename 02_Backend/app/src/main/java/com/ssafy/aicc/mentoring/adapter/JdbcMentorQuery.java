@@ -36,6 +36,7 @@ class JdbcMentorQuery implements MentorQuery {
 			       u.handle                              AS handle,
 			       u.nickname                            AS nickname,
 			       u.profile_image                       AS profile_image,
+			       u.wallet_address                      AS wallet_address,
 			       COALESCE(u.mentor_price, 0)           AS price,
 			       COALESCE(u.mentor_daily_limit, :defaultLimit) AS daily_limit,
 			       (SELECT count(*) FROM mentoring_threads t
@@ -233,6 +234,7 @@ class JdbcMentorQuery implements MentorQuery {
 				resultSet.getString("handle"),
 				resultSet.getString("nickname"),
 				resultSet.getString("profile_image"),
+				resultSet.getString("wallet_address"),
 				resultSet.getInt("price"),
 				resultSet.getInt("daily_limit"),
 				resultSet.getLong("today_count"),

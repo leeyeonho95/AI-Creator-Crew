@@ -33,7 +33,8 @@ class JdbcMentoringQuery implements MentoringQuery {
 			       COALESCE(a.image_thumb_object_key, a.image_object_key) AS object_key,
 			       t.price             AS price,
 			       t.asked_at          AS asked_at,
-			       t.expires_at        AS expires_at
+			       t.expires_at        AS expires_at,
+			       t.escrow_request_id AS escrow_request_id
 			  FROM mentoring_threads t
 			  JOIN users asker  ON asker.id  = t.asker_id
 			  JOIN users mentor ON mentor.id = t.mentor_id
@@ -128,7 +129,7 @@ class JdbcMentoringQuery implements MentoringQuery {
 		return ROW.replace(
 						"       t.expires_at        AS expires_at\n",
 						"""
-						       t.expires_at        AS expires_at,
+						       t.escrow_request_id AS escrow_request_id,
 						       t.answer_text       AS answer_text,
 						       t.answered_at       AS answered_at,
 						       t.helpful           AS helpful,
@@ -155,7 +156,8 @@ class JdbcMentoringQuery implements MentoringQuery {
 				resultSet.getString("object_key"),
 				resultSet.getInt("price"),
 				instant(resultSet, "asked_at"),
-				instant(resultSet, "expires_at"));
+				instant(resultSet, "expires_at"),
+				resultSet.getString("escrow_request_id"));
 	}
 
 	private static Instant instant(ResultSet resultSet, String column) throws SQLException {

@@ -110,6 +110,7 @@ public class MentorDirectoryService {
 				card.handle(),
 				card.nickname(),
 				imageUrl(card.profileImageKey()),
+				card.walletAddress(),
 				card.price(),
 				card.responseRate(),
 				card.responseHours(),

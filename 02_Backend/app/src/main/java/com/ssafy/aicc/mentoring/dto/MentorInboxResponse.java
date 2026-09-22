@@ -22,7 +22,9 @@ public record MentorInboxResponse(
 			int price,
 			Instant askedAt,
 			/** 남은 시간(분). 지나면 자동 반환이라 멘토가 알아야 한다 */
-			long minutesLeft
+			long minutesLeft,
+			/** 거절 서명에 쓴다. {@code decline(id)} 는 멘토 본인만 부를 수 있다 */
+			String escrowRequestId
 	) {
 	}
 

@@ -46,7 +46,9 @@ public interface MentoringQuery {
 			String objectKey,
 			int price,
 			Instant askedAt,
-			Instant expiresAt
+			Instant expiresAt,
+			/** 컨트랙트가 발급한 예치 번호. 멘토의 거절 서명에 쓴다 */
+			String escrowRequestId
 	) {
 	}
 

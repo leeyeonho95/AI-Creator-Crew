@@ -46,6 +46,8 @@ public interface MentorQuery {
 			String handle,
 			String nickname,
 			String profileImageKey,
+			/** 예치를 걸 상대. 지갑을 안 연결했으면 null 이고 요청을 만들 수 없다 */
+			String walletAddress,
 			int price,
 			int dailyLimit,
 			long todayCount,
