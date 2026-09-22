@@ -15,6 +15,11 @@ WORKDIR /build
 # 빌드 스크립트만 먼저 복사하고 의존성을 해석한 뒤, 그다음에 소스를 넣는다.
 COPY gradlew ./
 COPY gradle/ gradle/
+# ⚠️ settings.gradle 의 include 와 **개수가 같아야 한다.**
+#    의존성만 먼저 받아 레이어를 캐시하려고 소스 없이 build.gradle 만 넣는데,
+#    빠진 모듈이 있으면 gradle 이 "projectDirectory does not exist" 로 죽는다.
+#    모듈을 추가하면 여기도 한 줄 늘려야 한다 —
+#    06_Infra/scripts/check-contracts.sh 가 그걸 검사한다.
 COPY settings.gradle build.gradle ./
 COPY app/build.gradle                app/build.gradle
 COPY shared/common/build.gradle      shared/common/build.gradle
@@ -22,6 +27,7 @@ COPY modules/identity/build.gradle   modules/identity/build.gradle
 COPY modules/artwork/build.gradle    modules/artwork/build.gradle
 COPY modules/evaluation/build.gradle modules/evaluation/build.gradle
 COPY modules/blockchain/build.gradle modules/blockchain/build.gradle
+COPY modules/studio/build.gradle     modules/studio/build.gradle
 
 RUN chmod +x gradlew \
     && ./gradlew :app:dependencies --no-daemon --console=plain > /dev/null

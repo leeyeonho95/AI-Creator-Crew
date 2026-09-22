@@ -7,6 +7,10 @@ import com.ssafy.aicc.common.error.ErrorCode;
 public enum IdentityErrorCode implements ErrorCode {
 
 	NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
+	HANDLE_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
+	// 아이디가 틀렸는지 비밀번호가 틀렸는지 구분해 주지 않는다. 구분해 주면 가입 여부를 물어보는
+	// 도구가 된다.
+	INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다."),
 	WALLET_ALREADY_LINKED(HttpStatus.CONFLICT, "이미 다른 계정에 연결된 지갑입니다."),
 	WALLET_MISMATCH(HttpStatus.CONFLICT, "현재 계정에 다른 지갑이 연결되어 있습니다."),
 	INVALID_OAUTH_STATE(HttpStatus.BAD_REQUEST, "유효하지 않은 로그인 요청입니다."),

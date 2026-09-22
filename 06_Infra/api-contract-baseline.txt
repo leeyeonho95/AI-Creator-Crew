@@ -1,0 +1,77 @@
+# 프론트가 부르지만 백엔드에 아직 없는 API. check-contracts.sh ⑥ 이 읽는다.
+#
+# 여기 적힌 것은 "알고 있는 미구현"이라 빌드를 멈추지 않는다.
+# 여기 없는 것이 새로 생기면 그때 배포가 막힌다 — 그게 이 파일의 목적이다.
+#
+# ── 규칙 ──
+#   백엔드가 만들었다 → 그 줄을 지운다. 검사가 "지울 것" 으로 알려준다
+#   프론트가 새 경로를 부른다 → 백엔드에 만들거나, 못 만들면 여기 한 줄 추가
+#
+# 관리자(/api/admin/**)는 스크립트가 통째로 거른다. 운영 콘솔은 데모 범위 밖이다.
+#
+# 기준 시각: 2026-09-21. 이 목록은 매일 줄어드는 것이 정상이다.
+# 실제로 이날 오후 /api/rankings/monthly/works 하나가 여기서 빠졌다.
+
+# ── 내 페이지 — 판정: FE 수정 (백엔드에 만들지 않는다) ──
+#
+# 이미 결정된 사항이다. 새로 정하지 말 것:
+#   api-specification.md §5  「내 정보: Frontend 초안 /api/me → 권장 기준
+#                              이미 구현된 /api/users/me」
+#   docs/API_명세서.md §6.3  「/me/profile·/me/settings·/me/wallet·
+#                              /me/profile-image → /api/users/me** → FE 수정」
+#
+# 그래서 이 네 줄은 **백엔드가 만들 일이 아니라 프론트가 경로를 바꿀 일**이다.
+# 프론트 안에서도 /users/me/wallet 과 /me/wallet 을 둘 다 쓰고 있다(§6.3).
+#
+# 다만 경로만 바꾼다고 화면이 차지는 않는다. MyProfilePage 가 쓰는
+# tokenBalance·standings·recentWorks 가 GET /api/users/me 응답에 없다.
+# 명세의 응답 예시(§4)도 id·nickname·role·status·walletAddress 다섯뿐이다.
+# → 없는 칸은 기존 /api/users/me 응답을 넓혀서 채운다. 새 경로를 파지 않는다.
+# /api/me/profile — 2026-09-21 구현됨. 정본은 /api/users/me/profile 이고
+# /api/me/profile 은 MyProfileAliasController 가 받는 전환기 별칭이다.
+# 프론트가 경로를 옮기면 그 컨트롤러를 지운다 (docs/내_페이지_API_연동_계획.md §6)
+# /api/me/settings — 2026-09-21 구현됨(V16 설정 컬럼 9개). 정본 /api/users/me/settings
+/api/me/profile-image
+# handle 은 명세상 **자체 회원가입의 로그인 아이디**다
+# (/api/auth/signup 본문 {handle,password,nickname}). 공개 프로필 slug 가 아니다.
+# 그 가입 흐름은 §6.3 에서 "도입 여부 결정 필요" 로 열려 있고 배포 스택은 OAuth 만
+# 쓴다. 즉 지금 handle 에 채울 값이 없다 — users 테이블에 컬럼을 더하기 전에
+# 자체 가입을 할지부터 정해야 한다.
+/api/users/{}
+# 토큰 내역. wallet-address-design.md 는 "오프체인 잔액 표를 두지 않는다,
+# 온체인 balanceOf 가 정본" 이라고 못박았는데 프론트는 balance·earned·spent·
+# items(원장) 를 기대한다. 잔액 조회 경로도 문서 둘이 서로 다르다(§6.2 6번:
+# Chain 문서 /api/me/balance vs Backend §4.7 /api/tokens/balance).
+# /api/me/wallet — 2026-09-21 구현됨. 원장 표를 만들지 않고 이미 기록하는 것에서 조립한다
+# (가입 보상 · 투표 보상 · 생성 소비). 잔액은 계속 온체인 balanceOf 다 —
+# wallet-address-design.md 의 「오프체인 잔액 표를 두지 않는다」를 지켰다
+/api/users/me/works/{}/report
+
+# ── 멘토링 (테이블 자체가 없다) ──
+/api/mentors
+/api/mentors/{}
+/api/mentorings
+/api/mentorings/mine
+/api/mentorings/inbox
+/api/mentorings/{}
+
+# ── 게임 ──
+# 2026-09-22 에 GameController 와 game_sessions(V18)가 들어왔다. 세 줄 다 지웠다.
+# 보상만 아직이다 — GameRewardPort 에 붙은 것이 no-op 이고 어댑터가 없다.
+
+# ── 스튜디오 — 생성 외 (studio_generate_jobs·ai_analysis_jobs 는 이미 있다) ──
+# /api/studio/classify 는 2026-09-22 에 들어왔다(출품 전 대표 화풍 미리보기). 이 줄은 지웠다.
+# /api/studio/classify 는 2026-09-22 에 구현됐다 (StudioClassifyController).
+/api/studio/upload
+# /api/studio/creations — 2026-09-21 구현됨. 남은 다섯 줄과 달리 테이블이 이미 있었다
+/api/studio/jobs/{}/settle
+/api/studio/works/{}/classification
+/api/studio/works/{}/submit
+
+# ── 그 밖 ──
+# 월간 작품·창작자 둘 다 2026-09-21 에 들어왔다(#167). 이 줄은 지웠다
+# /api/verify/seasons 도 지웠다. 만들어서가 아니라 프론트가 부르기를 그만뒀다 —
+#   검증 페이지가 공개 RPC 로 체인을 직접 읽는다(features/verify/api/chain.ts).
+#   서버에 물어보면 「우리 서버가 준 답」이 되어 검증의 의미가 사라진다.
+# 자체 가입(/api/auth/signup · /login · /check-id)은 2026-09-22 에 LocalAccountController
+# 로 들어왔다. 세 줄 다 지웠다.

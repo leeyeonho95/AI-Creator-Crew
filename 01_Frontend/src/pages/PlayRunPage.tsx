@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { usePlayStore } from '@/features/vote/model/playStore'
@@ -6,6 +6,7 @@ import { PLAY_MODE_LABEL, pairsLabel } from '@/features/vote/model/labels'
 import { useStyles } from '@/features/gallery/api/queries'
 import { fetchPairs, sendPick } from '@/features/vote/api/queries'
 import { VoteArena } from '@/features/vote/ui/VoteArena'
+import { Confirm } from '@/shared/ui/Confirm'
 
 /* SC-07 투표 진행.
  *
@@ -37,10 +38,15 @@ const BATCH = 5
 
 export default function PlayRunPage() {
   const navigate = useNavigate()
-  const { session, queue, donePairs, shownAt, enqueue, advance, addPending } = usePlayStore()
+  const { session, queue, donePairs, shownAt, enqueue, advance, addPending, syncDone } =
+    usePlayStore()
   const styles = useStyles()
 
   const fetching = useRef(false)
+  /* 후보가 바닥났다. **이게 없으면 화면이 영원히 「가져오는 중」에 선다** —
+     빈 배열을 받으면 큐도 그대로라 효과가 다시 돌 계기가 없다.
+     명세도 「빈 배열을 받으면 finish 를 호출한다」고 적어둔 자리다(api.md 2.4) */
+  const [dry, setDry] = useState(false)
 
   const target = session?.targetPairs ?? null
   const pair = queue[0]
@@ -57,7 +63,13 @@ export default function PlayRunPage() {
     if (target !== null && donePairs + queue.length >= target) return
 
     fetching.current = true
-    fetchPairs(session.sessionId, BATCH)
+    /* **어느 세션에 요청한 것인지 붙잡아 둔다.**
+     *
+     * 그만두고 새 판을 시작하면 앞 세션의 응답이 뒤늦게 도착한다. 그대로
+     * 담으면 **남의 세션 쌍이 새 큐에 섞이고**, 그걸 고르면 서버가
+     * `INVALID_PAIR_SELECTION` 을 낸다. 지금 세션이 아니면 버린다. */
+    const sid = session.sessionId
+    fetchPairs(sid, BATCH)
       // **플래그를 enqueue 보다 먼저 내린다.**
       // finally 에 두면 enqueue 가 일으킨 리렌더로 이 효과가 다시 도는 시점에
       // 아직 true 라서 그냥 빠져나간다. 플래그는 상태가 아니라 다시 돌 계기가
@@ -65,7 +77,18 @@ export default function PlayRunPage() {
       // 임계값을 아무리 올려도 큐가 한 배치에서 안 자라던 이유다.
       .then((r) => {
         fetching.current = false
-        enqueue(r.pairs)
+        if (usePlayStore.getState().session?.sessionId !== sid) return
+
+        if (r.pairs.length === 0) {
+          setDry(true)
+          return
+        }
+        /* **아는 쌍만 왔으면 그것도 끝이다.**
+         *
+         * 서버는 미소비 쌍을 다시 준다. 이미 고른 것뿐이면 새로 보여줄 게
+         * 없다는 뜻이고, 담아봐야 큐가 안 변해 이 효과도 다시 안 돈다 —
+         * 화면이 「가져오는 중」에 영영 선다. 실제로 그렇게 멈췄다. */
+        if (enqueue(r.pairs) === 0) setDry(true)
       })
       .catch(() => {
         fetching.current = false
@@ -82,11 +105,14 @@ export default function PlayRunPage() {
     }
   }, [queue])
 
-  const finished = target !== null && donePairs >= target
+  /* 목표를 채웠거나, 더 뽑을 게 없는데 손에 든 것도 없으면 끝이다.
+     한 쌍도 안 골랐으면 결과 화면이 빈 채로 뜨므로 시작 화면으로 돌린다 */
+  const finished = (target !== null && donePairs >= target) || (dry && queue.length === 0)
 
   useEffect(() => {
-    if (finished) navigate(PATH.PLAY_DONE, { replace: true })
-  }, [finished, navigate])
+    if (!finished) return
+    navigate(donePairs > 0 ? PATH.PLAY_DONE : PATH.PLAY, { replace: true })
+  }, [finished, donePairs, navigate])
 
   const pick = useCallback(
     (winnerId: string) => {
@@ -96,19 +122,33 @@ export default function PlayRunPage() {
       // 화면을 먼저 넘긴다. 서버 응답을 기다리면 200ms 를 못 지킨다
       advance()
 
-      sendPick(session.sessionId, { pairId: pair.pairId, winnerId, elapsedMs }).catch(() => {
-        // 끊겨도 투표는 이어진다. 복구되면 일괄 전송한다
-        addPending({ pairId: pair.pairId, winnerId, elapsedMs })
-      })
+      sendPick(session.sessionId, { pairId: pair.pairId, winnerId, elapsedMs })
+        .then((ack) => {
+          /* **서버가 센 수로 맞춘다.** 우리는 응답을 안 기다리고 먼저 올리는데,
+             멱등 처리된 선택이나 버려진 쌍이 있으면 우리 쪽이 앞선다.
+             그대로 두면 목표를 채웠다고 믿고 세션을 일찍 끝낸다 */
+          if (usePlayStore.getState().session?.sessionId === session.sessionId) {
+            syncDone(ack.donePairs)
+          }
+        })
+        .catch(() => {
+          // 끊겨도 투표는 이어진다. 복구되면 일괄 전송한다
+          addPending({ pairId: pair.pairId, winnerId, elapsedMs })
+        })
     },
-    [session, pair, shownAt, advance, addPending],
+    [session, pair, shownAt, advance, addPending, syncDone],
   )
 
-  function quit() {
-    const msg =
-      donePairs > 0 ? `지금까지 고른 ${donePairs}쌍은 반영됩니다. 그만할까요?` : '그만할까요?'
-    if (!window.confirm(msg)) return
-    navigate(donePairs > 0 ? PATH.PLAY_DONE : PATH.PLAY, { replace: true })
+  /* 그만두기 확인.
+   *
+   * **`window.confirm` 이었다.** 브라우저 기본 창이라 지면과 따로 놀고,
+   * 주소가 먼저 뜨는 데다 서체·색이 하나도 안 맞았다. 확인창 부품이
+   * 이미 있어서(`shared/ui/Confirm`) 그걸 쓴다 — 멘토링 보내기와 같은 창이다. */
+  const [quitting, setQuitting] = useState(false)
+
+  function leave() {
+    setQuitting(false)
+    void navigate(donePairs > 0 ? PATH.PLAY_DONE : PATH.PLAY, { replace: true })
   }
 
   if (!session) return null
@@ -131,7 +171,10 @@ export default function PlayRunPage() {
             <span className="ml-3">{donePairs + 1}번째</span>
           </span>
           {/* 중요한 탈출구다. mute(3.2:1) 로 두면 AA 미달이고 눈에도 안 띈다 */}
-          <button onClick={quit} className="text-sm text-ink-2 underline-offset-4 hover:underline">
+          <button
+            onClick={() => setQuitting(true)}
+            className="text-sm text-ink-2 underline-offset-4 hover:underline"
+          >
             그만하기
           </button>
         </div>
@@ -149,6 +192,24 @@ export default function PlayRunPage() {
       ) : (
         <p className="py-24 text-center font-mono text-xs text-mute">다음 쌍을 가져오는 중</p>
       )}
+
+      {/* 고른 것이 날아가는지가 제일 궁금한 자리다. 그것부터 말한다 */}
+      <Confirm
+        open={quitting}
+        title="투표를 그만할까요?"
+        confirmLabel="그만하기"
+        cancelLabel="계속 투표하기"
+        confirmVariant="danger"
+        onConfirm={leave}
+        onCancel={() => setQuitting(false)}
+      >
+        {/* ⚠ **보상 얘기를 여기 쓰지 않는다.** 투표 중에는 받을 토큰을
+            보여주지 않는 게 규칙이다(SC-07 블라인드) — 닫힌 확인창이라도
+            글자는 지면에 남아 있다 */}
+        {donePairs > 0
+          ? `지금까지 고른 ${donePairs}쌍은 그대로 반영됩니다.`
+          : '아직 완료한 투표가 없어 반영되는 결과가 없습니다.'}
+      </Confirm>
     </div>
   )
 }

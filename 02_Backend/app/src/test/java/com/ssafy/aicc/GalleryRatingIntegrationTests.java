@@ -52,7 +52,18 @@ class GalleryRatingIntegrationTests {
 	@BeforeEach
 	void seed() {
 		creatorId = EvaluationFixtures.insertUser(jdbc, "gr-" + counter());
-		styleTagId = EvaluationFixtures.styleTagId(jdbc, "style-8");
+		// 이 클래스 전용 스타일이다. 다른 테스트가 쓰지 않아야 랭킹·개수 단정이
+		// 남의 작품에 흔들리지 않는다.
+		//
+		// 원래 style-8 이었는데 V10 이 그것을 active = false 로 내렸다(a3cf54b).
+		// 비활성 스타일의 작품은 랭킹에는 실리지만 상세 조회가 404 라서
+		// matchesTheRankShownByTheRankingApi 가 깨졌다.
+		// style-9(픽셀 아트)는 아직 아무 테스트도 쓰지 않는 활성 스타일이다.
+		//
+		// V10 이 pixel-art 라는 code 로 넣었는데 V12 가 style-9 로 정정했다 —
+		// FastAPI vocabulary 의 정식 code 가 그쪽이다. 여기를 pixel-art 로 두면
+		// styleTagId() 가 빈 결과를 single() 로 꺼내려다 터진다.
+		styleTagId = EvaluationFixtures.styleTagId(jdbc, "style-9");
 		otherStyleTagId = EvaluationFixtures.styleTagId(jdbc, "style-2");
 		assertThat(eligibleCount()).isZero();
 	}

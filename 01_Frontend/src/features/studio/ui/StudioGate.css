@@ -1,0 +1,305 @@
+/* 작업실 문 — 작업실 배경.
+ *
+ * ── 이 화면만 초록이다 ────────────────────────────────────
+ *
+ * 서비스 전체는 크림색이다. 여기만 초록 벽인 것은 **작업실이 전시장이
+ * 아니라 그 뒤쪽 방**이라서다 — 보러 온 자리가 아니라 만드는 자리다.
+ * 그래서 색을 `tokens.css` 에 올리지 않고 이 파일 안에만 둔다. 여기 있는
+ * 어떤 값도 다른 화면에 새어나가면 안 된다.
+ *
+ * ── 그림 위에 글을 올린다 ─────────────────────────────────
+ *
+ * 배경은 **그림 한 장**이고 글·버튼은 전부 HTML 이다. 그림에 구워버리면
+ * 잔액도 지갑 상태도 못 바꾼다 — 여기 나오는 값은 전부 서버와 지갑에서
+ * 오는 것이라 반드시 따로 얹어야 한다.
+ *
+ * ── 좌표는 그림에서 잰 값이다 ─────────────────────────────
+ *
+ * 원본 1672×941 에 격자를 얹어 캔버스(흰 종이) 영역을 쟀다.
+ *
+ *     왼쪽 25%   오른쪽 74%   위 13%   아래 73%
+ *
+ * 2026-09-22 에 그림을 바꿨다. **캔버스가 1.57 배 커졌다** — 폭 31% → 49%,
+ * 높이 39% → 60%. 전 그림은 캔버스가 작아 글씨를 키울 자리가 없었다.
+ * 크기(1672×941)와 비율은 같아서 `aspect-ratio` 는 그대로다.
+ *
+ * 그래서 **그림과 똑같은 비율의 판**을 깔고 그 판 기준 % 로 글을 놓는다.
+ * 화면 비율이 달라져도 판이 통째로 늘고 줄어서 글은 늘 캔버스 위에 있다.
+ * 판 없이 `background-size: cover` 로 깔면 화면 비율이 바뀔 때마다 캔버스가
+ * 움직여서 글이 나무 위로 올라간다.
+ *
+ * ⚠ 배경 그림을 바꾸면 이 네 값과 아래 `aspect-ratio` 를 다시 재야 한다.
+ */
+
+/* 이 화면이 떠 있는 동안만 지면의 좌우 여백과 위아래 여백을 끈다.
+ *
+ * `:has()` 로 **이 화면일 때만** 걸리므로 다른 화면은 그대로다.
+ *
+ *   overflow-x: clip   아래 음수 여백이 `vw` 를 쓰는데, 세로 스크롤바가 생기면
+ *                      `vw` 가 그 폭까지 세어서 지면보다 넓어진다 → 가로 스크롤바 →
+ *                      그 높이가 다시 세로를 밀어 세로 스크롤바가 남는다. 실제로
+ *                      1024×640·1440×900 에서 이 고리에 걸려 둘 다 떴다.
+ *                      `clip` 은 `hidden` 과 달리 스크롤 상자를 안 만들어서
+ *                      바깥의 `position: sticky` 네브바를 안 건드린다
+ *   padding-block: 0   네브바 밑 크림색 띠를 없애고, 그만큼 지면이 길어져
+ *                      세로 스크롤바가 생기는 것도 같이 막는다
+ *
+ * ⚠ `position: fixed` 로 화면에 붙이는 방법은 **여기서 안 통한다.** 조상인
+ *   `.intro-content` 에 `scale` 이 걸려 있어 그게 기준이 되고, 높이가 64px 로
+ *   주저앉았다. 랜딩 마스코트에서도 같은 것에 걸렸다. */
+main:has(.studio-stage) {
+  overflow-x: clip;
+  padding-block: 0;
+}
+
+.studio-stage {
+  /* 흐린 배경(`::before`)이 이 칸을 기준으로 깔리게 한다. 없으면 조상인
+     `.intro-content`(scale 이 걸려 기준이 된다)까지 퍼져서 지면이 길어지고
+     스크롤바가 생긴다 */
+  position: relative;
+  /* 지면 여백을 거슬러 화면 끝까지 나간다. 가운데만 초록이면 벽이 아니라
+     카드로 보인다. 폭은 자동으로 둔다 — `width: 100vw` 까지 주면 스크롤바
+     폭만큼 한 번 더 넘친다 */
+  margin-inline: calc(50% - 50vw);
+  min-height: calc(100dvh - var(--h-nav));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  /* 그림이 안 닿는 데 깔리는 색. 그림이 오기 전 한 박자를 메운다 */
+  background: #b4ba98;
+}
+
+/* 그림 바깥을 **같은 그림으로** 메운다.
+ *
+ * 처음에는 벽에서 뽑은 색으로 그라데이션을 깔았는데, 벽이 수채라 자리마다
+ * 색과 얼룩이 달라서 **단색과 만나는 선이 그대로 보였다.** 어느 한 점에
+ * 맞추면 다른 점이 어긋난다 — 색 하나로는 못 맞춘다.
+ *
+ * 그래서 같은 그림을 화면에 꽉 채워 깔고 흐린다. 색도 얼룩도 원래 그것이라
+ * 위에 얹힌 또렷한 그림과 이어 붙어도 경계가 안 생긴다.
+ *
+ * `scale` 은 흐림이 가장자리를 빨아들여 생기는 테두리를 밀어내려는 것이다.
+ * `inset: 0` 과 `position: absolute` 로 격자 항목에서 빼둔다 — 안 그러면
+ * 무대가 `place-items: center` 라 이것도 가운데 놓인 칸이 된다. */
+.studio-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--studio-backdrop) center / cover no-repeat;
+  filter: blur(28px);
+  transform: scale(1.12);
+  pointer-events: none;
+}
+
+.studio-plane {
+  position: relative;
+  /* 흐린 배경(`::before`) 위에 온다 */
+  z-index: 1;
+  /* **좁은 화면에서는 판을 화면보다 크게 키운다.** 캔버스가 그림 가로의
+     절반뿐이라, 판을 화면 폭에 맞추면 375px 화면에서 캔버스가 187px 가 된다 —
+     「한 장 만들기 / 10 T 부터」가 한 줄에 안 들어간다. 판을 키우고 벽 쪽을
+     잘라내는 편이 낫다. 캔버스가 가운데(50.25%)라 잘라도 안 밀린다 */
+  /* **이젤 전체가 늘 보이게 한다.** 가로(지면)와 세로(무대) 중 작은 쪽에
+     맞춘다 — 가로만 맞추면 넓고 낮은 화면에서 다리가 잘려 나가고, 잘린 것을
+     보려고 사람이 아래로 스크롤하려 든다.
+
+     바닥(44rem)은 따로 둔다. 좁은 화면에서 판을 화면 폭에 맞추면 캔버스가
+     너무 작아져 글이 안 들어간다. 44rem 이면 캔버스가 347px 라 휴대폰 화면
+     폭만큼 나온다. 더 올리면 1280×700 같은 낮은 데스크톱에서 세로가 모자라
+     이젤이 잘린다.
+
+     **2026-09-22 에 66rem 에서 내렸다.** 캔버스가 그림 가로의 32% 에서 49% 로
+     커져서, 같은 캔버스 폭을 훨씬 작은 판으로 얻는다. 벽이 덜 잘린다.
+     그때는 판을 키우고 벽 쪽이 잘리는 편을 택한다(캔버스가 한가운데라
+     잘라도 안 밀린다).
+
+     `clamp` 는 최댓값이 최솟값보다 작으면 최솟값을 준다 — 그래서 이 순서다. */
+  width: clamp(44rem, 100%, calc((100dvh - var(--h-nav)) * 1.7768));
+  aspect-ratio: 1672 / 941;
+}
+
+.studio-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  pointer-events: none;
+  /* 네 가장자리를 흐려 무대의 벽색으로 녹인다. 그림 벽이 수채 얼룩이라
+     단색과 맞닿으면 **선 하나가 죽 그어진 것으로 보인다.** 이제 판이 가로·세로
+     어느 쪽으로도 화면보다 작을 수 있어서 네 방향 다 필요하다 */
+  mask-image:
+    linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  /* ⚠ **순서가 `add, intersect` 다.** `intersect, add` 로 두면 그림이 통째로
+       사라진다. 합성은 첫 겹부터 쌓이는데, 첫 겹을 `intersect` 로 두면 아직
+       아무것도 없는 투명과 교집합이라 그 자리에서 빈 것이 된다.
+       첫 겹은 `add`(자기 자신), 둘째 겹이 `intersect`(둘의 교집합)다.
+       실제로 거꾸로 적어서 두 화면의 배경이 한동안 안 보였다.
+
+       `-webkit-mask-composite` 는 값 이름 체계가 달라(`source-in` 등) 같이
+       쓰면 엇갈린다. 표준 하나로 둔다 */
+  mask-composite: add, intersect;
+}
+
+/* 캔버스 위. 여기부터는 **평범한 흐름**이다 — 줄마다 자리를 박아두면
+   글자 수가 바뀔 때마다 어긋난다 */
+.studio-content {
+  position: absolute;
+  inset: 15% 27% 29% 27%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+  /* 글이 길어져도 캔버스 밖으로 안 나가게. 넘치면 잘리는 편이 낫다 —
+     나무 위로 흘러나오면 그림이 깨진 것으로 보인다 */
+  overflow: hidden;
+}
+
+/* ── 글 ────────────────────────────────────────────────── */
+
+/* 색은 사이트 토큰 그대로다. 초록 벽 위가 아니라 **흰 캔버스 위**라
+   여기서 색을 따로 만들 이유가 없다 */
+
+/* 제목과 안내는 가운데. **줄(잔액·한 장 만들기·지갑)은 그대로 둔다** —
+   항목과 값을 양 끝으로 벌려야 어느 값이 어느 항목인지 눈이 따라간다.
+   가운데로 모으면 셋이 한 덩어리로 뭉쳐 읽힌다 */
+.studio-head {
+  text-align: center;
+}
+
+.studio-title {
+  font-size: 2.125rem;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+
+.studio-lead {
+  margin-top: 0.4rem;
+  font-size: 1.125rem;
+  color: var(--color-ink-2);
+}
+
+/* 줄 사이의 선. **연필로 그은 정도**다 — 짙은 선을 넣으면 종이가 아니라
+   표가 된다 */
+.studio-rule {
+  height: 1px;
+  background: var(--color-line);
+  opacity: 0.7;
+}
+
+.studio-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.3rem;
+}
+
+.studio-row dt {
+  font-size: 1.3125rem;
+  color: var(--color-ink-2);
+}
+
+.studio-row dd {
+  font-size: 1.3125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+
+.studio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-top: 0.15rem;
+}
+
+/* 들어가기.
+ *
+ * **공용 `Button` 을 고치지 않는다.** 그건 온 화면이 같이 쓰는 것이라,
+ * 여기가 예뻐지자고 건드리면 남의 화면이 같이 바뀐다. 이 칸 안에서만 덧입힌다.
+ *
+ * 종이 위에 놓인 나무 조각 같아야 한다 — 그림자는 1px 만 깔아 **눌린 자국**
+ * 정도로 두고, 누르면 그만큼 내려앉으면서 그림자가 사라진다. 떠 있는 카드처럼
+ * 크게 드리우면 이 화면의 수채 그림과 따로 논다.
+ *
+ * `:not(.studio-link)` 인 것은 지갑 연결도 `button` 이라서다. */
+.studio-actions > button:not(.studio-link),
+.studio-actions > .studio-cta {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1.75rem;
+  font-size: 1.4375rem;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 0 rgb(44 42 35 / 22%);
+  transition:
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out,
+    filter 120ms ease-out;
+}
+
+.studio-actions > button:not(.studio-link):active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+/* 지갑 연결은 **버튼이 아니라 글**이다. 들어가기와 같은 무게로 만들면
+   둘 중 뭘 눌러야 하는지가 흐려진다.
+
+   밑줄을 옅게 깔았다가 손을 올리면 진해진다. 처음부터 진하게 그으면
+   글자보다 줄이 먼저 보인다 — 연필로 살짝 그은 정도가 이 종이에 맞는다 */
+.studio-link {
+  font-size: 1.25rem;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  transition: text-decoration-color 120ms ease-out;
+}
+
+.studio-link:hover:not(:disabled) {
+  text-decoration-color: var(--color-accent);
+}
+
+.studio-link:disabled {
+  opacity: 0.5;
+}
+
+/* 좁은 화면.
+ *
+ * ⚠ **안쪽 여백을 좁혀 자리를 내려고 하면 안 된다.** 캔버스 가장자리에
+ *   붙으면 글자가 종이를 넘어 나무 위로 나간다. 자리는 글씨와 간격에서 낸다. */
+@media (max-width: 560px) {
+  .studio-content {
+    /* 캔버스 쪽으로 더 붙인다. 좁은 화면에서는 판이 작아 내용이 상자를 넘친다 */
+    inset: 14% 26% 28% 26%;
+    gap: 0.25rem;
+  }
+  .studio-title {
+    font-size: 1.625rem;
+  }
+  .studio-row dt,
+  .studio-row dd,
+  .studio-link {
+    font-size: 0.9375rem;
+  }
+  .studio-lead {
+    font-size: 0.9375rem;
+  }
+  .studio-row {
+    padding-block: 0.2rem;
+  }
+  /* **버튼도 같이 줄인다.** 이 줄이 없어서 넓은 화면용 1.4375rem 이 그대로
+     내려왔고, 내용이 상자를 13px 넘겨 제목 윗부분이 잘려 나갔다 */
+  .studio-actions > button:not(.studio-link),
+  .studio-actions > .studio-cta {
+    padding: 0.45rem 1.25rem;
+    font-size: 1.0625rem;
+  }
+}

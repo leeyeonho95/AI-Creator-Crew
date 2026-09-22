@@ -1,0 +1,64 @@
+package com.ssafy.aicc.evaluation.adapter;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.ssafy.aicc.evaluation.application.ArtworkCreatorLookup;
+
+/**
+ * {@link ArtworkCreatorLookup}의 실제 구현.
+ *
+ * <p>{@code JdbcArtworkSummaryLookup}과 달리 <b>공개 여부로 거르지 않는다.</b> 점수를 내는 데
+ * 쓰이므로 숨김·내려간 작품도 나와야 한다 — 그 달에 이미 치른 경기는 숨긴다고 없어지지 않는다.
+ * 대신 {@code displayable}을 같이 돌려줘서 대표 작품 썸네일만 공개 작품에서 고르게 한다.
+ *
+ * <p>대표 스타일 조인도 하지 않는다. 어느 스타일의 경기였는지는 {@code votes.style_tag_id}가
+ * 이미 걸러줬고, 여기서 다시 거르면 대표 스타일을 바꾼 작품이 점수에서 빠진다.
+ */
+@Component
+class JdbcArtworkCreatorLookup implements ArtworkCreatorLookup {
+
+	private static final String SQL = """
+			SELECT a.id,
+			       a.creator_id,
+			       u.nickname,
+			       u.is_mentor,
+			       (a.status = 'ACTIVE' AND a.hidden = false) AS displayable
+			  FROM artworks a
+			  JOIN users u ON u.id = a.creator_id
+			 WHERE a.id IN (:ids)
+			""";
+
+	private final JdbcClient jdbcClient;
+
+	JdbcArtworkCreatorLookup(JdbcClient jdbcClient) {
+		this.jdbcClient = jdbcClient;
+	}
+
+	@Override
+	public Map<Long, ArtworkCreator> findCreators(Collection<Long> artworkIds) {
+		if (artworkIds == null || artworkIds.isEmpty()) {
+			return Map.of();
+		}
+		List<ArtworkCreator> rows = jdbcClient.sql(SQL)
+				.param("ids", List.copyOf(artworkIds))
+				.query((rs, rowNum) -> new ArtworkCreator(
+						rs.getLong("id"),
+						rs.getLong("creator_id"),
+						rs.getString("nickname"),
+						rs.getBoolean("is_mentor"),
+						rs.getBoolean("displayable")))
+				.list();
+
+		Map<Long, ArtworkCreator> byId = new LinkedHashMap<>(rows.size());
+		for (ArtworkCreator row : rows) {
+			byId.put(row.artworkId(), row);
+		}
+		return byId;
+	}
+}

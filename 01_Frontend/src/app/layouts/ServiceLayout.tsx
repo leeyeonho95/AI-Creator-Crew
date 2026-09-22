@@ -1,9 +1,14 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { useLocation } from 'react-router'
 import { PATH, SERVICE_NAV } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
+import { NotifyBell } from '@/features/account/ui/NotifyBell'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
 import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
 import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
+import { TokenBadge } from '@/features/wallet/ui/TokenBadge'
+import { ASSET } from '@/shared/config/asset'
 
 /** 서비스 레이아웃.
  *
@@ -32,6 +37,16 @@ import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
 export function ServiceLayout() {
   const { me } = useSession()
 
+  /* 스크롤을 내렸는가. 네브바 그림자만 이걸로 켠다.
+     `passive` 라 스크롤을 막지 않고, 값이 바뀔 때만 다시 그린다 */
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 0)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   /* 로그인은 됐는데 계정에 지갑 주소가 없으면 조용히 붙인다 (B안, Jira -219).
      OAuth 는 리다이렉트라 요청 본문이 없어서 주소를 실어 보낼 수 없다 —
      복귀한 뒤 여기서 따로 보낸다. 팝업은 뜨지 않는다(eth_accounts).
@@ -44,23 +59,31 @@ export function ServiceLayout() {
     <div className="min-h-full">
       {/* 높이를 토큰으로 못 박는다. 전시형 도구막대가 이 값만큼 띄워서 바로
           아래 맞물리므로, 여기서만 높이가 바뀌면 사이가 벌어지거나 겹친다 */}
-      <nav className="sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-4 border-b border-line bg-surface px-6">
+      {/* **경계선을 뺐다 (2026-09-21 피드백).** 선 하나가 늘 그어져 있으면
+          지면이 둘로 갈린다. 다만 `--color-bg` 와 `--color-surface` 가 둘 다
+          흰색이라 선만 빼면 스크롤할 때 본문이 네브바 밑으로 그냥 스며든다 —
+          **내려갔을 때만** 옅은 그림자로 갈라 둔다 */}
+      <nav
+        className={`sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-5 bg-surface px-6 transition-shadow duration-200 sm:gap-7 ${
+          scrolled ? 'shadow-[0_1px_12px_rgba(46,37,33,0.10)]' : ''
+        }`}
+      >
         {/* 로고는 왼쪽 끝이다. 읽는 순서가 시작하는 자리라 브랜드가 거기 있어야
             한다 — 가운데로 옮겨봤더니 이름이 눈에 안 걸렸다.
             아치와 글자가 한 덩어리라 링크 이름은 alt 가 맡는다 */}
         <NavLink to={PATH.HOME} className="shrink-0">
           <img
-            src="/brand/arkk-logo.gif"
+            src={`${ASSET}brand/arkk-logo.webp`}
             alt="아크크"
             width={692}
             height={322}
-            className="h-6 w-auto select-none"
+            className="h-12 w-auto select-none"
           />
         </NavLink>
 
         <div className="flex flex-1 items-center gap-5 overflow-x-auto sm:gap-7">
           {SERVICE_NAV.map((item) => (
-            <NavItem key={item.path} {...item} />
+            <NavItem key={item.path} label={item.label} path={item.path} match={item.match} />
           ))}
         </div>
 
@@ -72,18 +95,28 @@ export function ServiceLayout() {
 
           {me ? (
             <>
-              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
-                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다 */}
-              <WalletConnectNudge />
+              {/* 잔액은 `/api/users/me` 에 없다. **거기 얹으면 안 되는 값이다** —
+                  모든 화면이 세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때
+                  전원이 로그아웃된다(`features/wallet/api/balance` 주석).
+                  그래서 전용 경로(`/api/tokens/balance`)로 따로 부른다.
 
-              {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
-                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
-              {me.tokenBalance !== undefined && (
-                <span className="whitespace-nowrap font-mono text-base text-ink-2">
-                  {me.tokenBalance.toLocaleString()} T
-                </span>
-              )}
+                  `me.tokenBalance` 를 읽던 자리였는데 서버가 그 필드를 안 줘서
+                  **잔액이 영영 안 보였다.** 지갑을 붙이기 전에는 여기도 비어 있는 게
+                  맞다 - 그때는 서버가 balance 를 null 로 준다 */}
+              <TokenBadge />
+              {/* 소식이 오는 자리. 프로필 바로 왼쪽이다 — 설정 화면에
+                  스위치만 있고 켠 것이 어디로 오는지가 없었다 */}
+              <NotifyBell />
               <AccountMenu me={me} />
+
+              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
+                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다.
+
+                  **맨 오른쪽 끝이다.** 잔액·알림·프로필은 늘 있는 것이고
+                  이건 아직 안 한 일이라, 계정 묶음 뒤에 선을 하나 긋고 뗀다 —
+                  앞에 두면 늘 있는 것들 사이에 끼어 같은 무게로 읽힌다 */}
+              <span className="hidden h-4 w-px bg-line-2 sm:block" aria-hidden="true" />
+              <WalletConnectNudge />
             </>
           ) : (
             <NavLink
@@ -105,36 +138,38 @@ export function ServiceLayout() {
   )
 }
 
-function NavItem({ label, path }: { label: string; path: string }) {
+/* 한 항목.
+ *
+ * ⚠ 게임처럼 **주소가 둘인 항목**이 있다(`/game/rating`·`/game/prompt`).
+ *   `NavLink` 는 `to` 를 기준으로만 보므로 프롬프트 게임에 들어가면 점이
+ *   꺼졌다. 켜질 범위를 따로 받으면 그 아래 전부에서 켜진다 */
+function NavItem({ label, path, match }: { label: string; path: string; match?: string }) {
+  const { pathname } = useLocation()
+  const inRange = match !== undefined && (pathname === match || pathname.startsWith(match + '/'))
+
   return (
     <NavLink
       to={path}
       end={path === PATH.HOME}
-      className={({ isActive }) =>
-        /* 13px → 17px → 21px. 본문보다 한 단 크다.
+      className={({ isActive: exact }) =>
+        ((isActive) =>
+          /* 13px → 17px → 21px. 본문보다 한 단 크다.
            네브바는 읽는 글이 아니라 **누르는 것**이라 본문 크기로는 여전히
            눈에 안 걸렸다.
 
            **자간은 거의 없앴다.** 0.16em 은 13px 짜리 라틴 라벨에서 쓰던
-           값이다. 한글을 21px 로 키운 채 그대로 두면 표지판처럼 벌어진다 */
-        `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] ${isActive ? 'text-ink' : 'text-ink-2 hover:text-ink'}`
+           값이다. 한글을 21px 로 키운 채 그대로 두면 표지판처럼 벌어진다.
+
+           ── 점을 빼고 색으로만 (2026-09-21 피드백) ──────────
+           지금 보는 곳에 작은 점(●)을 찍어뒀었다. 지금은 **글자 색만**
+           갈린다 — 지금 곳은 먹색, 나머지는 흐리게. 점이 자리를 늘
+           차지하느라 라벨 사이가 떠 있던 것도 같이 없어졌다 */
+          `shrink-0 whitespace-nowrap font-display text-lg tracking-[0.02em] transition-colors ${isActive ? 'text-ink' : 'text-mute hover:text-ink-2'}`)(
+          exact || inRange,
+        )
       }
     >
-      {({ isActive }) => (
-        <>
-          {/* 점은 자리를 늘 차지한다. 있을 때만 그리면 글자가 옆으로 밀린다.
-
-              **글자 「•」 가 아니라 도형이다.** 본문 서체에 그 글리프가
-              폭 0 으로 들어 있어서 글자로 찍으면 아무것도 안 그려진다 */}
-          <span
-            aria-hidden="true"
-            className={`mr-1.5 inline-block size-1 rounded-full bg-current align-middle ${
-              isActive ? '' : 'invisible'
-            }`}
-          />
-          {label}
-        </>
-      )}
+      {label}
     </NavLink>
   )
 }

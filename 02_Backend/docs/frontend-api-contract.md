@@ -56,7 +56,10 @@ Frontend는 안내를 표시한 뒤 `/api/users/me`로 실제 로그인 여부�
 
 ## CSRF와 인증 갱신
 
-- 상태 변경 요청은 `AICC_XSRF_TOKEN` Cookie 값을 `X-XSRF-TOKEN` header로 보낸다.
+- 상태 변경 요청은 현재 환경의 CSRF Cookie 값을 `X-XSRF-TOKEN` header로 보낸다.
+  - local·prod: `AICC_XSRF_TOKEN`
+  - dev 배포: `AICC_DEV_XSRF_TOKEN`
+- Header 이름은 모든 환경에서 `X-XSRF-TOKEN`으로 동일하다. 여러 환경의 Cookie가 함께 보일 수 있으면 현재 요청 대상 환경의 정확한 이름을 우선한다.
 - 인증 API가 `401`이면 `/api/auth/refresh`를 한 번 호출한 뒤 원래 요청을 한 번만 재시도한다.
 - 동시 `401` 요청의 refresh는 하나로 합친다.
 - refresh 실패 시 사용자 cache를 비우고 로그인 화면으로 이동한다.
@@ -84,11 +87,36 @@ JSON 성공 응답은 최상위 `data`를 사용한다.
 
 개발 환경에서는 schema 불일치를 기록할 수 있다. 운영에서는 응답 본문, OAuth query, token과 개인정보를 진단 로그에 출력하지 않는다.
 
+투표 완료 응답의 `withheldReason`은 사용자 문구가 아니라 화면 분기와 번역에 사용하는 상태 코드다.
+
+| 값 | Frontend 의미 |
+| --- | --- |
+| `REWARD_NOT_CONNECTED` | 블록체인 연동 비활성 |
+| `WALLET_NOT_LINKED` | 사용자 지갑 미연결 |
+| `REWARD_PENDING` | 제출 또는 confirmation 진행 중 |
+| `DAILY_REWARD_CAP_EXCEEDED` | 일일 지급 한도 초과 |
+| `REWARD_FAILED` | 영구 거절 또는 트랜잭션 실패 |
+| `REWARD_STATUS_UNKNOWN` | timeout 등으로 제출 여부 불명 |
+| `null` | 보상 확정 또는 보류 사유 없음 |
+
+Frontend는 상태 코드를 그대로 노출하지 않고 화면 맥락에 맞는 사용자 문구로 변환한다.
+
 ## 공개 작품 계약
 
 작품 API의 외부 경로는 `/api/artworks`가 아니라 `/api/works`다.
 
 `GET /api/works/{workId}`의 창작자는 내부 관계용 `userId`, 표시용 `nickname`, Mentor 여부인 `isMentor`를 제공한다. `handle`과 `tier`는 포함하지 않는다. Rating은 커밋 7-5에서 연결됐다 — 경기 10회 미만이면 `rating`·`winRate`·`styleRank`가 `null`, 10~19회면 `styleRank`만 `null`, 20회 이상이면 전부 값이다. 경기가 없으면 `matchCount`가 `0`이다.
+
+판매 Prompt의 `prompt.price`는 token 최소 단위의 양의 정수 문자열이다. Frontend는 숫자로 변환하지 않고 문자열로 보존한다.
+
+```json
+{"prompt":{"visibility":"for_sale","text":null,"model":null,"price":"1000000000000000000"}}
+```
+
+`GET /api/works/{workId}/provenance`는 공개 작품의 WorkRegistry 진행 상태를 제공한다.
+`SUBMITTED`는 Listener가 트랜잭션을 받은 상태일 뿐 최종 성공이 아니다. Frontend는
+`status=CONFIRMED`와 `onchainWorkId`를 함께 확인한 경우에만 온체인 등록 완료로 표시한다.
+`onchainWorkId`, hash, token 단위 값은 JavaScript `number`로 변환하지 않고 문자열로 보존한다.
 
 ## Artwork Presigned upload
 
@@ -102,8 +130,13 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
    → 브라우저가 requiredHeaders를 포함해 MinIO/S3에 직접 업로드
 
 3. POST /api/works/{workId}/upload-complete
-   → Backend가 객체와 이미지 조건을 검증하고 ACTIVE로 전환
+   → Backend가 객체와 이미지 조건을 검증하고 AI 분석 Job을 만든다
+   → 끝 상태는 서버 설정에 따라 ANALYSIS_PENDING 또는 ACTIVE
 ```
+
+**응답의 이미지 URL은 원본이 아니다.** 격자에 그리는 `thumbUrl`은 긴 변 512px, 한 장을 크게 보는 `mediumUrl`은 긴 변 1024px JPEG다. 원본이 필요하면 `GET /api/works/{workId}/download`를 쓴다. 파생본이 없는 작품은 URL이 원본을 가리키므로 끊기지는 않지만 그만큼 무겁다.
+
+PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/upload-url`을 호출해 같은 작품과 object key의 URL을 다시 발급받는다. 이때 `POST /api/works`를 다시 호출해 새 Pending 작품을 만들지 않는다. PUT은 성공했지만 완료 요청만 늦어진 경우에는 URL을 재발급하지 않고 기존 `upload-complete`를 그대로 호출할 수 있다.
 
 등록 준비 응답 예시:
 
@@ -124,8 +157,17 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
 
 Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. 완료 응답은 실제 Storage 객체에서 검증한 값을 사용한다.
 
+**완료 응답의 `status`를 `ANALYSIS_PENDING`으로 단정하지 않는다.** 서버의 AI 분석 스위치에 따라 둘 중 하나다.
+
+| `status` | 뜻 | 화면이 할 일 |
+| --- | --- | --- |
+| `ANALYSIS_PENDING` | 업로드는 접수됐고 비동기 AI 분석을 기다린다. **공개 상태가 아니다** | `GET /api/works/{workId}/analysis`를 폴링한다 |
+| `ACTIVE` | AI 분석을 끈 환경이라 곧장 공개됐다 | 폴링할 것이 없다. 바로 작품 상세로 보낸다 |
+
+분석이 끝나도 자동으로 공개되지 않을 수 있다. 유해 판정이 `review`면 `REVIEW_NEEDED`가 되고 관리자 승인 전까지 갤러리에 나오지 않는다 — 폴링 화면은 「분석 중」과 「검토 대기」를 구별해 보여준다. 판정 값은 `GET /api/works/{workId}/analysis`의 `artworkStatus`로 읽는다.
+
 ```json
-{"data":{"workId":"201","status":"ACTIVE","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
+{"data":{"workId":"201","status":"ANALYSIS_PENDING","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}
 ```
 
 지원 파일은 PNG/JPEG/WebP, 최대 10MB, 짧은 변 1024px 이상이다.
@@ -137,7 +179,7 @@ Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presign
 | `/api/me` | `/api/users/me` |
 | 사용자 지갑 저장 mock | `PATCH /api/users/me/wallet` |
 | `/api/artworks` 또는 기존 `/api/works` mock | `/api/works` 실제 계약으로 통일 |
-| `/api/me/works` | 내 작품 API 구현 시 `/api/users/me/works`로 확정 |
+| `/api/me/works` | 구현된 `/api/users/me/works` 사용. 숨김 변경은 `POST /api/users/me/works/{workId}/hidden` |
 | `POST /api/auth/oauth/{provider}` | `GET /api/auth/{provider}/login`으로 브라우저 이동 |
 | multipart `/api/studio/upload` | 위 Presigned 3단계 업로드 |
 | `/api/rank/*` | Rating/Ranking 구현 시 최종 경로 확정 |

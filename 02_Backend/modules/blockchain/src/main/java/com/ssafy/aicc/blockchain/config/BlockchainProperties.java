@@ -11,11 +11,21 @@ public record BlockchainProperties(
 		long chainId,
 		int confirmations,
 		Contracts contracts,
+		WorkRegistration workRegistration,
 		Listener listener,
 		Rpc rpc,
 		Polling polling
 ) {
-	public record Contracts(String crewTokenAddress) {
+	public record Contracts(String crewTokenAddress, String workRegistryAddress) {
+	}
+
+	public record WorkRegistration(
+			boolean enabled,
+			Duration submissionDelay,
+			int submissionBatchSize,
+			Duration reconciliationDelay,
+			int reconciliationBatchSize
+	) {
 	}
 
 	public record Listener(

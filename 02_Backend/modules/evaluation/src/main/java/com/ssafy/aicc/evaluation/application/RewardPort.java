@@ -23,10 +23,54 @@ public interface RewardPort {
 	record RewardOutcome(long tokensEarned, long tokenBalance, String withheldReason) {
 
 		public static final String NOT_CONNECTED = "REWARD_NOT_CONNECTED";
+		public static final String WALLET_NOT_LINKED = "WALLET_NOT_LINKED";
+		public static final String REWARD_PENDING = "REWARD_PENDING";
+		public static final String REWARD_FAILED = "REWARD_FAILED";
+		public static final String REWARD_STATUS_UNKNOWN = "REWARD_STATUS_UNKNOWN";
+		public static final String DAILY_REWARD_CAP_EXCEEDED = "DAILY_REWARD_CAP_EXCEEDED";
 
 		/** Token 연동 전 기본값. */
 		public static RewardOutcome notConnected() {
 			return new RewardOutcome(0L, 0L, NOT_CONNECTED);
+		}
+
+		public static RewardOutcome walletNotLinked() {
+			return new RewardOutcome(0L, 0L, WALLET_NOT_LINKED);
+		}
+
+		public static RewardOutcome pending() {
+			return new RewardOutcome(0L, 0L, REWARD_PENDING);
+		}
+
+		public static RewardOutcome failed() {
+			return new RewardOutcome(0L, 0L, REWARD_FAILED);
+		}
+
+		public static RewardOutcome unknown() {
+			return new RewardOutcome(0L, 0L, REWARD_STATUS_UNKNOWN);
+		}
+
+		public static RewardOutcome dailyCapExceeded() {
+			return new RewardOutcome(0L, 0L, DAILY_REWARD_CAP_EXCEEDED);
+		}
+
+		/**
+		 * 투표 세션 확정. <b>쌍 수를 받아 단가를 곱한다</b> — 컨트랙트가 쌍당 2 T 로 계산하므로
+		 * 여기서도 같은 식을 쓴다.
+		 */
+		public static RewardOutcome confirmed(int completedPairs) {
+			return new RewardOutcome(Math.multiplyExact(completedPairs, 2L), 0L, null);
+		}
+
+		/**
+		 * 금액이 오프체인에서 이미 정해진 보상의 확정. 안목 게임이 그렇다 — 난이도별 단가
+		 * 2·5·9 T 를 합산한 값을 들고 오므로 <b>곱하지 않고 그대로 싣는다.</b>
+		 *
+		 * <p>{@link #confirmed(int)} 를 재사용하면 안 된다. 인자 타입이 맞아 컴파일은 통과하는데
+		 * 금액만 두 배가 된다.
+		 */
+		public static RewardOutcome confirmedTokens(long tokens) {
+			return new RewardOutcome(tokens, 0L, null);
 		}
 	}
 }

@@ -4,8 +4,10 @@ import { TierBadge } from '@/shared/ui/TierBadge'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMyProfile } from '@/features/account/api/queries'
+import { useSession } from '@/features/account/model/session'
 import { Avatar } from '@/features/account/ui/Avatar'
 import { StandingList } from '@/features/account/ui/StandingList'
+import { WorkSlider } from '@/features/account/ui/WorkSlider'
 import { CopyLink } from '@/features/account/ui/CopyLink'
 import type { MyProfile } from '@/shared/api/schema'
 
@@ -14,12 +16,32 @@ import type { MyProfile } from '@/shared/api/schema'
  * **절대 순위보다 변화량을 앞에 둔다.** §7.4 초보 배려 규칙을 여기서 가장
  * 강하게 적용한다 — 「전체 84등」이 먼저 보이면 그날로 떠난다.
  *
- * 두 칸으로 나눠 한 화면에 담는다. 왼쪽이 성적, 오른쪽이 활동과 작품이다.
+ * ── 작품이 먼저다 ─────────────────────────────────────────
+ *
+ * 두 칸으로 나눠 왼쪽에 성적, 오른쪽에 활동을 놓고 작품은 성적 밑에 96px
+ * 격자로 깔아뒀었다. 들어오면 **내 그림은 안 보이고 표부터 보였다** —
+ * 그림 만드는 사람의 프로필인데.
+ *
+ * 남에게 보이는 화면(SC-25)과 같은 순서로 돌린다. 작품 → 성적 → 곁다리.
+ * 다만 저쪽은 격자고 여기는 **한 점씩 넘긴다** — 남의 포트폴리오는 훑는
+ * 자리라 여러 장이 한눈에 보여야 하고, 내 프로필은 내가 뭘 걸어놨는지
+ * 들여다보는 자리다.
+ *
+ * ⚠ 슬라이드에 거는 것은 `recentWorks`(최근 올린 것)다. **성적순 대표작이
+ *   아니다** — 내 프로필 계약에는 그 칸이 없다(공개 프로필에만 `bestWorks`
+ *   가 있다). 대표작으로 바꾸려면 BE 에 칸을 하나 받아야 한다.
  */
+
+/** `origin` 뒤에 붙일 base. dev 배포는 `/dev/` 밑에 선다 */
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 export default function MyProfilePage() {
   const profile = useMyProfile()
   const styles = useStyles()
+  /* 공개 프로필 주소의 열쇠는 `userId` 다 — 내 프로필 계약에는 그 칸이 없어서
+     로그인 정보에서 가져온다. `handle` 로 걸면 랭킹·작품 상세가 거는 주소와
+     달라진다 (`routes.ts` PUBLIC_PROFILE 주석 참조) */
+  const { me } = useSession()
 
   if (profile.isPending) return <Skeleton />
   if (profile.isError || !profile.data) {
@@ -62,61 +84,52 @@ export default function MyProfilePage() {
         </Link>
       </div>
 
+      <Section title="최근 작품">
+        {p.recentWorks.length === 0 ? (
+          <p className="text-sm text-ink-2">아직 올린 작품이 없습니다</p>
+        ) : (
+          <>
+            <WorkSlider works={p.recentWorks} styleName={nameOf} label="최근 작품" />
+            <Link
+              to={PATH.ME_WORKS}
+              className="mt-3 inline-block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            >
+              내 작품 전체 보기
+            </Link>
+          </>
+        )}
+      </Section>
+
+      <Section title="스타일별 성적">
+        <StandingList rows={p.standings} />
+      </Section>
+
+      {/* 곁다리는 아래로. 프로필을 열 때마다 읽을 것이 아니다 */}
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          <Section title="스타일별 성적">
-            <StandingList rows={p.standings} />
-          </Section>
+        <Section title="활동">
+          <Activity activity={p.activity} />
+        </Section>
 
-          {/* 작품 격자가 가장 크다. 왼쪽에 둬야 두 칸 높이가 맞는다 */}
-          <Section title="최근 작품">
-            {p.recentWorks.length === 0 ? (
-              <p className="text-sm text-ink-2">아직 올린 작품이 없습니다</p>
-            ) : (
-              <>
-                <ul className="grid grid-cols-3 gap-2">
-                  {p.recentWorks.map((w) => (
-                    <li key={w.workId}>
-                      <Link to={to.work(w.workId)} title={nameOf(w.styleId)}>
-                        <img
-                          src={w.thumbUrl}
-                          alt=""
-                          className="aspect-square w-full rounded-sm bg-sunken object-cover transition hover:opacity-90"
-                          loading="lazy"
-                        />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  to={PATH.ME_WORKS}
-                  className="mt-2 block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
-                >
-                  내 작품 전체 보기
-                </Link>
-              </>
-            )}
-          </Section>
-        </div>
-
-        <div className="space-y-4">
-          <Section title="활동">
-            <Activity activity={p.activity} />
-          </Section>
-
+        {me && (
           <Section title="공개 프로필">
             <div className="space-y-2 rounded-sm border border-line bg-surface px-3 py-2.5">
-              {/* 밖에 보내는 포트폴리오라 주소를 바로 집을 수 있어야 한다 */}
-              <CopyLink url={`${window.location.origin}${to.publicProfile(p.handle)}`} />
+              {/* 밖에 보내는 포트폴리오라 주소를 바로 집을 수 있어야 한다.
+                  **이 단추는 여기에만 있다** — 공개 프로필 화면에도 달아뒀다가
+                  남의 프로필에서 남의 주소를 집어 가는 꼴이 돼서 뺐다.
+
+                  ⚠ **`origin` 뒤에 base 를 넣는다.** dev 배포는 `/dev/` 밑에
+                  서는데 `to.publicProfile` 은 앱 안 경로라 그게 안 붙는다.
+                  그대로 집어 가면 `도메인/u/5` 라 남한테 보내면 안 열린다 */}
+              <CopyLink url={`${window.location.origin}${BASE}${to.publicProfile(me.id)}`} />
               <Link
-                to={to.publicProfile(p.handle)}
+                to={to.publicProfile(me.id)}
                 className="block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
               >
                 남에게 보이는 화면 보기
               </Link>
             </div>
           </Section>
-        </div>
+        )}
       </div>
     </Shell>
   )

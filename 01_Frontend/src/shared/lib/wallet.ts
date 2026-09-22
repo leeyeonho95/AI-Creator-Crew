@@ -183,6 +183,138 @@ export async function readCrewBalance(
   return parseBalanceResult(json.result)
 }
 
+/* 프롬프트 열람권 구매 (-239, 2026-09-16).
+ *
+ * **서명이 두 번이다.** PaidUnlock.purchase 가 transferFrom 을 쓰므로 표준 ERC-20
+ * 2단계 승인을 거친다 — 먼저 approve, 그다음 purchase.
+ *
+ *     1차  CrewToken.approve(PaidUnlock, 가격)
+ *     2차  PaidUnlock.purchase(workId)      → 토큰이 창작자에게 즉시 이동
+ *
+ * 소각(spend)은 한 번인데 이건 두 번이다. 소각은 자기 잔고를 태우는 거라 남의
+ * 허락이 필요 없지만, 구매는 PaidUnlock 이 내 잔고에서 빼 가는 거라서 그렇다.
+ */
+
+const APPROVE_ABI = [
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+] as const
+
+const ALLOWANCE_ABI = [
+  {
+    type: 'function',
+    name: 'allowance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+const PURCHASE_ABI = [
+  {
+    type: 'function',
+    name: 'purchase',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'workId', type: 'uint256' }],
+    outputs: [],
+  },
+] as const
+
+/** 승인 트랜잭션. **딱 필요한 만큼만 승인한다.**
+ *
+ *  무한 승인(MaxUint256)이 흔한 관행이지만 쓰지 않는다 — PaidUnlock 이 뚫리면
+ *  지갑 잔액 전부가 나간다. 120 T 를 사려고 전 재산을 맡길 이유가 없다.
+ *  대신 살 때마다 승인이 필요하다. */
+export function buildApproveTransaction(
+  tokenAddress: Address,
+  from: Address,
+  spender: Address,
+  /** CREW 단위 금액 **문자열**. 숫자로 받지 않는다 — 18자리 소수를 곱하면
+   *  80 CREW 가 8×10^19 이 되는데 JS 숫자는 9×10^15 까지만 정확하다.
+   *  서버가 내려주는 값도 문자열이다 (`schema.ts` 의 `price: z.string()`). */
+  amount: string,
+): SpendTransaction {
+  return {
+    from,
+    to: tokenAddress,
+    data: encodeFunctionData({
+      abi: APPROVE_ABI,
+      functionName: 'approve',
+      args: [spender, parseUnits(amount, CREW_DECIMALS)],
+    }),
+  }
+}
+
+/** 구매 트랜잭션. 승인이 먼저 있어야 한다 — 없으면 transferFrom 이 revert 한다. */
+export function buildPurchaseTransaction(
+  paidUnlockAddress: Address,
+  from: Address,
+  workId: string,
+): SpendTransaction {
+  return {
+    from,
+    to: paidUnlockAddress,
+    data: encodeFunctionData({
+      abi: PURCHASE_ABI,
+      functionName: 'purchase',
+      args: [BigInt(workId)],
+    }),
+  }
+}
+
+/** 이미 승인해 둔 금액을 읽는다.
+ *
+ *  **승인을 건너뛰기 위해서다.** 사용자가 1차 승인만 하고 2차에서 거부했다가
+ *  다시 누르는 경우가 있다. 그때 또 승인을 요구하면 팝업이 두 번 뜨고 승인이
+ *  중복 쌓인다. 남아 있는 승인이 가격 이상이면 바로 구매로 간다. */
+export async function readAllowance(
+  rpcUrl: string,
+  tokenAddress: Address,
+  owner: Address,
+  spender: Address,
+): Promise<number> {
+  const res = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'eth_call',
+      params: [
+        {
+          to: tokenAddress,
+          data: encodeFunctionData({
+            abi: ALLOWANCE_ABI,
+            functionName: 'allowance',
+            args: [owner, spender],
+          }),
+        },
+        'latest',
+      ],
+    }),
+  })
+  const json = (await res.json()) as { result?: Hex; error?: { message?: string } }
+  if (json.error) throw new Error(json.error.message ?? 'RPC 오류')
+  if (!json.result) throw new Error('RPC 응답이 비어 있습니다')
+  const raw = decodeFunctionResult({
+    abi: ALLOWANCE_ABI,
+    functionName: 'allowance',
+    data: json.result,
+  })
+  return Number(formatUnits(raw, CREW_DECIMALS))
+}
+
 export class WalletNotFoundError extends Error {
   constructor() {
     super('MetaMask가 설치되어 있지 않습니다.')
@@ -202,6 +334,36 @@ export class WalletRejectedError extends Error {
     super('지갑에서 취소했습니다.')
     this.name = 'WalletRejectedError'
   }
+}
+
+/* EIP-1474 규정 코드. **이미 대기 중인 요청이 있다**는 뜻이다.
+ *
+ * MetaMask 는 origin 당 `wallet_requestPermissions` 를 하나만 받는다. 창이 떠 있는
+ * 동안 또 부르면 이 코드로 즉시 거절한다.
+ *
+ * **실패가 아니다.** 사용자가 아직 답을 안 했을 뿐이고, 그 창에서 승인하면 연결된다.
+ * 그래서 「실패했습니다」로 뭉개면 안 된다 — 창은 눈앞에 떠 있는데 실패했다고 하니
+ * 사용자는 창을 닫아 버린다.
+ *
+ * ⚠ **새로고침해도 안 풀린다.** 그 요청을 처리해야 풀린다. 그래서 문구가
+ *   「다시 시도하세요」가 아니라 「확장 아이콘을 눌러 마저 진행하세요」여야 한다. */
+const REQUEST_ALREADY_PENDING_ERROR_CODE = -32002
+
+/** 이미 뜬 지갑 창을 가리킨다. 취소도 실패도 아니라 **대기**다. */
+export class WalletRequestPendingError extends Error {
+  constructor() {
+    super('지갑 창이 이미 열려 있습니다.')
+    this.name = 'WalletRequestPendingError'
+  }
+}
+
+export function isRequestAlreadyPendingError(error: unknown): error is ProviderRpcError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as ProviderRpcError).code === REQUEST_ALREADY_PENDING_ERROR_CODE
+  )
 }
 
 /** EIP-3085/3326 규정 에러코드. 지갑에 그 체인이 아직 추가되지 않았을 때 지갑이 돌려준다. */
@@ -329,6 +491,30 @@ export function isWalletInstalled(): boolean {
  * 페이지 진입만으로 부르면 MetaMask 가 스팸으로 취급해 이후 요청을 무시한다.
  */
 export async function requestAccounts(): Promise<Address> {
+  /* **동시에 터진 요청을 하나로 합친다.**
+   *
+   * `useWalletConnection` 을 쓰는 데가 넷이고(네브바 Nudge · 지갑 화면 ·
+   * 스튜디오 게이트 · WalletRequired) 각자 자기 `busy` 를 들고 있다. 네브바
+   * Nudge 는 모든 서비스 페이지에 떠 있어서, 지갑 화면에는 연결 버튼이 둘이다.
+   * 한쪽을 눌러도 다른 쪽은 안 잠긴다.
+   *
+   * 그 상태로 둘이 부르면 **뒤엣것이 -32002 로 즉시 튕기고**, 앞엣것이 띄운
+   * 창은 멀쩡히 떠 있는데 화면에는 「지갑 연결에 실패했습니다」가 뜬다.
+   *
+   * 여기서 합치면 두 번째 호출은 새 요청을 만들지 않고 **같은 약속을 기다린다.**
+   * 승인 한 번이면 둘 다 같은 주소를 받는다.
+   *
+   * `shared/api/client.ts` 의 `refreshOnce()` 와 같은 꼴이다. */
+  pending ??= ask().finally(() => {
+    pending = null
+  })
+  return pending
+}
+
+/** 진행 중인 연결 요청. 컴포넌트 밖에 둔다 — 훅 인스턴스마다 세면 뚫린다 */
+let pending: Promise<Address> | null = null
+
+async function ask(): Promise<Address> {
   const provider = getProvider()
   try {
     const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as Address[]
@@ -337,6 +523,9 @@ export async function requestAccounts(): Promise<Address> {
     return first
   } catch (error) {
     if (isUserRejectedError(error)) throw new WalletRejectedError()
+    /* 우리가 합치기 전에 남은 요청일 수 있다 — 지난 방문에서 창을 닫아 두면
+       MetaMask 는 그 요청을 들고 있고, 새로고침해도 사라지지 않는다 */
+    if (isRequestAlreadyPendingError(error)) throw new WalletRequestPendingError()
     throw error
   }
 }

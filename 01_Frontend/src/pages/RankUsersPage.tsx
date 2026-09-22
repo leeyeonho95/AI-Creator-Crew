@@ -1,7 +1,9 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { to } from '@/shared/config/routes'
+import { Avatar } from '@/features/account/ui/Avatar'
 import { useCreatorRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
@@ -13,6 +15,10 @@ import { RankShell } from '@/features/rank/ui/RankShell'
  * 전체 평균을 쓰지 않는 이유 — 실험작을 올리면 평균이 깎이니 아무도 안 올린다.
  * 최고 1개를 쓰지 않는 이유 — 운으로 하나 잘 나온 사람이 상위에 온다.
  * 그 규칙을 화면에도 적어둔다. 안 적으면 왜 내가 낮은지 오해한다.
+ *
+ * **얼굴은 프로필 사진이다.** 대표작 썸네일을 걸고 있었는데, 창작자 랭킹에서
+ * 한 장짜리 작품을 내걸면 그 사람을 그 한 장으로 읽게 된다 — 여기 점수는
+ * 세 장의 평균이다. 작품이 보고 싶으면 작품 랭킹이 옆 탭이다.
  */
 
 export default function RankUsersPage() {
@@ -24,6 +30,12 @@ export default function RankUsersPage() {
     <RankShell styleId={styleId} onStyle={setStyle}>
       {rank.isPending ? (
         <div className="h-80 animate-pulse rounded-sm bg-sunken" />
+      ) : rank.isError ? (
+        <ErrorState
+          title="순위를 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void rank.refetch()}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           title="아직 순위에 오른 창작자가 없습니다"
@@ -32,28 +44,22 @@ export default function RankUsersPage() {
       ) : (
         <ol className="divide-y divide-line overflow-hidden rounded-sm border border-line bg-surface">
           {rows.map((c) => (
-            <li key={c.handle}>
+            <li key={c.creator.userId}>
               <Link
-                to={to.publicProfile(c.handle)}
+                to={to.publicProfile(c.creator.userId)}
                 className="flex items-center gap-3 px-4 py-3 transition hover:bg-sunken/60"
               >
                 <span className="w-6 shrink-0 text-right font-mono text-sm tabular-nums text-mute">
                   {c.rank}
                 </span>
 
-                <img
-                  src={c.topThumbUrl}
-                  alt=""
-                  className="size-10 shrink-0 rounded-sm bg-sunken object-cover"
-                  loading="lazy"
-                />
+                <Avatar src={c.profileImage ?? null} name={c.creator.nickname} size="sm" />
 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    <span className="truncate text-ink">{c.nickname}</span>
+                    <span className="truncate text-ink">{c.creator.nickname}</span>
                     <TierBadge tier={c.tier} />
                   </span>
-                  <span className="block font-mono text-xs text-mute">@{c.handle}</span>
                 </span>
 
                 <span className="shrink-0 text-right">

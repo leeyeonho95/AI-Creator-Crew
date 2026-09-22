@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `artworks` (V2) | `status`(`UPLOAD_PENDING`, `ACTIVE`, `UPLOAD_EXPIRED`, `WITHDRAWN`), `hidden`, `creator_id`, `image_object_key`, `image_width`, `image_height`, `created_at`, `primary_style_override_count` | 후보 조건 `status = 'ACTIVE' AND hidden = false`. 이미지 크기는 블라인드 DTO의 `width`, `height` |
 | `artwork_tags` (V3) | `primary_style = true` 행이 작품당 최대 1개(부분 unique) | 스타일 범위. `tag_id`가 `styleTagId` |
-| `tags` (V3, V4) | `category = 'STYLE'` 8종 seed, `sort_order` | `availability`의 스타일 목록 순서 |
+| `tags` (V3, V4, V10) | V4의 과거 8종 seed를 V10에서 활성 7종으로 전환, `sort_order` | `availability`의 스타일 목록 순서 |
 | `users.is_mentor` (V5) | 멘토 플래그 | `finish`·랭킹의 `creator.isMentor` |
 | `ArtworkImageUrlResolver.resolve(objectKey)` | Presigned GET URL, TTL 10분(`aicc.storage.get-url-ttl`) | 블라인드 DTO의 `mediumUrl`. 응답을 만들 때마다 새로 발급한다 |
 | `ArtworkGalleryRepository` | `JdbcClient`로 `artworks ⋈ users ⋈ artwork_tags(primary_style)` 조회 | 후보 조회 쿼리의 본보기. 같은 join과 같은 공개 조건을 쓴다 |
@@ -196,7 +196,7 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | 잠금 범위 | `artwork_ratings` 두 행 | 세션 행 → `artwork_ratings` 두 행(ID 오름차순) | `completed_pairs` 증가가 낙관적 잠금 충돌을 일으키지 않게 한다. 순서를 고정해 교착을 막는다 |
 | `pair_token_hash` 매핑 | 명시 없음 | 처음에는 `@JdbcTypeCode(SqlTypes.CHAR)`, **V8_1에서 컬럼을 `varchar(64)`로 바꾸고 애너테이션 제거** | V6이 `char(64)`라 기본 varchar 매핑으로는 `ddl-auto=validate`가 실패했다. char(n)은 blank-padded라 String 매핑과 맞지 않고, 길이·형식은 이미 CHECK가 지키므로 고정 길이로 얻는 것이 없다 |
 | DB status enum | 언급 없음 | `PlaySessionProgress`(IN_PROGRESS/COMPLETED) 신설 | Redis의 `PlaySessionStatus`(ACTIVE/COMPLETED)와 값이 달라 한 enum으로 합칠 수 없다 |
-| 검증 페이지 | `consume` 유지 | `POST /dev/play/sessions/{sid}/pick`으로 교체 | 실제 저장과 Rating 변화를 눈으로 확인하려면 저장소 직접 호출이 아니라 서비스를 거쳐야 한다 |
+| 검증 페이지 | 저장소 직접 호출 | 실제 `POST /api/play/{sid}/pick` 호출 | 인증·검증·Vote 저장과 Rating 변화를 운영 경로 그대로 확인한다 |
 | `dbSessionId` 세션 필드 | 커밋 5-2에서 Redis Hash에 추가 예정 | 추가하지 않음 | `session_key`로 조회하면 충분하다. Redis와 DB가 어긋날 여지를 없앤다 |
 | `RatingHistoryRepository` 조회 메서드 | 2개 | 제거 | 읽는 화면이 아직 없다. 필요할 때 추가한다 |
 | 재전송 응답 | 투표자·선택만 대조 | 소유 세션(`play_session_id`)도 대조 | 소비된 Pair를 다른 세션이 재전송하면 멱등 응답이 나갔다(검수 지적) |
@@ -222,7 +222,7 @@ gallery 머지 직후 dev 상태에서 app 테스트 14개가 실패했다. 원�
 | `demo-` 차단 위치 | 컨트롤러 또는 서비스 진입 | `VotePickService.pick` 첫 줄 | 세션 검증보다 앞에 둬야 만료 세션과 겹칠 때도 400이 나간다. 서비스에 두면 local 검증 API도 같은 규칙을 받는다 |
 | 세션 판정 | `VotePickService`가 자체 보유 | `PlaySessionGuard`로 추출 | `next`·`pick`·`finish`가 같은 판정을 써야 한다. `finish`는 완료 여부를 보지 않는 `requireOwned`를 쓴다 |
 | 블라인드 DTO | 컨트롤러가 조립 | `BlindPair`를 서비스 경계에 둠 | 컨트롤러가 `IssuedPair`·`PairCandidate`를 만지지 못하게 해 창작자·Rating·band가 새는 경로를 타입으로 막았다 |
-| `availability` 후보 수 | 명시 없음 | `PairCandidateSource.candidateCounts` 집계 한 번 | 활성 스타일 8종을 화면 하나가 물어본다. 목록을 8번 읽지 않는다 |
+| `availability` 후보 수 | 명시 없음 | `PairCandidateSource.candidateCounts` 집계 한 번 | 활성 스타일 7종을 화면 하나가 물어본다. 목록을 7번 읽지 않는다 |
 | `today` 집계 근거 | `play_sessions.completed_pairs` 합 | `votes.voted_at` 건수 | 자정을 넘겨 이어 한 세션의 투표가 시작일로 몰린다. 보상 상한의 기준도 투표 건이다 |
 | `start`의 후보 수 | 명시 없음 | 모드 필터 적용 후 | `RECENT`로 30일 내 작품이 8개 미만이면 시작할 수 없어야 한다. `availability`(모드 없음)와 수가 다를 수 있다 |
 | 창작자 표현 | `creator: {userId, nickname, isMentor}` (1.1의 조정) | 같음. `finish` 응답에 반영하고 api.md 1절 정의와 2.6·3.2 예시를 모두 교체 | 1절이 옛 평면 형태로 남아 있으면 커밋 7이 그쪽을 따라간다 |

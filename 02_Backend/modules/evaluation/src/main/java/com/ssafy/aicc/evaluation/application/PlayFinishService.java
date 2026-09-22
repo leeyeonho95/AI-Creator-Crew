@@ -69,11 +69,10 @@ public class PlayFinishService {
 
 		CompletionOutcome outcome = transaction.complete(sessionId, clock.instant());
 		FinishedSession session = outcome.session();
-		RewardOutcome reward = outcome.firstCompletion()
-				? rewardPort.requestSessionReward(
-						session.rewardClaimId(), session.userId(), session.completedPairs())
-				// 재요청은 보상을 다시 청구하지 않는다. 연동 후에는 저장된 지급 기록을 읽어 온다.
-				: RewardOutcome.notConnected();
+		// 최초 완료는 보상을 요청하고, 반복 완료는 같은 claimId의 저장 상태를 읽는다.
+		// RewardPort의 멱등성과 제출 잠금이 listener 중복 호출을 차단한다.
+		RewardOutcome reward = rewardPort.requestSessionReward(
+				session.rewardClaimId(), session.userId(), session.completedPairs());
 		store.complete(sessionId);
 
 		return new PlayFinishResult(
@@ -106,7 +105,7 @@ public class PlayFinishService {
 			ArtworkRating rating = ratings.get(artworkId);
 			picked.add(new PickedArtwork(
 					summary.artworkId(),
-					summary.mediumUrl(),
+					summary.thumbUrl(),
 					summary.width(),
 					summary.height(),
 					summary.creatorId(),

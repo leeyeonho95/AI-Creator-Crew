@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
 import {
+  MeSchema,
   MyProfileSchema,
   PublicProfileSchema,
   SettingsSchema,
@@ -19,11 +20,11 @@ export function useMyProfile() {
 }
 
 /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
-export function usePublicProfile(handle: string | undefined) {
+export function usePublicProfile(userId: string | undefined) {
   return useQuery({
-    queryKey: ['users', handle],
-    queryFn: () => request(`/users/${handle}`, PublicProfileSchema),
-    enabled: handle !== undefined,
+    queryKey: ['users', userId],
+    queryFn: () => request(`/users/${userId}`, PublicProfileSchema),
+    enabled: userId !== undefined,
   })
 }
 
@@ -87,6 +88,36 @@ function applySettings(qc: ReturnType<typeof useQueryClient>, next: Settings) {
   qc.setQueryData(['me', 'settings'], next)
   void qc.invalidateQueries({ queryKey: meQueryKey })
   void qc.invalidateQueries({ queryKey: ['me', 'profile'] })
+}
+
+/* 닉네임만 **실제 서버**로 나간다.
+ *
+ * 나머지 설정(공개 범위·알림·멘토 단가…)은 아직 백엔드에 없어서 `/me/settings`
+ * 목에 남아 있는데, **닉네임은 `PATCH /api/users/me` 로 이미 구현돼 있다.**
+ * 한 덩어리로 묶어 보내면 구현된 것까지 목으로 흘러가 실서버에서 조용히
+ * 안 바뀐다.
+ *
+ * 응답은 설정이 아니라 `CurrentUserResponse`(`/api/users/me` 와 같은 모양)다.
+ * 그래서 세션 캐시를 응답으로 바로 채우고 설정 캐시는 닉네임만 고친다.
+ *
+ * 중복이면 `409 NICKNAME_ALREADY_EXISTS` 다. `CODE_MAP` 이 이것을
+ * `VALIDATION_ERROR` 로 옮기므로, 구분이 필요하면 `serverCode` 를 본다.
+ * 길이는 2~12자(`UpdateNicknameRequest`).
+ *
+ * `02_Backend/docs/api-specification.md` 2.3 */
+export function useUpdateNickname() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (nickname: string) =>
+      request('/users/me', MeSchema, { method: 'PATCH', body: { nickname } }),
+    onSuccess: (me) => {
+      qc.setQueryData(meQueryKey, me)
+      qc.setQueryData(['me', 'settings'], (prev: Settings | undefined) =>
+        prev ? { ...prev, nickname: me.nickname } : prev,
+      )
+      void qc.invalidateQueries({ queryKey: ['me', 'profile'] })
+    },
+  })
 }
 
 export function useUpdateSettings() {

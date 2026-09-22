@@ -1,0 +1,173 @@
+package com.ssafy.aicc.identity.adapter;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
+import com.ssafy.aicc.identity.service.MyProfileQuery;
+
+/**
+ * 프로필 화면이 쓰는 세 질의.
+ *
+ * <p>JPA 를 쓰지 않는다. 한 화면이 `users`·`votes`·`artworks`·`artwork_ratings` 를 함께 읽는데,
+ * 엔티티로 모으면 질의가 여러 번 나가고 모듈 사이에 의존이 생긴다.
+ */
+@Component
+class JdbcMyProfileQuery implements MyProfileQuery {
+
+	/**
+	 * 가입일 · 누적 비교 쌍 · 작품 수를 한 번에 센다.
+	 *
+	 * <p>스칼라 서브쿼리를 쓴다. JOIN 으로 묶으면 투표 26건 × 작품 12건이 곱해져
+	 * <b>같은 행을 여러 번 세게 된다.</b>
+	 */
+	private static final String ACTIVITY = """
+			SELECT app_user.created_at AS joined_at,
+			       (SELECT count(*) FROM votes WHERE votes.voter_id = app_user.id) AS compared_pairs,
+			       (SELECT count(*) FROM artworks
+			         WHERE artworks.creator_id = app_user.id
+			           AND artworks.status = 'ACTIVE')                              AS works
+			  FROM users app_user
+			 WHERE app_user.id = :userId
+			""";
+
+	/**
+	 * 최근 올린 작품. <b>숨긴 것은 뺀다</b> — 내 화면이지만 썸네일 주소가 그대로 링크가 되고,
+	 * 숨김은 「지금은 안 보이게 해 달라」는 뜻이다.
+	 */
+	private static final String RECENT_WORKS = """
+			SELECT artwork.id                AS artwork_id,
+			       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
+			       primary_style.tag_id      AS style_id
+			  FROM artworks artwork
+			  JOIN artwork_tags primary_style
+			    ON primary_style.artwork_id = artwork.id
+			   AND primary_style.primary_style = true
+			 WHERE artwork.creator_id = :userId
+			   AND artwork.status = 'ACTIVE'
+			   AND artwork.hidden = false
+			 ORDER BY artwork.created_at DESC, artwork.id DESC
+			 LIMIT :limit
+			""";
+
+	/**
+	 * 스타일별 내 성적. <b>창작자 랭킹(RTG-05)과 같은 규칙이어야 한다</b> —
+	 * 프로필에 적힌 순위와 랭킹 화면의 순위가 다르면 둘 중 하나는 거짓말이 된다.
+	 *
+	 * <p>그래서 `JdbcCreatorRankingSource` 와 세 가지를 맞춘다.
+	 *   ① 20경기 이상인 작품만 자격이 있다
+	 *   ② <b>숨긴 작품·내려간 작품도 점수에 넣는다.</b> 성적 세탁을 막는다(체인 3-3)
+	 *   ③ 상위 3작이 안 되면 그 스타일에는 아예 점수가 없다
+	 *
+	 * <p>순위는 전체 창작자를 세야 나오므로 윈도우 함수로 같이 뽑는다. 마지막에 내 행만 남긴다 —
+	 * 먼저 걸러내면 내 앞에 몇 명이 있는지 알 수 없다.
+	 */
+	private static final String STANDINGS = """
+			WITH eligible AS (
+			    SELECT primary_style.tag_id AS style_id,
+			           artwork.creator_id,
+			           rating.rating_milli,
+			           ROW_NUMBER() OVER (
+			               PARTITION BY primary_style.tag_id, artwork.creator_id
+			               ORDER BY rating.rating_milli DESC, rating.artwork_id ASC
+			           ) AS rating_rank
+			      FROM artwork_ratings rating
+			      JOIN artworks artwork
+			        ON artwork.id = rating.artwork_id
+			       AND artwork.status = 'ACTIVE'
+			      JOIN artwork_tags primary_style
+			        ON primary_style.artwork_id = artwork.id
+			       AND primary_style.primary_style = true
+			     WHERE rating.comparison_count >= :minMatches
+			),
+			scored AS (
+			    SELECT style_id,
+			           creator_id,
+			           CAST(SUM(rating_milli) AS bigint) / CAST(:topWorks AS bigint) AS score_milli
+			      FROM eligible
+			     WHERE rating_rank <= :topWorks
+			     GROUP BY style_id, creator_id
+			    HAVING COUNT(*) = :topWorks
+			),
+			ranked AS (
+			    SELECT scored.*,
+			           ROW_NUMBER() OVER (
+			               PARTITION BY style_id ORDER BY score_milli DESC, creator_id ASC
+			           ) AS rank,
+			           COUNT(*) OVER (PARTITION BY style_id) AS total
+			      FROM scored
+			)
+			SELECT ranked.style_id,
+			       ranked.score_milli,
+			       ranked.rank,
+			       ranked.total,
+			       (SELECT count(*)
+			          FROM artworks mine
+			          JOIN artwork_tags mine_style
+			            ON mine_style.artwork_id = mine.id
+			           AND mine_style.primary_style = true
+			         WHERE mine.creator_id = ranked.creator_id
+			           AND mine.status = 'ACTIVE'
+			           AND mine_style.tag_id = ranked.style_id) AS works
+			  FROM ranked
+			 WHERE ranked.creator_id = :userId
+			 ORDER BY ranked.score_milli DESC, ranked.style_id ASC
+			""";
+
+	/**
+	 * 랭킹 자격. <b>숫자를 여기 적지 않는다.</b> `JdbcCreatorRankingSource` 도 같은 상수를 쓰며,
+	 * 한쪽만 바뀌면 프로필의 순위와 랭킹 화면의 순위가 소리 없이 갈린다.
+	 */
+	private static final int MIN_MATCHES = RatingDisclosure.RANK_ELIGIBLE_FROM;
+	private static final int TOP_WORKS = 3;
+
+	private final JdbcClient jdbcClient;
+
+	JdbcMyProfileQuery(JdbcClient jdbcClient) {
+		this.jdbcClient = jdbcClient;
+	}
+
+	@Override
+	public Activity activity(long userId) {
+		return jdbcClient.sql(ACTIVITY)
+				.param("userId", userId)
+				.query((resultSet, rowNumber) -> new Activity(
+						resultSet.getLong("compared_pairs"),
+						resultSet.getLong("works"),
+						resultSet.getObject("joined_at", OffsetDateTime.class).toInstant()))
+				.optional()
+				// 인증을 통과했으므로 행이 있어야 한다. 없으면 그 사이에 지워진 것이고,
+				// 여기서 예외를 던지는 대신 빈 값을 주면 화면이 0 으로 그려 사실을 감춘다.
+				.orElseThrow(() -> new IllegalStateException("사용자를 찾을 수 없습니다: " + userId));
+	}
+
+	@Override
+	public List<RecentWork> recentWorks(long userId, int limit) {
+		return jdbcClient.sql(RECENT_WORKS)
+				.param("userId", userId)
+				.param("limit", limit)
+				.query((resultSet, rowNumber) -> new RecentWork(
+						resultSet.getLong("artwork_id"),
+						resultSet.getString("object_key"),
+						String.valueOf(resultSet.getLong("style_id"))))
+				.list();
+	}
+
+	@Override
+	public List<Standing> standings(long userId) {
+		return jdbcClient.sql(STANDINGS)
+				.param("userId", userId)
+				.param("minMatches", MIN_MATCHES)
+				.param("topWorks", TOP_WORKS)
+				.query((resultSet, rowNumber) -> new Standing(
+						String.valueOf(resultSet.getLong("style_id")),
+						resultSet.getLong("score_milli"),
+						resultSet.getLong("rank"),
+						resultSet.getLong("total"),
+						resultSet.getLong("works")))
+				.list();
+	}
+}

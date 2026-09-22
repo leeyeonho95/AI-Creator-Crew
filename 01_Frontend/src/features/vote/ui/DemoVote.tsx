@@ -51,13 +51,16 @@ export function DemoVote() {
        남았다 — 그림이 잘린 것처럼 보였다. 면적도 5088 부터 9216 까지 갈렸다.
 
        전시·투표와 같은 규칙으로 되돌린다. 액자 바깥 치수는 전부 같고,
-       안쪽 작품만 면적을 맞춘 채 제 비율을 지킨다. 자르지 않는다. SC-04 */
+       안쪽 작품만 면적을 맞춘 채 제 비율을 지킨다. 자르지 않는다. SC-04
+
+       위 갤러리 전시띠와 같은 기본 참나무 액자를 쓴다. 결과에 분홍·세이지
+       테두리를 번갈아 넣으면 작품보다 액자색이 먼저 눈에 들어온다. */
     const area = picks.reduce((min, w) => Math.min(min, commonArea(w, w, SIGHT)), Infinity)
 
     return (
       <div className="space-y-6 text-center">
         <div>
-          <p className="font-mono text-xs text-mute">체험 종료</p>
+          {/* <p className="font-mono text-xs text-mute">투표 종료</p> */}
           <h3 className="mt-2 text-xl text-ink">내가 고른 것</h3>
         </div>
 
@@ -87,14 +90,13 @@ export function DemoVote() {
 
         <div>
           <p className="text-sm text-ink-2">
-            계정을 만들면 <b className="text-ink">레이팅이 쌓입니다</b>
+            로그인 후 투표하여 <b className="text-ink">토큰을</b> 받아보세요
           </p>
-          <p className="mt-1 text-xs text-mute">체험 결과는 레이팅에 반영되지 않습니다</p>
         </div>
 
         <div className="flex justify-center gap-3">
           <Link to={PATH.SIGNUP}>
-            <Button>계정 만들기</Button>
+            <Button>로그인</Button>
           </Link>
           <Button variant="ghost" onClick={() => setPicks([])}>
             다시 해보기
@@ -119,9 +121,6 @@ export function DemoVote() {
         pair={current}
         onPick={(id) => setPicks((p) => [...p, id === current.a.workId ? current.a : current.b])}
         maxHeight={DEMO_HEIGHT}
-        /* 화살표는 그림을 누르는 것과 같은 일을 하는 두 번째 과녁이다.
-           훑어 내려가는 랜딩에서는 그만큼 길어지기만 한다 */
-        hidePicker
       />
     </div>
   )

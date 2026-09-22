@@ -2,13 +2,19 @@
 //
 // 순서가 중요하다.
 //
-//   1. 체인에서 datasetRoot 를 읽는다
-//   2. 손에 든 CSV 로 머클루트를 다시 만든다
-//   3. 두 값이 다르면 **거기서 멈춘다**
-//   4. 같을 때만 표를 세고 상위 10% 를 낸다
+//   1. 체인에서 datasetRoot 와 rankingHash 를 읽는다
+//   2. 손에 든 CSV 로 둘 다 다시 만든다
+//   3. 하나라도 다르면 **거기서 멈춘다**
+//   4. 같을 때만 상위 10% 를 낸다
 //
-// 3번이 이 명령의 전부다. 로그가 봉인된 그것이 아니면 표를 세봐야 아무 의미가 없다.
-// 반대로 같다면, 그 다음은 나눗셈과 정렬뿐이라 누구 컴퓨터에서 해도 답이 같다.
+// 3번이 이 명령의 전부다. 로그가 봉인된 그것이 아니거나 계산 규칙이 달라졌으면
+// 순위를 내봐야 아무 의미가 없다. 반대로 둘 다 같다면, 그 다음은 배열을 앞에서
+// 자르는 일뿐이라 누구 컴퓨터에서 해도 답이 같다.
+//
+// **rankingHash 가 배지의 직접 근거다.** 배지는 그 해시가 봉인한 순위의 앞쪽
+// 10% 이므로, 해시가 맞으면 배지도 맞다. datasetRoot 도 같이 보는 것은 "이 CSV 가
+// 봉인된 그 로그냐" 를 따로 못 박기 위해서다 — 순위만 맞고 로그가 다를 수는 없지만,
+// 어디가 어긋났는지 짚어주려면 항목이 나뉘어 있는 편이 낫다.
 "use strict";
 
 const fs = require("node:fs");
@@ -16,7 +22,7 @@ const fs = require("node:fs");
 const { parseMatchesCsv } = require("../lib/csv");
 const { recompute } = require("../lib/recompute");
 const { readSeason } = require("../lib/season");
-const { voteCounts, badgeList, BADGE_TOP_RATIO } = require("../lib/badges");
+const { countsByWork, badgeList, BADGE_TOP_RATIO } = require("../lib/badges");
 
 const LINE = "────────────────────────────────────────────────────────────────────────";
 const kst = (s) =>
@@ -72,53 +78,68 @@ async function run(opts, address) {
   console.log(`  봉인 시각    ${kst(sealed.sealedAt)} KST`);
   console.log(`  경기 로그    ${opts.csv}\n`);
 
-  // ── 1단계. 로그가 봉인된 그것인가 ──────────────────────────
+  // ── 1단계. 로그와 순위가 봉인된 그것인가 ────────────────────
   const rootOk = String(sealed.datasetRoot).toLowerCase() === String(computed.datasetRoot).toLowerCase();
+  const rankOk = String(sealed.rankingHash).toLowerCase() === String(computed.rankingHash).toLowerCase();
 
   console.log(`  경기 로그 머클루트`);
   console.log(`    온체인   ${short(sealed.datasetRoot)}`);
   console.log(`    재계산   ${short(computed.datasetRoot)}   ${rootOk ? "✅" : "❌"}\n`);
 
-  if (!rootOk) {
+  console.log(`  시즌 순위 해시   ← 배지의 직접 근거`);
+  console.log(`    온체인   ${short(sealed.rankingHash)}`);
+  console.log(`    재계산   ${short(computed.rankingHash)}   ${rankOk ? "✅" : "❌"}\n`);
+
+  if (!rootOk || !rankOk) {
     console.log(`${LINE}`);
-    console.log(` ❌ 로그가 봉인된 그것이 아니다. 표를 세지 않는다.`);
+    console.log(` ❌ 봉인된 값과 다르다. 배지를 내지 않는다.`);
     console.log(`
-    배지는 이 루트로 증명된다. 루트가 다르면 받은 CSV 가 봉인 당시의 로그가
-    아니라는 뜻이고, 그 로그로 센 표는 아무것도 증명하지 못한다.`);
+    ${!rootOk ? "경기 로그가 봉인 당시의 그것이 아니다." : "경기 로그는 맞는데 순위가 다르다 — 계산 규칙이 바뀌었을 수 있다."}
+    배지는 이 값들로 증명된다. 어긋난 채로 센 순위는 아무것도 증명하지 못한다.`);
     console.log(`${LINE}\n`);
     process.exit(1);
   }
 
-  // ── 2단계. 표를 센다 ──────────────────────────────────────
-  const rows = voteCounts(computed.normalized);
-  const { sorted, cut, badges } = badgeList(rows, BADGE_TOP_RATIO);
+  // ── 2단계. 상위 10% 를 자른다 ───────────────────────────────
+  //
+  // 여기서 다시 정렬하지 않는다. computed.ranked 가 rankingHash 의 원문이고,
+  // 위에서 그 해시가 봉인값과 같다는 것을 이미 확인했다.
+  const { sorted, cut, badges } = badgeList(computed.ranked, BADGE_TOP_RATIO);
+  const counts = countsByWork(computed.normalized);
 
-  console.log(`  ✅ 봉인된 로그와 같다. 아래는 이 로그에서 직접 센 결과다.\n`);
-  console.log(`  작품 ${sorted.length} · 배지 ${badges.length} (상위 ${Math.round(BADGE_TOP_RATIO * 100)}% → 올림 = ${cut})\n`);
+  console.log(`  ✅ 봉인된 값과 같다. 아래는 그 순위의 앞쪽이다.\n`);
+  // 참여 수와 대상 수를 나눠 적는다. 배지 인원의 분모는 **대상 수** 인데 시연
+  // 데이터는 둘이 같아서(60/60) 한 숫자만 보여주면 구분이 안 된다.
+  console.log(
+    `  참여 ${counts.size} · 랭킹 대상 ${sorted.length} · 배지 ${badges.length}` +
+      ` (대상의 ${Math.round(BADGE_TOP_RATIO * 100)}% → 올림 = ${cut})`,
+  );
+  console.log(`  순위 대상은 그 시즌 ${20}경기 이상이다 (rankingThreshold).\n`);
 
-  console.log(`  순위  작품      표    경기   배지`);
-  console.log(`  ──────────────────────────────────`);
+  console.log(`  순위  작품    레이팅   표    경기   배지`);
+  console.log(`  ─────────────────────────────────────────`);
 
   const show = Math.min(sorted.length, Math.max(badges.length + 3, 10));
   sorted.slice(0, show).forEach((r, i) => {
     const mark = i < badges.length ? "🏅" : "";
+    const c = counts.get(String(r.workId)) ?? { votes: 0, matches: 0 };
     console.log(
-      `  ${String(i + 1).padStart(4)}  ${r.workId.padStart(6)}  ${String(r.votes).padStart(5)}  ${String(r.matches).padStart(5)}   ${mark}`,
+      `  ${String(i + 1).padStart(4)}  ${String(r.workId).padStart(5)}  ${String(r.rating).padStart(8)}  ${String(c.votes).padStart(4)}  ${String(c.matches).padStart(5)}   ${mark}`,
     );
     if (i === badges.length - 1 && badges.length < sorted.length) {
-      console.log(`  ──────────────────────────────────  컷`);
+      console.log(`  ─────────────────────────────────────────  컷`);
     }
   });
   if (sorted.length > show) console.log(`  … 외 ${sorted.length - show} 작품`);
 
   console.log(`\n${LINE}`);
-  console.log(` ✅ 배지 ${badges.length} 건.  Elo 를 쓰지 않았다 — 표만 셌다.`);
+  console.log(` ✅ 배지 ${badges.length} 건.`);
   console.log(`
-    이 결과는 체인의 datasetRoot 하나에 매달려 있다. 경기 한 건만 고쳐도
-    루트가 달라져서 위 1단계에서 막힌다.
+    순위는 그 시즌 경기만으로 1000 부터 다시 계산한 Elo 다. 누적 레이팅이 아니다.
+    표·경기 수는 보조 지표로만 보여준다 — 순위에는 쓰지 않는다.
 
-    ⚠ rankingHash 와는 다른 값이다. 그쪽은 「그 시즌 경기만으로 1000부터
-      계산한 Elo」 순위이고 배지와 기준이 다르다 (README 참고).`);
+    이 결과는 체인의 rankingHash 하나에 매달려 있다. 경기 한 건만 고쳐도
+    루트와 순위가 함께 달라져서 위 1단계에서 막힌다.`);
   console.log(`${LINE}\n`);
 }
 

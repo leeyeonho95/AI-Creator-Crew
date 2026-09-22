@@ -5,6 +5,15 @@ spring:
     default: local
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  servlet:
+    multipart:
+      # 기본값은 1MB 다. 그대로 두면 POST /api/studio/classify 가 1MB 넘는 그림을 컨트롤러에
+      # 닿기도 전에 막는데, 작품 업로드 상한은 10MB 라 사실상 거의 모든 그림이 막힌다.
+      #
+      # 상한보다 넉넉히 둔다. 여기서 자르면 Spring 예외가 그대로 나가 「왜 안 되는지」가 안 보인다 —
+      # 10MB 규칙은 ArtworkImageInspector 가 FILE_TOO_LARGE 로 말하게 둔다.
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:12MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:16MB}
   datasource:
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
@@ -26,6 +35,22 @@ spring:
     redis:
       timeout: ${REDIS_TIMEOUT:2s}
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: ${RABBITMQ_CONNECT_TIMEOUT:5s}
+    listener:
+      simple:
+        # 실패한 결과 메시지를 되돌리지 않는다. 같은 메시지가 영원히 돌며 GPU 를 먹는다.
+        # 잡은 리퍼가 데드라인에 내리므로 홀드가 새지 않는다.
+        default-requeue-rejected: false
+        # GPU 는 하나다. 결과도 한 건씩 처리해 MinIO 읽기가 겹치지 않게 한다.
+        prefetch: 1
+        # 브로커가 없어도 애플리케이션은 떠야 한다. 로컬에서 큐 없이 화면을 붙일 수 있어야 한다.
+        missing-queues-fatal: false
 
 server:
   shutdown: graceful
@@ -49,12 +74,60 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  studio:
+    queue:
+      # 05_ML/config.py 의 JOB_QUEUE 와 같아야 한다. 큐의 소유자는 EC2 이고 양쪽 다 선언하지 않는다.
+      job-queue: ${GPU_JOB_QUEUE:gpu_queue}
+      # 결과 큐. 이쪽은 Spring 이 소비한다.
+      result-queue: ${GPU_RESULT_QUEUE:gpu_result_queue}
+      # 왕복 프로브의 응답 대기. 생성(8.6초)이 아니라 살아 있는지 보는 용도라 짧다.
+      probe-timeout: ${GPU_PROBE_TIMEOUT:5s}
+    reaper:
+      # 데드라인을 넘긴 잡의 홀드를 푼다. 없으면 토큰이 영원히 잡힌 채로 남는다.
+      enabled: ${STUDIO_REAPER_ENABLED:true}
+      fixed-delay: ${STUDIO_REAPER_DELAY:15s}
+  ai:
+    enabled: ${AI_ANALYSIS_ENABLED:false}
+    base-url: ${ML_BASE_URL:http://ml:8000}
+    internal-key: ${ML_INTERNAL_KEY:${INTERNAL_KEY:}}
+    connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
+    read-timeout: ${ML_READ_TIMEOUT:30s}
+    allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    # 출품 전 확인 화면이 분석한 결과를 워커가 집어 갈 때까지 두는 시간.
+    # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
+    # 다른 그림에 잘못 붙지 않는다.
+    result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
+    vocabulary:
+      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
+      sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
+      initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
+  # AI 가이드 프록시(`docs/coaching-api.md`). 위 ai(태깅)와 같은 서버를 부르지만 설정은 가른다 —
+  # 태깅을 끈 채로 가이드만 쓰는 상태가 있다.
+  #
+  # 전부 기본값이 있으므로 compose 가 따로 줄 것이 없다. ML_BASE_URL·ML_INTERNAL_KEY 는
+  # 이미 backend 컨테이너에 주입돼 있어 그대로 물려받는다.
+  coach:
+    base-url: ${COACH_BASE_URL:${ML_BASE_URL:http://ml:8000}}
+    internal-key: ${COACH_INTERNAL_KEY:${ML_INTERNAL_KEY:${INTERNAL_KEY:}}}
+    connect-timeout: ${COACH_CONNECT_TIMEOUT:2s}
+    # taxonomy·assemble 전용. LLM 을 안 타므로 짧게 끊어 장애를 빨리 본다
+    read-timeout: ${COACH_READ_TIMEOUT:5s}
+    # parse·classify·subject-count. ML 의 OLLAMA_TIMEOUT 이 120초라 그보다 먼저 끊는다 —
+    # 스레드를 2분씩 잡고 있을 수 없다. 실측하면 이 값을 조정한다(coaching-api.md §4)
+    llm-read-timeout: ${COACH_LLM_READ_TIMEOUT:60s}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
     contracts:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
+      work-registry-address: ${CONTRACT_WORK_ADDRESS:}
+    work-registration:
+      enabled: ${WORK_REGISTRATION_ENABLED:false}
+      submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
+      reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}
@@ -68,6 +141,9 @@ aicc:
       enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
       fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
       batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
+    test:
+      claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
+      claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
   evaluation:
     play:
       session-ttl: ${PLAY_SESSION_TTL:PT6H}

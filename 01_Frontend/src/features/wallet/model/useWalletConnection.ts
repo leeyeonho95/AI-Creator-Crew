@@ -3,6 +3,7 @@ import type { Address } from 'viem'
 import {
   SSAFY_CHAIN_ID_DECIMAL,
   WalletRejectedError,
+  WalletRequestPendingError,
   getConnectedAddress,
   getCurrentChainId,
   requestAccounts,
@@ -106,6 +107,10 @@ export function useWalletConnection(enabled: boolean): WalletConnection {
     } catch (e) {
       if (e instanceof WalletRejectedError) {
         setError('지갑 연결을 취소했습니다. 계정을 만들려면 연결이 필요합니다.')
+      } else if (e instanceof WalletRequestPendingError) {
+        /* 실패가 아니라 **대기**다. 「다시 시도」라고 하면 안 된다 — 다시 눌러도
+           같은 코드로 튕긴다. 그 창을 처리해야만 풀린다 */
+        setError('MetaMask에 연결 요청이 이미 떠 있습니다. 확장 아이콘을 눌러 마저 진행해주세요.')
       } else {
         setError('지갑 연결에 실패했습니다. MetaMask를 확인하고 다시 시도해주세요.')
       }

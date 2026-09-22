@@ -22,8 +22,18 @@ DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 
 # 배포 대상 애플리케이션 서비스 (이미지를 굽고 컨테이너로 띄운다)
 #
-# ml 은 여기 없다. 아래 CHECK_SERVICES 를 볼 것.
-APP_SERVICES="frontend backend chain-listener"
+# ml 이 2026-09-21 에 들어왔다. 「AI 서버는 별도 호스트」 결정은 **생성(SD)** 에 대한
+# 것이었고, CLIP 태깅은 GPU 가 필요 없다 — 실측 RSS 412MB · CPU 추론 0.8초다.
+# GPU 서버는 하루마다 idle-culler 로 죽는데, 업로드 태깅이 거기 묶여 있을 이유가 없다.
+# 자세한 근거는 docs/태깅_EC2_전환_계획.md.
+APP_SERVICES="frontend backend chain-listener ml test"
+
+# dev 스택에만 올리는 서비스.
+#
+# test 는 API 를 실제로 호출해 DB 에 행을 남기는 도구다. 운영 스택에 두면
+# 누구든 열어서 운영 데이터를 만들 수 있다. 이미지는 dev·prod 모두 구워지지만
+# (빌드는 환경과 무관하다) 배포는 dev 에서만 한다.
+DEV_ONLY_SERVICES="test"
 
 # 배포하지 않고 테스트만 돌리는 대상.
 #
@@ -32,13 +42,13 @@ APP_SERVICES="frontend backend chain-listener"
 # "컨트랙트 변경은 반드시 테스트를 함께 작성한다"는 규칙을 CI 가 강제한다.
 # 배포는 사람이 hardhat 으로 직접 한다 (가스비가 든다).
 #
-# 05_ML 은 사정이 다르다. Dockerfile 이 있어서 그대로 두면 파이프라인이 자동으로
-# 집어가는데, AI 서버는 이 서버가 아니라 별도 호스트에 둔다는 설계다
-# (05_ML/README.md, 2026-09-17 결정). 여기 두면 pytest 는 돌면서 이미지는 굽지 않는다.
-# 배포처가 이 서버로 정해지면 APP_SERVICES 로 옮긴다 — 그때 이 줄만 고치면 된다.
-CHECK_SERVICES="contracts ml"
+# 05_ML 은 2026-09-21 에 APP_SERVICES 로 옮겼다. 태깅은 이 서버에서 돈다.
+# 생성(SD)·VLM 은 여전히 GPU 서버이고, 그쪽은 큐로 붙는다(gpu_queue).
+# 03_Chain/verify 는 봉인된 시즌을 재계산해 대조하는 CLI 다. 배포물이 아니라
+# 심사위원이 손으로 받아 돌리는 코드라 이미지를 굽지 않는다. 테스트만 돌린다.
+CHECK_SERVICES="contracts verify"
 # 앱보다 먼저 떠 있어야 하는 서비스. 배포 때 재시작하지 않는다.
-BASE_SERVICES="postgres redis minio"
+BASE_SERVICES="postgres redis minio rabbitmq"
 
 log()  { printf '\033[1;34m▶\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!\033[0m %s\n' "$*" >&2; }
@@ -63,9 +73,31 @@ service_dir() {
         frontend)       echo '01_Frontend' ;;
         backend)        echo '02_Backend' ;;
         ml)             echo '05_ML' ;;
+        test)           echo '04_Test' ;;
         chain-listener) echo '03_Chain/listener' ;;
         contracts)      echo '03_Chain/contracts' ;;
+        verify)         echo '03_Chain/verify' ;;
         *) die "알 수 없는 서비스: $1" ;;
+    esac
+}
+
+# 서비스 → 자기 디렉터리 밖인데도 이 서비스를 다시 테스트해야 하는 경로.
+#
+# verify 는 계산 코드를 스스로 갖고 있지 않다. 머클은 listener, Elo 는 contracts
+# 것을 상대경로로 그대로 가져다 쓴다 — 사본을 두면 원본이 바뀌어도 테스트가
+# 통과해버리므로 의도적으로 그렇게 짰다.
+#
+#   verify/lib/recompute.js  →  ../../listener/src/merkle
+#                               ../../contracts/elo/lib/elo
+#   verify/test/recompute.test.js → ../../contracts/elo/fixtures/elo-golden.json
+#
+# 그래서 merkle.js 나 elo 규칙이 바뀌면 verify 가 깨질 수 있는데, 디렉터리만
+# 보면 chain-listener 나 contracts 만 선택되고 verify 는 조용히 건너뛰어진다.
+# 이미 봉인된 시즌은 되돌릴 수 없으므로 그 조용함이 제일 비싸다.
+service_extra_paths() {
+    case "$1" in
+        verify) echo '03_Chain/listener/src/merkle.js 03_Chain/contracts/elo/' ;;
+        *)      echo '' ;;
     esac
 }
 
@@ -75,6 +107,7 @@ service_tagvar() {
         frontend)       echo 'FRONTEND_TAG' ;;
         backend)        echo 'BACKEND_TAG' ;;
         ml)             echo 'ML_TAG' ;;
+        test)           echo 'TEST_TAG' ;;
         chain-listener) echo 'LISTENER_TAG' ;;
         *) die "알 수 없는 서비스: $1" ;;
     esac
@@ -94,6 +127,21 @@ service_exists() {
 check_service_exists() {
     local dir; dir="$(service_dir "$1")"
     [ -f "${REPO_ROOT}/${dir}/package.json" ] || [ -f "${REPO_ROOT}/${dir}/requirements.txt" ]
+}
+
+# 이 환경에 배포해도 되는 서비스인가.
+#
+# service_exists() 와 분리해 둔다. 그쪽은 "구현됐는가"를 보고 이쪽은
+# "여기 올려도 되는가"를 본다. 하나로 합치면 prod 빌드에서 "Dockerfile 없음"
+# 이라는 틀린 메시지가 나와 한참 헤매게 된다.
+#
+# ENV_NAME 이 아직 정해지지 않았으면(changed-services.sh) 통과시킨다.
+# 실제 차단은 build.sh·deploy.sh 가 resolve_env 이후에 한다.
+deployable_here() {
+    case " ${DEV_ONLY_SERVICES} " in
+        *" $1 "*) [ "${ENV_NAME:-dev}" != prod ] ;;
+        *) return 0 ;;
+    esac
 }
 
 # ENV_NAME(dev|prod)을 받아 배포에 필요한 경로/이름을 전역으로 세팅한다.
@@ -175,7 +223,9 @@ validate_env() {
     local errors=0 v key
 
     # 비어 있으면 안 되는 것들
-    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL; do
+    # MINIO_BUCKET 이 비면 compose 가 빈 문자열로 치환하고 minio-init 이
+    # "local/" 을 만들려다 실패한다. MINIO_PUBLIC_ENDPOINT 는 아래에서 형식까지 본다.
+    for key in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB MINIO_USER MINIO_PASSWORD                MINIO_BUCKET MINIO_PUBLIC_ENDPOINT REDIS_PASSWORD JWT_SECRET_BASE64 PUBLIC_BASE_URL                RABBITMQ_USER RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE                GPU_WORKER_USER GPU_WORKER_PASSWORD; do
         if [ -z "$(env_value "$key")" ]; then
             warn "${ENV_FILE}: ${key} 가 비어 있다"
             errors=$((errors + 1))
@@ -203,10 +253,85 @@ validate_env() {
         errors=$((errors + 1))
     fi
 
+    # 얼랭 쿠키가 짧으면 노드 간 인증이 약해진다. rabbitmq-init 이 같은 값으로 붙는다.
+    v="$(env_value RABBITMQ_ERLANG_COOKIE)"
+    if [ -n "$v" ] && [ "${#v}" -lt 20 ]; then
+        warn "${ENV_FILE}: RABBITMQ_ERLANG_COOKIE 는 20자 이상이어야 한다 (현재 ${#v}자)"
+        errors=$((errors + 1))
+    fi
+
+    # GPU 워커 계정을 관리자와 같은 값으로 두면 최소권한이 의미가 없어진다.
+    if [ -n "$(env_value GPU_WORKER_USER)" ]        && [ "$(env_value GPU_WORKER_USER)" = "$(env_value RABBITMQ_USER)" ]; then
+        warn "${ENV_FILE}: GPU_WORKER_USER 가 RABBITMQ_USER 와 같다 — 워커가 관리자 권한을 갖는다"
+        errors=$((errors + 1))
+    fi
+
+    # presigned URL 은 브라우저가 직접 친다. 컨테이너 이름이나 루프백을 넣으면
+    # 이미지가 전부 깨지는데, 백엔드도 MinIO 도 에러를 내지 않아
+    # "이미지만 안 보인다"로 끝나서 원인을 찾기가 매우 어렵다.
+    v="$(env_value MINIO_PUBLIC_ENDPOINT)"
+    case "$v" in
+        ''|http://*|https://*) ;;
+        *)  warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 는 http(s):// 로 시작해야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+    case "$v" in
+        *//minio*|*localhost*|*127.0.0.1*)
+            warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 가 '${v}' 다 — 브라우저가 닿는 주소여야 한다"
+            errors=$((errors + 1)) ;;
+    esac
+    case "$v" in
+        */) warn "${ENV_FILE}: MINIO_PUBLIC_ENDPOINT 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+
     # 끝에 슬래시가 있으면 compose 가 "//" 나 "//login" 을 만든다.
     v="$(env_value PUBLIC_BASE_URL)"
     case "$v" in
         */) warn "${ENV_FILE}: PUBLIC_BASE_URL 끝의 / 를 빼야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+    esac
+
+    # OAuth 자격증명. 배포를 막지는 않는다 — 제공자를 하나만 쓰는 구성도 정상이다.
+    # 다만 셋 다 비면 로그인이 아예 불가능하고, 그 상태로도 컨테이너는 healthy 하며
+    # 다른 API 도 멀쩡해서 "왜 로그인만 안 되지"로 한참 헤매게 된다.
+    # 그 경우는 반드시 눈에 띄게 알린다.
+    if [ -z "$(env_value SSAFY_CLIENT_ID)$(env_value GOOGLE_CLIENT_ID)$(env_value KAKAO_CLIENT_ID)" ]; then
+        warn "${ENV_FILE}: OAuth CLIENT_ID 가 셋 다 비어 있다 — 로그인이 동작하지 않는다"
+        warn "    GET /api/auth/<제공자>/login 이 500 으로 끝난다 (requireConfigured)"
+    fi
+
+    # chain-listener 가 요구하는 값들.
+    #
+    # 2026-09-16 에 이것 때문에 리스너를 배포에서 뺐다. ADMIN_PRIVATE_KEY 가
+    # 0xchange-me 였고, 리스너는 형식이 틀리면 **기동 중에** 죽는다
+    # (03_Chain/listener/src/config.js 의 privateKey()).
+    # 그러면 Verify 가 실패하고 **이 서비스 하나 때문에 전체가 롤백**된다.
+    # 실제로 그랬고, 되돌릴 이미지가 없어 죽은 컨테이너가 남아 이후 배포까지 막혔다.
+    #
+    # 여기서 막으면 컨테이너가 뜨기 전에 끝난다. 롤백도 없다.
+    v="$(env_value ADMIN_PRIVATE_KEY)"
+    case "$v" in
+        ''|0x[0-9a-fA-F]*)
+            if [ -n "$v" ] && [ "${#v}" -ne 66 ]; then
+                warn "${ENV_FILE}: ADMIN_PRIVATE_KEY 는 0x + 64자리 hex 여야 한다 (현재 ${#v}자)"
+                errors=$((errors + 1))
+            fi ;;
+        *)  warn "${ENV_FILE}: ADMIN_PRIVATE_KEY 가 0x 로 시작하지 않는다"
+            errors=$((errors + 1)) ;;
+    esac
+
+    # WSS 와 HTTP 는 호스트가 다르다. 헷갈리기 쉽고, 틀리면 이벤트를 아예 못 받는다.
+    #   wss://rpc.ssafy-blockchain.com  → 201 만 돌려주고 업그레이드하지 않는다
+    #   wss://ws.ssafy-blockchain.com   → 정상
+    # 리스너는 뜨고 헬스체크도 통과해서, 이벤트가 안 오는 것으로만 드러난다.
+    v="$(env_value CHAIN_RPC_WS)"
+    case "$v" in
+        ''|wss://ws.*|ws://*) ;;
+        wss://rpc.*)
+            warn "${ENV_FILE}: CHAIN_RPC_WS 호스트가 rpc. 다 — ws. 여야 한다 (현재 '${v}')"
+            errors=$((errors + 1)) ;;
+        *)  warn "${ENV_FILE}: CHAIN_RPC_WS 는 wss:// 로 시작해야 한다 (현재 '${v}')"
             errors=$((errors + 1)) ;;
     esac
 
@@ -241,4 +366,6 @@ running_app_services() {
 
 # 환경별 공개 포트. nginx 설정과 반드시 같은 값이어야 한다.
 frontend_port() { [ "$ENV_NAME" = prod ] && echo 3000 || echo 3010; }
+# test 는 dev 전용이라 환경 분기가 없다 (DEV_ONLY_SERVICES).
+test_port()     { echo 3020; }
 backend_port()  { [ "$ENV_NAME" = prod ] && echo 8080 || echo 8081; }

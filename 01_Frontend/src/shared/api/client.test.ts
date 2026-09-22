@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { z } from 'zod'
-import { ApiError, request, setAuthLostHandler } from './client'
+import { ApiError, request, retryQuery, setAuthLostHandler } from './client'
 import { pageOf } from './schema'
 
 /* API 클라이언트가 MR !23 계약을 지키는지.
@@ -254,5 +254,39 @@ describe('pageOf', () => {
 
   it('나머지 셋은 여전히 필수다 — 껍데기가 바뀌면 알아야 한다', () => {
     expect(Page.safeParse({ items: [], nextCursor: null }).success).toBe(false)
+  })
+})
+
+/* 다시 부를지 말지.
+ *
+ * **재시도가 화면을 멈춘 적이 있다.** react-query 는 재시도를 미룰 때
+ * `document.visibilityState` 를 같이 보는데, 배경 탭이면 「보류」로 두고
+ * 탭을 다시 볼 때까지 안 깨운다. 없는 작품 주소를 배경 탭으로 열면
+ * 404 화면 대신 로딩 뼈대가 그대로 남았다 (2026-09-19).
+ *
+ * 404 를 한 번 더 부를 이유가 없으니 4xx 는 애초에 재시도하지 않는다.
+ */
+describe('retryQuery', () => {
+  const apiError = (status: number) =>
+    new ApiError({ status, code: 'UNKNOWN', serverCode: '', message: '' })
+
+  it('4xx 는 다시 안 부른다 — 같은 답이 온다', () => {
+    expect(retryQuery(0, apiError(404))).toBe(false)
+    expect(retryQuery(0, apiError(401))).toBe(false)
+    expect(retryQuery(0, apiError(400))).toBe(false)
+  })
+
+  it('5xx 는 한 번 더 부른다', () => {
+    expect(retryQuery(0, apiError(500))).toBe(true)
+    expect(retryQuery(0, apiError(503))).toBe(true)
+  })
+
+  it('네트워크가 끊긴 것도 한 번 더 부른다 — ApiError 가 아니다', () => {
+    expect(retryQuery(0, new TypeError('Failed to fetch'))).toBe(true)
+  })
+
+  it('두 번까지 가지 않는다', () => {
+    expect(retryQuery(1, apiError(500))).toBe(false)
+    expect(retryQuery(1, new TypeError('Failed to fetch'))).toBe(false)
   })
 })

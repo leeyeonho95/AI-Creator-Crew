@@ -16,6 +16,10 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      # dev 와 이름을 갈라둔다. GPU 서버가 하나라 언젠가 한 워커가 두 큐를
+      # 보게 되는데, 그때 이름이 같으면 dev 결과가 운영으로 배달된다.
+      GPU_JOB_QUEUE: gpu_queue_prod
+      GPU_RESULT_QUEUE: gpu_result_queue_prod
       CSRF_COOKIE_NAME: AICC_XSRF_TOKEN
       CSRF_COOKIE_PATH: /
       JAVA_TOOL_OPTIONS: "-Xms512m -Xmx1536m -XX:+UseG1GC"
@@ -39,6 +43,19 @@ services:
       resources:
         limits: { memory: 2G }
 
+  rabbitmq:
+    # dev 가 5672 를 쓰므로 비켜 앉는다. 두 스택이 같은 호스트 포트를 쓰면
+    # 나중에 뜨는 쪽이 "address already in use" 로 죽는다.
+    #
+    # GPU 서버 터널은 아직 dev(5672)만 본다. prod 를 GPU 에 물리려면
+    # 터널에 -L 5673:127.0.0.1:5673 을 추가하고 워커가 prod 큐를 보게 해야 한다.
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
   redis:
     # base 의 command 를 통째로 교체하므로 --requirepass 를 여기에도 써야 한다.
     # 빠뜨리면 redis 는 인증 없이 뜨고 백엔드는 비밀번호로 붙으려다 실패한다.
@@ -49,6 +66,10 @@ services:
         limits: { memory: 512M }
 
   minio:
+    # presigned URL 을 브라우저가 직접 친다. nginx 가 받아 넘기도록 루프백에 게시한다.
+    # dev 는 9010 이다. 두 스택이 같은 호스트 포트를 쓰면 나중에 뜨는 쪽이 실패한다.
+    ports:
+      - "127.0.0.1:9000:9000"
     deploy:
       resources:
         limits: { memory: 1G }

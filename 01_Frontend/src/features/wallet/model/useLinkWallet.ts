@@ -5,12 +5,17 @@ import { meQueryKey } from '@/features/account/model/session'
 import type { Me } from '@/shared/api/schema'
 import { getConnectedAddress, subscribeToAccountsChanged } from '@/shared/lib/wallet'
 import { linkWallet } from '../api/linkWallet'
+import { balanceQueryKey } from '../api/balance'
 
 /* 로그인은 됐는데 계정에 지갑 주소가 아직 없는 상태를 메운다.
  *
- * **자동으로 한 번만 부른다.** 사용자에게 버튼을 누르게 하지 않는다 — 지갑은
- * 가입 화면에서 이미 연결했고(WalletRequired), 주소를 계정에 붙이는 건 사용자가
- * 의식할 일이 아니다. 팝업도 뜨지 않는다(eth_accounts 는 조용하다).
+ * **자동으로 한 번만 부른다.** 사용자에게 버튼을 누르게 하지 않는다 — 이미
+ * 연결해 둔 지갑이 있으면 주소를 계정에 붙이는 건 의식할 일이 아니다.
+ * 팝업도 뜨지 않는다(eth_accounts 는 조용하다).
+ *
+ * **연결된 지갑이 없으면 아무 일도 안 한다.** 가입 앞을 막던 게이트를 걷어내서
+ * (2026-09-18) 지갑 없는 계정이 정상 상태가 됐다. 연결은 네브바의
+ * `WalletConnectNudge` 가 권하고, 붙는 순간 여기가 알아서 보낸다.
  *
  * 실패해도 **화면을 막지 않는다.** 주소가 없으면 토큰을 못 받을 뿐이고,
  * 갤러리·투표는 그대로 된다. 다음 로그인 때 다시 시도된다.
@@ -78,6 +83,11 @@ export function useLinkWallet(me: Me | null): LinkWalletResult {
         setState('linked')
         // 서버가 저장한 값을 다시 읽는다 — 정규화 결과가 정본이다
         void qc.invalidateQueries({ queryKey: meQueryKey })
+        /* **잔액도 다시 묻는다.** 주소가 붙기 전에는 서버가 「모른다」를 줬고
+           (`ChainTokenBalanceAdapter` 가 `users.wallet_address` 를 본다), 그 값이
+           캐시에 남아 있으면 지갑을 연결해도 잔액이 계속 「—」다. 스튜디오는 그 값으로
+           비용을 그리므로 사용자는 연결이 안 된 줄 안다 */
+        void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
         if (!alive) return
         setState('failed')

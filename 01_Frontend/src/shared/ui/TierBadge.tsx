@@ -16,7 +16,8 @@ const LABEL: Record<Tier, string> = {
   DIAMOND: '다이아',
 }
 
-const COLOR: Record<Tier, string> = {
+/** 티어 색만 따로 쓰는 곳이 있다 — 작품 상세의 레이팅 숫자 */
+export const TIER_TEXT: Record<Tier, string> = {
   BRONZE: 'text-tier-bronze',
   SILVER: 'text-tier-silver',
   GOLD: 'text-tier-gold',
@@ -27,7 +28,7 @@ const COLOR: Record<Tier, string> = {
 export function TierBadge({ tier }: { tier: Tier }) {
   return (
     <span
-      className={`inline-flex items-center border border-line px-2 py-0.5 font-mono text-xs leading-none ${COLOR[tier]}`}
+      className={`inline-flex items-center border border-line px-2 py-0.5 font-mono text-xs leading-none ${TIER_TEXT[tier]}`}
     >
       {LABEL[tier]}
     </span>

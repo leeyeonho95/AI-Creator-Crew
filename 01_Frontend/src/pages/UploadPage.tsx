@@ -1,9 +1,16 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { PATH } from '@/shared/config/routes'
 import { UploadFlow } from '@/features/studio/ui/UploadFlow'
-import { useCreations, useUpload } from '@/features/studio/api/mutations'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  draftClassificationKey,
+  fetchDraftClassification,
+  useCreations,
+} from '@/features/studio/api/mutations'
+import { useUploadDraft } from '@/features/studio/model/uploadDraft'
 import {
   ACCEPT_ATTR,
   checkImage,
@@ -32,6 +39,14 @@ import {
  * 해시태그 입력을 장마다 반복하게 된다. 그 흐름이 지루해서 대충 넘기고,
  * 분류가 대충 되면 레이팅이 엉뚱한 스타일에 쌓인다. 스튜디오도 호출당
  * 한 장이라 두 경로가 같은 리듬이 된다. §8.5
+ *
+ * ── 여기서는 아무것도 안 올린다 ───────────────────────────
+ *
+ * 전에는 고른 즉시 서버로 보내고(`POST /studio/upload`) 돌려받은 `workId` 를
+ * 다음 화면에 넘겼다. **실제 서버는 그렇게 안 받는다** — `POST /api/works` 가
+ * 제목·프롬프트·모델·스타일까지 한 번에 받고 나서야 Presigned URL 을 준다.
+ * 그 값들은 다음 화면에서 입력되므로 파일은 브라우저 안에서 들고 간다.
+ * 서버로 나가는 것은 「출품하기」를 누른 뒤 한 번뿐이다.
  */
 
 export default function UploadPage() {
@@ -66,6 +81,16 @@ function FromStudio({ workId }: { workId: string }) {
 
   if (creations.isPending) {
     return <div className="h-64 animate-pulse rounded-sm bg-sunken" />
+  }
+
+  if (creations.isError) {
+    return (
+      <ErrorState
+        title="보관함을 불러오지 못했습니다"
+        hint="잠시 뒤에 다시 시도하거나 파일로 올려주세요"
+        onRetry={() => void creations.refetch()}
+      />
+    )
   }
 
   const item = creations.data?.find((c) => c.workId === workId)
@@ -122,7 +147,8 @@ function FromStudio({ workId }: { workId: string }) {
 /** 파일을 끌어다 놓거나 골라서 올린다 */
 function FromFile() {
   const navigate = useNavigate()
-  const upload = useUpload()
+  const keep = useUploadDraft((s) => s.set)
+  const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [file, setFile] = useState<File | null>(null)
@@ -143,11 +169,34 @@ function FromFile() {
     if (inputRef.current) inputRef.current.value = ''
   }
 
-  async function send() {
-    if (!file || !checked?.ok) return
-    const r = await upload.mutateAsync(file)
-    // 파일과 스튜디오가 분류 확인에서 합류한다
-    navigate(`${PATH.UPLOAD_REVIEW}?work=${r.workId}`)
+  function next() {
+    if (!file || !checked?.ok || !checked.previewUrl) return
+
+    /* **여기서 분류를 시작한다.** 기다리지는 않는다.
+     *
+     * 모델이 1~3초 걸리므로 붙들고 있으면 버튼이 먹통처럼 보인다. 미리 걸어두고
+     * 바로 넘어가면, 다음 화면이 도착할 즈음에는 대개 끝나 있다. 아직이면 그
+     * 화면이 「분류하는 중」을 띄운다.
+     *
+     * 확인 화면의 `useDraftClassification` 이 **같은 키**를 읽는다. 이미 도는
+     * 요청이 있으면 react-query 가 그걸 공유하므로 두 번 부르지 않는다.
+     *
+     * 등록은 **여기서 하지 않는다.** 작품 행은 다음 화면이 나머지를 채운 뒤
+     * presigned 3단계로 한 번에 만든다. */
+    void queryClient.prefetchQuery({
+      queryKey: draftClassificationKey(file),
+      queryFn: () => fetchDraftClassification(file),
+      staleTime: Infinity,
+      retry: false,
+    })
+
+    keep({
+      file,
+      previewUrl: checked.previewUrl,
+      width: checked.width ?? 0,
+      height: checked.height ?? 0,
+    })
+    navigate(PATH.UPLOAD_REVIEW)
   }
 
   return (
@@ -216,19 +265,13 @@ function FromFile() {
           </div>
 
           <div className="flex gap-2">
-            <Button block onClick={() => void send()} disabled={!checked.ok || upload.isPending}>
-              {upload.isPending ? '올리는 중' : '올리기'}
+            <Button block onClick={next} disabled={!checked.ok}>
+              올리기
             </Button>
             <Button variant="ghost" onClick={clear}>
               다시 고르기
             </Button>
           </div>
-
-          {upload.isError && (
-            <p role="alert" className="text-center text-sm text-accent">
-              올리지 못했습니다. 잠시 후 다시 시도해주세요
-            </p>
-          )}
         </div>
       )}
     </>

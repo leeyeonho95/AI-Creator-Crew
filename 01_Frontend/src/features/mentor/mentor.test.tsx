@@ -123,15 +123,12 @@ describe('SC-18 목록', () => {
     for (const m of l.recommended) expect(l.items.some((x) => x.userId === m.userId)).toBe(true)
   })
 
-  it('정렬 세 가지가 실제로 다르게 준다', () => {
-    const prices = mentorList(null, 'price').items.map((m) => m.price)
-    expect([...prices]).toEqual([...prices].sort((a, b) => a - b))
-
+  it('응답률순은 응답률이 높은 멘토부터 준다', () => {
     const rates = mentorList(null, 'response').items.map((m) => m.responseRate)
     expect([...rates]).toEqual([...rates].sort((a, b) => b - a))
 
     const byRating = mentorList(null, 'rating').items.map((m) => m.handle)
-    expect(byRating).not.toEqual(mentorList(null, 'price').items.map((m) => m.handle))
+    expect(byRating).not.toEqual(mentorList(null, 'response').items.map((m) => m.handle))
   })
 
   it('스타일로 거르면 그 스타일을 가르치는 사람만 남는다', () => {
@@ -199,7 +196,7 @@ describe('SC-20 요청', () => {
     expect(await screen.findByText(/연락처가 들어 있어 보낼 수 없습니다/)).toBeInTheDocument()
     // 무엇이 걸렸는지 같이 보여준다. 안 그러면 같은 것을 다시 붙여넣는다
     expect(screen.getByText('010-1234-5678')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /예치하고 보내기/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '요청 보내기' })).toBeDisabled()
   })
 
   it('멀쩡한 질문은 막지 않는다', async () => {
@@ -210,16 +207,42 @@ describe('SC-20 요청', () => {
     await user.type(box, '수채 번짐이 지저분해집니다. 어느 단계에서 잡아야 하나요')
 
     expect(screen.queryByText(/연락처가 들어 있어/)).toBeNull()
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /예치하고 보내기/ })).toBeEnabled(),
-    )
+    await waitFor(() => expect(screen.getByRole('button', { name: '요청 보내기' })).toBeEnabled())
   })
 
+  /* 예치 규칙은 **보내기 직전 확인 창**에서 말한다. 폼에 세 줄짜리 상자로
+     깔아두면 매번 자리만 먹고, 정작 누를 때는 스크롤 밖이다.
+     물음표에도 같은 내용을 접어 뒀다 */
   it('보내기 전에 돈이 어디로 가는지 말한다', async () => {
+    const user = userEvent.setup()
     open()
-    await screen.findByText('예치', {}, { timeout: 4000 })
-    expect(screen.getByText(/멘토에게 바로 가지 않습니다/)).toBeInTheDocument()
-    expect(screen.getByText(/72시간이 지나면 그대로 돌아옵니다/)).toBeInTheDocument()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
+    await user.click(await screen.findByRole('button', { name: '요청 보내기' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/멘토에게 바로 가지 않습니다/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/72시간이 지나면 그대로 돌아옵니다/)).toBeInTheDocument()
+    // 얼마가 나가는지 안 보이는 확인 창은 확인이 아니다
+    expect(within(dialog).getByText('190 T')).toBeInTheDocument()
+  })
+
+  /* **동의 전에는 못 보낸다.** 기본이 꺼짐이라 창을 열 때마다 다시 받는다 */
+  it('동의를 해야 보내기가 열린다', async () => {
+    const user = userEvent.setup()
+    open()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
+    await user.click(await screen.findByRole('button', { name: '요청 보내기' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const send = within(dialog).getByRole('button', { name: '보내기' })
+    expect(send).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('checkbox'))
+    expect(send).toBeEnabled()
   })
 
   it('요청하면 토큰이 예치되고 대화로 넘어간다', async () => {
@@ -229,9 +252,14 @@ describe('SC-20 요청', () => {
     const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
     await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
 
-    const send = await screen.findByRole('button', { name: /예치하고 보내기/ })
+    const send = await screen.findByRole('button', { name: '요청 보내기' })
     await waitFor(() => expect(send).toBeEnabled())
     await user.click(send)
+
+    // 확인 창에서 동의하고 한 번 더 눌러야 나간다
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }))
 
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/mentor\/thread\//), {
       timeout: 4000,

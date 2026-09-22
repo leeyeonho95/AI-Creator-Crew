@@ -1,0 +1,15 @@
+# -*- coding: utf-8 -*-
+# pip 는 이 파일을 로케일 인코딩(윈도우 cp949)으로 읽는다. 위 선언이 없으면
+# 한글 주석에서 UnicodeDecodeError 로 설치가 아예 안 된다.
+# 큐 워커 — GPU 서버에서만 쓴다 (`python -m worker.consume`).
+#
+# **이 파일이 없어서 워커를 저장소만으로 설치할 수 없었다.** worker/consume.py 가
+# pika 를 import 하는데 requirements.txt 에도 requirements-model.txt 에도 없었다.
+# 지금까지는 GPU 서버에 손으로 깔려 있어서 드러나지 않았다 — 서버를 새로 잡으면
+# ModuleNotFoundError 로 워커가 안 뜬다.
+#
+# ml 컨테이너(EC2)는 워커를 돌리지 않으므로 Dockerfile 은 이 파일을 설치하지 않는다.
+# httpx 는 requirements.txt 에 이미 있다.
+#
+#   pip install -r requirements.txt -r requirements-worker.txt
+pika==1.3.2

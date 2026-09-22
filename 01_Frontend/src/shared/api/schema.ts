@@ -38,6 +38,8 @@ export type Me = z.infer<typeof MeSchema>
  *  창작자와 레이팅이 없다. 카드에 안 그리므로 응답에서도 뺀다. §2-1 */
 export const WorkCardSchema = z.object({
   workId: z.string(),
+  /** 올린 사람이 붙인 이름. 서버가 `@NotBlank` 로 받으므로 늘 있다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -56,14 +58,31 @@ export type BlindWork = z.infer<typeof BlindWorkSchema>
 
 /** 프롬프트 공개 정책. 판매 중이면 값 대신 가격만 온다. */
 export const PromptSchema = z.discriminatedUnion('visibility', [
-  z.object({ visibility: z.literal('public'), text: z.string(), model: z.string().nullable() }),
+  /* ⚠ **빠진 키와 null 을 둘 다 받는다.** 서버 `PromptResponse` 에
+     `@JsonInclude(NON_NULL)` 이 걸려 있어서, 값이 없으면 키 자체가 안 온다.
+     `nullable()` 만 두면 키가 없을 때 파싱이 통째로 실패하고 작품 상세가
+     빈 화면이 된다 — 프롬프트 한 줄 때문에 페이지를 날릴 이유가 없다 */
+  z.object({
+    visibility: z.literal('public'),
+    text: z.string().nullish(),
+    model: z.string().nullish(),
+  }),
   /* **가격은 문자열이다.** 계약 「bigint ID와 token 최소 단위 값은 JSON에서
      문자열로 취급한다」 — 숫자로 받으면 JSON.parse 단계에서 이미 정밀도가
      깨져서 우리가 손쓸 수가 없다(2^53 초과).
 
      🟡 서버가 **최소 단위**(1e18)로 주는지 **T 단위**로 주는지는 미결이다.
         지금은 받은 숫자를 그대로 T 로 읽는다. BE-협의사항 T 절 */
-  z.object({ visibility: z.literal('for_sale'), price: z.string() }),
+  /* **문자열로 확정됐다** (BE 합의, 2026-09-18). 서버가 BigDecimal 을
+     문자열로 내린다 — 숫자로 내리면 큰 값이나 소수에서 JS 쪽 정밀도가 깎인다.
+     화면도 트랜잭션 조립도 문자열 그대로 들고 간다.
+
+     ⚠ `z.number()` 를 남겨 둔다. 아직 숫자로 내리는 서버(구버전 dev)가 있고,
+       그때 파싱이 통째로 실패하면 작품 상세가 빈 화면이 된다 */
+  z.object({
+    visibility: z.literal('for_sale'),
+    price: z.union([z.string(), z.number()]).transform(String),
+  }),
   z.object({ visibility: z.literal('private') }),
 ])
 export type Prompt = z.infer<typeof PromptSchema>
@@ -71,6 +90,13 @@ export type Prompt = z.infer<typeof PromptSchema>
 /** GET /api/works/:id */
 export const WorkDetailSchema = z.object({
   workId: z.string(),
+  /* **올린 사람이 붙인 이름.** 서버는 처음부터 내려주고 있었는데 화면이
+     안 읽어서, 갤러리도 상세도 랭킹도 전부 「작품 1224」로 나왔다 —
+     올리기 화면에서 제목을 받아놓고 아무 데서도 안 보여줬다.
+
+     ⚠ 랭킹 줄(`RankRowSchema`)에는 아직 없다. `RankedWorkResponse` 가
+       안 보낸다. BE 요청 건 */
+  title: z.string(),
   mediumUrl: z.string(),
   originalUrl: z.string().nullable(),
   width: z.number(),
@@ -117,6 +143,23 @@ export const WorkDetailSchema = z.object({
 })
 export type WorkDetail = z.infer<typeof WorkDetailSchema>
 
+/* PATCH /api/users/me/works/:id — 수정 후의 실제 값.
+ *
+ * **보낸 것과 다를 수 있다.** 해시태그는 서버가 정규화한다(`#새벽 ` → `새벽`).
+ * 그래서 응답을 그대로 그려야 화면과 DB 가 어긋나지 않는다.
+ *
+ * `promptVisibility` 는 **소문자**다 — 요청은 대문자 enum 인데 응답만 소문자인 것이
+ * 헷갈리지만 `PromptSchema` 와 같은 규칙이다. */
+export const WorkPatchSchema = z.object({
+  workId: z.string(),
+  description: z.string().nullish(),
+  hashtags: z.array(z.string()),
+  /** 생성 정보가 없는 작품은 서버가 null 을 준다 */
+  promptVisibility: z.enum(['public', 'for_sale', 'private']).nullish(),
+  promptPrice: z.string().nullish(),
+})
+export type WorkPatch = z.infer<typeof WorkPatchSchema>
+
 /** 커서 페이지네이션. 모든 목록이 이 모양이다. §2-4 */
 export function pageOf<T extends z.ZodTypeAny>(item: T) {
   return z.object({
@@ -160,13 +203,21 @@ export type TagSuggestion = z.infer<typeof TagSuggestionSchema>
  * 창작자·레이팅·티어·해시태그·프롬프트는 **응답에 없어야 한다.** §7.1
  */
 
-export const PlayModeSchema = z.enum(['recommended', 'recent', 'top'])
+/* 섞는 방식.
+ *
+ * **대문자다.** 서버 enum 표기 관례가 대문자라(`role: USER`) 프론트가 맞춘다.
+ * 소문자로 보내면 `POST /api/play/start` 가 `INVALID_REQUEST`(400)로 떨어진다.
+ * `02_Backend/docs/features/evaluation/api.md` 2.3 · 10절 */
+export const PlayModeSchema = z.enum(['RECOMMENDED', 'RECENT', 'TOP'])
 export type PlayMode = z.infer<typeof PlayModeSchema>
 
 /** GET /api/play/availability — 스타일 8종을 한 번에. BE 협의 §2-10 */
 export const AvailabilitySchema = z.array(
   z.object({
     styleId: z.string(),
+    /** 서버가 스타일 이름도 같이 준다. 화면은 `/api/styles` 목록을 이미
+     *  들고 있어서 안 쓰지만, 계약에 있는 값이라 적어둔다 */
+    displayName: z.string().optional(),
     workCount: z.number(),
     /** 이 스타일로 만들 수 있는 최대 쌍 수.
      *  한 작품은 세션에 한 번만 나오므로 작품 수의 절반이다.
@@ -227,9 +278,16 @@ export const PlayResultSchema = z.object({
       thumbUrl: z.string(),
       width: z.number(),
       height: z.number(),
-      creatorHandle: z.string(),
-      creatorNickname: z.string(),
-      creatorIsMentor: z.boolean(),
+      /* **평면 필드가 아니라 객체다.** `creatorHandle`·`creatorNickname`·
+         `creatorIsMentor` 로 펼쳐 놓고 있었는데, 서버는 갤러리 상세와 **같은
+         창작자 객체**를 준다. `handle` 컬럼이 아예 없어서 `creatorHandle` 은
+         영영 안 온다 — 공개 프로필 링크를 걸려면 `userId` 를 써야 한다.
+         `02_Backend/docs/features/evaluation/artwork-integration.md` 1.1 */
+      creator: z.object({
+        userId: z.string(),
+        nickname: z.string(),
+        isMentor: z.boolean(),
+      }),
       rating: z.number().nullable(),
     }),
   ),
@@ -292,6 +350,23 @@ export const StudioModelSchema = z.object({
 export type StudioModel = z.infer<typeof StudioModelSchema>
 export const StudioModelListSchema = z.array(StudioModelSchema)
 
+/** GET /api/tokens/balance — 온체인 토큰 잔액.
+ *
+ *  **`null` 과 0 은 다르다.** 0 은 「없다」이고 `null` 은 「모른다」다(지갑 미연결·
+ *  주소 미설정). 갈라 그려야 한다 — 지갑을 안 연결한 사람에게 「0 T · 부족」이라고 하면
+ *  투표하러 보내게 되는데 정작 필요한 건 지갑 연결이다.
+ *
+ *  `available` 은 생성 중 잡아둔 홀드를 뺀 값이다. 프론트가 빼지 않는다 —
+ *  다른 탭에서 동시에 만들면 어긋난다. */
+export const TokenBalanceSchema = z.object({
+  balance: z.number().nullable(),
+  held: z.number(),
+  available: z.number().nullable(),
+  provider: z.enum(['chain', 'none']),
+  asOf: z.string(),
+})
+export type TokenBalance = z.infer<typeof TokenBalanceSchema>
+
 /** 지갑 서명이 필요한 행위.
  *
  *  **쓰는 것만 서명한다.** 버는 쪽(세션 보상)은 오라클이 대신 호출하므로
@@ -327,6 +402,19 @@ export const GenerateJobSchema = z.discriminatedUnion('status', [
     mediumUrl: z.string(),
     width: z.number(),
     height: z.number(),
+    /** 이 그림을 만든 시드.
+     *
+     *  **같은 시드·같은 설정이면 같은 그림이 나온다** — 디퓨전 모델은 시드로 초기
+     *  노이즈를 정하고 거기서 결정론적으로 푼다. SDXL 에서 두 번 뽑아 파일 해시가
+     *  같은 것까지 확인했다.
+     *
+     *  ⚠️ **zod 는 모르는 키를 조용히 버린다**(`passthrough` 를 안 쓴다). 그래서
+     *     서버가 실어 보내도 여기 적어두지 않으면 화면까지 오지 않는다.
+     *
+     *  지금은 생성 서비스가 아직 없어서 `optional` 이다. 들어오기 시작하면
+     *  「같은 그림 다시」와 「토큰으로 프롬프트 열람」이 성립하고,
+     *  AI 가이드는 비교용 장수를 2에서 1로 줄일 수 있다 (`useRevise` 의 `SHOTS`) */
+    seed: z.number().optional(),
   }),
   z.object({
     status: z.literal('failed'),
@@ -374,9 +462,47 @@ export const ClassificationSchema = z.object({
 })
 export type Classification = z.infer<typeof ClassificationSchema>
 
-/** POST /api/studio/upload → 업로드 직후. 분류는 아직 안 끝났다 */
+/** POST /api/studio/upload → 업로드 직후. 분류는 아직 안 끝났다.
+ *
+ *  ⚠ **이 경로는 스튜디오 전용이고 아직 서버에 없다.** 파일로 올리는 길은
+ *  아래 presigned 3단계다. */
 export const UploadAckSchema = z.object({
   workId: z.string(),
+  mediumUrl: z.string(),
+  width: z.number(),
+  height: z.number(),
+})
+
+/* ── 작품 등록: presigned 3단계 ───────────────────────────────
+ *
+ * 이미지 바이너리를 우리 서버로 multipart 로 보내지 않는다.
+ *
+ *   1. POST /api/works                     UPLOAD_PENDING 작품 + Presigned PUT URL
+ *   2. PUT  <presigned url>                브라우저가 Storage 로 직접 올린다
+ *   3. POST /api/works/{id}/upload-complete 서버가 객체를 검증하고 ACTIVE 로
+ *
+ * 2번은 **우리 서버가 아니다.** 쿠키도 CSRF 헤더도 붙이면 안 되고, 헤더는
+ * 서버가 준 `requiredHeaders` 를 그대로 쓴다(고정 목록으로 가정하지 않는다).
+ * `02_Backend/docs/frontend-api-contract.md` 「Artwork Presigned upload」
+ */
+
+/** 1단계 응답. `upload.url` 의 유효시간은 15분이다 */
+export const PrepareUploadSchema = z.object({
+  workId: z.string(),
+  status: z.string(),
+  upload: z.object({
+    method: z.string(),
+    url: z.string(),
+    expiresAt: z.string(),
+    requiredHeaders: z.record(z.string(), z.string()),
+  }),
+})
+export type PrepareUpload = z.infer<typeof PrepareUploadSchema>
+
+/** 3단계 응답. 크기는 **실제 Storage 객체에서 검증한 값**이다 */
+export const CompleteUploadSchema = z.object({
+  workId: z.string(),
+  status: z.string(),
   mediumUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -401,8 +527,10 @@ export const RankRowSchema = z.object({
   rating: z.number(),
   matchCount: z.number(),
   winRate: z.number().nullable(),
-  creatorHandle: z.string(),
-  creatorNickname: z.string(),
+  /** 갤러리 상세·투표 결과와 **같은 창작자 객체**다. 평면 필드로 펼치지 않는다.
+   *  `handle` 컬럼이 없어 공개 프로필 링크는 `userId` 로 건다.
+   *  `02_Backend/docs/features/evaluation/api.md` 1절 · 3.2 */
+  creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
   tier: TierSchema,
 })
 export const RankPageSchema = pageOf(RankRowSchema)
@@ -415,30 +543,44 @@ export type RankRow = z.infer<typeof RankRowSchema>
  *  최고 1개면 운으로 하나 잘 나온 사람이 위로 온다. */
 export const CreatorRankRowSchema = z.object({
   rank: z.number(),
-  handle: z.string(),
-  nickname: z.string(),
+  /* **여기도 창작자 객체다.** 명세 초안(3.3)은 `handle`·`nickname` 을 평면으로
+     뒀는데 `users` 에 `handle` 컬럼이 없다. 서버가 `RankedCreatorResponse` 를
+     만들면서 갤러리와 같은 객체로 맞췄다 — 공개 프로필 링크는 `userId` 로 건다.
+     `02_Backend` `RankedCreatorResponse` 주석 참조 */
+  creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
   /** 상위 3개 평균 */
   score: z.number(),
   tier: TierSchema,
-  /** 집계에 들어간 작품 수 (20경기 이상인 것만) */
+  /** 집계에 들어간 작품 수 (20경기 이상인 것만). 지금 규칙에서는 늘 3이다 */
   countedWorks: z.number(),
-  /** 대표작 썸네일 */
-  topWorkId: z.string(),
-  topThumbUrl: z.string(),
+  /** 프로필 사진. **서버가 아직 안 준다** — 없으면 닉네임 첫 글자로 떨어진다 */
+  profileImage: z.string().nullable().optional(),
+  /** 대표작. 자격 작품이 전부 숨김·내려간 상태면 null 이다 */
+  topWorkId: z.string().nullable(),
+  topThumbUrl: z.string().nullable(),
 })
 export const CreatorRankPageSchema = pageOf(CreatorRankRowSchema)
 export type CreatorRankRow = z.infer<typeof CreatorRankRowSchema>
 
 /* ── 월별 랭킹 ───────────────────────────────────────────────
  *
- * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은
- * 표다. 달이 바뀌면 0부터 다시 센다. 그래서 행 모양도 따로 둔다 —
- * `rating` 을 그대로 쓰면 두 랭킹이 같은 것처럼 읽힌다.
+ * 누적과 **세는 값이 다르다.** 누적은 평생 레이팅이고 월별은 **그 달 경기만으로
+ * 전원 1000 부터 다시 계산한 Elo** 다. 같은 `rating` 이라는 이름을 쓰지만
+ * 다른 숫자라 행 모양을 따로 둔다.
  *
- * ⚠ **「표」는 그 작품이 선택된 횟수다.** 등장한 경기 수가 아니다.
- *   등장 수로 세면 많이 노출된 작품이 올라가는데, 노출은 1/(경기+1) 로
- *   일부러 고르게 뿌리고 있어서 그건 실력이 아니라 참가량이 된다.
- *   🟡 서버와 확정 필요 — docs/design/FE-협의사항.md
+ * ⚠ **표 수 기준이었다가 뒤집혔다 (2026-09-18).** 표 수는 `승률 × 경기 수` 라
+ *   많이 나온 작품이 유리했다. 시연 데이터에서 승률 89%(28경기)가 표 수 10위,
+ *   승률 66%(38경기)가 7위로 나왔다. Elo 로 바꾸니 89% 가 2위가 됐다.
+ *
+ * ⛔ **이 기준은 사실상 못 바꾼다.** 정렬 규칙이 `rankingHash` 로 시즌 4건에
+ *   봉인돼 있다(`03_Chain/verify/lib/ranking.js`). 화면이 다른 순서를 내면
+ *   체인 검증이 깨진다.
+ *
+ *     정렬      그 달 Elo 내림차순 → 같으면 workId 오름차순
+ *     최소 경기  그 달 20회 이상
+ *     표·경기    정렬에 안 쓴다. 「25표 / 30전」으로 보여주기만 한다
+ *
+ * 규칙 전문은 02_Backend/docs/랭킹_기준.md §12~14
  */
 
 export const MonthlyRankRowSchema = z.object({
@@ -447,24 +589,38 @@ export const MonthlyRankRowSchema = z.object({
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
-  /** 이 달에 받은 표. **정렬 기준이다** */
+  /** **그 달 경기만으로 1000 부터 다시 계산한 Elo.** 이게 정렬 기준이다.
+   *  누적 랭킹의 `rating` 과 이름은 같지만 다른 숫자다 */
+  rating: z.number(),
+  /** 이 달에 받은 표. **정렬에 안 쓴다** — 보조 지표다 */
   votes: z.number(),
-  /** 이 달에 치른 경기. 표/경기 가 그 달 승률 */
+  /** 이 달에 치른 경기. 20회를 채워야 순위에 오른다 */
   matches: z.number(),
-  creatorHandle: z.string(),
-  creatorNickname: z.string(),
+  creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
 })
 export type MonthlyRankRow = z.infer<typeof MonthlyRankRowSchema>
 
+/* 월별 창작자.
+ *
+ * ⚠ **`handle` 을 안 쓴다 (2026-09-21).** `users` 에 그 컬럼이 없어서, 화면이
+ *   그걸로 프로필 링크를 걸면 서버를 붙이는 순간 깨진다. 누적 창작자 랭킹과
+ *   같이 `creator.userId` 로 건다.
+ *
+ * ⚠ **`rating` 이 아니라 `score` 다.** 작품은 Elo 그 자체지만 창작자는
+ *   상위 3작 평균이라 Elo 가 아니다. 누적 창작자 랭킹도 `score` 를 쓴다. */
 export const MonthlyCreatorRankRowSchema = z.object({
   rank: z.number(),
-  handle: z.string(),
-  nickname: z.string(),
-  /** 이 달에 그 사람 작품들이 받은 표의 합 */
+  creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
+  /** 그 달 20경기↑ 작품의 상위 3작 평균. **모자란 자리는 1000(출발점)으로 채운다** —
+   *  한 작품만 잘 나온 사람이 꾸준한 사람을 이기지 않게 한다 */
+  score: z.number(),
+  /** 이 달에 그 사람 작품들이 받은 표의 합. 정렬에 안 쓴다 */
   votes: z.number(),
   matches: z.number(),
-  /** 집계에 들어간 작품 수 */
+  /** 그 달 20경기를 채운 작품 수. 평균에 들어간 수가 아니다 */
   works: z.number(),
+  /** 프로필 사진. 누적 창작자 랭킹과 같이 선택이다 */
+  profileImage: z.string().nullable().optional(),
   topWorkId: z.string(),
   topThumbUrl: z.string(),
 })
@@ -477,6 +633,12 @@ const monthlyMeta = {
   month: z.string(),
   /** 아직 진행 중인 달인가. 달이 끝나 확정되면 false */
   ongoing: z.boolean(),
+  /* 그 달에 **한 번이라도 겨룬** 작품 수. `total` 은 그중 20경기를 채운 수다.
+   *
+   * ⚠ **둘이 다른 수다.** 달 초에는 겨룬 작품은 많은데 20경기를 채운 게
+   *   없을 수 있다. 그때 「이번 달에 겨룬 작품이 없습니다」라고 하면 거짓말이다.
+   *   빈 화면 문구를 이 둘로 가른다. */
+  entered: z.number(),
 }
 
 export const MonthlyRankPageSchema = pageOf(MonthlyRankRowSchema).extend(monthlyMeta)
@@ -504,7 +666,7 @@ export const AllroundRowSchema = z.object({
 })
 export type AllroundRow = z.infer<typeof AllroundRowSchema>
 
-/** GET /api/rank/me?style=…
+/** GET /api/rankings/me?style=…
  *
  *  **절대 순위보다 변화량을 앞에 둔다.** 「전체 84등」이 아니라
  *  「지난주 대비 +23」이다. 명세 §7.4 초보 배려 */
@@ -611,8 +773,16 @@ export const WorkReportSchema = z.object({
 
   wins: z.number(),
   losses: z.number(),
-  /** 레이팅 추이. 경기 순서대로 */
-  trend: z.array(z.object({ at: z.number(), rating: z.number() })),
+  /** 레이팅 추이.
+   *
+   *  `at` 은 **그 경기를 치른 시각**(ISO)이다. 전에는 경기 번호였는데,
+   *  그러면 가로축이 「몇 번째 경기」라서 **몰아서 한 날에 치른 20경기와
+   *  두 달에 걸친 20경기가 똑같은 모양으로 그려졌다.** 레이팅이 언제
+   *  움직였는지를 보는 그림이므로 가로는 시간이어야 한다.
+   *
+   *  🟡 BE 에 이 모양으로 요청해야 한다. `/me/works/:id/report` 는 아직
+   *     서버에 없다 */
+  trend: z.array(z.object({ at: z.string(), rating: z.number() })),
 
   /** 접전 패배 — 레이팅 차 50 이내로 진 경기. §6.7.3 */
   closeLosses: z.object({
@@ -914,6 +1084,12 @@ export const MentorCardSchema = z.object({
   responseHours: z.number().nullable(),
   answered: z.number(),
   works: z.array(z.object({ workId: z.string(), thumbUrl: z.string() })),
+  /** 지금 물어볼 수 있는가. 멘토가 정한 하루 한도를 넘겼으면 false.
+   *
+   *  **목록에서 제일 먼저 읽히는 값이다** — 고르고 눌렀는데 「오늘 마감」이면
+   *  그 한 번이 헛걸음이다. 프로필에만 있던 것을 카드로 끌어올렸다.
+   *  🟡 아직 백엔드 계약이 아니라서 선택으로 둔다. 안 오면 열린 것으로 본다 */
+  acceptingToday: z.boolean().optional(),
   /** **추천 이유.** 내 투표 기록에서 나온다. 없으면 null
    *
    *  「최근 투표에서 3번 고른 창작자입니다」 — 이미 그 감각을 좋아한다는 게
@@ -922,7 +1098,7 @@ export const MentorCardSchema = z.object({
 })
 export type MentorCard = z.infer<typeof MentorCardSchema>
 
-export const MentorSortSchema = z.enum(['rating', 'response', 'price'])
+export const MentorSortSchema = z.enum(['rating', 'response'])
 export type MentorSort = z.infer<typeof MentorSortSchema>
 
 /** GET /api/mentors?style=…&sort=… — SC-18 */

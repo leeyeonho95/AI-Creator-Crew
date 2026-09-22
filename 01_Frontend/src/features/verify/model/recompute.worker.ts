@@ -1,4 +1,6 @@
+import { keccak256, toBytes } from 'viem'
 import { applyMatch, INITIAL_RATING_MILLI, toDisplay, type Milli } from '@/shared/lib/elo'
+import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 import { parseLogRow, rootFromCsv } from '@/shared/lib/merkle'
 
 /* 재계산 워커.
@@ -20,6 +22,8 @@ export type RecomputeMessage =
   | {
       type: 'result'
       matchRoot: string
+      /** 위 순위 규칙으로 만든 최종 순위 해시. 체인의 `rankingHash` 와 대조한다 */
+      rankingHash: string
       matchCount: number
       /** 레이팅 내림차순. 상위만 보낸다 — 전부 보내면 직렬화가 더 오래 걸린다 */
       ranking: Array<{ workId: string; rating: number; matches: number }>
@@ -52,13 +56,34 @@ self.onmessage = (e: MessageEvent<RecomputeRequest>) => {
       .slice(1)
       .filter((l) => l.trim().length > 0)
 
+    /* ★ **정렬 기준이 둘이다. 하나로 쓰면 틀린다.**
+     *
+     *     머클루트  match_id ASC                  (`rootFromCsv` 가 내부에서 한다)
+     *     Elo      voted_at ASC, match_id ASC     (elo-params.json 의 matchOrder)
+     *
+     * Elo 는 순서에 의존한다 — K 계수가 「그 작품의 이전 경기 수」로 정해지므로
+     * 순서가 바뀌면 최종 레이팅이 달라진다. 머클은 순서가 루트를 정하지만
+     * 계산 자체는 순서와 무관하다. **같은 배열을 두 곳에 그대로 넘기면 안 된다.**
+     *
+     * ⚠ 실제로 그렇게 두고 있었다. 머클 루트는 맞는데 순위 해시만 어긋나서
+     *   시즌 9001 이 「순위 대조 실패」로 떴다 (2026-09-21).
+     *
+     * BigInt 로 견준다. `parseUint` 가 2^53 을 넘는 id 를 BigInt 로 주는데
+     * Number 로 바꿔 빼면 그 구간에서 서로 다른 id 가 같아 보인다. */
+    const parsed = rows.map((r) => parseLogRow(r))
+    parsed.sort((x, y) => {
+      if (x.votedAt !== y.votedAt) return x.votedAt < y.votedAt ? -1 : 1
+      if (x.matchId === y.matchId) return 0
+      return x.matchId < y.matchId ? -1 : 1
+    })
+
     const rating = new Map<string, Milli>()
     const count = new Map<string, number>()
     const at = (id: string) => rating.get(id) ?? INITIAL_RATING_MILLI
     const cnt = (id: string) => count.get(id) ?? 0
 
-    for (let i = 0; i < rows.length; i++) {
-      const m = parseLogRow(rows[i]!)
+    for (let i = 0; i < parsed.length; i++) {
+      const m = parsed[i]!
       const a = m.workA.toString()
       const b = m.workB.toString()
       // choice 0 = A 승
@@ -69,6 +94,7 @@ self.onmessage = (e: MessageEvent<RecomputeRequest>) => {
         winnerMilli: at(winner),
         loserMilli: at(loser),
         winnerMatchCount: cnt(winner),
+        loserMatchCount: cnt(loser),
       })
       rating.set(winner, out.winnerMilli)
       rating.set(loser, out.loserMilli)
@@ -76,10 +102,37 @@ self.onmessage = (e: MessageEvent<RecomputeRequest>) => {
       count.set(loser, cnt(loser) + 1)
 
       if (i % TICK === 0) {
-        post({ type: 'progress', done: i, total: rows.length, step: 'elo' })
+        post({ type: 'progress', done: i, total: parsed.length, step: 'elo' })
       }
     }
 
+    /* 최종 순위 해시.
+     *
+     * ⛔ **규칙을 여기서 바꾸면 안 된다.** `03_Chain/verify/lib/ranking.js` 와
+     *   글자 하나까지 같아야 하고, 그 규칙으로 낸 해시가 시즌 4건에 이미
+     *   봉인돼 있다. 다르면 멀쩡한 시즌이 ❌ 로 뜬다.
+     *
+     *     대상   그 시즌 20경기 이상
+     *     정렬   ratingMilli 내림차순 → 같으면 workId 오름차순
+     *     직렬화 "workId:ratingMilli" 를 줄바꿈으로 이어 붙인 UTF-8
+     *     해시   keccak256
+     *
+     * 순위 번호도 작품 이름도 안 넣는다. 동점 처리나 제목이 바뀌면 해시가
+     * 바뀌기 때문이다. `workId` 는 2^53 을 넘을 수 있어 BigInt 로 견준다. */
+    const ranked = [...rating.entries()]
+      .filter(([workId]) => cnt(workId) >= RANKING_THRESHOLD)
+      .sort(([wx, mx], [wy, my]) => {
+        // Milli 가 bigint 라 빼면 bigint 가 나온다. 비교 결과만 number 로 돌려준다
+        if (mx !== my) return my > mx ? 1 : -1
+        const bx = BigInt(wx)
+        const by = BigInt(wy)
+        return bx === by ? 0 : bx < by ? -1 : 1
+      })
+    const preimage = ranked.map(([workId, milli]) => `${workId}:${milli}`).join('\n')
+    const rankingHash = keccak256(toBytes(preimage))
+
+    /* 화면에 보여줄 상위 목록. 해시와 달리 문턱을 안 걸고 전부 담는다 —
+       「왜 순위에 없지」를 눈으로 확인할 수 있어야 한다 */
     const ranking = [...rating.entries()]
       .map(([workId, milli]) => ({
         workId,
@@ -91,6 +144,7 @@ self.onmessage = (e: MessageEvent<RecomputeRequest>) => {
     post({
       type: 'result',
       matchRoot,
+      rankingHash,
       matchCount: rows.length,
       ranking,
       ms: Date.now() - started,

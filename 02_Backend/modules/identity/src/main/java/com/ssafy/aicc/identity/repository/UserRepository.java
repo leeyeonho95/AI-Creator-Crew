@@ -19,6 +19,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
 	boolean existsByWalletAddress(String walletAddress);
 
+	/**
+	 * {@code IgnoreCase} 파생 쿼리를 쓰지 않는다. Hibernate 가 {@code upper(handle)} 로 풀어서
+	 * {@code lower(handle)} 인덱스(uk_users_handle)를 못 탄다. 직접 {@code lower} 로 적는다.
+	 */
+	@Query("select count(u) > 0 from User u where lower(u.handle) = lower(:handle)")
+	boolean existsByHandleIgnoringCase(@Param("handle") String handle);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select u from User u where u.id = :userId")
 	Optional<User> findByIdForWalletUpdate(@Param("userId") Long userId);

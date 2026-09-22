@@ -21,12 +21,14 @@
  *   그냥 리사이즈하면 셋이 다른 크기로 보인다.
  */
 
+import { ASSET } from '@/shared/config/asset'
+
 export type MedalRank = 1 | 2 | 3
 
 const SRC: Record<MedalRank, string> = {
-  1: '/brand/medal/medal-gold.png',
-  2: '/brand/medal/medal-silver.png',
-  3: '/brand/medal/medal-bronze.png',
+  1: `${ASSET}brand/medal/medal-gold.png`,
+  2: `${ASSET}brand/medal/medal-silver.png`,
+  3: `${ASSET}brand/medal/medal-bronze.png`,
 }
 
 /* 그릴 폭은 CSS 가 정한다 — **화면 크기에 따라 다르다.**

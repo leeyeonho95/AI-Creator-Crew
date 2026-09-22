@@ -21,10 +21,16 @@ class PlayFinishTransaction {
 
 	private final PlaySessionRepository playSessionRepository;
 	private final VoteRepository voteRepository;
+	private final RewardClaimIdGenerator rewardClaimIdGenerator;
 
-	PlayFinishTransaction(PlaySessionRepository playSessionRepository, VoteRepository voteRepository) {
+	PlayFinishTransaction(
+			PlaySessionRepository playSessionRepository,
+			VoteRepository voteRepository,
+			RewardClaimIdGenerator rewardClaimIdGenerator
+	) {
 		this.playSessionRepository = playSessionRepository;
 		this.voteRepository = voteRepository;
+		this.rewardClaimIdGenerator = rewardClaimIdGenerator;
 	}
 
 	@Transactional(readOnly = true)
@@ -43,7 +49,7 @@ class PlayFinishTransaction {
 		if (session.getStatus() == PlaySessionProgress.COMPLETED) {
 			return new CompletionOutcome(FinishedSession.of(session), false);
 		}
-		session.complete(playSessionRepository.nextRewardClaimId(), now);
+		session.complete(rewardClaimIdGenerator.next(), now);
 		return new CompletionOutcome(FinishedSession.of(session), true);
 	}
 
@@ -65,7 +71,7 @@ class PlayFinishTransaction {
 		}
 	}
 
-	/** @param firstCompletion 이번 요청이 세션을 완료시켰으면 true. 보상은 이때만 청구한다 */
+	/** @param firstCompletion 이번 요청이 세션을 최초로 완료시켰으면 true */
 	record CompletionOutcome(FinishedSession session, boolean firstCompletion) {
 	}
 }

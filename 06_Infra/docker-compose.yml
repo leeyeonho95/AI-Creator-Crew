@@ -14,7 +14,17 @@ services:
   # ---------------------------------------------------------------- 데이터 계층
   # CLAUDE.md 규칙 4: 이 셋은 호스트 포트를 절대 열지 않는다.
   postgres:
-    image: postgres:16-alpine
+    # 02_Backend 와 메이저 버전이 같아야 한다. 현재 셋이 모두 17 이다.
+    #   app/src/test/java/com/ssafy/aicc/TestcontainersConfiguration.java
+    #   02_Backend/infra/compose.yml   (백엔드 로컬 개발)
+    # 여기만 16 이었다. 테스트는 17 에서 통과하는데 배포는 16 에서 도는 상태라,
+    # 버전 간 동작 차이가 있으면 "테스트는 초록불인데 서버에서만 깨지는" 형태로 나온다.
+    #
+    # ⚠️ 메이저 버전을 올리면 기존 볼륨을 그대로 쓸 수 없다. 데이터 디렉터리
+    #    형식이 달라 17 은 16 이 만든 pgdata 를 거부하고 기동에 실패한다.
+    #        FATAL: database files are incompatible with server
+    #    반드시 pg_dump 로 받고 볼륨을 새로 만들어 복원할 것. 절차는 README.md 참고.
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -33,7 +43,10 @@ services:
       start_period: 20s
 
   redis:
-    image: redis:7-alpine
+    # 위 postgres 와 같은 이유로 02_Backend 에 맞춘다 (테스트·로컬 모두 redis:8-alpine).
+    # Redis 는 8 이 7 의 RDB/AOF 를 그대로 읽으므로 볼륨을 새로 만들 필요가 없다.
+    # 컨테이너만 재생성하면 된다.
+    image: redis:8-alpine
     restart: unless-stopped
     # 백엔드(application-prod.yml)가 REDIS_PASSWORD 로 인증을 전제한다.
     # 컨테이너 네트워크 안에만 있지만 비밀번호를 거는 편이 맞다.
@@ -48,7 +61,22 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # 02_Backend/infra/compose.yml 과 같은 릴리스로 고정한다.
+    # latest 로 두면 컨테이너를 재생성할 때마다 예고 없이 다른 버전이 온다.
+    #
+    # **레지스트리가 quay.io 다. Docker Hub 가 아니다.**
+    # docker.io/minio/minio 는 익명 pull 이 막혔다 — RELEASE 태그는 물론
+    # latest 까지 거부한다 (2026-09-17 서버에서 실측).
+    #   denied: requested access to the resource is denied
+    #   unauthorized: authentication required
+    # 같은 시점에 hello-world 는 정상이었으므로 레이트리밋이 아니다.
+    # quay.io 는 같은 태그가 익명으로 열려 있다. MinIO 공식 배포처가 여기다.
+    #
+    # ⚠️ 서버에서 돌던 것은 RELEASE.2025-09-07 이었다. 즉 이 핀은 6주 다운그레이드다.
+    #    MinIO 는 .minio.sys/format.json 에 포맷 버전을 적고, 새 버전이 올려놓은
+    #    포맷을 옛 바이너리가 거부하면 기동에 실패한다. 6주 차이면 가능성은 낮지만
+    #    처음 적용할 때는 로그를 확인할 것. README.md 의 "버전을 내릴 때" 참고.
+    image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -62,6 +90,107 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+  # MinIO 버킷을 만든다. 한 번 돌고 끝나는 일회성 작업이다.
+  #
+  # 버킷이 없으면 업로드가 NoSuchBucket 으로 실패한다. 사람이 콘솔에서 만들면
+  # 서버를 새로 세울 때마다 잊는다. 02_Backend/infra/compose.yml 도 같은 방식이다.
+  #
+  # profiles 로 묶어 일반 `up` 에서는 뜨지 않게 한다.
+  # BASE_SERVICES 에 넣으면 health-check 의 check_running 이 "exited" 를 보고
+  # 실패로 판정한다 — 정상 종료인데 장애로 잡힌다.
+  # deploy.sh 가 데이터 계층을 올린 뒤 명시적으로 한 번 실행한다.
+  #
+  # mc mb --ignore-existing 이라 몇 번을 돌려도 안전하다.
+  minio-init:
+    # minio 와 같은 이유로 quay.io 를 쓴다. docker.io/minio/mc 도 막혀 있다.
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    profiles: ["init"]
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_USER: ${MINIO_USER}
+      MINIO_PASSWORD: ${MINIO_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        mc alias set local http://minio:9000 "$${MINIO_USER}" "$${MINIO_PASSWORD}"
+        && mc mb --ignore-existing "local/$${MINIO_BUCKET}"
+        && echo "버킷 준비됨: $${MINIO_BUCKET}"
+
+  # GPU 작업 큐.
+  #
+  # 2026-09-20 까지 EC2 **호스트에 직접 설치**(3.12.1)돼 있었고 저장소에는 아무 기록이 없었다.
+  # 서버를 다시 세우면 통째로 사라지는 상태였다. 여기로 옮긴다.
+  #
+  # **백엔드가 닿으려면 컨테이너여야 한다.** 호스트 브로커는 127.0.0.1:5672 에 묶여 있어
+  # 컨테이너 안에서 닿지 못한다(.claude/CLAUDE.md 의 루프백 함정). 서비스로 두면
+  # backend 가 rabbitmq:5672 로 붙는다.
+  #
+  # GPU 서버는 SSH 터널로 EC2 의 127.0.0.1:5672 를 본다. 아래 ports 가 그 자리를
+  # 그대로 채우므로 **터널 설정은 바꿀 필요가 없다.**
+  #
+  # ⚠️ hostname 을 고정하는 것이 중요하다. RabbitMQ 는 데이터 디렉터리를 노드 이름
+  #    (rabbit@<호스트명>)으로 만든다. 컨테이너를 재생성할 때마다 호스트명이 바뀌면
+  #    **빈 노드로 새로 뜨고 큐가 사라진다.**
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      # rabbitmq-init 이 같은 쿠키로 노드에 붙는다. 다르면 rabbitmqctl 이 거부된다.
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      TZ: Asia/Seoul
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # GPU 워커 계정과 권한. 한 번 돌고 끝난다. minio-init 과 같은 방식이다.
+  #
+  # ⚠️ write 를 '^gpu_' 로만 주면 발행이 전부 막힌다. 기본 exchange 로 보낼 때
+  #    RabbitMQ 는 큐가 아니라 **amq.default exchange 의 write** 를 검사한다.
+  #    거부 메시지가 `write access to exchange 'amq.default' refused` 로 나와
+  #    큐 권한 문제로 오인하기 쉽다. GPU 팀이 실제로 한 번 밟은 함정이다.
+  #
+  # 큐는 여기서 만들지 않는다. 선언은 Spring 이 한다 — 양쪽이 다른 인자로 선언하면
+  # 406 PRECONDITION_FAILED 가 나고 워커가 재접속 루프에 빠진다.
+  rabbitmq-init:
+    image: rabbitmq:3.13-management-alpine
+    profiles: ["init"]
+    restart: "no"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
+      GPU_WORKER_USER: ${GPU_WORKER_USER}
+      GPU_WORKER_PASSWORD: ${GPU_WORKER_PASSWORD}
+    # ⚠️ 모든 줄의 들여쓰기가 같아야 한다.
+    #    YAML folded scalar(>-)는 **더 깊게 들여쓴 줄의 줄바꿈을 보존한다.**
+    #    한 줄이라도 더 들여쓰면 거기서 명령이 끊기고, 이어지는 `|| ...` 가
+    #    줄 맨 앞에 와서 /bin/sh: syntax error: unexpected "||" 가 난다.
+    #    실제로 그렇게 짰다가 배포가 멈췄다. 접힌 결과가 1줄인지 확인할 것:
+    #      python -c "import yaml;print(yaml.safe_load(open('docker-compose.yml'))
+    #        ['services']['rabbitmq-init']['entrypoint'][-1].count(chr(10)))"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        rabbitmqctl -n rabbit@rabbitmq await_startup
+        && ( rabbitmqctl -n rabbit@rabbitmq add_user "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" || rabbitmqctl -n rabbit@rabbitmq change_password "$${GPU_WORKER_USER}" "$${GPU_WORKER_PASSWORD}" )
+        && rabbitmqctl -n rabbit@rabbitmq set_permissions -p / "$${GPU_WORKER_USER}" '^gpu_' '^(gpu_.*|amq[.]default)$$' '^gpu_'
+        && echo "GPU 워커 계정 준비됨: $${GPU_WORKER_USER}"
 
   # ---------------------------------------------------------------- 애플리케이션
   # build 컨텍스트는 이 파일 기준 상대 경로다.
@@ -96,10 +225,48 @@ services:
       # 주입하지 않으면 Spring 이 RedisProperties 를 바인딩하다
       # "Could not resolve placeholder 'REDIS_PASSWORD'" 로 기동 자체가 실패한다.
       REDIS_PASSWORD: ${REDIS_PASSWORD}
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_USER: ${MINIO_USER}
-      MINIO_PASSWORD: ${MINIO_PASSWORD}
+      # 이름은 02_Backend 가 선언한 것을 따른다 (application-local.yml 의 aicc.storage).
+      # 예전에는 MINIO_ENDPOINT / MINIO_USER / MINIO_PASSWORD 로 주고 있었는데
+      # 백엔드가 읽는 이름과 하나도 겹치지 않아 전부 무시되고 있었다.
+      #
+      # ⚠️ application-prod.yml 에는 아직 aicc.storage 블록이 없다. 그래서 이 값들을
+      #    주입해도 Spring 이 읽지 않고 ArtworkStorageConfiguration 의 기본값
+      #    (http://localhost:9000 · aicc · aicc-local-password)이 그대로 쓰인다.
+      #    기동은 성공하고 업로드만 실패한다 — 헬스체크로는 안 잡힌다.
+      #    02_Backend 가 블록을 추가해야 살아난다. README.md 의 MinIO 절 참고.
+      #
+      # internal 은 컨테이너끼리, public 은 브라우저가 쓴다. 둘이 다르다.
+      # presigned URL 에 public 주소가 그대로 박혀 브라우저로 나가므로
+      # 반드시 바깥에서 닿는 주소여야 한다. http://minio:9000 을 넣으면
+      # 브라우저가 minio 라는 호스트를 찾지 못해 이미지가 전부 깨진다.
+      MINIO_INTERNAL_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
+      MINIO_ACCESS_KEY: ${MINIO_USER}
+      MINIO_SECRET_KEY: ${MINIO_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
       ML_BASE_URL: http://ml:8000
+
+      # GPU 작업 큐. 이름은 02_Backend 의 application.yml 이 선언한 것을 따른다.
+      #
+      # host 는 컨테이너 네트워크의 서비스 이름이다. 기본값이 localhost 라
+      # 주입하지 않으면 컨테이너가 자기 자신의 5672 를 보다 실패한다.
+      #
+      # 큐 이름은 환경별로 다르다(오버라이드 참조). dev·prod 가 한 브로커를 쓰지
+      # 않더라도 GPU 서버는 하나뿐이라, 이름까지 같으면 나중에 두 스택의 결과가
+      # 서로에게 배달된다. 처음부터 갈라둔다.
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: /
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
+      ML_READ_TIMEOUT: ${ML_READ_TIMEOUT:-30s}
+      ML_ALLOW_MOCK_RESULTS: ${ML_ALLOW_MOCK_RESULTS:-false}
+      AI_VOCABULARY_SYNC_ENABLED: ${AI_VOCABULARY_SYNC_ENABLED:-true}
+      AI_VOCABULARY_SYNC_DELAY: ${AI_VOCABULARY_SYNC_DELAY:-6h}
+      AI_VOCABULARY_INITIAL_DELAY: ${AI_VOCABULARY_INITIAL_DELAY:-1m}
       # 이름이 JWT_SECRET 에서 바뀌었다. application.yml 의
       #   aicc.security.jwt.secret-base64: ${JWT_SECRET_BASE64:}
       # 를 채우는 값이고, prod 프로파일에서는 없으면 기동이 실패한다.
@@ -110,6 +277,11 @@ services:
       # Spring의 블록체인 Client는 기본적으로 비활성화되어 있으므로 배포 환경에서 명시적으로 켠다.
       # listener 쓰기 요청은 Docker 내부 서비스명으로만 접근하고, receipt는 공개 HTTP RPC에서 조회한다.
       BLOCKCHAIN_ENABLED: ${BLOCKCHAIN_ENABLED:-true}
+      WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-true}
+      WORK_REGISTRATION_SUBMISSION_DELAY: ${WORK_REGISTRATION_SUBMISSION_DELAY:-5s}
+      WORK_REGISTRATION_SUBMISSION_BATCH_SIZE: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:-10}
+      WORK_REGISTRATION_RECONCILIATION_DELAY: ${WORK_REGISTRATION_RECONCILIATION_DELAY:-1m}
+      WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:-20}
       CHAIN_LISTENER_BASE_URL: http://chain-listener:3000
       CHAIN_RPC_URL: ${CHAIN_RPC_URL}
       CHAIN_ID: ${CHAIN_ID}
@@ -126,6 +298,33 @@ services:
       #   dev  : https://j15a302.p.ssafy.io/dev
       #   prod : https://j15a302.p.ssafy.io
       # 경로는 01_Frontend/src/shared/config/routes.ts 에 실재하는 것만 쓴다.
+      # OAuth 제공자 자격증명.
+      #
+      # 이 아홉 개가 없으면 로그인이 **시작조차 되지 않는다.**
+      # application.yml 의 기본값이 client-id 는 빈 문자열,
+      # redirect-uri 는 http://localhost:8080/... 이라서
+      # SsafyOAuthController.requireConfigured() 가 IllegalStateException 을 던지고
+      # GET /api/auth/{provider}/login 이 500 으로 끝난다.
+      # 컨테이너는 healthy 하고 다른 API 도 멀쩡해서 원인이 잘 안 보인다.
+      #
+      # redirect-uri 는 PUBLIC_BASE_URL 에서 만든다. 손으로 여섯 줄을 적으면
+      # dev 와 prod 중 한쪽이 반드시 어긋난다.
+      #   dev  : https://j15a302.p.ssafy.io/dev/api/auth/ssafy/callback
+      #   prod : https://j15a302.p.ssafy.io/api/auth/ssafy/callback
+      # nginx 가 /dev 를 떼고 넘기므로 백엔드는 양쪽 모두 /api/auth/... 로 받는다.
+      #
+      # **이 주소는 각 제공자 콘솔에도 똑같이 등록돼 있어야 한다.**
+      # 한 글자라도 다르면 redirect_uri_mismatch 로 거부된다. 인프라만으로 끝나지 않는다.
+      SSAFY_CLIENT_ID: ${SSAFY_CLIENT_ID:-}
+      SSAFY_CLIENT_SECRET: ${SSAFY_CLIENT_SECRET:-}
+      SSAFY_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/ssafy/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/google/callback
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      KAKAO_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/kakao/callback
+
       SSAFY_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
       SSAFY_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
       GOOGLE_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
@@ -152,6 +351,7 @@ services:
         VITE_CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
         VITE_CONTRACT_SEASON_ADDRESS: ${CONTRACT_SEASON_ADDRESS:-}
         VITE_CONTRACT_WORK_ADDRESS: ${CONTRACT_WORK_ADDRESS:-}
+        VITE_CONTRACT_UNLOCK_ADDRESS: ${CONTRACT_UNLOCK_ADDRESS:-}
         # 전환기 호환. 01_Frontend/Dockerfile 이 아직 VOTE 라는 이름의 ARG 를 받는다.
         # 인프라만 먼저 바꾸면 프론트가 빈 문자열로 빌드되는데 ${VAR:-} 기본값 탓에
         # 에러 없이 조용히 통과한다. 프론트가 SEASON 으로 전환하면 이 줄을 지운다.
@@ -168,24 +368,76 @@ services:
       # CLAUDE.md 규칙 1: FastAPI는 DB에 직접 붙지 않는다. DB 접속정보를 주지 않는다.
       #
       # mock = 모델을 올리지 않고 같은 모양의 응답만 낸다.
-      # 기본값을 clip 으로 두면 CLIP ViT-L/14(1.7GB)를 받다가 메모리 한도
-      # (dev 1500M · prod 2G)에 걸려 죽고, 배포 Verify 가 실패해 자동 롤백된다.
-      # AI 서버 배포처가 정해지면 ML_BACKEND=clip 으로 켠다.
-      MODEL_BACKEND: ${ML_BACKEND:-mock}
-      INTERNAL_KEY: ${INTERNAL_KEY}
+      #
+      # 2026-09-21 실측으로 기본값을 clip 으로 올렸다. 겁내던 1.7GB 는 **디스크 크기**이고,
+      # 실제 RSS 는 412MB 였다 — safetensors 를 mmap 으로 읽어 가중치가 페이지 캐시에 남는다.
+      # CPU 추론도 장당 **0.8초**라 비동기 태깅에는 충분하다(BE 가 5초 폴링으로 집는다).
+      # 첫 적재만 1.6GB 다운로드 때문에 몇 분 걸리고, 그래서 아래 modelcache 볼륨이 필요하다.
+
+      # HuggingFace 의 새 전송 백엔드(hf_xet)를 끈다.
+      #
+      # **2026-09-21 서버에서 실제로 터졌다.** 1.6GB 를 받는 동안 hf-xet 스레드가
+      # anon-rss 900MB 이상을 써서 1G cgroup 한도에 부딪혔고, 커널이 uvicorn 을 죽였다.
+      # restart: unless-stopped 가 다시 띄우고 또 죽어 **79번을 반복**했다.
+      #   hf-xet-1 invoked oom-killer / Killed process (uvicorn) anon-rss:966564kB
+      #
+      # 끄면 평범한 HTTP 스트리밍으로 받아 메모리를 거의 안 쓴다. 받는 속도만 조금 느리고,
+      # 볼륨에 캐시되므로 한 번만 겪는다.
+      HF_HUB_DISABLE_XET: "1"
+      MODEL_BACKEND: ${ML_BACKEND:-clip}
+      INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      # 엔진. clip = CLIP 만 · hybrid = CLIP 축 + VLM 하위·유해
+      #
+      # ⚠️ 기본을 hybrid 로 두면 안 된다. hybrid 는 ollama 에 VLM(6GB)이 떠 있어야
+      #    하는데 이 컨테이너에는 없다. 없으면 요청마다 연결을 시도하고, 주소가
+      #    살아 있되 응답이 없으면 VLM_TIMEOUT 까지 붙들린다.
+      #    AI 서버에 VLM 을 올린 뒤 ML_ENGINE=hybrid 로 켠다 — 코드는 안 바뀐다.
+      TAG_ENGINE: ${ML_ENGINE:-clip}
+      OLLAMA_URL: ${OLLAMA_URL:-http://localhost:11434}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}
       TZ: Asia/Seoul
+    # 모델 가중치 1.6GB. **볼륨이 없으면 재시작마다 다시 받는다.**
+    # Dockerfile 이 HF_HOME=/models 를 두고 「볼륨에 캐시한다」고 적었는데 그 볼륨이 없었다.
+    # 그러면 컨테이너를 갈아끼울 때마다 몇 분을 받고, 그 사이 Verify 가 타임아웃으로
+    # 실패해 배포가 통째로 롤백된다.
+    volumes:
+      - modelcache:/models
     depends_on:
       minio:
         condition: service_started
 
+  # API 적재 점검 페이지. 정적 파일 하나를 nginx 로 띄운다.
+  #
+  # **dev 스택에만 배포된다.** scripts/lib.sh 의 DEV_ONLY_SERVICES 가 막는다.
+  # 실제 API 를 호출해 DB 에 행을 남기는 도구라 운영에 두면 안 된다.
+  #
+  # 백엔드를 직접 부르지 않는다. 브라우저가 같은 도메인의 /dev/api 로 호출하므로
+  # CORS 도 CSRF 쿠키 범위(dev 는 path=/dev)도 문제가 되지 않는다.
+  # 그래서 depends_on 도 없다 — 백엔드가 죽어 있어도 이 페이지는 떠야 한다.
+  # 오히려 그때 "백엔드가 응답하지 않는다"를 보여주는 것이 이 도구의 역할이다.
+  test:
+    image: a302/test:${TEST_TAG:-current}
+    build:
+      context: ../04_Test
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Seoul
+
   chain-listener:
-    # profiles 가 붙은 서비스는 `compose up` 의 기본 대상에서 빠진다.
-    # 되살릴 때는 이 두 줄을 지우고 lib.sh 의 APP_SERVICES 에 다시 넣는다.
-    # 사유는 scripts/lib.sh 의 APP_SERVICES 주석 참조.
-    profiles: ["chain"]
+    # 2026-09-16 에 profiles: ["chain"] 으로 배포에서 뺐다가 되살렸다.
+    #
+    # 뺀 이유는 .env 의 ADMIN_PRIVATE_KEY 가 0xchange-me 였기 때문이다.
+    # 리스너는 0x + 64자리 hex 가 아니면 기동 중에 죽고(src/config.js 의 privateKey()),
+    # 그러면 Verify 가 실패해 **이 서비스 하나 때문에 전체가 롤백**됐다.
+    # 키를 채운 뒤 lib.sh 의 APP_SERVICES 에는 다시 넣었는데 이 줄만 남아 있었다.
+    #
+    # 그 상태로도 돌긴 했다 — compose v2 는 이름으로 직접 지정한 서비스의 profile 을
+    # 자동으로 켜고, deploy.sh 가 `up -d --no-deps chain-listener` 로 이름을 주기 때문이다.
+    # 하지만 `--base` 처럼 이름 없이 부르는 경로에서는 빠지고, compose 버전 동작에
+    # 기대는 것이라 조용히 달라질 수 있었다.
     image: a302/chain-listener:${LISTENER_TAG:-current}
     build:
       context: ../03_Chain/listener
@@ -221,6 +473,9 @@ services:
       TZ: Asia/Seoul
 
 volumes:
+  # HuggingFace 모델 캐시. 지우면 다음 기동에서 1.6GB 를 다시 받는다.
+  modelcache:
   pgdata:
   redisdata:
   miniodata:
+  rabbitmqdata:

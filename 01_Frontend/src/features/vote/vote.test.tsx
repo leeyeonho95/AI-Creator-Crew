@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -12,6 +12,7 @@ import { usePlayStore } from '@/features/vote/model/playStore'
 import { finishPlay, settlePicks } from '@/features/vote/api/queries'
 import { WORKS } from '@/mocks/fixtures'
 import { FRAME_CHROME } from '@/shared/ui/Frame'
+import { API_BASE } from '@/shared/api/client'
 
 /* 투표 통합 테스트.
  *
@@ -34,7 +35,7 @@ async function startSession(target: number | null = 10) {
   const res = await fetch('/api/play/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ styleId: '1', mode: 'recommended', targetPairs: target }),
+    body: JSON.stringify({ styleId: '1', mode: 'RECOMMENDED', targetPairs: target }),
   })
   usePlayStore.getState().start(await res.json())
 }
@@ -74,20 +75,38 @@ describe('SC-06 투표 시작', () => {
     await user.click(screen.getByRole('button', { name: /10쌍/ }))
 
     await waitFor(() => expect(usePlayStore.getState().session).not.toBeNull(), { timeout: 4000 })
-    expect(usePlayStore.getState().session!.mode).toBe('recommended')
+    expect(usePlayStore.getState().session!.mode).toBe('RECOMMENDED')
     expect(usePlayStore.getState().session!.targetPairs).toBe(10)
   })
 
-  it('뒤로 누르면 앞 걸음으로 돌아간다 — 잘못 눌러도 막히지 않는다', async () => {
+  /* 걸음을 화면으로 갈아끼우지 않고 **한 화면에 쌓는다.** 고른 것은 그
+     자리에 한 줄로 접히고 다음 물음이 아래에서 올라온다 */
+  it('화풍을 고르면 그 자리에 접히고 아래에 다음 물음이 열린다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<PlayStartPage />)
+
+    await user.click(await screen.findByRole('button', { name: /사실적/ }))
+
+    // 다음 물음이 열리고
+    await screen.findByRole('heading', { name: '어떻게 섞을까요' })
+    // 앞 걸음은 답이 적힌 한 줄로 남는다
+    expect(
+      screen.getByRole('button', { name: /어떤 그림을 볼까요 — 사실적 바꾸기/ }),
+    ).toBeInTheDocument()
+    // 고르는 목록은 접혔다
+    expect(screen.queryByRole('button', { name: /일러스트/ })).toBeNull()
+  })
+
+  it('접힌 줄을 누르면 그 걸음으로 돌아간다 — 잘못 눌러도 막히지 않는다', async () => {
     const user = userEvent.setup()
     renderWithProviders(<PlayStartPage />)
 
     await user.click(await screen.findByRole('button', { name: /사실적/ }))
     await screen.findByRole('heading', { name: '어떻게 섞을까요' })
 
-    await user.click(screen.getByRole('button', { name: '← 뒤로' }))
+    await user.click(screen.getByRole('button', { name: /어떤 그림을 볼까요 — 사실적 바꾸기/ }))
 
-    // 스타일 고르는 자리로 돌아온다
+    // 화풍 고르는 자리로 돌아온다
     expect(await screen.findByRole('button', { name: /일러스트/ })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '어떻게 섞을까요' })).not.toBeInTheDocument()
   })
@@ -199,7 +218,7 @@ describe('SC-07 투표 진행 — 동작', () => {
     usePlayStore.getState().start({
       sessionId: 'continuous',
       styleId: '1',
-      mode: 'recommended',
+      mode: 'RECOMMENDED',
       targetPairs: null,
       donePairs: 0,
     })
@@ -270,17 +289,24 @@ describe('SC-07 투표 진행 — 동작', () => {
     }
   })
 
+  /* 전에는 `window.confirm` 을 염탐했다. 지면 확인창(`shared/ui/Confirm`)으로
+     바꾸면서, 창이 뜨는지와 **취소하면 안 나가는지**를 같이 본다 */
   it('그만하기를 누르면 확인을 거친다', async () => {
     const user = userEvent.setup()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
 
     await startSession(10)
-    renderWithProviders(<PlayRunPage />)
+    const { router } = renderWithProviders(<PlayRunPage />)
     await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
 
     await user.click(screen.getByRole('button', { name: '그만하기' }))
-    expect(confirm).toHaveBeenCalled()
-    confirm.mockRestore()
+    expect(await screen.findByText('투표를 그만할까요?')).toBeInTheDocument()
+    expect(
+      screen.getByText('아직 완료한 투표가 없어 반영되는 결과가 없습니다.'),
+    ).toBeInTheDocument()
+
+    // 버튼만 읽어도 어디로 돌아가는지 안다. 누르면 그대로 남는다
+    await user.click(screen.getByRole('button', { name: '계속 투표하기' }))
+    expect(router.state.location.pathname).not.toBe('/play/done')
   })
 
   it('세션 없이 들어오면 시작 화면으로 보낸다', async () => {
@@ -444,25 +470,91 @@ describe('SC-07 자리 고정', () => {
     expect(new Set(widths).size).toBe(1)
   })
 
-  it('선택 버튼 크기가 이미지와 무관하게 항상 같다', async () => {
-    await startSession(10)
-    const { container } = renderWithProviders(<PlayRunPage />)
-    await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+  /* **서버는 아직 소비 안 된 쌍을 `next` 에서 다시 준다**(새로고침 복원, api.md 2.4).
+     그걸 새 쌍으로 알고 쌓으면 같은 쌍이 큐에 여러 벌 들어가고, 사용자는 같은 쌍을
+     반복해서 고른다. 서버는 두 번째부터 멱등 처리해서 `donePairs` 를 안 올리므로
+     **화면 숫자만 혼자 올라간다.** 실서버에서 여덟 번 눌렀는데 세 쌍만 남았다 */
+  it('같은 쌍을 다시 줘도 큐에 두 번 담지 않는다', async () => {
+    await startSession(null)
 
-    const sizes: string[] = []
-    for (let i = 0; i < 3; i++) {
-      const arrows = [...container.querySelectorAll<HTMLElement>('button')].filter((b) =>
-        ['←', '→'].includes(b.textContent?.trim() ?? ''),
-      )
-      sizes.push(arrows.map((b) => `${b.style.width}x${b.style.height}`).join('|'))
-
-      await act(async () => {
-        fireEvent.keyDown(window, { key: 'ArrowLeft' })
-        await new Promise((r) => setTimeout(r, 20))
-      })
+    const pair = {
+      pairId: 'dup-1',
+      a: { workId: '1', mediumUrl: '/a.webp', width: 1024, height: 1024 },
+      b: { workId: '2', mediumUrl: '/b.webp', width: 1024, height: 1024 },
     }
 
-    expect(new Set(sizes).size).toBe(1)
-    expect(sizes[0]).toBe('132pxx48px|132pxx48px')
+    expect(usePlayStore.getState().enqueue([pair])).toBe(1)
+    expect(usePlayStore.getState().enqueue([pair])).toBe(0)
+    expect(usePlayStore.getState().queue).toHaveLength(1)
+
+    // 고르고 나서 서버가 또 줘도 다시 안 담는다 — 큐가 아니라 「본 것」으로 거른다
+    usePlayStore.getState().advance()
+    expect(usePlayStore.getState().enqueue([pair])).toBe(0)
+    expect(usePlayStore.getState().queue).toHaveLength(0)
+  })
+
+  /* 화면은 응답을 안 기다리고 먼저 센다. 정본은 서버가 돌려주는 `donePairs` 다 */
+  it('서버가 센 수로 맞춘다 — 멱등 처리되면 화면만 앞서 간다', async () => {
+    await startSession(null)
+    server.use(http.post(`${API_BASE}/play/:sid/pick`, () => HttpResponse.json({ donePairs: 3 })))
+
+    renderWithProviders(<PlayRunPage />)
+    const picks = await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+    await act(async () => {
+      fireEvent.click(picks[0]!)
+      await new Promise((r) => setTimeout(r, 300))
+    })
+
+    expect(usePlayStore.getState().donePairs).toBe(3)
+  })
+
+  /* 후보가 바닥나면 서버가 빈 배열을 준다(api.md 2.4). 그때 화면이
+     「가져오는 중」에 서 있으면 세션이 영영 안 끝난다 */
+  /* 서버가 **아는 쌍만** 돌려주는 경우도 끝이다. 담아봐야 큐가 안 변해
+     효과가 다시 안 돌고, 화면이 「가져오는 중」에 영영 선다 */
+  it('아는 쌍만 다시 와도 끝낸다', async () => {
+    await startSession(null)
+    const same = {
+      pairs: [
+        {
+          pairId: 'stuck-1',
+          a: { workId: '1', mediumUrl: '/a.webp', width: 1024, height: 1024 },
+          b: { workId: '2', mediumUrl: '/b.webp', width: 1024, height: 1024 },
+        },
+      ],
+    }
+    server.use(http.get(`${API_BASE}/play/:sid/next`, () => HttpResponse.json(same)))
+
+    const { router } = renderWithProviders(<PlayRunPage />)
+    const picks = await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+    await act(async () => {
+      fireEvent.click(picks[0]!)
+      await new Promise((r) => setTimeout(r, 400))
+    })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/play/done'), {
+      timeout: 4000,
+    })
+  })
+
+  it('더 뽑을 쌍이 없으면 결과로 넘어간다 — 「가져오는 중」에 서지 않는다', async () => {
+    await startSession(null)
+    server.use(http.get(`${API_BASE}/play/:sid/next`, () => HttpResponse.json({ pairs: [] })))
+
+    const { router } = renderWithProviders(<PlayRunPage />)
+    // 한 쌍도 못 고른 세션이라 결과가 아니라 시작 화면으로 돌아간다
+    await waitFor(() => expect(router.state.location.pathname).toBe('/play'), { timeout: 4000 })
+  })
+
+  it('고를 자리는 그림뿐이다 — 아래 화살표 줄이 없다', async () => {
+    await startSession(10)
+    const { container } = renderWithProviders(<PlayRunPage />)
+    const picks = await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
+    expect(picks).toHaveLength(2)
+
+    // 같은 일을 하는 두 번째 과녁을 두지 않는다
+    const arrows = [...container.querySelectorAll<HTMLElement>('button')].filter((b) =>
+      ['←', '→'].includes(b.textContent?.trim() ?? ''),
+    )
+    expect(arrows).toHaveLength(0)
   })
 })

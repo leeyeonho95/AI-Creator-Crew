@@ -10,7 +10,7 @@ type Phase = 'approach' | 'reveal' | 'done'
 
 function alreadyEntered() {
   try {
-    return globalThis.sessionStorage?.getItem(ENTRANCE_SEEN_KEY) === '1'
+    return globalThis.localStorage?.getItem(ENTRANCE_SEEN_KEY) === '1'
   } catch {
     return false
   }
@@ -26,7 +26,7 @@ function prefersReducedMotion() {
 
 function rememberEntrance() {
   try {
-    globalThis.sessionStorage?.setItem(ENTRANCE_SEEN_KEY, '1')
+    globalThis.localStorage?.setItem(ENTRANCE_SEEN_KEY, '1')
   } catch {
     // 저장소가 막혀 있으면 다음 방문 때 인트로가 한 번 더 보일 뿐이다.
   }
