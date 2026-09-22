@@ -75,14 +75,7 @@ export function Masthead({ onMascotExit }: { onMascotExit?: () => void }) {
        넘어간다 — 320px 에서는 24px 도 넉넉하지 않다 */
     <header className="grid min-h-[calc(100dvh-6rem)] items-center gap-10 pt-2 sm:grid-cols-2 sm:gap-12 sm:px-10 lg:px-16">
       <div>
-        {/* 배지. 회벽에 글자만 얹으면 본문과 같은 무게로 읽혀서 옅은 면을
-            깔았다. 점 하나는 「지금 돌아가는 곳」이라는 표시다 */}
-        <p className="inline-flex items-center gap-2 bg-sunken px-3 py-1.5 text-xs text-ink-2">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-oak" />
-          AI CREATOR CREW
-        </p>
-
-        <h1 className="mt-5 font-display text-3xl leading-tight text-ink sm:text-[2.875rem]">
+        <h1 className="font-display text-3xl leading-tight text-ink sm:text-[2.875rem]">
           AI 이미지로
           <br />
           나만의 갤러리를 만들어 보세요
