@@ -79,6 +79,7 @@ class StudioGenerateTransaction {
 				command.negative(),
 				command.aspect(),
 				command.resolution(),
+				command.seed(),
 				outputKey(command.userId(), requestId),
 				price,
 				now.plus(DEADLINE),

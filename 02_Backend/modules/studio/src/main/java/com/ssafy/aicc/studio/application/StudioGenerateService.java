@@ -27,7 +27,11 @@ public class StudioGenerateService {
 
 	private static final Logger log = LoggerFactory.getLogger(StudioGenerateService.class);
 
-	/** 워커에게 무작위 seed를 맡긴다. 실제로 쓴 값이 결과에 담겨 오고, 그 값을 넣으면 재현된다. */
+	/**
+	 * 워커에게 무작위 seed를 맡긴다. 실제로 쓴 값이 결과에 담겨 오고, 그 값을 넣으면 재현된다.
+	 *
+	 * <p>화면이 시드를 주면 그 값을 그대로 보낸다 — 「같은 시드로 다시 뽑기」가 그 경로다.
+	 */
 	private static final long RANDOM_SEED = -1L;
 
 	private final StudioGenerateTransaction transaction;
@@ -55,7 +59,8 @@ public class StudioGenerateService {
 					job.getModelId(),
 					job.getAspect(),
 					job.getResolution(),
-					RANDOM_SEED));
+					// 잡에 적힌 값이 정본이다. 화면이 안 줬으면 queue() 가 -1 을 넣어 뒀다.
+					job.getSeed() == null ? RANDOM_SEED : job.getSeed()));
 		} catch (RuntimeException exception) {
 			// 잡은 이미 커밋됐다. 그대로 두면 리퍼가 90초 뒤에나 홀드를 푼다.
 			log.error("생성 작업 발행 실패 jobId={}", job.getRequestId(), exception);

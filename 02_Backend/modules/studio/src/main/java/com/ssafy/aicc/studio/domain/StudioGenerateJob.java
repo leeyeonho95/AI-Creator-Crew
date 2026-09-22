@@ -78,6 +78,15 @@ public class StudioGenerateJob {
 	@Column(name = "settled_at")
 	private Instant settledAt;
 
+	/**
+	 * 사용자가 서명한 {@code CrewToken.spend()} 트랜잭션 해시.
+	 *
+	 * <p>보고를 받은 <b>즉시</b> 적는다. 확정될 때까지 비워 두면 같은 해시를 다른 잡에도
+	 * 보고해 둘 다 통과시킬 수 있다 — 유니크 인덱스가 먹으려면 먼저 자리를 잡아야 한다.
+	 */
+	@Column(name = "settle_tx_hash", length = 66)
+	private String settleTxHash;
+
 	@Column(name = "artwork_id")
 	private Long artworkId;
 
@@ -107,7 +116,7 @@ public class StudioGenerateJob {
 
 	private StudioGenerateJob(
 			UUID requestId, long userId, String modelId, String prompt, String negative,
-			String aspect, int resolution, String outputKey, int holdAmount,
+			String aspect, int resolution, Long seed, String outputKey, int holdAmount,
 			Instant deadlineAt, Instant createdAt
 	) {
 		this.requestId = requestId;
@@ -117,6 +126,8 @@ public class StudioGenerateJob {
 		this.negative = negative;
 		this.aspect = aspect;
 		this.resolution = resolution;
+		// 화면이 준 값. 안 줬으면 null 이고, 결과가 오면 워커가 실제로 쓴 값으로 덮인다.
+		this.seed = seed;
 		this.outputKey = outputKey;
 		this.holdAmount = holdAmount;
 		this.deadlineAt = deadlineAt;
@@ -126,11 +137,11 @@ public class StudioGenerateJob {
 
 	public static StudioGenerateJob queue(
 			UUID requestId, long userId, String modelId, String prompt, String negative,
-			String aspect, int resolution, String outputKey, int holdAmount,
+			String aspect, int resolution, Long seed, String outputKey, int holdAmount,
 			Instant deadlineAt, Instant now
 	) {
 		return new StudioGenerateJob(requestId, userId, modelId, prompt, negative == null ? "" : negative,
-				aspect, resolution, outputKey, holdAmount, deadlineAt, now);
+				aspect, resolution, seed, outputKey, holdAmount, deadlineAt, now);
 	}
 
 	/**
@@ -236,6 +247,30 @@ public class StudioGenerateJob {
 
 	public Instant getSettledAt() {
 		return settledAt;
+	}
+
+	public String getSettleTxHash() {
+		return settleTxHash;
+	}
+
+	/**
+	 * 소각 해시를 이 잡의 것으로 잡는다. <b>아직 확정은 아니다.</b>
+	 *
+	 * <p>영수증이 없어도 먼저 적는다. 재사용을 막는 것은 유니크 인덱스이고, 인덱스는
+	 * 값이 들어가야 일한다.
+	 */
+	public void claimSettlement(String txHash) {
+		this.settleTxHash = txHash;
+	}
+
+	/** 영수증을 확인했다. 홀드가 소비로 바뀌는 지점이다. */
+	public void confirmSettlement(Instant now) {
+		this.settledAt = now;
+	}
+
+	/** 영수증이 「실패」였거나 내용이 안 맞았다. 잡은 그대로 두고 해시만 놓는다. */
+	public void releaseSettlementClaim() {
+		this.settleTxHash = null;
 	}
 
 	public Long getArtworkId() {
