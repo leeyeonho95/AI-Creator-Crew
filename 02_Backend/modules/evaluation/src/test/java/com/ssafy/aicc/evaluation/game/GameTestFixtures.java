@@ -42,7 +42,9 @@ final class GameTestFixtures {
 	}
 
 	static ArtworkSummary summary(long artworkId) {
-		return new ArtworkSummary(artworkId, "https://example.test/" + artworkId, 1024, 1024, 1L, 99L, "남", false);
+		return new ArtworkSummary(artworkId,
+				"https://example.test/thumb/" + artworkId, "https://example.test/" + artworkId,
+				1024, 1024, 1L, 99L, "남", false);
 	}
 
 	/** 화풍 하나에 레이팅을 촘촘히 깔아 어떤 난이도든 나오게 한다. */

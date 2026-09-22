@@ -223,7 +223,8 @@ class MonthlyRankingServiceTest {
 			Map<Long, ArtworkSummary> summaries = new HashMap<>();
 			for (Long id : artworkIds) {
 				summaries.put(id, new ArtworkSummary(
-						id, "https://example.test/" + id + ".webp", 800, 600, STYLE,
+						id, "https://example.test/thumb/" + id + ".webp",
+						"https://example.test/" + id + ".webp", 800, 600, STYLE,
 						100L + id, "작가" + id, false));
 			}
 			return summaries;
