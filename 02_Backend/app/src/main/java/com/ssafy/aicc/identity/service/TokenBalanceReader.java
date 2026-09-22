@@ -46,25 +46,34 @@ public class TokenBalanceReader {
 		this.chainRpcClientProvider = chainRpcClientProvider;
 	}
 
-	/** 체인 미사용·지갑 미연결·조회 실패는 모두 0 이다. 화면에서는 셋이 같은 뜻이다. */
-	public long balanceOf(CurrentUserResult user) {
+	/**
+	 * 온체인 잔액. <b>모르면 null 이다.</b>
+	 *
+	 * <p>전에는 셋(체인 미사용·지갑 미연결·조회 실패)을 모두 0 으로 내렸다. 그런데 0 은
+	 * 「없다」이고 null 은 「모른다」라서, 지갑을 안 붙인 사람의 지갑 화면이 <b>「잔액 0 T」
+	 * 옆에 「받은 것 +1,574」</b>를 나란히 띄웠다 — 토큰이 사라진 것으로 읽힌다.
+	 *
+	 * <p>같은 값을 {@code /api/tokens/balance} 는 이미 null 로 준다. 네브바와 작업실은
+	 * 그걸 받아 「—」로 그리는데 지갑만 0 으로 단정하고 있었다. 셋을 맞춘다.
+	 */
+	public Long balanceOf(CurrentUserResult user) {
 		BlockchainProperties properties = propertiesProvider.getIfAvailable();
 		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
 		if (properties == null || chainRpcClient == null
 				|| user.walletAddress() == null || user.walletAddress().isBlank()) {
-			return 0L;
+			return null;
 		}
 		String tokenAddress = properties.contracts().crewTokenAddress();
 		if (tokenAddress == null || tokenAddress.isBlank()) {
-			return 0L;
+			return null;
 		}
 		try {
 			BigInteger raw = chainRpcClient.tokenBalanceOf(tokenAddress, user.walletAddress());
 			// 사람이 세는 단위로 내린다. 버림이므로 0.9 T 는 0 이다.
 			return raw.divide(ONE_TOKEN).longValueExact();
 		} catch (RuntimeException exception) {
-			log.warn("토큰 잔액 조회 실패 — 0 으로 표시합니다 userId={}", user.userId(), exception);
-			return 0L;
+			log.warn("토큰 잔액 조회 실패 — 모른다로 표시합니다 userId={}", user.userId(), exception);
+			return null;
 		}
 	}
 }

@@ -272,6 +272,10 @@ function MentorTile({
   const [main, ...rest] = mentor.styleIds
   // 안 오면 열린 것으로 본다. 닫힌 것을 열렸다고 말하는 쪽이 헛걸음이 적다
   const open = mentor.acceptingToday !== false
+  /* **0 T 는 공짜가 아니라 「아직 안 정했다」다.** 자격이 계산으로 열리므로 단가를
+     한 번도 안 적은 멘토가 목록에 선다 — 그대로 「0 T」로 그리면 공짜로 읽히고,
+     눌러 들어가면 요청이 안 돼서 헛걸음이 된다 */
+  const priced = mentor.price >= 1
 
   return (
     <Link
@@ -327,14 +331,18 @@ function MentorTile({
           카드가 섞여도 값이 같은 높이에 선다 */}
       <span
         className={`mt-auto pt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs tabular-nums ${
-          open ? 'bg-accent-soft text-accent' : 'bg-sunken text-mute'
+          priced && open ? 'bg-accent-soft text-accent' : 'bg-sunken text-mute'
         }`}
       >
-        {open ? '질문 가능' : '오늘 마감'}
-        <span aria-hidden="true" className="opacity-50">
-          ·
-        </span>
-        {mentor.price} T
+        {!priced ? '단가 미정' : open ? '질문 가능' : '오늘 마감'}
+        {priced && (
+          <>
+            <span aria-hidden="true" className="opacity-50">
+              ·
+            </span>
+            {mentor.price} T
+          </>
+        )}
       </span>
     </Link>
   )

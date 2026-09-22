@@ -74,6 +74,8 @@ export default function MentorProfilePage() {
   }
 
   const m = profile.data
+  /** 단가를 정했는가. 0 은 「공짜」가 아니라 「아직 안 정함」이다 */
+  const priced = m.price >= 1
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -94,18 +96,30 @@ export default function MentorProfilePage() {
           <Badges credentials={m.credentials} styleName={styleName} />
 
           <div className="space-y-2 border-t border-line pt-4">
-            <p className="font-mono text-2xl tabular-nums text-ink">{m.price} T</p>
+            {/* **0 T 는 공짜가 아니라 「미정」이다.** 자격이 계산으로 열려서 단가를
+                한 번도 안 적은 멘토가 여기 선다 */}
+            <p className="font-mono text-2xl tabular-nums text-ink">
+              {priced ? `${m.price} T` : '단가 미정'}
+            </p>
             {/* **지갑이 없으면 예치할 곳이 없다.** 전에는 여기까지 열어 두고 질문을
                 다 쓴 뒤 요청을 누르는 순간에야 막았다 — 헛걸음이 한 화면 더 길다 */}
             <Link to={to.mentorAsk(m.userId)} className="block">
-              <Button block disabled={!m.acceptingToday || !m.walletAddress}>
-                {!m.walletAddress ? '요청 불가' : m.acceptingToday ? '멘토링 요청' : '오늘 마감'}
+              <Button block disabled={!m.acceptingToday || !m.walletAddress || !priced}>
+                {!m.walletAddress || !priced
+                  ? '요청 불가'
+                  : m.acceptingToday
+                    ? '멘토링 요청'
+                    : '오늘 마감'}
               </Button>
             </Link>
             <p className="text-xs text-ink-2">
               요청 시 예치됩니다. 거절되거나 72시간이 지나면 돌아옵니다
             </p>
-            {!m.walletAddress ? (
+            {!priced ? (
+              <p className="text-xs text-mute">
+                이 멘토는 아직 단가를 정하지 않았습니다. 정해야 요청을 받을 수 있습니다
+              </p>
+            ) : !m.walletAddress ? (
               <p className="text-xs text-mute">
                 이 멘토는 아직 지갑을 연결하지 않았습니다. 예치할 곳이 없어 요청을 만들 수 없습니다
               </p>

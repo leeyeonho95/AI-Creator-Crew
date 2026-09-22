@@ -99,7 +99,10 @@ class MyProfileApiTests {
 				.andExpect(jsonPath("$.data.profileImage").value(org.hamcrest.Matchers.nullValue()))
 				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasKey("topTier")))
 				.andExpect(jsonPath("$.data.topTier").value(org.hamcrest.Matchers.nullValue()))
-				.andExpect(jsonPath("$.data.tokenBalance").value(0))
+				// 체인을 안 쓰는 테스트 환경이라 **모른다(null)** 다. 0(없다)과 다르다 —
+				// 0 으로 내리면 「받은 것 +1,574」 옆에 「잔액 0 T」가 서서 토큰이 사라진 것으로 읽힌다
+				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasKey("tokenBalance")))
+				.andExpect(jsonPath("$.data.tokenBalance").value(org.hamcrest.Matchers.nullValue()))
 				.andExpect(jsonPath("$.data.standings").isArray())
 				.andExpect(jsonPath("$.data.standings").isEmpty())
 				.andExpect(jsonPath("$.data.recentWorks").isArray())

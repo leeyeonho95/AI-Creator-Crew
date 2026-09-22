@@ -11,12 +11,14 @@ import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 import com.ssafy.aicc.mentoring.service.MentorQuery;
+import com.ssafy.aicc.mentoring.service.MentoringPolicy;
 
 @Component
 class JdbcMentorQuery implements MentorQuery {
 
-	/** 멘토가 한도를 안 정했을 때. 기술 스펙 0장 확정값(범위 1~10). */
-	private static final int DEFAULT_DAILY_LIMIT = 3;
+	/** 멘토가 한도·단가를 안 정했을 때. <b>설정 화면과 같은 값을 써야 한다</b> — {@link MentoringPolicy} */
+	private static final int DEFAULT_DAILY_LIMIT = MentoringPolicy.DEFAULT_DAILY_LIMIT;
+	private static final int DEFAULT_PRICE = MentoringPolicy.DEFAULT_PRICE;
 
 	/** 랭킹 자격. <b>숫자를 여기 적지 않는다</b> — 창작자 랭킹과 한쪽만 바뀌면 순위가 갈린다. */
 	private static final int MIN_MATCHES = RatingDisclosure.RANK_ELIGIBLE_FROM;
@@ -58,7 +60,7 @@ class JdbcMentorQuery implements MentorQuery {
 			       u.nickname                            AS nickname,
 			       u.profile_image                       AS profile_image,
 			       u.wallet_address                      AS wallet_address,
-			       COALESCE(u.mentor_price, 0)           AS price,
+			       COALESCE(u.mentor_price, :defaultPrice)       AS price,
 			       COALESCE(u.mentor_daily_limit, :defaultLimit) AS daily_limit,
 			       (SELECT count(*) FROM mentoring_threads t
 			         WHERE t.mentor_id = u.id AND t.asked_at >= :since)          AS today_count,
@@ -204,6 +206,7 @@ class JdbcMentorQuery implements MentorQuery {
 				.param("viewerId", viewerId)
 				.param("styleTagId", styleTagId)
 				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
+				.param("defaultPrice", DEFAULT_PRICE)
 				.param("since", startOfToday())
 				.param("minMatches", MIN_MATCHES)
 				.param("topWorks", TOP_WORKS)
@@ -219,6 +222,7 @@ class JdbcMentorQuery implements MentorQuery {
 				.param("styleTagId", null)
 				.param("mentorId", mentorId)
 				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
+				.param("defaultPrice", DEFAULT_PRICE)
 				.param("since", startOfToday())
 				.param("minMatches", MIN_MATCHES)
 				.param("topWorks", TOP_WORKS)

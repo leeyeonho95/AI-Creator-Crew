@@ -621,8 +621,13 @@ export const MonthlyCreatorRankRowSchema = z.object({
   works: z.number(),
   /** 프로필 사진. 누적 창작자 랭킹과 같이 선택이다 */
   profileImage: z.string().nullable().optional(),
-  topWorkId: z.string(),
-  topThumbUrl: z.string(),
+  /** 대표작. **누적 창작자 랭킹과 같이 null 이 올 수 있다.**
+   *
+   *  그 사람의 1위 작품이 숨겨졌거나 공개 대상이 아니면 서버가 null 을 준다. 여기만
+   *  필수로 두는 바람에 스무 명 중 일곱이 걸려 **콘솔에 스키마 경고가 계속 찍혔다** —
+   *  화면은 이 값을 쓰지도 않는데 매번 열 때마다 오염됐다 */
+  topWorkId: z.string().nullable(),
+  topThumbUrl: z.string().nullable(),
 })
 export type MonthlyCreatorRankRow = z.infer<typeof MonthlyCreatorRankRowSchema>
 
@@ -852,7 +857,8 @@ export const MyProfileSchema = z.object({
   profileImage: z.string().nullable(),
   /** 가장 높은 스타일의 티어. 없으면 null */
   topTier: TierSchema.nullable(),
-  tokenBalance: z.number(),
+  /** 온체인 잔액. **모르면 null** — 지갑 미연결·조회 실패다. 0(없다)과 다르게 그린다 */
+  tokenBalance: z.number().nullable(),
   standings: z.array(StyleStandingSchema),
   activity: z.object({
     /** 내가 비교한 쌍 수 */
@@ -928,7 +934,11 @@ export type LedgerRow = z.infer<typeof LedgerRowSchema>
 
 /** GET /api/me/wallet — SC-26. 내 작품과 같은 번호 쪽이다 */
 export const WalletSchema = z.object({
-  balance: z.number(),
+  /** 온체인 잔액. **모르면 null** — 지갑을 안 붙였거나 조회에 실패한 것이다.
+   *
+   *  0 으로 그리면 「받은 것 +1,574」 옆에 「잔액 0 T」가 서서 토큰이 사라진 것으로
+   *  읽힌다. 네브바·작업실은 이미 `—` 로 그린다 */
+  balance: z.number().nullable(),
   earned: z.number(),
   spent: z.number(),
   walletAddress: z.string().nullable(),

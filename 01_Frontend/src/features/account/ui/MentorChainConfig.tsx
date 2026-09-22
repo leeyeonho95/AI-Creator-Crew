@@ -133,11 +133,19 @@ export function MentorChainConfig({
         </>
       )}
 
-      {outOfRange && (
-        <p className="text-xs text-accent">
-          컨트랙트가 받는 범위는 단가 {MIN_PRICE}~{MAX_PRICE} T · 하루 {MIN_DAILY_CAP}~
-          {MAX_DAILY_CAP}건입니다
+      {/* **아직 안 정한 것과 잘못 적은 것을 가른다.** 자격이 열리면 단가가 0(미정)이라
+          전에는 열리자마자 빨간 경고가 떴다 — 아무것도 안 했는데 틀렸다는 소리다 */}
+      {price < MIN_PRICE ? (
+        <p className="text-xs text-ink-2">
+          단가를 정해야 요청을 받을 수 있습니다. {MIN_PRICE}~{MAX_PRICE} T 사이로 적어주세요
         </p>
+      ) : (
+        outOfRange && (
+          <p className="text-xs text-accent">
+            컨트랙트가 받는 범위는 단가 {MIN_PRICE}~{MAX_PRICE} T · 하루 {MIN_DAILY_CAP}~
+            {MAX_DAILY_CAP}건입니다
+          </p>
+        )
       )}
       {error && (
         <p role="alert" className="text-xs text-accent">

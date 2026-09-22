@@ -11,6 +11,7 @@ import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.NicknameService;
 import com.ssafy.aicc.identity.domain.User;
+import com.ssafy.aicc.mentoring.service.MentoringPolicy;
 
 /**
  * 내 정보 조회·수정(SC-27).
@@ -104,8 +105,16 @@ public class MySettingsService {
 	 * 멘토가 아니면 <b>객체째 null</b>이다. 화면이 「없으면 이 칸이 아예 안 나온다」로 쓴다 —
 	 * 0 을 채워 보내면 「단가 0원 멘토」가 화면에 뜬다.
 	 *
-	 * <p>단가·한도는 멘토가 된 뒤 정하므로 아직 비어 있을 수 있다. 그때는 0 으로 내보낸다 —
-	 * 스키마가 {@code z.number()} 라 null 을 못 받는다.
+	 * <p>단가·한도는 멘토가 된 뒤 정하므로 아직 비어 있을 수 있다. 스키마가
+	 * {@code z.number()} 라 null 을 못 받으므로 숫자로 채워 보낸다.
+	 *
+	 * <p><b>한도의 기본값은 멘토 목록과 같아야 한다.</b> 여기만 0 으로 두던 탓에 같은 멘토가
+	 * 목록에서는 「하루 3건」, 설정에서는 「하루 0건」이었다. 0 은 컨트랙트 범위(1~10) 밖이라
+	 * 「체인에 반영」이 영영 안 눌렸다.
+	 *
+	 * <p>단가도 같다. 안 정했으면 {@code MentoringPolicy.DEFAULT_PRICE} 로 보여준다 — 0 은
+	 * 컨트랙트 범위(1~1000) 밖이라 「체인에 반영」이 영영 안 눌린다. 기존 멘토는
+	 * {@code V24} 가 같은 값으로 채웠다.
 	 */
 	private static MySettingsView.Mentor mentor(MySettingsQuery.Settings settings) {
 		if (!settings.isMentor()) {
@@ -113,7 +122,8 @@ public class MySettingsService {
 		}
 		return new MySettingsView.Mentor(
 				true,
-				settings.mentorPrice() == null ? 0 : settings.mentorPrice(),
-				settings.mentorDailyLimit() == null ? 0 : settings.mentorDailyLimit());
+				settings.mentorPrice() == null ? MentoringPolicy.DEFAULT_PRICE : settings.mentorPrice(),
+				settings.mentorDailyLimit() == null
+						? MentoringPolicy.DEFAULT_DAILY_LIMIT : settings.mentorDailyLimit());
 	}
 }

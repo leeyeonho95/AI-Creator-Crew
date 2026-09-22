@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
+import com.ssafy.aicc.mentoring.service.MentoringPolicy;
 
 /**
  * `GET·PATCH /api/users/me/settings` — 내 정보(SC-27).
@@ -138,8 +139,15 @@ class MySettingsApiTests {
 
 		mockMvc.perform(get(CANONICAL).with(authentication(actor(userId))))
 				.andExpect(jsonPath("$.data.mentor.active").value(true))
-				.andExpect(jsonPath("$.data.mentor.price").value(0))
-				.andExpect(jsonPath("$.data.mentor.dailyLimit").value(0));
+				/* 단가도 한도와 같이 **기본값**을 보여준다. 0 은 컨트랙트 범위(1~1000) 밖이라
+				   「체인에 반영」이 영영 안 눌린다 — 자격이 계산으로 열리는 이상 출발값이 있어야
+				   한다. 기존 멘토는 V24 가 같은 값으로 채웠다 */
+				.andExpect(jsonPath("$.data.mentor.price").value(MentoringPolicy.DEFAULT_PRICE))
+				/* 하루 한도는 다르다. **멘토 목록과 같은 기본값**이어야 한다 — 여기만 0 을 주던
+				   탓에 같은 멘토가 목록에서는 「하루 3건」, 설정에서는 「하루 0건」이었고, 0 은
+				   컨트랙트 범위(1~10) 밖이라 「체인에 반영」이 영영 안 눌렸다 */
+				.andExpect(jsonPath("$.data.mentor.dailyLimit")
+						.value(MentoringPolicy.DEFAULT_DAILY_LIMIT));
 
 		mockMvc.perform(patchSettings("{\"mentor\":{\"price\":30,\"dailyLimit\":3}}"))
 				.andExpect(jsonPath("$.data.mentor.price").value(30))
