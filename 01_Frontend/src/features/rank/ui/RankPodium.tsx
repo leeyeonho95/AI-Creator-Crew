@@ -12,7 +12,7 @@ import { ASSET } from '@/shared/config/asset'
  *
  * ── 좌표는 그림에서 실측한 값이다 ─────────────────────────
  *
- * 1922×818 짜리 `podium.png` 에서 단 세 개의 **윗면 y** 와 **가로 중심·폭**
+ * 1922×818 짜리 `podium.webp` 에서 단 세 개의 **윗면 y** 와 **가로 중심·폭**
  * 을 픽셀로 쟀다. 전부 백분율이라 그림이 어떤 크기로 늘어나도 같은 자리에
  * 붙는다.
  *
@@ -100,7 +100,7 @@ const HEADROOM = 'sm:pt-[2%]'
 
 /* 그림 **아래쪽 투명 여백을 당긴다.**
  *
- * `podium.png` 는 1922×818 인데 그려진 것은 y 328~660 뿐이다. 아래 157px
+ * `podium.webp` 는 1922×818 인데 그려진 것은 y 328~660 뿐이다. 아래 157px
  * (818−660)은 투명한데도 `<img>` 상자 높이에 그대로 들어가서, 단상과 4위
  * 목록 사이를 157px 만큼 벌렸다 — 지면이 세로로 뚱뚱해 보이는 이유였다.
  *
@@ -139,7 +139,7 @@ export function RankPodium({
     <div className={`${HEADROOM} ${DEAD_BOTTOM}`}>
       <div className="relative">
         <img
-          src={`${ASSET}brand/rank/podium.png`}
+          src={`${ASSET}brand/rank/podium.webp`}
           alt=""
           aria-hidden="true"
           width={1922}
