@@ -31,6 +31,7 @@ ML·listener와 나란히 두는 문서다. **경로가 바뀌면 둘 다 고친
 | Artwork — 작품 업로드, 갤러리, Style·Tag | [features/artwork/](features/artwork/README.md) | 구현 완료 (S15P21A302-176, 177). Rating 필드 연동은 Evaluation과 함께 |
 | Evaluation — 투표, Rating, Ranking, Snapshot, 안목 게임 | [features/evaluation/](features/evaluation/README.md) | 업무 API(`/api/play/**`)와 Rating·랭킹 조회(`/api/works/{id}/rating`, `/api/rankings/**`) 구현 완료. Snapshot·시즌 봉인과 안목 게임은 미착수 |
 | Blockchain — 보상·WorkRegistry와 listener 연동 | [보상](features/blockchain-reward-design.md), [작품 등록](features/work-registry-design.md) | 가입·세션 보상과 승인 작품의 WorkRegistry 요청·제출·receipt 확정 구현 완료. 등록 조건의 moderation 게이트는 **모델 판정 또는 관리자 승인**이다(2026-09-21) |
+| Blockchain — 안목 게임 보상 | [게임 보상](features/game-reward-design.md) | Draft. Evaluation·Blockchain·listener·컨트랙트는 모두 있고 **`app` 어댑터 한 칸만 비어 있다**. 현재 `NoopGameRewardPort` 라 지갑이 움직이지 않는다(2026-09-22) |
 | AI 분석·관리자 검수 — 태깅·유해 판정과 승인·반려 | [AI 연동 설계](features/ai-analysis-integration-design.md) | 분석 파이프라인과 관리자 검수(`/api/admin/works`) 구현 완료. 이의신청은 미착수 |
 
 각 기능 디렉터리는 다음 파일을 갖는다.
