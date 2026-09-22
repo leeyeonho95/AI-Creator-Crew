@@ -241,8 +241,14 @@ class JdbcMentorQuery implements MentorQuery {
 				resultSet.getLong("responded_count"),
 				resultSet.getLong("ignored_count"),
 				resultSet.getLong("answered_count"),
-				resultSet.getObject("response_hours", Double.class),
+				// avg() 는 numeric 이다. Double 로 바로 못 받는다
+				hours(resultSet.getBigDecimal("response_hours")),
 				resultSet.getLong("picked_by_me"));
+	}
+
+	/** {@code avg()} 는 numeric 이라 Double 로 바로 못 받는다. 응답한 적이 없으면 null 이다. */
+	private static Double hours(java.math.BigDecimal value) {
+		return value == null ? null : value.doubleValue();
 	}
 
 	private static OffsetDateTime startOfToday() {

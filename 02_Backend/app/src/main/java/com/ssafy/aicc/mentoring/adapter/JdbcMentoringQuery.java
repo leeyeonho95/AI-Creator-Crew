@@ -35,6 +35,9 @@ class JdbcMentoringQuery implements MentoringQuery {
 			       t.asked_at          AS asked_at,
 			       t.expires_at        AS expires_at,
 			       t.escrow_request_id AS escrow_request_id
+			""";
+
+	private static final String FROM = """
 			  FROM mentoring_threads t
 			  JOIN users asker  ON asker.id  = t.asker_id
 			  JOIN users mentor ON mentor.id = t.mentor_id
@@ -75,7 +78,7 @@ class JdbcMentoringQuery implements MentoringQuery {
 
 	@Override
 	public List<Row> inbox(long mentorId) {
-		return jdbcClient.sql(ROW + " WHERE t.mentor_id = :userId ORDER BY t.asked_at DESC")
+		return jdbcClient.sql(ROW + FROM + " WHERE t.mentor_id = :userId ORDER BY t.asked_at DESC")
 				.param("userId", mentorId)
 				.query(JdbcMentoringQuery::toRow)
 				.list();
@@ -83,7 +86,7 @@ class JdbcMentoringQuery implements MentoringQuery {
 
 	@Override
 	public List<Row> mine(long askerId) {
-		return jdbcClient.sql(ROW + " WHERE t.asker_id = :userId ORDER BY t.asked_at DESC")
+		return jdbcClient.sql(ROW + FROM + " WHERE t.asker_id = :userId ORDER BY t.asked_at DESC")
 				.param("userId", askerId)
 				.query(JdbcMentoringQuery::toRow)
 				.list();
@@ -92,7 +95,7 @@ class JdbcMentoringQuery implements MentoringQuery {
 	@Override
 	public Optional<Detail> thread(long threadId, long viewerId) {
 		/* 남의 대화는 **없는 것처럼** 답한다. 403 을 주면 그 번호가 존재한다는 사실이 샌다 */
-		return jdbcClient.sql(detailSql())
+		return jdbcClient.sql(DETAIL)
 				.param("threadId", threadId)
 				.param("viewerId", viewerId)
 				.query((resultSet, rowNumber) -> new Detail(
@@ -119,26 +122,28 @@ class JdbcMentoringQuery implements MentoringQuery {
 						resultSet.getLong("responded_count"),
 						resultSet.getLong("ignored_count"),
 						resultSet.getLong("answered_count"),
-						resultSet.getObject("response_hours", Double.class)))
+						// avg() 는 numeric 이다. Double 로 바로 못 받는다
+						hours(resultSet.getBigDecimal("response_hours"))))
 				.optional()
 				// 요청을 한 번도 안 받은 멘토는 GROUP BY 가 행을 안 낸다. 0 이 맞다
 				.orElse(new Counters(0, DEFAULT_DAILY_LIMIT, 0, 0, 0, null));
 	}
 
-	private static String detailSql() {
-		return ROW.replace(
-						"       t.expires_at        AS expires_at\n",
-						"""
-						       t.escrow_request_id AS escrow_request_id,
-						       t.answer_text       AS answer_text,
-						       t.answered_at       AS answered_at,
-						       t.helpful           AS helpful,
-						       t.archived          AS archived,
-						       a.image_width       AS artwork_width,
-						       a.image_height      AS artwork_height
-						""")
-				+ " WHERE t.id = :threadId AND (t.asker_id = :viewerId OR t.mentor_id = :viewerId)";
-	}
+	/**
+	 * 대화 한 건. {@link #ROW} 에 답변·평가·작품 크기를 더한다.
+	 *
+	 * <p><b>문자열 치환으로 붙이지 않는다.</b> ROW 의 한 줄을 기준으로 끼워 넣었더니 그 줄을
+	 * 고치는 순간 치환이 조용히 안 먹고, 없는 칸을 읽다가 런타임에 터졌다. 눈에 보이게 적는다.
+	 */
+	private static final String DETAIL = ROW + """
+			     , t.answer_text  AS answer_text
+			     , t.answered_at  AS answered_at
+			     , t.helpful      AS helpful
+			     , t.archived     AS archived
+			     , a.image_width  AS artwork_width
+			     , a.image_height AS artwork_height
+			""" + FROM
+			+ " WHERE t.id = :threadId AND (t.asker_id = :viewerId OR t.mentor_id = :viewerId)";
 
 	private static Row toRow(ResultSet resultSet, int rowNumber) throws SQLException {
 		return new Row(
@@ -158,6 +163,11 @@ class JdbcMentoringQuery implements MentoringQuery {
 				instant(resultSet, "asked_at"),
 				instant(resultSet, "expires_at"),
 				resultSet.getString("escrow_request_id"));
+	}
+
+	/** {@code avg()} 는 numeric 이라 Double 로 바로 못 받는다. 응답한 적이 없으면 null 이다. */
+	private static Double hours(java.math.BigDecimal value) {
+		return value == null ? null : value.doubleValue();
 	}
 
 	private static Instant instant(ResultSet resultSet, String column) throws SQLException {
