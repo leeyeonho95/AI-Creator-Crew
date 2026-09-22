@@ -116,7 +116,13 @@ function readKey() {
 const kst = (s) =>
   new Date((s + 9 * 3600) * 1000).toISOString().replace("T", " ").slice(0, 19) + " KST";
 
-/** KST 달력 월의 경계. startsAt 은 1일 00:00:00, endsAt 은 다음 달 1일 00:00:00 직전.
+/** KST 달력 월의 경계. startsAt 은 1일 00:00:00, endsAt 은 **다음 달 1일 00:00:00**.
+ *
+ *  ★ endsAt 은 배타적이다 (exclusive). 말일 23:59:59 가 아니다.
+ *
+ *  백엔드가 voted_at >= from AND voted_at < to 로 자르고(to = 다음 달 1일), 프론트도
+ *  endsAt === 다음 달 1일 00:00:00 일 때만 그 달의 경기 로그 API 를 연다. 1초라도
+ *  어긋나면 화면이 「경기 로그가 아직 공개되지 않았습니다」로 막는다.
  *
  *  ★ 2026-09-22. 그 전에는 경기 로그의 voted_at 최소·최대를 그대로 썼는데, 화면과
  *  백엔드가 「달력 월 경계」를 전제해서 실제 스타일을 그렇게 봉인하면 프론트가
@@ -133,7 +139,7 @@ function monthBounds(month) {
   const mon = Number(m[2]);
   if (mon < 1 || mon > 12) throw new Error(`--month 의 달이 1~12 가 아니다 (받은 값 ${month})`);
   const startsAt = Date.UTC(year, mon - 1, 1) / 1000 - KST_OFFSET;
-  const endsAt = Date.UTC(year, mon, 1) / 1000 - KST_OFFSET - 1;
+  const endsAt = Date.UTC(year, mon, 1) / 1000 - KST_OFFSET;
   return { startsAt, endsAt, label: month };
 }
 
@@ -170,7 +176,7 @@ async function main() {
     periodNote = `${b.label} KST 달력 월`;
 
     // 로그가 그 달을 벗어나면 봉인값과 기간이 어긋난다. 봉인은 되돌릴 수 없다.
-    if (first < startsAt || last > endsAt) {
+    if (first < startsAt || last >= endsAt) {
       console.error(`
 경기 로그가 ${month} 밖으로 나간다.`);
       console.error(`    월 경계   ${kst(startsAt)}  →  ${kst(endsAt)}`);
@@ -181,7 +187,7 @@ async function main() {
 
     // 아직 끝나지 않은 달을 봉인하면 남은 투표가 영영 그 시즌에 못 들어간다.
     const now = Math.floor(Date.now() / 1000);
-    if (now <= endsAt) {
+    if (now < endsAt) {
       console.error(`
 ${month} 은 아직 끝나지 않았다 (지금 ${kst(now)}).`);
       console.error("  봉인은 되돌릴 수 없어서, 지금 봉인하면 남은 투표가 영영 이 시즌에");
