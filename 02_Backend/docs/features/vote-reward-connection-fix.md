@@ -1,10 +1,16 @@
 # 투표 보상 체인 연동 진단과 수정 설계
 
-- 상태: 진단 완료 · 수정 설계
+- 상태: **원인 복구 완료(§6.0)** · 재발 방지와 표시 결함 미착수
 - 브랜치: `fix/BE/Vote_Chain_Reward`
 - 기준 커밋: `dev` `ae0fc52`
 - 담당: 서동호
 - 최종 수정일: 2026-09-22
+
+> **2026-09-22 복구됨.** 서버 `.env` 의 `ADMIN_PRIVATE_KEY` 를 `0x03A8…` 의 키로 되돌려
+> (§6.0 A 안) listener 를 재시작했다. 같은 날 04:09·04:11 에 `RewardGranted` 2건이
+> `0x03A8…` 서명으로 온체인에 찍혔다(id 960·961). 5일 만의 첫 지급이다.
+>
+> **다만 장애 구간의 미지급분은 자동으로 복구되지 않는다 — §6.6 참조.**
 
 ## 1. 신고된 증상
 
@@ -335,7 +341,21 @@ MetaMask 잔액은 **CrewToken 을 import 해야** 보인다. ERC-20 은 컨트�
 **6.0 이 증상을 없앤다. 6.1~6.3 은 같은 사고가 다시 나지 않게 한다.** 둘을 섞지 않는다 —
 6.0 은 코드 변경이 없고, 나머지는 배포가 필요하다.
 
-### 6.0 서명 키를 바로잡는다 〔증상의 실제 원인〕
+### 6.0 서명 키를 바로잡는다 〔완료 — 2026-09-22〕
+
+**A 안으로 닫혔다.** `0x03A8…` 의 키 파일이 남아 있어 `.env` 한 줄 교체와 listener 재시작만으로
+끝났다. 온체인 트랜잭션도 코드 변경도 없었다.
+
+| 확인 | 결과 |
+|---|---|
+| `/ops/health` 의 `relayerAddress` | `0x03A8cB3F…15E3cBd` |
+| `RewardGranted` 재개 | 2026-09-22 04:09:55 (id 960), 04:11:55 (id 961) |
+| 서명자 | `0x03A8…` — 09-17 이전과 같다 |
+
+`reward_claim_id` 가 12 에서 960 으로 뛴 것은 장애 구간에도 세션이 계속 완주됐기 때문이다.
+그 사이의 청구는 지급되지 않았다 — §6.6.
+
+아래는 당시 판단 근거로 남겨 둔다.
 
 두 길이 있고 **가진 키에 따라 정해진다.** 지금 팀이 가진 `ADMIN_PRIVATE_KEY` 는
 `0x8937…` 로 파생되는 키이며, 그 주소는 아무 역할도 없고 **스스로에게 권한을 줄 수도 없다**
@@ -471,7 +491,42 @@ D 는 보상 상태 자체를 다른 화면에서도 조회할 일이 생기면 
 > FE 변경이 포함된다. `fix/FE/My_Work_Actions` 와 파일이 겹치지 않는지 머지 전에 확인한다
 > — 이 작업은 `PlayDonePage.tsx` 만 건드린다.
 
-### 6.5 범위 밖
+### 6.6 장애 구간의 미지급분 〔결정 필요〕
+
+**복구가 과거를 되돌리지는 않는다.** 09-17 05:51 ~ 09-22 04:09 사이에 완주한 세션의
+`blockchain_requests` 는 전부 `REJECTED` 로 남아 있고, **그것을 다시 보내는 경로가 없다.**
+
+| 왜 스스로 낫지 않나 | 근거 |
+|---|---|
+| 재시도 스케줄러가 없다 | `next_retry_at` 은 영수증 폴링(`SUBMITTED`·`CONFIRMING`)만 쓴다 |
+| 제출 준비가 막는다 | `prepareSessionReward` 는 `REQUESTED` 가 아니면 예외를 던진다 |
+| 사용자가 다시 눌러도 안 된다 | 반복 `finish` 는 저장된 `REJECTED` 를 읽어 `failed()` 를 돌려줄 뿐이다 |
+
+작품 온체인 등록도 같다. `WorkRegistrationSubmissionWorker` 가 집는 것은
+`status = REQUESTED` 뿐이다.
+
+`reward_claim_id` 는 보존돼 있고 컨트랙트의 `rewardedSessions` 에도 그 id 들이 없으므로
+**다시 청구하면 지급된다.** 필요한 것은 `REJECTED` 를 `REQUESTED` 로 되돌려 재제출하는
+일회성 경로다.
+
+[blockchain-reward-design.md §4.2](blockchain-reward-design.md) 가 「과거 미지급 세션 일괄
+보정 배치」를 제외 범위로 두었으므로, **만들지 말지가 먼저 결정돼야 한다.**
+
+| 안 | 내용 |
+|---|---|
+| 방치 | 5일치 보상을 포기한다. 시연 데이터라면 충분한 선택일 수 있다 |
+| 일회성 스크립트 | 해당 기간 `REJECTED` 를 골라 재제출. 멱등키가 있어 중복 지급 위험은 없다 |
+| 운영 API | `POST /internal/blockchain/requests/{id}/retry`. 범위가 커진다 |
+
+**결정 전에 먼저 셀 것** — 몇 건이고 몇 명인지에 따라 답이 달라진다.
+
+```sql
+SELECT count(*), count(DISTINCT r.reference_id)
+  FROM blockchain_requests r
+ WHERE r.request_type = 'SESSION_REWARD' AND r.status = 'REJECTED';
+```
+
+### 6.7 범위 밖
 
 - 게임 보상 (`GameRewardPort`) — `fix/BE/Game_Chain_Reward` 담당. 건드리지 않는다
 - 과거 미지급 세션 일괄 보정 배치
@@ -514,10 +569,16 @@ const events = await token.queryFilter(token.filters.RewardGranted(), 11242760, 
 
 **복구 (§6.0)**
 
-- [ ] `/ops/health` 의 `relayerAddress` 가 `REWARD_MINTER_ROLE` 보유 주소다
-- [ ] `RewardGranted` 이벤트가 다시 발생한다 (§7.1 로 확인)
-- [ ] `deployments/ssafy.json` 의 `roles` 가 실제 서명 주소와 일치한다
+- [x] `/ops/health` 의 `relayerAddress` 가 `REWARD_MINTER_ROLE` 보유 주소다
+- [x] `RewardGranted` 이벤트가 다시 발생한다 — 09-22 04:09·04:11
+- [x] `deployments/ssafy.json` 의 `roles` 가 실제 서명 주소와 일치한다 — A 안이라 기록 그대로
 - [ ] prod 스택도 같은 상태인지 확인했다
+- [ ] 작품 온체인 등록과 시즌 봉인도 다시 도는지 확인했다
+
+**장애 구간 보정 (§6.6)**
+
+- [ ] 미지급 `REJECTED` 건수와 대상 인원을 셌다
+- [ ] 보정 여부를 결정했다 (방치 / 일회성 스크립트 / 운영 API)
 
 **재발 방지 (§6.1·§6.2)**
 
