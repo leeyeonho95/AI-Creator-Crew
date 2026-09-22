@@ -57,7 +57,9 @@ public class ArtworkCatalogService {
 	}
 
 	public WorkDetailResponse getWork(long artworkId, Long viewerId) {
-		var row = artworkDetailRepository.findPublicById(artworkId)
+		/* 숨긴 작품은 창작자에게만 보인다. 남에게는 없는 것과 같아야 하므로 403 이 아니라
+		   404 다 — 「숨겨둔 작품이 있다」는 사실 자체를 흘리지 않는다 */
+		var row = artworkDetailRepository.findViewableById(artworkId, viewerId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 		var creator = new WorkDetailResponse.CreatorResponse(
 				String.valueOf(row.creatorId()), row.creatorNickname(), null, row.creatorMentor());
@@ -87,7 +89,12 @@ public class ArtworkCatalogService {
 				rating.styleRank(),
 				prompt,
 				"approved",
-				false,
+				/* 전에는 `false` 가 박혀 있었다. 쿼리가 숨긴 작품을 아예 안 돌려줬으니
+				   그때는 맞는 값이었는데, 창작자에게 숨긴 작품을 열어주기 시작하면
+				   거짓이 된다 — 화면이 이 값으로 「숨김」 배지와 버튼 이름을 정하므로,
+				   false 로 두면 「다시 보이기」가 「숨김」으로 나오고 눌러도 같은 상태를
+				   다시 보내서 아무 일이 없다 */
+				row.hidden(),
 				viewerId != null && viewerId.equals(row.creatorId()),
 				row.createdAt()
 		);

@@ -569,6 +569,7 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문. 첫 구현은 소유자만 허용 |
 | GET | `/api/works/{workId}/analysis` | 소유자 | 구현. 최신 분석 job 상태, 공개 적용 태그, 재시도 가능 여부 |
 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 구현. 최신 Job이 `FAILED`이고 작품이 `ANALYSIS_PENDING`일 때만 새 revision 생성 |
+| PATCH | `/api/users/me/works/{workId}` | 소유자 + CSRF | 구현. 해시태그·설명·프롬프트 공개 범위 부분 수정 |
 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 숨김 상태 |
 
 `GET /api/users/me/works`는 `tab=submitted|archive`, 1부터 시작하는 `page`, `size`(기본 10, 최대 50),
@@ -577,6 +578,15 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 미완료 `UPLOAD_PENDING` 행을 보관 작품으로 간주하지 않는다. 응답은
 `{items,total,page,size}`이고 각 행은 `workId`, `thumbUrl`, 이미지 크기, `styleId`, `status`, Rating 요약,
 `isHidden`, `createdAt`을 담는다.
+
+`PATCH /api/users/me/works/{workId}`는 출품한 작품의 메타데이터를 고친다. `description`(500자),
+`hashtags`(최대 10개), `promptVisibility`(`PUBLIC`·`FOR_SALE`·`PRIVATE`), `promptPriceRaw`를 받으며
+**보낸 필드만 바꾼다.** 빠진 키와 `null`은 「건드리지 말라」는 뜻이고, 비우려면 `description`에는
+빈 문자열, `hashtags`에는 `[]`를 보낸다. 응답은 수정 후의 실제 값
+`{workId, description, hashtags, promptVisibility, promptPrice}`이며 `promptVisibility`는 **소문자**다 —
+해시태그를 서버가 정규화하므로(`#새벽 ` → `새벽`) 화면은 응답을 그대로 그려야 한다. 대표 스타일은
+이 경로에 없다(1회 제한과 D19 때문에 실패 사유를 따로 말해야 한다). 오류는 숨김과 같다. 계약 상세는
+[작품 상세의 수정·숨김 버튼](features/artwork/work-actions.md)에 있다.
 
 `POST /api/users/me/works/{workId}/hidden`은 `{ "isHidden": true|false }`를 받아 본인의 `ACTIVE`
 작품만 숨기거나 다시 공개한다. 같은 상태의 반복 요청은 성공하며 `{ "isHidden": ... }`를 반환한다.
