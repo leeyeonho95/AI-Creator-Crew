@@ -5,7 +5,10 @@ import { useSettings, useUpdateNickname, useUpdateSettings } from '@/features/ac
 import { AvatarPicker } from '@/features/account/ui/AvatarPicker'
 import type { Settings } from '@/shared/api/schema'
 
-/* SC-27 내 정보.
+/* SC-27 설정(명세의 「내 정보」).
+ *
+ * **화면 이름은 「설정」이다.** 명세의 「내 정보」를 그대로 쓰니 계정 메뉴에서
+ * 「내 프로필」과 구분이 안 됐다 — 둘 다 「내 것을 보는 곳」으로 읽힌다.
  *
  * **랭킹 노출을 꺼도 레이팅은 쌓인다.** 이름만 순위표에서 빠진다. 레이팅까지
  * 멈추면 그 작품과 붙은 상대들의 근거가 사라진다.
@@ -58,7 +61,7 @@ export default function SettingsPage() {
     <Shell>
       <div className="flex items-center gap-3">
         <BackButton inline />
-        <h1 className="font-display text-2xl text-ink">내 정보</h1>
+        <h1 className="font-display text-2xl text-ink">설정</h1>
       </div>
 
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
@@ -92,8 +95,12 @@ export default function SettingsPage() {
             <Field label="아이디" hint="공개 프로필 주소로 쓰여 바꿀 수 없습니다">
               <span className="font-mono text-sm text-mute">@{s.handle}</span>
             </Field>
-            <Field label="비밀번호">
-              <Button variant="ghost" size="sm">
+            {/* **누르면 아무 일도 안 일어나던 자리다.** onClick 이 없었다.
+                바꿀 API 가 서버에 아직 없어서 붙일 것도 없다 — 그러면 눌리지
+                않게 두고 왜 안 되는지를 적는 편이 낫다. 살아 있는 것처럼
+                보이는 단추가 제일 나쁘다 */}
+            <Field label="비밀번호" hint="아직 바꿀 수 없습니다">
+              <Button variant="ghost" size="sm" disabled>
                 변경
               </Button>
             </Field>
@@ -188,9 +195,13 @@ export default function SettingsPage() {
                 하나가 지워지면 그 작품에게 이기고 진 수십 개 작품의 레이팅이 근거를 잃기
                 때문입니다. 프로필과 개인정보만 지웁니다.
               </p>
-              <Button variant="ghost" size="sm">
+              {/* 비밀번호 변경과 같다 — 탈퇴 API 가 아직 없다.
+                  되돌릴 수 없는 일이라 더더욱 「눌렀는데 조용한」 상태로
+                  두면 안 된다 */}
+              <Button variant="ghost" size="sm" disabled>
                 계정 삭제
               </Button>
+              <p className="text-xs text-mute">삭제 기능은 아직 열리지 않았습니다</p>
             </div>
           </Group>
         </div>

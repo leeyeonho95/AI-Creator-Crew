@@ -79,7 +79,7 @@ export default function MyProfilePage() {
 
         <Link to={PATH.ME_SETTINGS} className="shrink-0">
           <Button variant="ghost" size="sm">
-            내 정보
+            설정
           </Button>
         </Link>
       </div>

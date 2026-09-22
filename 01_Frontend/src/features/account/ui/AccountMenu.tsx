@@ -94,7 +94,10 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
             >
               토큰 내역
             </Item>
-            <Item to={PATH.ME_SETTINGS}>내 정보</Item>
+            {/* **「내 정보」가 아니다.** 바로 위 「내 프로필」과 뜻이 겹쳐서
+                어느 쪽이 남에게 보이는 화면이고 어느 쪽이 고치는 곳인지
+                이름만으로는 갈리지 않았다. 보는 곳은 프로필, 고치는 곳은 설정 */}
+            <Item to={PATH.ME_SETTINGS}>설정</Item>
           </Group>
 
           {me.role === 'ADMIN' && (
