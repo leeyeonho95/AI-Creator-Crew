@@ -1,22 +1,29 @@
 package com.ssafy.aicc.evaluation.adapter;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome;
 import com.ssafy.aicc.evaluation.game.GameRewardPort;
 
 /**
- * 게임 보상 연동 전까지 쓰는 no-op. 투표의 {@code NoopRewardPort} 와 같은 자리다.
+ * 블록체인을 끄고 띄울 때 쓰는 no-op. 투표의 {@code NoopRewardPort} 와 같은 자리, 같은 조건이다.
  *
- * <p>컨트랙트에는 {@code claimGameReward(player, setId, amount)} 가 이미 있고 테스트도 있다.
- * 없는 것은 <b>그걸 부르는 자바 창구</b>다 — {@code SessionRewardService} 는 쌍 수만 받아서
- * 금액을 컨트랙트가 계산하는데, 게임은 난이도별로 2·5·9 T 라 그 길로는 못 간다.
- * 금액을 직접 받는 메서드를 체인 담당에게 요청해 두었다 (2026-09-21).
+ * <p><b>{@link BlockchainGameRewardAdapter} 와 배타적이어야 한다.</b> 둘 다 {@code @Component}
+ * 인데 조건이 없으면 {@code GameRewardPort} 빈이 둘이 되어 기동이 깨진다. 조건을 지우려거든
+ * 저쪽 조건도 함께 본다.
  *
- * <p>그때까지 판은 {@code game_sessions} 에 정상으로 쌓인다. 창구가 열리면 이 클래스를
- * 진짜 어댑터로 바꾸기만 하면 된다 — 밀린 판은 {@code reward_claim_id} 로 다시 청구할 수 있다.
+ * <p>{@code matchIfMissing = true} 라 설정이 아예 없는 로컬·테스트 환경은 이쪽으로 뜬다. 그
+ * 동안에도 판은 {@code game_sessions} 에 정상으로 쌓이고, 나중에 {@code reward_claim_id} 로
+ * 다시 청구할 수 있다.
  */
 @Component
+@ConditionalOnProperty(
+		prefix = "aicc.blockchain",
+		name = "enabled",
+		havingValue = "false",
+		matchIfMissing = true
+)
 class NoopGameRewardPort implements GameRewardPort {
 
 	@Override
