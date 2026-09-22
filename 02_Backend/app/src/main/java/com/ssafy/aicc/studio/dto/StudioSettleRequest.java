@@ -1,17 +1,15 @@
 package com.ssafy.aicc.studio.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 /**
- * 정산 요청 본문.
- *
- * <p><b>서버가 스스로 알아낼 수 없어서 필요하다.</b> `CrewToken` 의 {@code Spent} 이벤트에는
- * 요청 식별자가 없다({@code from}·{@code amount}·{@code reason} 뿐). 체인만 봐서는 이 소각이
- * 어느 생성 건인지 특정할 방법이 없으므로 화면이 jobId 와 함께 보고한다.
+ * @param txHash {@code CrewToken.spend()} 트랜잭션 해시. 0x + 64 hex.
+ *               <b>모양을 먼저 거른다</b> — 아무 문자열이나 들어오면 RPC 를 한 번 낭비한다
  */
 public record StudioSettleRequest(
-		@Schema(description = "CrewToken.spend() 트랜잭션 해시", example = "0xabc…")
-		@NotBlank String txHash
+		@NotBlank
+		@Pattern(regexp = "^0x[0-9a-fA-F]{64}$", message = "트랜잭션 해시 형식이 아닙니다.")
+		String txHash
 ) {
 }

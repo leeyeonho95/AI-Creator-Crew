@@ -35,6 +35,7 @@ import com.ssafy.aicc.studio.dto.StudioGenerateRequest;
 import com.ssafy.aicc.studio.dto.StudioGenerateResponse;
 import com.ssafy.aicc.studio.dto.StudioJobResponse;
 import com.ssafy.aicc.studio.dto.StudioModelResponse;
+import com.ssafy.aicc.studio.service.StudioSettleService;
 import com.ssafy.aicc.studio.dto.StudioSettleRequest;
 import com.ssafy.aicc.studio.dto.StudioSettleResponse;
 
@@ -59,14 +60,15 @@ public class StudioController {
 	private final StudioJobQueryService jobQueryService;
 	private final StudioSettleService settleService;
 	private final ObjectProvider<StudioClassifyService> classifyService;
+	private final StudioSettleService settleService;
 
 	public StudioController(
 			StudioModelQueryService modelQueryService,
 			StudioGenerateService generateService,
 			StudioJobQueryService jobQueryService,
 			StudioCreationQueryService creationQueryService,
-			StudioSettleService settleService,
-			ObjectProvider<StudioClassifyService> classifyService
+			ObjectProvider<StudioClassifyService> classifyService,
+			StudioSettleService settleService
 	) {
 		this.creationQueryService = creationQueryService;
 		this.modelQueryService = modelQueryService;
@@ -74,6 +76,7 @@ public class StudioController {
 		this.jobQueryService = jobQueryService;
 		this.settleService = settleService;
 		this.classifyService = classifyService;
+		this.settleService = settleService;
 	}
 
 	/**
@@ -165,34 +168,22 @@ public class StudioController {
 	}
 
 	/**
-	 * 소각 트랜잭션을 보고받아 홀드를 소비로 확정한다(설계 문서 9절 8단계).
+	 * 소각 정산. 잡아둔 홀드를 확정 차감으로 바꾼다(기술 스펙 6-3-1 의 4a).
 	 *
-	 * <p><b>여기가 토큰이 실제로 줄어드는 지점이다.</b> 그 전까지 생성은 홀드만 잡고 있고
-	 * 30분 뒤 리퍼가 푼다 — 이 경로가 없는 동안 생성은 사실상 공짜였다.
+	 * <p><b>화면이 보낸 해시를 그냥 믿지 않는다.</b> 소각은 사용자 지갑이 보낸 트랜잭션이라
+	 * 우리 릴레이어 기록에 없다. 영수증을 직접 읽어 「누가·얼마를·무슨 사유로」를 맞춘다 —
+	 * 안 그러면 아무 해시나 보내 홀드를 풀 수 있고, 그건 소각 없이 무한 생성하는 길이다.
 	 *
-	 * <p>서버가 대신 태울 수 없다(CLAUDE.md 규칙 2). 사용자가 MetaMask 로
-	 * {@code CrewToken.spend()} 를 서명하고 화면이 해시를 보고한다.
-	 *
-	 * <p><b>즉시 확정이 아닐 수 있다.</b> 영수증이 아직 없으면 {@code PENDING} 을 주고
-	 * 화면은 낙관적으로 넘어간다. 3 컨펌을 요청 안에서 기다리면 사용자가 수십 초를 본다.
+	 * <p>아직 블록에 안 들어갔으면 {@code PENDING} 이다. 오류가 아니다.
 	 */
-	@Operation(summary = "생성 정산 — 소각 트랜잭션 보고")
+	@Operation(summary = "소각 정산")
 	@PostMapping("/jobs/{jobId}/settle")
 	public ApiResponse<StudioSettleResponse> settle(
 			@AuthenticationPrincipal AuthenticatedPrincipal principal,
-			@PathVariable String jobId,
+			@PathVariable("jobId") String jobId,
 			@Valid @RequestBody StudioSettleRequest request
 	) {
 		return ApiResponse.of(StudioSettleResponse.from(
-				settleService.settle(principal.userId(), requestId(jobId), request.txHash())));
-	}
-
-	/** jobId 는 UUID 다. 아닌 값은 존재하지 않는 잡과 같게 다룬다 — 형식으로 탐색당하지 않는다. */
-	private static java.util.UUID requestId(String jobId) {
-		try {
-			return java.util.UUID.fromString(jobId);
-		} catch (IllegalArgumentException exception) {
-			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-		}
+				settleService.settle(principal.userId(), jobId, request.txHash())));
 	}
 }
