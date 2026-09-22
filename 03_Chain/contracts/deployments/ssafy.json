@@ -48,7 +48,14 @@
   "roles": {
     "admin": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
     "relayer": "0x03A8cB3Fe15B48F5f8A9d21077144F0B215E3cBd",
-    "note": "2026-09-16 권한 분리. relayer 는 sealer·rewardMinter·oracle x2 를 갖고 admin 은 없다. 배포자는 admin 에 더해 운영 권한 4종도 그대로 갖고 있다(빼지 않았다). 컨트랙트별 권한 표는 03_Chain/docs/컨트랙트_구조.md 2장.",
-    "grantedAt": "2026-09-16"
+    "note": "2026-09-22 배포자의 운영 권한 4종(sealer·rewardMinter·oracle x2)을 회수했다. 배포자는 admin 만, relayer 는 운영 권한 4종만 보유한다. 되돌릴 때는 배포자 admin 으로 grant-relayer-roles.js 를 실행한다. 컨트랙트별 권한 표는 03_Chain/docs/컨트랙트_구조.md 2장.",
+    "grantedAt": "2026-09-16",
+    "deployerOperationsRevokedAt": "2026-09-22",
+    "deployerOperationsRevokeTxHashes": {
+      "SeasonRegistry.SEALER_ROLE": "0x6d3a04ed492921ab1e6be7dfab6f7c624f21f143d8d10d8f76fedddb89598fe8",
+      "CrewToken.REWARD_MINTER_ROLE": "0xf61d8cfb1f4d563be6abd91db6c81107a5dc2eff4e8548fedbd7024da3d9c56e",
+      "WorkRegistry.ORACLE_ROLE": "0x7cf04e9fcb936c899e77cee1254bea5cd8b45c645597b6fa97afda7b210aa8a0",
+      "MentoringEscrow.ORACLE_ROLE": "0x7223e13081efc5fe1e4af0f0fcf1c68af2fb56b95a234a60b560401711d25721"
+    }
   }
 }
