@@ -230,4 +230,37 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 - 결정: `blockchain_requests`는 한 번의 논리적 봉인 의도와 최종 상태를, `blockchain_transaction_attempts`는 재시도·replacement를 포함한 실제 전송 이력을 가진다. 성공 시 Request의 `final_attempt_id`가 최종 Attempt를 가리킨다.
 - 이유: 하나의 payload를 기록하려는 요청에도 타임아웃, nonce 충돌, 가스 조정으로 여러 tx hash가 생길 수 있다. 요청 결과 조회와 모든 전송 감사 이력은 생명주기가 다르다.
 
+## 2026-09-21: AI를 끈 환경에서는 업로드 완료가 곧장 공개한다
+
+- 상태: 구현 결정
+- 결정: `aicc.ai.enabled=false`면 `upload-complete`가 AI Job을 만들되 즉시 `SUCCEEDED`로 닫고 작품을 `ACTIVE`로 보낸다. 그때 `tagger_model`·`moderator_model`은 `disabled`이고 `response_payload`는 `{"skipped":true}`다.
+- 이유: Job을 넣는 쪽은 스위치와 무관하게 늘 돌고 꺼내는 쪽(`AiAnalysisWorker`)만 `@ConditionalOnProperty`다. 분기가 없으면 작품이 `ANALYSIS_PENDING`에 영구히 갇히고, 갤러리·투표·랭킹이 모두 `status = 'ACTIVE'`를 보므로 아무 데도 나오지 않는다.
+- 영향: 이 경로는 ML 없이 도는 **로컬·데모용**이다. 유해 검사를 하지 않으므로 운영 기본값으로 쓰지 않는다. 대표 화풍이 `TagSource.USER`로 남아 WorkRegistry 온체인 등록 후보가 되지 않는다 — 사용자가 스스로 선언한 화풍을 체인에 기록할 수 없기 때문이다.
+- 대안 기각: Job을 아예 만들지 않는 안은 `GET /api/works/{id}/analysis`를 404로 만든다.
+
+## 2026-09-21: 온체인 등록의 moderation 게이트를 OR로 넓힌다
+
+- 상태: 구현 결정
+- 결정: WorkRegistry 등록 조건의 유해 판정 항목을 「모델이 `ok/allow`」 **또는** 「`artwork_review_decisions.approved = true`」로 바꾼다.
+- 이유: 배포 기본값 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 늘 `failed/review`를 돌려준다. 모델 판정만 조건으로 두면 관리자가 승인해 `ACTIVE`가 된 작품도 영영 등록되지 않는다 — 사람이 승인한 것은 작품이지 잡이 아니라서 잡의 moderation 칸은 그대로 남는다.
+- 대안 기각: 승인 시 잡의 moderation 칸을 `ok/allow`로 덮어쓰는 안. 모델이 실제로 무엇을 말했는지가 사라져 「모델이 통과시킨 것인가 사람이 통과시킨 것인가」를 나중에 물을 수 없다.
+- 영향: `tagging_status = ok`, `mock_result = false`, 대표 STYLE `source = AI`는 그대로 요구한다. 온체인에 올라가는 `styleId`는 실제 모델 결과여야 한다.
+
+## 2026-09-21: 화면용 이미지 파생본을 두고 형식은 JPEG로 한다
+
+- 상태: 구현 결정
+- 결정: 업로드 완료 시 원본에서 긴 변 512px·1024px JPEG 두 장을 만들어 저장소에 올리고 objectKey를 `artworks`에 둔다(V20). 화면은 원본이 아니라 파생본을 받고, 원본은 다운로드 endpoint에서만 나간다.
+- 이유: 모든 화면이 원본 Presigned GET 하나를 쓰고 있었다. 업로드 상한 10MB × 갤러리 한 쪽 20장이면 최악의 경우 200MB다. 투표는 한 세션 20쌍, 곧 40장이라 더 나쁘다. `loading="lazy"`는 시작을 미룰 뿐 스크롤하면 다 받는다.
+- 형식: WebP가 아니라 **JPEG**다. JDK `ImageIO`에 WebP writer가 없어 네이티브 라이브러리를 배포 이미지에 넣어야 하는데, 줄어드는 양의 대부분은 형식이 아니라 크기에서 온다. 저장하는 것이 objectKey라 나중에 바꿔도 컬럼은 그대로다.
+- 영향: 파생 생성 실패는 업로드를 막지 않는다. 컬럼이 nullable이고 조회가 `COALESCE(파생본, 원본)`이라 V20 이전 작품도 끊기지 않는다. WebP 업로드는 reader도 없어 파생본이 생기지 않고 원본으로 떨어진다.
+- 실측(2026-09-21, 잡음 2048² 최악 입력): 썸네일 184KB · 중간본 743KB. 실제 작품은 이보다 훨씬 작다.
+
+## 2026-09-21: 게임 보상은 세션 보상 서비스를 확장하지 않고 따로 둔다
+
+- 상태: 구현 결정
+- 결정: 안목 게임 보상에 `GameRewardService.request(claimId, walletAddress, amountTokens)`를 새로 연다. 요청받은 대로 `SessionRewardService`에 금액 인자를 더하지 않는다.
+- 이유: 둘은 오프체인에서만 비슷하다. 체인에서는 `claimSessionReward`와 `claimGameReward`로 다른 함수이고, listener 경로도 `/ops/reward/session-claim`과 `/ops/reward/game`으로 갈린다. 세션은 단가를 컨트랙트가 정하고(쌍당 2 T) 게임은 난이도별 2·5·9 T를 오프체인에서 계산해 넘긴다.
+- 결정적인 근거: 한 서비스에 금액을 얹으면 `SESSION_REWARD`의 canonical payload 모양이 바뀐다. 이미 DB에 쌓인 요청의 payload hash가 전부 어긋난다.
+- 영향: 금액을 canonical payload(`GAME_REWARD|v1|claimId|주소|금액`)에 포함한다. 같은 세트를 다른 금액으로 재요청하면 멱등 통과가 아니라 충돌로 드러난다. `claimId`는 세션과 같은 `reward_claim_id_seq`를 쓴다 — 컨트랙트가 두 종류의 키 공간을 공유하기 때문이다.
+
 상태 머신/ERD는 위 제안을 구체화한 초안이다. 미정 정책을 상수나 운영 기본값으로 고정하지 않는다. 블록체인 사용이 프로젝트 필수이므로 개발 순서상 후반에 배치하더라도 **최종 데모 완료선에는 실제 봉인과 검증을 포함**하도록 계획한다. 해당 완료선은 이번 설계의 제안이다.

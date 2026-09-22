@@ -40,6 +40,11 @@ public class RestChainListenerClient implements ChainListenerClient {
 	}
 
 	@Override
+	public ListenerSubmissionResponse claimGameReward(GameRewardRequest request) {
+		return submit("/ops/reward/game", request);
+	}
+
+	@Override
 	public ListenerSubmissionResponse registerWork(WorkRegistrationRequest request) {
 		return submit("/ops/work/register", request);
 	}

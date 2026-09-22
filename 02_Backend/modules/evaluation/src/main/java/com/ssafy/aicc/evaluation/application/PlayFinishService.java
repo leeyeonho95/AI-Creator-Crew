@@ -105,7 +105,7 @@ public class PlayFinishService {
 			ArtworkRating rating = ratings.get(artworkId);
 			picked.add(new PickedArtwork(
 					summary.artworkId(),
-					summary.mediumUrl(),
+					summary.thumbUrl(),
 					summary.width(),
 					summary.height(),
 					summary.creatorId(),

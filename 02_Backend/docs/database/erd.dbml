@@ -1,6 +1,6 @@
 Project aicc_backend {
   database_type: 'PostgreSQL'
-  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 자유 투표, Rating/Ranking, 투표 세션, 시즌 Snapshot, 안목 게임, 블록체인 봉인. Topic은 후순위 확장으로 정의만 보존한다.'
+  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 관리자 검수, 자유 투표, Rating/Ranking, 투표 세션, 시즌 Snapshot, 안목 게임, 블록체인 봉인. Topic은 후순위 확장으로 정의만 보존한다.'
 }
 
 Enum user_role {
@@ -35,6 +35,16 @@ Enum ai_job_status {
   RETRY_WAIT
   SUCCEEDED
   FAILED
+}
+
+Enum artwork_reject_reason {
+  SEXUAL
+  VIOLENCE
+  HATE
+  COPYRIGHT
+  NOT_AI
+  DUPLICATE
+  OTHER
 }
 
 Enum vote_result {
@@ -107,15 +117,27 @@ Enum blockchain_attempt_status {
 Table users {
   id bigint [pk, increment]
   nickname varchar(50) [not null, note: 'trim 기준 2~12자, lower(trim(nickname)) unique index로 대소문자 무시 중복 금지']
+  handle varchar(20) [note: 'V17. 로그인 아이디이자 공개 프로필 주소(/u/:handle). 기존 행은 u+id로 backfill했고 그 꼴은 예약어라 새로 고를 수 없다. OAuth만 쓰는 계정은 nullable']
   wallet_address varchar(42) [note: 'nullable. 소문자 0x + 40자리 hex, 연결 후 변경·해제 미지원']
   is_mentor boolean [not null, default: false]
   role user_role [not null, default: 'USER']
   status user_status [not null, default: 'ACTIVE']
+  public_profile boolean [not null, default: true, note: 'V16. 이하 설정은 전부 사용자당 한 값이라 별도 표를 만들지 않았다']
+  rank_visible boolean [not null, default: true]
+  prompt_default varchar(20) [not null, default: 'PRIVATE', note: '업로드 시 Prompt 공개 범위 기본값']
+  notify_mentoring_request boolean [not null, default: true]
+  notify_mentoring_answer boolean [not null, default: true]
+  notify_tier_change boolean [not null, default: true]
+  notify_weekly_digest boolean [not null, default: true]
+  mentor_price integer [note: 'nullable. 멘토링 단가와 일일 한도는 멘토만 채운다']
+  mentor_daily_limit integer
+  profile_image varchar(1024) [note: 'nullable. 업로드 경로(POST /api/me/profile-image)보다 먼저 만들었다 - 없으면 사진 지우기를 받을 자리가 없다']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   version bigint [not null, default: 0]
   indexes {
     status
+    handle [unique, name: 'uk_users_handle', note: 'lower(handle) 기준. NULL은 서로 중복으로 보지 않는다']
     wallet_address [unique, name: 'uk_users_wallet_address', note: 'partial: wallet_address IS NOT NULL']
     id [name: 'idx_users_mentor', note: 'partial: is_mentor = true']
   }
@@ -127,6 +149,7 @@ Table auth_identities {
   provider varchar(30) [not null]
   provider_user_id varchar(255) [not null]
   provider_email varchar(255)
+  password_hash varchar(100) [note: 'V17. 자체 가입만 채운다(OAuth 행은 null). BCrypt는 60자지만 알고리즘 교체 여지로 100. 별도 표로 빼지 않은 것은 기존 코드가 AuthIdentity를 @OneToOne(optional=false)로 전제하기 때문이다']
   last_login_at timestamptz
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -171,6 +194,8 @@ Table artworks {
   image_width int
   image_height int
   image_sha256_hash varchar(64)
+  image_thumb_object_key varchar(1024) [note: '격자 화면용 파생본(긴 변 512px JPEG). nullable - V20 이전 작품과 생성 실패는 원본으로 떨어진다']
+  image_medium_object_key varchar(1024) [note: '큰 화면용 파생본(긴 변 1024px JPEG). thumb 과 짝이며 둘 다 있거나 둘 다 없다']
   upload_expires_at timestamptz [not null]
   upload_completed_at timestamptz
   primary_style_override_count smallint [not null, default: 0]
@@ -189,8 +214,10 @@ Table artworks {
     (creator_id, image_sha256_hash) [unique, name: 'uk_artworks_creator_image_hash']
     onchain_work_id [unique, name: 'uk_artworks_onchain_work_id', note: 'partial: onchain_work_id IS NOT NULL']
     origin
+    image_thumb_object_key [unique, name: 'uk_artworks_image_thumb_object_key', note: 'partial: NOT NULL']
+    image_medium_object_key [unique, name: 'uk_artworks_image_medium_object_key', note: 'partial: NOT NULL']
   }
-  Note: 'Topic 없는 일반 작품. 공개 갤러리는 ACTIVE이면서 hidden=false인 작품만 조회한다. 객체 키와 Prompt는 공개 DTO에 직접 포함하지 않는다.'
+  Note: 'Topic 없는 일반 작품. 공개 갤러리는 ACTIVE이면서 hidden=false인 작품만 조회한다. 객체 키와 Prompt는 공개 DTO에 직접 포함하지 않는다. 화면에 나가는 이미지는 원본이 아니라 파생본이다 - 격자는 thumb, 한 장을 크게 보는 화면은 medium, 원본은 다운로드에서만 나간다.'
 }
 
 Table artwork_generation_metadata {
@@ -253,6 +280,7 @@ Table ai_analysis_jobs {
     (artwork_id, revision) [unique, name: 'uk_analysis_artwork_revision']
     (status, next_retry_at)
   }
+  Note: 'AI를 끈 환경(aicc.ai.enabled=false)에서는 upload-complete가 이 행을 만들자마자 SUCCEEDED로 닫고 작품을 ACTIVE로 보낸다. 그때 tagger_model·moderator_model은 disabled이고 response_payload는 {"skipped":true}다. 모델이 돈 것과 운영자가 끈 것을 이 두 칸으로 가른다.'
 }
 
 Table ai_analysis_job_tags {
@@ -280,6 +308,20 @@ Table artwork_tags {
     (artwork_id, tag_id) [pk]
     (tag_id, artwork_id)
   }
+}
+
+Table artwork_review_decisions {
+  artwork_id bigint [pk, note: '작품당 결정은 하나다. 번복은 이 행을 갱신하며 쌓지 않는다']
+  admin_id bigint [not null, note: '결정한 관리자. 사람이 한 판단이므로 누가 했는지가 기록의 일부다']
+  approved boolean [not null]
+  reason artwork_reject_reason [note: '반려일 때만. 승인이면 null']
+  note varchar(500) [not null, default: '', note: '관리자 메모. 라벨만으로는 판단 근거가 안 된다']
+  decided_at timestamptz [not null]
+  indexes {
+    decided_at [name: 'idx_artwork_review_decisions_decided_at', note: '처리함 탭이 최신순으로 읽는다']
+    artwork_id [name: 'idx_artwork_review_decisions_rejected', note: 'partial: approved = false. priorRejections 집계']
+  }
+  Note: 'REVIEW_NEEDED 작품에 대한 관리자 승인·반려(SC-30). artworks.status만으로는 왜 반려됐는지가 남지 않고, 창작자 통지·이의신청 판단·반복 위반 집계에 사유가 필요하다. 승인도 적는다 - 검사를 통과한 ACTIVE와 AI를 끈 채 올라온 ACTIVE를 구별해야 하기 때문이다. 반려에는 reason이 필수이고 승인에는 없다(CHECK).'
 }
 
 Table play_sessions {
@@ -508,7 +550,76 @@ Table blockchain_transaction_attempts {
   }
 }
 
+Table studio_models {
+  id varchar(50) [pk, note: '모델 식별자. 화면과 워커가 같은 문자열을 쓴다']
+  display_name varchar(100) [not null]
+  price_token integer [not null, note: '정수 T. 0은 무료 모델을 열 여지로 남겼다']
+  sort_order integer [not null]
+  is_active boolean [not null, default: true]
+  aspects "text[]" [not null, note: "1:1 · 4:5 · 3:2 · 16:9 · 9:16 중 부분집합. 빈 배열 금지 - cardinality로 막는다(array_length는 빈 배열에서 NULL이라 CHECK를 통과한다)"]
+  resolutions "integer[]" [not null, note: '1024 · 1536 · 2048 중 부분집합. 빈 배열 금지']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (is_active, sort_order, id) [name: 'idx_studio_models_active_sort']
+  }
+  Note: 'V13. 스튜디오 생성 모델 카탈로그. 허용 값을 CHECK로 좁힌 것은 프론트 zod 계약(schema.ts)이 받는 값만 넣기 위해서다 - 그 밖의 값이 들어가면 스튜디오 화면 전체가 뜨지 않는다.'
+}
+
+Table studio_generate_jobs {
+  id bigint [pk, increment]
+  request_id uuid [not null, unique, note: '화면의 jobId. bigint PK를 노출하면 남의 잡 개수와 생성 속도가 새어 나간다']
+  user_id bigint [not null]
+  model_id varchar(50) [not null]
+  prompt varchar(2000) [not null]
+  negative varchar(2000) [not null, default: '']
+  aspect varchar(10) [not null]
+  resolution integer [not null]
+  width integer [note: '워커가 알려준 실제 치수. 요청 시점에는 모른다']
+  height integer
+  seed bigint
+  output_key varchar(1024) [not null, unique, note: '저장 위치는 BE가 정한다. 재배달돼도 같은 키를 덮어써 멱등하다']
+  status varchar(20) [not null, default: 'QUEUED', note: 'QUEUED · RUNNING · SUCCEEDED · FAILED · EXPIRED']
+  hold_amount integer [not null, note: '요청 시점 단가를 박아 둔 홀드. 단가가 바뀌어도 이 잡의 금액은 그대로다']
+  settled_at timestamptz [note: 'SUCCEEDED 일 때만 채울 수 있다']
+  artwork_id bigint [note: '작품이 지워져도 잡 기록은 남는다(SET NULL). 정산 감사에 필요하다']
+  deadline_at timestamptz [not null]
+  error_code varchar(50) [note: 'FAILED 이면 필수']
+  error_message varchar(500)
+  created_at timestamptz [not null]
+  started_at timestamptz
+  completed_at timestamptz [note: '끝난 잡은 반드시 있다. 없으면 리퍼가 영원히 다시 집는다']
+  elapsed_ms integer
+  indexes {
+    (user_id, status) [name: 'idx_studio_jobs_user_status']
+    deadline_at [name: 'idx_studio_jobs_deadline', note: "partial: status IN ('QUEUED','RUNNING')"]
+  }
+  Note: 'V14. 스튜디오 생성 잡. 요청은 RabbitMQ로 GPU 워커에 나가고 결과는 gpu_result_queue로 돌아온다.'
+}
+
+Table game_sessions {
+  id bigint [pk, increment]
+  game_key varchar(64) [not null, unique]
+  user_id bigint [not null]
+  kind varchar(20) [not null, note: 'RATING 또는 PROMPT']
+  total_questions integer [not null]
+  correct_count integer [not null, note: '0 이상 total_questions 이하']
+  earned_tokens integer [not null, note: '규칙대로 계산한 지급 예정액. 실제로 체인에 나갔는지는 reward_claim_id로 좇는다']
+  reward_claim_id bigint [unique, note: 'play_sessions와 같은 reward_claim_id_seq를 쓴다(D16). CrewToken.claimGameReward의 setId가 claimSessionReward의 sessionId와 같은 키 공간이라 번호를 나눠 써야 겹치지 않는다']
+  finished_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (user_id, finished_at) [name: 'idx_game_sessions_user_finished']
+  }
+  Note: 'V18. 끝난 안목 게임 한 판. 진행 중인 판은 여기 없다 - Redis TTL로만 산다. 끝나지 않은 판은 남겨 둘 값이 없고 보상이 걸리는 것은 판이 끝나는 순간이다. play_sessions를 첫 pick에서만 만드는 것과 같은 이유다.'
+}
+
 Ref: auth_identities.user_id - users.id
+Ref: studio_generate_jobs.user_id > users.id
+Ref: studio_generate_jobs.model_id > studio_models.id
+Ref: studio_generate_jobs.artwork_id > artworks.id
+Ref: game_sessions.user_id > users.id
 Ref: artworks.creator_id > users.id
 Ref: artworks.declared_style_tag_id > tags.id
 Ref: artwork_generation_metadata.artwork_id - artworks.id
@@ -520,6 +631,8 @@ Ref: tags.parent_id > tags.id
 Ref: artwork_tags.artwork_id > artworks.id
 Ref: artwork_tags.tag_id > tags.id
 Ref: topics.created_by > users.id
+Ref: artwork_review_decisions.artwork_id - artworks.id
+Ref: artwork_review_decisions.admin_id > users.id
 Ref: play_sessions.user_id > users.id
 Ref: play_sessions.style_tag_id > tags.id
 Ref: votes.play_session_id > play_sessions.id

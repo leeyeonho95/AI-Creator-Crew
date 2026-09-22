@@ -25,7 +25,9 @@ public class ArtworkDetailRepository {
 				       a.creator_id,
 				       u.nickname,
 				       u.is_mentor,
-				       a.image_object_key,
+				       -- 상세는 한 장을 크게 본다. 원본이 아니라 중간본이다.
+				       -- 원본은 다운로드(`/works/{id}/download`)에서만 나간다
+				       COALESCE(a.image_medium_object_key, a.image_object_key) AS image_object_key,
 				       a.image_width,
 				       a.image_height,
 				       a.intention_description,

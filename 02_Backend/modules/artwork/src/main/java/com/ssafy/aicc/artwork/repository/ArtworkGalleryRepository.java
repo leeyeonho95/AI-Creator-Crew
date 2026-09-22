@@ -17,7 +17,10 @@ public class ArtworkGalleryRepository {
 
 	public List<GalleryArtworkRow> findNewest(Long styleId, List<String> tagCodes, OffsetDateTime cursorCreatedAt, Long cursorId, int limit) {
 		StringBuilder sql = new StringBuilder("""
-				SELECT a.id, a.title, a.image_object_key, a.image_width, a.image_height,
+				SELECT a.id, a.title,
+				       -- 파생 썸네일이 있으면 그것을, 없으면 원본을(V20 이전 작품·생성 실패)
+				       COALESCE(a.image_thumb_object_key, a.image_object_key) AS image_object_key,
+				       a.image_width, a.image_height,
 				       primary_style.tag_id, a.creator_id, creator.nickname, a.created_at
 				FROM artworks a
 				JOIN users creator ON creator.id = a.creator_id
@@ -75,7 +78,9 @@ public class ArtworkGalleryRepository {
 			return List.of();
 		}
 		return jdbcClient.sql("""
-				SELECT a.id, a.title, a.image_object_key, a.image_width, a.image_height,
+				SELECT a.id, a.title,
+				       COALESCE(a.image_thumb_object_key, a.image_object_key) AS image_object_key,
+				       a.image_width, a.image_height,
 				       primary_style.tag_id, a.creator_id, creator.nickname, a.created_at
 				FROM artworks a
 				JOIN users creator ON creator.id = a.creator_id

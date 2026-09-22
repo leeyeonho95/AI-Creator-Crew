@@ -16,6 +16,7 @@
 | 구현 예정 | 설계 또는 Frontend 계약 초안만 있고 Backend Controller는 없음 |
 
 - 외부 업무 API prefix는 `/api`이며 `/api/v1`을 사용하지 않는다.
+- 응답의 이미지 URL은 **원본이 아니라 화면용 파생본**이다(V20). `thumbUrl`은 긴 변 512px, `mediumUrl`은 긴 변 1024px JPEG의 Presigned GET이다. 원본은 `GET /api/works/{workId}/download`에서만 나간다. 파생본이 없는 작품(V20 이전 등록, 파생 생성 실패)은 원본으로 떨어지므로 URL이 끊기지는 않는다.
 - 응답의 영속 ID는 문자열로 표현한다. 일부 등록 요청의 ID는 현재 DTO 계약에 따라 JSON number이며, 토큰 보상 값도 현재 `long` DTO에 따라 JSON number다.
 - 시간은 UTC ISO-8601 문자열을 사용한다. 예: `2026-09-14T02:25:19.949Z`
 - 목록 API는 가능한 한 cursor pagination을 사용한다.
@@ -84,6 +85,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 409 | `UPLOAD_OBJECT_NOT_FOUND` | 업로드 완료 시 Storage 객체가 없음 |
 | 409 | `UPLOAD_DECLARATION_MISMATCH` | 사전 선언한 MIME·크기와 실제 객체가 다름 |
 | 409 | `DUPLICATE_CONTENT` | 같은 사용자가 동일한 이미지 콘텐츠를 이미 등록함 |
+| 409 | `REVIEW_NOT_PENDING` | 검수 대기 중이 아닌 작품에 승인·반려를 시도함 |
 | 410 | `UPLOAD_EXPIRED` | 15분의 업로드 가능 시간이 만료됨 |
 | 413 | `FILE_TOO_LARGE` | 이미지가 10MB를 초과함 |
 | 415 | `UNSUPPORTED_IMAGE_TYPE` | PNG, JPEG, WebP가 아닌 이미지 |
@@ -138,8 +140,10 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·트랜잭션·컨펌 및 온체인 workId 조회 |
 | 구현 | POST | `/api/works` | USER + CSRF | 작품 등록 준비와 Presigned PUT URL 발급 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Pending 작품의 Presigned PUT URL 재발급 |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증, `ANALYSIS_PENDING` 전이와 AI Job 생성 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | Storage 이미지 검증과 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED`에 따라 `ANALYSIS_PENDING` 또는 `ACTIVE` |
 | 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 분석 Job 상태, 적용 태그, 재시도 가능 여부 |
+| 구현 | GET | `/api/admin/works` | ADMIN | 검수 대기열. `tab=pending\|appeal\|done` |
+| 구현 | POST | `/api/admin/works/{workId}/decide` | ADMIN + CSRF | 승인·반려. 승인은 AI 태그를 함께 적용한다 |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
@@ -351,6 +355,18 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 ### 2.8 작품 카탈로그와 업로드
 
+#### 이미지 URL의 종류
+
+| 필드 | 크기 | 쓰는 화면 |
+|---|---|---|
+| `thumbUrl` | 긴 변 512px JPEG | 갤러리 격자, 내 작품, 랭킹 목록, 프로필 최근 작품, 투표 완료 화면 |
+| `mediumUrl` | 긴 변 1024px JPEG | 작품 상세, 투표 비교 화면, 업로드 완료 응답, 관리자 검수 |
+| (없음) | 원본 | `GET /api/works/{workId}/download` 뿐 |
+
+업로드 완료 시 원본에서 두 파생본을 만들어 저장소에 올린다. **생성 실패는 등록을 막지 않는다** — 그림은 이미 저장소에 있고, 썸네일이 없다고 등록을 거부하면 사용자가 잃는 것이 더 크다. 그때는 해당 URL이 원본을 가리킨다.
+
+형식이 JPEG인 것은 JDK `ImageIO`에 WebP writer가 없어서다. 네이티브 라이브러리를 배포 이미지에 넣는 위험에 비해 얻는 것이 작다 — 줄어드는 양의 대부분은 크기를 줄이는 데서 온다. WebP 업로드는 reader도 없어 파생본이 생기지 않고 원본으로 떨어진다.
+
 #### 공개 조회
 
 | Method | Path | Query | 응답 요약 |
@@ -427,7 +443,20 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 
 #### `POST /api/works/{workId}/upload-complete`
 
-작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 작품을 `ANALYSIS_PENDING`으로 전환하고 최초 AI 분석 Job을 같은 DB 트랜잭션에서 생성한다. FastAPI 분석은 후속 Worker가 비동기로 수행하므로 이 응답은 분석 완료를 의미하지 않는다. 같은 완료 요청을 다시 보내면 Job을 추가 생성하지 않고 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
+작품 소유자와 CSRF header가 필요하다. Storage 객체의 MIME·크기·실제 이미지 내용을 검증하고 SHA-256을 계산한 뒤 최초 AI 분석 Job을 같은 DB 트랜잭션에서 생성한다. 같은 완료 요청을 다시 보내면 Job을 추가 생성하지 않고 기존 완료 응답을 반환한다. Presigned URL 만료는 PUT 권한의 만료일 뿐 이미 저장된 객체의 완료 기한이 아니므로, 객체 검증에 성공하면 `upload_expires_at`이 지난 뒤에도 완료할 수 있다.
+
+**끝 상태는 `AI_ANALYSIS_ENABLED`에 따라 갈린다.**
+
+| `aicc.ai.enabled` | 응답 `status` | AI Job | 뜻 |
+|---|---|---|---|
+| `true` | `ANALYSIS_PENDING` | `QUEUED` | 후속 Worker가 FastAPI `/analyze`를 거쳐 `ACTIVE`·`REVIEW_NEEDED`·`REJECTED`로 옮긴다. 이 응답은 분석 완료를 의미하지 않는다 |
+| `false` | `ACTIVE` | `SUCCEEDED` (`tagger_model`·`moderator_model` = `disabled`) | 태깅·유해 검사를 **하지 않고** 곧장 공개한다 |
+
+`false` 분기가 필요한 이유는 Job을 넣는 쪽이 스위치와 무관하게 늘 돌고 꺼내는 쪽(`AiAnalysisWorker`)만 `@ConditionalOnProperty(aicc.ai.enabled=true)`이기 때문이다. 분기가 없으면 AI를 끈 환경에서 작품이 `ANALYSIS_PENDING`에 영구히 갇히고, 갤러리·투표·랭킹이 모두 `status = 'ACTIVE'`를 보므로 아무 데도 나오지 않는다.
+
+태그는 비지 않는다. 업로드 1단계(`POST /api/works`)에서 사용자가 고른 대표 화풍과 해시태그가 이미 `TagSource.USER`로 저장돼 있고, AI는 그것을 덮어쓰는 쪽이다.
+
+**`false` 분기에서는 온체인 등록이 일어나지 않는다.** `WorkRegistrationRequestTransaction`이 대표 화풍 Tag의 `source`가 `AI`인 작품만 후보로 잡는다 — 사용자가 스스로 선언한 화풍을 `WorkRegistry`에 기록할 수 없기 때문이다. 이 경로는 ML 없이 도는 로컬·데모용이고, 검사를 실제로 거치는 운영 경로는 `AI_ANALYSIS_ENABLED=true`와 관리자 검토다.
 
 ```json
 {
@@ -656,11 +685,54 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 
 | Method | Path | 인증 | 계약 요약 |
 |---|---|---|---|
+| GET | `/api/admin/works?tab=pending\|appeal\|done` | ADMIN | 검수 대기열. `{items, counts}` |
+| POST | `/api/admin/works/{workId}/decide` | ADMIN + CSRF | `{approved, reason, note}`로 승인·반려. 처리한 건을 돌려준다 |
 | POST | `/api/admin/topics` | ADMIN + CSRF | Topic 생성 |
 | POST | `/api/admin/topics/{topicId}/publish` | ADMIN + CSRF | Topic 공개 상태 전이 |
 | POST | `/api/admin/ai/vocabulary/sync` | ADMIN + CSRF | FastAPI vocabulary를 검증해 Tag taxonomy에 추가·갱신·비활성 반영 |
 
 범용 상태 변경 endpoint보다 `publish`처럼 의미가 드러나는 행동 endpoint를 사용한다.
+
+#### 작품 검수 (SC-30)
+
+**업로드 흐름의 마지막 관문이다.** 배포 기본값인 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 `moderation.status=failed`·`decision=review`를 돌려주고, 그래서 올라온 작품이 전부 `REVIEW_NEEDED`로 쌓인다. 여기서 승인하지 않으면 갤러리에 아무것도 올라가지 않는다.
+
+`decide`는 **상태만 바꾸지 않는다.** 승인하면 보류 중 계산해 둔 AI 태그를 `ai_analysis_job_tags`에서 `artwork_tags`로 옮긴다. `AiAnalysisResultService`가 판정이 `allow`로 곧장 `ACTIVE`가 될 때만 태그를 적용하기 때문에, 보류된 작품은 사용자가 선언한 `TagSource.USER` 화풍만 달고 있다. 옮기지 않으면 `WorkRegistrationRequestTransaction`이 대표 화풍 Tag의 `source`가 `AI`인 것만 후보로 잡으므로 **온체인 등록이 영영 일어나지 않는다.** 해시태그는 사용자의 것이므로 남긴다.
+
+| 항목 | 값 |
+|---|---|
+| 전이 | `REVIEW_NEEDED` → `ACTIVE`(승인) 또는 `REJECTED`(반려) |
+| 반려 사유 | `SEXUAL`·`VIOLENCE`·`HATE`·`COPYRIGHT`·`NOT_AI`·`DUPLICATE`·`OTHER`. 반려에는 **필수**이고 없으면 `400 INVALID_REQUEST` |
+| 재판정 | 하지 않는다. 이미 처리한 작품은 `409 REVIEW_NOT_PENDING` |
+| 기록 | `artwork_review_decisions`(V19). 작품당 한 행이며 누가·언제·왜가 남는다 |
+
+`scores`는 잡의 `response_payload`에서 꺼낸 ML moderation 점수다. **`0`은 「안전하다」가 아니라 「판정이 없다」는 뜻일 수 있다** — `engine=clip`에는 판정기가 없어 점수 자체가 오지 않는다. 이 숫자만으로 승인을 자동화해서는 안 된다.
+
+`appeal`은 늘 `null`이고 `tab=appeal`은 늘 빈 목록이다. 이의신청 테이블이 없다.
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "workId": "15",
+        "mediumUrl": "https://storage.example/presigned-get",
+        "width": 1024,
+        "height": 1024,
+        "creator": { "handle": "u7", "nickname": "창작자" },
+        "styleId": "3",
+        "source": "UPLOAD",
+        "scores": { "sexual": 0.42, "violence": 0.10, "hate": 0.00 },
+        "priorRejections": 0,
+        "submittedAt": "2026-09-21T12:00:00Z",
+        "appeal": null,
+        "decision": null
+      }
+    ],
+    "counts": { "pending": 1, "appeal": 0, "done": 0 }
+  }
+}
+```
 
 Vocabulary 동기화 응답:
 

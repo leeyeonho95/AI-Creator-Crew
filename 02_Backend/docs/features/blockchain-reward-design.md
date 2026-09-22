@@ -66,7 +66,7 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 
 ### 4.2 제외 범위
 
-- 안목 게임 보상: 게임 완료 API가 실제 구현될 때 같은 구조로 확장한다.
+- ~~안목 게임 보상: 게임 완료 API가 실제 구현될 때 같은 구조로 확장한다.~~ → **2026-09-21 구현됨.** 8.3 참조. 게임 도메인(세트·문항)은 여전히 범위 밖이고, 보상을 만들어 제출하는 창구만 열었다.
 - AI 생성 토큰 hold·spend
 - 작품 온체인 등록, 시즌·체크포인트 봉인, 멘토링 Escrow
 - MetaMask 서명과 지갑 소유권 검증
@@ -268,6 +268,46 @@ public interface SessionRewardService {
 
 `SessionRewardResult`는 최소한 `requestId`, `status`, `created`, `errorCode`를 제공한다. app 어댑터는 이 결과를 Evaluation의 `RewardOutcome`으로 변환한다.
 
+### 8.3 안목 게임 보상 (2026-09-21 추가)
+
+```java
+public interface GameRewardService {
+
+    GameRewardResult request(
+            long claimId,
+            String walletAddress,
+            int amountTokens
+    );
+}
+```
+
+**`SessionRewardService`에 금액 인자를 더하지 않고 따로 둔다.** 이유는 셋이다.
+
+| | 세션 보상 | 게임 보상 |
+|---|---|---|
+| 컨트랙트 함수 | `claimSessionReward(주소, 세션, 쌍수)` | `claimGameReward(주소, 세트, 금액)` |
+| listener 경로 | `POST /ops/reward/session-claim` | `POST /ops/reward/game` |
+| 금액을 정하는 곳 | 컨트랙트(쌍당 2 T) | **오프체인.** 난이도별 2·5·9 T |
+
+그리고 한 서비스에 금액을 얹으면 기존 `SESSION_REWARD` 요청의 canonical payload 모양이 바뀐다. 이미 DB에 쌓인 요청의 해시가 전부 어긋나므로 그 길은 쓸 수 없다.
+
+**금액은 canonical payload에 들어간다.**
+
+```text
+GAME_REWARD|v1|{claimId}|{walletAddress}|{amountTokens}
+requestId = reward:game:{claimId}
+```
+
+빠뜨리면 같은 세트를 다른 금액으로 다시 요청해도 「이미 처리된 요청」으로 조용히 통과하고 처음 넣은 금액이 지급된다. 넣어 두면 그런 재요청이 `BlockchainIdempotencyConflictException`으로 드러난다.
+
+금액은 **정수 토큰**이다. listener가 `parseUnits(amount, 18)`로 wei 환산하므로 `GameRewardRequest.amount`는 10진 **문자열**이어야 한다 — 숫자로 보내면 `VALIDATION_ERROR`다. 상한은 세트당 1,000 T이며 자릿수를 잘못 넘긴 요청이 체인까지 가지 않게 막는 값이다.
+
+`claimId`는 `RewardClaimIdGenerator`(공용 `reward_claim_id_seq`)에서 받는다. 6.1의 근거가 그대로 적용된다 — 세션과 게임이 같은 숫자 키 공간을 쓴다.
+
+제출은 `GameRewardSubmissionService.submit(requestId)`이고 확정은 기존 영수증 폴링이 맡는다. `BlockchainReceiptService`가 이미 `GAME_REWARD`를 CrewToken 주소로 매핑하고 있어 따로 붙일 것이 없다.
+
+**게임 도메인은 여기 없다.** 세트·문항 테이블과 정답 판정은 범위 밖이고, 난이도에서 금액을 정하는 것도 부르는 쪽 몫이다. 이 절이 여는 것은 「금액을 받아 체인으로 보내는 창구」뿐이다.
+
 ### 8.3 App adapter
 
 ```java
@@ -354,8 +394,15 @@ modules/blockchain/src/main/java/.../blockchain/
     DefaultSessionRewardService.java
     SessionRewardSubmissionService.java
     SessionRewardResult.java
+    GameRewardPayload.java                   # 2026-09-21
+    GameRewardService.java                   # 2026-09-21
+    DefaultGameRewardService.java            # 2026-09-21
+    GameRewardSubmissionService.java         # 2026-09-21
+    GameRewardResult.java                    # 2026-09-21
+    GameRewardSubmission.java                # 2026-09-21
   client/
     SessionRewardRequest.java
+    GameRewardRequest.java                   # 2026-09-21
     ChainListenerClient.java                 # 메서드 추가
     RestChainListenerClient.java             # 경로 추가
   application/
@@ -446,4 +493,4 @@ modules/evaluation/src/main/java/.../
 | `tokenBalance` 실패 표현 | 기존 타입 호환을 위해 0 | nullable 또는 별도 `balanceStatus` 도입 |
 | `UNKNOWN` 자동 복구 | 재전송하지 않음 | listener requestId 멱등/조회 API 이후 재시도 |
 | 보상 상태 조회 API | 반복 `finish`에서 조회 | 별도 reward status endpoint 필요 여부 |
-| 게임 보상 | 범위 제외 | 게임 API 구현 시 같은 claim 시퀀스로 확장 |
+| 게임 보상 | **2026-09-21 구현.** `GameRewardService`가 금액을 받아 `/ops/reward/game`으로 제출한다(8.3) | 게임 세트 도메인과 난이도별 단가 표는 부르는 쪽에 있다 |

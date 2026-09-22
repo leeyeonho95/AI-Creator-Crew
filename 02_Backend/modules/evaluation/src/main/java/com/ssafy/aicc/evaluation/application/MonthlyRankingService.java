@@ -105,7 +105,7 @@ public class MonthlyRankingService {
 			items.add(new RankedMonthlyWork(
 					start + index + 1L,
 					row.artworkId(),
-					summary.mediumUrl(),
+					summary.thumbUrl(),
 					summary.width(),
 					summary.height(),
 					Math.toIntExact(row.ratingMilli() / MILLI_PER_POINT),
@@ -185,7 +185,7 @@ public class MonthlyRankingService {
 					row.matches(),
 					row.works(),
 					top == null ? null : top.artworkId(),
-					top == null ? null : top.mediumUrl()));
+					top == null ? null : top.thumbUrl()));
 		}
 
 		String nextCursor = null;
