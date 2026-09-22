@@ -13,14 +13,29 @@
  * 테두리 색만 살짝 바뀌면 토글이 먹었는지 모르고 다시 누르게 된다.
  */
 
+import { ASSET } from '@/shared/config/asset'
+
 interface CoachToggleProps {
   on: boolean
   onChange: (v: boolean) => void
 }
 
+/** 마스코트. **꺼져 있어도 눈에 띄게 하는 장치다** — 회색 테두리 알약 하나로는
+ *  있는 줄도 모르고 지나친다. 우리가 내세우는 차별점인데 그러면 아깝다.
+ *
+ *  ⚠️ `ASSET` 을 붙인다. 절대경로를 박으면 개발에서는 멀쩡하고 **배포에서만** 깨진다
+ *     (`shared/config/asset.ts`). */
+const MASCOT = `${ASSET}brand/mascot-painter-wave.webp`
+
 export function CoachToggle({ on, onChange }: CoachToggleProps) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex items-center gap-2.5">
+      <img
+        src={MASCOT}
+        alt=""
+        aria-hidden
+        className={['flex-none transition-all', on ? 'size-16' : 'size-12'].join(' ')}
+      />
       <button
         type="button"
         role="switch"
@@ -30,21 +45,22 @@ export function CoachToggle({ on, onChange }: CoachToggleProps) {
           'flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition',
           on
             ? 'border-accent bg-accent text-accent-fg'
-            : 'border-line-2 text-ink-2 hover:border-ink hover:text-ink',
+            : /* 꺼진 상태에도 빛 바탕을 깐다. 회색 테두리면 눈이 안 간다 */
+              'border-accent bg-accent-soft text-ink hover:opacity-90',
         ].join(' ')}
       >
         <span
           aria-hidden
           className={[
             'size-1.5 rounded-full transition',
-            on ? 'animate-pulse bg-accent-fg' : 'bg-line-2',
+            on ? 'animate-pulse bg-accent-fg' : 'bg-accent',
           ].join(' ')}
         />
         AI 가이드
         {on && <span className="text-xs opacity-80">켜짐</span>}
       </button>
 
-      <span className="text-xs text-mute">
+      <span className="ml-auto text-xs text-mute">
         {on ? '끄면 평소 스튜디오로 돌아갑니다' : '뭘 적을지 막막하면 켜보세요'}
       </span>
     </div>

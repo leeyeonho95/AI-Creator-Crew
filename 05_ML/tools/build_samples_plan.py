@@ -46,7 +46,9 @@ BASE = ("a cute 3d rendered chibi mascot character wearing a red beret, "
 # 화풍·구도가 흔들리면 조명 차이가 안 보인다. 네거티브로 묶어둔다
 NEGATIVE = "text, watermark, extra limbs, deformed, multiple characters, busy background"
 
-INIT = "../01_Frontend/public/brand/mascot-painter.png"
+# ⚠️ **확장자가 `.webp` 다.** 전에 `.png` 로 적어뒀는데 그런 파일이 없어서
+#    GPU 에서 돌리면 「파일 없음」으로 죽는다. 브랜드 이미지는 전부 webp 다
+INIT = "../01_Frontend/public/brand/mascot-painter.webp"
 
 
 def slug(text: str) -> str:

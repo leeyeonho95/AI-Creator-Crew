@@ -181,3 +181,19 @@ export interface Assembled {
 }
 
 export type PromptStyle = 'narrative' | 'keyword'
+
+/** `POST /coach/compose` — **대화형 스튜디오**의 한 턴.
+ *
+ *  가이드와 성격이 정반대다. 가이드는 빠진 것을 되묻지만 여기서는 **안 묻는다** —
+ *  사용자가 한 말을 그대로 그림으로 옮기기만 한다. 그래서 응답에 질문도 선택지도 없다.
+ *
+ *  ⚠️ **실패해도 200 이다.** 모델이 한국어를 뱉거나 빈 값을 주면 서버가
+ *     `prev_prompt` 를 그대로 돌려주고 `notes` 에 이유를 적는다. 대화 한 턴이
+ *     통째로 죽는 것보다 한 장 더 그리는 편이 낫다. Ollama 에 못 닿은 경우만 502 다.
+ */
+export interface Composed {
+  prompt: string
+  /** 버린 이유. **비어 있는 게 정상이다** — 차 있으면 물러섰다는 뜻이다 */
+  notes: string[]
+  meter?: unknown
+}

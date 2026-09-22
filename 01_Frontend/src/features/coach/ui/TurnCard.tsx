@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { ChosenAxis, CoachAxis, CoachOption } from '../api/schema'
+import { hasSample } from '../lib/optionSample'
+import { OptionSample } from './OptionSample'
 import type { Question } from '../model/useCoach'
 
 /* 한 턴 = 기준 몇 개를 한 카드에 펼친 것.
@@ -14,8 +16,19 @@ import type { Question } from '../model/useCoach'
  * 사전에 없는 표현이 사용자 머릿속에 있을 때 칩만 있으면 막힌다.
  * 직접 쓴 말은 서버가 「사전 밖이지만 방향은 있다」로 구제해 살려준다.
  *
- * 「검증됨」(✓)은 **사전에 있는 표현에만** 붙인다. 구제된 표현에 붙이면
- * 배지가 거짓말이 된다 — 검증 안 된 걸 검증됐다고 말하는 셈이다.
+ * **칩에는 한국어만 둔다.** 영어 표현과 「검증됨」(✓) 배지를 같이 얹었더니
+ * 칩마다 두 줄이 되어 고르는 일보다 읽는 일이 많아졌다. 영어는 끝에 완성된
+ * 프롬프트로 한 번에 보여주는 쪽이 눈에 더 남는다.
+ *
+ * ⚠️ **글자 크기를 키우지 않는다.** 한 턴에 기준 셋이 칩까지 들어가서, 한 단계만
+ *    올려도 카드가 화면을 넘어가 「다음」이 안 보인다. 강조가 필요하면 색으로 한다.
+ *
+ * ⚠️ **굵기를 함부로 바꾸지 않는다.** `@font-face` 에 `font-weight: 400` 이
+ *    박혀 있어서(`index.css`) **400이 아닌 굵기는 전부 대체 서체(`Gowun Batang`)로
+ *    넘어간다.** 즉 굵기를 건드리면 서체가 통째로 바뀐다.
+ *
+ *    칩 낱말의 `font-medium`(500)은 그래서 원래부터 Gowun Batang 이었다.
+ *    한번 빼봤더니 꾹꾹체로 바뀌어 화면이 딴 얼굴이 됐다 — 되돌렸다.
  */
 
 interface TurnCardProps {
@@ -31,6 +44,8 @@ interface TurnCardProps {
   /** @returns 입력칸을 닫아도 되는가. 되물어야 하면 열어 둔다 */
   onWrite: (name: string, text: string) => Promise<boolean>
   onNext: () => void
+  /** 앞 턴으로. **첫 턴이면 없다** */
+  onPrev?: () => void
   onFinish: () => void
 }
 
@@ -45,6 +60,7 @@ export function TurnCard({
   onSkip,
   onWrite,
   onNext,
+  onPrev,
   onFinish,
 }: TurnCardProps) {
   /* 「직접 적기」가 열린 기준. 한 번에 하나만 연다 — 여러 칸이 열려 있으면
@@ -83,14 +99,30 @@ export function TurnCard({
         const picked = chosen[axis.name]
         const skipped = Boolean(picked?.skipped)
         const extra = !picked?.entry && picked?.extra ? picked.extra : null
+        /* 보기 이미지가 붙는 축은 **칸을 맞춘다.** 낱말 길이대로 흐르게 두면
+           「접사」 칸과 「거대해 보이게」 칸이 두 배 차이가 나서, 나란히 놓인
+           그림들이 서로 다른 자리를 차지한 것처럼 보인다.
+           그림이 없는 축은 흐르는 쪽이 낫다 — 짧은 낱말에 빈자리가 안 생긴다 */
+        const shown = hasSample(axis.name)
 
         return (
           <div key={axis.name} className="mt-3 border-t border-line-2 pt-3">
-            <p className="text-sm text-ink">{q.text}</p>
-            {/* 왜 묻는지 한 줄. 이게 없으면 되묻기가 잔소리로 읽힌다 */}
-            {q.why && <p className="mt-0.5 text-xs text-mute">{q.why}</p>}
+            {/* **질문과 이유를 한 줄에 둔다.** 줄을 나누면 질문 사이 간격이 벌어져
+                한 턴이 화면을 넘어간다. 이유는 흐리게 옆에 붙여 곁말로 읽히게 한다 */}
+            <p className="text-sm leading-snug text-ink">
+              {q.text}
+              {q.why && <span className="ml-2 text-xs text-mute">{q.why}</span>}
+            </p>
 
-            <div className={['mt-2 flex flex-wrap gap-1.5', skipped ? 'opacity-40' : ''].join(' ')}>
+            {/* **낱말 길이대로 흐른다.** 칸을 억지로 맞추면 짧은 낱말에 빈자리가
+                생겨 무엇이 선택지인지 흐려진다. 줄바꿈은 흐르는 대로 둔다 */}
+            <div
+              className={[
+                'mt-2 gap-1.5',
+                shown ? 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]' : 'flex flex-wrap',
+                skipped ? 'opacity-40' : '',
+              ].join(' ')}
+            >
               {axis.options.map((o) => {
                 const on = picked?.entry?.ko === o.ko
                 return (
@@ -101,26 +133,26 @@ export function TurnCard({
                     disabled={busy}
                     onClick={() => onChoose(axis.name, o)}
                     className={[
-                      'flex flex-col items-start rounded-sm border px-2.5 py-1 text-left transition',
+                      /* 모서리 값을 직접 준다 — 프로젝트는 `--radius-*` 가 전부 0 이다 */
+                      'flex flex-col gap-1 overflow-hidden rounded-[6px] border px-2.5 py-1.5 transition',
+                      shown ? 'items-center text-center' : 'items-start text-left',
                       on
                         ? 'border-accent bg-accent-soft text-ink'
                         : 'border-line-2 text-ink hover:border-accent hover:bg-accent-soft',
                       'disabled:cursor-not-allowed disabled:opacity-40',
                     ].join(' ')}
                   >
-                    <span className="text-sm font-medium leading-tight">
-                      {o.ko}
-                      {o.verified && <span className="ml-1 text-xs text-accent">✓</span>}
-                    </span>
-                    {/* 영어 표현을 같이 보여준다 — 페인 2(영어가 어렵다)가
-                        코칭의 목적 중 하나라, 고르면서 표현이 눈에 익어야 한다 */}
-                    <span className="font-mono text-[10px] leading-tight text-mute">{o.term}</span>
+                    {shown && <OptionSample axis={axis.name} term={o.term} alt={o.ko} />}
+                    {/* **한국어만 둔다.** 영어와 「검증됨」(✓)을 같이 얹으면 칩마다
+                        두 줄이 되어 고르는 일보다 읽는 일이 많아진다. 영어는 끝의
+                        「만들어진 프롬프트」 카드에 완성된 문장으로 한 번에 보여준다 */}
+                    <span className="text-sm font-medium leading-tight">{o.ko}</span>
                   </button>
                 )
               })}
 
-              {/* 주제는 직접 적을 수 없다. 사전 밖 표현을 영어로 옮기는 길
-                  (`classify`)이 기준용이라 주제에는 안 맞는다 */}
+              {/* 「직접 적기」·「건너뛰기」는 **점선**이다. 고르는 것이 아니라
+                  고르기를 비껴가는 길이라, 실선 칩과 섞이면 선택지로 읽힌다 */}
               {axis.name !== 'subject' && (
                 <button
                   type="button"
@@ -130,7 +162,12 @@ export function TurnCard({
                     setWriting((cur) => (cur === axis.name ? null : axis.name))
                     setDraft('')
                   }}
-                  className="self-stretch rounded-sm px-2.5 py-1 text-sm text-mute underline underline-offset-4 disabled:opacity-40"
+                  className={[
+                    'rounded-[6px] border border-dashed px-2.5 py-1.5 text-sm transition disabled:opacity-40',
+                    writing === axis.name
+                      ? 'border-accent text-ink'
+                      : 'border-line-2 text-mute hover:border-ink-2 hover:text-ink-2',
+                  ].join(' ')}
                 >
                   직접 적기
                 </button>
@@ -142,8 +179,10 @@ export function TurnCard({
                 disabled={busy}
                 onClick={() => onSkip(axis.name)}
                 className={[
-                  'self-stretch rounded-sm px-2.5 py-1 text-sm underline underline-offset-4 disabled:opacity-40',
-                  skipped ? 'text-ink' : 'text-mute',
+                  'rounded-[6px] border border-dashed px-2.5 py-1.5 text-sm transition disabled:opacity-40',
+                  skipped
+                    ? 'border-accent bg-accent-soft text-ink'
+                    : 'border-line-2 text-mute hover:border-ink-2 hover:text-ink-2',
                 ].join(' ')}
               >
                 {/* 주제는 **비워둘 수 없다.** 「건너뛰기」로 보이면 비울 수 있는
@@ -188,6 +227,19 @@ export function TurnCard({
         >
           {last ? '프롬프트 만들기' : '다음'}
         </button>
+        {/* **앞 턴으로 돌아간다.** 「다음」을 누르면 그 카드가 사라져 돌아갈
+            길이 없었다 — 세 번째 턴에서 첫 턴의 화풍을 바꾸려면 처음부터
+            다시 해야 했다. 고른 것은 그대로 남아 있으니 바꿀 것만 바꾸면 된다 */}
+        {onPrev && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onPrev}
+            className="rounded-sm border border-line-2 px-3 py-1.5 text-sm text-ink-2 transition hover:border-ink hover:text-ink disabled:opacity-40"
+          >
+            이전
+          </button>
+        )}
         {/* **끝까지 답할 마음이 없는 사람을 붙잡아 두지 않는다.**
             남은 턴을 버리고 지금까지 고른 것으로 만든다 */}
         {!last && (

@@ -14,6 +14,7 @@ import type {
   Classify,
   CoachAxis,
   CoachOption,
+  Composed,
   Parsed,
   SubjectAsk,
   Taxonomy,
@@ -544,4 +545,44 @@ export async function assemble(axes: Record<string, unknown>): Promise<Assembled
     style,
     unslotted: [],
   }
+}
+
+/* ── 대화형 스튜디오 ──────────────────────────────────────
+ *
+ * **LLM 이 하는 일을 흉내만 낸다.** 진짜로 문장 안에 녹이려면 모델이 필요한데,
+ * 목의 목적은 「화면이 도는지」이지 「번역이 좋은지」가 아니다.
+ *
+ * 그래서 **녹이는 대신 이어 붙인다.** 실서버와 결과가 다르게 보이는 게 오히려 낫다 —
+ * 목을 보고 번역 품질을 판단하면 안 되기 때문이다 (`SOURCE_LABEL` 이 그래서 있다). */
+
+/** 몇 개는 진짜처럼 옮겨 준다. 화면에서 흐름을 볼 때 영어가 그럴듯해야 읽힌다 */
+const MOCK_EN: Record<string, string> = {
+  밝게: 'brightly lit',
+  어둡게: 'in dim light',
+  고양이: 'with a cat',
+  강아지: 'with a dog',
+  비: 'in the rain',
+  노을: 'at sunset',
+  골목: 'in an alley',
+  여자: 'a woman',
+  남자: 'a man',
+}
+
+export async function compose(
+  instructionKo: string,
+  prevPrompt = '',
+  _prevFacts: Record<string, unknown> | null = null,
+): Promise<Composed> {
+  await wait(500)
+
+  const hit = Object.keys(MOCK_EN).find((k) => instructionKo.includes(k))
+  const piece = hit ? MOCK_EN[hit]! : `[${instructionKo}]`
+
+  /* 첫 턴은 붙일 곳이 없다. 서버는 이때 순수 번역을 한다 */
+  if (!prevPrompt) {
+    return { prompt: `A photograph of ${piece}.`, notes: [] }
+  }
+
+  const base = prevPrompt.replace(/\.$/, '')
+  return { prompt: `${base}, ${piece}.`, notes: [] }
 }

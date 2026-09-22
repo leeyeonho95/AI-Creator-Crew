@@ -560,3 +560,109 @@ async def subject_with_count(ko: str, count_ko: str) -> Tuple[Optional[str], dic
     모순이 되고, **모델은 주어를 따른다** (D15).
     """
     return await _en_only(COUNT_SYS, "%s · %s" % (ko, count_ko))
+
+
+# ── 대화형 스튜디오 — 지시 합치기 ───────────────────────────
+#
+# AI 가이드와 **성격이 정반대다.** 가이드는 빠진 것을 되묻지만 여기서는 묻지 않는다.
+# 사용자가 한 말을 그대로 받아 그림으로 옮기는 일만 한다.
+#
+# 핵심은 **덧붙이지 않고 녹이는 것**이다. 「좀 더 밝게」를 뒤에 이으면
+#     A photograph of a woman at sunset, brighter.
+# 가 되는데, 모델이 앞뒤를 따로 읽어 「brighter」 가 어디에 걸리는지 모른다.
+#
+# **누적 프롬프트가 곧 대화 기억이다.** 서버는 이력을 갖지 않는다 —
+# 직전 프롬프트 한 줄에 지금까지 말한 것이 다 녹아 있다.
+#
+# ⚠️ **가이드의 막연어 정책을 여기로 가져오지 않는다.** 가이드는 「고화질로」를
+#    버리는데, 그건 *되묻기 대상이 아니라서*다. 여기서는 사용자가 직접 그렇게
+#    요구한 것이라 버리면 「내 말이 안 먹혔다」가 된다 — 우리가 풀려던 페인이
+#    바로 그것이다. 2026-09-22 실측에서 모델이 `high-quality` 를 넣었고,
+#    지침을 고친 쪽은 사람이다.
+
+COMPOSE_SYS = (
+    '너는 한국어 지시를 영어 이미지 프롬프트로 옮기는 번역기다.\n'
+    '**되묻지 않는다.** 무엇을 그릴지는 사용자가 정한다.\n\n'
+    '# 이전 프롬프트가 있을 때\n'
+    '지시를 **뒤에 붙이지 말고 문장 안에 녹인다.** 고칠 곳만 고치고 나머지는 그대로 둔다.\n'
+    '  이전: "A photograph of a woman walking in an alley at sunset."\n'
+    '  지시: 좀 더 밝게\n'
+    '  -> "A brightly lit photograph of a woman walking in an alley at sunset."\n\n'
+    '  이전: "A photograph of a woman walking in an alley at sunset."\n'
+    '  지시: 고양이도 한 마리\n'
+    '  -> "A photograph of a woman walking in an alley at sunset, with a cat beside her."\n\n'
+    '**사용자가 안 건드린 것은 바꾸지 않는다.** 밝기를 물었는데 골목이 거리가 되면 안 된다.\n\n'
+    '# 이전 프롬프트가 없을 때\n'
+    '지시를 영어 프롬프트로 옮기기만 한다.\n'
+    '  「노을 지는 골목을 걷는 여자」\n'
+    '  -> "A photograph of a woman walking in an alley at sunset."\n\n'
+    '# 지키는 것\n'
+    '- 영어만 쓴다. 한국어가 섞이면 버려진다\n'
+    '- 한 문장이나 두 문장. 길게 늘이지 않는다\n'
+    '- 없는 것을 지어내지 않는다. 화풍·조명을 안 말했으면 안 넣는다\n'
+    '- **사용자가 말한 것은 버리지 않는다.** 「고화질로」도 옮긴다\n'
+    '- 설명하지 않는다. 프롬프트만 낸다\n\n'
+    '# 출력\n'
+    '{"prompt":"A brightly lit photograph of a woman walking in an alley at sunset."}\n'
+    'JSON 만 출력한다.')
+
+#: 화면 입력 상한과 같다 (`PROMPT_MAX`). 모델이 늘어놓기 시작하면 여기서 끊는다
+COMPOSE_MAX = 800
+
+
+def verify_compose(out: dict, prev_prompt: str) -> Tuple[str, List[str]]:
+    """모델 출력을 코드로 거른다.
+
+    **실패해도 예외를 내지 않는다.** 대화 한 턴이 통째로 죽는 것보다,
+    이전 프롬프트로 한 장 더 그리는 편이 사용자에게 낫다. 첫 턴이라
+    이전 프롬프트마저 없으면 빈 문자열이 나가고 화면이 그때 막는다.
+
+    돌려주는 것은 (프롬프트, 버린 이유) 다 — 조용히 버리면 품질이 나빠져도 모른다.
+    """
+    notes: List[str] = []
+    p = (out or {}).get("prompt")
+
+    if not isinstance(p, str) or not p.strip():
+        notes.append("prompt 가 비었다 -> 이전 프롬프트 유지")
+        return prev_prompt, notes
+
+    p = " ".join(p.split())
+
+    # 한국어가 남으면 SDXL 이 그대로 토큰으로 먹고 그림이 망가진다
+    if HANGUL.search(p):
+        notes.append("영어가 아니다 -> 이전 프롬프트 유지")
+        return prev_prompt, notes
+
+    if len(p) > COMPOSE_MAX:
+        notes.append("%d자를 넘겼다 -> 잘랐다" % COMPOSE_MAX)
+        p = p[:COMPOSE_MAX].rstrip()
+
+    return p, notes
+
+
+async def compose(instruction_ko: str, prev_prompt: str = "",
+                  prev_facts: Optional[dict] = None) -> Tuple[str, List[str], dict]:
+    """지시를 이전 프롬프트에 녹여 새 프롬프트 하나를 만든다.
+
+    `prev_facts` 는 **직전 그림에서 읽어낸 사실**이다 (밝기·대상·구도).
+    지금은 화면이 늘 `None` 을 보낸다 — VLM 판독은 다음 단계다. 필드를 미리
+    열어두면 켤 때 ML·BE·FE 계약을 다시 안 건드린다.
+
+    ⚠️ **compose 는 `qwen2.5` 로 둔다.** VLM(`qwen2.5vl`)이 겸할 수 있지만 2초쯤
+       느리다. 4스텝짜리 「빠른 모드」는 생성이 2초라, 그러면 글자 옮기는 시간이
+       그림 그리는 시간보다 길어진다.
+    """
+    prev_prompt = (prev_prompt or "").strip()
+
+    lines = []
+    if prev_prompt:
+        lines.append("이전 프롬프트: %s" % prev_prompt)
+    if prev_facts:
+        # 모델이 쓴 문장이 아니라 **구조화된 값**만 넣는다. 지어낸 말이 섞이면
+        # 프롬프트가 오염되는데, 문장으로 받으면 무엇이 지어낸 것인지 못 가른다
+        lines.append("직전 그림에서 읽은 것: %s" % json.dumps(prev_facts, ensure_ascii=False))
+    lines.append("지시: %s" % instruction_ko.strip())
+
+    out, meter = await ollama_json(COMPOSE_SYS, "\n".join(lines))
+    prompt, notes = verify_compose(out, prev_prompt)
+    return prompt, notes, meter

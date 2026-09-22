@@ -9,8 +9,8 @@ import { useGenerate } from '@/features/studio/model/useGenerate'
 import { StudioGate, useStudioLeave } from '@/features/studio/ui/StudioGate'
 import { ModelSelect } from '@/features/studio/ui/ModelSelect'
 import { AspectPicker } from '@/features/studio/ui/AspectPicker'
-import { PromptBar } from '@/features/studio/ui/PromptBar'
-import { Canvas } from '@/features/studio/ui/Canvas'
+import { ChatStage } from '@/features/imagechat/ui/ChatStage'
+import { useImageChat } from '@/features/imagechat/model/useImageChat'
 import { CoachToggle } from '@/features/coach/ui/CoachToggle'
 import { CoachPanel } from '@/features/coach/ui/CoachPanel'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
@@ -64,7 +64,6 @@ function fakeShot(n: number) {
   return { workId: `fake-${n}`, url: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` }
 }
 
-const PROMPT_MAX = 800
 const ASPECTS: Aspect[] = ['1:1', '4:5', '3:2', '16:9', '9:16']
 const RESOLUTIONS: Resolution[] = [1024, 1536, 2048]
 
@@ -132,7 +131,6 @@ export default function StudioCreatePage() {
   const after = balance === null ? null : balance - price
 
   const busy = gen.phase !== 'idle' && gen.phase !== 'done' && gen.phase !== 'failed'
-  const empty = prompt.trim().length === 0
   /* 빈칸이 보이는데 「입력해주세요」를 띄우는 건 잔소리다. 버튼만 잠근다.
      이유를 말해야 하는 건 화면을 봐도 모르는 것이다.
 
@@ -157,14 +155,13 @@ export default function StudioCreatePage() {
       ? '지갑을 연결하면 잔액이 보입니다'
       : null
 
-  /** 생성을 건다. **무엇으로 만들었는지 같이 기억한다** — 재생성이 그걸 쓴다 */
-  const start = useCallback(
-    (input: GenerateInput) => {
-      setLastInput(input)
-      void gen.run(input)
-    },
-    [gen],
-  )
+  /* 대화형 스튜디오. **캔버스 자리를 이것이 쓴다.**
+   *
+   * 레일에서 고른 값(모델·비율·해상도·빼고 싶은 것)을 그대로 넘긴다 —
+   * 대화는 「무엇을 그릴지」만 정하고 「어떻게 그릴지」는 레일이 정한다.
+   *
+   * 모델을 못 골랐으면 `null` 을 준다. 그러면 보내기가 잠긴다 */
+  const chat = useImageChat(gen, model ? { modelId: model.id, negative, aspect, resolution } : null)
 
   /* 남은 장수를 한 장씩 꺼낸다. **앞 장이 끝나야** 다음이 나간다.
      `run` 이 첫 await 전에 `phase` 를 바꾸므로 같은 렌더에서 두 번 나가지 않는다.
@@ -177,13 +174,18 @@ export default function StudioCreatePage() {
   }, [remaining, gen, lastInput])
 
   /* 나온 그림을 배치에 담는다. **같은 결과를 두 번 담지 않는다** —
-     배치를 새로 시작한 순간에는 아직 직전 결과가 `done` 으로 남아 있다 */
+     배치를 새로 시작한 순간에는 아직 직전 결과가 `done` 으로 남아 있다.
+
+     ⚠️ **가이드가 켜져 있을 때만 담는다.** `shots` 는 가이드의 「고쳐가기」가
+        보는 목록인데, 대화형 스튜디오도 같은 `gen` 을 쓰기 때문에 이 조건이
+        없으면 대화로 만든 그림이 거기 섞여 든다 */
   useEffect(() => {
+    if (!coachOn) return
     const r = gen.result
     if (gen.phase !== 'done' || !r || collected.current === r) return
     collected.current = r
     setShots((prev) => [...prev, { workId: r.workId, url: r.mediumUrl }])
-  }, [gen.phase, gen.result])
+  }, [coachOn, gen.phase, gen.result])
 
   /** 이 문장으로 `n` 장을 **한 장씩** 만든다. 가이드가 부른다 */
   const startBatch = useCallback(
@@ -353,38 +355,22 @@ export default function StudioCreatePage() {
                 onFinish={() => setCoachOn(false)}
               />
             ) : (
-              <Canvas
-                phase={gen.phase}
-                label={gen.label}
-                progress={gen.progress}
-                etaSec={gen.etaSec}
-                error={gen.error}
-                result={gen.result}
-                onRetry={gen.reset}
-                onPublish={() => {
-                  if (!gen.result) return
+              /* **캔버스가 있던 자리다.** 마지막 한 장 대신 대화가 쌓인다 —
+                 입력창도 이 상자 안에 들어 있어서 프롬프트 바가 따로 없다.
+                 계약은 `docs/studio-chat-api.md` */
+              <ChatStage
+                chat={chat}
+                /* 우회 중에는 모델·잔액이 필요 없다 */
+                blockedReason={FAKE_GEN ? null : blocked}
+                onPublish={(workId) => {
                   /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
-                   거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
-                  navigate(`${PATH.UPLOAD}?work=${gen.result.workId}`)
+                     거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
+                  navigate(`${PATH.UPLOAD}?work=${workId}`)
                 }}
               />
             )}
 
             <CoachToggle on={coachOn} onChange={setCoachOn} />
-
-            <PromptBar
-              value={prompt}
-              max={PROMPT_MAX}
-              disabled={empty || busy}
-              /* 우회 중에는 모델·잔액이 필요 없다 */
-              blockedReason={FAKE_GEN ? null : blocked}
-              placeholder="비 온 뒤 골목, 네온 반사광, 35mm"
-              onChange={setPrompt}
-              onSubmit={() => {
-                if (!model) return
-                start({ modelId: model.id, prompt, negative, aspect, resolution })
-              }}
-            />
 
             {/* 지갑은 여기서 처음 필요해진다. 가입 때가 아니다 */}
             <WalletNotice wallet={gen.wallet} />
