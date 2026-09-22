@@ -159,6 +159,24 @@ class ProfileImageApiTests {
 				.andExpect(jsonPath("$.data.profileImage").isString());
 	}
 
+	/**
+	 * <b>세션 응답이 사진을 실어야 한다.</b> 네브바 아바타가 거기서 온다 — 칸이 없어서
+	 * 동그라미가 늘 비어 있었다.
+	 */
+	@Test
+	void carriesThePictureInTheSessionResponse() throws Exception {
+		mockMvc.perform(get("/api/users/me").with(authentication(actor(userId))))
+				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasKey("profileImage")))
+				.andExpect(jsonPath("$.data.profileImage").value(org.hamcrest.Matchers.nullValue()));
+
+		mockMvc.perform(multipart(PATH).file(image(256, 256))
+				.with(authentication(actor(userId))).with(csrf()));
+
+		mockMvc.perform(get("/api/users/me").with(authentication(actor(userId))))
+				.andExpect(jsonPath("$.data.profileImage",
+						org.hamcrest.Matchers.startsWith("https://signed.example/avatars/" + userId + "/")));
+	}
+
 	@Test
 	void requiresAuthentication() throws Exception {
 		mockMvc.perform(multipart(PATH).file(image(256, 256)).with(csrf()))

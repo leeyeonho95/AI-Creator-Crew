@@ -79,7 +79,8 @@ public class UserController {
 	@GetMapping("/me")
 	public ApiResponse<CurrentUserResponse> me(@AuthenticationPrincipal TokenSubject subject) {
 		return ApiResponse.of(CurrentUserResponse.from(
-				currentUserQueryService.findActiveUser(subject.userId())));
+				currentUserQueryService.findActiveUser(subject.userId()),
+				profileImageService.urlOf(subject.userId())));
 	}
 
 	/**
@@ -174,7 +175,8 @@ public class UserController {
 			@Valid @RequestBody UpdateNicknameRequest request
 	) {
 		return ApiResponse.of(CurrentUserResponse.from(
-				nicknameService.update(subject.userId(), request.nickname())));
+				nicknameService.update(subject.userId(), request.nickname()),
+				profileImageService.urlOf(subject.userId())));
 	}
 
 	@Operation(summary = "내 지갑 연결")

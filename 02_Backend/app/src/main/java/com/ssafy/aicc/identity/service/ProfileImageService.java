@@ -75,6 +75,21 @@ public class ProfileImageService {
 	}
 
 	/**
+	 * 이 사람 사진의 화면용 주소. 없으면 null.
+	 *
+	 * <p><b>세션 응답(`/api/users/me`)이 이걸 쓴다.</b> 네브바 아바타가 거기서 오는데 그 응답에
+	 * 칸이 없어서 <b>동그라미가 늘 비어 있었다.</b>
+	 *
+	 * <p>{@code CurrentUserResult} 에 얹지 않는 이유는 {@code profile_image} 가 JPA 엔티티에
+	 * 매핑돼 있지 않기 때문이다 — V16 이 더한 열 개를 매핑하면 identity 도메인이 화면 설정으로
+	 * 부푼다는 결정이 있었고({@code MySettingsQuery} 주석), 그 결정을 뒤집을 만한 일이 아니다.
+	 */
+	@Transactional(readOnly = true)
+	public String urlOf(long userId) {
+		return settingsService.imageUrlOf(settingsQuery.find(userId).profileImage());
+	}
+
+	/**
 	 * {@code avatars/{userId}/{uuid}.{ext}}.
 	 *
 	 * <p>사용자 번호를 앞에 두면 나중에 한 사람 것만 지우거나 세기 좋다. 파일 이름은 uuid 다 —
