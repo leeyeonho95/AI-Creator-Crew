@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api/client'
-import { meQueryKey } from '@/features/account/model/session'
+import { balanceQueryKey } from '@/features/wallet/api/balance'
 import {
   useWallet,
   TokenAddressMissingError,
@@ -9,7 +9,7 @@ import {
   type Wallet,
 } from '@/features/wallet/model/useWallet'
 import { pollJob, settleGenerate, startGenerate, type GenerateInput } from '../api/mutations'
-import type { GenerateJob } from '@/shared/api/schema'
+import type { GenerateJob, TokenBalance } from '@/shared/api/schema'
 
 /* 생성 한 판.
  *
@@ -103,8 +103,12 @@ export function useGenerate(): GenerateState {
         // 3. 홀드. 서버가 잡은 금액과 잔액을 받는다 — 프론트가 빼지 않는다
         setPhase('holding')
         const ack = await startGenerate(input)
-        qc.setQueryData(meQueryKey, (prev: unknown) =>
-          prev && typeof prev === 'object' ? { ...prev, tokenBalance: ack.balanceAfterHold } : prev,
+        /* 서버가 잡은 금액과 남은 잔액을 바로 반영한다. 다시 물어보면 체인을 한 번 더
+           읽는데, 방금 서버가 계산해 준 값이 더 정확하다 — 홀드는 DB 에 있고 체인에 없다 */
+        qc.setQueryData(balanceQueryKey, (prev: TokenBalance | undefined) =>
+          prev
+            ? { ...prev, available: ack.balanceAfterHold, held: prev.held + ack.holdAmount }
+            : prev,
         )
 
         // 4. 폴링
@@ -152,11 +156,14 @@ export function useGenerate(): GenerateState {
         setResult(done)
         setPhase('done')
         void qc.invalidateQueries({ queryKey: ['studio', 'creations'] })
-        void qc.invalidateQueries({ queryKey: meQueryKey })
+        // 소각까지 끝났다. 낙관적으로 고쳐둔 값 대신 체인의 진짜 잔액을 다시 받는다
+        void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
         setPhase('failed')
         setError(messageOf(e))
-        void qc.invalidateQueries({ queryKey: meQueryKey })
+        /* 실패 지점에 따라 홀드가 남아 있을 수도, 리퍼가 이미 풀었을 수도 있다.
+           어느 쪽인지 화면이 알 방법이 없으므로 서버에 다시 묻는다 */
+        void qc.invalidateQueries({ queryKey: balanceQueryKey })
       }
     },
     [wallet, qc],

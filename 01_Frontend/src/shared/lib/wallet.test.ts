@@ -24,6 +24,7 @@ import {
   METAMASK_DOWNLOAD_URL,
   WalletNotFoundError,
   WalletRejectedError,
+  WalletRequestPendingError,
 } from './wallet'
 
 const RPC_URL = 'https://rpc.ssafy-blockchain.com'
@@ -301,9 +302,31 @@ describe('설치 감지와 계정 연결', () => {
     await expect(requestAccounts()).rejects.toThrow(WalletRejectedError)
   })
 
-  it('4001이 아닌 에러는 그대로 던진다 — 취소와 실패를 뭉개지 않는다', async () => {
+  it('아는 코드가 아니면 그대로 던진다 — 취소와 실패를 뭉개지 않는다', async () => {
+    requestMock.mockRejectedValue({ code: -32603, message: 'Internal error' })
+    await expect(requestAccounts()).rejects.toMatchObject({ code: -32603 })
+  })
+
+  it('이미 대기 중이면(-32002) WalletRequestPendingError다 — 실패가 아니다', async () => {
     requestMock.mockRejectedValue({ code: -32002, message: 'Already processing' })
-    await expect(requestAccounts()).rejects.toMatchObject({ code: -32002 })
+    await expect(requestAccounts()).rejects.toThrow(WalletRequestPendingError)
+  })
+
+  /* 네브바 Nudge 와 화면 안의 버튼이 같이 떠 있는 자리가 있다. 둘이 각자
+     요청하면 뒤엣것이 -32002 로 튕기면서, 앞엣것이 띄운 창이 멀쩡한데도
+     화면에는 실패가 뜬다. 합쳐서 창을 하나만 띄운다 */
+  it('동시에 불러도 지갑 창은 한 번만 뜬다', async () => {
+    requestMock.mockResolvedValue(['0xAbC0000000000000000000000000000000000001'])
+    const [a, b] = await Promise.all([requestAccounts(), requestAccounts()])
+    expect(requestMock).toHaveBeenCalledTimes(1)
+    expect(a).toBe(b)
+  })
+
+  it('끝나면 다음 호출은 다시 묻는다 — 한 번 쓰고 버리는 자물쇠가 아니다', async () => {
+    requestMock.mockResolvedValue(['0xAbC0000000000000000000000000000000000001'])
+    await requestAccounts()
+    await requestAccounts()
+    expect(requestMock).toHaveBeenCalledTimes(2)
   })
 
   it('getConnectedAddress는 팝업 없는 eth_accounts를 쓴다', async () => {

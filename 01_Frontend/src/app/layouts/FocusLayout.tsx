@@ -31,7 +31,7 @@ export function FocusLayout() {
           title="나가기 — 갤러리로"
         >
           <img
-            src={`${ASSET}brand/arkk-logo.gif`}
+            src={`${ASSET}brand/arkk-logo.webp`}
             alt="아크크 — 나가기"
             width={692}
             height={322}

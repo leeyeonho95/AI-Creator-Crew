@@ -105,6 +105,26 @@ def test_vocabulary_carries_axis_rules():
     assert v["moderation"]["editable"] is False
 
 
+def test_every_vocabulary_entry_carries_a_sub_list():
+    """**하위 항목에도 `sub` 키가 있어야 한다. 비어 있어도 있어야 한다.**
+
+    BE 의 AiVocabularySyncService 가 모든 항목에서 sub 를 찾고, 하나라도
+    없으면 "sub list must be present" 로 어휘 동기화 전체를 중단한다.
+    중단되면 Tag 표에 subject·mood 가 한 줄도 안 들어가고, 분석은 200 을
+    받고도 "unknown AI tag: subject-6" 로 전부 실패한다.
+
+    2026-09-21 dev 에서 실제로 그랬다. 부모에만 sub 를 실어 보내고 자식에는
+    빼먹었는데, style 축은 자식이 없어서 끝까지 증상이 안 보였다."""
+    v = c.get("/vocabulary").json()
+    for ax in v["axes"]:
+        for e in ax["entries"]:
+            assert "sub" in e, "%s 에 sub 가 없다" % e["code"]
+            for child in e["sub"]:
+                assert "sub" in child, "%s 에 sub 가 없다" % child["code"]
+                assert child["sub"] == [], "하위의 하위는 지원하지 않는다"
+                assert child["code"].startswith(e["code"] + "-"),                     "하위 코드는 부모 코드로 시작해야 한다: %s" % child["code"]
+
+
 # ── 응답 ─────────────────────────────────────────────────────
 def test_analyze_response_follows_rules():
     o = c.post("/analyze", files={"file": ("x.png", PNG, "image/png")}).json()

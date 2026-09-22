@@ -28,9 +28,11 @@ public class CurrentUserQueryService {
 		return new CurrentUserResult(
 				user.getId(),
 				user.getNickname(),
+				user.handleOrDefault(),
 				user.getRole(),
 				user.getStatus(),
 				user.getWalletAddress()
 		);
 	}
+
 }

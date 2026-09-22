@@ -858,22 +858,33 @@ function computeCreatorRank(styleId: string | null) {
 
 /* ── 월별 랭킹 ───────────────────────────────────────────────
  *
- * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은 표다.
+ * 누적과 **세는 값이 다르다.** 누적은 평생 레이팅이고 월별은 **그 달 경기만으로
+ * 전원 1000 부터 다시 계산한 Elo** 다.
  *
- * **누적 조건(20경기)을 안 건다.** 이 달에 나온 적이 있으면 센다 — 월별을
- * 따로 만든 이유가 「이번 달에 잘한 사람」을 뽑는 것이라, 누적 문턱을 그대로
- * 가져오면 누적 랭킹을 한 번 더 그리는 것밖에 안 된다.
+ * ⚠ **표 수 기준이었다가 뒤집혔다 (2026-09-18).** 표 수는 `승률 × 경기 수` 라
+ *   많이 나온 작품이 이긴다. 정렬 규칙이 체인의 `rankingHash` 에 봉인돼 있어
+ *   사실상 못 바꾼다 — 목이 다른 순서를 내면 목만 틀린 것이다.
  *
- * 목에서는 작품 번호로 만들어낸다. **레이팅 순서와 일부러 어긋나게 둔다** —
- * 두 랭킹이 같은 순서로 나오면 화면을 둘로 나눈 의미가 화면에서 안 보인다.
+ *     정렬      그 달 Elo 내림차순 → 같으면 workId 오름차순
+ *     최소 경기  그 달 20회 이상 (이걸 안 걸면 순위가 체인과 어긋난다)
+ *
+ * 목에는 시즌별 경기 로그가 없다. 그래서 그 달 Elo 를 **작품 번호로 지어낸다** —
+ * 1000 언저리에서 흩어지게 만들고 누적 레이팅과 일부러 어긋나게 둔다. 두
+ * 랭킹이 같은 순서로 나오면 화면을 둘로 나눈 의미가 안 보인다.
  */
 
-/** 이 달의 성적 한 벌. 경기 6~45, 승률 25~79% */
+/** 이 달의 성적 한 벌.
+ *
+ *  `rating` 은 그 달 Elo(1000 에서 출발해 흩어진 값), `matches` 6~45,
+ *  `votes` 는 승률 25~79% 로 환산한 값이다. 셋 다 지어낸 값이다. */
 export function monthlyOf(workId: string) {
   const n = Number(workId)
   const matches = ((n * 13) % 40) + 6
   const votes = Math.round(matches * (0.25 + ((n * 7) % 55) / 100))
-  return { matches, votes }
+  /* 1000 을 가운데 두고 ±420 으로 흩는다. 누적 레이팅과 다른 씨앗을 써서
+     두 랭킹의 순서가 겹치지 않게 한다 */
+  const rating = 1000 + (((n * 37) % 841) - 420)
+  return { matches, votes, rating }
 }
 
 /** 집계 월. 목이라 오늘이 속한 달이고, 그래서 늘 진행 중이다 */
@@ -883,42 +894,82 @@ export function currentMonth() {
   return { month, ongoing: true }
 }
 
+/** 월별 랭킹에 오르는 최소 경기. 누적과 같은 20 이고, 체인이 그 값으로 봉인돼 있다 */
+export const MONTHLY_THRESHOLD = RANKING_THRESHOLD
+
+/** 그 달에 한 번이라도 겨룬 작품 수. 서버의 `entered` 와 같은 값이다 —
+ *  「겨룬 적이 없다」와 「20경기를 못 채웠다」를 화면이 갈라 말하려면 필요하다 */
+export function monthlyEntered(styleId: string | null) {
+  return (styleId ? WORKS.filter((w) => w.styleId === styleId) : WORKS).length
+}
+
 export function rankMonthlyWorks(styleId: string | null) {
   const pool = styleId ? WORKS.filter((w) => w.styleId === styleId) : WORKS
   return pool
     .map((w) => ({ work: w, ...monthlyOf(w.workId) }))
-    .sort((a, b) => b.votes - a.votes || b.matches - a.matches)
+    .filter((r) => r.matches >= MONTHLY_THRESHOLD)
+    .sort((a, b) => b.rating - a.rating || Number(a.work.workId) - Number(b.work.workId))
 }
+
+/* 월별 창작자 점수.
+ *
+ * **서버(`MonthlyCreatorScorer`)와 같은 식이다.** 다르면 목만 틀린 것이다.
+ *
+ *     score = (그 달 20경기↑ 작품의 상위 3작 Elo, 모자란 자리는 1000) / 3
+ *     자격  = 20경기↑ 작품 1개 이상
+ *
+ * ⚠ **빈 자리를 1000 으로 채우는 게 핵심이다.** 그냥 있는 것만 평균 내면
+ *   한 작품 1300 인 사람이 세 작품 1150 인 사람을 이긴다. 1000 은 Elo
+ *   출발점이라 「아직 근거 없음」이라는 뜻이 된다.
+ *
+ *     한 작품 1300  ->  (1300 + 1000 + 1000) / 3 = 1100
+ *     세 작품 1150  ->  (1150 + 1150 + 1150) / 3 = 1150   이쪽이 이긴다
+ *
+ * ⚠ 누적 창작자 랭킹은 「3작 미만 제외」인데 월별은 그걸 못 쓴다. 한 달 안에
+ *   20경기짜리를 셋 채운 사람이 스타일마다 두셋뿐이라 목록이 성립을 안 한다.
+ */
+const MONTHLY_BASE_RATING = 1000
+const MONTHLY_TOP_N = 3
 
 export function rankMonthlyCreators(styleId: string | null) {
   const map = new Map<
     string,
-    { nickname: string; votes: number; matches: number; works: number; top: (typeof WORKS)[number] }
+    {
+      nickname: string
+      votes: number
+      matches: number
+      works: number
+      ratings: number[]
+      top: (typeof WORKS)[number]
+    }
   >()
 
-  for (const { work, votes, matches } of rankMonthlyWorks(styleId)) {
+  for (const { work, votes, matches, rating } of rankMonthlyWorks(styleId)) {
     const { handle, nickname } = creatorOfWork(work.workId)
     const cur = map.get(handle)
     if (!cur) {
-      map.set(handle, {
-        nickname,
-        votes,
-        matches,
-        works: 1,
-        // 목록이 표 순으로 정렬돼 있으므로 처음 만난 것이 그 달 최고작이다
-        top: work,
-      })
+      // 목록이 레이팅 순이므로 처음 만난 것이 그 달 최고작이다
+      map.set(handle, { nickname, votes, matches, works: 1, ratings: [rating], top: work })
       continue
     }
     cur.votes += votes
     cur.matches += matches
     cur.works += 1
+    cur.ratings.push(rating)
+  }
+
+  const scoreOf = (ratings: number[]) => {
+    const top = [...ratings].sort((a, b) => b - a).slice(0, MONTHLY_TOP_N)
+    while (top.length < MONTHLY_TOP_N) top.push(MONTHLY_BASE_RATING)
+    // 서버가 정수 나눗셈(0 방향 절단)이다. 소수가 남으면 커서 페이징이 어긋난다
+    return Math.trunc(top.reduce((a, b) => a + b, 0) / MONTHLY_TOP_N)
   }
 
   return [...map]
     .map(([handle, v]) => ({
       handle,
       nickname: v.nickname,
+      score: scoreOf(v.ratings),
       votes: v.votes,
       matches: v.matches,
       works: v.works,
@@ -926,7 +977,7 @@ export function rankMonthlyCreators(styleId: string | null) {
       topWorkId: v.top.workId,
       topThumbUrl: v.top.thumbUrl,
     }))
-    .sort((a, b) => b.votes - a.votes || b.matches - a.matches)
+    .sort((a, b) => b.score - a.score || a.handle.localeCompare(b.handle))
 }
 
 /** 골드 이상 티어를 가진 스타일 개수로 센다. 동점이면 점수 합이 큰 쪽.

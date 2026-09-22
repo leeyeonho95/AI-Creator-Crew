@@ -336,6 +336,36 @@ export class WalletRejectedError extends Error {
   }
 }
 
+/* EIP-1474 규정 코드. **이미 대기 중인 요청이 있다**는 뜻이다.
+ *
+ * MetaMask 는 origin 당 `wallet_requestPermissions` 를 하나만 받는다. 창이 떠 있는
+ * 동안 또 부르면 이 코드로 즉시 거절한다.
+ *
+ * **실패가 아니다.** 사용자가 아직 답을 안 했을 뿐이고, 그 창에서 승인하면 연결된다.
+ * 그래서 「실패했습니다」로 뭉개면 안 된다 — 창은 눈앞에 떠 있는데 실패했다고 하니
+ * 사용자는 창을 닫아 버린다.
+ *
+ * ⚠ **새로고침해도 안 풀린다.** 그 요청을 처리해야 풀린다. 그래서 문구가
+ *   「다시 시도하세요」가 아니라 「확장 아이콘을 눌러 마저 진행하세요」여야 한다. */
+const REQUEST_ALREADY_PENDING_ERROR_CODE = -32002
+
+/** 이미 뜬 지갑 창을 가리킨다. 취소도 실패도 아니라 **대기**다. */
+export class WalletRequestPendingError extends Error {
+  constructor() {
+    super('지갑 창이 이미 열려 있습니다.')
+    this.name = 'WalletRequestPendingError'
+  }
+}
+
+export function isRequestAlreadyPendingError(error: unknown): error is ProviderRpcError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as ProviderRpcError).code === REQUEST_ALREADY_PENDING_ERROR_CODE
+  )
+}
+
 /** EIP-3085/3326 규정 에러코드. 지갑에 그 체인이 아직 추가되지 않았을 때 지갑이 돌려준다. */
 const CHAIN_NOT_ADDED_ERROR_CODE = 4902
 
@@ -461,6 +491,30 @@ export function isWalletInstalled(): boolean {
  * 페이지 진입만으로 부르면 MetaMask 가 스팸으로 취급해 이후 요청을 무시한다.
  */
 export async function requestAccounts(): Promise<Address> {
+  /* **동시에 터진 요청을 하나로 합친다.**
+   *
+   * `useWalletConnection` 을 쓰는 데가 넷이고(네브바 Nudge · 지갑 화면 ·
+   * 스튜디오 게이트 · WalletRequired) 각자 자기 `busy` 를 들고 있다. 네브바
+   * Nudge 는 모든 서비스 페이지에 떠 있어서, 지갑 화면에는 연결 버튼이 둘이다.
+   * 한쪽을 눌러도 다른 쪽은 안 잠긴다.
+   *
+   * 그 상태로 둘이 부르면 **뒤엣것이 -32002 로 즉시 튕기고**, 앞엣것이 띄운
+   * 창은 멀쩡히 떠 있는데 화면에는 「지갑 연결에 실패했습니다」가 뜬다.
+   *
+   * 여기서 합치면 두 번째 호출은 새 요청을 만들지 않고 **같은 약속을 기다린다.**
+   * 승인 한 번이면 둘 다 같은 주소를 받는다.
+   *
+   * `shared/api/client.ts` 의 `refreshOnce()` 와 같은 꼴이다. */
+  pending ??= ask().finally(() => {
+    pending = null
+  })
+  return pending
+}
+
+/** 진행 중인 연결 요청. 컴포넌트 밖에 둔다 — 훅 인스턴스마다 세면 뚫린다 */
+let pending: Promise<Address> | null = null
+
+async function ask(): Promise<Address> {
   const provider = getProvider()
   try {
     const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as Address[]
@@ -469,6 +523,9 @@ export async function requestAccounts(): Promise<Address> {
     return first
   } catch (error) {
     if (isUserRejectedError(error)) throw new WalletRejectedError()
+    /* 우리가 합치기 전에 남은 요청일 수 있다 — 지난 방문에서 창을 닫아 두면
+       MetaMask 는 그 요청을 들고 있고, 새로고침해도 사라지지 않는다 */
+    if (isRequestAlreadyPendingError(error)) throw new WalletRequestPendingError()
     throw error
   }
 }

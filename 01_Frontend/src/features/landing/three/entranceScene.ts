@@ -24,10 +24,10 @@ export function mountEntranceScene(host: HTMLElement, onReady: () => void, onErr
   scene.className = 'entrance-transition-scene'
   scene.style.visibility = 'hidden'
 
-  const logo = image('entrance-transition-logo', `${ASSET}brand/arkk-logo.gif`)
+  const logo = image('entrance-transition-logo', `${ASSET}brand/arkk-logo.webp`)
   const carpet = document.createElement('div')
   carpet.className = 'entrance-transition-carpet'
-  const door = image('entrance-transition-door', `${ASSET}brand/door-3d.png`)
+  const door = image('entrance-transition-door', `${ASSET}brand/door-3d.webp`)
   const doorGlow = document.createElement('div')
   doorGlow.className = 'entrance-transition-door-glow'
 
@@ -35,19 +35,19 @@ export function mountEntranceScene(host: HTMLElement, onReady: () => void, onErr
   mascot.className = 'entrance-transition-mascot'
   const frontLeft = image(
     'entrance-transition-mascot-frame',
-    `${ASSET}brand/entrance-mascot-front-left.png`,
+    `${ASSET}brand/entrance-mascot-front-left.webp`,
   )
   const frontRight = image(
     'entrance-transition-mascot-frame',
-    `${ASSET}brand/entrance-mascot-front-right.png`,
+    `${ASSET}brand/entrance-mascot-front-right.webp`,
   )
   const backLeft = image(
     'entrance-transition-mascot-frame',
-    `${ASSET}brand/entrance-mascot-back-left.png`,
+    `${ASSET}brand/entrance-mascot-back-left.webp`,
   )
   const backRight = image(
     'entrance-transition-mascot-frame',
-    `${ASSET}brand/entrance-mascot-back-right.png`,
+    `${ASSET}brand/entrance-mascot-back-right.webp`,
   )
   mascot.append(frontLeft, frontRight, backLeft, backRight)
 

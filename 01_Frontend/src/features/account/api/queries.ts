@@ -20,11 +20,11 @@ export function useMyProfile() {
 }
 
 /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
-export function usePublicProfile(handle: string | undefined) {
+export function usePublicProfile(userId: string | undefined) {
   return useQuery({
-    queryKey: ['users', handle],
-    queryFn: () => request(`/users/${handle}`, PublicProfileSchema),
-    enabled: handle !== undefined,
+    queryKey: ['users', userId],
+    queryFn: () => request(`/users/${userId}`, PublicProfileSchema),
+    enabled: userId !== undefined,
   })
 }
 

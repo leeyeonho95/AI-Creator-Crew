@@ -88,6 +88,20 @@ aicc:
       sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
       sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
       initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
+  # AI 가이드 프록시(`docs/coaching-api.md`). 위 ai(태깅)와 같은 서버를 부르지만 설정은 가른다 —
+  # 태깅을 끈 채로 가이드만 쓰는 상태가 있다.
+  #
+  # 전부 기본값이 있으므로 compose 가 따로 줄 것이 없다. ML_BASE_URL·ML_INTERNAL_KEY 는
+  # 이미 backend 컨테이너에 주입돼 있어 그대로 물려받는다.
+  coach:
+    base-url: ${COACH_BASE_URL:${ML_BASE_URL:http://ml:8000}}
+    internal-key: ${COACH_INTERNAL_KEY:${ML_INTERNAL_KEY:${INTERNAL_KEY:}}}
+    connect-timeout: ${COACH_CONNECT_TIMEOUT:2s}
+    # taxonomy·assemble 전용. LLM 을 안 타므로 짧게 끊어 장애를 빨리 본다
+    read-timeout: ${COACH_READ_TIMEOUT:5s}
+    # parse·classify·subject-count. ML 의 OLLAMA_TIMEOUT 이 120초라 그보다 먼저 끊는다 —
+    # 스레드를 2분씩 잡고 있을 수 없다. 실측하면 이 값을 조정한다(coaching-api.md §4)
+    llm-read-timeout: ${COACH_LLM_READ_TIMEOUT:60s}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}

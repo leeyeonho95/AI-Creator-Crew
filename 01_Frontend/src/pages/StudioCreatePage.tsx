@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
-import { useSession } from '@/features/account/model/session'
+import { useTokenBalance } from '@/features/wallet/api/balance'
 import { useStudioModels } from '@/features/studio/api/queries'
 import type { GenerateInput } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
@@ -68,9 +68,12 @@ const ASPECTS: Aspect[] = ['1:1', '4:5', '3:2', '16:9', '9:16']
 const RESOLUTIONS: Resolution[] = [1024, 1536, 2048]
 
 export default function StudioCreatePage() {
-  const { me } = useSession()
   const navigate = useNavigate()
   const models = useStudioModels()
+  /* 잔액은 세션(`/api/users/me`)이 아니라 `/api/tokens/balance` 에서 온다.
+     세션 경로에 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다 —
+     `docs/API_연결_계획.md` §2.3 의 결정이다 */
+  const balanceQuery = useTokenBalance()
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
@@ -109,7 +112,8 @@ export default function StudioCreatePage() {
   const [fakeBusy, setFakeBusy] = useState(false)
   const fakeSeq = useRef(0)
 
-  const balance = me?.tokenBalance ?? 0
+  /** 홀드를 뺀 가용 잔액. **`null` 은 「모른다」다** — 0 과 구분해 그린다 */
+  const balance = balanceQuery.data?.available ?? null
   const list = models.data
 
   /* **고른 값을 effect 로 고치지 않는다.**
@@ -124,13 +128,33 @@ export default function StudioCreatePage() {
       : pickedResolution
 
   const price = model?.priceToken ?? 0
-  const after = balance - price
+  const after = balance === null ? null : balance - price
 
   const busy = gen.phase !== 'idle' && gen.phase !== 'done' && gen.phase !== 'failed'
   const empty = prompt.trim().length === 0
-  // 빈칸이 보이는데 「입력해주세요」를 띄우는 건 잔소리다. 버튼만 잠근다.
-  // 이유를 말해야 하는 건 화면을 봐도 모르는 것 — 모델 미선택과 잔액 부족뿐이다
-  const blocked = !model ? '모델을 고르세요' : after < 0 ? `토큰 ${price - balance} 개 부족` : null
+  /* 빈칸이 보이는데 「입력해주세요」를 띄우는 건 잔소리다. 버튼만 잠근다.
+     이유를 말해야 하는 건 화면을 봐도 모르는 것이다.
+
+     ⚠️ **확실히 모자랄 때만 막는다.** 잔액을 모르거나 못 읽었을 때는 막지 않는다 —
+        서버가 그렇게 판정하기 때문이다. `StudioGenerateTransaction.requireAffordable` 은
+        잔액을 모르면 -1 을 돌려주고 **통과시킨다**(체인 미연동·지갑 미연결이 여기 해당).
+        화면만 막으면 서버는 허용하는데 버튼은 죽어 있는 상태가 된다 — 실제로 그렇게
+        잠겼다. 잔액 경로가 아직 배포되지 않았거나 지갑이 계정에 안 붙었을 때가 그렇다.
+
+        정말 모자라면 서버가 `INSUFFICIENT_TOKEN` 을 주고 `messageOf` 가
+        「N 개 모자랍니다」로 옮긴다. **판정의 정본은 서버 하나다.** */
+  const blocked = !model
+    ? '모델을 고르세요'
+    : balance !== null && after !== null && after < 0
+      ? `토큰 ${price - balance} 개 부족`
+      : null
+
+  /* 막지는 않지만 알려는 준다. 비용 패널에 「—」만 떠 있으면 왜 안 보이는지 모른다 */
+  const balanceHint = balanceQuery.isError
+    ? '잔액을 확인하지 못했습니다'
+    : !balanceQuery.isPending && balance === null
+      ? '지갑을 연결하면 잔액이 보입니다'
+      : null
 
   /** 생성을 건다. **무엇으로 만들었는지 같이 기억한다** — 재생성이 그걸 쓴다 */
   const start = useCallback(
@@ -297,7 +321,15 @@ export default function StudioCreatePage() {
               )}
             </section>
 
-            <CostPanel balance={balance} price={price} after={after} />
+            <CostPanel
+              balance={balance}
+              price={price}
+              after={after}
+              hint={balanceHint}
+              failed={balanceQuery.isError}
+              refetching={balanceQuery.isFetching}
+              onRetry={() => void balanceQuery.refetch()}
+            />
           </aside>
 
           {/* ── 캔버스 ────────────────────────────────── */}
@@ -372,21 +404,60 @@ export default function StudioCreatePage() {
 
 /** 잔액과 생성 후 잔액.
  *
- *  🟡 지금은 프론트가 뺀다. BE 가 홀드를 붙이면 서버가 계산한 값을 받는다 —
- *     다른 탭에서 동시에 쓰면 프론트 계산이 어긋난다. BE 협의 ★스튜디오 E-1 */
-function CostPanel({ balance, price, after }: { balance: number; price: number; after: number }) {
+ *  잔액은 서버(`GET /api/tokens/balance`)가 **홀드를 빼고** 준다. 프론트가 빼지 않는다 —
+ *  다른 탭에서 동시에 만들면 어긋난다.
+ *
+ *  **모를 때는 숫자를 지어내지 않는다.** 0 으로 그리면 「토큰이 없다」로 읽히는데,
+ *  지갑을 연결하지 않았거나 체인 조회가 실패한 것과는 할 일이 다르다. */
+function CostPanel({
+  balance,
+  price,
+  after,
+  hint,
+  failed,
+  refetching,
+  onRetry,
+}: {
+  balance: number | null
+  price: number
+  after: number | null
+  /** 「—」가 뜬 이유. 막지는 않는다 */
+  hint: string | null
+  failed: boolean
+  refetching: boolean
+  onRetry: () => void
+}) {
   return (
     <dl className="space-y-1.5 rounded-sm bg-sunken px-4 py-3">
-      <Row label="잔액" value={`${balance.toLocaleString()} T`} />
+      <Row label="잔액" value={balance === null ? '—' : `${balance.toLocaleString()} T`} />
       <Row label="이번 생성" value={`− ${price} T`} />
       <div className="border-t border-line pt-1.5">
         <Row
           label="생성 후"
-          value={`${after.toLocaleString()} T`}
-          strong={after >= 0}
-          bad={after < 0}
+          value={after === null ? '—' : `${after.toLocaleString()} T`}
+          strong={after !== null && after >= 0}
+          bad={after !== null && after < 0}
         />
       </div>
+
+      {/* 실패를 조용히 「—」로 두면 지갑 미연결과 구분되지 않는다. 이유와 할 일을 같이 준다.
+          **만들기를 막지는 않는다** — 서버가 잔액을 모를 때는 통과시키므로 여기서
+          잠그면 서버보다 엄격해진다 */}
+      {hint && (
+        <div className="border-t border-line pt-1.5">
+          <p className={failed ? 'text-xs text-accent' : 'text-xs text-ink-2'}>{hint}</p>
+          {failed && (
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={refetching}
+              className="mt-1 text-xs text-accent underline underline-offset-4 disabled:opacity-50"
+            >
+              {refetching ? '확인하는 중' : '다시 확인'}
+            </button>
+          )}
+        </div>
+      )}
     </dl>
   )
 }

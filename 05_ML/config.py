@@ -25,13 +25,6 @@ BACKEND = os.getenv("MODEL_BACKEND", "clip")
 # CPU 로 옮길 일이 생기면 openai/clip-vit-base-patch32 (350MB) 로 내린다 — 코드는 그대로다.
 CLIP_MODEL = os.getenv("CLIP_MODEL", "openai/clip-vit-large-patch14")
 
-# clip | hybrid | vlm
-#
-# /analyze 가 engine 쿼리 없이 불릴 때의 기본값이다. 워커의 ROUTES 는 쿼리를 붙이지 않으므로
-# **큐로 들어오는 image.analyze 는 전부 이 값을 탄다.**
-# hybrid·vlm 은 VLM(qwen2.5vl:7b)이 있어야 한다 — 지금 ollama 에는 qwen2.5:7b 뿐이라 clip 이 기본이다.
-TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
-
 # 운영에서는 backend 가 컨테이너 네트워크로만 부르므로 CORS 가 필요 없다.
 # 프로토타입 페이지를 file:// 로 열면 Origin 이 null 이라 막히므로 개발에서만 연다.
 ALLOW_CORS = os.getenv("ALLOW_CORS") == "1"
@@ -53,6 +46,13 @@ OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
 VLM_MODEL = os.getenv("VLM_MODEL", "qwen2.5vl:7b")
 VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 
+# 판정기 없는 엔진(clip)에서 무엇으로 볼지 — review | allow.
+#
+# 기본은 review 다. 지금까지의 동작 그대로다.
+# allow 는 **유해 검사를 건너뛴다는 뜻**이라 dev 에서만 켠다
+# (06_Infra/docker-compose.dev.yml). VLM 이 올라가면 이 분기는 타지 않는다.
+MOD_FALLBACK = os.getenv("MOD_FALLBACK", "review")
+
 # 엔진 기본값 — clip | hybrid | vlm. 요청이 ?engine= 으로 덮을 수 있다.
 #
 # ⚠️ **clip 이 기본이다.** hybrid 는 ollama 에 VLM 이 떠 있어야 하는데 ml 컨테이너에는
@@ -60,6 +60,8 @@ VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 #    응답이 없으면 VLM_TIMEOUT(180초)까지 붙들린다.
 #    AI 서버에 VLM 을 올린 뒤 여기를 hybrid 로 바꾼다 — 코드는 안 바뀐다.
 #    06_Infra/docker-compose.yml 이 TAG_ENGINE: ${ML_ENGINE:-clip} 로 주입한다.
+#    GPU 서버에서는 워커의 ROUTES 가 /analyze 에 ?engine= 을 붙이지 않는다 —
+#    **큐로 들어오는 image.analyze 는 전부 이 값을 탄다.**
 TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
 
 

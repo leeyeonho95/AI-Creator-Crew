@@ -10,6 +10,8 @@ import type { RecomputeMessage } from './recompute.worker'
 
 export interface Recomputed {
   matchRoot: string
+  /** 최종 순위 해시. 체인의 `rankingHash` 와 대조한다 */
+  rankingHash: string
   matchCount: number
   ranking: Array<{ workId: string; rating: number; matches: number }>
   ms: number
@@ -81,6 +83,7 @@ export function useRecompute(): RecomputeState {
         if (m.type === 'result') {
           setResult({
             matchRoot: m.matchRoot,
+            rankingHash: m.rankingHash,
             matchCount: m.matchCount,
             ranking: m.ranking,
             ms: m.ms,
