@@ -152,13 +152,19 @@ chainId 31221)와 서버의 `/ops/health` 로 확인했다. 아래는 전부 실
 
 **투표 보상만의 문제가 아니다.** 같은 키로 같은 결과가 난다.
 
-| 기능 | 필요한 역할 | `0x8937…` 보유 |
-|---|---|:---:|
-| 세션 보상 · 가입 보상 · 게임 보상 | `CrewToken.REWARD_MINTER_ROLE` | ❌ |
-| 작품 온체인 등록 | `WorkRegistry.ORACLE_ROLE` | ❌ |
-| 시즌·체크포인트 봉인 | `SeasonRegistry.SEALER_ROLE` | ❌ |
+| 기능 | 필요한 역할 | `0x8937…` 보유 | Spring 이 부르나 |
+|---|---|:---:|---|
+| 세션 보상 · 가입 보상 | `CrewToken.REWARD_MINTER_ROLE` | ❌ | ✅ |
+| 작품 온체인 등록 | `WorkRegistry.ORACLE_ROLE` | ❌ | ✅ |
+| 게임 보상 | `CrewToken.REWARD_MINTER_ROLE` | ❌ | ⬜ `NoopGameRewardPort` |
+| 시즌·체크포인트 봉인 | `SeasonRegistry.SEALER_ROLE` | ❌ | ⬜ **미배선** |
 
-**체인에 쓰는 경로가 전부 죽어 있다.**
+**Spring 이 실제로 부르는 두 경로 — 보상과 작품 등록 — 이 죽어 있었다.**
+
+시즌 봉인은 `BlockchainRequestType.SEASON_SEAL` 이 enum 에만 있고 그것을 만드는 코드가
+없다. listener 에 `/ops/season/seal` 라우트는 있지만 **Spring 이 한 번도 부르지 않는다.**
+온체인의 `SeasonSealed` 5건은 전부 `styleId=255`, `seasonNo` 9999·999001·9001~9003 으로
+손으로 넣은 시험값이다. 이 키 사고와는 무관하고, 복구 후에도 저절로 돌지 않는다.
 
 ### 5.1 그 밖에는 모두 정상이다
 
@@ -355,6 +361,27 @@ MetaMask 잔액은 **CrewToken 을 import 해야** 보인다. ERC-20 은 컨트�
 `reward_claim_id` 가 12 에서 960 으로 뛴 것은 장애 구간에도 세션이 계속 완주됐기 때문이다.
 그 사이의 청구는 지급되지 않았다 — §6.6.
 
+#### 후속 확인 — 나머지 쓰기 경로 (2026-09-22, 온체인 실측)
+
+| 경로 | 마지막 이벤트 | 판정 |
+|---|---|---|
+| 세션 보상 `RewardGranted` | **09-22 04:11** (id 961) | ✅ 복구됨 |
+| 가입 보상 `AccruedSettled` | 09-17 04:10, **총 1건** | ⚠ 09-17 이후 아무도 못 받았다 — §6.6 |
+| 작품 등록 `WorkRegistered` | 09-16 02:20 (workId=3), **총 3건** | ⚠ 확인 필요 |
+| 시즌 봉인 `SeasonSealed` | 09-17, 전부 시험값 | — Spring 미배선. 원래 안 돈다 |
+| 일 체크포인트 | **0건** | — 한 번도 쓰인 적 없다 |
+
+작품 등록이 09-16 이후 멈춘 것은 이 키 사고만으로 설명되지 않는다. 그 사이 온체인 등록
+기능 자체가 들어왔고(V15 provenance, `WorkRegistrationOrchestrationService`),
+`WORK_REGISTRATION_ENABLED` 는 `application.yml` 기본값이 `false` 이고 compose 가 `true` 로
+덮는다. 서버 `.env` 가 그것을 다시 덮고 있는지, AI 승인을 통과한 작품이 없었는지,
+장애로 `REJECTED` 가 쌓였는지를 갈라 봐야 한다.
+
+**prod 스택에는 `a302-prod-chain-listener-1` 컨테이너가 없다.** `scripts/lib.sh` 의
+`APP_SERVICES` 에는 `chain-listener` 가 들어 있고 `DEV_ONLY_SERVICES` 는 `test` 뿐이므로,
+빠질 이유가 없다 — **prod 스택 자체가 떠 있지 않을 가능성이 높다.** master 배포 여부를
+확인한다.
+
 아래는 당시 판단 근거로 남겨 둔다.
 
 두 길이 있고 **가진 키에 따라 정해진다.** 지금 팀이 가진 `ADMIN_PRIVATE_KEY` 는
@@ -491,10 +518,26 @@ D 는 보상 상태 자체를 다른 화면에서도 조회할 일이 생기면 
 > FE 변경이 포함된다. `fix/FE/My_Work_Actions` 와 파일이 겹치지 않는지 머지 전에 확인한다
 > — 이 작업은 `PlayDonePage.tsx` 만 건드린다.
 
-### 6.6 장애 구간의 미지급분 〔결정 필요〕
+### 6.6 장애 구간의 미지급분 〔소급 지급하기로 결정 — 2026-09-22〕
 
 **복구가 과거를 되돌리지는 않는다.** 09-17 05:51 ~ 09-22 04:09 사이에 완주한 세션의
 `blockchain_requests` 는 전부 `REJECTED` 로 남아 있고, **그것을 다시 보내는 경로가 없다.**
+
+#### 대상은 둘이다
+
+| 종류 | `request_type` | 멱등키 | 온체인 중복 방지 |
+|---|---|---|---|
+| 세션 보상 | `SESSION_REWARD` | `reward:session:{claimId}` | `rewardedSessions[id]` |
+| **가입 보상 40 CREW** | `ACCRUED_REWARD` | `reward:accrued:{address}` | `accruedSettled[address]` |
+
+**가입 보상이 더 급하다.** `AccruedSettled` 이벤트는 **생긴 이래 1건뿐**이고
+(2026-09-17 04:10, `0x93f5Bf…`), 그 뒤 지갑을 연결한 사람은 **아무도 40 CREW 를 받지
+못했다.** 세션 보상은 다시 투표하면 새 청구가 생기지만, 가입 보상은 주소당 한 번뿐이라
+**스스로 회복할 방법이 없다.**
+
+둘 다 온체인 중복 방지가 있어 **재청구가 이중 지급을 만들지 않는다.** `rewardedSessions`
+와 `accruedSettled` 가 각각 막아 준다 — 실수로 두 번 돌려도 두 번째는 `AlreadyRewarded`·
+`AlreadySettled` 로 거절되고, Spring 은 그것을 성공으로 정규화한다.
 
 | 왜 스스로 낫지 않나 | 근거 |
 |---|---|
@@ -509,22 +552,49 @@ D 는 보상 상태 자체를 다른 화면에서도 조회할 일이 생기면 
 **다시 청구하면 지급된다.** 필요한 것은 `REJECTED` 를 `REQUESTED` 로 되돌려 재제출하는
 일회성 경로다.
 
+#### 설계
+
 [blockchain-reward-design.md §4.2](blockchain-reward-design.md) 가 「과거 미지급 세션 일괄
-보정 배치」를 제외 범위로 두었으므로, **만들지 말지가 먼저 결정돼야 한다.**
+보정 배치」를 제외 범위로 뒀지만, **2026-09-22 에 소급 지급하기로 정했다.** 가입 보상이
+스스로 회복되지 않는다는 점이 결정적이었다.
 
-| 안 | 내용 |
-|---|---|
-| 방치 | 5일치 보상을 포기한다. 시연 데이터라면 충분한 선택일 수 있다 |
-| 일회성 스크립트 | 해당 기간 `REJECTED` 를 골라 재제출. 멱등키가 있어 중복 지급 위험은 없다 |
-| 운영 API | `POST /internal/blockchain/requests/{id}/retry`. 범위가 커진다 |
+**재제출 경로를 새로 만들지 않는다.** `REJECTED` 를 `REQUESTED` 로 되돌리면 기존
+제출 경로가 그대로 집어 간다.
 
-**결정 전에 먼저 셀 것** — 몇 건이고 몇 명인지에 따라 답이 달라진다.
+```
+BlockchainRequest.reopen()            REJECTED → REQUESTED, next_retry_at = null
+  ↓
+RewardBackfillService (app, 일회성)    대상을 고르고 기존 SubmissionService 를 부른다
+  ↓
+SessionRewardSubmissionService.submit  기존 코드. 손대지 않는다
+AccruedRewardSubmissionService.submit  기존 코드. 손대지 않는다
+```
+
+되돌리는 대상은 **`error_code` 로 좁힌다.** 장애 구간의 실패는 전부 `VALIDATION_ERROR`
+(§4.3 이 권한 실패를 그렇게 기록했다)이므로, 진짜로 잘못된 요청까지 되살리지 않는다.
 
 ```sql
-SELECT count(*), count(DISTINCT r.reference_id)
+-- 먼저 센다
+SELECT r.request_type, a.error_code, count(*) AS 건수,
+       count(DISTINCT r.reference_id) AS 대상수,
+       min(r.created_at) AS 처음, max(r.created_at) AS 마지막
   FROM blockchain_requests r
- WHERE r.request_type = 'SESSION_REWARD' AND r.status = 'REJECTED';
+  JOIN blockchain_transaction_attempts a ON a.blockchain_request_id = r.id
+ WHERE r.status = 'REJECTED'
+   AND r.request_type IN ('SESSION_REWARD', 'ACCRUED_REWARD')
+ GROUP BY r.request_type, a.error_code
+ ORDER BY 건수 DESC;
 ```
+
+실행은 **운영 API 가 아니라 일회성 진입점**으로 둔다 — `local` 프로필 전용 endpoint 또는
+`ApplicationRunner` + 플래그. 다시 쓸 일이 없어야 정상인 기능에 상시 경로를 두지 않는다.
+
+한 번에 다 보내지 않는다. 컨트랙트의 `DAILY_REWARD_CAP` 이 **주소당 하루 100 CREW** 라
+한 사람이 5일치를 몰아 받으면 `DailyCapExceeded` 로 잘린다. 주소별 일일 한도를 넘지 않게
+나눠 보내거나, 넘긴 건은 다음 날 다시 돌린다.
+
+> 한도에 걸린 건은 `REJECTED` + `DAILY_CAP_EXCEEDED` 로 남는다. 위 쿼리의 `error_code`
+> 조건이 그것을 `VALIDATION_ERROR` 와 구분해 주므로 다음 회차에 그것만 고르면 된다.
 
 ### 6.7 범위 밖
 
@@ -572,13 +642,16 @@ const events = await token.queryFilter(token.filters.RewardGranted(), 11242760, 
 - [x] `/ops/health` 의 `relayerAddress` 가 `REWARD_MINTER_ROLE` 보유 주소다
 - [x] `RewardGranted` 이벤트가 다시 발생한다 — 09-22 04:09·04:11
 - [x] `deployments/ssafy.json` 의 `roles` 가 실제 서명 주소와 일치한다 — A 안이라 기록 그대로
-- [ ] prod 스택도 같은 상태인지 확인했다
-- [ ] 작품 온체인 등록과 시즌 봉인도 다시 도는지 확인했다
+- [x] prod 스택 확인 — **chain-listener 컨테이너가 없다**(§6.0 후속). 별도 확인 필요
+- [ ] 작품 온체인 등록이 다시 도는지 확인했다 — 마지막 `WorkRegistered` 가 09-16 이다
 
 **장애 구간 보정 (§6.6)**
 
+- [x] 보정하기로 결정했다 — 가입 보상 포함
 - [ ] 미지급 `REJECTED` 건수와 대상 인원을 셌다
-- [ ] 보정 여부를 결정했다 (방치 / 일회성 스크립트 / 운영 API)
+- [ ] `BlockchainRequest.reopen()` 과 일회성 진입점을 만들었다
+- [ ] 일일 한도를 넘지 않게 나눠 보냈다
+- [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled` 로 확인했다
 
 **재발 방지 (§6.1·§6.2)**
 
