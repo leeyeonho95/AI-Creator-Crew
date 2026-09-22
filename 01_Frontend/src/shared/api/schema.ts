@@ -305,7 +305,7 @@ export const AvailabilityCheckSchema = z.object({
 /** POST /api/auth/signup · /api/auth/login — 둘 다 가입/로그인 직후 상태를 준다 */
 export const AuthResultSchema = z.object({
   me: MeSchema,
-  /** 가입 보상. 로그인이면 null */
+  /** 가입·로그인 응답에서는 null. 가입 보상은 지갑 연결 시 별도 체인 경로로 지급한다. */
   grantedTokens: z.number().nullable(),
   /** 소셜에서 방금 계정이 만들어졌는지. 소셜은 로그인과 가입을 구분하지 않아서
    *  서버만 알 수 있다. 첫 진입이면 안내를 다르게 해야 한다 */

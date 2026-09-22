@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { z } from 'zod'
 import { API_BASE, request } from '@/shared/api/client'
+import { AuthResultSchema } from '@/shared/api/schema'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import SignupPage from '@/pages/SignupPage'
@@ -25,6 +26,18 @@ describe('SC-02 회원가입', () => {
   it('가입 폼은 지갑을 다루지 않는다', async () => {
     const { container } = renderWithProviders(<SignupPage />)
     expect(container.textContent).not.toMatch(/지갑|MetaMask|메타마스크|월렛/)
+  })
+
+  it('가입 응답은 지갑 연결 전 보상을 지급한 척하지 않는다', async () => {
+    const result = await request('/auth/signup', AuthResultSchema, {
+      method: 'POST',
+      body: { handle: 'newbie99', password: 'abcd1234', nickname: '새사람' },
+    })
+
+    expect(result.grantedTokens).toBeNull()
+    expect(result.me.tokenBalance).toBeUndefined()
+    expect(result.me.walletAddress).toBeNull()
+    expect(result.isNewAccount).toBe(true)
   })
 
   it('비밀번호가 다르면 알려준다', async () => {
