@@ -28,6 +28,9 @@
 Evaluation의 Rating 공개 기준을 사용하며, 숨김 작품은 공개 갤러리와 투표 후보에서 제외한다. 요청·응답,
 동시성 처리와 현재 Studio·AI 상태 모델의 제한은 [내 작품 관리 API](my-artworks.md)에 정리한다.
 
+갤러리에는 보이는 작품이 이 목록에서만 빠지는 증상은 [내 작품 목록이 비어 보이는
+문제](my-artworks-empty-list.md)에 조사 결과와 남은 가설을 정리했다.
+
 ## 읽을 곳
 
 - 브랜치 인수 문서: `docs/handoff/S15P21A302-176-next-session.md` (해당 브랜치)
