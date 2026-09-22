@@ -2,7 +2,25 @@
 //
 //   node scripts/seal-season.js                                    데모 시즌(255/9999) dry-run
 //   node scripts/seal-season.js --style 1 --season 1 --csv <경로>   무엇을 봉인할지만 출력
-//   node scripts/seal-season.js --style 1 --season 1 --csv <경로> --send --i-know-its-real
+//   node scripts/seal-season.js --style 1 --season 1 --month 2026-06 --csv <경로> //        --send --i-know-its-real
+//
+// ★ 실제 스타일에는 --month YYYY-MM 이 필수다 (2026-09-22).
+//
+//   화면과 백엔드가 시즌을 **KST 달력 월**로 본다. 월별 랭킹이 YearMonth + Asia/Seoul
+//   로 집계하고, 경기 로그 API 도 /api/seasons/matches?style=&month= 로 같은 경계를
+//   쓴다. 프론트는 온체인 startsAt/endsAt 에서 달을 계산해 그 CSV 를 받는다.
+//
+//   그래서 startsAt/endsAt 이 정확한 월 경계여야 한다. 첫·마지막 투표 시각으로
+//   봉인하면 프론트가 「달력 월 시즌이 아니다」로 보고 경기 로그를 열지 않는다.
+//
+//   ⚠ 이미 봉인된 데모 3건(9001~9003)은 그 전 방식이라 월 경계가 아니다. 재봉인이
+//     불가능하므로 저장소 CSV 를 쓰는 경로가 영구히 남는다.
+//
+//   시즌 경계의 정본은 온체인 startsAt/endsAt 이다. DB 에 seasons 테이블이나
+//   votes.season_id 를 두지 않는 이유가 그것이다 — 기록이 둘이면 서로 다툰다.
+//
+//   ⚠ 시즌 주기를 4주 등으로 바꾸면 이 계약과 랭킹 집계가 같이 바뀐다. 달력 월은
+//     이제 운영값이 아니라 계약이다.
 //
 // ⚠ 봉인은 되돌릴 수 없다. (styleId, seasonNo) 조합 하나가 영구히 소모된다.
 //   그래서 기본 동작을 dry-run 으로 두고, --send 를 명시해야만 트랜잭션을 보낸다.
@@ -63,6 +81,7 @@ function parseArgs(argv) {
       case "--season": out.season = Number(next()); break;
       case "--csv": out.csv = next(); break;
       case "--send": out.send = true; break;
+      case "--month": out.month = next(); break;
       case "--i-know-its-real": out.realOk = true; break;
       default: throw new Error(`모르는 옵션: ${a}`);
     }
@@ -97,18 +116,84 @@ function readKey() {
 const kst = (s) =>
   new Date((s + 9 * 3600) * 1000).toISOString().replace("T", " ").slice(0, 19) + " KST";
 
+/** KST 달력 월의 경계. startsAt 은 1일 00:00:00, endsAt 은 다음 달 1일 00:00:00 직전.
+ *
+ *  ★ 2026-09-22. 그 전에는 경기 로그의 voted_at 최소·최대를 그대로 썼는데, 화면과
+ *  백엔드가 「달력 월 경계」를 전제해서 실제 스타일을 그렇게 봉인하면 프론트가
+ *  달력 월 시즌이 아니라고 판단해 로그를 열지 않는다.
+ *
+ *  시즌 경계의 정본은 온체인 startsAt/endsAt 이다. DB 에 seasons 테이블이나
+ *  votes.season_id 를 두지 않는 이유가 그것이다 — 기록이 둘이면 서로 다툰다.
+ *
+ *  KST = UTC+9. 윤초도 서머타임도 없어서 고정 오프셋으로 충분하다. */
+function monthBounds(month) {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) throw new Error(`--month 는 YYYY-MM 이어야 한다 (받은 값 ${month})`);
+  const year = Number(m[1]);
+  const mon = Number(m[2]);
+  if (mon < 1 || mon > 12) throw new Error(`--month 의 달이 1~12 가 아니다 (받은 값 ${month})`);
+  const startsAt = Date.UTC(year, mon - 1, 1) / 1000 - KST_OFFSET;
+  const endsAt = Date.UTC(year, mon, 1) / 1000 - KST_OFFSET - 1;
+  return { startsAt, endsAt, label: month };
+}
+
+const KST_OFFSET = 9 * 3600;
+
 async function main() {
   const opts = parseArgs(process.argv);
-  const { style, season, csv, send } = opts;
+  const { style, season, csv, send, month } = opts;
   const real = isRealStyle(style);
 
   const matches = parseMatchesCsv(fs.readFileSync(csv, "utf8"));
   const c = recompute(matches);
 
-  // 기간은 경기 로그에서 뽑는다. 임의로 넣으면 "봉인값이 로그와 무관하다" 는 예가 된다.
   const votedAt = c.normalized.map((m) => Number(m.votedAt));
-  const startsAt = Math.min(...votedAt);
-  const endsAt = Math.max(...votedAt);
+  const first = Math.min(...votedAt);
+  const last = Math.max(...votedAt);
+
+  // ★ 실제 스타일은 --month 가 필수다. 화면·백엔드가 달력 월 경계를 전제하므로
+  //   첫·마지막 투표 시각으로 봉인하면 그 시즌의 로그를 열 수 없게 된다.
+  if (real && !month) {
+    console.error("\n실제 스타일은 --month YYYY-MM 이 필요하다.");
+    console.error("  화면과 백엔드가 KST 달력 월 경계를 전제한다 — 첫·마지막 투표 시각으로");
+    console.error("  봉인하면 프론트가 달력 월 시즌이 아니라고 보고 경기 로그를 열지 않는다.");
+    process.exit(2);
+  }
+
+  let startsAt;
+  let endsAt;
+  let periodNote;
+  if (month) {
+    const b = monthBounds(month);
+    startsAt = b.startsAt;
+    endsAt = b.endsAt;
+    periodNote = `${b.label} KST 달력 월`;
+
+    // 로그가 그 달을 벗어나면 봉인값과 기간이 어긋난다. 봉인은 되돌릴 수 없다.
+    if (first < startsAt || last > endsAt) {
+      console.error(`
+경기 로그가 ${month} 밖으로 나간다.`);
+      console.error(`    월 경계   ${kst(startsAt)}  →  ${kst(endsAt)}`);
+      console.error(`    로그 범위  ${kst(first)}  →  ${kst(last)}`);
+      console.error("  다른 달의 경기가 섞였거나 --month 가 틀렸다.");
+      process.exit(2);
+    }
+
+    // 아직 끝나지 않은 달을 봉인하면 남은 투표가 영영 그 시즌에 못 들어간다.
+    const now = Math.floor(Date.now() / 1000);
+    if (now <= endsAt) {
+      console.error(`
+${month} 은 아직 끝나지 않았다 (지금 ${kst(now)}).`);
+      console.error("  봉인은 되돌릴 수 없어서, 지금 봉인하면 남은 투표가 영영 이 시즌에");
+      console.error("  들어가지 못한다. 달이 끝난 뒤에 봉인할 것.");
+      process.exit(2);
+    }
+  } else {
+    // 데모 번호는 달력 월에 매이지 않는다. 로그에서 그대로 뽑는다.
+    startsAt = first;
+    endsAt = last;
+    periodNote = "경기 로그의 첫·마지막 투표 (데모)";
+  }
 
   const address = JSON.parse(fs.readFileSync(DEPLOYMENTS, "utf8")).contracts.SeasonRegistry;
 
@@ -120,6 +205,7 @@ async function main() {
   console.log(`  seasonNo        ${season}`);
   console.log(`  경기 로그       ${path.relative(process.cwd(), csv)}`);
   console.log(`  기간            ${kst(startsAt)}  →  ${kst(endsAt)}`);
+  console.log(`                  ${periodNote}`);
   console.log(`  matchCount      ${c.matchCount}`);
   console.log(`  workCount       ${c.workCount}`);
   console.log(`  datasetRoot     ${c.datasetRoot}`);
