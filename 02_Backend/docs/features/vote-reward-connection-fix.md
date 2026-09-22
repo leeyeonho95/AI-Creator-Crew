@@ -589,12 +589,61 @@ SELECT r.request_type, a.error_code, count(*) AS 건수,
 실행은 **운영 API 가 아니라 일회성 진입점**으로 둔다 — `local` 프로필 전용 endpoint 또는
 `ApplicationRunner` + 플래그. 다시 쓸 일이 없어야 정상인 기능에 상시 경로를 두지 않는다.
 
-한 번에 다 보내지 않는다. 컨트랙트의 `DAILY_REWARD_CAP` 이 **주소당 하루 100 CREW** 라
-한 사람이 5일치를 몰아 받으면 `DailyCapExceeded` 로 잘린다. 주소별 일일 한도를 넘지 않게
-나눠 보내거나, 넘긴 건은 다음 날 다시 돌린다.
+#### 실측 대상 (2026-09-22)
 
-> 한도에 걸린 건은 `REJECTED` + `DAILY_CAP_EXCEEDED` 로 남는다. 위 쿼리의 `error_code`
-> 조건이 그것을 `VALIDATION_ERROR` 와 구분해 주므로 다음 회차에 그것만 고르면 된다.
+| 종류 | 건수 | 대상 | 비고 |
+|---|---:|---|---|
+| `ACCRUED_REWARD` | 5 | 5개 주소 | 200 CREW. **일일 한도 없음** |
+| `SESSION_REWARD` | 17 | **2개 지갑** | 312 CREW |
+| `WORK_REGISTRATION` | 1 | 작품 1건 | 보상 아님 |
+
+전부 `error_code = VALIDATION_ERROR` 다. 다른 사유로 실패한 건이 섞여 있지 않아
+필터 조건이 그대로 성립한다.
+
+**B 안은 필요 없다.** 요청 행이 없는 완주 세션을 지갑 연결 사용자 기준으로 세어 보니
+**0건**이었다. 09-17~09-21 구간에는 지갑을 연결한 사용자의 완주 세션이 아예 없었다.
+그 구간은 `NoopRewardPort` 가 떠 있었고(사용자는 「연결 전입니다」를 봤다), 되살릴 청구가
+애초에 없다.
+
+#### 일일 한도 — 세션 보상만 해당
+
+`claimAccruedReward` 는 `dailyRewarded` 를 건드리지 않는다. **가입 보상 5건은 한 번에
+보내도 된다.** 한도를 받는 것은 `_claimReward` 를 타는 세션·게임 보상뿐이다.
+
+한도는 **KST 자정에 리셋**된다 — `_today()` 가 `(block.timestamp + 9 hours) / 86400` 이다.
+
+| 지갑 | 받을 CREW | 오늘 이미 받음 | 오늘 여유 |
+|---|---:|---:|---:|
+| `0xe03b…` (13세션) | 246 | 0 | 100 |
+| `0x93f5…` (4세션) | 66 | 64 | 36 |
+
+`0xe03b…` 는 246 CREW 라 **최소 3일**에 나눠야 한다. `0x93f5…` 는 오늘 이미 64 를 받아
+36 만 남았다.
+
+**세션은 쪼갤 수 없다.** 한 청구가 `쌍수 × 2` 를 통째로 지급하므로, 남은 여유에 들어가는
+세션만 골라 보내야 한다.
+
+#### 실행 설계 — 하루에 한 번, 다 빠질 때까지
+
+날짜별 계획을 사람이 세우지 않는다. **스크립트가 온체인을 읽고 알아서 멈춘다.**
+
+```text
+대상 = REJECTED + VALIDATION_ERROR 인 SESSION_REWARD
+
+지갑별로:
+  used   = CrewToken.dailyRewarded(지갑, CrewToken.today())
+  budget = DAILY_REWARD_CAP - used
+  세션을 하나씩 보되, (누적 + 이번 세션 금액) > budget 이면 그 지갑은 오늘 중단
+```
+
+한도를 미리 읽으므로 **실패할 트랜잭션을 보내지 않는다.** 남은 것은 다음 날 같은
+스크립트를 다시 돌리면 이어서 빠진다. 대상이 0건이 되면 끝이다.
+
+가입 보상은 한도가 없으므로 첫 회차에 5건을 전부 보낸다.
+
+> 그래도 `DAILY_CAP_EXCEEDED` 가 나면 `REJECTED` + 그 코드로 남는다. `VALIDATION_ERROR`
+> 필터가 그것을 걸러 주므로 무한 재시도에 빠지지 않는다 — 다음 날 대상을 고를 때
+> 조건에 `DAILY_CAP_EXCEEDED` 를 함께 넣으면 된다.
 
 ### 6.7 범위 밖
 
@@ -648,10 +697,13 @@ const events = await token.queryFilter(token.filters.RewardGranted(), 11242760, 
 **장애 구간 보정 (§6.6)**
 
 - [x] 보정하기로 결정했다 — 가입 보상 포함
-- [ ] 미지급 `REJECTED` 건수와 대상 인원을 셌다
+- [x] 미지급 건수와 대상을 셌다 — 가입 5 · 세션 17(지갑 2) · 작품 등록 1
+- [x] B 안(요청 행이 없는 세션)은 불필요함을 확인했다 — 0건
 - [ ] `BlockchainRequest.reopen()` 과 일회성 진입점을 만들었다
-- [ ] 일일 한도를 넘지 않게 나눠 보냈다
-- [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled` 로 확인했다
+- [ ] 가입 보상 5건을 보냈다 (한도 없음)
+- [ ] 세션 보상을 한도 안에서 나눠 보냈다 — `0xe03b…` 는 최소 3일
+- [ ] 작품 등록 1건을 다시 보냈다
+- [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled`·`WorkRegistered` 로 확인했다
 
 **재발 방지 (§6.1·§6.2)**
 
