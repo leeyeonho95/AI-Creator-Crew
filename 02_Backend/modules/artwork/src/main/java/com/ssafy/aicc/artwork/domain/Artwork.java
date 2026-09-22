@@ -49,7 +49,7 @@ public class Artwork {
 	/**
 	 * 격자 화면용 파생본(긴 변 512px JPEG)의 objectKey. URL 이 아니다 — Presigned URL 은 수명이 짧다.
 	 *
-	 * <p><b>null 일 수 있다.</b> V18 이전에 올라온 작품에는 없고, 파생 생성이 실패해도 등록은 막지
+	 * <p><b>null 일 수 있다.</b> V20 이전에 올라온 작품에는 없고, 파생 생성이 실패해도 등록은 막지
 	 * 않는다. 읽는 쪽은 비어 있으면 원본으로 떨어진다.
 	 */
 	@Column(name = "image_thumb_object_key", length = 1024)

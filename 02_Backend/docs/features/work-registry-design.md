@@ -799,7 +799,7 @@ WorkRegistry 등록 시점의 moderation 정본은 최신 `ai_analysis_jobs` 행
 
 ~~별도 `moderation_logs` 테이블은 이번 기능을 위해 추가하지 않는다. 관리자 수동 검토가 구현되어 `REVIEW_NEEDED` 작품을 승인할 수 있게 되면 관리자 ID·사유·승인 시각을 보존하는 별도 감사 기록과 등록 조건을 후속 설계한다.~~
 
-**2026-09-21 해소.** `artwork_review_decisions`(V17)가 관리자 ID·사유·메모·결정 시각을 보존하고, 등록 조건은 위 18.1의 OR로 확장했다. `REVIEW_NEEDED` 상태 자체는 여전히 등록하지 않는다 — 승인으로 `ACTIVE`가 된 뒤에만 후보가 된다.
+**2026-09-21 해소.** `artwork_review_decisions`(V19)가 관리자 ID·사유·메모·결정 시각을 보존하고, 등록 조건은 위 18.1의 OR로 확장했다. `REVIEW_NEEDED` 상태 자체는 여전히 등록하지 않는다 — 승인으로 `ACTIVE`가 된 뒤에만 후보가 된다.
 
 승인 시 `ArtworkReviewDecisionService`가 `ai_analysis_job_tags`의 AI 태그를 `artwork_tags`로 옮긴다. 이것이 없으면 대표 STYLE의 `source`가 `USER`로 남아 위 조건에서 걸러진다.
 

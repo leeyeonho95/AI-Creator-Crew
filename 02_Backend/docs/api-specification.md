@@ -16,7 +16,7 @@
 | 구현 예정 | 설계 또는 Frontend 계약 초안만 있고 Backend Controller는 없음 |
 
 - 외부 업무 API prefix는 `/api`이며 `/api/v1`을 사용하지 않는다.
-- 응답의 이미지 URL은 **원본이 아니라 화면용 파생본**이다(V18). `thumbUrl`은 긴 변 512px, `mediumUrl`은 긴 변 1024px JPEG의 Presigned GET이다. 원본은 `GET /api/works/{workId}/download`에서만 나간다. 파생본이 없는 작품(V18 이전 등록, 파생 생성 실패)은 원본으로 떨어지므로 URL이 끊기지는 않는다.
+- 응답의 이미지 URL은 **원본이 아니라 화면용 파생본**이다(V20). `thumbUrl`은 긴 변 512px, `mediumUrl`은 긴 변 1024px JPEG의 Presigned GET이다. 원본은 `GET /api/works/{workId}/download`에서만 나간다. 파생본이 없는 작품(V20 이전 등록, 파생 생성 실패)은 원본으로 떨어지므로 URL이 끊기지는 않는다.
 - 응답의 영속 ID는 문자열로 표현한다. 일부 등록 요청의 ID는 현재 DTO 계약에 따라 JSON number이며, 토큰 보상 값도 현재 `long` DTO에 따라 JSON number다.
 - 시간은 UTC ISO-8601 문자열을 사용한다. 예: `2026-09-14T02:25:19.949Z`
 - 목록 API는 가능한 한 cursor pagination을 사용한다.
@@ -704,7 +704,7 @@ MENTOR 권한을 role로 둘지 별도 자격으로 둘지는 구현 전에 확�
 | 전이 | `REVIEW_NEEDED` → `ACTIVE`(승인) 또는 `REJECTED`(반려) |
 | 반려 사유 | `SEXUAL`·`VIOLENCE`·`HATE`·`COPYRIGHT`·`NOT_AI`·`DUPLICATE`·`OTHER`. 반려에는 **필수**이고 없으면 `400 INVALID_REQUEST` |
 | 재판정 | 하지 않는다. 이미 처리한 작품은 `409 REVIEW_NOT_PENDING` |
-| 기록 | `artwork_review_decisions`(V17). 작품당 한 행이며 누가·언제·왜가 남는다 |
+| 기록 | `artwork_review_decisions`(V19). 작품당 한 행이며 누가·언제·왜가 남는다 |
 
 `scores`는 잡의 `response_payload`에서 꺼낸 ML moderation 점수다. **`0`은 「안전하다」가 아니라 「판정이 없다」는 뜻일 수 있다** — `engine=clip`에는 판정기가 없어 점수 자체가 오지 않는다. 이 숫자만으로 승인을 자동화해서는 안 된다.
 

@@ -801,7 +801,7 @@ FastAPI의 `_fail`, `_delay_ms`는 외부 서비스 자체 오류 시험용 quer
 
 ### 21.2 관리자 검토 — 2026-09-21 구현 완료
 
-`GET /api/admin/works?tab=pending|appeal|done`과 `POST /api/admin/works/{workId}/decide`가 `REVIEW_NEEDED`를 매듭짓는다. 기록은 `artwork_review_decisions`(V17)에 작품당 한 행으로 남고 누가·언제·왜가 들어간다. 권한은 `SecurityConfig`의 `/api/admin/**` → `hasRole("ADMIN")`을 그대로 쓴다.
+`GET /api/admin/works?tab=pending|appeal|done`과 `POST /api/admin/works/{workId}/decide`가 `REVIEW_NEEDED`를 매듭짓는다. 기록은 `artwork_review_decisions`(V19)에 작품당 한 행으로 남고 누가·언제·왜가 들어간다. 권한은 `SecurityConfig`의 `/api/admin/**` → `hasRole("ADMIN")`을 그대로 쓴다.
 
 **승인은 상태만 바꾸지 않는다.** 13절 표대로 `REVIEW_NEEDED`로 간 작품은 AI 태그가 `ai_analysis_job_tags`에만 있고 `artwork_tags`에는 적용되지 않은 상태다. 승인 시 그것을 옮기지 않으면 대표 화풍 Tag의 `source`가 `USER`로 남아 WorkRegistry 온체인 등록 후보에서 걸러진다(21.5). 해시태그는 사용자의 것이므로 남긴다.
 

@@ -185,7 +185,7 @@ public class ArtworkUploadService {
 
 	private CompleteWorkUploadResponse completedResponse(Artwork artwork) {
 		// 업로드 직후 확인 화면이 한 장을 크게 본다. 원본이 아니라 중간본이다.
-		// V18 이전 작품이나 파생 생성이 실패한 경우에는 원본으로 떨어진다.
+		// V20 이전 작품이나 파생 생성이 실패한 경우에는 원본으로 떨어진다.
 		String mediumKey = artwork.getImageMediumObjectKey() == null
 				? artwork.getImageObjectKey()
 				: artwork.getImageMediumObjectKey();

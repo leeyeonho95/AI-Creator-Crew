@@ -181,7 +181,7 @@ Table artworks {
   image_width int
   image_height int
   image_sha256_hash varchar(64)
-  image_thumb_object_key varchar(1024) [note: '격자 화면용 파생본(긴 변 512px JPEG). nullable - V18 이전 작품과 생성 실패는 원본으로 떨어진다']
+  image_thumb_object_key varchar(1024) [note: '격자 화면용 파생본(긴 변 512px JPEG). nullable - V20 이전 작품과 생성 실패는 원본으로 떨어진다']
   image_medium_object_key varchar(1024) [note: '큰 화면용 파생본(긴 변 1024px JPEG). thumb 과 짝이며 둘 다 있거나 둘 다 없다']
   upload_expires_at timestamptz [not null]
   upload_completed_at timestamptz
