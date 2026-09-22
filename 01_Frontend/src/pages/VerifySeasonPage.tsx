@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
+import { requestText } from '@/shared/api/client'
 import {
   RPC_URL,
   SEASON_REGISTRY,
@@ -10,7 +11,7 @@ import {
   readSeason,
   type SealedSeason,
 } from '@/features/verify/api/chain'
-import { logUrlOf, nameOfStyle, slugOfStyle } from '@/features/verify/model/seasons'
+import { logSourceOf, nameOfStyle, slugOfStyle } from '@/features/verify/model/seasons'
 import { useRecompute } from '@/features/verify/model/useRecompute'
 import { useStyles } from '@/features/gallery/api/queries'
 
@@ -77,21 +78,29 @@ export default function VerifySeasonPage() {
     setDownloading(true)
     setDownloadError(null)
     try {
-      /* **서버에서 받지 않는다.** 저장소의 CSV 를 그대로 쓴다 — 우리 서버가 준
-         로그로 우리 서버가 준 루트를 맞추면 증명이 아니다.
-         주소를 짓는 일은 `logUrlOf` 하나에 몰아둔다. 나중에 진짜 API 가
-         생기면 그 함수만 바꾼다 */
-      const url = logUrlOf(no)
-      if (!url) throw new Error('이 시즌은 경기 로그가 공개되지 않았습니다')
-      const res = await fetch(url)
-      if (!res.ok) throw new Error('로그를 받지 못했습니다')
-      setCsv(await res.text())
+      /* 데모는 저장소 CSV, 실제 시즌은 공개 경기 로그 API에서 받는다. 봉인값은
+         별도로 공개 RPC에서 읽으므로 서버가 로그를 바꿔도 루트 불일치가 드러난다. */
+      if (!season) throw new Error('봉인된 시즌을 찾지 못했습니다')
+      const source = logSourceOf(season)
+      if (!source) throw new Error('이 시즌은 경기 로그가 공개되지 않았습니다')
+
+      if (source.kind === 'static') {
+        const res = await fetch(source.url)
+        if (!res.ok) throw new Error('로그를 받지 못했습니다')
+        setCsv(await res.text())
+      } else {
+        setCsv(
+          await requestText('/seasons/matches', {
+            query: { style: source.style, month: source.month },
+          }),
+        )
+      }
     } catch {
       setDownloadError('로그를 받지 못했습니다')
     } finally {
       setDownloading(false)
     }
-  }, [no])
+  }, [season])
 
   // 로그가 들어오면 바로 다시 계산한다. 버튼을 두 번 누르게 할 이유가 없다
   useEffect(() => {

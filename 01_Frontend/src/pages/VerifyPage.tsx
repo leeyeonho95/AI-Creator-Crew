@@ -131,7 +131,7 @@ export default function VerifyPage() {
                           보여주면 그것부터가 고른 것이다. 왜 못 여는지를 적는다 */}
                       {limit && <p className="mt-0.5 text-xs text-alert">{limit}</p>}
                     </div>
-                    {hasLog(s.seasonNo) ? (
+                    {hasLog(s) ? (
                       <Link to={to.verifySeason(slug, s.seasonNo)} className="shrink-0">
                         <Button variant="ghost" size="sm">
                           확인하기
