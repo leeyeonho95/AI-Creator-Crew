@@ -2,7 +2,7 @@
 
 작성 기준일: 2026-09-21 · 대상 브랜치: `feat/AI/Coaching_Tune`
 **구현됨 2026-09-21** — `CoachController` · `CoachProxyClient`. 바뀐 점은 §7 에 모았다.
-⚠️ **여섯 번째 `subject-ask` 만 아직 BE 에 없다.** 프록시 한 줄이면 된다 (§2).
+**`subject-ask` 도 2026-09-22 에 들어갔다.** 프록시 여섯 개가 모두 산다.
 
 프론트의 **AI 가이드**가 사는 데 필요한 것은 **프록시 6개**뿐이다. 저장할 것도,
 가공할 것도 없다. 받아서 넘기고 받아서 돌려주면 끝이다.
@@ -53,7 +53,7 @@
 | `/api/coach/subject-ask` | `/coach/subject-ask` | POST | **필요** |
 | `/api/coach/assemble` | `/coach/assemble` | POST | — |
 
-**POST 넷은 CSRF 토큰(`X-XSRF-TOKEN`)이 필요하다.** 우리 쪽 규칙이고 ML 과는 무관하다.
+**POST 다섯은 CSRF 토큰(`X-XSRF-TOKEN`)이 필요하다.** 우리 쪽 규칙이고 ML 과는 무관하다.
 `request()` 가 알아서 붙인다 — 맨 `fetch` 로 부르면 403 이다(§7).
 로그인 검사는 `SecurityConfig` 의 `/api/**` 기본 규칙이 한다. 따로 적지 않았다.
 
@@ -314,10 +314,10 @@ B 를 고른 이유는 CSRF 만이 아니다. `request()` 는 401 한 번 재발
 **「화면 코드는 한 줄도 안 바뀐다」는 §6 의 문장은 그래서 틀렸다.** 한 파일이 바뀌었다.
 대신 그 파일 아래(화면·훅·목)는 정말로 그대로다.
 
-### `subject-ask` 가 빠져 있다
+### `subject-ask` — 2026-09-22 에 들어갔다
 
-`CoachController` 에 다섯 개뿐이다. **여섯 번째 `/api/coach/subject-ask` 를 넣어야 한다** —
-다른 POST 와 똑같이 `X-Internal-Key` 를 달고 `{data}` 로 감싸면 된다.
+`CoachController` 가 다섯 개뿐이라 `/api/coach/subject-ask` 가 404 였다. 여섯 번째로 넣었다 —
+다른 POST 와 똑같이 `X-Internal-Key` 를 달고 `{data}` 로 감싼다.
 
 ```java
 @PostMapping("/subject-ask")
@@ -326,8 +326,17 @@ public ApiResponse<JsonNode> subjectAsk(@RequestBody(required = false) JsonNode 
 }
 ```
 
-없어도 **화면은 안 깨진다.** 404 를 받으면 주제 되묻기를 조용히 건너뛰고 나머지를 묻는다
-(`useCoach` 의 `.catch(() => {})`). 있으면 좋은 것이지 없으면 못 쓰는 게 아니다.
+`llm=true` 가 중요하다. `assemble` 과 달리 LLM 을 타므로 시간 제한이 긴 쪽으로 가야 한다 —
+`false` 로 넘기면 짧은 제한에 걸려 멀쩡한 요청이 끊긴다.
+
+없는 동안에도 **화면은 안 깨졌다.** 404 를 받으면 주제 되묻기를 조용히 건너뛰고 나머지를
+물었다(`useCoach` 의 `.catch(() => {})`). 대신 「고양이」라고만 써도 주제를 확정으로 치고
+품종·색·나이를 안 물었다 — 그림을 제일 크게 바꾸는 것들이다.
+
+`CoachProxyApiTests.proxiesTheSubjectAskThatUsedToBeMissing` 이 이 경로를 붙잡아 둔다.
+
+⚠️ **프론트 주석이 아직 「BE 에 없다」고 적고 있다** (`features/coach/api/client.ts` §subjectAsk).
+동작에는 영향이 없지만 다음에 읽는 사람이 오해한다. 프론트 담당이 지울 것.
 
 ### 지금 세 개는 실패한다
 
