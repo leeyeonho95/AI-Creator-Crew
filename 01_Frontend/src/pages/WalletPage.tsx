@@ -1,3 +1,4 @@
+import { NO_VALUE } from '@/shared/lib/glyph'
 import { useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { Chip } from '@/shared/ui/Chip'
@@ -86,7 +87,10 @@ export default function WalletPage() {
           <p className="font-mono text-2xl tabular-nums text-ink">
             {/* 단위도 숫자와 같은 크기다. 작게 달면 숫자에 딸린 첨자처럼 보여
                 「0 T」가 한 덩어리로 안 읽혔다. 구분은 색으로 충분하다 */}
-            {w.balance.toLocaleString()} <span className="text-ink-2">T</span>
+            {/* **모를 때는 0 이라고 하지 않는다.** 지갑을 안 붙이면 서버가 null 을 준다 —
+                그때 0 을 찍으면 바로 옆 「받은 것 +1,574」와 부딪혀 토큰이 사라진 것으로 읽힌다 */}
+            {w.balance === null ? NO_VALUE : w.balance.toLocaleString()}{' '}
+            <span className="text-ink-2">T</span>
           </p>
         </div>
         <p className="font-mono text-xs tabular-nums text-ok">

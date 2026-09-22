@@ -7,10 +7,11 @@ import java.util.List;
  * 토큰 내역 화면(프론트 `WalletSchema`).
  *
  * @param balance <b>온체인 {@code balanceOf} 다.</b> 아래 행들의 누계가 아니다 —
- *                사용자가 지갑에서 직접 전송하면 둘이 갈린다. 잔액의 정본은 체인이다
+ *                사용자가 지갑에서 직접 전송하면 둘이 갈린다. 잔액의 정본은 체인이다.
+ *                <b>모르면 null 이다</b> — 0(없다)과 다르다
  */
 public record MyWalletView(
-		long balance,
+		Long balance,
 		long earned,
 		long spent,
 		String walletAddress,

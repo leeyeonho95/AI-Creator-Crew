@@ -7,7 +7,8 @@ import com.ssafy.aicc.identity.service.MyWalletView;
 
 /** 프론트 `WalletSchema` 그대로다. */
 public record MyWalletResponse(
-		long balance,
+		/** 온체인 잔액. <b>모르면 null</b> — 지갑 미연결·조회 실패는 0 이 아니다 */
+		Long balance,
 		long earned,
 		long spent,
 		String walletAddress,

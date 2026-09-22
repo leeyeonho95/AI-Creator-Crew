@@ -11,12 +11,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.mentoring.service.MentoringQuery;
+import com.ssafy.aicc.mentoring.service.MentoringPolicy;
 
 @Component
 class JdbcMentoringQuery implements MentoringQuery {
 
-	/** 멘토가 한도를 안 정했을 때. 기술 스펙 0장 확정값(범위 1~10). */
-	private static final int DEFAULT_DAILY_LIMIT = 3;
+	/** 멘토가 한도를 안 정했을 때. <b>설정 화면과 같은 값을 써야 한다</b> — {@link MentoringPolicy} */
+	private static final int DEFAULT_DAILY_LIMIT = MentoringPolicy.DEFAULT_DAILY_LIMIT;
 
 	private static final String ROW = """
 			SELECT t.id                AS thread_id,

@@ -1,3 +1,4 @@
+import { NO_VALUE } from '@/shared/lib/glyph'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { TierBadge } from '@/shared/ui/TierBadge'
@@ -72,7 +73,7 @@ export default function MyProfilePage() {
 
         <Link to={PATH.ME_WALLET} className="ml-auto shrink-0 text-right">
           <span className="block font-mono text-lg tabular-nums text-ink">
-            {p.tokenBalance.toLocaleString()} T
+            {p.tokenBalance === null ? NO_VALUE : p.tokenBalance.toLocaleString()} T
           </span>
           <span className="block text-xs text-mute">토큰 내역</span>
         </Link>

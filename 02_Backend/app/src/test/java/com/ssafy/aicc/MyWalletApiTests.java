@@ -92,8 +92,11 @@ class MyWalletApiTests {
 				.andExpect(jsonPath("$.data.page").value(1))
 				.andExpect(jsonPath("$.data.size").value(10))
 				.andExpect(jsonPath("$.data.walletAddress").value(wallet))
-				// 체인을 안 쓰는 테스트 환경이라 0 이다. 화면을 막지 않는 것이 요점이다.
-				.andExpect(jsonPath("$.data.balance").value(0));
+				/* 체인을 안 쓰는 테스트 환경이라 **모른다(null)** 다. 화면을 막지 않는 것이 요점인
+				   것은 그대로고, 0(없다)과는 구분한다 — 「잔액 0 T」와 「받은 것 +1,574」가 한
+				   화면에 서면 토큰이 사라진 것으로 읽힌다 */
+				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasKey("balance")))
+				.andExpect(jsonPath("$.data.balance").value(org.hamcrest.Matchers.nullValue()));
 	}
 
 	/**

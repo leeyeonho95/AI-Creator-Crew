@@ -14,7 +14,8 @@ public record MyProfileResponse(
 		String nickname,
 		String profileImage,
 		String topTier,
-		long tokenBalance,
+		/** 온체인 잔액. <b>모르면 null</b> — 지갑 미연결·조회 실패는 0 이 아니다 */
+		Long tokenBalance,
 		List<StyleStanding> standings,
 		Activity activity,
 		List<RecentWork> recentWorks
