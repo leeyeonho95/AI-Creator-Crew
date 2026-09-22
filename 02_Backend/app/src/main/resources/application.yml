@@ -84,6 +84,10 @@ aicc:
     connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
     read-timeout: ${ML_READ_TIMEOUT:30s}
     allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    # 출품 전 확인 화면이 분석한 결과를 워커가 집어 갈 때까지 두는 시간.
+    # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
+    # 다른 그림에 잘못 붙지 않는다.
+    result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
     vocabulary:
       sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
       sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}

@@ -29,16 +29,18 @@ public class AiAnalysisWorker {
 	private final ArtworkImageUrlResolver imageUrls;
 	private final AiAnalysisClient client;
 	private final AiAnalysisProperties properties;
+	private final AiAnalysisResultCache cache;
 
 	public AiAnalysisWorker(AiAnalysisJobClaimService claims, AiAnalysisResultService results,
 			ArtworkRepository artworks, ArtworkImageUrlResolver imageUrls,
-			AiAnalysisClient client, AiAnalysisProperties properties) {
+			AiAnalysisClient client, AiAnalysisProperties properties, AiAnalysisResultCache cache) {
 		this.claims = claims;
 		this.results = results;
 		this.artworks = artworks;
 		this.imageUrls = imageUrls;
 		this.client = client;
 		this.properties = properties;
+		this.cache = cache;
 	}
 
 	@Scheduled(fixedDelayString = "${aicc.ai.worker.delay:5s}", initialDelayString = "${aicc.ai.worker.initial-delay:90s}")
@@ -49,8 +51,17 @@ public class AiAnalysisWorker {
 	private void process(ClaimedAiAnalysisJob claim) {
 		try {
 			Artwork artwork = artworks.findById(claim.artworkId()).orElseThrow();
+			// 확인 화면이 출품 전에 같은 그림을 이미 분석했으면 그 결과를 쓴다. ml 이 장당 0.8 초라
+			// 두 번 돌릴 여유가 없다. 없으면 원래대로 분석한다 — 캐시는 정답의 근거가 아니다.
+			var cached = cache.find(artwork.getImageSha256Hash());
+			if (cached.isPresent()) {
+				log.debug("AI 분석 캐시 적중: jobId={}, artworkId={}", claim.jobId(), claim.artworkId());
+				results.succeed(claim, cached.get(), properties.allowMockResults());
+				return;
+			}
 			URI imageUrl = URI.create(imageUrls.resolve(artwork.getImageObjectKey()));
 			var result = client.analyze(imageUrl, String.valueOf(claim.artworkId()));
+			cache.put(artwork.getImageSha256Hash(), result);
 			results.succeed(claim, result, properties.allowMockResults());
 		} catch (AiAnalysisClientException exception) {
 			boolean retry = exception.failure() == AiAnalysisFailure.TIMEOUT
