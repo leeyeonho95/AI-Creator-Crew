@@ -411,9 +411,6 @@ function opsRoutes(chain, config, store = createTxStore()) {
   // 대신 눌러주는 이유는 멘티가 알아채고 눌러야 돈이 돌아오는 구조가 나쁘기 때문이다.
   // MentoringEscrow.sol 의 refund 주석도 "실무에서는 Node 스케줄러가 대신 누르고, 그게
   // 죽어도 멘티에게 경로가 남는다"로 같은 그림을 그린다.
-  //
-  // ⚠ chain.js 의 escrowSigned 주석은 "반환은 사용자가 직접 내는 경로"라고 적혀 있다.
-  //    컨트랙트 주석과 어긋나서 컨트랙트 쪽을 따랐다. 확인이 필요하다.
   router.post("/mentoring/refund", async (req, res, next) => {
     try {
       if (!chain.has("escrow")) {

@@ -75,9 +75,17 @@ function createChain(config) {
 
     /** 읽기 전용 MentoringEscrow — 예치 상태 조회용 */
     escrow: () => contract("escrow", ESCROW_ABI),
-    /** 멘토링 지급용 MentoringEscrow — ORACLE_ROLE 필요 (배포 시 릴레이어 주소에 부여).
+    /** 멘토링 지급·반환용 MentoringEscrow — 지급은 ORACLE_ROLE 필요 (배포 시 릴레이어에 부여).
+     *
      *  예치(request)와 거절(decline)은 각각 멘티·멘토 본인만 부를 수 있어 여기서 서명하지
-     *  않는다. 반환(refund)은 마감 후 누구나 부를 수 있지만 사용자가 직접 내는 경로다. */
+     *  않는다.
+     *
+     *  반환(refund)은 여기서 서명한다. 마감 후 누구나 부를 수 있지만, 멘티가 알아채고 눌러야
+     *  돈이 돌아오는 구조는 나쁘다 — MentoringEscrow.sol 의 refund 주석도 "실무에서는 Node
+     *  스케줄러가 대신 누르고, 그게 죽어도 멘티에게 경로가 남는다"로 같은 그림을 그린다.
+     *  릴레이어가 눌러도 안전한 이유는 조건(마감 경과)이 revert 로 걸려 있어서다 — 때가 안
+     *  됐으면 우리도 못 누른다. 사용자 직접 호출 경로는 그대로 열려 있다.
+     *  (2026-09-22: 예전 주석이 "사용자가 직접 내는 경로"였는데 스케줄러를 붙이며 정정) */
     escrowSigned: () => contract("escrow", ESCROW_ABI, { signed: true }),
 
     has: (name) => isDeployed(config, name),
