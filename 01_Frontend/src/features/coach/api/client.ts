@@ -110,9 +110,8 @@ export const subjectCount = (valueKo: string, countKo: string) => {
  * `/coach/*` 아래에 둔 건 서버가 그렇게 뒀기 때문이다 — 같은 LLM 을 타고
  * 프록시·인증·타임아웃이 전부 코칭과 같다. 화면에서는 `features/imagechat` 이 부른다.
  *
- * ⚠️ **BE 에 아직 이 프록시가 없다.** `CoachController` 는 여섯 개뿐이라
- *    `/api/coach/compose` 는 404 다. 붙기 전까지는 `VITE_COACH_BASE` 직통으로 본다.
- *    계약은 `docs/studio-chat-api.md` 에 있다 */
+ * 2026-09-22 에 BE 프록시가 들어갔다(`CoachController.compose`). 그 전에는 404 라
+ * 대화 한 턴이 통째로 죽었다. 계약은 `docs/studio-chat-api.md` 에 있다 */
 export const compose = (
   instructionKo: string,
   prevPrompt = '',

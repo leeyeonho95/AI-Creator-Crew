@@ -22,8 +22,8 @@ import tools.jackson.databind.JsonNode;
  *         ◀──                 ◀── (응답 그대로)
  * </pre>
  *
- * <p>프록시가 필요한 이유는 키다. LLM 을 타는 네 엔드포인트(parse·classify·subject-count·
- * subject-ask)가 {@code X-Internal-Key} 를 요구하는데, 브라우저에 두면 devtools 에서 그대로
+ * <p>프록시가 필요한 이유는 키다. LLM 을 타는 다섯 엔드포인트(parse·classify·subject-count·
+ * subject-ask·compose)가 {@code X-Internal-Key} 를 요구하는데, 브라우저에 두면 devtools 에서 그대로
  * 보인다. CORS·망·로그인 검사도 같이 해결된다.
  *
  * <p><b>저장하지 않고 가공하지 않는다.</b> 받아서 넘기고 받아서 돌려주는 것이 전부다.
@@ -33,7 +33,7 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>응답은 다른 API 와 같은 {@code {data:…}} 봉투에 담는다. 프론트가
  * {@code shared/api/client.ts} 의 {@code request()} 로 부르기 때문이다 — 맨 {@code fetch} 로
- * 두면 CSRF 헤더가 실리지 않아 POST 다섯이 403 이 된다.
+ * 두면 CSRF 헤더가 실리지 않아 POST 여섯이 403 이 된다.
  */
 @Tag(name = "Coach", description = "AI 가이드 프록시")
 @RestController
@@ -85,6 +85,26 @@ public class CoachController {
 	@PostMapping("/subject-ask")
 	public ApiResponse<JsonNode> subjectAsk(@RequestBody(required = false) JsonNode body) {
 		return ApiResponse.of(client.post("/coach/subject-ask", body, true));
+	}
+
+	/**
+	 * 지시를 직전 프롬프트에 <b>녹여서</b> 새 프롬프트 하나를 만든다. LLM 을 탄다.
+	 *
+	 * <p><b>가이드와 성격이 정반대다.</b> 위의 {@code classify}·{@code subject-ask} 는 빠진 것을
+	 * 되묻지만, 여기서는 묻지 않는다 — 사용자가 한 말을 그대로 그림으로 옮기기만 한다.
+	 * 그래서 응답에 질문도 선택지도 없다. 대화형 스튜디오가 쓴다.
+	 *
+	 * <p>덧붙이지 않는 것이 핵심이다. 「좀 더 밝게」를 뒤에 이으면
+	 * {@code A photograph of a woman at sunset, brighter.} 가 되는데, 모델이 앞뒤를 따로 읽어
+	 * 「brighter」가 어디에 걸리는지 모른다.
+	 *
+	 * <p><b>서버는 대화를 기억하지 않는다.</b> 이력 대신 {@code prev_prompt} 한 줄을 받는다 —
+	 * 누적된 프롬프트라 지금까지 말한 것이 이미 다 녹아 있다.
+	 */
+	@Operation(summary = "대화형 스튜디오 — 지시를 프롬프트에 녹인다")
+	@PostMapping("/compose")
+	public ApiResponse<JsonNode> compose(@RequestBody(required = false) JsonNode body) {
+		return ApiResponse.of(client.post("/coach/compose", body, true));
 	}
 
 	/** 고른 것을 프롬프트로 잇는다. 순수 문자열 조립이라 LLM 을 타지 않는다. */

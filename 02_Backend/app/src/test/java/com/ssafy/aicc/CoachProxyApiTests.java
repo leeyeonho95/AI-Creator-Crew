@@ -157,6 +157,43 @@ class CoachProxyApiTests {
 		assertThat(captor.getValue().get("value_ko").asString()).isEqualTo("고양이");
 	}
 
+	/**
+	 * 일곱 번째 프록시. <b>대화형 스튜디오가 쓴다.</b>
+	 *
+	 * <p>화면은 이미 {@code /api/coach/compose} 를 부르고 있었고, 없는 동안 404 를 받아
+	 * 대화 한 턴이 통째로 죽었다. 계약 점검(`check-contracts.sh` ⑥)이 이것을 잡아
+	 * 빌드가 멈췄다.
+	 *
+	 * <p>LLM 을 타므로 {@code llm=true} 다. {@code assemble} 과 달리 시간 제한이 긴 쪽으로
+	 * 가야 한다 — {@code false} 로 넘기면 짧은 제한에 걸려 멀쩡한 요청이 끊긴다.
+	 */
+	@Test
+	void proxiesTheConversationalCompose() throws Exception {
+		// 키는 `05_ML/coaching/router.py` 의 compose 가 정한다 — prompt · notes · meter.
+		when(client.post(eq("/coach/compose"), any(), eq(true))).thenReturn(json("""
+				{"prompt":"A photograph of a woman at sunset, brighter lighting",
+				 "notes":[],
+				 "meter":{"total_ms":1180}}"""));
+
+		mockMvc.perform(post("/api/coach/compose").with(authentication(actor())).with(csrf())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"instruction_ko\":\"좀 더 밝게\","
+								+ "\"prev_prompt\":\"A photograph of a woman at sunset\","
+								+ "\"prev_facts\":null}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.prompt")
+						.value("A photograph of a woman at sunset, brighter lighting"))
+				// notes 가 비어 있는 게 정상이다 — 차 있으면 모델이 물러섰다는 뜻이다.
+				.andExpect(jsonPath("$.data.notes").isEmpty());
+
+		ArgumentCaptor<JsonNode> captor = ArgumentCaptor.forClass(JsonNode.class);
+		verify(client).post(eq("/coach/compose"), captor.capture(), eq(true));
+		JsonNode sent = captor.getValue();
+		// 서버는 대화를 기억하지 않는다. 직전 프롬프트를 화면이 들고 와야 이어진다.
+		assertThat(sent.get("instruction_ko").asString()).isEqualTo("좀 더 밝게");
+		assertThat(sent.get("prev_prompt").asString()).isEqualTo("A photograph of a woman at sunset");
+	}
+
 	/** 조립은 LLM 을 타지 않는다. 시간 제한이 갈려 있으므로 그 갈래를 지킨다. */
 	@Test
 	void treatsAssembleAsTheFastPath() throws Exception {
