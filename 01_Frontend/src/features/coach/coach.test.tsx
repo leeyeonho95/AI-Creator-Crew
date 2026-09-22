@@ -112,12 +112,25 @@ describe('코칭 대화', () => {
     /* `level: 1` — 말은 했지만 방향이 없다. **채워진 걸로 치면 안 된다.**
        그렇다고 원래 질문을 그대로 띄우면 「아까 말했는데」가 된다 */
     await startWith(user, '분위기 있는 여자')
-    /* 분위기는 마지막 턴에 있다 */
-    await user.click(screen.getByRole('button', { name: '다음' }))
-    await screen.findByText(/^턴 2 \//, {}, TIMEOUT)
-    await user.click(screen.getByRole('button', { name: '다음' }))
 
-    expect(await screen.findByText(/「분위기 있게」라고 하셨는데/, {}, TIMEOUT)).toBeInTheDocument()
+    /* 분위기는 마지막 묶음(3 분위기)에 있다. 몇 턴째인지는 묶음에 달렸으니
+     **번호를 박지 않고** 나올 때까지 넘긴다 */
+    for (let i = 0; i < 5; i += 1) {
+      if (screen.queryByText(/지금은 「분위기 있게」 라고만/)) break
+      const nextBtn = screen.queryByRole('button', { name: '다음' })
+      if (!nextBtn) break
+      await user.click(nextBtn)
+      await waitFor(() => expect(screen.queryByText(/^턴 /)).toBeInTheDocument(), TIMEOUT)
+    }
+
+    /* **문구는 사전에서 온다.** 화면이 지어 쓰면 사전을 고쳐도 안 따라온다 */
+    expect(
+      await screen.findByText(
+        /분위기를 더 정해볼까요\? 지금은 「분위기 있게」 라고만/,
+        {},
+        TIMEOUT,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('주제가 사람이 아니면 묻는 것이 달라진다', async () => {
@@ -292,5 +305,70 @@ describe('코칭 대화', () => {
     /* 만들어진 프롬프트를 화면에서도 확인할 수 있어야 한다 */
     const built = await screen.findByText(/만들어진 프롬프트/, {}, TIMEOUT)
     expect(within(built.parentElement as HTMLElement).getByText(/watercolour/)).toBeInTheDocument()
+  })
+})
+
+describe('주인공 되묻기', () => {
+  it('첫 턴을 막지 않고, 준비되면 다음 턴으로 끼운다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    /* **첫 화면이 먼저 뜬다.** 주제가 제일 중요하다고 맨 앞에서 기다리게 하면
+       LLM 한 번만큼 첫 화면이 늦어진다. 고르는 동안 뒤에서 받아둔다 */
+    await startWith(user, '고양이')
+    expect(screen.getByText('어떤 그림체로 만들까요?')).toBeInTheDocument()
+    expect(screen.queryByText('어떤 고양이인가요?')).not.toBeInTheDocument()
+
+    /* 받아오면 턴이 하나 늘어난다 */
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    expect(await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('고르면 주제가 통째로 바뀐다', async () => {
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+
+    await startWith(user, '고양이')
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
+
+    /* 선택지의 영어는 **조각이 아니라 완성된 주제**다 — 「샴」이 아니라 a siamese cat.
+       그래서 고른 뒤에 서버를 또 부르지 않아도 된다 */
+    await user.click(screen.getByRole('button', { name: /샴/ }))
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+
+    await waitFor(() => expect(handed).toContain('a siamese cat'), { timeout: 6000 })
+  })
+
+  it('주제는 비워둘 수 없다 — 「그대로 둘게요」는 원래 주제로 돌린다', async () => {
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+
+    await startWith(user, '고양이')
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
+
+    /* 건너뛰기로 비워두면 **주인공 없는 문장**이 나간다. 그래서 되돌리기만 한다 */
+    await user.click(screen.getByRole('button', { name: '그대로 둘게요' }))
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+
+    await waitFor(() => expect(handed).not.toBe(''), { timeout: 6000 })
+    expect(handed).toContain('a cat')
+  })
+
+  it('이미 구체적이면 안 묻는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '창가에 앉은 샴 고양이')
+    /* 턴이 늘지 않는다 — 서버가 needed:false 를 준다 */
+    await new Promise((r) => setTimeout(r, 1200))
+    expect(screen.queryByText(/어떤 고양이인가요/)).not.toBeInTheDocument()
   })
 })

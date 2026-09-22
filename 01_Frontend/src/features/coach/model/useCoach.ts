@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ChosenAxis, CoachAxis, CoachOption, ParsedAxis, Taxonomy } from '../api/schema'
 
@@ -22,22 +22,8 @@ import type { ChosenAxis, CoachAxis, CoachOption, ParsedAxis, Taxonomy } from '.
 /** 한 턴에 몇 개까지 펼칠까.
  *
  *  세 개가 한 화면에 칩까지 들어가는 한계다. 네 개부터는 아래 기준이 접혀
- *  「다음」만 누르고 지나가게 된다.
- *
- *  ⚠️ **순서대로 세 개씩 자르는 건 임시다.** 서버 사전에는 기준마다 `group` 이
- *     있어서(프로토타입은 그걸로 묶었다) 성격이 비슷한 것끼리 한 턴에 온다.
- *     `/coach/taxonomy` 가 아직 `group` 을 안 내보내서 `priority` 순으로 자른다. */
+ *  「다음」만 누르고 지나가게 된다. */
 const TURN_SIZE = 3
-
-/** 한 카테고리에 몇 개까지 물을까.
- *
- *  서버는 11개(인물)까지 준다. **서버를 안 고치고 여기서 자른다** —
- *  숫자를 바꿔가며 화면에서 느껴보고 정해진 값을 나중에 서버의 `priority`
- *  기준으로 옮긴다 (S15P21A302-250).
- *
- *  턴 방식이라 9여도 화면은 세 번만 넘긴다. 한 문항씩 묻던 때의 5와는
- *  체감이 다르다. */
-const MAX_QUESTIONS = 9
 
 /** 「주제 안에 이미 있나」를 **안 보는** 기준.
  *
@@ -45,6 +31,9 @@ const MAX_QUESTIONS = 9
  *  들어가기만 해도 걸린다 — 「둘레길」에 「둘」이 있다. 개수는 서버에
  *  `/coach/subject-count` 라는 제 길이 따로 있다. */
 const ABSORB_EXEMPT = new Set(['count'])
+
+/** 목록에서 주제를 가리키는 이름. 기준 하나처럼 다루지만 사전이 없다 */
+const SUBJECT = 'subject'
 
 export type Phase = 'idle' | 'parsing' | 'asking' | 'assembling' | 'done'
 
@@ -88,10 +77,52 @@ const msg = (who: Msg['who'], text: string, extra?: Partial<Msg>): Msg => ({
   ...extra,
 })
 
+/** `n` 개 이하로 **고르게** 나눈다. 남는 것은 앞 턴에 붙인다.
+ *
+ *  앞에서부터 `n` 개씩 끊으면 4개가 `3+1` 이 되어 **마지막 턴에 하나만** 남는다.
+ *  카드 하나에 질문 하나는 앞 카드들과 결이 안 맞는다. `2+2` 로 나눈다.
+ *
+ *  **뒤가 아니라 앞을 채운다** — 5개를 `2+3` 으로 나누면 첫 턴이 허전하다.
+ *  처음 보는 화면이 제일 중요하다. `3+2` 로 간다. */
 function chunk<T>(xs: T[], n: number): T[][] {
+  if (xs.length <= n) return xs.length ? [xs] : []
+  const parts = Math.ceil(xs.length / n)
+  const base = Math.floor(xs.length / parts)
+  let extra = xs.length % parts
   const out: T[][] = []
-  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n))
+  let i = 0
+  for (let p = 0; p < parts; p += 1) {
+    const take = base + (extra > 0 ? 1 : 0)
+    if (extra > 0) extra -= 1
+    out.push(xs.slice(i, i + take))
+    i += take
+  }
   return out
+}
+
+/** 성격이 비슷한 기준끼리 묶어 턴을 만든다.
+ *
+ *  **`priority` 순으로 그냥 자르면 안 된다.** 그 순서는 「무엇을 먼저 정해야
+ *  나머지 뜻이 정해지나」일 뿐이라, 자세(장면)와 앵글(구도)이 한 턴에 섞인다.
+ *  섞이면 「지금 무엇을 정하는 중인지」가 흐려진다.
+ *
+ *  서버 사전의 `group` 이 그 묶음이다 — **1 장면 · 2 구도 · 3 분위기.**
+ *  프로토타입의 `groupsOf()` 와 같은 방식으로, 같은 묶음은 떨어져 있어도 모은다.
+ *  묶음이 `TURN_SIZE` 를 넘으면 그 안에서 다시 자른다.
+ *
+ *  `group` 이 없으면(옛 서버) 묶음 하나로 보고 순서대로 자른다 — 전과 같아진다. */
+function turnsOf(names: string[], groupOf: (n: string) => number | null): string[][] {
+  const slots: { g: number | null; axes: string[] }[] = []
+  for (const n of names) {
+    const g = groupOf(n)
+    let slot = slots.find((x) => x.g === g)
+    if (!slot) {
+      slot = { g, axes: [] }
+      slots.push(slot)
+    }
+    slot.axes.push(n)
+  }
+  return slots.flatMap((s) => chunk(s.axes, TURN_SIZE))
 }
 
 export function useCoach() {
@@ -112,9 +143,22 @@ export function useCoach() {
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
 
+  /** 주인공 되묻기를 기준 하나처럼 꾸민 것. 서버가 만들어 준 선택지로 채운다.
+   *  `null` 이면 안 묻는다 — 이미 구체적이거나 서버가 쓸 만한 걸 못 만든 경우 */
+  const [subjectAxis, setSubjectAxis] = useState<CoachAxis | null>(null)
+  /** 되묻기 전의 주제. 골랐다가 취소하면 여기로 돌아온다 */
+  const origSubject = useRef<ChosenAxis | null>(null)
+  /** 지금 몇 번째 턴인가. **뒤에서 온 응답이 볼 수 있어야** 한다 —
+   *  효과 밖에서 읽으므로 상태로는 낡은 값을 본다 */
+  const tiRef = useRef(0)
+  useEffect(() => {
+    tiRef.current = ti
+  }, [ti])
+
   const byName = useCallback(
-    (name: string): CoachAxis | undefined => tax?.axes.find((a) => a.name === name),
-    [tax],
+    (name: string): CoachAxis | undefined =>
+      name === SUBJECT ? (subjectAxis ?? undefined) : tax?.axes.find((a) => a.name === name),
+    [tax, subjectAxis],
   )
 
   /** 지금 턴에 펼칠 기준들 */
@@ -138,16 +182,21 @@ export function useCoach() {
    *  `level === 1` 은 **말은 했지만 방향이 없는** 경우다. 그냥 원래 질문을 띄우면
    *  「아까 말했는데 왜 또 묻지」가 되므로, 한 말을 되비추고 좁혀 묻는다.
    *
-   *  ⚠️ **문구를 여기서 짓고 있다.** 서버 사전(`coaching/taxonomy.py`)에는 기준마다
-   *     `q1`("분위기를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요")이 이미
-   *     있는데 `/coach/taxonomy` 가 `q0` 만 내보낸다. 05_ML 쪽에서 `q1` 을 응답에
-   *     넣으면 이 분기를 지우고 그걸 쓴다 — 지금은 브랜치가 달라 손대지 않았다. */
+   *  ⚠️ **문구를 화면이 짓지 않는다.** 사전(`coaching/taxonomy.py`)의 `q1` 을 쓴다.
+   *     화면이 따로 지으면 사전을 고쳐도 안 따라와 두 벌이 된다.
+   *     `q1` 이 없는 옛 서버를 만나면 그때만 대신 짓는다. */
   const questionOf = useCallback(
     (axis: CoachAxis): Question => {
       const p = parsed[axis.name]
       const why = axis.why ?? null
       if (p?.level === 1 && p.value_ko) {
-        return { text: `「${p.value_ko}」라고 하셨는데, 어느 쪽일까요?`, why }
+        const q1 = axis.question_vague
+        return {
+          text: q1
+            ? q1.replace('{value}', `「${p.value_ko}」`)
+            : `「${p.value_ko}」라고 하셨는데, 어느 쪽일까요?`,
+          why,
+        }
       }
       return { text: axis.question ?? `${axis.ko}을(를) 알려주세요`, why }
     },
@@ -238,14 +287,18 @@ export function useCoach() {
           absorbed.push({ ko: ax.ko, value: hit.ko })
         }
 
-        /* **선택지가 없는 기준은 빼고 묶는다.** `order` 에는 있는데 `axes` 에 없는
+        /* **남은 것을 다 묻는다. 상한을 두지 않는다.**
+           전에는 앞 9개만 물어서, 아무것도 안 적어도 시간대·의상은 **영영 안
+           물었다.** 그러면 「간단히 쓰면 많이 묻고 자세히 쓰면 적게 묻는다」가
+           성립하지 않는다 — 대충 쓴 사람에게 오히려 덜 묻게 된다.
+           몇 개를 물을지는 **서버의 `axes_for(category)`** 가 정한다.
+
+           **선택지가 없는 기준은 뺀다.** `order` 에는 있는데 `axes` 에 없는
            이름이 오면 빈 블록이 생겨 화면에 구멍이 뚫린다.
 
-           ⚠️ 위 두 블록(`filled`)이 **다 끝난 뒤에** 잘라야 한다. 먼저 자르면
+           ⚠️ 위 두 블록(`filled`)이 **다 끝난 뒤에** 걸러야 한다. 먼저 걸러내면
               이미 채워진 기준이 질문 목록에 남는다 */
-        const rest = t.order
-          .filter((n) => !filled[n] && t.axes.some((a) => a.name === n))
-          .slice(0, MAX_QUESTIONS)
+        const rest = t.order.filter((n) => !filled[n] && t.axes.some((a) => a.name === n))
 
         /* **이미 정해진 것은 말풍선으로 안 알린다.**
            「조명·배경은 그대로 쓸게요」·「자세는 적어주신 말 안에 있어요」·
@@ -261,7 +314,7 @@ export function useCoach() {
         ])
 
         setChosen(filled)
-        setTurns(chunk(rest, TURN_SIZE))
+        setTurns(turnsOf(rest, (n) => t.axes.find((a) => a.name === n)?.group ?? null))
         setTi(0)
         setBusy(false)
 
@@ -270,6 +323,44 @@ export function useCoach() {
           return
         }
         setPhase('asking')
+
+        /* **주인공을 되묻는다 — 다만 첫 턴을 띄운 뒤에.**
+           주제가 제일 중요하니 맨 앞에서 물어야 할 것 같지만, 그러면 LLM 한 번을
+           더 기다린 뒤에야 첫 화면이 뜬다. 사용자가 화풍·조명을 고르는 동안
+           뒤에서 받아두면 **대기가 0** 이고, 준비되면 다음 턴으로 끼운다.
+
+           실패해도 조용히 넘어간다 — 있으면 좋은 것이지 없으면 못 쓰는 게 아니다 */
+        origSubject.current = filled[SUBJECT] ?? null
+        void api
+          .subjectAsk(subj?.value_ko ?? text, p.category ?? undefined)
+          .then((ask) => {
+            if (!ask.needed || ask.options.length < 3) return
+            setSubjectAxis({
+              name: SUBJECT,
+              ko: '주제',
+              question: ask.question,
+              why: '주인공이 그림을 가장 크게 바꿉니다',
+              question_vague: null,
+              priority: -1,
+              group: null,
+              /* `en` 은 조각이 아니라 **완성된 주제**다. 그래서 `clause` 에도
+                 같은 값을 넣는다 — 조립은 주제를 `value_en` 으로 따로 읽는다 */
+              options: ask.options.map((o) => ({
+                ko: o.ko,
+                term: o.en,
+                clause: o.en,
+                verified: false,
+              })),
+            })
+            /* **지금 턴 바로 다음에** 끼운다. 맨 앞에 넣으면 이미 고르고 있던
+               카드가 뒤로 밀려 사용자가 하던 일이 사라진 것처럼 보인다 */
+            setTurns((prev) => {
+              if (prev.some((t2) => t2.includes(SUBJECT))) return prev
+              const at = Math.min(tiRef.current + 1, prev.length)
+              return [...prev.slice(0, at), [SUBJECT], ...prev.slice(at)]
+            })
+          })
+          .catch(() => {})
       } catch (e) {
         fail(e)
       }
@@ -284,6 +375,16 @@ export function useCoach() {
   const choose = useCallback((name: string, o: CoachOption) => {
     setChosen((prev) => {
       const next = { ...prev }
+      /* 주제는 키 이름이 다르다(`value_en`·`value_ko`) — 조립이 번역된 영어를
+         문장 머리에 그대로 쓴다. 그리고 **비워둘 수 없다.** 취소하면 지우는 게
+         아니라 되묻기 전의 주제로 돌아간다 */
+      if (name === SUBJECT) {
+        const same = prev[SUBJECT]?.value_en === o.term
+        next[SUBJECT] = same
+          ? (origSubject.current ?? { value_en: o.term, value_ko: o.ko })
+          : { value_en: o.term, value_ko: o.ko }
+        return next
+      }
       if (prev[name]?.entry?.ko === o.ko) delete next[name]
       else next[name] = { entry: o }
       return next
@@ -295,6 +396,12 @@ export function useCoach() {
   const skipAxis = useCallback((name: string) => {
     setChosen((prev) => {
       const next = { ...prev }
+      /* ⚠️ **주제는 비워두면 안 된다.** `skipped` 로 두면 조립이 걸러내서
+         주인공 없는 문장이 나간다. 되묻기 전의 주제로 돌린다 */
+      if (name === SUBJECT) {
+        if (origSubject.current) next[SUBJECT] = origSubject.current
+        return next
+      }
       if (prev[name]?.skipped) delete next[name]
       else next[name] = { skipped: true }
       return next
@@ -400,6 +507,8 @@ export function useCoach() {
     setParsed({})
     setPreset([])
     setCategoryKo(null)
+    setSubjectAxis(null)
+    origSubject.current = null
     setPrompt('')
   }, [])
 

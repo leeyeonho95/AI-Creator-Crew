@@ -25,6 +25,7 @@ import httpx
 import config
 
 from . import taxonomy as T
+from .assemble import options_for
 
 HANGUL = re.compile(r"[가-힣]")
 NEGATIVE = re.compile(r"\bno\b|without", re.I)
@@ -100,11 +101,10 @@ CLASSIFY_SYS = (
     'hard_limit 을 쓸 때는 extra 를 비운다 — 번역하지 않는다.\n'
     '힌트에 없는 말이면 hard_limit 은 null 이다. '
     '재질 · 사물 · 날씨 · 배경은 여기 해당하지 않는다 — 그건 문장으로 잘 고쳐진다.\n'
-    '\n# 막연한 표현 — 번역하지 말고 되묻는다\n'
-    '아래 말만 있고 구체적인 방향이 없으면 direction=false 로 두고 askback 을 만든다.\n'
-    '  {vague}\n'
-    '「예쁘게」를 beautifully 로 옮기면 안 된다. '
-    '무엇을 예쁘다고 하는지 모르므로 **선택지를 제시해 물어야** 한다.\n'
+    '\n# 주관적인 말도 그냥 옮긴다\n'
+    '「예쁘게」·「분위기 있게」·「고화질로」처럼 막연한 말도 **되묻지 말고** 영어로 옮긴다.\n'
+    '되물어 봐야 고를 답이 없다는 것을 화면에서 확인했다 — 색감 선택지를 내놓고 '
+    '「어느 쪽이냐」고 물으니 사용자가 말한 「분위기」에 맞는 답이 목록에 없었다.\n'
     '\n# 출력 필드\n'
     'hard_limit : 위 목록의 키 하나, 아니면 null\n'
     'axis       : 어느 기준인지. 사전에 있는 기준 이름, 아니면 null\n'
@@ -143,7 +143,7 @@ CLASSIFY_SYS = (
 
 def _classify_sys() -> str:
     return CLASSIFY_SYS.format(dict=dict_for_prompt(), hard=hard_for_prompt(),
-                               keys=" / ".join(T.KNOWN_HARD), vague=vague_for_prompt())
+                               keys=" / ".join(T.KNOWN_HARD))
 
 
 # 조사·어미는 **꼬리에서만** 뗀다. 아무 데서나 지우면 「한복 입은 여자」가
@@ -251,14 +251,18 @@ def verify_classify(out: dict, text: str, asked_axis: Optional[str],
     r["extra"] = extra
     r["direction"] = out.get("direction") is not False
 
-    # 막연한 말만 있는데 모델이 번역해버린 경우를 **우리가 아는 사실로 뒤집는다.**
-    # 「고화질로」를 high resolution 으로 옮기면 매뉴얼 §6 이 기각한 **품질 지시**를
-    # 우리가 만들어 넣는 셈이다. 정확도 문제가 아니라 결정 위반이다.
-    # hard_limit 검증과 같은 방식이고 방향만 반대다.
-    if r["direction"] and only_vague(text):
-        notes.append("막연한 표현인데 번역함 -> 되묻기로 되돌림 (%s)" % (extra or "-"))
-        r["direction"] = False
-        r["extra"] = ""
+    # ⛔ 전에는 여기서 **막연한 말을 되묻기로 되돌렸다.** 지웠다 (2026-09-21).
+    #
+    # 「분위기 있는 여자」로 실제 화면을 보고 내린 결정이다. 되묻기는 제대로 떴는데
+    # **고를 게 없었다** — 색감 선택지(차분한·쨍한·흑백)를 내놓고 「어느 쪽이냐」고
+    # 물으니, 사용자가 말한 「분위기」에 대응하는 답이 목록에 없었다.
+    # **답이 없는 질문은 묻지 않는 게 낫다.**
+    #
+    # 그래서 그냥 번역해서 넣는다. 사용자가 쓴 말이 사라지지 않고, 되묻는 왕복도 없다.
+    #
+    # 대신 잃은 것 — 설계 문서(§1-3)는 품질 지시(`8k`·`masterpiece`)를
+    # 「모델에 따라 효과가 갈린다」며 기각했다. 이제 「고화질로」가 그대로 옮겨진다.
+    # 되돌리려면 `only_vague()` 를 다시 걸면 된다.
 
     if not r["direction"] and allow_askback:
         ab = out.get("askback") or {}
@@ -302,7 +306,25 @@ PARSE_SYS = (
     '너는 한국어 이미지 요청을 분석해 영어 프롬프트의 재료를 뽑는다.\n\n'
     '# 판정할 기준\n'
     'subject, {axes}\n'
-    'level 은 0=언급 없음, 1=막연함, 2=구체적.\n\n'
+    'level 은 0=언급 없음, 2=구체적. **1 은 쓰지 않는다.**\n\n'
+    '# 문장에 나온 것은 그 기준에도 채운다\n'
+    '**level 2 면 value_ko 를 반드시 채운다.** 사용자가 쓴 말을 그대로 옮긴다.\n'
+    '주제에 들어간 말이라도 기준에 해당하면 **양쪽 다** 채운다 — 주제에서 빼지 않는다.\n'
+    '  「비 온 뒤 골목을 걷는 여자」\n'
+    '    subject     a woman walking in an alley after the rain\n'
+    '    environment level 2 · value_ko "골목"\n'
+    '    pose        level 2 · value_ko "걷는"\n'
+    '  「잠자는 고양이」\n'
+    '    subject     a sleeping cat\n'
+    '    pose        level 2 · value_ko "자는"\n'
+    '문장에 없는 것은 **지어내지 않는다.** level 0 으로 두고 value_ko 는 비운다.\n\n'
+    '# 주관적인 말은 subject 에 넣어 옮긴다\n'
+    '「분위기 있는」·「예쁜」·「고화질로」처럼 막연한 말도 **되묻지 않는다.**\n'
+    '**그 말을 빼지 말고 subject 안에서 영어로 옮긴다.** 기준(axis)에는 넣지 않는다.\n'
+    '  「분위기 있는 여자」 -> subject "a woman with a moody atmosphere" · mood level 0\n'
+    '  「예쁜 고양이」     -> subject "a pretty cat"                    · mood level 0\n'
+    '  「고화질로 산」     -> subject "a mountain in high detail"\n'
+    '되물어 봐야 고를 답이 없다는 것을 화면에서 확인했다. 물어보는 것보다 낫다.\n\n'
     '# subject 가 가장 중요하다\n'
     '**value_en 은 반드시 영어 명사구로 채운다. 비워두거나 한국어를 쓰면 안 된다.**\n'
     '사용자가 무엇을 그리려는지가 여기 담기고, 이 값이 없으면 프롬프트가 성립하지 않는다.\n'
@@ -314,9 +336,12 @@ PARSE_SYS = (
     'subject_count 는 화면에 보일 주체의 수(정수). 모르면 1.\n\n'
     '# category\n'
     'person|animal|object|landscape|architecture 중 하나. 애매하면 null.\n\n'
-    '# 출력 예시\n'
-    '{{"subject":{{"value_ko":"졸고있는 고양이","value_en":"a dozing cat","subject_count":1}},'
-    '"category":"animal","lighting":{{"level":0}},"environment":{{"level":0}}}}\n\n'
+    '# 출력 예시 — 「분위기 있는, 비 온 뒤 골목을 걷는 여자」\n'
+    '{{"subject":{{"value_ko":"비 온 뒤 골목을 걷는 여자",'
+    '"value_en":"a woman walking in an alley after the rain","subject_count":1}},'
+    '"category":"person","environment":{{"level":2,"value_ko":"골목"}},'
+    '"pose":{{"level":2,"value_ko":"걷는"}},'
+    '"lighting":{{"level":0}}}}\n\n'
     'JSON 만 출력한다.')
 
 TRANSLATE_SYS = (
@@ -335,15 +360,59 @@ COUNT_SYS = (
     '설명 없이 {"en":"..."} 만 출력한다. 한국어를 쓰면 안 된다.')
 
 
+def snap_to_dict(axis: str, value_ko: str, category: Optional[str]) -> Optional[str]:
+    """모델이 쓴 말을 **그 기준의 사전 표현으로** 옮긴다. 못 찾으면 None.
+
+    ⚠️ **이게 없으면 한국어가 영어 프롬프트에 실려 나간다.**
+    모델은 사용자가 쓴 말을 그대로 준다 — 「골목」. 사전에는 「좁은 골목」으로
+    있어서 화면이 못 찾고 `extra: "골목"` 으로 두는데, 조립은 `extra` 를 그대로
+    문장에 넣는다. 그래서 여기서 사전 표현으로 맞춰 돌려준다.
+
+    **한쪽이 다른 쪽에 들어 있으면 같은 것으로 본다** — 「골목」⊂「좁은 골목」.
+    이미 기준이 정해진 뒤라 축을 넘나드는 오탐은 없다.
+
+    ⚠️ **후보가 둘 이상이면 고르지 않는다.** 「털」은 깃털·짧은 털·부드러운 털에
+       다 걸린다. 짧은 것을 집으면 「깃털」이 되어 **틀린 걸 맞다고 우기는** 꼴이다.
+       애매하면 None 을 돌려 되묻게 한다 — 놓치는 것보다 틀린 단정이 나쁘다.
+    """
+    want = (value_ko or "").strip()
+    if not want:
+        return None
+    opts = [e["ko"] for e in options_for(axis, category)]
+    if want in opts:
+        return want
+    near = [ko for ko in opts if want in ko or ko in want]
+    return near[0] if len(near) == 1 else None
+
+
 def normalize_parsed(out: dict, text: str) -> dict:
     axes: Dict[str, Any] = {}
     notes: List[str] = []
     out = out or {}
+    cat0 = out.get("category")
+    cat0 = cat0 if cat0 in T.CATEGORIES else None
     for ax in T.QUESTIONS:
         v = out.get(ax) or {}
-        lv = v.get("level")
-        axes[ax] = {"level": lv if lv in (0, 1, 2) else 0,
-                    "value_ko": v.get("value_ko") or None}
+        lv = v.get("level") if v.get("level") in (0, 1, 2) else 0
+        ko = v.get("value_ko") or None
+
+        if lv == 2 and ko:
+            snapped = snap_to_dict(ax, ko, cat0)
+            if snapped:
+                if snapped != ko:
+                    notes.append("%s: 「%s」 -> 사전 「%s」" % (ax, ko, snapped))
+                ko = snapped
+            else:
+                # 사전에 없으면 **묻는 쪽이 낫다.** 그대로 두면 한국어가
+                # 프롬프트에 실린다. 되물으면 classify 가 영어로 옮겨준다
+                notes.append("%s: 「%s」 사전에 없음 -> 다시 묻는다" % (ax, ko))
+                lv, ko = 0, None
+        elif lv == 2 and not ko:
+            # level 만 2 이고 값이 없으면 화면이 쓸 수가 없다
+            notes.append("%s: level 2 인데 value_ko 가 비었다 -> 0" % ax)
+            lv = 0
+
+        axes[ax] = {"level": lv, "value_ko": ko}
 
     s = out.get("subject") or {}
     ven = s.get("value_en")
@@ -374,6 +443,86 @@ async def _en_only(sys_prompt: str, user: str) -> Tuple[Optional[str], dict]:
     return (en if en and not HANGUL.search(en) else None), meter
 
 
+# ── 주제 되묻기 ──────────────────────────────────────────────
+#
+# **주인공을 안 묻고 있었다.** 「고양이」라고만 써도 주제는 확정으로 치고
+# 조명·배경을 아홉 개나 물었는데, 정작 품종·색·나이가 그림을 제일 크게 바꾼다.
+#
+# 축과 달리 **사전을 만들 수 없다.** 고양이면 품종, 사람이면 나이·머리,
+# 건물이면 양식 — 주제마다 물어볼 게 다르다. 그래서 모델이 그때그때 만든다.
+#
+# ⚠️ **선택지의 `en` 은 조각이 아니라 완성된 주제다.**
+#    「샴」이 아니라 `a siamese cat`. 조각으로 받으면 고른 뒤에 합치려고
+#    LLM 을 한 번 더 불러야 하고, 「a cat」+「siamese」를 코드로 잇는 건 틀린다.
+SUBJECT_ASK_SYS = (
+    '너는 이미지 주제를 더 또렷하게 만드는 도우미다.\n\n'
+    '사용자가 그리려는 것이 **무엇인지는 정해졌지만 어떤 것인지 안 정해졌으면** '
+    '고를 거리를 만들어 준다.\n'
+    '이미 충분히 구체적이면 needed=false 로 두고 options 를 비운다.\n\n'
+    '# needed 판단\n'
+    '  「고양이」            -> true   어떤 고양이인지 안 정해졌다\n'
+    '  「여자」              -> true   나이도 차림도 안 정해졌다\n'
+    '  「창가에 앉은 샴 고양이」 -> false  이미 또렷하다\n'
+    '  「빨간 우산을 든 노인」  -> false\n\n'
+    '# options\n'
+    '**3~6개.** 서로 확실히 달라야 한다. 비슷한 것을 늘리지 않는다.\n'
+    'ko 는 한국어 한두 낱말. **en 은 조각이 아니라 주제 전체를 다시 쓴 영어 명사구다.**\n'
+    '관사를 붙이고, 원래 문장에 있던 동작·상태는 **그대로 살린다.**\n'
+    '  「고양이」 + 샴        -> en: "a siamese cat"\n'
+    '  「잠자는 고양이」 + 턱시도 -> en: "a sleeping tuxedo cat"\n'
+    '**en 에 한국어를 쓰면 버려진다.**\n\n'
+    '# 출력 예시\n'
+    '{"needed":true,"question":"어떤 고양이인가요?","options":['
+    '{"ko":"샴","en":"a siamese cat"},'
+    '{"ko":"턱시도","en":"a tuxedo cat"},'
+    '{"ko":"치즈 태비","en":"an orange tabby cat"},'
+    '{"ko":"검은 고양이","en":"a black cat"}]}\n'
+    '구체적인 경우\n'
+    '{"needed":false,"question":"","options":[]}\n\n'
+    'JSON 만 출력한다.')
+
+
+def verify_subject_ask(out: dict) -> dict:
+    """모델 출력을 코드로 거른다. **되묻기와 같은 규칙이다** —
+    3개 미만이면 통째로 버린다. 둘 중에 고르라는 건 고르라는 게 아니다."""
+    out = out or {}
+    if not out.get("needed"):
+        return {"needed": False, "question": "", "options": []}
+
+    opts, seen = [], set()
+    for o in (out.get("options") or []):
+        if not isinstance(o, dict):
+            continue
+        ko, en = o.get("ko"), o.get("en")
+        if not (isinstance(ko, str) and isinstance(en, str) and ko and en):
+            continue
+        en = en.strip()
+        # 한글이 섞인 영어는 프롬프트에 그대로 실려 나간다
+        if not HANGUL.search(ko) or HANGUL.search(en) or NEGATIVE.search(en):
+            continue
+        if en.lower() in seen:      # 라벨만 다르고 결과가 같으면 고를 이유가 없다
+            continue
+        seen.add(en.lower())
+        opts.append({"ko": ko, "en": en})
+
+    q = out.get("question")
+    if not (isinstance(q, str) and HANGUL.search(q)) or len(opts) < 3:
+        return {"needed": False, "question": "", "options": []}
+    return {"needed": True, "question": q, "options": opts[:6]}
+
+
+async def subject_ask(value_ko: str, category: Optional[str] = None) -> Tuple[dict, dict]:
+    """주제를 더 또렷하게 할 선택지를 만든다.
+
+    화면은 이걸 **첫 턴을 띄운 뒤 뒤에서** 부른다. 사용자가 화풍·조명을 고르는
+    동안 받아두면 대기가 0 이 된다 — 주제가 중요하다고 맨 앞에서 기다리게 하면
+    첫 화면이 그만큼 늦어진다.
+    """
+    user = value_ko if not category else "%s (주제 분류: %s)" % (value_ko, category)
+    out, meter = await ollama_json(SUBJECT_ASK_SYS, user)
+    return verify_subject_ask(out), meter
+
+
 async def parse_axes(text: str) -> Tuple[dict, List[dict]]:
     sys_prompt = PARSE_SYS.format(axes=", ".join(T.QUESTIONS))
     out, meter = await ollama_json(sys_prompt, text)
@@ -393,6 +542,16 @@ async def parse_axes(text: str) -> Tuple[dict, List[dict]]:
     return parsed, meters
 
 
+# ── 주제 되묻기 ──────────────────────────────────────────────
+#
+# **주인공을 안 묻고 있었다.** 「고양이」라고만 써도 주제는 확정으로 치고
+# 조명·배경을 아홉 개나 물었는데, 정작 품종·색·나이가 그림을 제일 크게 바꾼다.
+#
+# 축과 달리 **사전을 만들 수 없다.** 고양이면 품종, 사람이면 나이·머리,
+# 건물이면 양식 — 주제마다 물어볼 게 다르다. 그래서 모델이 그때그때 만든다.
+#
+# ⚠️ **선택지의 `en` 은 조각이 아니라 완성된 주제다.**
+#    「샴」이 아니라 `a siamese cat`. 조각으로 받으면 고른 뒤에 합치려고
 async def subject_with_count(ko: str, count_ko: str) -> Tuple[Optional[str], dict]:
     """주어를 개수에 맞춰 다시 옮긴다. 「산책하는 강아지」 + 셋 -> three dogs on a walk
 
