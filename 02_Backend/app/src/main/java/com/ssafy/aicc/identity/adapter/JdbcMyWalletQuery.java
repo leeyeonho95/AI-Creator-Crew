@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import com.ssafy.aicc.identity.service.MyWalletQuery;
 
 /**
- * 토큰 내역을 세 출처에서 모은다.
+ * 토큰 내역을 네 출처에서 모은다.
  *
  * <p>새 표를 만들지 않는 대신 이미 남아 있는 기록을 합친다. 금액이 전부 상수이거나
  * 컬럼에 있어서 가능하다.
@@ -19,10 +19,12 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  *       {@code reference_id} 가 내 지갑 주소다. 금액 40 은 {@code AccruedRewardPayload} 의 상수
  *   <li><b>VOTE_SESSION</b> — 투표 보상. 보상 청구가 붙은 완료 세션이고
  *       금액은 {@code completed_pairs × 2} 다({@code RewardOutcome.confirmed})
+ *   <li><b>GAME</b> — 안목 게임 보상. 청구가 붙은 판이고 금액은 {@code earned_tokens} 다.
+ *       난이도별 2·5·9 T 를 오프체인에서 합산한 값이라 <b>여기서 다시 계산하지 않는다</b>
  *   <li><b>STUDIO_GENERATE</b> — 생성 소비. 성공한 잡의 {@code hold_amount} 다
  * </ul>
  *
- * <p>{@code GAME}·{@code MENTORING_*}·{@code PROMPT_*} 는 기능 자체가 없어 행이 생기지 않는다.
+ * <p>{@code MENTORING_*}·{@code PROMPT_*} 는 기능 자체가 없어 행이 생기지 않는다.
  */
 @Component
 class JdbcMyWalletQuery implements MyWalletQuery {
@@ -40,7 +42,12 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	 * 화면이 이것을 목록 key 로 쓴다.
 	 *
 	 * <p>가입 보상은 <b>확정된 것만</b> 넣는다. 요청 중이거나 실패한 것을 내역에 적으면
-	 * 받지도 않은 토큰이 화면에 뜬다. 투표 보상은 청구가 붙었는지로 가린다.
+	 * 받지도 않은 토큰이 화면에 뜬다. 투표와 게임 보상은 청구가 붙었는지로 가린다.
+	 *
+	 * <p><b>세 출처의 기준이 같지 않다.</b> 가입만 체인 확정을 보고 나머지는 청구 발급까지만
+	 * 본다. 그래서 투표·게임은 지급이 실패해도 내역에 남는다. 게임을 더하면서 투표와 같은
+	 * 기준으로 맞췄다 — 둘이 다르면 「게임만 안 보인다」가 또 생긴다. 확정 기준으로 통일하는
+	 * 것은 세 출처를 함께 바꿔야 하는 별개 작업이다.
 	 */
 	private static final String ENTRIES = """
 			WITH ledger AS (
@@ -71,6 +78,21 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			     WHERE session.user_id = :userId
 			       AND session.reward_claim_id IS NOT NULL
 			       AND session.completed_pairs > 0
+
+			    UNION ALL
+
+			    -- 금액은 컬럼 그대로다. 투표처럼 단가를 곱하면 안 된다 - 난이도별 2·5·9 T 를
+			    -- 게임 쪽에서 이미 합산해 넣은 값이다.
+			    -- finished_at 은 NOT NULL 이라 COALESCE 가 필요 없다(V18).
+			    SELECT 'game-' || game.id,
+			           'GAME',
+			           CAST(game.earned_tokens AS bigint),
+			           game.finished_at,
+			           NULL
+			      FROM game_sessions game
+			     WHERE game.user_id = :userId
+			       AND game.reward_claim_id IS NOT NULL
+			       AND game.earned_tokens > 0
 
 			    UNION ALL
 
