@@ -241,19 +241,6 @@ export function StudioGate({ children }: { children: ReactNode }) {
               <Button onClick={enter}>스튜디오 입장</Button>
             )}
 
-            {/* **막지는 않는다.** 버튼 하나로 합치면서 지갑이 없으면 들어갈 길이
-                사라졌는데, 그건 예전부터 지켜온 것이라 되살린다 — 지갑이 없어도
-                지난 생성은 볼 수 있고 안에서 다시 안내한다.
-
-                대신 무게를 확 낮춰 글로 둔다. 예전에는 「들어가기」가 더 큰 버튼이라
-                지갑 없는 사람도 그쪽으로 손이 갔다. 이제 눈에 먼저 드는 것은
-                지금 해야 할 일이고, 이건 그 옆의 샛길이다 */}
-            {blocked && (
-              <button type="button" onClick={enter} className="studio-link">
-                그냥 둘러보기
-              </button>
-            )}
-
             {/* 토큰은 지갑과 다른 축이라 버튼에 안 넣는다. 지갑을 다 갖춰도
                 모자랄 수 있고, 그때 할 일은 「입장」이 아니라 「벌기」다 */}
             {poor && (
