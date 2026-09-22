@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
@@ -7,6 +7,13 @@ import { useStudioModels } from '@/features/studio/api/queries'
 import { useWalletInstalled } from '@/features/wallet/model/useWalletInstalled'
 import { useWalletConnection } from '@/features/wallet/model/useWalletConnection'
 import { METAMASK_DOWNLOAD_URL } from '@/shared/lib/wallet'
+import { ASSET } from '@/shared/config/asset'
+import './StudioGate.css'
+
+/** 작업실 배경. **CSS 로 다시 그리지 않는다** — 나뭇결도 초록 벽의 수채
+ *  얼룩도 그림에 있다. 캔버스(흰 종이)가 이 그림 가운데에 있고, 그 위에
+ *  글을 얹는다 */
+const STUDIO_BACKDROP = `${ASSET}brand/studio-easel.webp`
 
 /* 작업실 문.
  *
@@ -94,76 +101,102 @@ export function StudioGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="arc-rise mx-auto max-w-lg pt-10">
-      <div className="border border-line-2 bg-surface">
-        <header className="border-b border-line px-6 py-4">
-          <h1 className="font-display text-2xl text-ink">작업실</h1>
-          <p className="mt-1 text-sm text-ink-2">들어가기 전에 확인해주세요</p>
-        </header>
+    <div
+      className="studio-stage"
+      /* 뒤에 깔 흐린 배경이 같은 그림을 쓴다. `public/` 파일이라 CSS 에 경로를
+         직접 못 적는다(배포 base 가 안 붙는다) — 변수로 내려준다 */
+      style={{ '--studio-backdrop': `url(${STUDIO_BACKDROP})` } as CSSProperties}
+    >
+      {/* 배경은 **그림 한 장**이다. 글과 버튼은 전부 그 위에 얹은 HTML 이라
+          잔액이 바뀌어도 지갑을 연결해도 그대로 따라 바뀐다 */}
+      <div className="studio-plane">
+        <img
+          className="studio-image"
+          src={STUDIO_BACKDROP}
+          alt=""
+          draggable={false}
+          fetchPriority="high"
+          decoding="async"
+        />
 
-        <dl className="divide-y divide-line">
-          <Row label="잔액">
-            {balance === null ? (
-              // 지갑 미연결이거나 조회 실패다. 0 을 그리면 없는 것과 모르는 것이 구분되지 않는다
-              <span className="text-mute">—</span>
-            ) : (
-              <span className={poor ? 'text-accent' : ''}>{balance.toLocaleString()} T</span>
-            )}
-          </Row>
+        <div className="arc-rise studio-content">
+          <header className="studio-head">
+            <h1 className="studio-title font-display">작업실</h1>
+            <p className="studio-lead">※ 들어가기 전에 확인해주세요</p>
+          </header>
 
-          <Row label="한 장 만들기">
-            {cheapest === null || cheapest === undefined ? (
-              <span className="text-mute">—</span>
-            ) : (
-              <span>{cheapest} T 부터</span>
-            )}
-          </Row>
+          <div className="studio-rule" aria-hidden="true" />
 
-          <Row label="지갑">
-            {installed === false ? (
-              <span className="text-accent">설치되지 않았습니다</span>
-            ) : wallet.restoring ? (
-              <span className="text-mute">확인 중</span>
-            ) : !wallet.address ? (
-              <span className="text-accent">연결되지 않았습니다</span>
-            ) : !wallet.onSsafyChain ? (
-              <span className="text-accent">다른 네트워크</span>
-            ) : (
-              <span className="text-ok">연결됨</span>
-            )}
-          </Row>
-        </dl>
+          <dl>
+            <Row label="잔액">
+              {balance === null ? (
+                // 지갑 미연결이거나 조회 실패다. 0 을 그리면 없는 것과 모르는 것이 구분되지 않는다
+                <span className="text-mute">—</span>
+              ) : (
+                <span className={poor ? 'text-accent' : ''}>{balance.toLocaleString()} T</span>
+              )}
+            </Row>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-line px-6 py-4">
-          <Button onClick={enter}>들어가기</Button>
+            <div className="studio-rule" aria-hidden="true" />
 
-          {/* 막힌 게 있으면 푸는 길을 같이 둔다. 「부족합니다」만 두면
+            <Row label="한 장 만들기">
+              {cheapest === null || cheapest === undefined ? (
+                <span className="text-mute">—</span>
+              ) : (
+                <span>{cheapest} T 부터</span>
+              )}
+            </Row>
+
+            <div className="studio-rule" aria-hidden="true" />
+
+            <Row label="지갑">
+              {installed === false ? (
+                <span className="text-accent">설치되지 않았습니다</span>
+              ) : wallet.restoring ? (
+                <span className="text-mute">확인 중</span>
+              ) : !wallet.address ? (
+                <span className="text-accent">연결되지 않았습니다</span>
+              ) : !wallet.onSsafyChain ? (
+                <span className="text-accent">다른 네트워크</span>
+              ) : (
+                <span className="text-ok">연결됨</span>
+              )}
+            </Row>
+          </dl>
+
+          <div className="studio-rule" aria-hidden="true" />
+
+          <div className="studio-actions">
+            <Button onClick={enter}>들어가기</Button>
+
+            {/* 막힌 게 있으면 푸는 길을 같이 둔다. 「부족합니다」만 두면
               어디로 가야 할지 모른다 */}
-          {poor && (
-            <Link to={PATH.PLAY} className="text-sm text-accent underline underline-offset-4">
-              투표해서 토큰 벌기
-            </Link>
-          )}
-          {installed === false && (
-            <a
-              href={METAMASK_DOWNLOAD_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="text-sm text-accent underline underline-offset-4"
-            >
-              MetaMask 설치
-            </a>
-          )}
-          {installed === true && !wallet.restoring && !wallet.address && (
-            <button
-              type="button"
-              onClick={() => void wallet.connect()}
-              disabled={wallet.busy}
-              className="text-sm text-accent underline underline-offset-4 disabled:opacity-50"
-            >
-              {wallet.busy ? '지갑 창을 확인해주세요' : '지갑 연결'}
-            </button>
-          )}
+            {poor && (
+              <Link to={PATH.PLAY} className="studio-link">
+                투표해서 토큰 벌기
+              </Link>
+            )}
+            {installed === false && (
+              <a
+                href={METAMASK_DOWNLOAD_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="studio-link"
+              >
+                MetaMask 설치
+              </a>
+            )}
+            {installed === true && !wallet.restoring && !wallet.address && (
+              <button
+                type="button"
+                onClick={() => void wallet.connect()}
+                disabled={wallet.busy}
+                className="studio-link"
+              >
+                {wallet.busy ? '지갑 창을 확인해주세요' : '지갑 연결'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -172,9 +205,9 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 px-6 py-3">
-      <dt className="text-sm text-ink-2">{label}</dt>
-      <dd className="font-mono text-sm tabular-nums text-ink">{children}</dd>
+    <div className="studio-row">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
     </div>
   )
 }

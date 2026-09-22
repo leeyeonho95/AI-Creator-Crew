@@ -42,8 +42,13 @@ final class GameTestFixtures {
 	}
 
 	static ArtworkSummary summary(long artworkId) {
-		return new ArtworkSummary(artworkId,
-				"https://example.test/thumb/" + artworkId, "https://example.test/" + artworkId,
+		// thumbUrl 과 mediumUrl 을 **다른 값으로** 둔다. 같은 값을 넣으면 둘을 바꿔 써도
+		// 시험이 통과한다 — 랭킹 격자에 큰 그림이 가고 투표 화면에 썸네일이 가는 것이
+		// 정확히 그 실수다.
+		return new ArtworkSummary(
+				artworkId,
+				"https://example.test/thumb/" + artworkId,
+				"https://example.test/medium/" + artworkId,
 				1024, 1024, 1L, 99L, "남", false);
 	}
 
