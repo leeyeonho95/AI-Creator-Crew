@@ -11,7 +11,7 @@ import { ASSET } from '@/shared/config/asset'
  *  아래 전시 줄 위를 걸어다니는 것까지가 한 연출이다. 그림이 준비되면
  *  이 한 줄만 새 파일로 바꾼다 — 치수는 아래 width/height 도 같이.
  */
-const DOOR = `${ASSET}brand/door-3d.webp`
+const DOOR = `${ASSET}brand/door-hall.webp`
 
 /* 제호.
  *
