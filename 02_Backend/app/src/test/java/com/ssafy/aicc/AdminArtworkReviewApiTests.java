@@ -52,7 +52,7 @@ class AdminArtworkReviewApiTests {
 
 	@Test
 	void listsWorksWaitingForReview() throws Exception {
-		Fixture fixture = reviewNeededWork("queue-creator");
+		Fixture fixture = reviewNeededWork("queued");
 
 		// 인덱스로 집지 않는다. 다른 테스트가 남긴 검수 대기 작품이 앞에 올 수 있다.
 		// 걸러낸 경로는 목록을 돌려주므로 contains 로 받는다.
@@ -77,7 +77,7 @@ class AdminArtworkReviewApiTests {
 	 */
 	@Test
 	void approvingPublishesTheWorkAndAppliesAnalysisTags() throws Exception {
-		Fixture fixture = reviewNeededWork("approve-creator");
+		Fixture fixture = reviewNeededWork("approved");
 
 		mockMvc.perform(post("/api/admin/works/{workId}/decide", fixture.workId())
 					.with(authentication(admin()))
@@ -119,7 +119,7 @@ class AdminArtworkReviewApiTests {
 	 */
 	@Test
 	void approvedWorkBecomesEligibleForOnchainRegistration() throws Exception {
-		Fixture fixture = reviewNeededWork("eligible-creator");
+		Fixture fixture = reviewNeededWork("eligible");
 		jdbcClient.sql("UPDATE users SET wallet_address = :w WHERE id = :id")
 				.param("w", "0x" + "1".repeat(40))
 				.param("id", fixture.creatorId())
@@ -148,7 +148,7 @@ class AdminArtworkReviewApiTests {
 	/** 반려한 작품은 후보가 아니다. 공개되지 않으므로 당연하지만 조건이 느슨해지면 새기 쉽다. */
 	@Test
 	void rejectedWorkNeverBecomesEligible() throws Exception {
-		Fixture fixture = reviewNeededWork("ineligible-creator");
+		Fixture fixture = reviewNeededWork("ineligible");
 		jdbcClient.sql("UPDATE users SET wallet_address = :w WHERE id = :id")
 				.param("w", "0x" + "2".repeat(40))
 				.param("id", fixture.creatorId())
@@ -170,7 +170,7 @@ class AdminArtworkReviewApiTests {
 
 	@Test
 	void rejectingRecordsTheReasonAndHidesTheWork() throws Exception {
-		Fixture fixture = reviewNeededWork("reject-creator");
+		Fixture fixture = reviewNeededWork("rejected");
 
 		mockMvc.perform(post("/api/admin/works/{workId}/decide", fixture.workId())
 					.with(authentication(admin()))
@@ -195,7 +195,7 @@ class AdminArtworkReviewApiTests {
 	/** 사유 없는 반려는 받지 않는다. 창작자에게 보낼 말이 없어지기 때문이다. */
 	@Test
 	void refusesToRejectWithoutAReason() throws Exception {
-		Fixture fixture = reviewNeededWork("no-reason-creator");
+		Fixture fixture = reviewNeededWork("noreason");
 
 		mockMvc.perform(post("/api/admin/works/{workId}/decide", fixture.workId())
 					.with(authentication(admin()))
@@ -210,7 +210,7 @@ class AdminArtworkReviewApiTests {
 	/** 이미 처리한 작품은 다시 판정하지 않는다. 공개된 작품을 조용히 내리는 길을 두지 않는다. */
 	@Test
 	void refusesToDecideTwice() throws Exception {
-		Fixture fixture = reviewNeededWork("twice-creator");
+		Fixture fixture = reviewNeededWork("twice");
 		String body = """
 				{"approved": true, "reason": null, "note": ""}
 				""";
@@ -240,10 +240,18 @@ class AdminArtworkReviewApiTests {
 	private record Fixture(long workId, long creatorId, long aiStyleTagId) {
 	}
 
+	/**
+	 * 호출마다 다른 닉네임을 쓴다. 고정하면 한 테스트에서 두 번 부르는 순간
+	 * {@code uk_users_nickname_normalized} 에 걸린다 — 두 번 판정을 막는 테스트가 실제로 그렇다.
+	 * 메서드마다 인스턴스가 새로 생기므로 이 수는 테스트 하나 안에서만 올라간다.
+	 */
+	private int adminSeq;
+
 	private UsernamePasswordAuthenticationToken admin() {
 		long adminId = jdbcClient.sql("""
-				INSERT INTO users (nickname, role) VALUES ('admin-u', 'ADMIN') RETURNING id
+				INSERT INTO users (nickname, role) VALUES (:nickname, 'ADMIN') RETURNING id
 				""")
+				.param("nickname", "admin-" + (++adminSeq))
 				.query(Long.class)
 				.single();
 		return new UsernamePasswordAuthenticationToken(
