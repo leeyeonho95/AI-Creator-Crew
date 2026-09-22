@@ -1208,6 +1208,47 @@ export const handlers = [
     return HttpResponse.json({ isHidden: b.isHidden })
   }),
 
+  /* 작품 메타데이터 수정. 서버 `MyArtworkService.updateWork` 와 같은 규칙으로 답한다.
+   *
+   * **해시태그를 정규화해서 돌려준다.** 서버가 `#새벽 ` → `새벽` 로 깎으므로
+   * 보낸 문자열을 그대로 반사하면 목에서만 되는 화면이 된다 — 실서버에 붙는 순간
+   * 저장된 코드와 화면이 어긋난다. */
+  http.patch(url('/users/me/works/:id'), async ({ params, request }) => {
+    const b = (await request.json()) as {
+      description?: string
+      hashtags?: string[]
+      promptVisibility?: 'PUBLIC' | 'FOR_SALE' | 'PRIVATE'
+      promptPriceRaw?: string
+    }
+    if (
+      b.description === undefined &&
+      b.hashtags === undefined &&
+      b.promptVisibility === undefined &&
+      !b.promptPriceRaw
+    ) {
+      return HttpResponse.json(
+        { code: 'INVALID_REQUEST', message: '고칠 항목이 하나도 없습니다.' },
+        { status: 400 },
+      )
+    }
+    if (b.promptVisibility === 'FOR_SALE' && !/^[1-9][0-9]*$/.test(b.promptPriceRaw ?? '')) {
+      return HttpResponse.json(
+        { code: 'INVALID_REQUEST', message: '판매 Prompt 가격은 양의 정수여야 합니다.' },
+        { status: 400 },
+      )
+    }
+    await delay(300)
+    return HttpResponse.json({
+      workId: String(params['id']),
+      description: b.description === undefined ? null : b.description.trim() || null,
+      hashtags: (b.hashtags ?? []).map((t) =>
+        t.trim().replace(/^#/, '').replace(/\s+/g, '').toLowerCase(),
+      ),
+      promptVisibility: b.promptVisibility?.toLowerCase() ?? null,
+      promptPrice: b.promptVisibility === 'FOR_SALE' ? (b.promptPriceRaw ?? null) : null,
+    })
+  }),
+
   /* ── 멘토링 ──────────────────────────────────────────── */
 
   http.get(url('/mentors'), async ({ request }) => {

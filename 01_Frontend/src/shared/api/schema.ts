@@ -143,6 +143,23 @@ export const WorkDetailSchema = z.object({
 })
 export type WorkDetail = z.infer<typeof WorkDetailSchema>
 
+/* PATCH /api/users/me/works/:id — 수정 후의 실제 값.
+ *
+ * **보낸 것과 다를 수 있다.** 해시태그는 서버가 정규화한다(`#새벽 ` → `새벽`).
+ * 그래서 응답을 그대로 그려야 화면과 DB 가 어긋나지 않는다.
+ *
+ * `promptVisibility` 는 **소문자**다 — 요청은 대문자 enum 인데 응답만 소문자인 것이
+ * 헷갈리지만 `PromptSchema` 와 같은 규칙이다. */
+export const WorkPatchSchema = z.object({
+  workId: z.string(),
+  description: z.string().nullish(),
+  hashtags: z.array(z.string()),
+  /** 생성 정보가 없는 작품은 서버가 null 을 준다 */
+  promptVisibility: z.enum(['public', 'for_sale', 'private']).nullish(),
+  promptPrice: z.string().nullish(),
+})
+export type WorkPatch = z.infer<typeof WorkPatchSchema>
+
 /** 커서 페이지네이션. 모든 목록이 이 모양이다. §2-4 */
 export function pageOf<T extends z.ZodTypeAny>(item: T) {
   return z.object({

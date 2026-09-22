@@ -8,6 +8,7 @@
 | Method | Path | 상태 | 설명 |
 | --- | --- | --- | --- |
 | GET | `/api/users/me/works` | 구현 | 현재 사용자의 출품 작품 목록 |
+| PATCH | `/api/users/me/works/{workId}` | 구현 | 해시태그·설명·프롬프트 공개 범위 부분 수정. [상세](work-actions.md) |
 | POST | `/api/users/me/works/{workId}/hidden` | 구현 | 작품 숨김 및 재공개 |
 | GET | `/api/users/me/works/{workId}/report` | 미구현 | AI·평가 분석 계약 확정 후 구현 |
 
