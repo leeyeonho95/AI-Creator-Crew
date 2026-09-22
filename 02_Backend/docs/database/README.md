@@ -2,14 +2,17 @@
 
 [erd.dbml](erd.dbml)은 **핵심 기능 완료 시점의 목표 누적 스키마**다. 실제 DB는 [단계별 DB 확장 및 Flyway 계획](migration-plan.md)에 따라 기능 개발 순서로 확장한다. ERD에 보인다는 이유만으로 모든 테이블을 첫 migration에서 한꺼번에 생성하지 않는다.
 
-DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V16과 V19·V20은 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog, Mentor 표시 여부, 평가 세션·투표·Rating, 블록체인 요청 상태, 사용자 지갑 주소, AI 분석 Job, 스튜디오 생성, 작품 provenance, 사용자 설정, 관리자 검수 결정, 이미지 파생본을 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 기능의 후속 테이블 V9~V10 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
+DBML은 핵심 기능 완료 시점의 검토용 설계이며 실행 스키마가 아니다. 저장소의 Flyway V1~V20은 인증, 일반 작품, 생성 Metadata, Tag 관계, Style catalog, Mentor 표시 여부, 평가 세션·투표·Rating, 블록체인 요청 상태, 사용자 지갑 주소, AI 분석 Job, 스튜디오 생성, 작품 provenance, 사용자 설정, 자체 가입(아이디·비밀번호), 안목 게임 세션, 관리자 검수 결정, 이미지 파생본을 순서대로 구성한다. Topic은 후순위 확장으로 `topics` 정의만 보존하며 migration·FK·API는 없다. 평가 기능의 후속 테이블 V9~V10 설계는 [Evaluation 설계](../features/evaluation/README.md) 5절과 [artwork 연동 계획](../features/evaluation/artwork-integration.md)을 따른다. `erd.png`는 변경 전 공모전 ERD이므로 현재 설계 기준으로 사용하지 않는다.
 
 ## 핵심 테이블과 책임
 
 | 테이블 | 책임 |
 | --- | --- |
-| `users` | 서비스 사용자, 역할, 계정 상태 |
-| `auth_identities` | 외부 로그인 제공자의 사용자 식별자 |
+| `users` | 서비스 사용자, 역할, 계정 상태. 로그인 아이디 겸 공개 프로필 주소인 `handle`(`lower(handle)` unique), 내 정보 설정(공개 범위·알림 4종·멘토 단가·프로필 사진) |
+| `auth_identities` | 외부 로그인 제공자의 사용자 식별자. 자체 가입의 `password_hash`도 여기 둔다 — 표를 나누면 `auth_identities` 없는 사용자가 생겨 `@OneToOne(optional=false)` 전제가 깨진다 |
+| `studio_models` | 스튜디오 생성 모델 카탈로그. 단가·허용 비율·해상도. 허용 값은 프론트 zod 계약이 받는 것만 CHECK로 좁혔다 |
+| `studio_generate_jobs` | 스튜디오 생성 잡. 요청 시점 단가를 박아 둔 홀드, GPU 워커 왕복 결과와 실패 사유 |
+| `game_sessions` | 끝난 안목 게임 한 판과 지급 예정액. 진행 중인 판은 Redis TTL로만 산다. 보상 멱등키는 `play_sessions`와 같은 `reward_claim_id_seq`를 나눠 쓴다 |
 | `artworks` | Topic 없는 일반 작품, 공개 상태, 숨김 여부, 이미지 규격과 내부 Storage 식별 정보. 원본 외에 화면용 파생본 두 개(thumb 512·medium 1024)의 objectKey |
 | `artwork_generation_metadata` | Prompt 원문, Model, Seed, Prompt 공개·판매 정책 |
 | `tags`, `artwork_tags` | STYLE·HASHTAG 정본과 작품의 N:M 관계; 태그 필터와 대표 Style 조회 지원 |
@@ -34,6 +37,10 @@ erDiagram
   ARTWORKS ||--|| ARTWORK_GENERATION_METADATA : protects
   ARTWORKS ||--o{ ARTWORK_TAGS : classified_as
   TAGS ||--o{ ARTWORK_TAGS : assigned
+  USERS ||--o{ STUDIO_GENERATE_JOBS : generates
+  STUDIO_MODELS ||--o{ STUDIO_GENERATE_JOBS : renders_with
+  STUDIO_GENERATE_JOBS ||--o| ARTWORKS : produces
+  USERS ||--o{ GAME_SESSIONS : finishes
   USERS ||--o{ PLAY_SESSIONS : plays
   PLAY_SESSIONS ||--o{ VOTES : records
   ARTWORKS ||--|| ARTWORK_RATINGS : has_current
@@ -68,12 +75,11 @@ V13__create_studio_models.sql
 V14__create_studio_generate_jobs.sql
 V15__add_artwork_provenance.sql
 V16__add_user_settings.sql
+V17__add_user_handle_and_password.sql
+V18__create_game_sessions.sql
 V19__create_artwork_review_decisions.sql
 V20__add_artwork_image_derivatives.sql
 ```
-
-V17·V18이 비어 보이는 것은 오류가 아니다. `dev`가 각각 아이디·비밀번호 가입과 게임 세션으로
-가져갔고 이 브랜치에는 아직 없다. `dev`를 병합하면 V1~V20이 이어진다.
 
 **새 migration을 만들기 전에 `origin/dev`의 마지막 번호를 확인한다.** 브랜치를 따로 파면 양쪽
 다 "다음은 N"이라고 판단하고, 같은 번호가 둘이면 Flyway가 기동을 거부한다. 계획의 예약 번호가
