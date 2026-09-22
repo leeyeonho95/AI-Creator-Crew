@@ -16,8 +16,8 @@ import { WalletStatus } from '@/features/wallet/ui/WalletStatus'
  * 「투표 완주」다. 코드는 서버와 프론트가 맞추는 값이지 사용자에게 보일
  * 말이 아니다.
  *
- * **체인 기록이 있으면 링크를 건다.** 지갑 연결 전 적립분은 오프체인 원장에만
- * 있어서 해시가 없다 — 그때는 「적립」이라고만 적는다. 블록체인 협의 B-2
+ * **체인 기록이 있으면 링크를 건다.** 지갑 연결 전 기록은 오프체인 원장에만
+ * 있어서 해시가 없다 — 그때는 「체인 기록 없음」이라고 적는다. 블록체인 협의 B-2
  */
 
 const REASON: Record<LedgerReason, { label: string; group: 'earn' | 'spend' }> = {
@@ -78,11 +78,7 @@ export default function WalletPage() {
 
   return (
     <Shell>
-      <PageMast
-        eyebrow="내 것"
-        title="토큰 내역"
-        lead="받은 것과 쓴 것이 전부 체인에 남습니다. 지울 수 없습니다"
-      />
+      <PageMast title="토큰 내역" lead="받은 것과 쓴 것이 전부 체인에 남습니다. 지울 수 없습니다" />
 
       <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-b border-line py-6">
         <div>
@@ -160,7 +156,12 @@ function Row({ row }: { row: LedgerRow }) {
             hour: '2-digit',
             minute: '2-digit',
           })}
-          {/* 체인에 올라간 것만 해시가 있다. 없으면 지갑 연결 전 오프체인 적립이다 */}
+          {/* 체인에 올라간 것만 해시가 있다.
+
+              ⚠ **여기에 「적립」이라고 적으면 안 된다.** 이 갈래는 해시가 있느냐
+                없느냐지 받았느냐 썼느냐가 아니다. 그런데 「적립」으로 적어둬서
+                해시 없는 **차감** 행까지 「적립」으로 찍혔다 - 옆 칸은 -40 인데
+                밑에는 적립이라고 쓰여 있었다. 방향은 이미 금액 부호가 말한다 */}
           {row.txHash ? (
             <>
               {' · '}
@@ -174,7 +175,7 @@ function Row({ row }: { row: LedgerRow }) {
               </button>
             </>
           ) : (
-            ' · 적립'
+            ' · 체인 기록 없음'
           )}
         </p>
       </div>
