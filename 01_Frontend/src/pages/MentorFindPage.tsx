@@ -165,7 +165,7 @@ export default function MentorFindPage() {
             <Grid>
               {list.data.recommended.map((m) => (
                 <li key={m.userId}>
-                  <MentorTile mentor={m} styles={styles.data} />
+                  <MentorTile mentor={m} styles={styles.data} pickedIn={styleId} />
                 </li>
               ))}
             </Grid>
@@ -176,19 +176,28 @@ export default function MentorFindPage() {
           <section className="space-y-5">
             <h2 className="text-xs uppercase text-ink-2">전체</h2>
             {list.data.items.length === 0 ? (
-              <EmptyState
-                title="이 스타일에는 아직 멘토가 없습니다"
-                action={
-                  <Button size="sm" variant="ghost" onClick={() => set('style', null)}>
-                    전체 보기
-                  </Button>
-                }
-              />
+              /* **거를 것이 없을 때 「전체 보기」를 주면 안 된다.** 이미 전체인데 누르면
+                 아무 일도 안 일어난다 — 고장으로 읽힌다 */
+              styleId === null ? (
+                <EmptyState
+                  title="아직 멘토가 없습니다"
+                  hint="한 화풍에서 20경기를 채운 작품이 3장 있으면 멘토 자격이 열립니다"
+                />
+              ) : (
+                <EmptyState
+                  title="이 스타일에는 아직 멘토가 없습니다"
+                  action={
+                    <Button size="sm" variant="ghost" onClick={() => set('style', null)}>
+                      전체 보기
+                    </Button>
+                  }
+                />
+              )
             ) : (
               <Grid>
                 {list.data.items.map((m) => (
                   <li key={m.userId}>
-                    <MentorTile mentor={m} styles={styles.data} />
+                    <MentorTile mentor={m} styles={styles.data} pickedIn={styleId} />
                   </li>
                 ))}
               </Grid>
@@ -252,9 +261,12 @@ function SortButton({
 function MentorTile({
   mentor,
   styles,
+  pickedIn,
 }: {
   mentor: MentorCard
   styles: Array<{ id: string; name: string }> | undefined
+  /** 지금 고른 화풍. 추천 근거가 **그 화풍 안에서** 센 수라서 한 줄에 같이 적는다 */
+  pickedIn: string | null
 }) {
   const nameOf = (id: string) => styles?.find((s) => s.id === id)?.name ?? id
   const [main, ...rest] = mentor.styleIds
@@ -300,7 +312,9 @@ function MentorTile({
           (「픽셀아트」) 넷을 이어 붙이면 어디까지가 한 스타일인지 안 보인다 */}
       <span className="mt-1 line-clamp-2 text-sm text-ink-2">
         {mentor.pickedByMe !== null
-          ? `최근 투표에서 ${mentor.pickedByMe}번 고른 창작자`
+          ? pickedIn
+            ? `${nameOf(pickedIn)} 투표에서 ${mentor.pickedByMe}번 고른 창작자`
+            : `최근 투표에서 ${mentor.pickedByMe}번 고른 창작자`
           : rest.length === 0
             ? `${nameOf(main ?? '')} 하나만 가르칩니다`
             : `${rest.slice(0, 2).map(nameOf).join(', ')}${

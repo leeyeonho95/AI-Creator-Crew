@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import com.ssafy.aicc.evaluation.application.MonthlyRankingPage;
 import com.ssafy.aicc.evaluation.application.MonthlyRankingService;
 import com.ssafy.aicc.evaluation.application.RankedMonthlyWork;
+import com.ssafy.aicc.evaluation.application.RankingQueryService;
+import com.ssafy.aicc.evaluation.application.StyleCatalog;
 
 /**
  * 멘토 자격의 근거인 배지를 센다.
@@ -34,15 +36,34 @@ public class MentorBadgeCounter {
 	/** 배지는 랭킹 대상의 상위 이 비율에게 준다 */
 	private static final double TOP_RATIO = 0.1;
 
-	private final MonthlyRankingService monthlyRankingService;
+	/**
+	 * 한 번에 읽는 수.
+	 *
+	 * <p><b>랭킹이 받는 최대치를 넘기면 안 된다.</b> 전에 100 을 박아 뒀는데
+	 * {@code RankingQueryService.MAX_LIMIT} 이 50 이라 첫 달 첫 화풍에서 바로
+	 * {@code INVALID_REQUEST} 가 났다 — <b>멘토 프로필이 한 장도 안 열렸다.</b> 숫자를 여기
+	 * 적지 않고 랭킹 쪽 상수를 그대로 쓴다.
+	 */
+	private static final int PAGE = RankingQueryService.MAX_LIMIT;
 
-	public MentorBadgeCounter(MonthlyRankingService monthlyRankingService) {
+	private final MonthlyRankingService monthlyRankingService;
+	private final StyleCatalog styleCatalog;
+
+	public MentorBadgeCounter(
+			MonthlyRankingService monthlyRankingService, StyleCatalog styleCatalog) {
 		this.monthlyRankingService = monthlyRankingService;
+		this.styleCatalog = styleCatalog;
 	}
 
 	/** 이 사람이 그 화풍에서 최근 {@value #WINDOW} 시즌 동안 받은 배지 수 */
 	public long count(long mentorId, String styleId) {
 		long styleTagId = Long.parseLong(styleId);
+		/* 성적은 과거 작품에 붙어 있어서 **지금은 꺼진 화풍**에도 남는다. 랭킹은 꺼진 화풍을
+		   물으면 STYLE_NOT_FOUND 로 거절하므로, 여기서 먼저 걸러 프로필을 통째로 죽이지
+		   않는다 — 배지는 프로필의 곁다리지 프로필 자체가 아니다 */
+		if (!styleCatalog.isActiveStyle(styleTagId)) {
+			return 0;
+		}
 		// 이번 달은 아직 안 끝났다. 지난달부터 거슬러 센다
 		YearMonth month = YearMonth.now(MonthlyRankingService.ZONE).minusMonths(1);
 
@@ -58,25 +79,35 @@ public class MentorBadgeCounter {
 	 *
 	 * <p>분모는 <b>참여 수가 아니라 랭킹 대상 수</b>다(문서 §14). 20경기를 못 채운 작품은
 	 * 순위에 없으므로 10% 의 기준에도 안 들어간다.
+	 *
+	 * <p>상위 10% 가 한 쪽을 넘으면 커서로 이어 읽는다. 500작이 넘는 시즌에서 한 쪽만 보고
+	 * 끊으면 <b>배지를 조용히 적게 센다</b> — 자격을 판정하는 수라 조용히 틀리면 안 된다.
 	 */
 	private long badgesIn(long mentorId, long styleTagId, String month) {
 		MonthlyRankingPage<RankedMonthlyWork> page =
-				monthlyRankingService.works(styleTagId, month, null, cut(styleTagId, month));
+				monthlyRankingService.works(styleTagId, month, null, PAGE);
+		if (page.total() == 0) {
+			return 0;
+		}
 		long cut = Math.max(1, Math.round(page.total() * TOP_RATIO));
 
-		return page.items().stream()
-				.filter(work -> work.rank() <= cut)
-				.filter(work -> work.creatorId() == mentorId)
-				.count();
-	}
-
-	/**
-	 * 한 번에 몇 개를 읽을까.
-	 *
-	 * <p>상위 10% 만 보면 되므로 전부 읽을 필요가 없다. 다만 총수를 모르는 상태라 넉넉히
-	 * 잡고 한 번 더 안 읽는다 — 배지 기준이 10% 라 100등까지면 1000개짜리 시즌도 덮는다.
-	 */
-	private static Integer cut(long styleTagId, String month) {
-		return 100;
+		long badges = 0;
+		long seen = 0;
+		while (true) {
+			for (RankedMonthlyWork work : page.items()) {
+				if (work.rank() > cut) {
+					// 순위순이라 한 번 넘으면 뒤는 다 넘는다
+					return badges;
+				}
+				if (work.creatorId() == mentorId) {
+					badges++;
+				}
+			}
+			seen += page.items().size();
+			if (!page.hasNext() || page.nextCursor() == null || seen >= cut) {
+				return badges;
+			}
+			page = monthlyRankingService.works(styleTagId, month, page.nextCursor(), PAGE);
+		}
 	}
 }

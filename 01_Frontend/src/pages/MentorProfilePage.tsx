@@ -3,6 +3,8 @@ import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
+import { isNotFound } from '@/shared/api/client'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMentorProfile } from '@/features/mentor/api/queries'
@@ -42,19 +44,31 @@ export default function MentorProfilePage() {
 
   if (profile.isPending) return <Skeleton />
 
+  /* **없는 사람과 못 불러온 것을 가른다.** 둘 다 「멘토가 아닙니다」로 덮고 있었는데,
+     서버가 400 을 주는 버그가 그 문구 뒤에 숨어서 한참 안 보였다 — 목록에 뜬 사람을
+     눌렀는데 멘토가 아니라니 데이터 탓으로 읽힌다. 다시 시도할 길도 없었다 */
   if (profile.isError || !profile.data) {
+    const missing = isNotFound(profile.error)
     return (
       <div className="mx-auto max-w-5xl space-y-4">
         <BackButton />
-        <EmptyState
-          title="멘토가 아닙니다"
-          hint="멘토 자격은 스타일별 성적이 조건을 넘으면 자동으로 열립니다"
-          action={
-            <Link to={PATH.MENTOR}>
-              <Button size="sm">멘토 찾기</Button>
-            </Link>
-          }
-        />
+        {missing ? (
+          <EmptyState
+            title="멘토가 아닙니다"
+            hint="멘토 자격은 스타일별 성적이 조건을 넘으면 자동으로 열립니다"
+            action={
+              <Link to={PATH.MENTOR}>
+                <Button size="sm">멘토 찾기</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <ErrorState
+            title="멘토 정보를 불러오지 못했습니다"
+            hint="잠시 뒤에 다시 시도해주세요"
+            onRetry={() => void profile.refetch()}
+          />
+        )}
       </div>
     )
   }
@@ -81,27 +95,33 @@ export default function MentorProfilePage() {
 
           <div className="space-y-2 border-t border-line pt-4">
             <p className="font-mono text-2xl tabular-nums text-ink">{m.price} T</p>
+            {/* **지갑이 없으면 예치할 곳이 없다.** 전에는 여기까지 열어 두고 질문을
+                다 쓴 뒤 요청을 누르는 순간에야 막았다 — 헛걸음이 한 화면 더 길다 */}
             <Link to={to.mentorAsk(m.userId)} className="block">
-              <Button block disabled={!m.acceptingToday}>
-                {m.acceptingToday ? '멘토링 요청' : '오늘 마감'}
+              <Button block disabled={!m.acceptingToday || !m.walletAddress}>
+                {!m.walletAddress ? '요청 불가' : m.acceptingToday ? '멘토링 요청' : '오늘 마감'}
               </Button>
             </Link>
             <p className="text-xs text-ink-2">
               요청 시 예치됩니다. 거절되거나 72시간이 지나면 돌아옵니다
             </p>
-            {!m.acceptingToday && (
+            {!m.walletAddress ? (
               <p className="text-xs text-mute">
-                오늘 받을 수 있는 수를 넘겼습니다. 내일 다시 열립니다
+                이 멘토는 아직 지갑을 연결하지 않았습니다. 예치할 곳이 없어 요청을 만들 수 없습니다
               </p>
+            ) : (
+              !m.acceptingToday && (
+                <p className="text-xs text-mute">
+                  오늘 받을 수 있는 수를 넘겼습니다. 내일 다시 열립니다
+                </p>
+              )
             )}
           </div>
 
           <dl className="space-y-1.5 border-t border-line pt-4">
             <Fact k="응답률" v={`${Math.round(m.responseRate * 100)}%`} />
-            <Fact
-              k="평균 응답"
-              v={m.responseHours === null ? NO_VALUE : `${m.responseHours}시간`}
-            />
+            {/* 서버가 avg() 를 그대로 준다. 안 자르면 「3.4166666666666665시간」이 찍힌다 */}
+            <Fact k="평균 응답" v={m.responseHours === null ? NO_VALUE : hours(m.responseHours)} />
             <Fact k="답변" v={`${m.answered}건`} />
           </dl>
 
@@ -176,6 +196,12 @@ function Badges({
       ))}
     </ul>
   )
+}
+
+/** 평균 응답 시간. 한 시간이 안 되면 분으로 말한다 — 「0.4시간」은 읽고 나서 다시 계산해야 한다 */
+function hours(value: number) {
+  if (value < 1) return `${Math.max(1, Math.round(value * 60))}분`
+  return `${Math.round(value * 10) / 10}시간`
 }
 
 function Fact({ k, v }: { k: string; v: string }) {

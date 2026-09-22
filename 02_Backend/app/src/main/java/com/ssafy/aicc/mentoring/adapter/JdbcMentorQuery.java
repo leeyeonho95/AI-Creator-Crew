@@ -43,6 +43,14 @@ class JdbcMentorQuery implements MentorQuery {
 	 *
 	 * <p>「내가 뽑은 횟수」는 보는 사람마다 다르다. 그래서 캐시가 안 되고 매번 센다 —
 	 * {@code votes.selected_artwork_id} 로 그 창작자의 작품을 몇 번 골랐는지다.
+	 *
+	 * <p><b>{@code :styleTagId} 는 두 군데에 걸린다.</b> 화풍을 고르면 그 화풍에 자격이 있는
+	 * 사람만 남고, 추천 근거도 <b>그 화풍에서 뽑은 횟수</b>로 바뀐다. 전에는 자격 조건만
+	 * 걸었는데 그마저 「그 화풍 작품 1장」이라 사실상 아무도 안 걸러졌고, 추천은 화풍과
+	 * 무관하게 세고 있었다 — <b>어느 칩을 눌러도 추천 세 사람이 그대로였다.</b>
+	 *
+	 * <p>null 이면 전부다. 그래서 {@code CAST(... AS bigint) IS NULL} 로 한 문장에 담는다 —
+	 * SQL 을 두 벌로 나누면 한쪽만 고쳐진다.
 	 */
 	private static final String CARDS = """
 			SELECT u.id                                  AS user_id,
@@ -69,7 +77,11 @@ class JdbcMentorQuery implements MentorQuery {
 			           AND (t.responded_at IS NOT NULL OR t.answered_at IS NOT NULL)) AS response_hours,
 			       (SELECT count(*) FROM votes v
 			          JOIN artworks picked ON picked.id = v.selected_artwork_id
-			         WHERE v.voter_id = :viewerId AND picked.creator_id = u.id)  AS picked_by_me
+			          LEFT JOIN artwork_tags pt
+			            ON pt.artwork_id = picked.id AND pt.primary_style = true
+			         WHERE v.voter_id = :viewerId AND picked.creator_id = u.id
+			           AND (CAST(:styleTagId AS bigint) IS NULL
+			                OR pt.tag_id = CAST(:styleTagId AS bigint)))  AS picked_by_me
 			  FROM users u
 			 WHERE u.status = 'ACTIVE'
 			   AND u.id <> :viewerId
@@ -81,6 +93,15 @@ class JdbcMentorQuery implements MentorQuery {
 			       JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
 			      WHERE a.creator_id = u.id AND r.comparison_count >= :minMatches
 			      GROUP BY s.tag_id
+			     HAVING count(*) >= :topWorks))
+			   AND (CAST(:styleTagId AS bigint) IS NULL OR EXISTS (
+			     SELECT 1
+			       FROM artwork_ratings r
+			       JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
+			       JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
+			      WHERE a.creator_id = u.id
+			        AND s.tag_id = CAST(:styleTagId AS bigint)
+			        AND r.comparison_count >= :minMatches
 			     HAVING count(*) >= :topWorks))
 			""";
 
@@ -118,7 +139,13 @@ class JdbcMentorQuery implements MentorQuery {
 			 ORDER BY score_milli DESC
 			""";
 
-	/** 대표작. 숨긴 작품은 안 내보낸다 — 남에게 보이는 자리다. */
+	/**
+	 * 대표작. 숨긴 작품은 안 내보낸다 — 남에게 보이는 자리다.
+	 *
+	 * <p><b>자격이 있는 화풍의 작품만 고른다.</b> 화면이 「가르치는 스타일에서만 고릅니다」라고
+	 * 적어 두고 실제로는 레이팅 높은 순으로 전부에서 골랐다 — 수채화 멘토의 대표작에 픽셀아트가
+	 * 걸렸다. 돈을 내기 전에 보는 증거라 적힌 대로여야 한다.
+	 */
 	private static final String TOP_WORKS_SQL = """
 			SELECT creator_id, artwork_id, object_key, style_id, rating_milli
 			  FROM (
@@ -139,6 +166,15 @@ class JdbcMentorQuery implements MentorQuery {
 			     WHERE artwork.creator_id IN (:mentorIds)
 			       AND artwork.status = 'ACTIVE'
 			       AND artwork.hidden = false
+			       AND EXISTS (
+			         SELECT 1
+			           FROM artwork_ratings r
+			           JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
+			           JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
+			          WHERE a.creator_id = artwork.creator_id
+			            AND s.tag_id = primary_style.tag_id
+			            AND r.comparison_count >= :minMatches
+			         HAVING count(*) >= :topWorks)
 			  ) ranked
 			 WHERE seat <= :perMentor
 			 ORDER BY creator_id, seat
@@ -164,32 +200,23 @@ class JdbcMentorQuery implements MentorQuery {
 
 	@Override
 	public List<Card> cards(long viewerId, Long styleTagId) {
-		/* 화풍으로 거를 때는 그 화풍에 자격이 있는 사람만 남긴다. 「가르칠 수 있는 화풍」이
-		   곧 성적이 있는 화풍이다 - 자격 없는 화풍으로 멘토를 하겠다는 것은 막는다 */
-		String sql = CARDS + (styleTagId == null ? "" : """
-				   AND EXISTS (
-				     SELECT 1 FROM artworks a
-				      JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
-				      JOIN artwork_ratings r ON r.artwork_id = a.id
-				     WHERE a.creator_id = u.id AND a.status = 'ACTIVE'
-				       AND s.tag_id = :styleTagId AND r.comparison_count >= :minMatches)
-				""");
-		var spec = jdbcClient.sql(sql)
+		return jdbcClient.sql(CARDS)
 				.param("viewerId", viewerId)
+				.param("styleTagId", styleTagId)
 				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
 				.param("since", startOfToday())
 				.param("minMatches", MIN_MATCHES)
-				.param("topWorks", TOP_WORKS);
-		if (styleTagId != null) {
-			spec = spec.param("styleTagId", styleTagId);
-		}
-		return spec.query(JdbcMentorQuery::toCard).list();
+				.param("topWorks", TOP_WORKS)
+				.query(JdbcMentorQuery::toCard)
+				.list();
 	}
 
 	@Override
 	public Optional<Card> card(long viewerId, long mentorId) {
+		// 프로필은 화풍으로 거르지 않는다. 그 사람이 가르치는 화풍 전부를 보여주는 자리다
 		return jdbcClient.sql(CARDS + " AND u.id = :mentorId")
 				.param("viewerId", viewerId)
+				.param("styleTagId", null)
 				.param("mentorId", mentorId)
 				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
 				.param("since", startOfToday())
@@ -224,6 +251,8 @@ class JdbcMentorQuery implements MentorQuery {
 		return jdbcClient.sql(TOP_WORKS_SQL)
 				.param("mentorIds", mentorIds)
 				.param("perMentor", perMentor)
+				.param("minMatches", MIN_MATCHES)
+				.param("topWorks", TOP_WORKS)
 				.query((resultSet, rowNumber) -> new Work(
 						resultSet.getLong("creator_id"),
 						resultSet.getLong("artwork_id"),
