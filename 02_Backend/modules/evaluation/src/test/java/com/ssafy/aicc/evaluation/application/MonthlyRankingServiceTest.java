@@ -223,7 +223,11 @@ class MonthlyRankingServiceTest {
 			Map<Long, ArtworkSummary> summaries = new HashMap<>();
 			for (Long id : artworkIds) {
 				summaries.put(id, new ArtworkSummary(
-						id, "https://example.test/" + id + ".webp", 800, 600, STYLE,
+						id,
+						// 랭킹은 격자라 thumbUrl 을 쓴다. mediumUrl 과 섞이지 않게 값을 가른다.
+						"https://example.test/thumb/" + id + ".webp",
+						"https://example.test/medium/" + id + ".webp",
+						800, 600, STYLE,
 						100L + id, "작가" + id, false));
 			}
 			return summaries;
