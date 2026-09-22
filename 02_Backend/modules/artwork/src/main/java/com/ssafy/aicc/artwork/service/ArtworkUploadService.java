@@ -224,42 +224,16 @@ public class ArtworkUploadService {
 		return unique.stream().map(this::activeStyle).toList();
 	}
 
+	/* Hashtag 정규화와 가격 규칙은 {@link ArtworkMetadataPolicy} 로 옮겼다. 작품 수정
+	   (`PATCH /api/users/me/works/{workId}`)이 같은 규칙을 써야 해서다 — 두 벌로 두면
+	   정규화가 갈려서 같은 태그가 두 행이 되고 검색이 한쪽만 찾는다 */
+
 	private List<Tag> hashtags(List<String> values) {
-		LinkedHashSet<String> codes = new LinkedHashSet<>();
-		values.stream().map(this::normalizeHashtag).forEach(codes::add);
-		if (codes.size() != values.size()) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "Hashtag는 중복될 수 없습니다.");
-		}
-		return codes.stream()
-				.map(code -> tagRepository.findByCategoryAndCode(TagCategory.HASHTAG, code)
-						.orElseGet(() -> tagRepository.save(Tag.create(TagCategory.HASHTAG, code, code))))
-				.toList();
+		return ArtworkMetadataPolicy.resolveHashtags(tagRepository, values);
 	}
 
 	private BigInteger promptPrice(PromptVisibility visibility, String rawPrice) {
-		if (visibility != PromptVisibility.FOR_SALE) {
-			if (rawPrice != null && !rawPrice.isBlank()) {
-				throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "판매 Prompt가 아니면 가격을 지정할 수 없습니다.");
-			}
-			return null;
-		}
-		try {
-			BigInteger price = new BigInteger(rawPrice == null ? "" : rawPrice);
-			if (price.signum() <= 0) throw new NumberFormatException();
-			return price;
-		} catch (NumberFormatException exception) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "판매 Prompt 가격은 양의 정수여야 합니다.");
-		}
-	}
-
-	private String normalizeHashtag(String value) {
-		String code = value.trim();
-		if (code.startsWith("#")) code = code.substring(1);
-		code = code.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
-		if (code.isBlank() || code.contains(",") || code.contains(".")) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "Hashtag 형식이 올바르지 않습니다.");
-		}
-		return code;
+		return ArtworkMetadataPolicy.promptPrice(visibility, rawPrice);
 	}
 
 	/**

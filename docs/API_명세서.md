@@ -144,8 +144,8 @@ envelope로 감싸지 않는다.
 | 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | **전환기 별칭.** 프론트가 옮기면 지운다 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 2~12자 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 1회 지갑 연결, `204` |
-| 예정 | POST | `/api/auth/signup` · `/api/auth/login` | 공개 + CSRF | ID/PW 인증 도입 자체가 미확정 |
-| 예정 | GET | `/api/auth/check-id?value=` | 공개 | 〃 |
+| 구현 | POST | `/api/auth/signup` · `/api/auth/login` | 공개 + CSRF | 아이디·비밀번호 가입·로그인(`LocalAccountController`) |
+| 구현 | GET | `/api/auth/check-id?value=` | 공개 | 〃 |
 
 OAuth 성공/실패 redirect query는 `?result=success&provider=` / `?result=failure&provider=&reason=`이며
 code·provider token·AICC JWT를 절대 싣지 않는다.
@@ -182,6 +182,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED` 에 따라 갈린다(아래). 멱등 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Presigned PUT 재발급. 15분이 지나 업로드가 끊겼을 때 |
 | 구현 | GET | `/api/users/me/works` | USER | `tab=submitted\|archive`, `page`(1부터), `size`(기본 10·최대 50), `filter`, `style` |
+| 구현 | PATCH | `/api/users/me/works/{workId}` | 소유자 + CSRF | `description`·`hashtags`·`promptVisibility`·`promptPriceRaw` **부분 수정**. 보낸 키만 바꾼다 |
 | 구현 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 본인 `ACTIVE` 작품 숨김/재공개 |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 온체인 등록 내역. `txHash`·`contractAddress`·`blockNumber`·확정 수 |
@@ -262,8 +263,14 @@ GPU 워커가 꺼내 그림을 그리고 `gpu_result_queue`로 돌려준다. 계
 | 구현 | POST | `/api/studio/generate` | USER + CSRF | `{modelId, prompt, negativePrompt, aspect, resolution}` → `202` + `jobId` |
 | 구현 | GET | `/api/studio/jobs/{jobId}` | 소유자 | 2초 간격 폴링. **남의 job은 `404`** — `403`이면 그 id가 있다는 사실이 샌다 |
 | 구현 | GET | `/api/studio/creations` | USER | **오늘(KST) 만든** 그림 목록. **배열 하나**로 나간다 — 화면 스키마에 커서 칸이 없다 |
+| 구현 | POST | `/api/studio/classify` | USER + CSRF | `multipart/form-data`의 `file` → 출품 전 대표 화풍 미리보기. **아무것도 저장하지 않는다** |
 | 예정 | POST | `/api/studio/jobs/{jobId}/settle` | 소유자 + CSRF | 생성 후 토큰 정산 |
-| 예정 | POST | `/api/studio/upload` · `/classify` · `/works/{id}/classification` · `/works/{id}/submit` | USER + CSRF | 생성물 등록 흐름 |
+| 예정 | POST | `/api/studio/upload` · `/works/{id}/classification` · `/works/{id}/submit` | USER + CSRF | 생성물 등록 흐름 |
+
+`classify`는 출품 전이라 객체 주소가 없어 파일을 그대로 받는다. 응답은
+`GET /api/works/{workId}/analysis`의 `classification`과 같은 모양이고, AI를 끈 환경에서는
+`503 AI_ANALYSIS_UNAVAILABLE`이다. 결과는 이미지 sha256으로 캐시에 남아 출품 뒤 워커가
+집어 가므로 같은 그림을 두 번 분석하지 않는다.
 
 `generate`는 **토큰을 잡아두기만 하고 차감은 결과가 온 뒤에 한다.** 먼저 태우면
 실패했을 때 돌려줄 방법이 없다. 데드라인은 **90초**이고 FE 폴링 상한(120초)보다
@@ -792,7 +799,7 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 | `/verify/seasons`, `/verify/{slug}/{no}/log` | `/api/seasons`, `/api/ranking-snapshots/{id}/verification` | 경로 확정 필요 |
 | `/rankings/monthly/creators` | 명세에 없음 | 작품 쪽은 2026-09-21 구현됨(#167). 창작자 쪽만 남았다 |
 | `/users/me/works/{id}/report` | 명세에 없음 | 범위 결정 필요 |
-| `/studio/jobs/{id}/settle`, `/studio/upload`, `/classify`, `/creations`, `/works/{id}/classification`, `/works/{id}/submit` | §3.5 예정 | `models`·`generate`·`jobs/{id}`는 구현됨 |
+| `/studio/jobs/{id}/settle`, `/studio/upload`, `/works/{id}/classification`, `/works/{id}/submit` | §3.5 예정 | `models`·`generate`·`jobs/{id}`·`creations`·`classify`는 구현됨 |
 | `/admin/dashboard`, `/admin/users`, `/admin/styles`, `/admin/style-appeals` | `/api/admin/topics`만 예정 | 관리자 범위 결정 필요. `/admin/works`·`/decide` 는 2026-09-21 구현 — 업로드가 그걸 막고 있었다 |
 | `/auth/signup`, `/auth/login`, `/auth/check-id` | §4.1 예정과 일치 | 도입 여부 결정 필요 |
 
@@ -829,11 +836,11 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 | 토큰 내역 | `/me/wallet` | 원장 설계 미정 |
 | 내 정보 | `/me/settings` | `/users/me` 는 된다 |
 | 공개 프로필 | `/users/{handle}` | |
-| 내 작품 | `/users/me/works/{id}/report` · `/studio/works/{id}/submit` | 목록·숨김은 된다 |
+| 내 작품 | `/users/me/works/{id}/report` · `/studio/works/{id}/submit` | 목록·숨김·**수정**은 된다 |
 | 작품 리포트 | `/users/me/works/{id}/report` | |
-| 업로드 확인 | `/studio/classify` · `/works/{id}/classification` · `/submit` | 작품 조회는 된다 |
+| 업로드 확인 | `/studio/works/{id}/classification` · `/submit` | `classify` 와 작품 조회는 된다 |
 | 멘토링 6종 | `/mentors` · `/mentorings/**` | 테이블 없음 |
-| 게임 2종 | `/game/{kind}/start` · `/quiz` · `/answer` | 테이블 없음 |
+| 게임 2종 | — | 2026-09-22 구현됨(GameController · game_sessions) |
 | 검증 목록 | `/verify/seasons` | |
 | 가입 | `/auth/signup` | |
 | 로그인 | `/auth/login` | **OAuth 는 된다** — 아래 참조 |

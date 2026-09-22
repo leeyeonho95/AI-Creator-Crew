@@ -28,6 +28,9 @@
 Evaluation의 Rating 공개 기준을 사용하며, 숨김 작품은 공개 갤러리와 투표 후보에서 제외한다. 요청·응답,
 동시성 처리와 현재 Studio·AI 상태 모델의 제한은 [내 작품 관리 API](my-artworks.md)에 정리한다.
 
+작품 상세(SC-05)에서 같은 숨김 동작을 부르는 쪽과, 아직 서버 경로가 없는 「수정」에 필요한
+`PATCH /api/works/{workId}` 계약은 [작품 상세의 수정·숨김 버튼](work-actions.md)에 있다.
+
 ## 읽을 곳
 
 - 브랜치 인수 문서: `docs/handoff/S15P21A302-176-next-session.md` (해당 브랜치)

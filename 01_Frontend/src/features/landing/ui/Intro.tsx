@@ -127,7 +127,9 @@ export function Intro({
     <div className="relative">
       <div
         data-testid="intro-content"
-        className={`intro-content${contentVisible ? ' intro-content--visible' : ''}`}
+        className={`intro-content${contentVisible ? ' intro-content--visible' : ''}${
+          phase === 'done' ? ' intro-content--settled' : ''
+        }`}
         /* 커튼은 body 로 포탈돼 나가므로 여기까지 변수가 안 내려온다.
            홈이 떠오르는 시간과 커튼이 걷히는 시간은 같아야 한다 */
         style={{ '--intro-reveal-ms': `${INTRO_REVEAL_MS}ms` } as CSSProperties}

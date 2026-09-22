@@ -2,17 +2,25 @@ package com.ssafy.aicc.studio.controller;
 
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import com.ssafy.aicc.artwork.error.ArtworkErrorCode;
+import com.ssafy.aicc.artwork.web.dto.WorkAnalysisResponse;
 import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.studio.service.StudioClassifyService;
 import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
 import com.ssafy.aicc.studio.application.StudioCreationQueryService;
 import com.ssafy.aicc.studio.application.StudioCreationView;
@@ -45,17 +53,51 @@ public class StudioController {
 	private final StudioModelQueryService modelQueryService;
 	private final StudioGenerateService generateService;
 	private final StudioJobQueryService jobQueryService;
+	private final ObjectProvider<StudioClassifyService> classifyService;
 
 	public StudioController(
 			StudioModelQueryService modelQueryService,
 			StudioGenerateService generateService,
 			StudioJobQueryService jobQueryService,
-			StudioCreationQueryService creationQueryService
+			StudioCreationQueryService creationQueryService,
+			ObjectProvider<StudioClassifyService> classifyService
 	) {
 		this.creationQueryService = creationQueryService;
 		this.modelQueryService = modelQueryService;
 		this.generateService = generateService;
 		this.jobQueryService = jobQueryService;
+		this.classifyService = classifyService;
+	}
+
+	/**
+	 * 출품 전 대표 화풍 미리보기.
+	 *
+	 * <p><b>아무것도 저장하지 않는다.</b> 확인 화면이 제목·프롬프트를 받는 동안 「이 그림은 이
+	 * 화풍으로 보인다」를 적어 주기 위한 읽기 전용 경로다. 작품 행도 객체도 만들지 않으므로
+	 * 등록 흐름({@code POST /api/works})과 섞이지 않는다.
+	 *
+	 * <p>파일을 그대로 받는다. 출품 전이라 아직 MinIO 객체가 없어 줄 주소가 없기 때문이다.
+	 *
+	 * <p>AI 를 끈 환경에서는 {@link ArtworkErrorCode#AI_ANALYSIS_UNAVAILABLE} 로 503 이다.
+	 * 빈 응답을 주면 화면이 「AI 가 판단하지 못함」으로 읽어 사용자에게 직접 고르라고 하는데,
+	 * 그건 판단에 실패한 것이지 기능이 꺼진 것이 아니다 — 둘을 구별해야 한다.
+	 */
+	@Operation(summary = "출품 전 대표 화풍 미리보기 — 저장하지 않는다")
+	@PostMapping(value = "/classify", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ApiResponse<WorkAnalysisResponse.Classification> classify(
+			@AuthenticationPrincipal AuthenticatedPrincipal principal,
+			@RequestPart("file") MultipartFile file
+	) {
+		StudioClassifyService service = classifyService.getIfAvailable();
+		if (service == null) throw new BusinessException(ArtworkErrorCode.AI_ANALYSIS_UNAVAILABLE);
+		if (file.isEmpty()) throw new BusinessException(ArtworkErrorCode.INVALID_IMAGE);
+		byte[] bytes;
+		try {
+			bytes = file.getBytes();
+		} catch (java.io.IOException exception) {
+			throw new BusinessException(ArtworkErrorCode.INVALID_IMAGE);
+		}
+		return ApiResponse.of(service.classify(bytes, file.getOriginalFilename(), file.getContentType()));
 	}
 
 	@Operation(summary = "고를 수 있는 생성 모델 목록")

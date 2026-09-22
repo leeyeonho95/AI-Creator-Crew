@@ -96,6 +96,26 @@ public class ArtworkGenerationMetadata {
 		);
 	}
 
+	/**
+	 * 프롬프트를 누구에게 열지 다시 정한다. WRK-13
+	 *
+	 * <p>공개 범위와 가격은 <b>같이</b> 움직인다. 판매가 아닌데 가격이 남아 있으면 나중에
+	 * 판매로 올렸을 때 사용자가 정한 적 없는 값으로 팔린다. 짝 검사는
+	 * {@code ArtworkMetadataPolicy.promptPrice} 가 하고, 여기서는 받은 것을 그대로 적는다.
+	 *
+	 * <p><b>이미 열람권을 산 사람은 이 호출로 잃지 않아야 한다.</b> {@code PaidUnlock} 은
+	 * 온체인이라 서버가 구매를 되돌릴 수 없다. 다만 구매자에게 본문을 내려주는 경로가
+	 * 아직 서버에 없다(`ArtworkCatalogService` 는 {@code FOR_SALE} 이면 가격만 보낸다).
+	 * 그 경로를 만들 때 <b>구매 이력이 공개 범위보다 우선</b>해야 한다.
+	 */
+	public void changePromptDisclosure(PromptVisibility visibility, BigInteger priceRaw) {
+		if (visibility == null) {
+			throw new IllegalArgumentException("prompt visibility is required");
+		}
+		this.promptVisibility = visibility;
+		this.promptPriceRaw = priceRaw;
+	}
+
 	public Long getArtworkId() {
 		return artworkId;
 	}
