@@ -281,6 +281,7 @@ JPA 로 모으면 화면 한 번에 질의가 여러 번 나간다.
 | --- | --- | --- | --- |
 | `SIGNUP` | `blockchain_requests` `ACCRUED_REWARD` + `reference_id` = 내 지갑 | **40** (`AccruedRewardPayload.SIGNUP_REWARD_AMOUNT`) | + |
 | `VOTE_SESSION` | `play_sessions.reward_claim_id` 가 있는 완료 세션 | `completed_pairs × 2` (`RewardOutcome.confirmed`) | + |
+| `GAME` | `game_sessions.reward_claim_id` 가 있는 판 | `earned_tokens` **그대로** (난이도별 2·5·9 T 합산이 이미 들어 있다) | + |
 | `STUDIO_GENERATE` | `studio_generate_jobs` `SUCCEEDED` | `hold_amount` | − |
 
 `txHash` 는 `blockchain_transaction_attempts` 에서 가져온다. 없으면 `null` 이고, 화면은
@@ -290,8 +291,11 @@ JPA 로 모으면 화면 한 번에 질의가 여러 번 나간다.
 > 체인의 실제 잔액과 어긋난다. 그래서 **맨 위 `balance` 는 누계가 아니라 온체인 값**을 쓴다.
 > 둘이 다를 수 있다는 것이 이 설계의 정직한 한계이고, 표를 새로 만들지 않기로 한 대가다.
 
-`GAME` · `MENTORING_*` · `PROMPT_*` 는 그 기능 자체가 없어 **행이 생기지 않는다.**
+`MENTORING_*` · `PROMPT_*` 는 그 기능 자체가 없어 **행이 생기지 않는다.**
 `reason` 필터로 고르면 빈 목록이 온다 — 오류가 아니다.
+
+> `GAME` 은 2026-09-22 에 더했다. 이 문서를 쓸 때는 게임 보상이 없어 제외돼 있었는데,
+> `game_sessions`(V18)가 들어온 뒤에도 가지가 추가되지 않아 **게임만 내역에서 빠져 있었다.**
 
 ### 8.3 하지 않는 것
 
