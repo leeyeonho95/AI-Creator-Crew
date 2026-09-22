@@ -29,8 +29,11 @@ import com.ssafy.aicc.blockchain.application.SessionRewardBackfillService;
  * docker logs a302-dev-backend-1 | grep 소급
  * </pre>
  */
+/* 두 값이 모두 true 여야 뜬다. 이유는 {@link RewardBackfillRunner} 와 같다. */
 @Component
-@ConditionalOnProperty(prefix = "aicc.blockchain.backfill", name = "session-enabled",
+@ConditionalOnProperty(
+		prefix = "aicc.blockchain",
+		name = {"enabled", "backfill.session-enabled"},
 		havingValue = "true")
 public class SessionRewardBackfillRunner implements ApplicationRunner {
 

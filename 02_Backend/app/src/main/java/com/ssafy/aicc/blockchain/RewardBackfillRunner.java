@@ -35,8 +35,15 @@ import com.ssafy.aicc.blockchain.application.RewardBackfillReport;
  * <p>기동을 막지 않는다. 소급이 실패해도 애플리케이션은 떠야 한다 — 보상은 나중에 다시
  * 돌리면 되지만 서비스가 안 뜨는 것은 그 사이 모든 것을 멈춘다.
  */
+/*
+ * 두 값이 모두 true 여야 뜬다. 스위치만 켜면 백필 서비스가 없어서(그쪽도 조건부 빈이다)
+ * 의존성을 못 찾고 컨텍스트가 죽는다 — 소급을 해 보려다 서버를 못 띄우게 된다.
+ * WorkRegistrationReconciliationWorker 가 같은 이유로 같은 모양을 쓴다.
+ */
 @Component
-@ConditionalOnProperty(prefix = "aicc.blockchain.backfill", name = "accrued-enabled",
+@ConditionalOnProperty(
+		prefix = "aicc.blockchain",
+		name = {"enabled", "backfill.accrued-enabled"},
 		havingValue = "true")
 public class RewardBackfillRunner implements ApplicationRunner {
 
