@@ -84,6 +84,23 @@
     scale var(--intro-reveal-ms) ease-out;
 }
 
+/* 연출이 끝나면 **`scale` 을 걷어낸다.**
+ *
+ * `scale: 1` 은 아무것도 안 바꾸는 값처럼 보이지만 `none` 이 아닌 이상
+ * **`position: fixed` 의 기준을 이 칸으로 옮긴다.** 이 칸이 앱 전체를
+ * 감싸고 있어서, 안쪽의 화면 고정 요소가 전부 화면이 아니라 문서를 기준으로
+ * 펼쳐진다.
+ *
+ * 랭킹의 확대 미리보기가 그렇게 깨졌다 — `fixed inset-0` 인데 실측이
+ * 1265×2382(문서 크기)였고, 스크롤한 만큼 위로 밀려 화면 밖에 그려졌다.
+ *
+ * `done` 은 전환이 끝난 뒤다(INTRO_DONE_AT = REVEAL_AT + 900ms). 그래서
+ * 여기서 지워도 튀지 않는다. 건너뛰기도 곧장 `done` 이라 같이 걸린다. */
+.intro-content--settled {
+  scale: none;
+  transition: none;
+}
+
 .intro-stage {
   position: absolute;
   inset: 0;

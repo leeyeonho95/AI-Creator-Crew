@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
@@ -45,6 +45,20 @@ function alreadyEntered() {
   }
 }
 
+/* 안쪽 화면에서 이젤로 돌아가는 길.
+ *
+ * 나가기 버튼이 작업 화면(`children`) 안에 있어야 하는데 문을 여닫는 상태는
+ * 여기 있다. 그래서 함수만 내려보낸다.
+ *
+ * 기본값이 빈 함수라 `StudioGate` 밖에서 불러도 터지지 않는다 — 버튼이
+ * 딴 데로 옮겨가도 화면이 죽지는 않는다. */
+const LeaveContext = createContext<() => void>(() => {})
+
+/** 작업 화면에서 이젤로 돌아간다. `StudioGate` 안에서만 뜻이 있다. */
+export function useStudioLeave() {
+  return useContext(LeaveContext)
+}
+
 function prefersReducedMotion() {
   try {
     return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -63,6 +77,10 @@ export function StudioGate({ children }: { children: ReactNode }) {
      passed  이번에 「들어가기」를 눌렀는가 — 누르면 무조건 통과한다
      seen    이 세션에 이미 지난 적이 있는가 — 막힌 게 없을 때만 통과 근거다 */
   const [passed, setPassed] = useState(false)
+  /* **나가기를 누르면 이 값이 문을 다시 닫는다.**
+     `seen` 과 `prefersReducedMotion()` 을 이겨야 한다 — 둘 중 하나라도 참이면
+     아래에서 곧바로 안쪽 화면을 그려버려서, 나가도 제자리로 돌아온다 */
+  const [left, setLeft] = useState(false)
   const seen = alreadyEntered()
 
   /* 서버가 홀드를 뺀 값을 준다. **`null` 은 「모른다」다** — 지갑 미연결·조회 실패가
@@ -86,12 +104,27 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
   /* **누른 사람은 언제나 들어간다.** 막힌 상태여도 막지 않는다 —
      지갑이 없어도 지난 생성은 볼 수 있고, 안에서 다시 안내한다 */
-  if (passed) return <>{children}</>
+  if (passed) return <LeaveContext value={leave}>{children}</LeaveContext>
 
-  // 막힌 게 없으면 이 세션에 한 번 지난 것으로 충분하다
-  if (!blocked && (seen || prefersReducedMotion())) return <>{children}</>
+  // 막힌 게 없으면 이 세션에 한 번 지난 것으로 충분하다. 나간 직후는 예외다
+  if (!left && !blocked && (seen || prefersReducedMotion())) {
+    return <LeaveContext value={leave}>{children}</LeaveContext>
+  }
+
+  /* 나간다. **세션 기록도 지운다** — 남겨두면 `seen` 이 참이라 문이 다시
+     열려버린다. 다음에 스튜디오에 오면 이젤을 한 번 더 본다 */
+  function leave() {
+    try {
+      globalThis.sessionStorage?.removeItem(SEEN_KEY)
+    } catch {
+      // 지우기가 막혀도 나가는 것은 된다. left 가 문을 닫는다
+    }
+    setPassed(false)
+    setLeft(true)
+  }
 
   function enter() {
+    setLeft(false)
     try {
       globalThis.sessionStorage?.setItem(SEEN_KEY, '1')
     } catch {
@@ -166,35 +199,54 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
           <div className="studio-rule" aria-hidden="true" />
 
-          <div className="studio-actions">
-            <Button onClick={enter}>들어가기</Button>
+          {/* **버튼은 하나다.** 「들어가기」 옆에 「MetaMask 설치」를 나란히 두었더니
+              둘 중 무엇을 눌러야 하는지가 안 보였다 — 지갑이 없으면 들어가 봐야
+              아무것도 못 만드는데 들어가기가 더 커서 그쪽으로 손이 갔다.
 
-            {/* 막힌 게 있으면 푸는 길을 같이 둔다. 「부족합니다」만 두면
-              어디로 가야 할지 모른다 */}
-            {poor && (
-              <Link to={PATH.PLAY} className="studio-link">
-                투표해서 토큰 벌기
-              </Link>
-            )}
-            {installed === false && (
+              지금 막고 있는 것 하나만 골라 그 일을 시킨다. 다 갖췄을 때만
+              「스튜디오 입장」이 된다.
+
+                설치 안 됨      MetaMask 설치      → 받으러 보낸다
+                연결 안 됨      MetaMask 연결      → 연결 창을 연다
+                다른 네트워크   싸피 체인으로 전환  → 전환을 요청한다
+                다 갖춤        스튜디오 입장      → 들어간다 */}
+          <div className="studio-actions">
+            {installed === false ? (
+              /* **버튼이 아니라 링크다.** 바깥으로 나가는 길이라 가운데 클릭도
+                 새 탭도 되어야 한다. 생김새만 버튼과 같게 입힌다 */
               <a
                 href={METAMASK_DOWNLOAD_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="studio-link"
+                className="studio-cta bg-accent text-accent-fg hover:brightness-115 active:brightness-95"
               >
                 MetaMask 설치
               </a>
+            ) : wallet.restoring ? (
+              /* 아직 지갑을 확인하는 중이다. 이 몇 백 밀리초에 「연결」을 띄우면
+                 이미 연결해 둔 사람에게 한 번 번쩍인다 */
+              <Button disabled>확인 중</Button>
+            ) : !wallet.address ? (
+              <Button onClick={() => void wallet.connect()} disabled={wallet.busy}>
+                {wallet.busy ? '지갑 창을 확인해주세요' : 'MetaMask 연결'}
+              </Button>
+            ) : !wallet.onSsafyChain ? (
+              /* 전환만 하는 함수가 이 훅에는 없다. `connect()` 가 계정 요청 뒤
+                 전환까지 하는데, 이미 연결돼 있으면 계정 요청이 즉시 돌아와
+                 전환만 일어난다 */
+              <Button onClick={() => void wallet.connect()} disabled={wallet.busy}>
+                {wallet.busy ? '지갑 창을 확인해주세요' : '싸피 체인으로 전환'}
+              </Button>
+            ) : (
+              <Button onClick={enter}>스튜디오 입장</Button>
             )}
-            {installed === true && !wallet.restoring && !wallet.address && (
-              <button
-                type="button"
-                onClick={() => void wallet.connect()}
-                disabled={wallet.busy}
-                className="studio-link"
-              >
-                {wallet.busy ? '지갑 창을 확인해주세요' : '지갑 연결'}
-              </button>
+
+            {/* 토큰은 지갑과 다른 축이라 버튼에 안 넣는다. 지갑을 다 갖춰도
+                모자랄 수 있고, 그때 할 일은 「입장」이 아니라 「벌기」다 */}
+            {poor && (
+              <Link to={PATH.PLAY} className="studio-link">
+                투표해서 토큰 벌기
+              </Link>
             )}
           </div>
         </div>

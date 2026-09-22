@@ -4,8 +4,8 @@ import type { IntroPhase } from './introTimeline'
 const SCENE = `${ASSET}brand/intro-scene.webp`
 const WORDMARK = `${ASSET}brand/intro-wordmark.webp`
 const MASCOT_IDLE = `${ASSET}brand/intro-mascot.webp`
-const MASCOT_BACK_L = `${ASSET}brand/entrance-mascot-back-left.png`
-const MASCOT_BACK_R = `${ASSET}brand/entrance-mascot-back-right.png`
+const MASCOT_BACK_L = `${ASSET}brand/entrance-mascot-back-left.webp`
+const MASCOT_BACK_R = `${ASSET}brand/entrance-mascot-back-right.webp`
 
 /** 입장 화면의 그림. **연출 상태는 안 갖는다** — 받은 `phase` 를 그릴 뿐이다.
  *
@@ -18,8 +18,12 @@ const MASCOT_BACK_R = `${ASSET}brand/entrance-mascot-back-right.png`
  *  한 장으로 구운 그림이면 글자를 띄울 수도, 마스코트를 걷게 할 수도 없다.
  *  **움직여야 하는 것은 전부 따로 떼어 두었다.**
  *
- *  걸어가는 뒷모습 두 장은 예전부터 있던 `entrance-mascot-back-*.png` 다.
+ *  걸어가는 뒷모습 두 장은 예전부터 있던 `entrance-mascot-back-*.webp` 다.
  *  같은 캐릭터를 같은 화풍으로 렌더한 것이라 그대로 쓴다.
+ *
+ *  ⚠ **확장자를 꼭 실제 파일과 맞춘다.** 이미지 경량화 때 파일이 webp 로
+ *    바뀌었는데 여기만 png 로 남아 있었다. 404 라 깨진 그림이 떴는데,
+ *    입장 연출은 한 번 보고 지나가는 화면이라 늦게 발견했다.
  *
  *  ── 자리는 전부 그림 기준이다 ───────────────────────────
  *
