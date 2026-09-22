@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ASSET } from '@/shared/config/asset'
 import type { ChosenAxis, CoachAxis, CoachOption } from '../api/schema'
+import { hasSample } from '../lib/optionSample'
+import { OptionSample } from './OptionSample'
 import type { Question } from '../model/useCoach'
 
 /* 한 턴 = 기준 몇 개를 한 카드에 펼친 것.
@@ -29,29 +30,6 @@ import type { Question } from '../model/useCoach'
  *    칩 낱말의 `font-medium`(500)은 그래서 원래부터 Gowun Batang 이었다.
  *    한번 빼봤더니 꾹꾹체로 바뀌어 화면이 딴 얼굴이 됐다 — 되돌렸다.
  */
-
-/** `golden hour` -> `golden-hour`.
- *
- *  ⚠️ **서버와 같은 규칙이어야 한다.** `05_ML/tools/import_samples.py` 와
- *     `build_samples_plan.py` 의 `slug()` 가 이 규칙으로 파일 이름을 짓는다.
- *     한쪽만 바꾸면 이미지를 조용히 못 찾는다 */
-const slug = (t: string) =>
-  t
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-
-/** 보기 이미지가 있는 기준.
- *
- *  **이름만 보고 못 고르는 것들이다.** 「빛줄기」·「하이키」·「접사」는 글자만
- *  있으면 아는 사람만 쓸 수 있고, 그러면 가이드가 초보를 못 돕는다.
- *
- *  2026-09-22 현재 **스물여섯 장이 다 있다** (조명 9 · 거리 7 · 높이 5 · 색감 5).
- *  그래도 `onError` 로
- *  숨기는 장치는 남긴다 — 선택지가 늘면 그 칩만 글자로 남으면 되고, 그게
- *  이미지가 깨진 채 뜨는 것보다 낫다.
- *  규격과 파일 이름은 `01_Frontend/public/coach/samples/README.md` 다 */
-const WITH_SAMPLES = new Set(['lighting', 'composition_shot', 'composition_angle', 'mood'])
 
 interface TurnCardProps {
   axes: CoachAxis[]
@@ -125,7 +103,7 @@ export function TurnCard({
            「접사」 칸과 「거대해 보이게」 칸이 두 배 차이가 나서, 나란히 놓인
            그림들이 서로 다른 자리를 차지한 것처럼 보인다.
            그림이 없는 축은 흐르는 쪽이 낫다 — 짧은 낱말에 빈자리가 안 생긴다 */
-        const shown = WITH_SAMPLES.has(axis.name)
+        const shown = hasSample(axis.name)
 
         return (
           <div key={axis.name} className="mt-3 border-t border-line-2 pt-3">
@@ -164,7 +142,7 @@ export function TurnCard({
                       'disabled:cursor-not-allowed disabled:opacity-40',
                     ].join(' ')}
                   >
-                    {shown && <Sample axis={axis.name} term={o.term} alt={o.ko} />}
+                    {shown && <OptionSample axis={axis.name} term={o.term} alt={o.ko} />}
                     {/* **한국어만 둔다.** 영어와 「검증됨」(✓)을 같이 얹으면 칩마다
                         두 줄이 되어 고르는 일보다 읽는 일이 많아진다. 영어는 끝의
                         「만들어진 프롬프트」 카드에 완성된 문장으로 한 번에 보여준다 */}
@@ -276,27 +254,5 @@ export function TurnCard({
         )}
       </div>
     </div>
-  )
-}
-
-/** 선택지 보기 이미지.
- *
- *  **없으면 사라진다.** 조명 9장은 GPU 가 필요해서 아직 없는데, 그때 깨진
- *  이미지 아이콘이 뜨면 칩이 오히려 더 읽기 어려워진다. `onError` 로 숨기면
- *  글자만 남은 예전 모습으로 돌아간다 — 그게 안전한 실패다.
- */
-function Sample({ axis, term, alt }: { axis: string; term: string; alt: string }) {
-  const [gone, setGone] = useState(false)
-  if (gone) return null
-  return (
-    <img
-      src={`${ASSET}coach/samples/${axis}/${slug(term)}.webp`}
-      alt={alt}
-      loading="lazy"
-      onError={() => setGone(true)}
-      /* **고정 크기다.** `w-full` 로 두면 칩 너비를 따라가서, 낱말이 긴 칩만
-         그림이 커진다 — 나란히 놓인 보기들이 서로 다른 크기가 된다 */
-      className="block size-14 shrink-0 rounded-[4px] bg-sunken object-cover"
-    />
   )
 }

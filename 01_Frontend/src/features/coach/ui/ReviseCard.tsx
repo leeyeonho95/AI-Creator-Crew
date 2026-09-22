@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { CoachAxis, CoachOption } from '../api/schema'
 import { saveImage } from '../lib/saveImage'
 import { MAX_PICK, type Shot, type useRevise } from '../model/useRevise'
+import { hasSample } from '../lib/optionSample'
+import { OptionSample } from './OptionSample'
 
 /* 생성 이후 — 고쳐가기 화면.
  *
@@ -375,11 +377,20 @@ function Replace({
 }) {
   /* 지금 들어 있는 것은 보기에서 뺀다 — 같은 걸 다시 고르면 바뀐 게 없다 */
   const opts = axis.options.filter((o) => o.ko !== now)
+  const shown = hasSample(axis.name)
   return (
     <div className="mt-2 border-t border-line-2 pt-2 first:mt-0 first:border-t-0 first:pt-0">
       <p className="text-sm text-ink">{axis.ko} 를 무엇으로 바꿀까요?</p>
       <p className="mt-0.5 text-xs text-mute">지금은 {now ?? '비어 있음'} 입니다</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      {/* **처음 고를 때와 같은 모양이다** (`TurnCard`). 한국어만 두고 보기 이미지를
+          같이 띄운다 — 같은 선택지가 화면마다 다르게 보이면 같은 것인지 모른다.
+          그림이 있는 축만 칸을 맞춘다. 그림이 없으면 낱말 길이대로 흐르는 쪽이 낫다 */}
+      <div
+        className={[
+          'mt-2 gap-1.5',
+          shown ? 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]' : 'flex flex-wrap',
+        ].join(' ')}
+      >
         {opts.map((o) => {
           const on = picked?.ko === o.ko
           return (
@@ -390,15 +401,16 @@ function Replace({
               disabled={busy}
               onClick={() => onPick(o)}
               className={[
-                'flex flex-col items-start rounded-sm border px-2.5 py-1 text-left transition',
+                'flex flex-col gap-1 overflow-hidden rounded-[6px] border px-2.5 py-1.5 transition',
+                shown ? 'items-center text-center' : 'items-start text-left',
                 on
                   ? 'border-accent bg-accent-soft text-ink'
                   : 'border-line-2 text-ink hover:border-accent hover:bg-accent-soft',
                 'disabled:opacity-40',
               ].join(' ')}
             >
+              {shown && <OptionSample axis={axis.name} term={o.term} alt={o.ko} />}
               <span className="text-sm font-medium leading-tight">{o.ko}</span>
-              <span className="font-mono text-[10px] leading-tight text-mute">{o.term}</span>
             </button>
           )
         })}
