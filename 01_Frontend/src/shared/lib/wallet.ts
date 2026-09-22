@@ -286,6 +286,18 @@ const ESCROW_ABI = [
   },
   {
     type: 'function',
+    name: 'setConfig',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'styleId', type: 'uint8' },
+      { name: 'price', type: 'uint256' },
+      { name: 'dailyCap', type: 'uint16' },
+      { name: 'active', type: 'bool' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
     name: 'decline',
     stateMutability: 'nonpayable',
     inputs: [{ name: 'id', type: 'uint256' }],
@@ -311,6 +323,38 @@ export function buildMentoringRequestTransaction(
       abi: ESCROW_ABI,
       functionName: 'request',
       args: [mentorAddress, styleId],
+    }),
+  }
+}
+
+/**
+ * 멘토 설정을 체인에 올린다.
+ *
+ * **이게 없으면 예치 자체가 안 된다.** `configs` 의 기본값이 `active = false` 라
+ * 컨트랙트가 `MentorInactive` 로 되돌린다 — 멘토가 한 번도 안 올리면 그 멘토에게
+ * 오는 모든 요청이 첫 서명에서 죽는다.
+ *
+ * **화풍마다 따로다.** 컨트랙트가 `configs[mentor][styleId]` 로 잡고 있어서 한 번에
+ * 여러 화풍을 켤 방법이 없다. 자격이 있는 화풍 수만큼 서명한다.
+ */
+export function buildMentoringSetConfigTransaction(
+  escrowAddress: Address,
+  from: Address,
+  /** `tags.id`. 컨트랙트가 uint8 이라 255 를 넘으면 안 된다 */
+  styleId: number,
+  /** CREW 단위 금액 **문자열**. 컨트랙트가 1~1000 T 로 막는다 */
+  price: string,
+  /** 하루 최대 수신. 컨트랙트가 1~10 으로 막는다 */
+  dailyCap: number,
+  active: boolean,
+): SpendTransaction {
+  return {
+    from,
+    to: escrowAddress,
+    data: encodeFunctionData({
+      abi: ESCROW_ABI,
+      functionName: 'setConfig',
+      args: [styleId, parseUnits(price, CREW_DECIMALS), dailyCap, active],
     }),
   }
 }
