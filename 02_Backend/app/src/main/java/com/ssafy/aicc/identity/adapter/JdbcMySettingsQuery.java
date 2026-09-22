@@ -15,7 +15,19 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 
 	private static final String SELECT = """
 			SELECT nickname, handle, profile_image, public_profile, rank_visible, prompt_default,
-			       is_mentor, mentor_price, mentor_daily_limit,
+			       /* 멘토 칸을 보여줄지. **is_mentor 가 아니다** - 그 칸을 켜주는 코드가
+			          없어서 늘 false 였다. 자격은 계산으로 나오고 끄는 것만 저장한다
+			          (V23 mentor_opted_out). 규칙은 창작자 랭킹과 같다.
+			          is_mentor 는 수동 부여로 남긴다 - 자격이 없어도 켜 둔 경우를 존중한다 */
+			       (users.mentor_opted_out = false AND (users.is_mentor = true OR EXISTS (
+			          SELECT 1
+			            FROM artwork_ratings r
+			            JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
+			            JOIN artwork_tags st ON st.artwork_id = a.id AND st.primary_style = true
+			           WHERE a.creator_id = users.id AND r.comparison_count >= 20
+			           GROUP BY st.tag_id
+			          HAVING count(*) >= 3))) AS is_mentor,
+			       mentor_price, mentor_daily_limit,
 			       notify_mentoring_request, notify_mentoring_answer,
 			       notify_tier_change, notify_weekly_digest
 			  FROM users
@@ -29,6 +41,7 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 			Map.entry("promptDefault", "prompt_default"),
 			Map.entry("mentorPrice", "mentor_price"),
 			Map.entry("mentorDailyLimit", "mentor_daily_limit"),
+			Map.entry("mentorOptedOut", "mentor_opted_out"),
 			Map.entry("notifyMentoringRequest", "notify_mentoring_request"),
 			Map.entry("notifyMentoringAnswer", "notify_mentoring_answer"),
 			Map.entry("notifyTierChange", "notify_tier_change"),
@@ -81,6 +94,7 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 		put(values, "promptDefault", patch.promptDefault());
 		put(values, "mentorPrice", patch.mentorPrice());
 		put(values, "mentorDailyLimit", patch.mentorDailyLimit());
+		put(values, "mentorOptedOut", patch.mentorOptedOut());
 		put(values, "notifyMentoringRequest", patch.notifyMentoringRequest());
 		put(values, "notifyMentoringAnswer", patch.notifyMentoringAnswer());
 		put(values, "notifyTierChange", patch.notifyTierChange());
