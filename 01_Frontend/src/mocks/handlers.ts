@@ -652,12 +652,24 @@ export const handlers = [
     return HttpResponse.json(classify(String(params['id'])))
   }),
 
-  /* 파일로 올린 그림의 분류. **서버에 아직 없다** — 목에서만 돈다.
-     확인 화면이 대표 스타일을 적으려면 출품 전에 분류가 나와야 한다 */
+  /* 파일로 올린 그림의 분류. 확인 화면이 대표 스타일을 적으려면 출품 전에 나와야 한다.
+
+     **multipart 다.** 전에는 `{ filename, sizeBytes }` 를 JSON 으로 받았는데, 그건
+     목만 보고 만든 모양이라 바이트가 없었다 — 서버가 붙어도 분류가 될 수 없었다.
+     지금은 `POST /api/studio/classify` 가 파일 파트를 받아 CLIP 으로 돌린다.
+     목도 같은 모양으로 받아야 화면 코드가 양쪽에서 같게 동작한다. */
   http.post(url('/studio/classify'), async ({ request }) => {
-    const body = (await request.json().catch(() => ({}))) as { filename?: string }
+    const form = await request.formData().catch(() => null)
+    const file = form?.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      return HttpResponse.json(
+        { code: 'INVALID_IMAGE', message: '이미지를 올려주세요.' },
+        { status: 400 },
+      )
+    }
+    // 실제 모델은 1~3초다. 그 사이 화면이 「분류하는 중」을 띄우는지 목에서도 보이게 한다.
     await delay(900)
-    return HttpResponse.json(classifyFile(body.filename ?? 'untitled'))
+    return HttpResponse.json(classifyFile(file.name))
   }),
 
   /* 출품. **확인 화면이 적어 보낸 것을 받아 적는다** — 목이 몸통을 버리면
@@ -1194,6 +1206,47 @@ export const handlers = [
     const b = (await request.json()) as { isHidden: boolean }
     await delay(250)
     return HttpResponse.json({ isHidden: b.isHidden })
+  }),
+
+  /* 작품 메타데이터 수정. 서버 `MyArtworkService.updateWork` 와 같은 규칙으로 답한다.
+   *
+   * **해시태그를 정규화해서 돌려준다.** 서버가 `#새벽 ` → `새벽` 로 깎으므로
+   * 보낸 문자열을 그대로 반사하면 목에서만 되는 화면이 된다 — 실서버에 붙는 순간
+   * 저장된 코드와 화면이 어긋난다. */
+  http.patch(url('/users/me/works/:id'), async ({ params, request }) => {
+    const b = (await request.json()) as {
+      description?: string
+      hashtags?: string[]
+      promptVisibility?: 'PUBLIC' | 'FOR_SALE' | 'PRIVATE'
+      promptPriceRaw?: string
+    }
+    if (
+      b.description === undefined &&
+      b.hashtags === undefined &&
+      b.promptVisibility === undefined &&
+      !b.promptPriceRaw
+    ) {
+      return HttpResponse.json(
+        { code: 'INVALID_REQUEST', message: '고칠 항목이 하나도 없습니다.' },
+        { status: 400 },
+      )
+    }
+    if (b.promptVisibility === 'FOR_SALE' && !/^[1-9][0-9]*$/.test(b.promptPriceRaw ?? '')) {
+      return HttpResponse.json(
+        { code: 'INVALID_REQUEST', message: '판매 Prompt 가격은 양의 정수여야 합니다.' },
+        { status: 400 },
+      )
+    }
+    await delay(300)
+    return HttpResponse.json({
+      workId: String(params['id']),
+      description: b.description === undefined ? null : b.description.trim() || null,
+      hashtags: (b.hashtags ?? []).map((t) =>
+        t.trim().replace(/^#/, '').replace(/\s+/g, '').toLowerCase(),
+      ),
+      promptVisibility: b.promptVisibility?.toLowerCase() ?? null,
+      promptPrice: b.promptVisibility === 'FOR_SALE' ? (b.promptPriceRaw ?? null) : null,
+    })
   }),
 
   /* ── 멘토링 ──────────────────────────────────────────── */

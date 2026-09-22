@@ -12,8 +12,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -124,6 +124,12 @@ public class RestAiAnalysisClient implements AiAnalysisClient {
 		return send(form, requestId);
 	}
 
+	/**
+	 * 두 analyze 가 공유하는 부분. 보내는 파트만 다르고 검증은 같다.
+	 *
+	 * @param artworkId ML 이 되돌려준 값을 대조할 이름. 등록된 작품이면 작품 id 이고
+	 *                  출품 전 확인 화면이면 {@code draft-<sha256>} 이다
+	 */
 	private AiAnalysisResult send(MultiValueMap<String, Object> form, String artworkId) {
 		String body = execute(() -> restClient.post()
 				.uri("/analyze")

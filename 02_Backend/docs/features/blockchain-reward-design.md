@@ -66,7 +66,7 @@ Evaluation이 세션 완료 시 생성한 보상 청구를 `CrewToken.claimSessi
 
 ### 4.2 제외 범위
 
-- ~~안목 게임 보상: 게임 완료 API가 실제 구현될 때 같은 구조로 확장한다.~~ → **2026-09-21 구현됨.** 8.3 참조. 게임 도메인(세트·문항)은 여전히 범위 밖이고, 보상을 만들어 제출하는 창구만 열었다.
+- ~~안목 게임 보상: 게임 완료 API가 실제 구현될 때 같은 구조로 확장한다.~~ → **2026-09-21 창구 구현, 2026-09-22 `app` 어댑터 연결 완료.** 8.3과 [game-reward-design.md](game-reward-design.md) 참조. 게임 도메인(세트·문항)은 여전히 범위 밖이다.
 - AI 생성 토큰 hold·spend
 - 작품 온체인 등록, 시즌·체크포인트 봉인, 멘토링 Escrow
 - MetaMask 서명과 지갑 소유권 검증
@@ -493,4 +493,4 @@ modules/evaluation/src/main/java/.../
 | `tokenBalance` 실패 표현 | 기존 타입 호환을 위해 0 | nullable 또는 별도 `balanceStatus` 도입 |
 | `UNKNOWN` 자동 복구 | 재전송하지 않음 | listener requestId 멱등/조회 API 이후 재시도 |
 | 보상 상태 조회 API | 반복 `finish`에서 조회 | 별도 reward status endpoint 필요 여부 |
-| 게임 보상 | **2026-09-21 구현.** `GameRewardService`가 금액을 받아 `/ops/reward/game`으로 제출한다(8.3) | 게임 세트 도메인과 난이도별 단가 표는 부르는 쪽에 있다 |
+| 게임 보상 | **2026-09-22 연결 완료.** `BlockchainGameRewardAdapter`가 `GameRewardService`를 거쳐 `/ops/reward/game`으로 제출한다. 설계는 [game-reward-design.md](game-reward-design.md) | 게임 API 응답에 보상 상태를 싣는 건은 FE 계약이라 열려 있다 |

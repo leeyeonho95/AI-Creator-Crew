@@ -61,6 +61,7 @@
 
 # ── 스튜디오 — 생성 외 (studio_generate_jobs·ai_analysis_jobs 는 이미 있다) ──
 # /api/studio/classify 는 2026-09-22 에 들어왔다(출품 전 대표 화풍 미리보기). 이 줄은 지웠다.
+# /api/studio/classify 는 2026-09-22 에 구현됐다 (StudioClassifyController).
 /api/studio/upload
 # /api/studio/creations — 2026-09-21 구현됨. 남은 다섯 줄과 달리 테이블이 이미 있었다
 /api/studio/jobs/{}/settle

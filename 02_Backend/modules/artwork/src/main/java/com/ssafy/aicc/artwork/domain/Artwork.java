@@ -248,6 +248,23 @@ public class Artwork {
 		this.hiddenAt = hidden ? changedAt : null;
 	}
 
+	/**
+	 * 의도 설명을 다시 쓴다. WRK-09
+	 *
+	 * <p>빈 문자열은 {@code null} 로 내린다 — 컬럼이 nullable 이고, 화면은 값이 없을 때
+	 * 설명 칸째 그리지 않는다. 빈 문자열을 넣으면 칸만 남고 내용이 없는 상태가 된다.
+	 *
+	 * <p>길이는 {@code varchar(500)} 이 막는다. 넘겨서 부르면 저장 시점에 터지므로
+	 * 요청 DTO 에서 {@code @Size(max = 500)} 로 먼저 센다.
+	 */
+	public void changeIntentionDescription(String description) {
+		if (status != ArtworkStatus.ACTIVE) {
+			throw new IllegalStateException("only active artwork can change description");
+		}
+		String trimmed = description == null ? null : description.trim();
+		this.intentionDescription = trimmed == null || trimmed.isEmpty() ? null : trimmed;
+	}
+
 	public Long getId() {
 		return id;
 	}

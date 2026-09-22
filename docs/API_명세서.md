@@ -182,6 +182,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED` 에 따라 갈린다(아래). 멱등 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Presigned PUT 재발급. 15분이 지나 업로드가 끊겼을 때 |
 | 구현 | GET | `/api/users/me/works` | USER | `tab=submitted\|archive`, `page`(1부터), `size`(기본 10·최대 50), `filter`, `style` |
+| 구현 | PATCH | `/api/users/me/works/{workId}` | 소유자 + CSRF | `description`·`hashtags`·`promptVisibility`·`promptPriceRaw` **부분 수정**. 보낸 키만 바꾼다 |
 | 구현 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 본인 `ACTIVE` 작품 숨김/재공개 |
 | 예정 | GET | `/api/works/{workId}/prompt` | 소유자/열람권 | 비공개 prompt 원문 |
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 온체인 등록 내역. `txHash`·`contractAddress`·`blockNumber`·확정 수 |
@@ -835,7 +836,7 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 | 토큰 내역 | `/me/wallet` | 원장 설계 미정 |
 | 내 정보 | `/me/settings` | `/users/me` 는 된다 |
 | 공개 프로필 | `/users/{handle}` | |
-| 내 작품 | `/users/me/works/{id}/report` · `/studio/works/{id}/submit` | 목록·숨김은 된다 |
+| 내 작품 | `/users/me/works/{id}/report` · `/studio/works/{id}/submit` | 목록·숨김·**수정**은 된다 |
 | 작품 리포트 | `/users/me/works/{id}/report` | |
 | 업로드 확인 | `/studio/works/{id}/classification` · `/submit` | `classify` 와 작품 조회는 된다 |
 | 멘토링 6종 | `/mentors` · `/mentorings/**` | 테이블 없음 |

@@ -13,9 +13,12 @@ import com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome;
  * {@code setId} 당 1회라 문제마다 부를 수 없다. 화면이 「문제마다 바로 적립」으로 적어 두었지만
  * 잔액이 실제로 움직이는 시점은 판이 끝날 때다.
  *
- * <p>지금 붙어 있는 것은 no-op 이다. 컨트랙트 쪽 {@code claimGameReward(player, setId, amount)}
- * 는 이미 있고 테스트도 있는데, 그걸 부르는 자바 창구가 없다
- * ({@code SessionRewardService} 는 쌍 수만 받는다). 체인 담당에게 요청해 둔 건이다.
+ * <p>구현은 {@code aicc.blockchain.enabled} 로 갈린다 — 켜면 {@code BlockchainGameRewardAdapter}
+ * 가 {@code GameRewardService} 를 거쳐 {@code POST /ops/reward/game} 으로 보내고, 끄면
+ * {@code NoopGameRewardPort} 가 {@code REWARD_NOT_CONNECTED} 만 돌려준다.
+ *
+ * <p><b>금액은 여기서 정해 넘긴다.</b> 컨트랙트가 난이도를 모르므로 {@code claimGameReward} 는
+ * 금액을 그대로 받는다. 세션 보상({@code claimSessionReward})이 쌍 수만 받는 것과 다르다.
  */
 public interface GameRewardPort {
 
