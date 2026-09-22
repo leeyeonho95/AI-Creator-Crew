@@ -9,6 +9,7 @@ import { useMentorProfile } from '@/features/mentor/api/queries'
 import { Avatar } from '@/features/account/ui/Avatar'
 import { WorkSlider } from '@/features/account/ui/WorkSlider'
 import type { MentorAnswerPreview, MentorCredential, MentorProfile } from '@/shared/api/schema'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* SC-19 멘토 프로필.
  *
@@ -97,7 +98,10 @@ export default function MentorProfilePage() {
 
           <dl className="space-y-1.5 border-t border-line pt-4">
             <Fact k="응답률" v={`${Math.round(m.responseRate * 100)}%`} />
-            <Fact k="평균 응답" v={m.responseHours === null ? '—' : `${m.responseHours}시간`} />
+            <Fact
+              k="평균 응답"
+              v={m.responseHours === null ? NO_VALUE : `${m.responseHours}시간`}
+            />
             <Fact k="답변" v={`${m.answered}건`} />
           </dl>
 

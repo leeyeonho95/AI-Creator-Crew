@@ -9,6 +9,7 @@ import { TIER_TEXT } from '@/shared/ui/TierBadge'
 import { tierOf } from '@/shared/lib/rating'
 import { usePurchasePrompt } from '@/features/gallery/model/usePurchasePrompt'
 import NotFoundPage from './NotFoundPage'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* SC-05 작품 상세.
  *
@@ -173,13 +174,13 @@ export default function WorkDetailPage() {
                 <Stat
                   icon="winrate"
                   label="승률"
-                  value={w.winRate === null ? '—' : `${Math.round(w.winRate * 100)}%`}
+                  value={w.winRate === null ? NO_VALUE : `${Math.round(w.winRate * 100)}%`}
                   tone={w.winRate === null ? undefined : w.winRate >= 0.5 ? 'ok' : 'alert'}
                 />
                 <Stat
                   icon="rank"
                   label="스타일 순위"
-                  value={w.styleRank === null ? '—' : `${w.styleRank}위`}
+                  value={w.styleRank === null ? NO_VALUE : `${w.styleRank}위`}
                   className={w.styleRank !== null && w.styleRank <= 3 ? 'text-oak' : undefined}
                 />
               </dl>

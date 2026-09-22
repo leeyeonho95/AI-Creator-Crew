@@ -292,7 +292,7 @@ function Step({
         type="button"
         onClick={onReopen}
         // 걸음 번호와 「바꾸기」까지 이름에 섞이면 무엇을 되돌리는 줄인지 흐려진다
-        aria-label={`${title} — ${answer ?? ''} 바꾸기`}
+        aria-label={`${title}, ${answer ?? ''} 바꾸기`}
         className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-sunken"
       >
         <span

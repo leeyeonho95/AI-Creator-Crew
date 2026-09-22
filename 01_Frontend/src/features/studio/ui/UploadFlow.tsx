@@ -75,7 +75,7 @@ export function UploadSteps() {
             </span>
 
             {/* 읽어주는 쪽에는 눈에 보이는 굵기 대신 말로 알린다 */}
-            {here && <span className="sr-only">— 지금 여기</span>}
+            {here && <span className="sr-only">, 지금 여기</span>}
           </li>
         )
       })}

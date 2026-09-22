@@ -9,6 +9,7 @@ import { useWalletConnection } from '@/features/wallet/model/useWalletConnection
 import { METAMASK_DOWNLOAD_URL } from '@/shared/lib/wallet'
 import { ASSET } from '@/shared/config/asset'
 import './StudioGate.css'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /** 작업실 배경. **CSS 로 다시 그리지 않는다** — 나뭇결도 초록 벽의 수채
  *  얼룩도 그림에 있다. 캔버스(흰 종이)가 이 그림 가운데에 있고, 그 위에
@@ -164,7 +165,7 @@ export function StudioGate({ children }: { children: ReactNode }) {
             <Row label="잔액">
               {balance === null ? (
                 // 지갑 미연결이거나 조회 실패다. 0 을 그리면 없는 것과 모르는 것이 구분되지 않는다
-                <span className="text-mute">—</span>
+                <span className="text-mute">{NO_VALUE}</span>
               ) : (
                 <span className={poor ? 'text-accent' : ''}>{balance.toLocaleString()} T</span>
               )}
@@ -174,7 +175,7 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
             <Row label="한 장 만들기">
               {cheapest === null || cheapest === undefined ? (
-                <span className="text-mute">—</span>
+                <span className="text-mute">{NO_VALUE}</span>
               ) : (
                 <span>{cheapest} T 부터</span>
               )}

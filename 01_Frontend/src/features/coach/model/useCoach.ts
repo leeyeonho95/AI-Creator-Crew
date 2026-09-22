@@ -430,7 +430,7 @@ export function useCoach() {
 
         // D — 막연하다. 고를 것을 알려주고 입력칸을 열어 둔다
         if (r.askback) {
-          push(msg('ai', r.askback.question, { why: `${ko} — 위에서 골라도 됩니다` }))
+          push(msg('ai', r.askback.question, { why: `${ko}. 위에서 골라도 됩니다` }))
           setBusy(false)
           return false
         }
