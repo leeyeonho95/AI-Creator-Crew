@@ -49,6 +49,16 @@ public class RestChainListenerClient implements ChainListenerClient {
 		return submit("/ops/work/register", request);
 	}
 
+	@Override
+	public ListenerSubmissionResponse releaseMentoring(MentoringReleaseRequest request) {
+		return submit("/ops/mentoring/release", request);
+	}
+
+	@Override
+	public ListenerSubmissionResponse refundMentoring(MentoringRefundRequest request) {
+		return submit("/ops/mentoring/refund", request);
+	}
+
 	private ListenerSubmissionResponse submit(String uri, Object request) {
 		try {
 			ListenerSubmissionResponse response = restClient.post()
