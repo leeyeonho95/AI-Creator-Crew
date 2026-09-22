@@ -23,6 +23,10 @@ ROUTES = {
     "coach.parse":         ("POST", "/coach/parse",         "json"),
     "coach.classify":      ("POST", "/coach/classify",      "json"),
     "coach.subject_count": ("POST", "/coach/subject-count", "json"),
+    # 주제 되묻기. 축과 달리 사전을 못 만들어 모델이 그때그때 선택지를 낸다
+    "coach.subject_ask":   ("POST", "/coach/subject-ask",   "json"),
+    # 대화형 스튜디오의 한 턴. **되묻지 않는다** — 지시를 이전 프롬프트에 녹인다
+    "coach.compose":       ("POST", "/coach/compose",       "json"),
     "coach.assemble":      ("POST", "/coach/assemble",      "json"),
 
     # 사전 — BE 가 받아서 캐시한다. 매 요청마다 큐를 타면 안 된다

@@ -23,6 +23,23 @@ public record CoachProperties(
 		/** LLM 을 타지 않는 호출. */
 		Duration readTimeout,
 		/** LLM 을 타는 호출. ML 의 {@code OLLAMA_TIMEOUT} 이 120초라 그보다 먼저 끊는다. */
-		Duration llmReadTimeout
+		Duration llmReadTimeout,
+
+		/**
+		 * 큐 왕복 대기(`docs/코칭_큐전환_계획.md` §3-3).
+		 *
+		 * <p><b>코칭은 HTTP 가 아니라 큐를 탄다.</b> EC2 어디에도 Ollama 가 없고
+		 * (`qwen2.5:7b` 은 GPU 서버에 있다), EC2 → GPU 방향은 교육망이 막았다.
+		 * 통신은 GPU 가 큐에서 꺼내 가는 방향뿐이다.
+		 *
+		 * <p>위의 읽기 제한 둘은 <b>더 이상 쓰이지 않는다.</b> 지우지 않는 이유는
+		 * {@code VITE_COACH_BASE} 직통 확인과 로컬에서 ML 을 띄워 붙이는 경로가
+		 * 아직 문서에 남아 있기 때문이다.
+		 *
+		 * <p>스튜디오의 {@code probe-timeout}(5초)과 따로 둔다 — 그쪽은 살아 있는지
+		 * 보는 용도라 짧아야 장애를 빨리 안다. 코칭은 실측 0.7초지만 모델이 내려가
+		 * 있으면 올리는 시간이 붙는다.
+		 */
+		Duration queueTimeout
 ) {
 }
