@@ -41,6 +41,12 @@ export function nameOfStyle(styleId: number, fromServer: string | undefined): st
  *
  * ⚠ 주소에 `import.meta.env.BASE_URL` 을 붙인다. dev 배포가 `/dev/` 밑이라
  *   안 붙이면 404 다 — 로고가 안 보이던 것과 같은 함정이다.
+ *
+ * ⚠ **폴더 이름이 `verify` 면 안 된다.** 화면 주소도 `/verify` 라서 웹서버가
+ *   같은 이름의 **실제 디렉터리**를 먼저 찾아낸다. nginx 는 디렉터리를 만나면
+ *   슬래시를 붙이려고 301 을 쏘는데, alias 밑이라 그 주소에서 `/dev` 가
+ *   떨어지고 https 도 http 로 내려간다 — `/dev/verify` 가 통째로
+ *   `http://도메인/verify/` 로 날아가 502 가 됐다. 폴더는 `season-logs` 다.
  */
 const LOG_FILE: Readonly<Record<number, string>> = {
   9001: 'demo-season-9001.csv',
@@ -52,7 +58,7 @@ const LOG_FILE: Readonly<Record<number, string>> = {
 
 export function logUrlOf(seasonNo: number): string | null {
   const file = LOG_FILE[seasonNo]
-  return file ? `${import.meta.env.BASE_URL}verify/${file}` : null
+  return file ? `${import.meta.env.BASE_URL}season-logs/${file}` : null
 }
 
 export function hasLog(seasonNo: number): boolean {
