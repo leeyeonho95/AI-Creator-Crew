@@ -76,13 +76,21 @@ def test_only_vague_is_narrow():
         assert not only_vague(t), t
 
 
-def test_translated_vague_word_is_reverted():
-    """「고화질로」를 high resolution 으로 옮기면 매뉴얼 §6 이 기각한
-    **품질 지시**를 우리가 만들어 넣는 셈이다. 정확도가 아니라 결정 위반이다."""
+def test_vague_word_is_translated_not_asked_back():
+    """막연한 말도 **되묻지 않고 그냥 옮긴다** (2026-09-21 에 뒤집었다).
+
+    전에는 「고화질로」를 되묻기로 되돌렸다 — 설계 문서 §1-3 이 품질 지시를
+    기각했기 때문이다. 그런데 화면에서 「분위기 있는 여자」를 돌려보니
+    **되묻기는 떴는데 고를 답이 없었다.** 색감 선택지를 내놓고 「어느 쪽이냐」고
+    물어봐야, 사용자가 말한 「분위기」에 맞는 항목이 목록에 없다.
+
+    **답이 없는 질문은 묻지 않는 게 낫다.** 대신 사용자가 쓴 말이 사라지지 않는다.
+    되돌리려면 `only_vague()` 를 `verify_classify` 에 다시 걸면 된다.
+    """
     r = V({"axis": "mood", "extra": "high resolution", "direction": True}, "고화질로")
-    assert r["direction"] is False
-    assert r["extra"] == ""
-    assert any("되묻기로 되돌림" in n for n in r["notes"])
+    assert r["direction"] is True
+    assert r["extra"] == "high resolution"
+    assert r["askback"] is None
 
 
 def test_concrete_input_is_untouched():
