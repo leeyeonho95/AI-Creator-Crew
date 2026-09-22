@@ -124,6 +124,9 @@ aicc:
     # 자세한 것은 docs/features/vote-reward-connection-fix.md §6.6
     backfill:
       accrued-enabled: ${BACKFILL_ACCRUED_ENABLED:false}
+      # 세션 보상은 주소당 하루 100 CREW 한도가 있어 여러 날 돌려야 한다.
+      # 켜 둔 채로 하루 한 번 backend 를 다시 올리면 그날 예산만큼만 나간다.
+      session-enabled: ${BACKFILL_SESSION_ENABLED:false}
     contracts:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
       work-registry-address: ${CONTRACT_WORK_ADDRESS:}

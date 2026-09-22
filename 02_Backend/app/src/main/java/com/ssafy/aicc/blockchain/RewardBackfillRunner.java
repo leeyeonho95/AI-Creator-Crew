@@ -11,7 +11,7 @@ import com.ssafy.aicc.blockchain.application.AccruedRewardBackfillService;
 import com.ssafy.aicc.blockchain.application.RewardBackfillReport;
 
 /**
- * 소급 지급 진입점. <b>일회성이다.</b>
+ * 가입 보상 소급 진입점. <b>일회성이다.</b>
  *
  * <p>운영 API 로 열지 않는다. 다시 쓸 일이 없어야 정상인 기능에 상시 경로를 두면, 그 경로가
  * 남아 있다는 이유로 다음에도 같은 방식으로 때우게 된다.
@@ -28,6 +28,9 @@ import com.ssafy.aicc.blockchain.application.RewardBackfillReport;
  * docker logs -f a302-dev-backend-1 | grep 소급
  * # 끝나면 .env 에서 그 줄을 지우고 다시 올린다
  * </pre>
+ *
+ * <p>세션 보상은 {@link SessionRewardBackfillRunner} 가 따로 맡는다 — 한도 때문에 여러 날에
+ * 걸쳐 돌려야 해서 켜고 끄는 시점이 다르다.
  *
  * <p>기동을 막지 않는다. 소급이 실패해도 애플리케이션은 떠야 한다 — 보상은 나중에 다시
  * 돌리면 되지만 서비스가 안 뜨는 것은 그 사이 모든 것을 멈춘다.
@@ -53,7 +56,7 @@ public class RewardBackfillRunner implements ApplicationRunner {
 		try {
 			RewardBackfillReport report = accruedBackfillService.run(LIMIT);
 			if (!report.hasRemaining()) {
-				log.info("소급 대상이 없다. BACKFILL_ACCRUED_ENABLED 를 지워도 된다");
+				log.info("가입 보상 소급 대상이 없다. BACKFILL_ACCRUED_ENABLED 를 지워도 된다");
 			}
 		} catch (RuntimeException exception) {
 			log.error("가입 보상 소급이 통째로 실패했다 — 애플리케이션은 계속 뜬다", exception);

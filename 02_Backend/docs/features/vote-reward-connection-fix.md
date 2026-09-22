@@ -677,6 +677,76 @@ docker logs -f a302-dev-backend-1 | grep 소급
 
 다 끝나면 이 코드는 **지운다.** 다시 쓸 일이 있다는 것은 같은 사고가 또 났다는 뜻이다.
 
+#### 구현 — 2차: 세션 보상 (2026-09-22)
+
+가입 보상과 갈리는 것은 **일일 한도** 하나다. 그래서 스위치도 따로 뒀다 — 가입 보상은 한 번,
+세션 보상은 밀린 양만큼 여러 날이다.
+
+```text
+modules/blockchain/client/
+  ChainRpcClient#tokenToday               CrewToken.today()
+  ChainRpcClient#tokenDailyRewarded       dailyRewarded(address,uint32)
+  ChainRpcClient#tokenDailyRewardCap      DAILY_REWARD_CAP()
+  ChainRpcClient#tokenPairRewardRate      PAIR_REWARD_RATE()
+
+modules/blockchain/application/
+  SessionRewardBackfillService            지갑별 예산 계산 → 들어가는 만큼만 제출
+
+app/blockchain/
+  SessionRewardBackfillRunner             BACKFILL_SESSION_ENABLED
+```
+
+**한도를 먼저 읽고 들어가는 만큼만 보낸다.**
+
+```text
+day    = CrewToken.today()
+used   = CrewToken.dailyRewarded(지갑, day)
+budget = DAILY_REWARD_CAP - used
+
+지갑별로, 오래된 것부터:
+  amount = PAIR_REWARD_RATE × 쌍수
+  amount > budget 이면 그 세션은 통째로 다음 날로 (쪼갤 수 없다)
+  보냈으면 budget -= amount
+```
+
+거절될 트랜잭션을 보내지 않으므로 쓸데없는 Attempt 행이 쌓이지 않는다.
+
+**일자와 단가를 서버에서 계산하지 않는다.** 식은 같지만
+(`(block.timestamp + 9 hours) / 86400`, 쌍당 2) 자정 근처에서 한 칸 어긋나거나 상수가 한쪽만
+바뀌면 한도를 잘못 세고 트랜잭션이 거절된다. **체인이 실제로 쓸 값을 체인에서 읽는다.**
+
+selector 는 `keccak256` 앞 4바이트이고 배포된 컨트랙트에 직접 호출해 확인했다.
+
+| 함수 | selector | 실측 |
+|---|---|---|
+| `today()` | `0xb74e452b` | 20718 |
+| `dailyRewarded(address,uint32)` | `0x60b242ed` | 조회됨 |
+| `DAILY_REWARD_CAP()` | `0x3a9a4530` | 100 CREW |
+| `PAIR_REWARD_RATE()` | `0xb88dc057` | 2 CREW |
+
+제출하면 확정을 기다리지 않고 **바로 예산을 깎는다.** 컨트랙트의 `dailyRewarded` 는
+트랜잭션이 들어가는 순간 올라가므로, 영수증을 기다렸다가 깎으면 그 사이에 한도를 넘겨
+보내게 된다.
+
+#### 운영 절차
+
+```bash
+cd /srv/a302/dev
+
+# ① 가입 보상 — 한 번이면 끝난다
+#   .env 에 BACKFILL_ACCRUED_ENABLED=true
+docker compose --env-file .env --env-file .tags -p a302-dev \
+  -f docker-compose.yml -f docker-compose.dev.yml up -d --no-deps backend
+docker logs a302-dev-backend-1 | grep 소급
+#   끝나면 그 줄을 지우고 다시 올린다
+
+# ② 세션 보상 — 「대상이 없다」가 나올 때까지 하루 한 번
+#   .env 에 BACKFILL_SESSION_ENABLED=true 를 넣고 위와 같이 올린다
+#   KST 자정이 지나면 예산이 차므로 다음 날 다시 올린다
+```
+
+확인은 §7.1 의 온체인 조회다. `RewardGranted` 와 `AccruedSettled` 가 늘어야 한다.
+
 #### 실측 대상 (2026-09-22)
 
 | 종류 | 건수 | 대상 | 비고 |
@@ -789,7 +859,7 @@ const events = await token.queryFilter(token.filters.RewardGranted(), 11242760, 
 - [x] B 안(요청 행이 없는 세션)은 불필요함을 확인했다 — 0건
 - [x] `BlockchainRequest.reopen()` 과 일회성 진입점을 만들었다 — 가입 보상까지
 - [ ] 가입 보상 5건을 보냈다 (한도 없음) — **서버에서 실행 대기**
-- [ ] 세션 보상 소급을 구현했다 — 온체인 `dailyRewarded` 조회가 필요하다
+- [x] 세션 보상 소급을 구현했다 — 온체인 `dailyRewarded` 로 예산을 계산한다
 - [ ] 세션 보상을 한도 안에서 나눠 보냈다 — `0xe03b…` 는 최소 3일
 - [ ] 작품 등록 1건을 다시 보냈다
 - [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled`·`WorkRegistered` 로 확인했다

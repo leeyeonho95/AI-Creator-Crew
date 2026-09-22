@@ -281,6 +281,9 @@ services:
       # 기본은 꺼짐. .env 에 true 를 넣고 backend 를 다시 올리면 기동할 때 한 번 돌고,
       # 끝나면 그 줄을 지운다. docs/features/vote-reward-connection-fix.md §6.6
       BACKFILL_ACCRUED_ENABLED: ${BACKFILL_ACCRUED_ENABLED:-false}
+      # 세션 보상은 하루 한도가 있어 여러 날 켜 둔 채로 돌린다.
+      # 로그에 「대상이 없다」가 나오면 그때 지운다.
+      BACKFILL_SESSION_ENABLED: ${BACKFILL_SESSION_ENABLED:-false}
       WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-true}
       WORK_REGISTRATION_SUBMISSION_DELAY: ${WORK_REGISTRATION_SUBMISSION_DELAY:-5s}
       WORK_REGISTRATION_SUBMISSION_BATCH_SIZE: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:-10}
