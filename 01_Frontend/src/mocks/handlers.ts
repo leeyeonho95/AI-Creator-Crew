@@ -1202,9 +1202,7 @@ export const handlers = [
     const q = new URL(request.url).searchParams
     const sort = q.get('sort')
     await delay(200)
-    return HttpResponse.json(
-      mentorList(q.get('style'), sort === 'response' || sort === 'price' ? sort : 'rating'),
-    )
+    return HttpResponse.json(mentorList(q.get('style'), sort === 'response' ? sort : 'rating'))
   }),
 
   http.get(url('/mentors/:userId'), async ({ params }) => {

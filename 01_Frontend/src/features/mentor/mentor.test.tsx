@@ -123,15 +123,12 @@ describe('SC-18 목록', () => {
     for (const m of l.recommended) expect(l.items.some((x) => x.userId === m.userId)).toBe(true)
   })
 
-  it('정렬 세 가지가 실제로 다르게 준다', () => {
-    const prices = mentorList(null, 'price').items.map((m) => m.price)
-    expect([...prices]).toEqual([...prices].sort((a, b) => a - b))
-
+  it('응답률순은 응답률이 높은 멘토부터 준다', () => {
     const rates = mentorList(null, 'response').items.map((m) => m.responseRate)
     expect([...rates]).toEqual([...rates].sort((a, b) => b - a))
 
     const byRating = mentorList(null, 'rating').items.map((m) => m.handle)
-    expect(byRating).not.toEqual(mentorList(null, 'price').items.map((m) => m.handle))
+    expect(byRating).not.toEqual(mentorList(null, 'response').items.map((m) => m.handle))
   })
 
   it('스타일로 거르면 그 스타일을 가르치는 사람만 남는다', () => {
