@@ -147,11 +147,31 @@ export function useGenerate(): GenerateState {
         setPhase('paying')
         const txHash = await wallet.spend(ack.holdAmount)
 
-        // 6. 확정. 서버가 pending 홀드를 확정 차감으로 바꾼다.
-        //    Spent 이벤트에는 요청 식별자가 없어서(from·amount·reason 뿐) 서버가
-        //    스스로 어느 생성 건인지 알 수 없다. jobId 를 우리가 붙여 보낸다
+        /* 6. 확정. 서버가 pending 홀드를 확정 차감으로 바꾼다.
+         *    Spent 이벤트에는 요청 식별자가 없어서(from·amount·reason 뿐) 서버가
+         *    스스로 어느 생성 건인지 알 수 없다. jobId 를 우리가 붙여 보낸다.
+         *
+         * ⚠ **여기서 실패해도 「생성 실패」가 아니다.**
+         *
+         * 위 5번에서 토큰은 이미 체인에서 태워졌고 그림도 이미 나와 있다.
+         * 그런데 이 호출을 `await` 로 그냥 두었더니, 실패하면 catch 로 떨어져
+         * `setResult(done)` 에 닿지 못했다 — 화면은 「만들지 못했습니다」라고
+         * 하는데 **토큰은 진짜로 빠져나간 뒤**였고 그림은 아예 안 보였다.
+         * 사용자 입장에서는 돈만 내고 아무것도 못 받은 것이다.
+         *
+         * 지금 배포에서 `POST /api/studio/jobs/{id}/settle` 이 **404 다**
+         * (서버에 아직 없다). 그래서 소각에 성공하면 매번 이렇게 됐다.
+         *
+         * 확정은 서버 쪽 장부다. 못 붙여도 사용자가 받을 것은 다 받았으므로
+         * **결과를 먼저 살린다.** 실패는 조용히 넘긴다 — 여기서 할 수 있는
+         * 일이 사용자에게 없다. (장부가 안 맞으면 홀드가 30분 뒤 만료된다:
+         * `StudioGenerateJob` HOLD_TTL) */
         setPhase('settling')
-        await settleGenerate(ack.jobId, txHash)
+        try {
+          await settleGenerate(ack.jobId, txHash)
+        } catch {
+          // 의도적으로 삼킨다. 위 주석 참조
+        }
 
         setResult(done)
         setPhase('done')
