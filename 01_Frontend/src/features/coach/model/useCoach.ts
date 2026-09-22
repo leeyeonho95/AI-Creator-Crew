@@ -478,6 +478,19 @@ export function useCoach() {
     setTi(to)
   }, [build, busy, chosen, phase, summarize, ti, turnAxes, turns.length])
 
+  /** 「이전」. **앞 턴으로 돌아가 다시 고른다.**
+   *
+   *  한 턴 안에서는 아무 때나 다시 눌러 바꿀 수 있는데, 「다음」을 누르면 그
+   *  카드가 사라져 **돌아갈 길이 없었다.** 세 번째 턴에서 첫 턴의 화풍을
+   *  바꾸고 싶어지면 처음부터 다시 하는 수밖에 없었다.
+   *
+   *  **고른 것은 지우지 않는다.** 돌아가면 그때 고른 것이 눌린 채로 보이고,
+   *  바꾸고 싶은 것만 바꾸면 된다. 지우면 돌아간 게 벌이 된다. */
+  const prevTurn = useCallback(() => {
+    if (busy || phase !== 'asking' || ti === 0) return
+    setTi(ti - 1)
+  }, [busy, phase, ti])
+
   /** 「이대로 만들기」. **남은 턴을 버리고** 지금까지 고른 것으로 조립한다.
    *  끝까지 답할 마음이 없는 사람을 붙잡아 두지 않는다 */
   const finishNow = useCallback(async () => {
@@ -537,6 +550,7 @@ export function useCoach() {
     skipAxis,
     writeIn,
     next,
+    prevTurn,
     finishNow,
     reset,
   }

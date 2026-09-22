@@ -156,6 +156,28 @@ describe('코칭 대화', () => {
     expect(screen.queryByRole('button', { name: /기대선/ })).not.toBeInTheDocument()
   })
 
+  it('goes back to an earlier turn and keeps what was chosen there', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '고양이')
+
+    /* 첫 턴에는 돌아갈 곳이 없다 */
+    expect(screen.queryByRole('button', { name: '이전' })).not.toBeInTheDocument()
+
+    const chip = screen.getByRole('button', { name: /수채화/ })
+    await user.click(chip)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText(/^턴 2 \//, {}, TIMEOUT)
+
+    /* **「다음」을 누르면 그 카드가 사라져 돌아갈 길이 없었다.**
+       세 번째 턴에서 첫 턴의 화풍을 바꾸려면 처음부터 다시 해야 했다 */
+    await user.click(screen.getByRole('button', { name: '이전' }))
+    await screen.findByText(/^턴 1 \//, {}, TIMEOUT)
+
+    /* 고른 것은 지우지 않는다 — 지우면 돌아간 게 벌이 된다 */
+    expect(screen.getByRole('button', { name: /수채화/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('주제 안에 이미 적은 것은 다시 묻지 않는다', async () => {
     const user = userEvent.setup()
     render(<CoachPanel onPrompt={() => {}} />)
@@ -193,10 +215,11 @@ describe('코칭 대화', () => {
     await startWith(user, '고양이')
 
     const chip = screen.getByRole('button', { name: /수채화/ })
-    /* 「검증됨」(✓)은 사전에 있는 표현에만 붙는다. 구제된 표현에 붙이면 거짓말이 된다 */
-    expect(chip).toHaveTextContent('✓')
-    /* 영어 표현을 같이 보여준다 — 페인 2(영어가 어렵다)가 코칭의 목적 중 하나다 */
-    expect(chip).toHaveTextContent('watercolour painting')
+    /* **칩에는 한국어만 둔다.** 영어와 「검증됨」(✓)을 같이 얹었더니 칩마다 두
+       줄이 되어 고르는 일보다 읽는 일이 많아졌다. 영어는 끝에 완성된
+       프롬프트로 한 번에 보여준다 — `만들어진 프롬프트` 카드가 그 자리다 */
+    expect(chip).not.toHaveTextContent('✓')
+    expect(chip).not.toHaveTextContent('watercolour painting')
 
     await user.click(chip)
     expect(chip).toHaveAttribute('aria-pressed', 'true')

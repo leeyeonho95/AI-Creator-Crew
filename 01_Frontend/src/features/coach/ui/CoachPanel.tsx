@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/shared/ui/Button'
+import { ASSET } from '@/shared/config/asset'
 import { SOURCE_LABEL, USE_SERVER } from '../api'
 import { useCoach } from '../model/useCoach'
 import { useRevise, type Shot } from '../model/useRevise'
@@ -112,7 +113,15 @@ export function CoachPanel({
     <div className="arc-rise flex min-h-[26rem] flex-1 flex-col rounded-sm border border-accent bg-surface">
       {/* ── 머리 ─────────────────────────────── */}
       <div className="flex items-center justify-between border-b border-line-2 bg-accent-soft px-4 py-2.5">
-        <span className="flex items-center gap-2 text-sm text-ink">
+        <span className="flex items-center gap-2 text-base text-ink">
+          {/* 토글 옆에 선 마스코트가 여기까지 따라온다 — 같은 기능이라는 표시다.
+              `ASSET` 을 붙이는 이유는 `CoachToggle` 의 주석과 같다 */}
+          <img
+            src={`${ASSET}brand/mascot-painter-wave.webp`}
+            alt=""
+            aria-hidden
+            className="-my-1 size-8 flex-none"
+          />
           {/* 켜져 있다는 신호. 멈춰 있는 점은 장식으로 읽혀서 안 보인다 */}
           <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-accent" />
           AI 가이드
@@ -125,7 +134,7 @@ export function CoachPanel({
           )}
         </span>
         {asking && c.turnCount > 0 && (
-          <span className="flex items-center gap-2 text-xs text-mute">
+          <span className="flex items-center gap-2 text-sm text-mute">
             {/* 무엇으로 보고 있나. 말풍선은 대화가 길어지면 위로 밀려서 안 보인다 */}
             {c.categoryKo && <span>{c.categoryKo}</span>}
             <span className="font-mono tabular-nums">
@@ -137,7 +146,7 @@ export function CoachPanel({
           <button
             type="button"
             onClick={c.reset}
-            className="text-xs text-mute underline underline-offset-4"
+            className="text-sm text-mute underline underline-offset-4"
           >
             다시 하기
           </button>
@@ -150,9 +159,9 @@ export function CoachPanel({
           여기 두면 되묻는 내내 계속 보인다 */}
       {asking && c.preset.length > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-line-2 px-4 py-2">
-          <span className="text-xs text-mute">정해둔 것</span>
+          <span className="text-sm text-mute">정해둔 것</span>
           {c.preset.map((p) => (
-            <span key={p.ko} className="text-xs text-ink-2">
+            <span key={p.ko} className="text-sm text-ink-2">
               {p.ko} <span className="text-ink">{p.value}</span>
             </span>
           ))}
@@ -164,9 +173,9 @@ export function CoachPanel({
         {idle && (
           <div className="py-10 text-center">
             {/* 켠 직후 첫 화면. **시작됐다는 말을 해준다** */}
-            <p className="text-sm text-accent">AI 가이드가 시작됐어요</p>
-            <p className="mt-2 text-ink">무엇을 만들고 싶으세요?</p>
-            <p className="mt-1.5 text-sm text-ink-2">
+            <p className="text-base text-accent">AI 가이드가 시작됐어요</p>
+            <p className="mt-2 text-lg text-ink">무엇을 만들고 싶으세요?</p>
+            <p className="mt-2 text-base text-ink-2">
               한국어로 한 줄이면 됩니다. 몇 가지를 여쭤보고 영어 프롬프트로 만들어 드려요
             </p>
           </div>
@@ -174,19 +183,22 @@ export function CoachPanel({
 
         {c.messages.map((m) => (
           <div key={m.id} className={m.who === 'user' ? 'text-right' : ''}>
+            {/* ⚠️ **모서리 값을 직접 준다.** 이 프로젝트는 `--radius-*` 를 전부 0 으로
+                깎아뒀다(「각지게 간다」). 말풍선만 예외라 `rounded-sm` 을 쓰면 각진다.
+                말꼬리 쪽 한 귀퉁이만 각을 남긴다 — 누가 한 말인지 모양으로도 갈린다 */}
             <div
               className={[
-                'inline-block max-w-[85%] rounded-sm px-3 py-2 text-left text-sm',
+                'inline-block max-w-[85%] rounded-[1.1rem] px-3.5 py-2 text-left text-sm',
                 m.who === 'user'
-                  ? 'bg-accent-soft text-ink'
+                  ? 'rounded-br-sm bg-accent-soft text-ink'
                   : m.hard
-                    ? 'bg-sunken text-ink-2'
-                    : 'bg-sunken text-ink',
+                    ? 'rounded-bl-sm bg-sunken text-ink-2'
+                    : 'rounded-bl-sm bg-sunken text-ink',
               ].join(' ')}
             >
               {m.text}
               {/* 왜 묻는지 한 줄. 이게 없으면 되묻기가 잔소리로 읽힌다 */}
-              {m.why && <p className="mt-1 text-xs text-mute">{m.why}</p>}
+              {m.why && <p className="mt-1 text-sm text-mute">{m.why}</p>}
             </div>
           </div>
         ))}
@@ -208,33 +220,35 @@ export function CoachPanel({
             onSkip={c.skipAxis}
             onWrite={c.writeIn}
             onNext={() => void c.next()}
+            /* 첫 턴에는 안 준다 — 돌아갈 곳이 없다 */
+            onPrev={c.turnIndex > 0 ? c.prevTurn : undefined}
             onFinish={() => void c.finishNow()}
           />
         )}
 
-        {c.busy && <p className="text-sm text-mute">…</p>}
+        {c.busy && <p className="text-base text-mute">…</p>}
 
         {done && c.prompt && !revising && (
           <div className="rounded-sm border border-line-2 bg-sunken p-3">
-            <p className="mb-1.5 text-xs text-mute">만들어진 프롬프트</p>
-            <p className="font-mono text-sm leading-relaxed text-ink">{c.prompt}</p>
+            <p className="mb-2 text-sm text-mute">만들어진 프롬프트</p>
+            <p className="font-mono text-base leading-relaxed text-ink">{c.prompt}</p>
           </div>
         )}
 
         {/* **어느 단계인지 말한다.** 「그리는 중」만 띄우면 지갑 팝업을 기다리는
             중인지 진짜 그리는 중인지 알 수 없어 멈춘 것처럼 보인다.
             캔버스를 가이드로 갈아끼우면서 이 정보를 잃었었다 */}
-        {genBusy && <p className="text-sm text-mute">{genLabel || '그리는 중'}…</p>}
+        {genBusy && <p className="text-base text-mute">{genLabel || '그리는 중'}…</p>}
 
         {/* 생성 실패. **가이드 안에서 보여야 한다** — 캔버스가 안 보이는 동안에는
             여기 말고 알릴 자리가 없다 */}
         {genError && !genBusy && (
           <div className="rounded-sm border border-line-2 bg-sunken p-3">
-            <p className="text-sm text-ink-2">{genError}</p>
+            <p className="text-base text-ink-2">{genError}</p>
             <button
               type="button"
               onClick={() => ask(c.prompt, 1, 'first')}
-              className="mt-1.5 text-xs text-accent underline underline-offset-4"
+              className="mt-2 text-sm text-accent underline underline-offset-4"
             >
               다시 시도
             </button>

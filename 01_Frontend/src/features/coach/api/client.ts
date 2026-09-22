@@ -1,6 +1,14 @@
 import { z } from 'zod'
 import { request } from '@/shared/api/client'
-import type { Assembled, Classify, Parsed, PromptStyle, SubjectAsk, Taxonomy } from './schema'
+import type {
+  Assembled,
+  Classify,
+  Composed,
+  Parsed,
+  PromptStyle,
+  SubjectAsk,
+  Taxonomy,
+} from './schema'
 
 /* 코칭 서버 호출.
  *
@@ -96,6 +104,25 @@ export const subjectCount = (valueKo: string, countKo: string) => {
   type Counted = { en: string | null }
   if (DIRECT_BASE) return direct<Counted>('/subject-count', body)
   return request<Counted>('/coach/subject-count', passthrough<Counted>(), { method: 'POST', body })
+}
+
+/* **대화형 스튜디오**가 쓴다. 가이드는 안 쓴다.
+ *
+ * `/coach/*` 아래에 둔 건 서버가 그렇게 뒀기 때문이다 — 같은 LLM 을 타고
+ * 프록시·인증·타임아웃이 전부 코칭과 같다. 화면에서는 `features/imagechat` 이 부른다.
+ *
+ * ⚠️ **BE 에 아직 이 프록시가 없다.** `CoachController` 는 여섯 개뿐이라
+ *    `/api/coach/compose` 는 404 다. 붙기 전까지는 `VITE_COACH_BASE` 직통으로 본다.
+ *    계약은 `docs/studio-chat-api.md` 에 있다 */
+export const compose = (
+  instructionKo: string,
+  prevPrompt = '',
+  /** 직전 그림을 VLM 이 읽은 것. **지금은 늘 비워 보낸다** — 판독은 2단계다 */
+  prevFacts: Record<string, unknown> | null = null,
+) => {
+  const body = { instruction_ko: instructionKo, prev_prompt: prevPrompt, prev_facts: prevFacts }
+  if (DIRECT_BASE) return direct<Composed>('/compose', body)
+  return request<Composed>('/coach/compose', passthrough<Composed>(), { method: 'POST', body })
 }
 
 export const assemble = (axes: Record<string, unknown>, promptStyle: PromptStyle = 'narrative') => {

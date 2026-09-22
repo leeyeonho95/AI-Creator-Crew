@@ -92,14 +92,14 @@ describe('SC-12 만들기', () => {
     })
   })
 
-  it('프롬프트가 비면 보낼 수 없다', async () => {
+  it('지시가 비면 보낼 수 없다', async () => {
     const user = await openStudio()
     await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
-    const send = screen.getByRole('button', { name: '생성하기' })
+    const send = screen.getByRole('button', { name: '보내기' })
     expect(send).toBeDisabled()
 
-    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
     await waitFor(() => expect(send).toBeEnabled())
   })
 
@@ -124,8 +124,8 @@ describe('SC-12 만들기', () => {
     const user = await openStudio()
     await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
-    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
-    await waitFor(() => expect(screen.getByRole('button', { name: '생성하기' })).toBeEnabled())
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
+    await waitFor(() => expect(screen.getByRole('button', { name: '보내기' })).toBeEnabled())
     // 막지 않는 대신 왜 「—」인지는 말해준다
     expect(screen.getByText(/지갑을 연결하면 잔액이 보입니다/)).toBeInTheDocument()
   })
@@ -140,8 +140,8 @@ describe('SC-12 만들기', () => {
     const user = await openStudio()
     await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
-    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
-    await waitFor(() => expect(screen.getByRole('button', { name: '생성하기' })).toBeEnabled())
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
+    await waitFor(() => expect(screen.getByRole('button', { name: '보내기' })).toBeEnabled())
     expect(screen.getByText(/잔액을 확인하지 못했습니다/)).toBeInTheDocument()
   })
 
@@ -163,9 +163,9 @@ describe('SC-12 만들기', () => {
     const user = await openStudio()
     await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
-    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
     await waitFor(() => expect(screen.getByText(/개 부족/)).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: '생성하기' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled()
   })
 
   it('지갑이 없으면 설치 안내가 뜬다', async () => {
