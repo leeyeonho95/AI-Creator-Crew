@@ -17,6 +17,7 @@ public enum ArtworkErrorCode implements ErrorCode {
 	IMAGE_TOO_SMALL(HttpStatus.BAD_REQUEST, "이미지의 짧은 변은 1024px 이상이어야 합니다."),
 	DUPLICATE_CONTENT(HttpStatus.CONFLICT, "이미 등록한 이미지입니다."),
 	ANALYSIS_NOT_RETRYABLE(HttpStatus.CONFLICT, "재시도할 수 있는 AI 분석 실패가 아닙니다."),
+	REVIEW_NOT_PENDING(HttpStatus.CONFLICT, "검수 대기 중인 작품이 아닙니다."),
 	AI_ANALYSIS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 분석 기능이 현재 비활성화되어 있습니다.");
 
 	private final HttpStatus status;

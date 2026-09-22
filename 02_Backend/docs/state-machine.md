@@ -33,8 +33,10 @@ Scheduler 지연에도 쓰기 요청은 위 식을 검사한다. 투표는 Topic
 | 대상 | 상태 전이 | 조건 |
 | --- | --- | --- |
 | Artwork | 신규 → UPLOAD_PENDING | Topic 등록 기간·파일 선언 검증, 전용 객체 키와 만료 시각 생성 |
-| Artwork | UPLOAD_PENDING → ANALYSIS_PENDING | 소유자의 완료 요청, S3 객체·키·크기·MIME 확인 성공과 최초 AI Job 생성 |
+| Artwork | UPLOAD_PENDING → ANALYSIS_PENDING | 소유자의 완료 요청, S3 객체·키·크기·MIME 확인 성공과 최초 AI Job 생성. `aicc.ai.enabled=true`일 때 |
+| Artwork | UPLOAD_PENDING → ACTIVE | 같은 완료 요청이되 `aicc.ai.enabled=false`. AI Job은 만들되 즉시 `SUCCEEDED`로 닫고 공개한다 |
 | Artwork | ANALYSIS_PENDING → ACTIVE/REVIEW_NEEDED/REJECTED | AI 분석 결과 적용. 공개 가능/검토 필요/차단 판정 |
+| Artwork | REVIEW_NEEDED → ACTIVE/REJECTED | 관리자 검수(SC-30). 승인은 AI 태그를 함께 적용한다. 되돌리기는 없다 |
 | Artwork | UPLOAD_PENDING → UPLOAD_EXPIRED | 만료 시각 경과; 전용 S3 객체 정리 대상 |
 | Artwork | ACTIVE → HIDDEN 또는 WITHDRAWN | 공개 중인 작품의 숨김 또는 철회 |
 | Artwork | HIDDEN → ACTIVE | ADMIN 복구, 철회는 복구하지 않는 안 |
@@ -45,6 +47,12 @@ Scheduler 지연에도 쓰기 요청은 위 식을 검사한다. 투표는 Topic
 Topic 작품은 Topic 등록 API가 `UPLOAD_PENDING` Artwork를 신규 생성할 때 `topic_id`를 설정한다. 기존 일반 작품의 참가 전이는 없으며 생성 이후 `topic_id`를 변경하거나 해제하지 않는다.
 
 `UPLOAD_PENDING`, `ANALYSIS_PENDING`, `REVIEW_NEEDED`, `REJECTED`, `UPLOAD_EXPIRED`는 공개 목록에서 제외한다. 평가 후보는 Artwork ACTIVE + 해당 `topic_id` + 현재 분석 revision 성공 + Topic 투표 가능 조건을 모두 만족한다. 업로드 완료 API는 AI 응답을 기다리지 않는다.
+
+**`REVIEW_NEEDED`는 스스로 풀리지 않는다.** 배포 기본값인 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 늘 `decision=review`를 돌려주므로, 관리자 검수(`POST /api/admin/works/{workId}/decide`)가 없으면 작품이 여기 쌓이기만 한다. 승인은 상태만 바꾸지 않고 보류 중 계산해 둔 AI 태그를 `ai_analysis_job_tags`에서 `artwork_tags`로 옮긴다 — 옮기지 않으면 대표 화풍 Tag의 `source`가 `USER`로 남아 WorkRegistry 온체인 등록 후보에서 걸러진다.
+
+이미 `ACTIVE`이거나 `REJECTED`인 작품의 재판정은 없다(`409 REVIEW_NOT_PENDING`). 공개된 작품을 조용히 내리거나 되살리는 경로를 두지 않는다.
+
+`aicc.ai.enabled=false`로 공개된 작품은 `ai_analysis_jobs.tagger_model`·`moderator_model`이 `disabled`이고 대표 화풍 Tag의 `source`가 `USER`다. 이 역시 온체인 등록 후보가 아니다.
 
 ## Redis Pair/Vote/MissionProgress
 

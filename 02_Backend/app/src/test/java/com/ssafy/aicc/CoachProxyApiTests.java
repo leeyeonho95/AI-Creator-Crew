@@ -120,6 +120,43 @@ class CoachProxyApiTests {
 		verify(client).taxonomy(null);
 	}
 
+	/**
+	 * 여섯 번째 프록시. <b>이것만 오래 빠져 있었다.</b>
+	 *
+	 * <p>화면은 이미 {@code /api/coach/subject-ask} 를 부르고 있었고, 없는 동안 404 를 받아
+	 * 되묻기를 통째로 건너뛰었다. 「고양이」라고만 써도 주제를 확정으로 치고 넘어갔다는 뜻이다.
+	 *
+	 * <p>LLM 을 타므로 {@code llm=true} 다. {@code assemble} 과 달리 시간 제한이 길게 잡힌다 —
+	 * {@code false} 로 넘기면 짧은 쪽 제한에 걸려 멀쩡한 요청이 끊긴다.
+	 */
+	@Test
+	void proxiesTheSubjectAskThatUsedToBeMissing() throws Exception {
+		// 키는 `05_ML/coaching/llm.py` 의 verify_subject_ask 가 정한다 —
+		// needed · question · options[].{ko,en}. 화면 타입(`SubjectAsk`)도 이 이름이다.
+		when(client.post(eq("/coach/subject-ask"), any(), eq(true))).thenReturn(json("""
+				{"needed":true,
+				 "question":"어떤 고양이인가요?",
+				 "options":[{"ko":"샴","en":"a siamese cat"},
+				            {"ko":"검은 고양이","en":"a black cat"},
+				            {"ko":"새끼 고양이","en":"a kitten"}],
+				 "meter":{"total_ms":420}}"""));
+
+		mockMvc.perform(post("/api/coach/subject-ask").with(authentication(actor())).with(csrf())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"value_ko\":\"고양이\",\"category\":\"animal\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.needed").value(true))
+				.andExpect(jsonPath("$.data.question").value("어떤 고양이인가요?"))
+				// 선택지의 en 은 조각이 아니라 **완성된 주제**다. 화면이 그대로 쓴다.
+				.andExpect(jsonPath("$.data.options[0].en").value("a siamese cat"))
+				.andExpect(jsonPath("$.data.options[0].ko").value("샴"))
+				.andExpect(jsonPath("$.data.options.length()").value(3));
+
+		ArgumentCaptor<JsonNode> captor = ArgumentCaptor.forClass(JsonNode.class);
+		verify(client).post(eq("/coach/subject-ask"), captor.capture(), eq(true));
+		assertThat(captor.getValue().get("value_ko").asString()).isEqualTo("고양이");
+	}
+
 	/** 조립은 LLM 을 타지 않는다. 시간 제한이 갈려 있으므로 그 갈래를 지킨다. */
 	@Test
 	void treatsAssembleAsTheFastPath() throws Exception {

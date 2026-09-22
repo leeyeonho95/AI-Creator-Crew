@@ -122,6 +122,8 @@ envelope로 감싸지 않는다.
 | 구현 | GET | `/v3/api-docs/external-api` | 공개 | 외부 OpenAPI JSON |
 | 구현 | GET | `/v3/api-docs/internal-api` | 공개 | 내부 OpenAPI JSON |
 | 구현 | GET | `/swagger-ui.html` | 공개 | Swagger UI |
+| 구현 | GET | `/api/admin/works` | ADMIN | 검수 대기열. `tab=pending\|appeal\|done` → `{items, counts}` |
+| 구현 | POST | `/api/admin/works/{workId}/decide` | ADMIN + CSRF | `{approved, reason, note}` 승인·반려. **승인이 AI 태그를 함께 적용한다** |
 | 구현 | POST | `/api/admin/ai/vocabulary/sync` | ADMIN + CSRF | ML `/vocabulary`를 읽어 `tags` 갱신. `AI_ANALYSIS_ENABLED=true`일 때만 등록 |
 
 ### 3.2 인증 · 사용자
@@ -177,7 +179,7 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 | 구현 | GET | `/api/works/{workId}/download` | 공개 | Presigned URL로 `302` |
 | 구현 | GET | `/api/works/{workId}/provenance` | 공개 | WorkRegistry 요청·tx·confirmation·온체인 workId |
 | 구현 | POST | `/api/works` | USER + CSRF | `UPLOAD_PENDING` 생성 + Presigned PUT(15분) |
-| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 `ANALYSIS_PENDING` 전이와 AI Job 생성. 멱등 |
+| 구현 | POST | `/api/works/{workId}/upload-complete` | 소유자 + CSRF | 검증 후 AI Job 생성. 끝 상태는 `AI_ANALYSIS_ENABLED` 에 따라 갈린다(아래). 멱등 |
 | 구현 | POST | `/api/works/{workId}/upload-url` | 소유자 + CSRF | Presigned PUT 재발급. 15분이 지나 업로드가 끊겼을 때 |
 | 구현 | GET | `/api/users/me/works` | USER | `tab=submitted\|archive`, `page`(1부터), `size`(기본 10·최대 50), `filter`, `style` |
 | 구현 | POST | `/api/users/me/works/{workId}/hidden` | 소유자 + CSRF | `{isHidden}` → 본인 `ACTIVE` 작품 숨김/재공개 |
@@ -198,6 +200,23 @@ listener에 제출한다. 보상 실패는 지갑 연결을 롤백하지 않는�
 업로드는 3단계다. `POST /api/works` → 브라우저가 Presigned URL로 직접 `PUT` →
 `POST /api/works/{workId}/upload-complete`. 서버에 multipart를 보내지 않는다.
 허용은 PNG/JPEG/WebP, 최대 10MB, 짧은 변 1024px 이상이다.
+
+**`upload-complete` 의 끝 상태는 `AI_ANALYSIS_ENABLED` 에 따라 갈린다.**
+
+| 스위치 | `status` | AI Job | 온체인 등록 |
+| --- | --- | --- | --- |
+| `true` | `ANALYSIS_PENDING` | `QUEUED` → 워커가 FastAPI `/analyze` | 판정이 `allow` 로 `ACTIVE` 가 된 건만 |
+| `false` | `ACTIVE` | `SUCCEEDED` (`tagger_model`·`moderator_model` = `disabled`) | **안 된다** |
+
+Job 을 넣는 쪽은 스위치와 무관하게 늘 돌고 꺼내는 쪽(`AiAnalysisWorker`)만
+`@ConditionalOnProperty(aicc.ai.enabled=true)` 다. 그래서 `false` 에서 그냥 두면 작품이
+`ANALYSIS_PENDING` 에 영구히 갇히고, 갤러리·투표·랭킹이 전부 `status = 'ACTIVE'` 를 보므로
+아무 데도 나오지 않는다. 태그는 비지 않는다 — 1단계에서 사용자가 고른 대표 화풍과 해시태그가
+`TagSource.USER` 로 이미 저장돼 있고 AI 는 그것을 덮어쓰는 쪽이다.
+
+`false` 에서 온체인 등록이 안 되는 것은 `WorkRegistrationRequestTransaction` 이 대표 화풍 Tag 의
+`source` 가 `AI` 인 작품만 후보로 잡기 때문이다. 사용자가 스스로 선언한 화풍을 `WorkRegistry` 에
+기록할 수는 없다. 이 경로는 **ML 없이 도는 로컬·데모용**이다.
 
 ### 3.4 평가 · 랭킹
 
@@ -320,7 +339,7 @@ LLM 을 타는 셋은 Ollama 가 있어야 한다. `ml` 컨테이너에는 없�
 | 토큰·구매 | ~~`/api/tokens/balance`~~, `/api/tokens/transactions`, `/api/works/{id}/prompt-purchases` | **잔액은 2026-09-21 구현됨 — §3.8.** 나머지 둘은 아직 |
 | 멘토링 | `/api/mentoring/questions`, `/{id}/answers`, `/{id}/adoption` | FE는 `/api/mentorings` 사용 중 — §7 |
 | 검증 | `/api/ranking-snapshots/{id}/verification`, `/api/votes/{id}/proof`, `/api/chain/sign-payload`, `/api/chain/relay` | |
-| 관리자 | `/api/admin/topics`, `/{id}/publish` | FE는 5종 더 사용 중 — §7 |
+| 관리자 | `/api/admin/topics`, `/{id}/publish` | 작품 검수 2종은 2026-09-21 구현. 나머지는 §7 |
 | Topic | `/api/topics/**` | 2026-09-14 결정으로 보류 |
 
 ### 3.7 로컬 전용 화면·진단
@@ -774,7 +793,7 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 | `/rankings/monthly/creators` | 명세에 없음 | 작품 쪽은 2026-09-21 구현됨(#167). 창작자 쪽만 남았다 |
 | `/users/me/works/{id}/report` | 명세에 없음 | 범위 결정 필요 |
 | `/studio/jobs/{id}/settle`, `/studio/upload`, `/classify`, `/creations`, `/works/{id}/classification`, `/works/{id}/submit` | §3.5 예정 | `models`·`generate`·`jobs/{id}`는 구현됨 |
-| `/admin/dashboard`, `/admin/works`, `/admin/users`, `/admin/styles`, `/admin/style-appeals` | `/api/admin/topics`만 예정 | 관리자 범위 결정 필요 |
+| `/admin/dashboard`, `/admin/users`, `/admin/styles`, `/admin/style-appeals` | `/api/admin/topics`만 예정 | 관리자 범위 결정 필요. `/admin/works`·`/decide` 는 2026-09-21 구현 — 업로드가 그걸 막고 있었다 |
 | `/auth/signup`, `/auth/login`, `/auth/check-id` | §4.1 예정과 일치 | 도입 여부 결정 필요 |
 
 이미 일치하는 것(24종): `/styles`, `/tags/suggest`, `/works`, `/works/{id}`,
@@ -818,7 +837,7 @@ FE는 MSW mock으로 동작 중이라 화면은 정상으로 보인다. **실 �
 | 검증 목록 | `/verify/seasons` | |
 | 가입 | `/auth/signup` | |
 | 로그인 | `/auth/login` | **OAuth 는 된다** — 아래 참조 |
-| 관리자 4종 | `/admin/**` | 데모 범위 밖 |
+| 관리자 3종 | `/admin/dashboard` · `/users` · `/styles` | 데모 범위 밖. **작품 검수는 열렸다** |
 
 > **로그인 화면은 실제로 동작한다.** 막힌 `/auth/login` 은 ID/PW 양식 쪽이고,
 > OAuth 는 `request()` 가 아니라 `window.location.assign(`${API_BASE}/auth/{provider}/login`)`

@@ -31,7 +31,7 @@ export function GameTabs() {
     <div className="flex justify-center">
       <nav className="inline-flex gap-1 rounded-full border border-line bg-surface p-1">
         <NavLink to={PATH.GAME_RATING} className={tab}>
-          레이팅 맞히기
+          대중의 픽은?
         </NavLink>
         <NavLink to={PATH.GAME_PROMPT} className={tab}>
           프롬프트 맞히기
@@ -138,10 +138,9 @@ export interface GameRule {
 export const GAMES = {
   rating: {
     path: PATH.GAME_RATING,
-    label: '레이팅 맞히기',
-    eyebrow: 'RATING GAME',
-    title: '어느 쪽이 레이팅이 높을까',
-    lead: '두 작품 중 블라인드 평가에서 더 높은 쪽을 고릅니다. 작품이 없어도 보는 눈으로 토큰을 법니다.',
+    label: '대중의 픽은?',
+    title: '어느 쪽이 더 많은 선택을 받았을까',
+    lead: '두 작품 중 투표에서 더 많은 선택을 받은 작품을 맞혀 보세요.',
     /** 시작 버튼 밑 한 줄 */
     nudge: '작품을 보고, 당신의 안목을 시험해보세요',
     /** 한 판의 문제 수. 시작 화면의 `1 / n` 에 쓴다 */
@@ -159,9 +158,8 @@ export const GAMES = {
   prompt: {
     path: PATH.GAME_PROMPT,
     label: '프롬프트 맞히기',
-    eyebrow: 'PROMPT GAME',
     title: '이 프롬프트의 결과는',
-    lead: '프롬프트를 읽고 그 결과물을 네 장 중에서 고릅니다. 프롬프트와 그림의 대응 감각이 붙습니다.',
+    lead: '프롬프트를 읽고 이에 해당하는 작품을 맞혀 보세요.',
     nudge: '설명 한 줄로 그림을 알아볼 수 있을까요',
     total: 5,
     rules: [
@@ -259,10 +257,8 @@ export function GameStart({
           빼고 나니 좁은 창(1280 아래)에서 아래가 잘리던 것도 같이 없어졌다 */}
       <div className="mx-auto flex w-full max-w-5xl flex-col">
         <section className="flex flex-1 flex-col items-center px-8 py-6 text-center lg:px-10 short:py-4">
-          <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">{here.eyebrow}</p>
-
           {/* 제목이 이 지면에서 제일 크다. 눈이 여기서 출발한다 */}
-          <h1 className="mt-3 font-display text-3xl leading-tight text-ink sm:text-4xl lg:text-[2.75rem]">
+          <h1 className="font-display text-3xl leading-tight text-ink sm:text-4xl lg:text-[2.75rem]">
             {here.title}
           </h1>
           <p className="mt-4 max-w-2xl break-keep text-sm leading-relaxed text-ink-2 sm:text-base short:mt-3">

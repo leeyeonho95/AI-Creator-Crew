@@ -66,7 +66,6 @@ const TIER_TEXT: Record<Tier, string> = {
 const SORT_LABEL: Record<MentorSort, string> = {
   rating: '인기순',
   response: '응답률순',
-  price: '가격순',
 }
 
 export default function MentorFindPage() {

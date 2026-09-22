@@ -263,7 +263,7 @@ export default function LandingPage() {
       {!isLoggedIn && (
         <section className="flex flex-col gap-6 border-y border-line py-16 sm:flex-row sm:items-end sm:justify-between">
           <h2 className="max-w-md font-display text-2xl leading-snug text-ink sm:text-3xl">
-            많은 투표를 받을 수록
+            많은 투표를 받을수록
             <br />
             레이팅이 쌓입니다
           </h2>

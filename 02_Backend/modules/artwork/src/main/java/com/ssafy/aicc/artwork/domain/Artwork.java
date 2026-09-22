@@ -46,6 +46,19 @@ public class Artwork {
 	@Column(name = "image_object_key", nullable = false, length = 1024)
 	private String imageObjectKey;
 
+	/**
+	 * 격자 화면용 파생본(긴 변 512px JPEG)의 objectKey. URL 이 아니다 — Presigned URL 은 수명이 짧다.
+	 *
+	 * <p><b>null 일 수 있다.</b> V20 이전에 올라온 작품에는 없고, 파생 생성이 실패해도 등록은 막지
+	 * 않는다. 읽는 쪽은 비어 있으면 원본으로 떨어진다.
+	 */
+	@Column(name = "image_thumb_object_key", length = 1024)
+	private String imageThumbObjectKey;
+
+	/** 한 장을 크게 보는 화면용 파생본(긴 변 1024px JPEG)의 objectKey. 위와 같은 이유로 nullable 이다. */
+	@Column(name = "image_medium_object_key", length = 1024)
+	private String imageMediumObjectKey;
+
 	@Column(name = "image_original_filename", length = 255)
 	private String imageOriginalFilename;
 
@@ -263,6 +276,28 @@ public class Artwork {
 		return imageObjectKey;
 	}
 
+	public String getImageThumbObjectKey() {
+		return imageThumbObjectKey;
+	}
+
+	public String getImageMediumObjectKey() {
+		return imageMediumObjectKey;
+	}
+
+	/**
+	 * 파생본 키를 붙인다. 업로드 완료 트랜잭션에서 한 번만 부른다.
+	 *
+	 * <p>둘 다 채우거나 둘 다 비워 둔다. 하나만 있는 상태를 허용하면 읽는 쪽이 매번
+	 * 「어느 쪽이 있나」를 따져야 한다 — 파생은 한 번의 디코딩에서 같이 나오므로 그럴 일이 없다.
+	 */
+	public void attachImageDerivatives(String thumbObjectKey, String mediumObjectKey) {
+		if ((thumbObjectKey == null) != (mediumObjectKey == null)) {
+			throw new IllegalArgumentException("image derivatives must be set together");
+		}
+		this.imageThumbObjectKey = thumbObjectKey;
+		this.imageMediumObjectKey = mediumObjectKey;
+	}
+
 	public String getImageOriginalFilename() {
 		return imageOriginalFilename;
 	}
@@ -351,6 +386,25 @@ public class Artwork {
 				(nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REVIEW_NEEDED
 						&& nextStatus != ArtworkStatus.REJECTED)) {
 			throw new IllegalStateException("invalid AI analysis transition");
+		}
+		status = nextStatus;
+	}
+
+	/**
+	 * 관리자 검수 결과를 반영한다(SC-30).
+	 *
+	 * <p>{@link #applyModeration}과 <b>출발점이 다르다.</b> 저쪽은 AI 가
+	 * {@code ANALYSIS_PENDING} 을 옮기는 1차 판정이고, 이쪽은 그 결과 보류된
+	 * {@code REVIEW_NEEDED} 를 사람이 매듭짓는 2차 판정이다. 한 메서드로 합치면
+	 * 「AI 가 REVIEW_NEEDED 를 ACTIVE 로 되돌린다」 같은 전이까지 열린다.
+	 *
+	 * <p>되돌리기는 없다. 이미 {@code ACTIVE} 이거나 {@code REJECTED} 인 작품을 다시
+	 * 판정하려 하면 던진다 — 공개된 작품을 조용히 내리거나 되살리는 길을 여기 두지 않는다.
+	 */
+	public void applyReviewDecision(ArtworkStatus nextStatus) {
+		if (status != ArtworkStatus.REVIEW_NEEDED
+				|| (nextStatus != ArtworkStatus.ACTIVE && nextStatus != ArtworkStatus.REJECTED)) {
+			throw new IllegalStateException("invalid admin review transition");
 		}
 		status = nextStatus;
 	}

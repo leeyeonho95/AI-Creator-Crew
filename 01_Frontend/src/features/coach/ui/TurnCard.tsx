@@ -119,18 +119,22 @@ export function TurnCard({
                 )
               })}
 
-              <button
-                type="button"
-                disabled={busy}
-                aria-expanded={writing === axis.name}
-                onClick={() => {
-                  setWriting((cur) => (cur === axis.name ? null : axis.name))
-                  setDraft('')
-                }}
-                className="self-stretch rounded-sm px-2.5 py-1 text-sm text-mute underline underline-offset-4 disabled:opacity-40"
-              >
-                직접 적기
-              </button>
+              {/* 주제는 직접 적을 수 없다. 사전 밖 표현을 영어로 옮기는 길
+                  (`classify`)이 기준용이라 주제에는 안 맞는다 */}
+              {axis.name !== 'subject' && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={writing === axis.name}
+                  onClick={() => {
+                    setWriting((cur) => (cur === axis.name ? null : axis.name))
+                    setDraft('')
+                  }}
+                  className="self-stretch rounded-sm px-2.5 py-1 text-sm text-mute underline underline-offset-4 disabled:opacity-40"
+                >
+                  직접 적기
+                </button>
+              )}
 
               <button
                 type="button"
@@ -142,7 +146,9 @@ export function TurnCard({
                   skipped ? 'text-ink' : 'text-mute',
                 ].join(' ')}
               >
-                건너뛰기
+                {/* 주제는 **비워둘 수 없다.** 「건너뛰기」로 보이면 비울 수 있는
+                    것처럼 읽힌다 — 실제로는 되묻기 전의 주제로 돌아간다 */}
+                {axis.name === 'subject' ? '그대로 둘게요' : '건너뛰기'}
               </button>
             </div>
 

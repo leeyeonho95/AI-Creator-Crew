@@ -176,11 +176,15 @@ fe_api_paths() {
 
 # 백엔드가 가진 경로. 클래스의 @RequestMapping 을 접두어로 삼아 메서드 매핑에 붙인다.
 # @Profile("local") 인 컨트롤러는 뺀다 — 배포 스택은 prod 프로파일이라 거기 없다.
+#
+# 줄 맨 앞에 붙은 것만 본다. 본문 아무 데나 찾으면 javadoc 에 적힌
+# {@code @Profile("local")} 까지 걸려 멀쩡한 컨트롤러가 통째로 빠진다 —
+# LocalAccountController 가 실제로 그래서 /api/auth/signup·login 이 없는 것으로 보였다.
 be_api_paths() {
     find 02_Backend -name '*.java' -path '*/src/main/*' -print0 2>/dev/null \
     | xargs -0 awk '
         FNR == 1 { base = ""; ctrl = 0; skip = 0 }
-        /@Profile\(["\x27]local["\x27]\)/ { skip = 1 }
+        /^[[:space:]]*@Profile\(["\x27]local["\x27]\)/ { skip = 1 }
         /@RestController|@Controller$|@Controller[^A-Za-z]/ { ctrl = 1 }
         /@RequestMapping\(/ {
             if (base == "" && index($0, "\"") > 0) { n = split($0, a, "\""); if (n >= 2) base = a[2] }

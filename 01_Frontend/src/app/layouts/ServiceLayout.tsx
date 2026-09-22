@@ -95,10 +95,6 @@ export function ServiceLayout() {
 
           {me ? (
             <>
-              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
-                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다 */}
-              <WalletConnectNudge />
-
               {/* 잔액은 `/api/users/me` 에 없다. **거기 얹으면 안 되는 값이다** —
                   모든 화면이 세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때
                   전원이 로그아웃된다(`features/wallet/api/balance` 주석).
@@ -112,6 +108,15 @@ export function ServiceLayout() {
                   스위치만 있고 켠 것이 어디로 오는지가 없었다 */}
               <NotifyBell />
               <AccountMenu me={me} />
+
+              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
+                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다.
+
+                  **맨 오른쪽 끝이다.** 잔액·알림·프로필은 늘 있는 것이고
+                  이건 아직 안 한 일이라, 계정 묶음 뒤에 선을 하나 긋고 뗀다 —
+                  앞에 두면 늘 있는 것들 사이에 끼어 같은 무게로 읽힌다 */}
+              <span className="hidden h-4 w-px bg-line-2 sm:block" aria-hidden="true" />
+              <WalletConnectNudge />
             </>
           ) : (
             <NavLink

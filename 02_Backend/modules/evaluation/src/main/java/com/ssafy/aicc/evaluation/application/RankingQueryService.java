@@ -122,7 +122,7 @@ public class RankingQueryService {
 					RatingTier.ofPoints(score).name(),
 					row.countedWorks(),
 					top == null ? null : top.artworkId(),
-					top == null ? null : top.mediumUrl()));
+					top == null ? null : top.thumbUrl()));
 		}
 
 		String nextCursor = null;
@@ -161,7 +161,7 @@ public class RankingQueryService {
 		return new MyRanking(
 				new MyRanking.BestWork(
 						row.artworkId(),
-						summary == null ? null : summary.mediumUrl(),
+						summary == null ? null : summary.thumbUrl(),
 						counts.beforeCursor(),
 						counts.total(),
 						points,
@@ -178,7 +178,7 @@ public class RankingQueryService {
 		return new RankedWork(
 				rank,
 				row.artworkId(),
-				summary.mediumUrl(),
+				summary.thumbUrl(),
 				summary.width(),
 				summary.height(),
 				points,

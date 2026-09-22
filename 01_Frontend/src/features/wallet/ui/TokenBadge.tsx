@@ -19,7 +19,7 @@ export function TokenBadge() {
 
   if (isPending) return null
 
-  // provider 가 'none' 이면 지갑이 안 붙은 것이다. 옆의 연결 권유가 그 자리를 맡는다
+  // provider 가 'none' 이면 지갑이 안 붙은 것이다. 네브바 맨 끝의 연결 권유가 그 자리를 맡는다
   if (!isError && data?.provider === 'none') return null
 
   const text = isError || data?.balance == null ? '— T' : `${data.balance.toLocaleString()} T`

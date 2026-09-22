@@ -206,7 +206,17 @@ def generate(body: GenerateIn):
             try:
                 storage.put_bytes(key, png, "image/png")
                 item.object_key = key
-                item.url = storage.presigned_url(key)
+                # **url 은 채우지 않는다.** worker/README.md 5절의 계약이고 이유가 둘이다.
+                #
+                # 하나, presigned URL 은 서명에 host 가 들어간다. GPU 서버는 MinIO 를
+                # 터널(127.0.0.1:9010)로 보므로 그 주소로 서명하면 받는 쪽에서 안 열린다.
+                # 열리지 않는 주소를 주느니 키만 주는 편이 낫다 — URL 은 화면 수명을
+                # 아는 Spring 이 만든다(StudioPresignedImageUrlAdapter).
+                #
+                # 둘, presigned URL 은 **그 객체에 대한 접근 권한 그 자체**다. 결과
+                # 메시지는 큐에 남고 로그에도 찍히는데 거기에 실을 값이 아니다.
+                #
+                # BE 는 object_key 만 읽는다(GpuJobResult). 채워도 쓰이지 않았다.
                 stored = True
             except Exception as e:
                 warning = "업로드 실패: %s" % str(e)[:160]
