@@ -20,6 +20,7 @@ import com.ssafy.aicc.artwork.error.ArtworkErrorCode;
 import com.ssafy.aicc.artwork.web.dto.WorkAnalysisResponse;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.studio.service.StudioClassifyService;
 import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
 import com.ssafy.aicc.studio.application.StudioCreationQueryService;
@@ -56,8 +57,8 @@ public class StudioController {
 	private final StudioModelQueryService modelQueryService;
 	private final StudioGenerateService generateService;
 	private final StudioJobQueryService jobQueryService;
-	private final ObjectProvider<StudioClassifyService> classifyService;
 	private final StudioSettleService settleService;
+	private final ObjectProvider<StudioClassifyService> classifyService;
 
 	public StudioController(
 			StudioModelQueryService modelQueryService,
@@ -71,8 +72,8 @@ public class StudioController {
 		this.modelQueryService = modelQueryService;
 		this.generateService = generateService;
 		this.jobQueryService = jobQueryService;
-		this.classifyService = classifyService;
 		this.settleService = settleService;
+		this.classifyService = classifyService;
 	}
 
 	/**
@@ -132,7 +133,8 @@ public class StudioController {
 				request.prompt(),
 				request.negativeOrEmpty(),
 				request.aspect(),
-				request.resolution()))));
+				request.resolution(),
+				request.seed()))));
 	}
 
 	/** 2초 간격 폴링. 남의 잡은 404다 — 403이면 그 jobId가 존재한다는 사실이 새어 나간다. */

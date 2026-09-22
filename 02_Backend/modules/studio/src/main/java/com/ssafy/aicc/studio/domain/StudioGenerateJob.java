@@ -111,7 +111,7 @@ public class StudioGenerateJob {
 
 	private StudioGenerateJob(
 			UUID requestId, long userId, String modelId, String prompt, String negative,
-			String aspect, int resolution, String outputKey, int holdAmount,
+			String aspect, int resolution, Long seed, String outputKey, int holdAmount,
 			Instant deadlineAt, Instant createdAt
 	) {
 		this.requestId = requestId;
@@ -121,6 +121,8 @@ public class StudioGenerateJob {
 		this.negative = negative;
 		this.aspect = aspect;
 		this.resolution = resolution;
+		// 화면이 준 값. 안 줬으면 null 이고, 결과가 오면 워커가 실제로 쓴 값으로 덮인다.
+		this.seed = seed;
 		this.outputKey = outputKey;
 		this.holdAmount = holdAmount;
 		this.deadlineAt = deadlineAt;
@@ -130,11 +132,11 @@ public class StudioGenerateJob {
 
 	public static StudioGenerateJob queue(
 			UUID requestId, long userId, String modelId, String prompt, String negative,
-			String aspect, int resolution, String outputKey, int holdAmount,
+			String aspect, int resolution, Long seed, String outputKey, int holdAmount,
 			Instant deadlineAt, Instant now
 	) {
 		return new StudioGenerateJob(requestId, userId, modelId, prompt, negative == null ? "" : negative,
-				aspect, resolution, outputKey, holdAmount, deadlineAt, now);
+				aspect, resolution, seed, outputKey, holdAmount, deadlineAt, now);
 	}
 
 	/**

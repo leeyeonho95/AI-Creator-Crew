@@ -60,11 +60,12 @@
 # 보상만 아직이다 — GameRewardPort 에 붙은 것이 no-op 이고 어댑터가 없다.
 
 # ── 스튜디오 — 생성 외 (studio_generate_jobs·ai_analysis_jobs 는 이미 있다) ──
-# /api/studio/classify 는 2026-09-22 에 들어왔다(출품 전 대표 화풍 미리보기). 이 줄은 지웠다.
-# /api/studio/classify 는 2026-09-22 에 구현됐다 (StudioClassifyController).
+# /api/studio/classify 는 2026-09-22 에 구현됐다 (출품 전 대표 화풍 미리보기).
 /api/studio/upload
 # /api/studio/creations — 2026-09-21 구현됨. 남은 다섯 줄과 달리 테이블이 이미 있었다
-/api/studio/jobs/{}/settle
+# /api/studio/jobs/{}/settle — 2026-09-22 구현됨(StudioSettleService).
+#   소각 트랜잭션을 보고받아 홀드를 소비로 확정한다. 그 전까지 생성은 홀드만 잡고
+#   30분 뒤 리퍼가 풀어 줘 사실상 공짜였다.
 /api/studio/works/{}/classification
 /api/studio/works/{}/submit
 
