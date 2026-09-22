@@ -105,6 +105,20 @@ public class DraftClassificationService {
 		collect(TagCategory.SUBJECT, response.tags().subject(), secondary, names);
 		collect(TagCategory.MOOD, response.tags().mood(), secondary, names);
 
+		// **VLM 이 낸 키워드도 싣는다.** 화면은 이 목록을 해시태그 후보로 그리고
+		// 사용자가 손본 뒤 그대로 등록에 보낸다 — 빠뜨리면 hybrid 를 켜도
+		// 「사물·환경」 태그가 등록 화면에 안 나온다.
+		//
+		// 사전 태그와 한 칸에 섞는 것은 화면 계약(`ClassificationSchema.tags`)이 그렇다.
+		// 축 정보는 secondary 가 따로 들고 있다.
+		if (response.freeTags() != null) {
+			response.freeTags().stream()
+					.filter(tag -> tag != null && !tag.isBlank())
+					.map(String::trim)
+					.filter(tag -> !names.contains(tag))
+					.forEach(names::add);
+		}
+
 		return new Classification(
 				primary,
 				// 대표 외 후보 화풍을 ML 이 주지 않는다. 화면은 빈 배열을 「서버가 확신함」으로 읽는다.

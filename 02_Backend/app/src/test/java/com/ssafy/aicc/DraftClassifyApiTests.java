@@ -90,6 +90,8 @@ class DraftClassifyApiTests {
 				.andExpect(jsonPath("$.data.secondary[1]").value(String.valueOf(moodId)))
 				// tags 는 화면에 그대로 찍히는 한글 이름이다. 코드가 아니다.
 				.andExpect(jsonPath("$.data.tags[0]").value("사실적"))
+				// **VLM 이 낸 키워드도 같은 칸에 온다.** 화면이 해시태그 후보로 그린다.
+				.andExpect(jsonPath("$.data.tags").value(org.hamcrest.Matchers.hasItems("창가", "자연광")))
 				.andExpect(jsonPath("$.data.safety.verdict").value("review"))
 				.andExpect(jsonPath("$.data.styleChangeLeft").value(1));
 
@@ -217,8 +219,10 @@ class DraftClassifyApiTests {
 						List.of(new AiAnalysisResponse.TagResult("mood-1", new BigDecimal("0.74"), null))),
 				new AiAnalysisResponse.ComponentResult("ok", null),
 				new AiAnalysisResponse.ModerationResult("failed", "review", Map.of(), List.of()),
-				new AiAnalysisResponse.Model("clip", "none"),
-				List.of(), null, List.of(), 1316, Map.of(), false);
+				new AiAnalysisResponse.Model("clip + qwen2.5vl:7b", "qwen2.5vl:7b"),
+				// VLM 이 낸 자유 태그. 사전에 없는 낱말이라 축에는 못 들어가고 검색에만 쓴다.
+				List.of("창가", "자연광"), null, List.of("window", "daylight"),
+				1316, Map.of(), false);
 		return new AiAnalysisResult(response, objectMapper.valueToTree(response));
 	}
 
