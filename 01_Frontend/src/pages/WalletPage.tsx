@@ -84,7 +84,9 @@ export default function WalletPage() {
         <div>
           <p className="text-xs uppercase text-ink-2">잔액</p>
           <p className="font-mono text-2xl tabular-nums text-ink">
-            {w.balance.toLocaleString()} <span className="text-base text-ink-2">T</span>
+            {/* 단위도 숫자와 같은 크기다. 작게 달면 숫자에 딸린 첨자처럼 보여
+                「0 T」가 한 덩어리로 안 읽혔다. 구분은 색으로 충분하다 */}
+            {w.balance.toLocaleString()} <span className="text-ink-2">T</span>
           </p>
         </div>
         <p className="font-mono text-xs tabular-nums text-ok">
