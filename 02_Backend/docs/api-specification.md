@@ -592,10 +592,38 @@ Style·Hashtag·일반 갤러리와 일반 작품 업로드는 2장의 현재 �
 | GET | `/api/studio/jobs/{jobId}` | USER | 생성 job의 `queued/running/done/failed` 상태 |
 | POST | `/api/studio/upload` | USER + CSRF | `multipart/form-data` 파일 업로드 → 작품 초안 |
 | GET | `/api/studio/creations` | USER | 오늘(KST) 생성한 작품. 파일 업로드분은 아직 포함하지 않는다 |
+| POST | `/api/studio/classify` | USER + CSRF | `multipart/form-data`의 `file` → 출품 전 대표 화풍 미리보기 |
 | GET | `/api/studio/works/{workId}/classification` | 소유자 | AI 스타일·태그·안전성 분류 결과 |
 | POST | `/api/studio/works/{workId}/submit` | 소유자 + CSRF | 작품 출품 |
 
 지원 비율 초안은 `1:1`, `4:5`, `3:2`, `16:9`, `9:16`, 해상도는 `1024`, `1536`, `2048`이다. 모델별 지원 조합과 가격은 서버가 반환한다.
+
+#### `POST /api/studio/classify` — 출품 전 대표 화풍 미리보기
+
+확인 화면이 제목·프롬프트를 받는 동안 「이 그림은 이 화풍으로 보인다」를 적어 주기 위한 경로다.
+**아무것도 저장하지 않는다** — 작품 행도 Storage 객체도 만들지 않는다.
+
+출품 전이라 아직 객체 주소가 없으므로 파일을 그대로 받는다. 요청은
+`multipart/form-data`에 `file` 하나이고, 규격 검사는 업로드와 같은 자(10MB 이하, 짧은 변
+1024px 이상, PNG·JPEG·WebP)를 쓴다. 여기서 통과한 그림이 출품에서 거부되면 사용자가 이유를
+알 수 없기 때문이다.
+
+응답은 `GET /api/works/{workId}/analysis`의 `classification`과 **같은 모양**이다
+(프론트 `ClassificationSchema`). 두 화면이 같은 스키마를 읽어야 한편만 바뀌는 일이 없다.
+
+```json
+{"data":{"primary":{"styleId":"style-1","confidence":0.9528},"candidates":[],
+         "secondary":["subject-3"],"tags":["사실적","인물"],
+         "safety":{"verdict":"review","reason":"사람 확인이 필요합니다."},"styleChangeLeft":1}}
+```
+
+`aicc.ai.enabled=false`이면 `503 AI_ANALYSIS_UNAVAILABLE`이다. 빈 결과를 주지 않는다 — 화면이
+`primary: null`을 「AI가 판단하지 못함」으로 읽어 사용자에게 직접 고르게 하는데, 그것은 판단에
+실패한 것이지 기능이 꺼진 것이 아니다.
+
+결과는 이미지 sha256을 열쇠로 캐시에 남고(`aicc:ai:analysis:`, 기본 TTL 1시간), 출품 뒤
+`AiAnalysisWorker`가 같은 열쇠로 찾아 쓴다. 같은 그림을 두 번 분석하지 않기 위해서다. 캐시가
+비었거나 Redis가 죽었으면 원래대로 분석한다 — 캐시는 빠르게 하는 장치이지 정답의 근거가 아니다.
 
 ### 4.5 평가 후속 기능과 게임 보상
 

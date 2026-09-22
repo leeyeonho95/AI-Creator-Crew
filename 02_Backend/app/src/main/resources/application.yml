@@ -5,6 +5,15 @@ spring:
     default: local
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  servlet:
+    multipart:
+      # 기본값은 1MB 다. 그대로 두면 POST /api/studio/classify 가 1MB 넘는 그림을 컨트롤러에
+      # 닿기도 전에 막는데, 작품 업로드 상한은 10MB 라 사실상 거의 모든 그림이 막힌다.
+      #
+      # 상한보다 넉넉히 둔다. 여기서 자르면 Spring 예외가 그대로 나가 「왜 안 되는지」가 안 보인다 —
+      # 10MB 규칙은 ArtworkImageInspector 가 FILE_TOO_LARGE 로 말하게 둔다.
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:12MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:16MB}
   datasource:
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
