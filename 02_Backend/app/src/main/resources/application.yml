@@ -119,6 +119,11 @@ aicc:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
+    # 서명 키 사고(2026-09-17~22)로 거절된 보상을 다시 보내는 일회성 스위치.
+    # 켜고 기동하면 한 번 돌고, 끝나면 이 변수를 지운다.
+    # 자세한 것은 docs/features/vote-reward-connection-fix.md §6.6
+    backfill:
+      accrued-enabled: ${BACKFILL_ACCRUED_ENABLED:false}
     contracts:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
       work-registry-address: ${CONTRACT_WORK_ADDRESS:}

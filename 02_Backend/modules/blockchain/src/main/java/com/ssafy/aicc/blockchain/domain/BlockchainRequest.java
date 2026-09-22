@@ -171,6 +171,28 @@ public class BlockchainRequest {
 		this.status = BlockchainRequestStatus.UNKNOWN;
 	}
 
+	/**
+	 * 거절된 요청을 다시 보낼 수 있는 상태로 되돌린다. <b>소급 지급 전용이다.</b>
+	 *
+	 * <p>제출 경로를 따로 만들지 않기 위해 있다. {@code REQUESTED} 로 돌려놓으면
+	 * {@code BlockchainSubmissionTransaction.prepare*} 가 평소처럼 집어 간다.
+	 *
+	 * <p>{@code UNKNOWN} 은 <b>받지 않는다.</b> listener 에 닿지 못한 것과 닿았는데 응답을
+	 * 못 받은 것이 섞여 있어, 재전송하면 이미 체인에 올라간 트랜잭션을 두 번 보낼 수 있다
+	 * (`blockchain-client-design.md` 의 결정과 같다). 되살릴 대상은 <b>체인이 거절했다는
+	 * 것이 확인된</b> {@code REJECTED} 뿐이다.
+	 *
+	 * <p>이중 지급은 컨트랙트가 막는다 — {@code rewardedSessions} 와 {@code accruedSettled}
+	 * 가 같은 청구를 두 번 지급하지 않는다. 그래도 여기서 상태를 좁히는 것은, 막히는 것과
+	 * 애초에 보내지 않는 것이 다르기 때문이다.
+	 */
+	public void reopen() {
+		requireStatus(BlockchainRequestStatus.REJECTED);
+		this.status = BlockchainRequestStatus.REQUESTED;
+		this.completedAt = null;
+		this.nextRetryAt = null;
+	}
+
 	public void markConfirming() {
 		if (status != BlockchainRequestStatus.SUBMITTED && status != BlockchainRequestStatus.CONFIRMING) {
 			throw new IllegalStateException(

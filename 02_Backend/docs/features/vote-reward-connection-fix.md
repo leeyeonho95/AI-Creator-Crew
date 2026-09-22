@@ -130,6 +130,48 @@ Spring 쪽도 대칭으로 뭉갠다. `mapRejected` 는 `ALREADY_REWARDED` 와
 `AccessControlUnauthorizedAccount`(OpenZeppelin 권한 실패)는 이 경로에서 가장 그럴듯한
 미등록 revert 인데, 지금 구조에서는 그것이 발생했는지조차 응답으로 알 수 없다.
 
+### 4.4 토큰 내역이 미지급분을 「적립」으로 보여준다
+
+2026-09-22 에 토큰 내역(SC-26)이 들어왔다. **잔액은 옳고 목록이 틀렸다.**
+
+`MyWalletService` 는 `balance` 를 `TokenBalanceReader` 로 온체인에서 읽는다. 클래스 주석도
+「원장 누계를 잔액이라고 부르지 않는다」고 못박았다 — [wallet-address-design.md]
+(wallet-address-design.md) 의 결정을 지켰다.
+
+문제는 `JdbcMyWalletQuery` 가 UNION 하는 **세 출처의 조건이 제각각**이라는 점이다.
+
+| 행 종류 | 출처 | 체인 확인 |
+|---|---|:---:|
+| 가입 보상 | `blockchain_requests` | ✅ `status = 'CONFIRMED'` |
+| **투표 완주** | `play_sessions` | ❌ **없음** |
+| 스튜디오 소모 | `studio_generate_jobs` | `status = 'SUCCEEDED'` |
+
+투표 완주만 `reward_claim_id IS NOT NULL AND completed_pairs > 0` 이면 무조건 적립으로
+찍는다. 가입 보상은 `CONFIRMED` 를 확인하므로 의도된 설계라기보다 누락으로 보인다.
+
+실측 — `0x93f5…` 지갑(2026-09-22)
+
+| 항목 | 화면 | 온체인 |
+|---|---:|---:|
+| 08:58 +10 · 09:34 +24 · 10:33 +24 · 10:48 +8 | 적립 | **미지급** |
+| 13:09 +32 · 13:11 +32 | 적립 | ✅ 64 지급 |
+| | 누계 127 | 잔액 149 |
+
+네 건의 합 66 CREW 가 §6.6 의 `REJECTED` 4건과 **정확히 일치한다.**
+
+**이것이 사고를 가린다.** 사용자에게는 적립됐다고 보이는데 지갑에는 없다. 소급을 미루면
+「코인이 사라졌다」는 신고로 돌아온다.
+
+고치는 방향은 둘인데 **B 를 택한다.**
+
+| | 내용 | 판단 |
+|---|---|---|
+| A | `CONFIRMED` 인 것만 적립으로 표시 | 미지급분이 목록에서 사라져 더 혼란스럽다 |
+| B | 상태를 그대로 노출 (`대기 중` · `실패` 배지) | 사용자가 화면에서 이유를 안다 |
+
+`withheldReason` 어휘가 이미 있으므로(§5.8) 같은 말을 쓴다. 이 작업은 담당자와 조율한다 —
+`JdbcMyWalletQuery` 는 이 브랜치가 만든 코드가 아니다.
+
 ## 5. 원인 확정 — 2026-09-22
 
 **listener 가 권한 없는 주소로 서명하고 있다.** 공개 RPC(`https://rpc.ssafy-blockchain.com`,
@@ -586,8 +628,54 @@ SELECT r.request_type, a.error_code, count(*) AS 건수,
  ORDER BY 건수 DESC;
 ```
 
-실행은 **운영 API 가 아니라 일회성 진입점**으로 둔다 — `local` 프로필 전용 endpoint 또는
-`ApplicationRunner` + 플래그. 다시 쓸 일이 없어야 정상인 기능에 상시 경로를 두지 않는다.
+#### 구현 — 1차: 가입 보상 (2026-09-22)
+
+```text
+modules/blockchain/application/
+  RewardBackfillTransaction        REJECTED → REQUESTED (행 잠금)
+  AccruedRewardBackfillService     대상 조회 → reopen → 기존 제출 서비스 호출
+  RewardBackfillReport             대상·제출·건너뜀·실패
+
+modules/blockchain/repository/
+  BlockchainRequestRepository#findBackfillCandidates
+
+app/blockchain/
+  RewardBackfillRunner             BACKFILL_ACCRUED_ENABLED=true 일 때만 등록
+```
+
+**제출 경로는 한 줄도 건드리지 않았다.** `AccruedRewardSubmissionService.submit` 을 그대로
+부른다. 마이그레이션도 없다.
+
+`BlockchainRequest.reopen()` 은 **`REJECTED` 만 받는다.** `UNKNOWN` 은 listener 에 닿지
+못한 것과 닿았는데 응답을 못 받은 것이 섞여 있어, 재전송하면 이미 체인에 올라간 트랜잭션을
+두 번 보낼 수 있다. 되살릴 것은 **체인이 거절했다는 것이 확인된** 것뿐이다.
+
+대상은 **마지막 시도의 `error_code`** 로 좁힌다 — `VALIDATION_ERROR`(이번 사고)와
+`DAILY_CAP_EXCEEDED`(다음 날 다시 보내면 되는 것). 그 밖의 사유는 다시 보내도 결과가 같다.
+
+여는 것과 보내는 것을 **다른 트랜잭션**으로 나눈다. listener 호출을 트랜잭션 안에 두면
+외부 지연이 행 잠금을 그대로 붙잡는다 — `BlockchainSubmissionTransaction` 이 같은 이유로
+같은 모양이다.
+
+#### 진입점 — 운영 API 로 열지 않는다
+
+`@Profile("local")` 도 쓸 수 없다. **배포 dev 스택은 `prod` 프로파일로 뜬다**
+(`06_Infra/docker-compose.dev.yml:32`). 그래서 환경변수 하나로 켜고 기동할 때 한 번 돌린다.
+
+```bash
+cd /srv/a302/dev
+# .env 에 BACKFILL_ACCRUED_ENABLED=true 를 넣고
+docker compose --env-file .env --env-file .tags -p a302-dev \
+  -f docker-compose.yml -f docker-compose.dev.yml up -d --no-deps backend
+
+docker logs -f a302-dev-backend-1 | grep 소급
+# 끝나면 .env 에서 그 줄을 지우고 다시 올린다
+```
+
+소급이 실패해도 **애플리케이션은 뜬다.** 보상은 다시 돌리면 되지만 서비스가 안 뜨는 것은
+그 사이 모든 것을 멈춘다.
+
+다 끝나면 이 코드는 **지운다.** 다시 쓸 일이 있다는 것은 같은 사고가 또 났다는 뜻이다.
 
 #### 실측 대상 (2026-09-22)
 
@@ -699,11 +787,13 @@ const events = await token.queryFilter(token.filters.RewardGranted(), 11242760, 
 - [x] 보정하기로 결정했다 — 가입 보상 포함
 - [x] 미지급 건수와 대상을 셌다 — 가입 5 · 세션 17(지갑 2) · 작품 등록 1
 - [x] B 안(요청 행이 없는 세션)은 불필요함을 확인했다 — 0건
-- [ ] `BlockchainRequest.reopen()` 과 일회성 진입점을 만들었다
-- [ ] 가입 보상 5건을 보냈다 (한도 없음)
+- [x] `BlockchainRequest.reopen()` 과 일회성 진입점을 만들었다 — 가입 보상까지
+- [ ] 가입 보상 5건을 보냈다 (한도 없음) — **서버에서 실행 대기**
+- [ ] 세션 보상 소급을 구현했다 — 온체인 `dailyRewarded` 조회가 필요하다
 - [ ] 세션 보상을 한도 안에서 나눠 보냈다 — `0xe03b…` 는 최소 3일
 - [ ] 작품 등록 1건을 다시 보냈다
 - [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled`·`WorkRegistered` 로 확인했다
+- [ ] 끝난 뒤 소급 코드와 환경변수를 지웠다
 
 **재발 방지 (§6.1·§6.2)**
 
