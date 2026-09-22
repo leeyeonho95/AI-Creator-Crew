@@ -17,6 +17,7 @@ import com.ssafy.aicc.identity.dto.AuthResultResponse;
 import com.ssafy.aicc.identity.dto.HandleAvailabilityResponse;
 import com.ssafy.aicc.identity.dto.LoginRequest;
 import com.ssafy.aicc.identity.dto.SignupRequest;
+import com.ssafy.aicc.identity.service.ProfileImageService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -41,15 +42,18 @@ public class LocalAccountController {
 	private final LocalAccountService accountService;
 	private final CurrentUserQueryService currentUserQueryService;
 	private final AuthCookieService cookieService;
+	private final ProfileImageService profileImageService;
 
 	public LocalAccountController(
 			LocalAccountService accountService,
 			CurrentUserQueryService currentUserQueryService,
-			AuthCookieService cookieService
+			AuthCookieService cookieService,
+			ProfileImageService profileImageService
 	) {
 		this.accountService = accountService;
 		this.currentUserQueryService = currentUserQueryService;
 		this.cookieService = cookieService;
+		this.profileImageService = profileImageService;
 	}
 
 	@Operation(summary = "아이디 사용 가능 여부 확인")
@@ -95,7 +99,9 @@ public class LocalAccountController {
 	 */
 	private AuthResultResponse respondBody(ExternalLoginResult result) {
 		CurrentUserResult me = currentUserQueryService.findActiveUser(result.identity().userId());
-		return AuthResultResponse.of(me, result.identity().newlyCreated());
+		// 이 응답이 세션 캐시에 그대로 들어간다. 사진을 빼면 로그인 직후 네브바 아바타가 빈다
+		return AuthResultResponse.of(
+				me, profileImageService.urlOf(me.userId()), result.identity().newlyCreated());
 	}
 
 	private ApiResponse<AuthResultResponse> respond(ExternalLoginResult result, HttpServletResponse response) {

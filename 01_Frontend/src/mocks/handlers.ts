@@ -1183,7 +1183,7 @@ export const handlers = [
   /* 프로필 사진. 고른 파일을 그대로 data URI 로 돌려준다 —
      저장소가 없는 목에서도 **올린 사진이 실제로 화면에 붙는 것**까지 봐야
      한다. 주소만 가짜로 주면 「올라갔다」는 글자만 보고 끝난다 */
-  http.post(url('/me/profile-image'), async ({ request }) => {
+  http.post(url('/users/me/profile-image'), async ({ request }) => {
     const form = await request.formData()
     const file = form.get('file')
 
@@ -1196,6 +1196,14 @@ export const handlers = [
     }
 
     await delay(400)
+    return HttpResponse.json(settings)
+  }),
+
+  /* 지우기. **설정 PATCH 가 아니다** - 거기서 null 은 「안 바꾼다」라서
+     「비운다」를 표현할 수 없다(서버도 같은 이유로 제 엔드포인트를 뒀다) */
+  http.delete(url('/users/me/profile-image'), async () => {
+    settings.profileImage = null
+    await delay(250)
     return HttpResponse.json(settings)
   }),
 

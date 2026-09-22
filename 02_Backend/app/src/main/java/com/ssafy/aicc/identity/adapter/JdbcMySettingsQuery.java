@@ -98,6 +98,21 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 		statement.param("userId", userId).update();
 	}
 
+	@Override
+	public void setProfileImage(long userId, String objectKey) {
+		jdbcClient.sql("UPDATE users SET profile_image = :objectKey, updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
+				.param("objectKey", objectKey)
+				.param("userId", userId)
+				.update();
+	}
+
+	@Override
+	public void clearProfileImage(long userId) {
+		jdbcClient.sql("UPDATE users SET profile_image = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
+				.param("userId", userId)
+				.update();
+	}
+
 	private static void put(Map<String, Object> values, String key, Object value) {
 		if (value != null) {
 			values.put(key, value);

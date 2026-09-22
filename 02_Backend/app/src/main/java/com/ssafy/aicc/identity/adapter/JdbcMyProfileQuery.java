@@ -101,6 +101,8 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 			      FROM scored
 			)
 			SELECT ranked.style_id,
+			       (SELECT style_tag.display_name FROM tags style_tag
+			         WHERE style_tag.id = ranked.style_id) AS style_name,
 			       ranked.score_milli,
 			       ranked.rank,
 			       ranked.total,
@@ -115,6 +117,50 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 			  FROM ranked
 			 WHERE ranked.creator_id = :userId
 			 ORDER BY ranked.score_milli DESC, ranked.style_id ASC
+			""";
+
+	/** 사람 자체의 값. 활동 중인 계정만 본다 - 정지·탈퇴한 사람의 프로필을 내보내지 않는다. */
+	private static final String CARD = """
+			SELECT handle, nickname, profile_image, public_profile,
+			       is_mentor, mentor_price, created_at
+			  FROM users
+			 WHERE id = :userId
+			   AND status = 'ACTIVE'
+			""";
+
+	/**
+	 * 레이팅 높은 순. <b>공개 작품만</b> 고른다 - 숨긴 작품의 썸네일을 남에게 내보내면 안 된다.
+	 * 창작자 랭킹이 대표 작품을 고르는 규칙과 같다(`JdbcCreatorRankingSource` top_public).
+	 */
+	private static final String BEST_WORKS = """
+			SELECT artwork.id                AS artwork_id,
+			       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
+			       primary_style.tag_id      AS style_id,
+			       rating.rating_milli       AS rating_milli
+			  FROM artworks artwork
+			  JOIN artwork_ratings rating
+			    ON rating.artwork_id = artwork.id
+			  JOIN artwork_tags primary_style
+			    ON primary_style.artwork_id = artwork.id
+			   AND primary_style.primary_style = true
+			 WHERE artwork.creator_id = :userId
+			   AND artwork.status = 'ACTIVE'
+			   AND artwork.hidden = false
+			 ORDER BY rating.rating_milli DESC, artwork.id ASC
+			 LIMIT :limit
+			""";
+
+	/**
+	 * 이 사람 작품들이 치른 경기 수. 숨긴 작품도 센다 - 실제로 치른 경기이고,
+	 * 내려놨다고 없던 일이 되지 않는다. 창작자 점수도 같은 이유로 숨김을 본다.
+	 */
+	private static final String TOTAL_MATCHES = """
+			SELECT coalesce(sum(rating.comparison_count), 0) AS matches
+			  FROM artwork_ratings rating
+			  JOIN artworks artwork
+			    ON artwork.id = rating.artwork_id
+			   AND artwork.status = 'ACTIVE'
+			 WHERE artwork.creator_id = :userId
 			""";
 
 	/**
@@ -157,6 +203,43 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 	}
 
 	@Override
+	public Card card(long userId) {
+		return jdbcClient.sql(CARD)
+				.param("userId", userId)
+				.query((resultSet, rowNumber) -> new Card(
+						resultSet.getString("handle"),
+						resultSet.getString("nickname"),
+						resultSet.getString("profile_image"),
+						resultSet.getBoolean("public_profile"),
+						resultSet.getBoolean("is_mentor"),
+						resultSet.getObject("mentor_price", Integer.class),
+						resultSet.getObject("created_at", OffsetDateTime.class).toInstant()))
+				.optional()
+				.orElse(null);
+	}
+
+	@Override
+	public List<BestWork> bestWorks(long userId, int limit) {
+		return jdbcClient.sql(BEST_WORKS)
+				.param("userId", userId)
+				.param("limit", limit)
+				.query((resultSet, rowNumber) -> new BestWork(
+						resultSet.getLong("artwork_id"),
+						resultSet.getString("object_key"),
+						String.valueOf(resultSet.getLong("style_id")),
+						resultSet.getLong("rating_milli")))
+				.list();
+	}
+
+	@Override
+	public long totalMatches(long userId) {
+		return jdbcClient.sql(TOTAL_MATCHES)
+				.param("userId", userId)
+				.query(Long.class)
+				.single();
+	}
+
+	@Override
 	public List<Standing> standings(long userId) {
 		return jdbcClient.sql(STANDINGS)
 				.param("userId", userId)
@@ -164,6 +247,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 				.param("topWorks", TOP_WORKS)
 				.query((resultSet, rowNumber) -> new Standing(
 						String.valueOf(resultSet.getLong("style_id")),
+						resultSet.getString("style_name"),
 						resultSet.getLong("score_milli"),
 						resultSet.getLong("rank"),
 						resultSet.getLong("total"),

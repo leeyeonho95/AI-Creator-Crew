@@ -50,6 +50,7 @@ public class MyProfileService {
 	public MyProfileView get(long userId) {
 		CurrentUserResult user = currentUserQueryService.findActiveUser(userId);
 		MyProfileQuery.Activity activity = profileQuery.activity(userId);
+		MyProfileQuery.Card card = profileQuery.card(userId);
 
 		List<MyProfileView.StyleStanding> standings = profileQuery.standings(userId).stream()
 				.map(MyProfileService::toStanding)
@@ -65,8 +66,12 @@ public class MyProfileService {
 		return new MyProfileView(
 				user.handle(),
 				user.nickname(),
-				// users 에 컬럼이 없다. 스키마가 nullable 이라 null 이 정상이다.
-				null,
+				/* ⚠ **null 로 박아두면 안 된다.** 「users 에 컬럼이 없다」고 적혀 있었는데
+				   사실이 아니다 - V16 이 `profile_image` 를 더했고 내 정보 화면은 그걸 읽고
+				   있었다. 그래서 설정에서 사진을 바꿔도 내 프로필의 동그라미는 영영 비어
+				   있었다. 값이 없는 것과 안 읽는 것은 다르다 */
+				// 저장된 것은 오브젝트 키다. 주소는 서명이 붙고 만료되므로 여기서 푼다
+				card == null ? null : imageUrlOf(card.profileImage()),
 				topTier(standings),
 				balanceReader.balanceOf(user),
 				standings,
@@ -77,6 +82,10 @@ public class MyProfileService {
 						0L,
 						activity.joinedAt()),
 				recentWorks);
+	}
+
+	private String imageUrlOf(String objectKey) {
+		return objectKey == null || objectKey.isBlank() ? null : imageUrlResolver.resolve(objectKey);
 	}
 
 	private static MyProfileView.StyleStanding toStanding(MyProfileQuery.Standing standing) {

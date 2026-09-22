@@ -17,7 +17,8 @@ public record AuthResultResponse(
 		boolean isNewAccount
 ) {
 
-	public static AuthResultResponse of(CurrentUserResult me, boolean isNewAccount) {
-		return new AuthResultResponse(CurrentUserResponse.from(me), null, isNewAccount);
+	/** @param profileImageUrl 부르는 쪽이 풀어서 넘긴다. {@code ProfileImageService#urlOf} */
+	public static AuthResultResponse of(CurrentUserResult me, String profileImageUrl, boolean isNewAccount) {
+		return new AuthResultResponse(CurrentUserResponse.from(me, profileImageUrl), null, isNewAccount);
 	}
 }
