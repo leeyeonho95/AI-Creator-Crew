@@ -1,4 +1,5 @@
 import { useTokenBalance } from '../api/balance'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* 네브바의 토큰 잔액.
  *
@@ -22,7 +23,8 @@ export function TokenBadge() {
   // provider 가 'none' 이면 지갑이 안 붙은 것이다. 네브바 맨 끝의 연결 권유가 그 자리를 맡는다
   if (!isError && data?.provider === 'none') return null
 
-  const text = isError || data?.balance == null ? '— T' : `${data.balance.toLocaleString()} T`
+  const text =
+    isError || data?.balance == null ? `${NO_VALUE} T` : `${data.balance.toLocaleString()} T`
 
   return (
     <span

@@ -23,19 +23,22 @@ import { ASSET } from '@/shared/config/asset'
 export function FocusLayout() {
   return (
     <div className="flex min-h-full flex-col">
-      {/* 얇게 간다. 여기서 높이를 쓰면 그만큼 그림이 작아진다 */}
+      {/* 얇게 간다. 여기서 높이를 쓰면 그만큼 그림이 작아진다.
+          다만 **줄일 것은 헤더지 로고가 아니다.** 로고를 h-4(16px)로 뒀더니
+          692×322 원본이 34px 폭으로 찍혀 깨진 것처럼 보였다. 헤더가 이미
+          48px 로 고정이라 그 안에서 로고를 키워도 그림은 한 픽셀도 안 줄어든다 */}
       <header className="flex h-12 shrink-0 items-center px-6">
         <NavLink
           to={PATH.GALLERY}
           className="opacity-60 transition hover:opacity-100"
-          title="나가기 — 갤러리로"
+          title="나가기 (갤러리로)"
         >
           <img
             src={`${ASSET}brand/arkk-logo.webp`}
-            alt="아크크 — 나가기"
+            alt="아크크, 나가기"
             width={692}
             height={322}
-            className="h-4 w-auto select-none"
+            className="h-7 w-auto select-none"
           />
         </NavLink>
       </header>

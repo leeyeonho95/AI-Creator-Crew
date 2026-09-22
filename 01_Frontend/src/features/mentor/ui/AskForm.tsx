@@ -383,7 +383,7 @@ function ContactWarning({ hits }: { hits: ReturnType<typeof findContacts> }) {
   return (
     <div className="space-y-1.5 rounded-sm border border-accent bg-accent-soft px-3 py-2.5">
       <p className="text-sm text-ink">
-        연락처가 들어 있어 보낼 수 없습니다 —{' '}
+        연락처가 들어 있어 보낼 수 없습니다.{' '}
         {hits.map((h, i) => (
           <span key={`${h.kind}-${h.text}`}>
             {i > 0 && ', '}

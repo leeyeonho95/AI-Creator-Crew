@@ -137,7 +137,7 @@ export function ReviseCard({ r, busy, onMore, onApply, onKeepShot, fresh }: Revi
                 >
                   <b className="min-w-[5.5rem] text-sm text-ink">{a.ko}</b>
                   <span className="flex-1 truncate text-xs text-ink-2">
-                    {v ?? '아직 정하지 않음 — 지금은 모델 기본값이 나와요'}
+                    {v ?? '아직 정하지 않음. 지금은 모델 기본값이 나와요'}
                   </span>
                   <span className={['text-xs', v ? 'text-accent' : 'text-mute'].join(' ')}>
                     {v ? '정해둠' : '비어 있음'}

@@ -25,8 +25,12 @@ function sourceFiles(dir: string): string[] {
 
 describe('public 자산 경로', () => {
   it('코드에 절대경로를 박지 않는다 — ASSET 을 붙인다', () => {
-    /* 파일만 본다. `/verify/...` 는 자산 폴더 이름이면서 화면 주소이기도 한데,
-       주소에는 base 를 라우터가 따로 붙이므로 여기서 걸면 안 된다 */
+    /* 파일만 본다. 화면 주소에는 라우터가 base 를 따로 붙이므로 여기서
+       걸면 안 된다 — 그래서 확장자가 있는 것만 잡는다.
+
+       자산 폴더 이름이 화면 주소와 겹치지 않는 것도 중요하다. `public/verify`
+       가 `/verify` 화면과 겹쳐서 nginx 가 301 을 쏘는 바람에 배포에서 그
+       화면이 통째로 날아갔다. 지금 이름은 `season-logs` 다 */
     const pattern = new RegExp(
       `['"\`](/(?:${PUBLIC_DIRS.join('|')})/[^'"\`]*\.(?:webp|png|jpe?g|gif|svg|csv|woff2?|json|js))`,
       'g',

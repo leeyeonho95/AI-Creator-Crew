@@ -91,7 +91,7 @@ describe('SC-06 투표 시작', () => {
     await screen.findByRole('heading', { name: '어떻게 섞을까요' })
     // 앞 걸음은 답이 적힌 한 줄로 남는다
     expect(
-      screen.getByRole('button', { name: /어떤 그림을 볼까요 — 사실적 바꾸기/ }),
+      screen.getByRole('button', { name: /어떤 그림을 볼까요, 사실적 바꾸기/ }),
     ).toBeInTheDocument()
     // 고르는 목록은 접혔다
     expect(screen.queryByRole('button', { name: /일러스트/ })).toBeNull()
@@ -104,7 +104,7 @@ describe('SC-06 투표 시작', () => {
     await user.click(await screen.findByRole('button', { name: /사실적/ }))
     await screen.findByRole('heading', { name: '어떻게 섞을까요' })
 
-    await user.click(screen.getByRole('button', { name: /어떤 그림을 볼까요 — 사실적 바꾸기/ }))
+    await user.click(screen.getByRole('button', { name: /어떤 그림을 볼까요, 사실적 바꾸기/ }))
 
     // 화풍 고르는 자리로 돌아온다
     expect(await screen.findByRole('button', { name: /일러스트/ })).toBeInTheDocument()

@@ -15,6 +15,7 @@ import { CoachToggle } from '@/features/coach/ui/CoachToggle'
 import { CoachPanel } from '@/features/coach/ui/CoachPanel'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* SC-12 스튜디오 · 만들기.
  *
@@ -431,12 +432,12 @@ function CostPanel({
 }) {
   return (
     <dl className="space-y-1.5 rounded-sm bg-sunken px-4 py-3">
-      <Row label="잔액" value={balance === null ? '—' : `${balance.toLocaleString()} T`} />
+      <Row label="잔액" value={balance === null ? NO_VALUE : `${balance.toLocaleString()} T`} />
       <Row label="이번 생성" value={`− ${price} T`} />
       <div className="border-t border-line pt-1.5">
         <Row
           label="생성 후"
-          value={after === null ? '—' : `${after.toLocaleString()} T`}
+          value={after === null ? NO_VALUE : `${after.toLocaleString()} T`}
           strong={after !== null && after >= 0}
           bad={after !== null && after < 0}
         />

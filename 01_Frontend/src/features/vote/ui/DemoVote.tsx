@@ -8,6 +8,7 @@ import { Frame } from '@/shared/ui/Frame'
 import { commonArea, fitToArea } from '@/shared/lib/fitArea'
 import { PATH } from '@/shared/config/routes'
 import { VoteArena } from './VoteArena'
+import { useSession } from '@/features/account/model/session'
 
 /* 로그인 없이 돌리는 체험 투표. SC-01
  *
@@ -32,6 +33,8 @@ const DEMO_HEIGHT = 460
 const SIGHT = { width: 100, height: 100 }
 
 export function DemoVote() {
+  // 체험이 끝난 뒤 무엇을 권할지가 갈린다. 아래 주석 참조
+  const { isLoggedIn } = useSession()
   const { data } = useQuery({
     queryKey: ['play', 'demo'],
     queryFn: () => request('/play/demo', PairBatchSchema),
@@ -88,15 +91,30 @@ export function DemoVote() {
           })}
         </ul>
 
+        {/* **로그인한 사람에게 로그인을 권하지 않는다.**
+            전에는 세션을 안 보고 늘 「로그인」을 띄웠다. 이미 들어와 있는
+            사람에게는 할 말이 다르다 — 여기 체험은 레이팅에 안 들어가므로
+            진짜 투표로 보낸다.
+
+            **글자와 가는 곳이 어긋나 있었다.** 「로그인」이라고 적어놓고
+            회원가입으로 보냈다(PATH.SIGNUP). 누른 사람이 계정이 없는 줄 안다 */}
         <div>
           <p className="text-sm text-ink-2">
-            로그인 후 투표하여 <b className="text-ink">토큰을</b> 받아보세요
+            {isLoggedIn ? (
+              <>
+                여기 결과는 <b className="text-ink">레이팅에 들어가지 않습니다</b>
+              </>
+            ) : (
+              <>
+                로그인 후 투표하여 <b className="text-ink">토큰을</b> 받아보세요
+              </>
+            )}
           </p>
         </div>
 
         <div className="flex justify-center gap-3">
-          <Link to={PATH.SIGNUP}>
-            <Button>로그인</Button>
+          <Link to={isLoggedIn ? PATH.PLAY : PATH.LOGIN}>
+            <Button>{isLoggedIn ? '투표하러 가기' : '로그인'}</Button>
           </Link>
           <Button variant="ghost" onClick={() => setPicks([])}>
             다시 해보기

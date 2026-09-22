@@ -5,6 +5,7 @@ import { useWorkRank } from '@/features/rank/api/queries'
 import { useRankStyle } from '@/features/rank/model/useRankStyle'
 import { RankShell } from '@/features/rank/ui/RankShell'
 import { RankGrid } from '@/features/rank/ui/RankGrid'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* SC-17 랭킹 · 작품 · 누적.
  *
@@ -52,7 +53,7 @@ export default function RankWorksPage() {
                 { label: '경기', value: `${r.matchCount}` },
                 {
                   label: '승률',
-                  value: r.winRate === null ? '—' : `${Math.round(r.winRate * 100)}%`,
+                  value: r.winRate === null ? NO_VALUE : `${Math.round(r.winRate * 100)}%`,
                   // 반을 넘겼는지가 한눈에 보여야 한다. 작품 상세와 같은 규칙
                   ...(r.winRate === null
                     ? {}
