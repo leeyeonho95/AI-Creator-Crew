@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.evaluation.application.CreatorRankingSource;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
@@ -99,6 +100,7 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			SELECT r.creator_id,
 			       u.nickname,
 			       u.is_mentor,
+			       u.profile_image,
 			       r.score_milli,
 			       r.counted_works,
 			       t.artwork_id AS top_public_artwork_id,
@@ -123,9 +125,17 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			""";
 
 	private final JdbcClient jdbcClient;
+	/** 프로필 사진도 비공개 버킷이라 주소에 서명이 붙는다. 작품 썸네일과 같은 해결기를 쓴다 */
+	private final ArtworkImageUrlResolver imageUrlResolver;
 
-	JdbcCreatorRankingSource(JdbcClient jdbcClient) {
+	JdbcCreatorRankingSource(JdbcClient jdbcClient, ArtworkImageUrlResolver imageUrlResolver) {
 		this.jdbcClient = jdbcClient;
+		this.imageUrlResolver = imageUrlResolver;
+	}
+
+	/** 안 올린 사람은 null 이다. 화면이 닉네임 첫 글자로 떨어진다 */
+	private String profileImage(String key) {
+		return key == null || key.isBlank() ? null : imageUrlResolver.resolve(key);
 	}
 
 	@Override
@@ -139,6 +149,7 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 								rs.getLong("creator_id"),
 								rs.getString("nickname"),
 								rs.getBoolean("is_mentor"),
+								profileImage(rs.getString("profile_image")),
 								rs.getLong("score_milli"),
 								rs.getInt("counted_works"),
 								rs.getObject("top_public_artwork_id") == null

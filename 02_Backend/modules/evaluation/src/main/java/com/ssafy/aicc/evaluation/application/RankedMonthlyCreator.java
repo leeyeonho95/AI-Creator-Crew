@@ -19,6 +19,8 @@ public record RankedMonthlyCreator(
 		long creatorId,
 		String nickname,
 		boolean isMentor,
+		/** 프로필 사진 주소. 안 올렸으면 null 이고 화면이 닉네임 첫 글자로 떨어진다 */
+		String profileImage,
 		int score,
 		long votes,
 		long matches,

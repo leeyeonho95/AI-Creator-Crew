@@ -81,6 +81,8 @@ export interface RankStat {
 export interface RankGridItem {
   rank: number
   workId: string
+  /** 작품 이름. 월별·누적 둘 다 서버가 준다 */
+  title: string
   thumbUrl: string
   width: number
   height: number
@@ -158,8 +160,14 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
                       이 칸 하나가 912px 를 먹고 안에 글자가 60px 이었다.
                       남는 폭은 창작자 칸이 가져간다 — 이름은 길이가 제각각이라
                       늘어나는 칸이 맞다 */}
-                  <span className="w-40 shrink-0 truncate text-sm text-ink-2 transition-colors group-hover:text-ink">
-                    작품 {r.workId}
+                  {/* **번호가 아니라 이름이다.** 「작품 124」는 아무 말도 안 한다 —
+                      갤러리는 진작 제목을 쓰고 있었는데 순위표만 번호로 남아 있었다.
+                      칸이 좁아 넘치면 `truncate` 가 끊는다 */}
+                  <span
+                    title={r.title}
+                    className="w-40 shrink-0 truncate text-sm text-ink-2 transition-colors group-hover:text-ink"
+                  >
+                    {r.title}
                   </span>
 
                   {/* 창작자는 **링크가 아니다.** 줄 전체가 이미 작품으로

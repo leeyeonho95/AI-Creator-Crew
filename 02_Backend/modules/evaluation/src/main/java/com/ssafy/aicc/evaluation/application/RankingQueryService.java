@@ -118,6 +118,7 @@ public class RankingQueryService {
 					row.creatorId(),
 					row.nickname(),
 					row.isMentor(),
+					row.profileImage(),
 					score,
 					RatingTier.ofPoints(score).name(),
 					row.countedWorks(),
@@ -178,6 +179,7 @@ public class RankingQueryService {
 		return new RankedWork(
 				rank,
 				row.artworkId(),
+				summary.title(),
 				summary.thumbUrl(),
 				summary.width(),
 				summary.height(),

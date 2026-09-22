@@ -17,6 +17,8 @@ package com.ssafy.aicc.evaluation.application;
 public record RankedMonthlyWork(
 		long rank,
 		long artworkId,
+		/** 작품 이름. 없으면 화면이 번호로 떨어진다 */
+		String title,
 		String thumbUrl,
 		int width,
 		int height,

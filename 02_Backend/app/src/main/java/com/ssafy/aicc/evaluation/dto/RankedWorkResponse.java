@@ -10,6 +10,8 @@ import com.ssafy.aicc.evaluation.application.RankedWork;
 public record RankedWorkResponse(
 		long rank,
 		String workId,
+		/** 작품 이름. 화면이 이걸 못 받으면 「작품 124」처럼 번호를 이름 자리에 적는다 */
+		String title,
 		String thumbUrl,
 		int width,
 		int height,
@@ -24,6 +26,7 @@ public record RankedWorkResponse(
 		return new RankedWorkResponse(
 				work.rank(),
 				String.valueOf(work.artworkId()),
+				work.title(),
 				work.thumbUrl(),
 				work.width(),
 				work.height(),
