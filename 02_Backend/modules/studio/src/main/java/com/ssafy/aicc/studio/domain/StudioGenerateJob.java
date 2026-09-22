@@ -260,30 +260,6 @@ public class StudioGenerateJob {
 		return settledAt;
 	}
 
-	public String getSettleTxHash() {
-		return settleTxHash;
-	}
-
-	/**
-	 * 소각 해시를 이 잡의 것으로 잡는다. <b>아직 확정은 아니다.</b>
-	 *
-	 * <p>영수증이 없어도 먼저 적는다. 재사용을 막는 것은 유니크 인덱스이고, 인덱스는
-	 * 값이 들어가야 일한다.
-	 */
-	public void claimSettlement(String txHash) {
-		this.settleTxHash = txHash;
-	}
-
-	/** 영수증을 확인했다. 홀드가 소비로 바뀌는 지점이다. */
-	public void confirmSettlement(Instant now) {
-		this.settledAt = now;
-	}
-
-	/** 영수증이 「실패」였거나 내용이 안 맞았다. 잡은 그대로 두고 해시만 놓는다. */
-	public void releaseSettlementClaim() {
-		this.settleTxHash = null;
-	}
-
 	public Long getArtworkId() {
 		return artworkId;
 	}
