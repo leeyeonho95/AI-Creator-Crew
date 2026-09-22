@@ -18,6 +18,8 @@ import com.ssafy.aicc.evaluation.application.RankedMonthlyWork;
 public record MonthlyRankedWorkResponse(
 		long rank,
 		String workId,
+		/** 작품 이름. 누적 랭킹과 같은 자리다 */
+		String title,
 		String thumbUrl,
 		int width,
 		int height,
@@ -31,6 +33,7 @@ public record MonthlyRankedWorkResponse(
 		return new MonthlyRankedWorkResponse(
 				work.rank(),
 				String.valueOf(work.artworkId()),
+				work.title(),
 				work.thumbUrl(),
 				work.width(),
 				work.height(),

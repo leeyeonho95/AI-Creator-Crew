@@ -28,7 +28,7 @@ class MonthlyCreatorScorerTest {
 	private static Map<Long, ArtworkCreator> allOwnedBy(long creatorId, int works) {
 		Map<Long, ArtworkCreator> map = new HashMap<>();
 		for (long id = 1; id <= works; id++) {
-			map.put(id, new ArtworkCreator(id, creatorId, "작가" + creatorId, false, true));
+			map.put(id, new ArtworkCreator(id, creatorId, "작가" + creatorId, false, null, true));
 		}
 		return map;
 	}
@@ -49,10 +49,10 @@ class MonthlyCreatorScorerTest {
 				new RankedMonthlyArtwork(3L, 1_150_000L, 20L),
 				new RankedMonthlyArtwork(4L, 1_150_000L, 20L));
 		Map<Long, ArtworkCreator> creators = Map.of(
-				1L, new ArtworkCreator(1L, 10L, "A", false, true),
-				2L, new ArtworkCreator(2L, 20L, "B", false, true),
-				3L, new ArtworkCreator(3L, 20L, "B", false, true),
-				4L, new ArtworkCreator(4L, 20L, "B", false, true));
+				1L, new ArtworkCreator(1L, 10L, "A", false, null, true),
+				2L, new ArtworkCreator(2L, 20L, "B", false, null, true),
+				3L, new ArtworkCreator(3L, 20L, "B", false, null, true),
+				4L, new ArtworkCreator(4L, 20L, "B", false, null, true));
 
 		List<ScoredCreator> scored = scorer.score(rows, creators, Map.of());
 
@@ -100,8 +100,8 @@ class MonthlyCreatorScorerTest {
 	void picksTopDisplayableWorkOnly() {
 		List<RankedMonthlyArtwork> rows = ranked(1_300_000L, 1_200_000L);
 		Map<Long, ArtworkCreator> creators = Map.of(
-				1L, new ArtworkCreator(1L, 10L, "A", false, false),  // 1위인데 숨김
-				2L, new ArtworkCreator(2L, 10L, "A", false, true));
+				1L, new ArtworkCreator(1L, 10L, "A", false, null, false),  // 1위인데 숨김
+				2L, new ArtworkCreator(2L, 10L, "A", false, null, true));
 
 		List<ScoredCreator> scored = scorer.score(rows, creators, Map.of());
 
@@ -114,7 +114,7 @@ class MonthlyCreatorScorerTest {
 	@Test
 	void leavesTopWorkNullWhenEverythingIsHidden() {
 		Map<Long, ArtworkCreator> hidden = Map.of(
-				1L, new ArtworkCreator(1L, 10L, "A", false, false));
+				1L, new ArtworkCreator(1L, 10L, "A", false, null, false));
 
 		List<ScoredCreator> scored = scorer.score(ranked(1_300_000L), hidden, Map.of());
 
@@ -126,8 +126,8 @@ class MonthlyCreatorScorerTest {
 	void breaksScoreTiesByCreatorId() {
 		List<RankedMonthlyArtwork> rows = ranked(1_200_000L, 1_200_000L);
 		Map<Long, ArtworkCreator> creators = Map.of(
-				1L, new ArtworkCreator(1L, 77L, "늦은번호", false, true),
-				2L, new ArtworkCreator(2L, 33L, "빠른번호", false, true));
+				1L, new ArtworkCreator(1L, 77L, "늦은번호", false, null, true),
+				2L, new ArtworkCreator(2L, 33L, "빠른번호", false, null, true));
 
 		List<ScoredCreator> scored = scorer.score(rows, creators, Map.of());
 
@@ -138,7 +138,7 @@ class MonthlyCreatorScorerTest {
 	@Test
 	void skipsArtworksWithoutACreator() {
 		List<ScoredCreator> scored = scorer.score(ranked(1_300_000L, 1_200_000L), Map.of(
-				2L, new ArtworkCreator(2L, 10L, "A", false, true)), Map.of());
+				2L, new ArtworkCreator(2L, 10L, "A", false, null, true)), Map.of());
 
 		assertThat(scored).hasSize(1);
 		assertThat(scored.get(0).works()).isEqualTo(1);

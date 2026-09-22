@@ -38,6 +38,8 @@ public interface CreatorRankingSource {
 			long creatorId,
 			String nickname,
 			boolean isMentor,
+			/** 프로필 사진 주소. 서명이 붙으므로 <b>어댑터가 풀어서</b> 담는다(썸네일과 같다). 없으면 null */
+			String profileImage,
 			long scoreMilli,
 			int countedWorks,
 			Long topPublicArtworkId

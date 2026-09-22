@@ -15,8 +15,9 @@ import com.ssafy.aicc.evaluation.application.RankedMonthlyCreator;
  *       누적 창작자 랭킹도 {@code score}를 쓴다
  * </ul>
  *
- * <p>{@code profileImage}는 넣지 않았다. 누적 창작자 랭킹도 안 보내고 있고 프론트 스키마에서도
- * 선택이라, 한쪽만 넣으면 두 화면이 또 갈린다.
+ * <p>{@code profileImage}는 <b>누적 창작자 랭킹과 같이</b> 보낸다. 한동안 둘 다 안 보냈는데,
+ * 사람을 고르는 목록에서 얼굴이 빠지면 닉네임 첫 글자만 스무 줄이 늘어선다. 둘을 같이 넣어야
+ * 두 화면이 안 갈린다.
  *
  * @param works 그 달 20경기를 채운 작품 수. 평균에 들어간 수가 아니다
  */
@@ -27,6 +28,8 @@ public record MonthlyRankedCreatorResponse(
 		long votes,
 		long matches,
 		int works,
+		/** 프로필 사진. 안 올린 사람은 null */
+		String profileImage,
 		String topWorkId,
 		String topThumbUrl
 ) {
@@ -42,6 +45,7 @@ public record MonthlyRankedCreatorResponse(
 				creator.votes(),
 				creator.matches(),
 				creator.works(),
+				creator.profileImage(),
 				creator.topWorkId() == null ? null : String.valueOf(creator.topWorkId()),
 				creator.topThumbUrl());
 	}

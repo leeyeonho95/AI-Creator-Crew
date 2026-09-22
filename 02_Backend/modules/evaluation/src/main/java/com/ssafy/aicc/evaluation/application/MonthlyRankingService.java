@@ -120,6 +120,7 @@ public class MonthlyRankingService {
 			items.add(new RankedMonthlyWork(
 					start + index + 1L,
 					row.artworkId(),
+					summary.title(),
 					summary.thumbUrl(),
 					summary.width(),
 					summary.height(),
@@ -195,6 +196,7 @@ public class MonthlyRankingService {
 					row.creatorId(),
 					row.nickname(),
 					row.isMentor(),
+					row.profileImage(),
 					Math.toIntExact(row.scoreMilli() / MILLI_PER_POINT),
 					row.votes(),
 					row.matches(),

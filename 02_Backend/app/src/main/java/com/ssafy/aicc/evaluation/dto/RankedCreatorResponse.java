@@ -18,6 +18,8 @@ public record RankedCreatorResponse(
 		int score,
 		String tier,
 		int countedWorks,
+		/** 프로필 사진. 안 올린 사람은 null 이고 화면이 닉네임 첫 글자로 떨어진다 */
+		String profileImage,
 		String topWorkId,
 		String topThumbUrl
 ) {
@@ -29,6 +31,7 @@ public record RankedCreatorResponse(
 				creator.score(),
 				creator.tier(),
 				creator.countedWorks(),
+				creator.profileImage(),
 				creator.topWorkId() == null ? null : String.valueOf(creator.topWorkId()),
 				creator.topThumbUrl());
 	}

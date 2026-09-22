@@ -195,7 +195,7 @@ class MonthlyRankingServiceTest {
 		public Map<Long, ArtworkCreator> findCreators(Collection<Long> artworkIds) {
 			Map<Long, ArtworkCreator> map = new HashMap<>();
 			for (Long id : artworkIds) {
-				map.put(id, new ArtworkCreator(id, 100L + id, "작가" + id, false, true));
+				map.put(id, new ArtworkCreator(id, 100L + id, "작가" + id, false, null, true));
 			}
 			return map;
 		}
@@ -222,13 +222,8 @@ class MonthlyRankingServiceTest {
 		public Map<Long, ArtworkSummary> findByIds(Collection<Long> artworkIds) {
 			Map<Long, ArtworkSummary> summaries = new HashMap<>();
 			for (Long id : artworkIds) {
-				summaries.put(id, new ArtworkSummary(
-						id,
-						// 랭킹은 격자라 thumbUrl 을 쓴다. mediumUrl 과 섞이지 않게 값을 가른다.
-						"https://example.test/thumb/" + id + ".webp",
-						"https://example.test/medium/" + id + ".webp",
-						800, 600, STYLE,
-						100L + id, "작가" + id, false));
+				summaries.put(id, new ArtworkSummary(id, "제목 " + id, // 랭킹은 격자라 thumbUrl 을 쓴다. mediumUrl 과 섞이지 않게 값을 가른다.
+						"https://example.test/thumb/" + id + ".webp", "https://example.test/medium/" + id + ".webp", 800, 600, STYLE, 100L + id, "작가" + id, false));
 			}
 			return summaries;
 		}

@@ -116,6 +116,7 @@ public final class MonthlyCreatorScorer {
 					creator.creatorId(),
 					creator.nickname(),
 					creator.isMentor(),
+					creator.profileImage(),
 					sum / TOP_WORKS,
 					votes,
 					matches,
@@ -133,6 +134,8 @@ public final class MonthlyCreatorScorer {
 			long creatorId,
 			String nickname,
 			boolean isMentor,
+			/** 프로필 사진 주소. 안 올렸으면 null */
+			String profileImage,
 			long scoreMilli,
 			long votes,
 			long matches,

@@ -26,6 +26,8 @@ public interface ArtworkCreatorLookup {
 			long creatorId,
 			String nickname,
 			boolean isMentor,
+			/** 프로필 사진 주소. 어댑터가 서명까지 풀어서 담는다. 안 올렸으면 null */
+			String profileImage,
 			boolean displayable
 	) {
 	}

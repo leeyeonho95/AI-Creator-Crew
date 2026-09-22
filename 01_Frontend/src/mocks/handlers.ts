@@ -819,6 +819,7 @@ export const handlers = [
         return {
           rank: cursor + i + 1,
           workId: w.workId,
+          title: w.title,
           thumbUrl: w.thumbUrl,
           width: w.width,
           height: w.height,
@@ -877,6 +878,7 @@ export const handlers = [
         return {
           rank: cursor + i + 1,
           workId: work.workId,
+          title: work.title,
           thumbUrl: work.thumbUrl,
           width: work.width,
           height: work.height,

@@ -8,6 +8,7 @@ import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.evaluation.application.ArtworkCreatorLookup;
 
 /**
@@ -28,6 +29,7 @@ class JdbcArtworkCreatorLookup implements ArtworkCreatorLookup {
 			       a.creator_id,
 			       u.nickname,
 			       u.is_mentor,
+			       u.profile_image,
 			       (a.status = 'ACTIVE' AND a.hidden = false) AS displayable
 			  FROM artworks a
 			  JOIN users u ON u.id = a.creator_id
@@ -35,9 +37,17 @@ class JdbcArtworkCreatorLookup implements ArtworkCreatorLookup {
 			""";
 
 	private final JdbcClient jdbcClient;
+	/** 프로필 사진도 비공개 버킷이라 주소에 서명이 붙는다. 작품 썸네일과 같은 해결기를 쓴다 */
+	private final ArtworkImageUrlResolver imageUrlResolver;
 
-	JdbcArtworkCreatorLookup(JdbcClient jdbcClient) {
+	JdbcArtworkCreatorLookup(JdbcClient jdbcClient, ArtworkImageUrlResolver imageUrlResolver) {
 		this.jdbcClient = jdbcClient;
+		this.imageUrlResolver = imageUrlResolver;
+	}
+
+	/** 안 올린 사람은 null 이다. 화면이 닉네임 첫 글자로 떨어진다 */
+	private String profileImage(String key) {
+		return key == null || key.isBlank() ? null : imageUrlResolver.resolve(key);
 	}
 
 	@Override
@@ -52,6 +62,7 @@ class JdbcArtworkCreatorLookup implements ArtworkCreatorLookup {
 						rs.getLong("creator_id"),
 						rs.getString("nickname"),
 						rs.getBoolean("is_mentor"),
+						profileImage(rs.getString("profile_image")),
 						rs.getBoolean("displayable")))
 				.list();
 

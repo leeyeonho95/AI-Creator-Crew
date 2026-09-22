@@ -521,6 +521,10 @@ export const CompleteUploadSchema = z.object({
 export const RankRowSchema = z.object({
   rank: z.number(),
   workId: z.string(),
+  /** 작품 이름. **번호를 이름 자리에 적지 않는다** — 「작품 124」는 아무 말도 아니다.
+   *
+   *  씨딩 작품은 제목이 한국어 한 줄이고, 줄이 좁아 화면에서 끊는다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -586,6 +590,8 @@ export type CreatorRankRow = z.infer<typeof CreatorRankRowSchema>
 export const MonthlyRankRowSchema = z.object({
   rank: z.number(),
   workId: z.string(),
+  /** 작품 이름. 누적 랭킹과 같은 자리다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
