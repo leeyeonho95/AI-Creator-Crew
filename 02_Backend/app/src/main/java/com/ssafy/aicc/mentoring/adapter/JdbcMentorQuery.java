@@ -25,6 +25,19 @@ class JdbcMentorQuery implements MentorQuery {
 	/**
 	 * 멘토 카드의 뼈대.
 	 *
+	 * <p><b>「멘토로 등록한 사람」이 아니라 「자격이 있는 사람」을 뽑는다.</b> 자격을 판정해
+	 * {@code is_mentor} 를 켜주는 코드가 어디에도 없어서, 그 칸을 조건으로 쓰면 목록이 늘
+	 * 비어 있었다. 명세도 「신청하는 게 아니라 조건을 채우면 열린다」다.
+	 *
+	 * <p>끄는 것만 저장한다({@code mentor_opted_out}) — 「자격이 있어도 안 할 수 있다」.
+	 *
+	 * <p>{@code is_mentor} 는 <b>수동 부여</b>로 남긴다. 자격이 없어도 사람이 켜 둔 경우를
+	 * 존중한다 — 지우면 과거에 켜 둔 뜻이 사라진다.
+	 *
+	 * <p>⚠ 자격 기준은 <b>명세보다 느슨하다.</b> 명세는 「최근 12시즌 중 배지 3개」인데
+	 * 배지는 시즌이 봉인돼야 생긴다. 지금은 봉인된 시즌이 없어 그 규칙으로는 아무도 멘토가
+	 * 못 된다. 그래서 창작자 랭킹과 같은 규칙(한 화풍에서 20경기 채운 작품 3장)을 쓴다.
+	 *
 	 * <p>응답 지표를 스칼라 서브쿼리로 뽑는다. JOIN 으로 묶으면 <b>투표 수 × 요청 수가
 	 * 곱해져</b> 같은 행을 여러 번 센다({@code JdbcMyProfileQuery} 에서 겪은 것과 같다).
 	 *
@@ -58,9 +71,17 @@ class JdbcMentorQuery implements MentorQuery {
 			          JOIN artworks picked ON picked.id = v.selected_artwork_id
 			         WHERE v.voter_id = :viewerId AND picked.creator_id = u.id)  AS picked_by_me
 			  FROM users u
-			 WHERE u.is_mentor = true
-			   AND u.status = 'ACTIVE'
+			 WHERE u.status = 'ACTIVE'
 			   AND u.id <> :viewerId
+			   AND u.mentor_opted_out = false
+			   AND (u.is_mentor = true OR EXISTS (
+			     SELECT 1
+			       FROM artwork_ratings r
+			       JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
+			       JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
+			      WHERE a.creator_id = u.id AND r.comparison_count >= :minMatches
+			      GROUP BY s.tag_id
+			     HAVING count(*) >= :topWorks))
 			""";
 
 	/**
@@ -156,9 +177,11 @@ class JdbcMentorQuery implements MentorQuery {
 		var spec = jdbcClient.sql(sql)
 				.param("viewerId", viewerId)
 				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
-				.param("since", startOfToday());
+				.param("since", startOfToday())
+				.param("minMatches", MIN_MATCHES)
+				.param("topWorks", TOP_WORKS);
 		if (styleTagId != null) {
-			spec = spec.param("styleTagId", styleTagId).param("minMatches", MIN_MATCHES);
+			spec = spec.param("styleTagId", styleTagId);
 		}
 		return spec.query(JdbcMentorQuery::toCard).list();
 	}
@@ -170,6 +193,8 @@ class JdbcMentorQuery implements MentorQuery {
 				.param("mentorId", mentorId)
 				.param("defaultLimit", DEFAULT_DAILY_LIMIT)
 				.param("since", startOfToday())
+				.param("minMatches", MIN_MATCHES)
+				.param("topWorks", TOP_WORKS)
 				.query(JdbcMentorQuery::toCard)
 				.optional();
 	}

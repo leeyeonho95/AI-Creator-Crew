@@ -48,6 +48,8 @@ public record UpdateMySettingsRequest(
 				promptDefault == null ? null : promptDefault.toUpperCase(Locale.ROOT),
 				mentor == null ? null : mentor.price(),
 				mentor == null ? null : mentor.dailyLimit(),
+				// 화면의 「멘토링 받기」는 켜기가 아니라 **끄기**다. 자격은 계산으로 나온다
+				mentor == null || mentor.active() == null ? null : !mentor.active(),
 				notifications == null ? null : notifications.mentoringRequest(),
 				notifications == null ? null : notifications.mentoringAnswer(),
 				notifications == null ? null : notifications.tierChange(),

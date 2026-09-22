@@ -59,6 +59,14 @@ public interface MySettingsQuery {
 			String promptDefault,
 			Integer mentorPrice,
 			Integer mentorDailyLimit,
+			/**
+			 * 멘토링을 받지 않겠다고 껐는가.
+			 *
+			 * <p><b>켜는 칸은 없다.</b> 자격은 계산으로 나오므로 켤 일이 없고, 사람이 정할 수
+			 * 있는 것은 「그래도 안 하겠다」뿐이다. 화면의 「멘토링 받기」 스위치가 이 값의
+			 * 반대다 — 지금까지 그 스위치는 <b>아무 데도 저장되지 않았다.</b>
+			 */
+			Boolean mentorOptedOut,
 			Boolean notifyMentoringRequest,
 			Boolean notifyMentoringAnswer,
 			Boolean notifyTierChange,
@@ -68,7 +76,7 @@ public interface MySettingsQuery {
 		/** 바꿀 것이 하나도 없으면 UPDATE 를 아예 보내지 않는다. */
 		public boolean isEmpty() {
 			return publicProfile == null && rankVisible == null && promptDefault == null
-					&& mentorPrice == null && mentorDailyLimit == null
+					&& mentorPrice == null && mentorDailyLimit == null && mentorOptedOut == null
 					&& notifyMentoringRequest == null && notifyMentoringAnswer == null
 					&& notifyTierChange == null && notifyWeeklyDigest == null;
 		}
