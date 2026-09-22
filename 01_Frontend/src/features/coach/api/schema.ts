@@ -27,9 +27,19 @@ export interface CoachAxis {
   ko: string
   /** 화면에 그대로 띄우는 질문 문구 */
   question: string | null
+  /** 막연한 답(`level: 1`)일 때 되비추는 문구. `{value}` 자리에 사용자가 한 말이 들어간다 —
+   *  「분위기를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요」
+   *
+   *  **화면이 지어 쓰면 안 된다.** 사전을 고쳐도 화면이 안 따라와 두 벌이 된다 */
+  question_vague?: string | null
   /** 왜 묻는지 한 줄. 되묻기가 잔소리로 읽히지 않게 하는 장치다 */
   why: string | null
   priority: number | null
+  /** 성격이 비슷한 기준끼리의 묶음. **1 장면 · 2 구도 · 3 분위기.**
+   *
+   *  한 턴에 무엇을 같이 물을지를 정한다. 없으면 `priority` 순으로 그냥 잘리는데,
+   *  그러면 자세(장면)와 앵글(구도)이 한 턴에 섞여 지금 무엇을 정하는 중인지 흐려진다 */
+  group?: number | null
   options: CoachOption[]
 }
 
@@ -48,7 +58,7 @@ export interface Taxonomy {
    *  ⚠️ **배열이 아니라 맵이다.** 처음에 `string[]` 로 적어뒀었는데 실제 응답을
    *     확인해보니 객체였다 — 안 쓰고 있어서 안 터졌을 뿐이다 */
   categories: Record<string, string>
-  /** 기준 이름 -> 한글. `composition_angle` -> 「구도 · 앵글」 */
+  /** 기준 이름 -> 한글. `composition_angle` -> 「보는 높이」 */
   axis_ko: Record<string, string>
   /** **묻는 순서.** 카테고리마다 다르다 — 표정은 인물에만 묻는다 */
   order: string[]
@@ -90,8 +100,10 @@ export interface Classify {
  *  ⚠️ 이 숫자가 「무엇을 물을지」를 정한다.
  *    0 언급 없음 · 1 **막연함** · 2 구체적
  *
- *  **1 도 물어야 한다.** 「분위기 있게」처럼 말은 했지만 방향이 없는 경우다 —
- *  채워진 걸로 치면 프롬프트에 막연한 말이 그대로 들어간다.
+ *  ⚠️ **서버는 1 을 내지 않는다.** 「분위기 있는 여자」의 「분위기 있는」을 되물어 봐야
+ *     고를 답이 없어서(분위기 선택지는 색감뿐) 되묻기를 접고 **주제 영어에 녹인다** —
+ *     `a woman with a moody atmosphere`. 타입은 남겨 둔다. 판정을 되돌릴 때
+ *     화면을 안 고쳐도 되고, 목은 이 길을 아직 태워 본다.
  */
 export interface ParsedAxis {
   level: 0 | 1 | 2
@@ -112,6 +124,23 @@ export interface Parsed {
   notes: string[]
   /** 호출 계측. 화면에서 안 쓴다 */
   meters?: unknown[]
+}
+
+/** `POST /coach/subject-ask` — **주인공을 되묻는다.**
+ *
+ *  「고양이」라고만 써도 주제는 확정으로 치고 조명·배경을 아홉 개나 물었는데,
+ *  정작 품종·색·나이가 그림을 제일 크게 바꾼다.
+ *
+ *  축과 달리 사전을 못 만든다 — 주제마다 물어볼 게 다르다. 서버가 그때그때 만들고
+ *  **3개 미만이면 통째로 버린다.** 이미 구체적이면 `needed: false` 다.
+ *
+ *  ⚠️ **`en` 은 조각이 아니라 완성된 주제다** — 「샴」이 아니라 `a siamese cat`.
+ *     고른 뒤에 합치려고 서버를 또 부르지 않아도 된다. 화면이 첫 턴을 띄운 뒤
+ *     뒤에서 가져오는 구조(대기 0)라 이게 중요하다. */
+export interface SubjectAsk {
+  needed: boolean
+  question: string
+  options: { ko: string; en: string }[]
 }
 
 /** `POST /coach/subject-count` — 주어를 개수에 맞춰 다시 옮긴다.

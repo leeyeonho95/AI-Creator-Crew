@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { request } from '@/shared/api/client'
-import type { Assembled, Classify, Parsed, PromptStyle, Taxonomy } from './schema'
+import type { Assembled, Classify, Parsed, PromptStyle, SubjectAsk, Taxonomy } from './schema'
 
 /* 코칭 서버 호출.
  *
@@ -77,6 +77,18 @@ export const classify = (text: string, askedAxis: string | null, allowAskback = 
   const body = { text, asked_axis: askedAxis, allow_askback: allowAskback }
   if (DIRECT_BASE) return direct<Classify>('/classify', body)
   return request<Classify>('/coach/classify', passthrough<Classify>(), { method: 'POST', body })
+}
+
+/* ⚠️ **BE 에 아직 이 프록시가 없다.** `CoachController` 는 다섯 개뿐이라
+   `/api/coach/subject-ask` 는 404 다 — 화면은 되묻기를 건너뛰고 그냥 진행한다.
+   한 줄 추가되면 바로 산다. 지금 확인하려면 `VITE_COACH_BASE` 직통으로 본다 */
+export const subjectAsk = (valueKo: string, category?: string) => {
+  const body = { value_ko: valueKo, category: category ?? null }
+  if (DIRECT_BASE) return direct<SubjectAsk>('/subject-ask', body)
+  return request<SubjectAsk>('/coach/subject-ask', passthrough<SubjectAsk>(), {
+    method: 'POST',
+    body,
+  })
 }
 
 export const subjectCount = (valueKo: string, countKo: string) => {

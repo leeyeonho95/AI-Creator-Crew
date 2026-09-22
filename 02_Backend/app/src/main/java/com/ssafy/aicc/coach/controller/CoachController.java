@@ -22,8 +22,9 @@ import tools.jackson.databind.JsonNode;
  *         ◀──                 ◀── (응답 그대로)
  * </pre>
  *
- * <p>프록시가 필요한 이유는 키다. 세 엔드포인트가 {@code X-Internal-Key} 를 요구하는데
- * 브라우저에 두면 devtools 에서 그대로 보인다. CORS·망·로그인 검사도 같이 해결된다.
+ * <p>프록시가 필요한 이유는 키다. LLM 을 타는 네 엔드포인트(parse·classify·subject-count·
+ * subject-ask)가 {@code X-Internal-Key} 를 요구하는데, 브라우저에 두면 devtools 에서 그대로
+ * 보인다. CORS·망·로그인 검사도 같이 해결된다.
  *
  * <p><b>저장하지 않고 가공하지 않는다.</b> 받아서 넘기고 받아서 돌려주는 것이 전부다.
  *
@@ -32,7 +33,7 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>응답은 다른 API 와 같은 {@code {data:…}} 봉투에 담는다. 프론트가
  * {@code shared/api/client.ts} 의 {@code request()} 로 부르기 때문이다 — 맨 {@code fetch} 로
- * 두면 CSRF 헤더가 실리지 않아 POST 넷이 403 이 된다.
+ * 두면 CSRF 헤더가 실리지 않아 POST 다섯이 403 이 된다.
  */
 @Tag(name = "Coach", description = "AI 가이드 프록시")
 @RestController
@@ -71,6 +72,19 @@ public class CoachController {
 	@PostMapping("/subject-count")
 	public ApiResponse<JsonNode> subjectCount(@RequestBody(required = false) JsonNode body) {
 		return ApiResponse.of(client.post("/coach/subject-count", body, true));
+	}
+
+	/**
+	 * 주제를 더 또렷하게 할 선택지를 되묻는다. 모델이 그때그때 만들므로 LLM 을 탄다.
+	 *
+	 * <p>축과 달리 사전으로 못 만든다 — 주제마다 물어볼 것이 다르다. 「고양이」면 품종·색·나이가,
+	 * 「풍경」이면 다른 것이 그림을 크게 바꾼다. 이미 구체적이면 {@code needed: false} 로 오고
+	 * 화면은 아무것도 띄우지 않는다.
+	 */
+	@Operation(summary = "주제 되묻기")
+	@PostMapping("/subject-ask")
+	public ApiResponse<JsonNode> subjectAsk(@RequestBody(required = false) JsonNode body) {
+		return ApiResponse.of(client.post("/coach/subject-ask", body, true));
 	}
 
 	/** 고른 것을 프롬프트로 잇는다. 순수 문자열 조립이라 LLM 을 타지 않는다. */
