@@ -105,7 +105,15 @@ export function AskForm({
   const submit = () => {
     if (blocked || askStyle === null) return
     ask.mutate(
-      { mentorId: mentor.userId, workId, question: question.trim(), styleId: askStyle },
+      {
+        mentorId: mentor.userId,
+        // 예치를 걸 상대. 지갑을 안 연결한 멘토에게는 보낼 수 없다
+        mentorWalletAddress: mentor.walletAddress,
+        workId,
+        question: question.trim(),
+        styleId: askStyle,
+        price: mentor.price,
+      },
       {
         onSuccess: (r) => {
           setAsking(false)

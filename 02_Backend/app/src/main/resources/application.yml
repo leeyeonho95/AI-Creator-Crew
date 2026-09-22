@@ -130,6 +130,7 @@ aicc:
     contracts:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
       work-registry-address: ${CONTRACT_WORK_ADDRESS:}
+      mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
       submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}

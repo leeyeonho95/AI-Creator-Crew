@@ -400,6 +400,40 @@ function opsRoutes(chain, config, store = createTxStore()) {
     }
   });
 
+  // ── POST /ops/mentoring/refund ───────────────────────────
+  // 72시간이 지난 예치를 멘티에게 돌려준다.
+  //
+  // refund 는 컨트랙트에서 permissionless 다 — 조건(마감 경과)을 revert 로 확실히 걸고
+  // 호출은 열어두면, 조건이 안 맞을 때 아무도 성공할 수 없고 조건이 맞으면 멘티가 직접
+  // 회수할 수 있다. 그래서 여기서 릴레이어가 눌러도 안전하다: 우리가 할 수 있는 일은
+  // "때가 된 것을 대신 눌러주는 것"뿐이고, 때가 안 됐으면 우리도 못 누른다.
+  //
+  // 대신 눌러주는 이유는 멘티가 알아채고 눌러야 돈이 돌아오는 구조가 나쁘기 때문이다.
+  // MentoringEscrow.sol 의 refund 주석도 "실무에서는 Node 스케줄러가 대신 누르고, 그게
+  // 죽어도 멘티에게 경로가 남는다"로 같은 그림을 그린다.
+  router.post("/mentoring/refund", async (req, res, next) => {
+    try {
+      if (!chain.has("escrow")) {
+        return res.status(503).json({ error: { code: "NOT_DEPLOYED", message: "MentoringEscrow 미배포" } });
+      }
+      const { requestId } = req.body || {};
+
+      if (!Number.isInteger(requestId) || requestId < 1) {
+        return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "requestId는 1 이상 정수여야 한다" } });
+      }
+
+      const contract = chain.escrowSigned();
+      const tx = await dryRunThenSend(contract, "refund", [requestId]);
+
+      store.record(tx.hash, { kind: "mentoring-refund", meta: { requestId } });
+
+      res.status(202).json({ txHash: tx.hash, status: "pending" });
+    } catch (e) {
+      if (e.isRevert) return handleMentoringRevert(e, res);
+      next(e);
+    }
+  });
+
   // ── GET /tx/:txHash — 내부 전용 상태 조회 (Jira -154) ─────
   // `/chain/read/tx`는 폐쇄됐다(Chain_API_명세_v2.md §1) — 이건 그 대체가 아니라
   // 내부 디버깅/운영용이다. Spring/프론트는 여전히 공개 RPC로 직접 확인해야 한다.
@@ -485,6 +519,11 @@ function handleMentoringRevert(e, res) {
         return res.status(404).json({ error: { code: "REQUEST_NOT_FOUND", requestId: id } });
       }
       return res.status(409).json({ error: { code: "REQUEST_NOT_PENDING", requestId: id, status } });
+    }
+    case "DeadlineNotExpired": {
+      // 아직 때가 안 됐다. 재시도하면 언젠가 성공하므로 실패로 기록하면 안 된다.
+      const id = e.errorArgs[0]?.toString?.();
+      return res.status(409).json({ error: { code: "DEADLINE_NOT_EXPIRED", requestId: id } });
     }
     case "TransferFailed":
       return res.status(502).json({ error: { code: "TRANSFER_FAILED" } });

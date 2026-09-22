@@ -3,6 +3,7 @@ import { BackButton } from '@/shared/ui/BackButton'
 import { ApiError } from '@/shared/api/client'
 import { useSettings, useUpdateNickname, useUpdateSettings } from '@/features/account/api/queries'
 import { AvatarPicker } from '@/features/account/ui/AvatarPicker'
+import { MentorChainConfig } from '@/features/account/ui/MentorChainConfig'
 import type { Settings } from '@/shared/api/schema'
 
 /* SC-27 설정(명세의 「내 정보」).
@@ -165,6 +166,13 @@ export default function SettingsPage() {
                   onChange={(n) => patch({ mentor: { ...s.mentor!, dailyLimit: n } })}
                 />
               </Field>
+              {/* **위 값만으로는 요청을 못 받는다.** 컨트랙트가 멘토별 설정을 따로
+                  들고 있고 기본값이 「꺼짐」이라, 올리지 않으면 예치가 되돌려진다 */}
+              <MentorChainConfig
+                price={s.mentor.price}
+                dailyLimit={s.mentor.dailyLimit}
+                active={s.mentor.active}
+              />
             </Group>
           )}
 

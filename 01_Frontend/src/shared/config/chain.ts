@@ -21,3 +21,10 @@ export const CREW_TOKEN_ADDRESS = (import.meta.env.VITE_CONTRACT_TOKEN_ADDRESS ?
  *  엉뚱한 곳으로 토큰이 나간다. 없는 편이 조용히 틀리는 것보다 낫다. */
 export const PAID_UNLOCK_ADDRESS = (import.meta.env.VITE_CONTRACT_UNLOCK_ADDRESS ?? '') as
   Address | ''
+
+/** MentoringEscrow(멘토링 예치) 주소. 06_Infra 가 CONTRACT_ESCROW_ADDRESS 를 넘긴다.
+ *
+ *  비어 있으면 멘토링 요청 버튼이 눌리지 않는다. 주소 없이 예치를 만들면 토큰이
+ *  엉뚱한 곳으로 가고, 그건 되돌릴 수 없다. */
+export const MENTORING_ESCROW_ADDRESS = (import.meta.env.VITE_CONTRACT_ESCROW_ADDRESS ?? '') as
+  Address | ''
