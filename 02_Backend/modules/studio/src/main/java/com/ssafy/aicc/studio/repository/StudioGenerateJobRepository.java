@@ -81,18 +81,6 @@ public interface StudioGenerateJobRepository extends JpaRepository<StudioGenerat
 	List<StudioGenerateJob> findAllByUserIdAndStatusOrderByCreatedAtDesc(long userId, StudioJobStatus status);
 
 	/**
-	 * 해시는 받았는데 아직 확정 못 한 잡. {@code StudioSettleConfirmer} 가 마무리한다.
-	 *
-	 * <p>화면이 {@code PENDING} 을 받고 떠나면 다시 물어볼 사람이 없다. 이 조회가 없으면
-	 * 그 잡은 <b>영원히 홀드를 쥔 채로</b> 리퍼의 30분을 기다린다 — 태운 토큰은 돌아오지
-	 * 않는데 홀드만 풀리는, 두 번 내는 모양이 된다.
-	 */
-	@Query("SELECT j FROM StudioGenerateJob j"
-			+ " WHERE j.settleTxHash IS NOT NULL AND j.settledAt IS NULL"
-			+ " ORDER BY j.id")
-	List<StudioGenerateJob> findPendingSettlements(Limit limit);
-
-	/**
 	 * 내 앞에 몇 건이 대기 중인가. 진행률 추정이 쓴다.
 	 *
 	 * <p>사용자별이 아니라 전체다. GPU는 하나이고 워커 prefetch가 1이라 모든 사용자의

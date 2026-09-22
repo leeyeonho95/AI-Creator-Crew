@@ -29,7 +29,6 @@ import com.ssafy.aicc.studio.application.StudioGenerateCommand;
 import com.ssafy.aicc.studio.application.StudioGenerateService;
 import com.ssafy.aicc.studio.application.StudioJobQueryService;
 import com.ssafy.aicc.studio.application.StudioModelQueryService;
-import com.ssafy.aicc.studio.application.StudioSettleService;
 import com.ssafy.aicc.studio.dto.StudioCreationResponse;
 import com.ssafy.aicc.studio.dto.StudioGenerateRequest;
 import com.ssafy.aicc.studio.dto.StudioGenerateResponse;
@@ -60,7 +59,6 @@ public class StudioController {
 	private final StudioJobQueryService jobQueryService;
 	private final StudioSettleService settleService;
 	private final ObjectProvider<StudioClassifyService> classifyService;
-	private final StudioSettleService settleService;
 
 	public StudioController(
 			StudioModelQueryService modelQueryService,
@@ -76,7 +74,6 @@ public class StudioController {
 		this.jobQueryService = jobQueryService;
 		this.settleService = settleService;
 		this.classifyService = classifyService;
-		this.settleService = settleService;
 	}
 
 	/**
