@@ -10,6 +10,7 @@ import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.rating.RatingTier;
+import com.ssafy.aicc.identity.domain.User;
 
 /**
  * 남에게 보이는 프로필 한 건(프론트 SC-25).
@@ -80,9 +81,15 @@ public class PublicProfileService {
 				.toList();
 
 		return new PublicProfileView(
-				card.handle(),
+				/* V17 백필을 거치지 않은 행이 남아 있어도 비지 않게 한다.
+				   `MySettingsService`·`CurrentUserQueryService` 와 같은 대체값이다 - 다르면
+				   화면 세 곳의 @핸들이 갈린다. 스키마가 문자열 필수라 null 이면 zod 가
+				   응답 전체를 버린다 */
+				card.handle() != null ? card.handle() : User.defaultHandle(userId),
 				card.nickname(),
-				card.profileImage(),
+				// 저장된 것은 오브젝트 키다. 주소는 서명이 붙고 만료되므로 여기서 푼다
+				card.profileImage() == null || card.profileImage().isBlank()
+						? null : imageUrlResolver.resolve(card.profileImage()),
 				headline(matches, standings.isEmpty() ? null : standings.getFirst(), activity.works()),
 				shown,
 				best,

@@ -70,7 +70,8 @@ public class MyProfileService {
 				   사실이 아니다 - V16 이 `profile_image` 를 더했고 내 정보 화면은 그걸 읽고
 				   있었다. 그래서 설정에서 사진을 바꿔도 내 프로필의 동그라미는 영영 비어
 				   있었다. 값이 없는 것과 안 읽는 것은 다르다 */
-				card == null ? null : card.profileImage(),
+				// 저장된 것은 오브젝트 키다. 주소는 서명이 붙고 만료되므로 여기서 푼다
+				card == null ? null : imageUrlOf(card.profileImage()),
 				topTier(standings),
 				balanceReader.balanceOf(user),
 				standings,
@@ -81,6 +82,10 @@ public class MyProfileService {
 						0L,
 						activity.joinedAt()),
 				recentWorks);
+	}
+
+	private String imageUrlOf(String objectKey) {
+		return objectKey == null || objectKey.isBlank() ? null : imageUrlResolver.resolve(objectKey);
 	}
 
 	private static MyProfileView.StyleStanding toStanding(MyProfileQuery.Standing standing) {

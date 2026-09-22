@@ -26,7 +26,18 @@ public class ArtworkImageInspector {
 	public static final Set<String> SUPPORTED_CONTENT_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
 
 	public InspectedImage inspect(byte[] bytes, String storedContentType) {
-		if (bytes.length == 0 || bytes.length > MAXIMUM_BYTES) {
+		return inspect(bytes, storedContentType, MAXIMUM_BYTES, MINIMUM_SIDE);
+	}
+
+	/**
+	 * 규격을 불러주는 쪽이 정한다.
+	 *
+	 * <p><b>작품 규격을 모든 그림에 대면 안 된다.</b> 짧은 변 1024px · 10MB 는 겨루는 그림의
+	 * 규격이다. 프로필 사진에 그대로 대면 휴대폰으로 찍은 얼굴 사진이 거의 다 거부된다.
+	 * 형식 판별과 치수 읽기(png·jpeg·webp)는 같으므로 그 부분만 나눠 쓴다.
+	 */
+	public InspectedImage inspect(byte[] bytes, String storedContentType, long maximumBytes, int minimumSide) {
+		if (bytes.length == 0 || bytes.length > maximumBytes) {
 			throw new BusinessException(ArtworkErrorCode.FILE_TOO_LARGE);
 		}
 		String normalizedContentType = normalizeContentType(storedContentType);
@@ -37,7 +48,7 @@ public class ArtworkImageInspector {
 		try {
 			Metadata metadata = ImageMetadataReader.readMetadata(new ByteArrayInputStream(bytes));
 			Dimensions dimensions = dimensions(metadata, normalizedContentType);
-			if (Math.min(dimensions.width(), dimensions.height()) < MINIMUM_SIDE) {
+			if (Math.min(dimensions.width(), dimensions.height()) < minimumSide) {
 				throw new BusinessException(ArtworkErrorCode.IMAGE_TOO_SMALL);
 			}
 			return new InspectedImage(

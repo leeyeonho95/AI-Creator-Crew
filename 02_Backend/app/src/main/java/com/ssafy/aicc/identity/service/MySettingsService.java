@@ -6,6 +6,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.NicknameService;
@@ -25,10 +26,26 @@ public class MySettingsService {
 
 	private final MySettingsQuery settingsQuery;
 	private final NicknameService nicknameService;
+	private final ArtworkImageUrlResolver imageUrlResolver;
 
-	public MySettingsService(MySettingsQuery settingsQuery, NicknameService nicknameService) {
+	public MySettingsService(
+			MySettingsQuery settingsQuery,
+			NicknameService nicknameService,
+			ArtworkImageUrlResolver imageUrlResolver
+	) {
 		this.settingsQuery = settingsQuery;
 		this.nicknameService = nicknameService;
+		this.imageUrlResolver = imageUrlResolver;
+	}
+
+	/**
+	 * 저장된 오브젝트 키를 화면이 쓸 주소로 푼다.
+	 *
+	 * <p>버킷이 비공개라 서명이 붙는다. 서명은 만료되므로 <b>저장은 키로, 응답은 주소로</b> 한다.
+	 * 사진이 없으면 null 이고, 그건 정상이다.
+	 */
+	String imageUrlOf(String objectKey) {
+		return objectKey == null || objectKey.isBlank() ? null : imageUrlResolver.resolve(objectKey);
 	}
 
 	@Transactional(readOnly = true)
@@ -70,7 +87,7 @@ public class MySettingsService {
 				// V17 백필을 거치지 않은 행이 남아 있어도 비지 않게 한다.
 				// CurrentUserQueryService 와 같은 대체값이다 - 다르면 화면 두 곳의 @핸들이 갈린다.
 				settings.handle() != null ? settings.handle() : User.defaultHandle(userId),
-				settings.profileImage(),
+				imageUrlOf(settings.profileImage()),
 				settings.publicProfile(),
 				settings.rankVisible(),
 				// 화면 스키마는 소문자다(z.enum(['public','for_sale','private'])).

@@ -27,6 +27,15 @@ public interface MySettingsQuery {
 	 */
 	void clearProfileImage(long userId);
 
+	/**
+	 * 프로필 사진을 바꾼다.
+	 *
+	 * <p><b>넣는 값은 URL 이 아니라 오브젝트 키다.</b> 버킷이 비공개라 읽을 때마다 서명을
+	 * 새로 만들어야 하는데, 서명된 주소는 유효기간이 있어서 DB 에 박아두면 그 시간이 지난 뒤
+	 * 통째로 깨진다. 키만 두고 응답을 만들 때 {@code ArtworkImageUrlResolver} 로 푼다.
+	 */
+	void setProfileImage(long userId, String objectKey);
+
 	record Settings(
 			String nickname,
 			String handle,

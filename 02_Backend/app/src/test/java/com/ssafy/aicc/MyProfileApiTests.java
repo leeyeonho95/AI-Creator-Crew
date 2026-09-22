@@ -94,7 +94,7 @@ class MyProfileApiTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.handle").value("u" + userId))
 				.andExpect(jsonPath("$.data.nickname").isString())
-				// users 에 컬럼이 없다. 스키마가 nullable 이라 null 이 정상이다.
+				// 컬럼은 있다(V16). 안 올린 사람이라 비어 있는 것이고, 스키마가 nullable 이다.
 				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasKey("profileImage")))
 				.andExpect(jsonPath("$.data.profileImage").value(org.hamcrest.Matchers.nullValue()))
 				.andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasKey("topTier")))
