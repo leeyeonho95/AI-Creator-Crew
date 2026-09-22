@@ -227,6 +227,37 @@ public class Artwork {
 		this.hiddenAt = at;
 	}
 
+	/**
+	 * 스튜디오에서 만든 그림을 출품한다(`docs/스튜디오_출품_계획.md`).
+	 *
+	 * <p><b>본질은 숨김을 푸는 것이다.</b> 생성물은 만들어질 때 {@link #hide} 로 감춰진다 —
+	 * 그러지 않으면 {@code GET /api/works/{id}/download} 가 permitAll 이라 소각도 판정도
+	 * 거치기 전에 순차 id 를 찍어 본 제3자가 원본을 내려받는다. 출품이 그 문을 연다.
+	 *
+	 * <p>{@code status} 는 건드리지 않는다. 분석이 아직 안 끝났으면
+	 * {@code AiAnalysisResultService} 가 나중에 옮긴다 — 여기서 손대면 두 곳이 같은 칸을
+	 * 다투게 된다.
+	 *
+	 * <p>{@link #declareStyle} 을 쓸 수 없어 따로 둔다. 저쪽은 {@code UPLOAD_PENDING} 에서
+	 * <b>올리기 전에 스스로 신고하는</b> 값이고, 이쪽은 이미 올라간 그림에 <b>AI 가 정한</b>
+	 * 화풍을 적는 것이다. 출발 상태도 의미도 다르다.
+	 *
+	 * @param styleTagId AI 가 정한 대표 화풍. 화면이 그대로 돌려보낸다 — 사용자는 못 고른다
+	 * @param description 작품 설명. 안 썼으면 null
+	 */
+	public void submitGenerated(Long styleTagId, String description, OffsetDateTime at) {
+		if (origin != ArtworkOrigin.GENERATED) {
+			throw new IllegalStateException("only generated artwork can be submitted this way");
+		}
+		this.hidden = false;
+		// ck_artworks_hidden_at 이 둘의 짝을 강제한다. 푸는 쪽도 같이 비워야 한다.
+		this.hiddenAt = null;
+		if (styleTagId != null) {
+			this.declaredStyleTagId = styleTagId;
+		}
+		this.intentionDescription = description;
+	}
+
 	public void refreshUploadExpiration(OffsetDateTime expiresAt) {
 		if (status != ArtworkStatus.UPLOAD_PENDING) {
 			throw new IllegalStateException("only pending artwork can refresh upload expiration");

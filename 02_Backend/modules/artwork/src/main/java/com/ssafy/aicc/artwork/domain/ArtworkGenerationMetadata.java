@@ -108,6 +108,22 @@ public class ArtworkGenerationMetadata {
 	 * 아직 서버에 없다(`ArtworkCatalogService` 는 {@code FOR_SALE} 이면 가격만 보낸다).
 	 * 그 경로를 만들 때 <b>구매 이력이 공개 범위보다 우선</b>해야 한다.
 	 */
+	/**
+	 * 출품할 때 화면이 고친 프롬프트·모델을 덮는다.
+	 *
+	 * <p><b>null 은 「안 고쳤다」는 뜻이다.</b> 생성 때 값을 지우지 않는다 — 화면은 두 칸을
+	 * 비워 둔 채로도 출품할 수 있고, 그때 빈 값으로 덮으면 <b>무엇으로 만들었는지가
+	 * 사라진다.</b> 되돌릴 방법이 없는 손실이다.
+	 */
+	public void overwriteGeneration(String prompt, String modelName) {
+		if (prompt != null && !prompt.isBlank()) {
+			this.prompt = prompt;
+		}
+		if (modelName != null && !modelName.isBlank()) {
+			this.modelName = modelName;
+		}
+	}
+
 	public void changePromptDisclosure(PromptVisibility visibility, BigInteger priceRaw) {
 		if (visibility == null) {
 			throw new IllegalArgumentException("prompt visibility is required");
