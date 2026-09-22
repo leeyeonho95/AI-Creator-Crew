@@ -138,16 +138,22 @@ Spring 쪽도 대칭으로 뭉갠다. `mapRejected` 는 `ALREADY_REWARDED` 와
 「원장 누계를 잔액이라고 부르지 않는다」고 못박았다 — [wallet-address-design.md]
 (wallet-address-design.md) 의 결정을 지켰다.
 
-문제는 `JdbcMyWalletQuery` 가 UNION 하는 **세 출처의 조건이 제각각**이라는 점이다.
+문제는 `JdbcMyWalletQuery` 가 UNION 하는 **출처들의 조건이 제각각**이라는 점이다.
 
 | 행 종류 | 출처 | 체인 확인 |
 |---|---|:---:|
 | 가입 보상 | `blockchain_requests` | ✅ `status = 'CONFIRMED'` |
 | **투표 완주** | `play_sessions` | ❌ **없음** |
+| **안목 게임** | `game_sessions` | ❌ **없음** |
 | 스튜디오 소모 | `studio_generate_jobs` | `status = 'SUCCEEDED'` |
 
-투표 완주만 `reward_claim_id IS NOT NULL AND completed_pairs > 0` 이면 무조건 적립으로
+투표 완주는 `reward_claim_id IS NOT NULL AND completed_pairs > 0` 이면 무조건 적립으로
 찍는다. 가입 보상은 `CONFIRMED` 를 확인하므로 의도된 설계라기보다 누락으로 보인다.
+
+> **게임 가지는 `fix/BE/Game_Token_History` 가 더했다**(2026-09-22). 게임 보상이 내역에
+> 아예 안 보이던 것을 고치면서, 투표와 같은 기준으로 맞췄다 — 게임만 엄격하게 하면
+> 「투표는 보이는데 게임만 안 보인다」가 생기기 때문이다. 담당자가 이 절을 모르는 상태에서
+> 내린 판단이고, 그 상황에서는 맞다. **네 출처를 한 번에 정리하는 것이 이 절의 몫이다.**
 
 실측 — `0x93f5…` 지갑(2026-09-22)
 
@@ -169,8 +175,14 @@ Spring 쪽도 대칭으로 뭉갠다. `mapRejected` 는 `ALREADY_REWARDED` 와
 | A | `CONFIRMED` 인 것만 적립으로 표시 | 미지급분이 목록에서 사라져 더 혼란스럽다 |
 | B | 상태를 그대로 노출 (`대기 중` · `실패` 배지) | 사용자가 화면에서 이유를 안다 |
 
-`withheldReason` 어휘가 이미 있으므로(§5.8) 같은 말을 쓴다. 이 작업은 담당자와 조율한다 —
-`JdbcMyWalletQuery` 는 이 브랜치가 만든 코드가 아니다.
+`withheldReason` 어휘가 이미 있으므로(§5.8) 같은 말을 쓴다.
+
+**범위는 네 출처 전부다.** 투표와 게임 둘만 고치면 안 된다 — 같은 화면에서 어떤 줄은
+상태를 보여주고 어떤 줄은 안 보여주면 사용자가 그 차이를 규칙으로 읽는다.
+
+**담당: `fix/BE/Game_Token_History` 쪽.** `JdbcMyWalletQuery` 는 이 브랜치가 만든 코드가
+아니고, 게임 가지를 더하면서 네 출처를 모두 본 사람이 그쪽이다. **두 브랜치가 모두 머지된
+뒤** 한 사람이 한 번에 정리한다 — 같은 파일을 양쪽에서 건드리면 충돌한다.
 
 ## 5. 원인 확정 — 2026-09-22
 
@@ -753,7 +765,37 @@ docker logs a302-dev-backend-1 | grep 소급
 |---|---:|---|---|
 | `ACCRUED_REWARD` | 5 | 5개 주소 | 200 CREW. **일일 한도 없음** |
 | `SESSION_REWARD` | 17 | **2개 지갑** | 312 CREW |
-| `WORK_REGISTRATION` | 1 | 작품 1건 | 보상 아님 |
+
+**보상만 되살린다.** `WORK_REGISTRATION` 도 같은 사고로 1건 거절됐지만 이 절의 범위가
+아니다 — 보상이 아니고, 프론트가 `GET /api/works/{workId}/provenance` 를 아직 부르지 않아
+사용자에게 보이는 것이 없다. 지금 등록하나 나중에 하나 해시는 같고 블록 시각만 늦어진다.
+§6.7 로 옮긴다.
+
+**안목 게임은 소급 대상이 될 수 없다.** 문제의 모양이 다르다.
+
+| | 투표 · 가입 | 안목 게임 |
+|---|---|---|
+| `blockchain_requests` | 행 있음, `REJECTED` | **행 없음** |
+| 원인 | 서명 키 오류로 체인이 거절 | `NoopGameRewardPort` 가 요청을 안 만듦 |
+| 복구 | `reopen` 후 재제출 | **되살릴 대상이 없다** |
+
+`findBackfillCandidates` 는 `REJECTED` 를 찾으므로 `GAME_REWARD` 를 넣어도 0건이다.
+게임 보상 연동 자체는 `fix/BE/Game_Chain_Reward` 로 해결됐고, 온체인에서 확인했다 —
+2026-09-22 05:20 UTC, `GAME id=970` 23 CREW.
+
+만들려면 `reopen` 이 아니라 `game_sessions` 를 훑어 요청을 **새로 만드는** 서비스가 필요한데,
+일일 한도를 세션 소급과 나눠 써야 해서 두 러너가 같은 지갑의 예산을 서로 뺏는다.
+**만들지 않는다** — 대상이 대부분 오늘 만든 시험용 판이라 dev DB 에서 지우는 편이 싸다.
+지울 때는 **체인에 나간 적 없는 행만** 골라야 한다.
+
+```sql
+-- chain_status 가 비어 있는 행만 지운다. 요청이 있는 행은 이미 체인에 갔다
+SELECT g.id, g.user_id, g.earned_tokens, g.reward_claim_id, b.status AS chain_status
+  FROM game_sessions g
+  LEFT JOIN blockchain_requests b ON b.request_id = 'reward:game:' || g.reward_claim_id
+ WHERE g.earned_tokens > 0
+ ORDER BY g.id;
+```
 
 전부 `error_code = VALIDATION_ERROR` 다. 다른 사유로 실패한 건이 섞여 있지 않아
 필터 조건이 그대로 성립한다.
@@ -805,10 +847,30 @@ docker logs a302-dev-backend-1 | grep 소급
 
 ### 6.7 범위 밖
 
-- 게임 보상 (`GameRewardPort`) — `fix/BE/Game_Chain_Reward` 담당. 건드리지 않는다
-- 과거 미지급 세션 일괄 보정 배치
-- 오프체인 토큰 원장 도입
-- `/api/me/wallet` 토큰 내역 — 설계 충돌이 먼저 정리돼야 한다
+| | 왜 |
+|---|---|
+| 게임 보상 연동 | `fix/BE/Game_Chain_Reward` 가 이미 해결. 건드리지 않는다 |
+| **게임 보상 소급** | 되살릴 행이 없다 — §6.6. dev DB 정리로 대신한다 |
+| **작품 등록 소급** | 보상이 아니고 사용자에게 보이는 화면이 없다. 나중에 등록해도 해시는 같다 |
+| **지갑 미연결 세션의 소급** | 아래 참조 |
+| 오프체인 토큰 원장 도입 | 잔액의 정본은 체인이다 |
+| 토큰 내역 표시 수정 | §4.4. 담당이 다르고 두 브랜치 머지 뒤에 한다 |
+
+**「지갑을 나중에 연결하면 그 전 활동을 소급 지급」은 이 문서의 소급이 아니다.** 둘을
+섞으면 안 된다.
+
+| | 지갑 미연결 | 이 문서(§6.6) |
+|---|---|---|
+| 상황 | 지갑 없이 투표 | 지갑 있는데 체인이 거절 |
+| 요청 행 | 없음 | `REJECTED` |
+| 화면 문구 | 「지갑을 연결하면 받을 수 있습니다」 | 「토큰을 보내지 못했습니다」 |
+
+지갑 미연결은 **하지 않기로 이미 정해져 있고**([blockchain-reward-design.md §6.5]
+(blockchain-reward-design.md), `BlockchainGameRewardAdapter:55`), 실측 대상도 **0건**이다.
+`CrewToken.sol` 주석이 이유를 적어 두었다 — 「팀 결정(B안)으로 **가입에 지갑이 필수**가
+되면서」 지갑 없이 활동한 구간 자체가 생기지 않는다.
+
+바꾸려면 팀 결정을 먼저 되돌려야 하므로 별도 브랜치의 일이다.
 
 ## 7. 검증
 
@@ -861,8 +923,8 @@ const events = await token.queryFilter(token.filters.RewardGranted(), 11242760, 
 - [ ] 가입 보상 5건을 보냈다 (한도 없음) — **서버에서 실행 대기**
 - [x] 세션 보상 소급을 구현했다 — 온체인 `dailyRewarded` 로 예산을 계산한다
 - [ ] 세션 보상을 한도 안에서 나눠 보냈다 — `0xe03b…` 는 최소 3일
-- [ ] 작품 등록 1건을 다시 보냈다
-- [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled`·`WorkRegistered` 로 확인했다
+- [ ] 재제출 뒤 `RewardGranted`·`AccruedSettled` 로 확인했다
+- [ ] 게임 시험용 판을 dev DB 에서 지웠다 (체인에 안 간 행만)
 - [ ] 끝난 뒤 소급 코드와 환경변수를 지웠다
 
 **재발 방지 (§6.1·§6.2)**
