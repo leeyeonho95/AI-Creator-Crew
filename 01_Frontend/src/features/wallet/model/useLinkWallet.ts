@@ -89,6 +89,10 @@ export function useLinkWallet(me: Me | null): LinkWalletResult {
            비용을 그리므로 사용자는 연결이 안 된 줄 안다 */
         void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
+        /* **실패한 주소는 다시 보낼 수 있게 둔다.** 한 번 넣고 안 빼면 잠깐
+           끊긴 것만으로 이 페이지에서는 영영 안 붙는다 — 지갑을 다시 연결해도
+           아무 일이 안 일어난다 */
+        submitted.delete(address)
         if (!alive) return
         setState('failed')
         setError(messageOf(e))
@@ -117,6 +121,8 @@ function messageOf(e: unknown): string | null {
     case 'VALIDATION_ERROR':
       return '지갑 주소 형식이 올바르지 않습니다'
     default:
-      return null
+      /* **모르는 코드도 말은 한다.** null 로 두면 화면이 그릴 것이 없어 실패가
+         통째로 조용해진다 — 지갑은 붙은 것처럼 보이고 계정에는 주소가 없다 */
+      return '지갑을 계정에 연결하지 못했습니다. 잠시 뒤 새로고침해주세요'
   }
 }
