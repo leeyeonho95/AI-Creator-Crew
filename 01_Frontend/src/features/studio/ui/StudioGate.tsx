@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
@@ -45,6 +45,20 @@ function alreadyEntered() {
   }
 }
 
+/* 안쪽 화면에서 이젤로 돌아가는 길.
+ *
+ * 나가기 버튼이 작업 화면(`children`) 안에 있어야 하는데 문을 여닫는 상태는
+ * 여기 있다. 그래서 함수만 내려보낸다.
+ *
+ * 기본값이 빈 함수라 `StudioGate` 밖에서 불러도 터지지 않는다 — 버튼이
+ * 딴 데로 옮겨가도 화면이 죽지는 않는다. */
+const LeaveContext = createContext<() => void>(() => {})
+
+/** 작업 화면에서 이젤로 돌아간다. `StudioGate` 안에서만 뜻이 있다. */
+export function useStudioLeave() {
+  return useContext(LeaveContext)
+}
+
 function prefersReducedMotion() {
   try {
     return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -63,6 +77,10 @@ export function StudioGate({ children }: { children: ReactNode }) {
      passed  이번에 「들어가기」를 눌렀는가 — 누르면 무조건 통과한다
      seen    이 세션에 이미 지난 적이 있는가 — 막힌 게 없을 때만 통과 근거다 */
   const [passed, setPassed] = useState(false)
+  /* **나가기를 누르면 이 값이 문을 다시 닫는다.**
+     `seen` 과 `prefersReducedMotion()` 을 이겨야 한다 — 둘 중 하나라도 참이면
+     아래에서 곧바로 안쪽 화면을 그려버려서, 나가도 제자리로 돌아온다 */
+  const [left, setLeft] = useState(false)
   const seen = alreadyEntered()
 
   /* 서버가 홀드를 뺀 값을 준다. **`null` 은 「모른다」다** — 지갑 미연결·조회 실패가
@@ -86,12 +104,27 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
   /* **누른 사람은 언제나 들어간다.** 막힌 상태여도 막지 않는다 —
      지갑이 없어도 지난 생성은 볼 수 있고, 안에서 다시 안내한다 */
-  if (passed) return <>{children}</>
+  if (passed) return <LeaveContext value={leave}>{children}</LeaveContext>
 
-  // 막힌 게 없으면 이 세션에 한 번 지난 것으로 충분하다
-  if (!blocked && (seen || prefersReducedMotion())) return <>{children}</>
+  // 막힌 게 없으면 이 세션에 한 번 지난 것으로 충분하다. 나간 직후는 예외다
+  if (!left && !blocked && (seen || prefersReducedMotion())) {
+    return <LeaveContext value={leave}>{children}</LeaveContext>
+  }
+
+  /* 나간다. **세션 기록도 지운다** — 남겨두면 `seen` 이 참이라 문이 다시
+     열려버린다. 다음에 스튜디오에 오면 이젤을 한 번 더 본다 */
+  function leave() {
+    try {
+      globalThis.sessionStorage?.removeItem(SEEN_KEY)
+    } catch {
+      // 지우기가 막혀도 나가는 것은 된다. left 가 문을 닫는다
+    }
+    setPassed(false)
+    setLeft(true)
+  }
 
   function enter() {
+    setLeft(false)
     try {
       globalThis.sessionStorage?.setItem(SEEN_KEY, '1')
     } catch {

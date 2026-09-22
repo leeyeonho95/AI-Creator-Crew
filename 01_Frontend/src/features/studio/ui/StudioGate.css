@@ -17,7 +17,11 @@
  *
  * 원본 1672×941 에 격자를 얹어 캔버스(흰 종이) 영역을 쟀다.
  *
- *     왼쪽 34%   오른쪽 66%   위 20%   아래 59%
+ *     왼쪽 25%   오른쪽 74%   위 13%   아래 73%
+ *
+ * 2026-09-22 에 그림을 바꿨다. **캔버스가 1.57 배 커졌다** — 폭 31% → 49%,
+ * 높이 39% → 60%. 전 그림은 캔버스가 작아 글씨를 키울 자리가 없었다.
+ * 크기(1672×941)와 비율은 같아서 `aspect-ratio` 는 그대로다.
  *
  * 그래서 **그림과 똑같은 비율의 판**을 깔고 그 판 기준 % 로 글을 놓는다.
  * 화면 비율이 달라져도 판이 통째로 늘고 줄어서 글은 늘 캔버스 위에 있다.
@@ -99,15 +103,18 @@ main:has(.studio-stage) {
      맞춘다 — 가로만 맞추면 넓고 낮은 화면에서 다리가 잘려 나가고, 잘린 것을
      보려고 사람이 아래로 스크롤하려 든다.
 
-     바닥(66rem)은 따로 둔다. 캔버스가 그림 가로의 32% 뿐이라, 좁은 화면에서
-     판을 화면 폭에 맞추면 캔버스가 120px 가 된다 — 글이 안 들어간다.
-     66rem 이면 캔버스가 338px 라 휴대폰 화면 폭만큼 나온다. 더 올리면
-     1280×700 같은 낮은 데스크톱에서 세로가 모자라 이젤이 잘린다.
+     바닥(44rem)은 따로 둔다. 좁은 화면에서 판을 화면 폭에 맞추면 캔버스가
+     너무 작아져 글이 안 들어간다. 44rem 이면 캔버스가 347px 라 휴대폰 화면
+     폭만큼 나온다. 더 올리면 1280×700 같은 낮은 데스크톱에서 세로가 모자라
+     이젤이 잘린다.
+
+     **2026-09-22 에 66rem 에서 내렸다.** 캔버스가 그림 가로의 32% 에서 49% 로
+     커져서, 같은 캔버스 폭을 훨씬 작은 판으로 얻는다. 벽이 덜 잘린다.
      그때는 판을 키우고 벽 쪽이 잘리는 편을 택한다(캔버스가 한가운데라
      잘라도 안 밀린다).
 
      `clamp` 는 최댓값이 최솟값보다 작으면 최솟값을 준다 — 그래서 이 순서다. */
-  width: clamp(66rem, 100%, calc((100dvh - var(--h-nav)) * 1.7768));
+  width: clamp(44rem, 100%, calc((100dvh - var(--h-nav)) * 1.7768));
   aspect-ratio: 1672 / 941;
 }
 
@@ -140,7 +147,7 @@ main:has(.studio-stage) {
    글자 수가 바뀔 때마다 어긋난다 */
 .studio-content {
   position: absolute;
-  inset: 21% 36% 42% 36%;
+  inset: 15% 27% 29% 27%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -163,14 +170,14 @@ main:has(.studio-stage) {
 }
 
 .studio-title {
-  font-size: 1.375rem;
+  font-size: 2.125rem;
   line-height: 1.2;
   color: var(--color-ink);
 }
 
 .studio-lead {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
+  margin-top: 0.4rem;
+  font-size: 1.125rem;
   color: var(--color-ink-2);
 }
 
@@ -191,12 +198,12 @@ main:has(.studio-stage) {
 }
 
 .studio-row dt {
-  font-size: 0.875rem;
+  font-size: 1.3125rem;
   color: var(--color-ink-2);
 }
 
 .studio-row dd {
-  font-size: 0.875rem;
+  font-size: 1.3125rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-ink);
 }
@@ -223,7 +230,7 @@ main:has(.studio-stage) {
 .studio-actions > button:not(.studio-link) {
   border-radius: 0.5rem;
   padding: 0.6rem 1.75rem;
-  font-size: 0.9375rem;
+  font-size: 1.4375rem;
   letter-spacing: 0.01em;
   box-shadow: 0 1px 0 rgb(44 42 35 / 22%);
   transition:
@@ -243,7 +250,7 @@ main:has(.studio-stage) {
    밑줄을 옅게 깔았다가 손을 올리면 진해진다. 처음부터 진하게 그으면
    글자보다 줄이 먼저 보인다 — 연필로 살짝 그은 정도가 이 종이에 맞는다 */
 .studio-link {
-  font-size: 0.875rem;
+  font-size: 1.25rem;
   color: var(--color-accent);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -267,21 +274,27 @@ main:has(.studio-stage) {
 @media (max-width: 560px) {
   .studio-content {
     /* 캔버스 쪽으로 더 붙인다. 좁은 화면에서는 판이 작아 내용이 상자를 넘친다 */
-    inset: 21% 35% 42% 35%;
-    gap: 0.3rem;
+    inset: 14% 26% 28% 26%;
+    gap: 0.25rem;
   }
   .studio-title {
-    font-size: 1.25rem;
+    font-size: 1.625rem;
   }
   .studio-row dt,
   .studio-row dd,
   .studio-link {
-    font-size: 0.8125rem;
+    font-size: 0.9375rem;
   }
   .studio-lead {
-    font-size: 0.6875rem;
+    font-size: 0.9375rem;
   }
   .studio-row {
-    padding-block: 0.25rem;
+    padding-block: 0.2rem;
+  }
+  /* **버튼도 같이 줄인다.** 이 줄이 없어서 넓은 화면용 1.4375rem 이 그대로
+     내려왔고, 내용이 상자를 13px 넘겨 제목 윗부분이 잘려 나갔다 */
+  .studio-actions > button:not(.studio-link) {
+    padding: 0.45rem 1.25rem;
+    font-size: 1.0625rem;
   }
 }
