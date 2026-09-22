@@ -150,6 +150,51 @@ txHash와 제출 상태는 기존 `blockchain_requests`, `blockchain_transaction
 
 `profile_image` 는 업로드 경로(`POST /api/me/profile-image`)가 아직 없는데도 미리 만들었다. 없으면 `PATCH {profileImage: null}`(사진 지우기)를 받을 자리가 없다.
 
+## 자체 가입 — V17 (적용 완료)
+
+아이디·비밀번호 가입을 받는다. 소셜 로그인 흐름은 건드리지 않는다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V17__add_user_handle_and_password.sql` | `users.handle`, `lower(handle)` unique index, `auth_identities.password_hash` |
+
+`handle` 은 로그인 아이디이면서 공개 프로필 주소(`/u/:handle`)다. 컬럼이 없던 동안
+`MyProfileService.handleOf()` 가 `"u" + userId` 로 지어내고 있었고, 백필에 같은 규칙을 써서
+이미 나간 프로필 주소가 그대로 유지된다. 그래서 `^u[0-9]+$` 는 예약어다 — 누가 `u1` 로
+가입하면 id 가 1인 사용자와 부딪힌다.
+
+유일성은 `lower(handle)` 기준이다. 구분하게 두면 `Admin` 과 `admin` 이 따로 만들어지는데
+중복 확인은 한쪽만 막아서, 화면은 「쓸 수 있다」고 하고 가입에서 unique 위반이 난다.
+NULL 은 서로 중복으로 보지 않으므로 OAuth 만 쓰는 계정은 비워 둬도 된다.
+
+`password_hash` 를 별도 표로 빼지 않고 `auth_identities` 에 둔 것은, 표를 나누면
+`auth_identities` 가 없는 사용자가 생기는데 기존 코드가 `AuthIdentity` 를
+`@OneToOne(optional = false)` 로 전제하고 있어 그 순간 깨지기 때문이다. OAuth 행은 null 이다.
+
+## 안목 게임 세션 — V18 (적용 완료)
+
+끝난 게임 한 판을 기록하고 보상 청구의 멱등키를 잡는다.
+
+| Flyway 파일 | 생성 대상 |
+| --- | --- |
+| `V18__create_game_sessions.sql` | game_sessions |
+
+**진행 중인 판은 여기 없다.** Redis TTL 로만 산다 — 끝나지 않은 판은 남겨 둘 값이 없고
+보상이 걸리는 것은 판이 끝나는 순간이다. `play_sessions` 를 첫 pick 에서만 만드는 것과 같다.
+
+`reward_claim_id` 는 `play_sessions` 와 **같은 `reward_claim_id_seq`** 를 쓴다(D16).
+`CrewToken.claimGameReward` 의 `setId` 가 `claimSessionReward` 의 `sessionId` 와 같은 키
+공간이라, 두 표가 번호를 나눠 써야 겹치지 않는다.
+
+`earned_tokens` 는 규칙대로 계산한 **지급 예정액**이다. 난이도별로 2·5·9 T 이고 컨트랙트가
+난이도를 모르므로 금액은 오프체인이 정해 넘긴다. 실제로 체인에 나갔는지는 `reward_claim_id`
+로 좇는다. 지금 `GameRewardPort` 에 붙어 있는 것은 no-op 이고, 금액을 받는 창구
+(`GameRewardService`)는 열려 있으나 어댑터가 아직 없다.
+
+아래 Stage 5 의 `game_sets`·`game_questions` 는 **이것과 다른 표**다. 이쪽은 끝난 판의
+결과이고, 그쪽은 확정 Snapshot 에서 출제한 문항이다. 현재 출제는 Redis 와 후보 조회로
+돌고 있어 그 표는 아직 없다.
+
 ## 관리자 작품 검수 — V19 (적용 완료)
 
 `REVIEW_NEEDED` 작품을 사람이 매듭짓는다(SC-30). **업로드 흐름의 마지막 관문이다** — 배포 기본값인 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 `decision=review`를 돌려주고, 승인하지 않으면 갤러리에 아무것도 올라가지 않는다.
@@ -223,7 +268,7 @@ Topic, Mentoring, Creator Portfolio, AI Mentoring, AI Studio는 해당 Story가 
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 2026-09-21 기준 마지막은 **V20**(이미지 파생본)이고 다음은 V21다. 이 문서의 Stage 4~6 번호는 **예약이지 확정이 아니다** — 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 2026-09-22 기준 마지막은 **V20**(이미지 파생본)이고 다음은 V21다. 이 문서의 Stage 4~6 번호는 **예약이지 확정이 아니다** — 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
 - 여러 브랜치가 동시에 DB를 수정할 때 문서의 제안 번호만 믿고 같은 버전을 만들지 않는다. 먼저 병합되는 migration이 번호를 차지하며, 아직 공유 DB에 적용되지 않은 후속 브랜치는 rebase 후 파일 번호를 다음 버전으로 재배정한다.
 - 더 낮은 미적용 번호를 남겨둔 채 높은 버전을 먼저 배포하지 않는다. Flyway `outOfOrder`에 기대지 않고 병합 순서대로 단조 증가시킨다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.
