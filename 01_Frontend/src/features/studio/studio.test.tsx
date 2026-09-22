@@ -26,11 +26,14 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 /* 작업실에는 문이 하나 있다 — 들어가기 전에 잔액·단가·지갑을 보여준다.
-   지갑이 없는 환경이라 매번 열리므로, 안을 보는 테스트는 문을 지나서 시작한다 */
+   지갑이 없는 환경이라 매번 열리므로, 안을 보는 테스트는 문을 지나서 시작한다.
+
+   버튼이 상태마다 달라졌다. 지갑이 없는 이 환경에서 큰 버튼은 「MetaMask 설치」고
+   들어가는 길은 「그냥 둘러보기」다 */
 async function openStudio() {
   const user = userEvent.setup()
   renderWithProviders(<StudioCreatePage />, { route: '/studio' })
-  await user.click(await screen.findByRole('button', { name: '들어가기' }, { timeout: 4000 }))
+  await user.click(await screen.findByRole('button', { name: '그냥 둘러보기' }, { timeout: 4000 }))
   return user
 }
 
@@ -46,7 +49,7 @@ describe('SC-12 작업실 문', () => {
     expect(screen.getByText('설치되지 않았습니다')).toBeInTheDocument()
   })
 
-  it('막지는 않는다 — 들어가기는 늘 열려 있다', async () => {
+  it('막지는 않는다 — 지갑이 없어도 들어갈 길은 열려 있다', async () => {
     const user = await openStudio()
     expect(await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(user).toBeDefined()

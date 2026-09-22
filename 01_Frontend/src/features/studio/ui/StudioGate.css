@@ -227,7 +227,11 @@ main:has(.studio-stage) {
  * 크게 드리우면 이 화면의 수채 그림과 따로 논다.
  *
  * `:not(.studio-link)` 인 것은 지갑 연결도 `button` 이라서다. */
-.studio-actions > button:not(.studio-link) {
+.studio-actions > button:not(.studio-link),
+.studio-actions > .studio-cta {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   border-radius: 0.5rem;
   padding: 0.6rem 1.75rem;
   font-size: 1.4375rem;
@@ -293,7 +297,8 @@ main:has(.studio-stage) {
   }
   /* **버튼도 같이 줄인다.** 이 줄이 없어서 넓은 화면용 1.4375rem 이 그대로
      내려왔고, 내용이 상자를 13px 넘겨 제목 윗부분이 잘려 나갔다 */
-  .studio-actions > button:not(.studio-link) {
+  .studio-actions > button:not(.studio-link),
+  .studio-actions > .studio-cta {
     padding: 0.45rem 1.25rem;
     font-size: 1.0625rem;
   }

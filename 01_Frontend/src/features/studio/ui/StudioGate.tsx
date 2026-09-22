@@ -199,35 +199,67 @@ export function StudioGate({ children }: { children: ReactNode }) {
 
           <div className="studio-rule" aria-hidden="true" />
 
-          <div className="studio-actions">
-            <Button onClick={enter}>들어가기</Button>
+          {/* **버튼은 하나다.** 「들어가기」 옆에 「MetaMask 설치」를 나란히 두었더니
+              둘 중 무엇을 눌러야 하는지가 안 보였다 — 지갑이 없으면 들어가 봐야
+              아무것도 못 만드는데 들어가기가 더 커서 그쪽으로 손이 갔다.
 
-            {/* 막힌 게 있으면 푸는 길을 같이 둔다. 「부족합니다」만 두면
-              어디로 가야 할지 모른다 */}
-            {poor && (
-              <Link to={PATH.PLAY} className="studio-link">
-                투표해서 토큰 벌기
-              </Link>
-            )}
-            {installed === false && (
+              지금 막고 있는 것 하나만 골라 그 일을 시킨다. 다 갖췄을 때만
+              「스튜디오 입장」이 된다.
+
+                설치 안 됨      MetaMask 설치      → 받으러 보낸다
+                연결 안 됨      MetaMask 연결      → 연결 창을 연다
+                다른 네트워크   싸피 체인으로 전환  → 전환을 요청한다
+                다 갖춤        스튜디오 입장      → 들어간다 */}
+          <div className="studio-actions">
+            {installed === false ? (
+              /* **버튼이 아니라 링크다.** 바깥으로 나가는 길이라 가운데 클릭도
+                 새 탭도 되어야 한다. 생김새만 버튼과 같게 입힌다 */
               <a
                 href={METAMASK_DOWNLOAD_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="studio-link"
+                className="studio-cta bg-accent text-accent-fg hover:brightness-115 active:brightness-95"
               >
                 MetaMask 설치
               </a>
+            ) : wallet.restoring ? (
+              /* 아직 지갑을 확인하는 중이다. 이 몇 백 밀리초에 「연결」을 띄우면
+                 이미 연결해 둔 사람에게 한 번 번쩍인다 */
+              <Button disabled>확인 중</Button>
+            ) : !wallet.address ? (
+              <Button onClick={() => void wallet.connect()} disabled={wallet.busy}>
+                {wallet.busy ? '지갑 창을 확인해주세요' : 'MetaMask 연결'}
+              </Button>
+            ) : !wallet.onSsafyChain ? (
+              /* 전환만 하는 함수가 이 훅에는 없다. `connect()` 가 계정 요청 뒤
+                 전환까지 하는데, 이미 연결돼 있으면 계정 요청이 즉시 돌아와
+                 전환만 일어난다 */
+              <Button onClick={() => void wallet.connect()} disabled={wallet.busy}>
+                {wallet.busy ? '지갑 창을 확인해주세요' : '싸피 체인으로 전환'}
+              </Button>
+            ) : (
+              <Button onClick={enter}>스튜디오 입장</Button>
             )}
-            {installed === true && !wallet.restoring && !wallet.address && (
-              <button
-                type="button"
-                onClick={() => void wallet.connect()}
-                disabled={wallet.busy}
-                className="studio-link"
-              >
-                {wallet.busy ? '지갑 창을 확인해주세요' : '지갑 연결'}
+
+            {/* **막지는 않는다.** 버튼 하나로 합치면서 지갑이 없으면 들어갈 길이
+                사라졌는데, 그건 예전부터 지켜온 것이라 되살린다 — 지갑이 없어도
+                지난 생성은 볼 수 있고 안에서 다시 안내한다.
+
+                대신 무게를 확 낮춰 글로 둔다. 예전에는 「들어가기」가 더 큰 버튼이라
+                지갑 없는 사람도 그쪽으로 손이 갔다. 이제 눈에 먼저 드는 것은
+                지금 해야 할 일이고, 이건 그 옆의 샛길이다 */}
+            {blocked && (
+              <button type="button" onClick={enter} className="studio-link">
+                그냥 둘러보기
               </button>
+            )}
+
+            {/* 토큰은 지갑과 다른 축이라 버튼에 안 넣는다. 지갑을 다 갖춰도
+                모자랄 수 있고, 그때 할 일은 「입장」이 아니라 「벌기」다 */}
+            {poor && (
+              <Link to={PATH.PLAY} className="studio-link">
+                투표해서 토큰 벌기
+              </Link>
             )}
           </div>
         </div>
