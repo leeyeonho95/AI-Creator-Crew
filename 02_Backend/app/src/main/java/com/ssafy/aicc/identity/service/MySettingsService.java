@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.NicknameService;
+import com.ssafy.aicc.identity.domain.User;
 
 /**
  * 내 정보 조회·수정(SC-27).
@@ -56,8 +57,9 @@ public class MySettingsService {
 	private MySettingsView toView(long userId, MySettingsQuery.Settings settings) {
 		return new MySettingsView(
 				settings.nickname(),
-				// MyProfileService 와 같은 규칙이다. 한쪽만 바꾸면 화면 두 곳의 @핸들이 갈린다.
-				"u" + userId,
+				// V17 백필을 거치지 않은 행이 남아 있어도 비지 않게 한다.
+				// CurrentUserQueryService 와 같은 대체값이다 - 다르면 화면 두 곳의 @핸들이 갈린다.
+				settings.handle() != null ? settings.handle() : User.defaultHandle(userId),
 				settings.profileImage(),
 				settings.publicProfile(),
 				settings.rankVisible(),

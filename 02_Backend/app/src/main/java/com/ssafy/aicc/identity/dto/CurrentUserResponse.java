@@ -7,6 +7,7 @@ import com.ssafy.aicc.identity.domain.UserStatus;
 public record CurrentUserResponse(
 		String id,
 		String nickname,
+		String handle,
 		UserRole role,
 		UserStatus status,
 		String walletAddress
@@ -16,6 +17,7 @@ public record CurrentUserResponse(
 		return new CurrentUserResponse(
 				result.userId().toString(),
 				result.nickname(),
+				result.handle(),
 				result.role(),
 				result.status(),
 				result.walletAddress()

@@ -547,19 +547,23 @@ export type CreatorRankRow = z.infer<typeof CreatorRankRowSchema>
 
 /* ── 월별 랭킹 ───────────────────────────────────────────────
  *
- * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은
- * 표다. 달이 바뀌면 0부터 다시 센다. 그래서 행 모양도 따로 둔다 —
- * `rating` 을 그대로 쓰면 두 랭킹이 같은 것처럼 읽힌다.
+ * 누적과 **세는 값이 다르다.** 누적은 평생 레이팅이고 월별은 **그 달 경기만으로
+ * 전원 1000 부터 다시 계산한 Elo** 다. 같은 `rating` 이라는 이름을 쓰지만
+ * 다른 숫자라 행 모양을 따로 둔다.
  *
- * ⚠ **「표」는 그 작품이 선택된 횟수다.** 등장한 경기 수가 아니다.
- *   등장 수로 세면 많이 노출된 작품이 올라가는데, 노출은 1/(경기+10) 으로
- *   일부러 고르게 뿌리고 있어서 그건 실력이 아니라 참가량이 된다.
- *   (`PairDrawPolicy.DEFAULT` 의 `weightOffset = 10`. 전에 여기 1 이라고
- *    적어뒀는데 확인 안 한 추정값이었다 — 신규 작품 가중치가 10배 어긋난다)
+ * ⚠ **표 수 기준이었다가 뒤집혔다 (2026-09-18).** 표 수는 `승률 × 경기 수` 라
+ *   많이 나온 작품이 유리했다. 시연 데이터에서 승률 89%(28경기)가 표 수 10위,
+ *   승률 66%(38경기)가 7위로 나왔다. Elo 로 바꾸니 89% 가 2위가 됐다.
  *
- * ✅ 서버와 확정됐다 (2026-09-17). 표 수 기준, 최소 경기 조건 없음.
- *   정렬은 표 → 경기 → workId 3단이고 컷 경계 동점자는 배지를 함께 받는다.
- *   규칙 전문은 02_Backend/docs/랭킹_기준.md §13·§14
+ * ⛔ **이 기준은 사실상 못 바꾼다.** 정렬 규칙이 `rankingHash` 로 시즌 4건에
+ *   봉인돼 있다(`03_Chain/verify/lib/ranking.js`). 화면이 다른 순서를 내면
+ *   체인 검증이 깨진다.
+ *
+ *     정렬      그 달 Elo 내림차순 → 같으면 workId 오름차순
+ *     최소 경기  그 달 20회 이상
+ *     표·경기    정렬에 안 쓴다. 「25표 / 30전」으로 보여주기만 한다
+ *
+ * 규칙 전문은 02_Backend/docs/랭킹_기준.md §12~14
  */
 
 export const MonthlyRankRowSchema = z.object({
@@ -568,22 +572,35 @@ export const MonthlyRankRowSchema = z.object({
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
-  /** 이 달에 받은 표. **정렬 기준이다** */
+  /** **그 달 경기만으로 1000 부터 다시 계산한 Elo.** 이게 정렬 기준이다.
+   *  누적 랭킹의 `rating` 과 이름은 같지만 다른 숫자다 */
+  rating: z.number(),
+  /** 이 달에 받은 표. **정렬에 안 쓴다** — 보조 지표다 */
   votes: z.number(),
-  /** 이 달에 치른 경기. 표/경기 가 그 달 승률 */
+  /** 이 달에 치른 경기. 20회를 채워야 순위에 오른다 */
   matches: z.number(),
   creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
 })
 export type MonthlyRankRow = z.infer<typeof MonthlyRankRowSchema>
 
+/* 월별 창작자.
+ *
+ * ⚠ **`handle` 을 안 쓴다 (2026-09-21).** `users` 에 그 컬럼이 없어서, 화면이
+ *   그걸로 프로필 링크를 걸면 서버를 붙이는 순간 깨진다. 누적 창작자 랭킹과
+ *   같이 `creator.userId` 로 건다.
+ *
+ * ⚠ **`rating` 이 아니라 `score` 다.** 작품은 Elo 그 자체지만 창작자는
+ *   상위 3작 평균이라 Elo 가 아니다. 누적 창작자 랭킹도 `score` 를 쓴다. */
 export const MonthlyCreatorRankRowSchema = z.object({
   rank: z.number(),
-  handle: z.string(),
-  nickname: z.string(),
-  /** 이 달에 그 사람 작품들이 받은 표의 합 */
+  creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
+  /** 그 달 20경기↑ 작품의 상위 3작 평균. **모자란 자리는 1000(출발점)으로 채운다** —
+   *  한 작품만 잘 나온 사람이 꾸준한 사람을 이기지 않게 한다 */
+  score: z.number(),
+  /** 이 달에 그 사람 작품들이 받은 표의 합. 정렬에 안 쓴다 */
   votes: z.number(),
   matches: z.number(),
-  /** 집계에 들어간 작품 수 */
+  /** 그 달 20경기를 채운 작품 수. 평균에 들어간 수가 아니다 */
   works: z.number(),
   /** 프로필 사진. 누적 창작자 랭킹과 같이 선택이다 */
   profileImage: z.string().nullable().optional(),
@@ -599,6 +616,12 @@ const monthlyMeta = {
   month: z.string(),
   /** 아직 진행 중인 달인가. 달이 끝나 확정되면 false */
   ongoing: z.boolean(),
+  /* 그 달에 **한 번이라도 겨룬** 작품 수. `total` 은 그중 20경기를 채운 수다.
+   *
+   * ⚠ **둘이 다른 수다.** 달 초에는 겨룬 작품은 많은데 20경기를 채운 게
+   *   없을 수 있다. 그때 「이번 달에 겨룬 작품이 없습니다」라고 하면 거짓말이다.
+   *   빈 화면 문구를 이 둘로 가른다. */
+  entered: z.number(),
 }
 
 export const MonthlyRankPageSchema = pageOf(MonthlyRankRowSchema).extend(monthlyMeta)
