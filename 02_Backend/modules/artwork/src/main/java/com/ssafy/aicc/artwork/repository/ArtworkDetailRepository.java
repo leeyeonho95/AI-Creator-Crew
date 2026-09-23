@@ -39,6 +39,10 @@ public class ArtworkDetailRepository {
 				       a.hidden,
 				       u.nickname,
 				       u.is_mentor,
+				       -- 창작자 사진. **키만 가져온다** — 주소로 푸는 일은 해결기를 든
+				       -- ArtworkCatalogService 가 한다. 비공개 버킷이라 서명이 붙고
+				       -- 서명은 만료되므로 여기서 미리 만들어 둘 수 없다
+				       u.profile_image,
 				       -- 상세는 한 장을 크게 본다. 원본이 아니라 중간본이다.
 				       -- 원본은 다운로드(`/works/{id}/download`)에서만 나간다
 				       COALESCE(a.image_medium_object_key, a.image_object_key) AS image_object_key,
@@ -93,6 +97,7 @@ public class ArtworkDetailRepository {
 						rs.getLong("creator_id"),
 						rs.getString("nickname"),
 						rs.getBoolean("is_mentor"),
+						rs.getString("profile_image"),
 						rs.getString("image_object_key"),
 						rs.getInt("image_width"),
 						rs.getInt("image_height"),
