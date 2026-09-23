@@ -405,7 +405,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 
 ### 단계 3 — Artwork Service 추출
 
-- 작품·Tag·MinIO·AI 분석 Worker와 migration을 이동한다.
+- 작품·Tag·MinIO·AI 분석 Worker와 migration을 이동한다. 작품 등록 확정 수신 코드는 `modules/artwork`로 옮겼지만, 수신부 실행과 inbox migration은 아직 `app`에 남아 있다.
 - creator 공개 프로필 read model을 도입해 `users` JOIN을 제거한다.
 - 작품 상태 이벤트와 내부 summary/generated-artwork API를 제공한다.
 - 관리자 화풍 활성화는 Artwork 소유 쓰기로 옮기고 Studio 출품의 제목 입력 계약을 보존한다.
