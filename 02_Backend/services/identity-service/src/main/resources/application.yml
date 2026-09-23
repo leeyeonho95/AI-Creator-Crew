@@ -71,6 +71,20 @@ aicc:
       authorization-uri: https://kauth.kakao.com/oauth/authorize
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
+  identity:
+    # 지갑 연결 가입 보상 outbox(§6.3 B3). 전환기에는 relay 를 이 서비스에서 켠다(§4.1). 변수 이름은 app 과 같다.
+    outbox:
+      wallet-linked-enabled: ${IDENTITY_OUTBOX_WALLET_LINKED_ENABLED:false}
+      relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+      fixed-delay: ${IDENTITY_OUTBOX_RELAY_DELAY:10s}
+      lease-duration: ${IDENTITY_OUTBOX_LEASE_DURATION:30s}
+      retry-base-delay: ${IDENTITY_OUTBOX_RETRY_BASE_DELAY:10s}
+      retry-max-delay: ${IDENTITY_OUTBOX_RETRY_MAX_DELAY:10m}
+      batch-size: ${IDENTITY_OUTBOX_BATCH_SIZE:20}
   security:
     jwt:
       issuer: ${JWT_ISSUER:aicc-backend}

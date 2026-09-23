@@ -29,6 +29,7 @@ modules/identity/                      Identity 서비스로 옮길 것 전부. 
   oauth/         OAuthLoginFlow(세 제공자 공통 begin/callback), OAuthLoginStateService
   ssafy/ google/ kakao/   제공자별 Controller, Properties, AuthenticationProvider
   web/           AuthCookieService, AuthCookieProperties, IdentityWebConfiguration(설정 바인딩)
+  outbox/        IdentityOutbox(identity_outbox), WalletLinkedRelay(가입 보상 전달), IdentityOutboxProperties
 
 app/.../identity/                      다른 도메인을 조립하는 HTTP 어댑터 (전환 설계 §3.2)
   controller/    UserController(프로필·설정·지갑·공개 프로필), MyProfileAliasController,

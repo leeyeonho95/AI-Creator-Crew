@@ -282,7 +282,7 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | B2 | 이벤트 전달 | outbox → HTTP relay → 수신부 inbox 멱등 처리를 공통으로 쓴다. envelope는 필드·JSON 계약만 공유하고 `shared/common` 공통 record는 두 번째 사용처가 생길 때 만든다 |
 | B3 | 가입 보상 | `POST /internal/v1/rewards/signup` 멱등 계약 유지. 요청 ID는 정규화된 지갑 주소로 정해지고 재호출은 `200 created:false`. Identity는 지갑 연결과 outbox 기록을 같은 트랜잭션으로 한다. **2xx는 Blockchain Service가 요청을 저장했다는 뜻**이라 relay 전달 완료로 처리하되 체인 지급 확정과는 구분한다. **400·409는 무한 재시도하지 않고 별도 오류 상태와 알림**을 둔다. `WalletLinkOrchestrationService`는 Identity 흐름이 고치고 Blockchain 흐름은 건드리지 않는다 |
 | B4 | Gateway·compose | 커밋 7에서 Identity 흐름이 `msa.conf`·`compose.msa.yml`을 고친다. 이미 `legacy_app` 폴백이 있고 서비스 upstream도 임시로 `app`을 가리킨다. 실제로 옮긴 `/api/auth/**`(local 제외)와 `= /api/users/me`만 identity-service로 돌린다. `/api/users/**`, `/api/me/**`, `/api/users/me/works**`는 `app`에 남기고 `/internal/**` 차단은 유지한다. 그 전까지 Blockchain 흐름은 두 파일의 Identity 라우팅을 고치지 않는다 |
-| — | migration | 병합할 때 `app` Flyway 버전 중복을 확인한다. 새 번호는 병합 시점의 양쪽 파일 목록을 보고 정한다 |
+| — | migration | 병합할 때 `app` Flyway 버전 중복을 확인한다. 새 번호는 병합 시점의 양쪽 파일 목록을 보고 정한다. **2026-09-23 현재 dev와 Blockchain 흐름이 V26·V27을 서로 다른 내용으로 쓰고 있다**(dev: `raise_studio_model_prices`, `create_prompt_unlocks` / Blockchain: `make_studio_settle_hash_case_insensitive`, `create_artwork_registration_inbox`). dev 쪽은 적용됐을 수 있어 Blockchain 쪽이 V28·V29로 옮길 것으로 보고, Identity outbox는 V30을 쓴다 |
 | — | 공유 파일 | Blockchain 흐름은 옛 보안 클래스 경로와 `UserRepository` 직접 import를 새로 추가하지 않는다 |
 
 ## 7. Gateway·배포
@@ -313,7 +313,12 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | `JWT_ACCESS_ACCEPT_LEGACY_HS256` | `true` | `false`이면 HS256 Access Token 거절(§5.2 3단계) |
 | `JWT_ACCESS_KEY_ID`, `JWT_ACCESS_PRIVATE_KEY`, `JWT_ACCESS_PUBLIC_KEY` | 없음 | ES256 현재 키. 넣으면 ES256 검증을 시작한다(§5.2 1단계). `app`과 같은 값 |
 | `JWT_ACCESS_PREVIOUS_KEY_ID`, `JWT_ACCESS_PREVIOUS_PUBLIC_KEY` | 없음 | 키 교체 중인 옛 공개키 |
-| 이후 추가 | | `AICC_SERVICE_INTERNAL_KEY`(커밋 6) |
+| `IDENTITY_OUTBOX_WALLET_LINKED_ENABLED` | `false` | 지갑 연결 때 `wallet-linked` 기록. 지갑 연결을 처리하는 모든 실행 파일에 같은 값. `BLOCKCHAIN_ENABLED=true`(로컬 모드)와 함께 켜면 기동하지 않는다 |
+| `IDENTITY_OUTBOX_RELAY_ENABLED` | `false` | 전달 worker. **한 실행 파일에서만** 켠다(전환기에는 identity-service) |
+| `BLOCKCHAIN_SERVICE_BASE_URL`, `AICC_SERVICE_INTERNAL_KEY` | `http://blockchain-service:8084`, 없음 | relay 를 켜면 필수. Blockchain 흐름의 원격 클라이언트와 같은 이름 |
+| `BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT`, `BLOCKCHAIN_SERVICE_READ_TIMEOUT` | `2s`, `10s` | |
+| `IDENTITY_OUTBOX_RELAY_DELAY`, `IDENTITY_OUTBOX_LEASE_DURATION` | `10s`, `30s` | 임대 시간은 연결+응답 timeout 보다 길어야 한다 |
+| `IDENTITY_OUTBOX_RETRY_BASE_DELAY`, `IDENTITY_OUTBOX_RETRY_MAX_DELAY`, `IDENTITY_OUTBOX_BATCH_SIZE` | `10s`, `10m`, `20` | 재시도 간격은 두 배씩 늘어 최대값에서 멈춘다 |
 - health: `/actuator/health`. 내부 포트 8081.
 
 ## 8. 커밋 계획
@@ -330,7 +335,9 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | 4c | `avatars/` 전용 저장소 어댑터로 `ProfileImageUrlProvider` 구현 | identity-service의 `/api/users/me`에 사진 주소 |
 | 5a | Refresh DB 상태 재확인과 세션 폐기(§5.5) | 정지 뒤 갱신 거절, 정상 사용자 갱신 유지 |
 | 5b | ES256 발급·두 형식 검증(§5.2) | 기존 로그인 유지, 새 토큰 ES256 |
-| 6 | 내부 API(§6.1), `wallet-linked` outbox·relay로 가입 보상 이전(400·409는 별도 오류 상태), 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거, 400·409에서 재시도 중단 |
+| 6a | `wallet-linked` outbox·relay로 가입 보상 이전(400·409는 별도 오류 상태) | 보상 요청 재전달·중복 제거, 400·409에서 재시도 중단 |
+| 6b | 지갑 연결 API(`PATCH /api/users/me/wallet`)를 identity 모듈로 이전 | identity-service가 지갑 연결 처리 |
+| — | 내부 API(§6.1)와 `user-created`·`profile-changed` 이벤트 | 첫 외부 호출자·read model이 생길 때(§6.2) |
 | 7 | Gateway `app` upstream·라우트, compose, `Dockerfile.service` | 로컬 스택에서 §7 라우트 확인 |
 
 ### 진행 현황
@@ -344,7 +351,8 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | 4b | 완료 (2026-09-23) | identity-service가 `modules/identity`로 기동한다. Flyway 없음, `ddl-auto=validate`. 보안 설정은 §3.1 경로만 열고 나머지는 막는다. CORS는 Gateway 몫이라 두지 않았다. 사진 주소는 4c 전까지 비어 있었다(4c에서 해소). 임시 Postgres(`app` migration 30개 적용)·Redis로 실제 기동해 가입·조회·닉네임 수정·로그인·갱신·CSRF 거절·로그아웃, OAuth 시작 302, 맡지 않은 경로 차단, Redis 키 형식이 `app`과 같음을 확인했다 |
 | 4c | 완료 (2026-09-23) | `AvatarUrlProvider`가 `users.profile_image` 키를 `app`과 같은 방식(MinIO public 주소, path-style, 10분)으로 서명한다. **`avatars/` 접두사만 서명**하고 다른 키는 사진 없음으로 답한다. 사진 올리기·지우기는 `app`에 남으므로 서명기만 두고 S3 클라이언트는 두지 않았다. 4b의 임시 구현을 지웠다. 임시 MinIO에 사진을 올려 서명 주소로 내려받은 파일이 원본과 같음, `avatars/` 밖 키는 null, 서명 없는 직접 접근은 403임을 확인했다 |
 | 5a | 완료 (2026-09-23) | `TokenRefreshService`가 갱신마다 DB 상태를 본다. 기존 `rotate(String)`은 테스트 호환을 위해 남기고 DB 상태를 받는 `rotate(String, TokenSubject)`를 추가했다. DB에 없는 사용자로 갱신하던 `AuthHttpIntegrationTests` 한 건을 실제 사용자로 바꿨다(이번 수정이 막는 바로 그 경우였다). 정지 뒤 갱신 거절·세션 폐기(정지를 풀어도 옛 토큰 재사용 불가)·역할 변경 반영·삭제 사용자 거절·정상 갱신을 임시 통합 테스트로 확인했고, 사용자 요청으로 `RefreshStatusIntegrationTests`로 정식 추가했다 |
-| 5b | 완료 (2026-09-23) | ES256 발급·검증을 설정 플래그로 넣었다. 기본값은 HS256이라 동작 변경이 없다. `JwtAuthTokenService`의 기존 5인자 생성자는 테스트 호환을 위해 남겼다. 전환 3단계·키 교체·모르는 키 거절·Refresh 자리의 ES256 거절·모순 설정의 기동 중단을 임시 단위 테스트로 확인하고 지웠다. `openssl`로 만든 실제 키로 identity-service를 띄워 발급 헤더(`ES256`, `kid`)와 Refresh의 HS256 유지, 1단계에서 ES256 수용, 3단계에서 HS256 거절(401)·ES256 수용(200)을 확인했다 |
+| 5b | 완료 (2026-09-23) | ES256 발급·검증을 설정 플래그로 넣었다. 기본값은 HS256이라 동작 변경이 없다. `JwtAuthTokenService`의 기존 5인자 생성자는 테스트 호환을 위해 남겼다. 전환 3단계·키 교체·모르는 키 거절·Refresh 자리의 ES256 거절·모순 설정의 기동 중단을 임시 단위 테스트로 확인하고 지웠다. `openssl`로 만든 실제 키로 identity-service를 띄워 발급 헤더(`ES256`, `kid`)와 Refresh의 HS256 유지, 1단계에서 ES256 수용, 3단계에서 HS256 거절(401)·ES256 수용(200)을 확인했다. 검증 테스트는 사용자 요청으로 `AccessTokenEs256TransitionTest`로 정식 추가했다 |
+| 6a | 완료 (2026-09-23) | `identity_outbox`(V30)에 지갑 최초 연결과 같은 트랜잭션으로 `identity.wallet-linked.v1`을 쓰고, `WalletLinkedRelay`가 `/rewards/signup`으로 보낸다. 2xx는 DELIVERED, 400·404·409·422는 FAILED + `IDENTITY_OUTBOX_FAILED` 로그, 나머지(연결 실패·timeout·5xx·401·403·429)는 두 배씩 늘리는 간격으로 재시도한다. 두 플래그 모두 기본 꺼짐이라 동작 변경이 없다. 로컬 블록체인 모드와 outbox를 함께 켜면 기동하지 않는다. 테스트 안에 가짜 Blockchain Service(HTTP 서버)를 띄워 기록·전달·재연결 중복 없음·500 재시도·409 중단·간격 계산·동시 활성화 차단을 임시 테스트로 확인하고 지웠다. `app`·identity 전체 테스트 524개 통과 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때
