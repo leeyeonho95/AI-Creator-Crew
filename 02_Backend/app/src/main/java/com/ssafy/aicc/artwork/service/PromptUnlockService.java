@@ -121,7 +121,7 @@ public class PromptUnlockService implements PromptUnlockLookup {
 	}
 
 	private String walletOf(long userId) {
-		return jdbc.sql("SELECT wallet_address FROM users WHERE id = :id")
+		return jdbc.sql("SELECT wallet_address FROM user_profiles WHERE user_id = :id")
 				.param("id", userId).query(String.class).optional().orElse(null);
 	}
 

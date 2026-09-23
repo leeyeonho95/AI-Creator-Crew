@@ -19,7 +19,7 @@ import com.ssafy.aicc.admin.service.AdminUserQuery;
 class JdbcAdminUserQuery implements AdminUserQuery {
 
 	/** handle 은 V17 이 백필했지만 null 인 행이 남아 있어도 화면이 비지 않게 한다. */
-	private static final String HANDLE = "COALESCE(account.handle, 'u' || account.id)";
+	private static final String HANDLE = "COALESCE(account.handle, 'u' || account.user_id)";
 
 	/**
 	 * 화면에 보이는 상태.
@@ -43,7 +43,7 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 				account.created_at,
 				(SELECT count(*)
 					FROM artworks work
-					WHERE work.creator_id = account.id
+					WHERE work.creator_id = account.user_id
 					AND work.status NOT IN ('UPLOAD_PENDING', 'UPLOAD_EXPIRED')) AS works,
 				vote_stats.total_votes,
 				vote_stats.gold_total,
@@ -65,8 +65,8 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 	 * 되어 조용히 「B 가 정답」으로 흘러가면, 판정이 없는 것이 오답으로 기록된다.
 	 */
 	private static final String FROM = """
-			FROM users account
-			LEFT JOIN user_sanctions sanction ON sanction.user_id = account.id
+			FROM user_profiles account
+			LEFT JOIN user_sanctions sanction ON sanction.user_id = account.user_id
 			LEFT JOIN LATERAL (
 				SELECT count(*) AS total_votes,
 					count(*) FILTER (WHERE vote.gold_standard
@@ -87,7 +87,7 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 				FROM votes vote
 				LEFT JOIN artwork_ratings rating_a ON rating_a.artwork_id = vote.artwork_a_id
 				LEFT JOIN artwork_ratings rating_b ON rating_b.artwork_id = vote.artwork_b_id
-				WHERE vote.voter_id = account.id
+				WHERE vote.voter_id = account.user_id
 			) vote_stats ON true
 			""";
 
@@ -113,7 +113,7 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 		Map<String, Object> params = new HashMap<>();
 		params.put("limit", limit);
 		String sql = SELECT + FROM + where(keyword, filter, params) + """
-				ORDER BY account.created_at DESC, account.id DESC
+				ORDER BY account.created_at DESC, account.user_id DESC
 				LIMIT :limit
 				""";
 		return jdbcClient.sql(sql).params(params).query(MAPPER).list();
@@ -129,7 +129,7 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 				WHERE true
 				AND sanction.status IS NOT NULL
 				AND sanction.status <> 'NORMAL'
-				ORDER BY sanction.decided_at DESC, account.id DESC
+				ORDER BY sanction.decided_at DESC, account.user_id DESC
 				LIMIT :limit
 				""";
 		return jdbcClient.sql(sql).param("limit", limit).query(MAPPER).list();
@@ -144,7 +144,7 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 	 */
 	@Override
 	public Optional<Row> findOne(long userId) {
-		return jdbcClient.sql(SELECT + FROM + "WHERE account.id = :userId\n")
+		return jdbcClient.sql(SELECT + FROM + "WHERE account.user_id = :userId\n")
 				.param("userId", userId)
 				.query(MAPPER)
 				.optional();
@@ -163,8 +163,8 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 			return Optional.empty();
 		}
 		String sql = """
-				SELECT account.id
-				FROM users account
+				SELECT account.user_id
+				FROM user_profiles account
 				WHERE lower(%s) = lower(:handle)
 				""".formatted(HANDLE);
 		return jdbcClient.sql(sql).param("handle", handle.trim()).query(Long.class).optional();
@@ -178,8 +178,8 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 		Map<String, Object> params = new HashMap<>();
 		String sql = """
 				SELECT count(*)
-				FROM users account
-				LEFT JOIN user_sanctions sanction ON sanction.user_id = account.id
+				FROM user_profiles account
+				LEFT JOIN user_sanctions sanction ON sanction.user_id = account.user_id
 				%s
 				""".formatted(where(keyword, filter, params));
 		return jdbcClient.sql(sql).params(params).query(Long.class).single();

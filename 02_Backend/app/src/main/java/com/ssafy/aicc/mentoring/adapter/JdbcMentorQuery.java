@@ -55,45 +55,47 @@ class JdbcMentorQuery implements MentorQuery {
 	 * SQL 을 두 벌로 나누면 한쪽만 고쳐진다.
 	 */
 	private static final String CARDS = """
-			SELECT u.id                                  AS user_id,
+			SELECT u.user_id                                  AS user_id,
 			       u.handle                              AS handle,
 			       u.nickname                            AS nickname,
 			       u.profile_image                       AS profile_image,
 			       u.wallet_address                      AS wallet_address,
-			       COALESCE(u.mentor_price, :defaultPrice)       AS price,
-			       COALESCE(u.mentor_daily_limit, :defaultLimit) AS daily_limit,
+			       COALESCE(ms.price, :defaultPrice)             AS price,
+			       COALESCE(ms.daily_limit, :defaultLimit)       AS daily_limit,
 			       (SELECT count(*) FROM mentoring_threads t
-			         WHERE t.mentor_id = u.id AND t.asked_at >= :since)          AS today_count,
+			         WHERE t.mentor_id = u.user_id AND t.asked_at >= :since)          AS today_count,
 			       (SELECT count(*) FROM mentoring_threads t
-			         WHERE t.mentor_id = u.id
+			         WHERE t.mentor_id = u.user_id
 			           AND t.status IN ('ACCEPTED', 'ANSWERED', 'DECLINED'))     AS responded_count,
 			       (SELECT count(*) FROM mentoring_threads t
-			         WHERE t.mentor_id = u.id AND t.status = 'EXPIRED')          AS ignored_count,
+			         WHERE t.mentor_id = u.user_id AND t.status = 'EXPIRED')          AS ignored_count,
 			       (SELECT count(*) FROM mentoring_threads t
-			         WHERE t.mentor_id = u.id AND t.status = 'ANSWERED')         AS answered_count,
+			         WHERE t.mentor_id = u.user_id AND t.status = 'ANSWERED')         AS answered_count,
 			       (SELECT avg(EXTRACT(EPOCH FROM (
 			                  LEAST(COALESCE(t.responded_at, t.answered_at),
 			                        COALESCE(t.answered_at, t.responded_at)) - t.asked_at)) / 3600.0)
 			          FROM mentoring_threads t
-			         WHERE t.mentor_id = u.id
+			         WHERE t.mentor_id = u.user_id
 			           AND (t.responded_at IS NOT NULL OR t.answered_at IS NOT NULL)) AS response_hours,
 			       (SELECT count(*) FROM votes v
 			          JOIN artworks picked ON picked.id = v.selected_artwork_id
 			          LEFT JOIN artwork_tags pt
 			            ON pt.artwork_id = picked.id AND pt.primary_style = true
-			         WHERE v.voter_id = :viewerId AND picked.creator_id = u.id
+			         WHERE v.voter_id = :viewerId AND picked.creator_id = u.user_id
 			           AND (CAST(:styleTagId AS bigint) IS NULL
 			                OR pt.tag_id = CAST(:styleTagId AS bigint)))  AS picked_by_me
-			  FROM users u
+			  -- 사람은 사용자 읽기 모델, 멘토 설정은 Mentoring 소유 표에서 읽는다(MSA 2b, V35)
+			  FROM user_profiles u
+			  LEFT JOIN mentor_settings ms ON ms.user_id = u.user_id
 			 WHERE u.status = 'ACTIVE'
-			   AND u.id <> :viewerId
-			   AND u.mentor_opted_out = false
+			   AND u.user_id <> :viewerId
+			   AND COALESCE(ms.opted_out, false) = false
 			   AND (u.is_mentor = true OR EXISTS (
 			     SELECT 1
 			       FROM artwork_ratings r
 			       JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
 			       JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
-			      WHERE a.creator_id = u.id AND r.comparison_count >= :minMatches
+			      WHERE a.creator_id = u.user_id AND r.comparison_count >= :minMatches
 			      GROUP BY s.tag_id
 			     HAVING count(*) >= :topWorks))
 			   AND (CAST(:styleTagId AS bigint) IS NULL OR EXISTS (
@@ -101,7 +103,7 @@ class JdbcMentorQuery implements MentorQuery {
 			       FROM artwork_ratings r
 			       JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
 			       JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
-			      WHERE a.creator_id = u.id
+			      WHERE a.creator_id = u.user_id
 			        AND s.tag_id = CAST(:styleTagId AS bigint)
 			        AND r.comparison_count >= :minMatches
 			     HAVING count(*) >= :topWorks))
@@ -218,7 +220,7 @@ class JdbcMentorQuery implements MentorQuery {
 	@Override
 	public Optional<Card> card(long viewerId, long mentorId) {
 		// 프로필은 화풍으로 거르지 않는다. 그 사람이 가르치는 화풍 전부를 보여주는 자리다
-		return jdbcClient.sql(CARDS + " AND u.id = :mentorId")
+		return jdbcClient.sql(CARDS + " AND u.user_id = :mentorId")
 				.param("viewerId", viewerId)
 				.param("styleTagId", null)
 				.param("mentorId", mentorId)

@@ -23,7 +23,7 @@ class JdbcAdminDashboardQuery implements AdminDashboardQuery {
 	 */
 	private static final String SQL = """
 			SELECT
-				(SELECT count(*) FROM users
+				(SELECT count(*) FROM user_profiles
 				  WHERE created_at >= :from) AS signups,
 				(SELECT count(*) FROM artworks
 				  WHERE created_at >= :from

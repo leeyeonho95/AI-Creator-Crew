@@ -61,7 +61,7 @@ class JdbcWorkReportQuery implements WorkReportQuery {
 			  JOIN rating_history orh
 			    ON orh.vote_id = rh.vote_id AND orh.artwork_id <> rh.artwork_id
 			  JOIN artworks opp ON opp.id = orh.artwork_id
-			  JOIN users u ON u.id = opp.creator_id
+			  JOIN user_profiles u ON u.user_id = opp.creator_id
 			 WHERE rh.artwork_id = :artworkId
 			 ORDER BY rh.processing_sequence
 			""";

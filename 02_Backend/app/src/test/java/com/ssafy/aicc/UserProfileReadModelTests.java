@@ -109,6 +109,7 @@ class UserProfileReadModelTests {
 	private ApplicationContext context;
 
 	private long userId;
+	private String seedNickname;
 
 	@BeforeEach
 	void seed() {
@@ -117,8 +118,9 @@ class UserProfileReadModelTests {
 		// 다른 테스트가 남긴 이벤트가 relay 에 섞이지 않게 한다
 		jdbc.sql("UPDATE identity_outbox SET status = 'DELIVERED', delivered_at = now(), next_attempt_at = NULL"
 				+ " WHERE status = 'PENDING'").update();
+		seedNickname = "rm-" + UUID.randomUUID().toString().substring(0, 6);
 		userId = jdbc.sql("INSERT INTO users (nickname, handle) VALUES (:n, :h) RETURNING id")
-				.param("n", "rm-" + UUID.randomUUID().toString().substring(0, 6))
+				.param("n", seedNickname)
 				.param("h", "rm" + UUID.randomUUID().toString().replace("-", "").substring(0, 10))
 				.query(Long.class).single();
 	}
@@ -173,7 +175,8 @@ class UserProfileReadModelTests {
 				.andExpect(status().isBadRequest());
 		receive(envelope("x:1", 1, "모르는종류").replace("identity.profile-changed.v1", "identity.deleted.v1"))
 				.andExpect(status().isBadRequest());
-		assertThat(readModelNickname()).isNull();
+		// 거절된 이벤트는 읽기 모델을 바꾸지 않는다(테스트 DB 는 users 를 비춰 둔 값 그대로)
+		assertThat(readModelNickname()).isEqualTo(seedNickname);
 	}
 
 	/** 받는 쪽이 400 이면 다시 보내도 같다 — FAILED 로 멈춘다. 503 이면 다시 보낸다 */

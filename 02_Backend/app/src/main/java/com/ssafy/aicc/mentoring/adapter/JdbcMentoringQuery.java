@@ -40,8 +40,9 @@ class JdbcMentoringQuery implements MentoringQuery {
 
 	private static final String FROM = """
 			  FROM mentoring_threads t
-			  JOIN users asker  ON asker.id  = t.asker_id
-			  JOIN users mentor ON mentor.id = t.mentor_id
+			  -- 표시용 이름은 사용자 읽기 모델에서 읽는다(MSA 2b, users 를 JOIN 하지 않는다)
+			  JOIN user_profiles asker  ON asker.user_id  = t.asker_id
+			  JOIN user_profiles mentor ON mentor.user_id = t.mentor_id
 			  LEFT JOIN artworks a ON a.id = t.artwork_id
 			""";
 
@@ -57,7 +58,7 @@ class JdbcMentoringQuery implements MentoringQuery {
 			SELECT
 			  (SELECT count(*) FROM mentoring_threads
 			    WHERE mentor_id = :userId AND asked_at >= :since)                       AS today_count,
-			  COALESCE(u.mentor_daily_limit, :defaultLimit)                             AS daily_limit,
+			  COALESCE(ms.daily_limit, :defaultLimit)                                   AS daily_limit,
 			  count(*) FILTER (WHERE t.status IN ('ACCEPTED', 'ANSWERED', 'DECLINED'))  AS responded_count,
 			  count(*) FILTER (WHERE t.status = 'EXPIRED')                              AS ignored_count,
 			  count(*) FILTER (WHERE t.status = 'ANSWERED')                             AS answered_count,
@@ -65,10 +66,11 @@ class JdbcMentoringQuery implements MentoringQuery {
 			        COALESCE(t.responded_at, t.answered_at),
 			        COALESCE(t.answered_at, t.responded_at)) - t.asked_at)) / 3600.0)
 			    FILTER (WHERE t.responded_at IS NOT NULL OR t.answered_at IS NOT NULL)  AS response_hours
-			  FROM users u
-			  LEFT JOIN mentoring_threads t ON t.mentor_id = u.id
-			 WHERE u.id = :userId
-			 GROUP BY u.mentor_daily_limit
+			  FROM user_profiles u
+			  LEFT JOIN mentor_settings ms ON ms.user_id = u.user_id
+			  LEFT JOIN mentoring_threads t ON t.mentor_id = u.user_id
+			 WHERE u.user_id = :userId
+			 GROUP BY ms.daily_limit
 			""";
 
 	private final JdbcClient jdbcClient;

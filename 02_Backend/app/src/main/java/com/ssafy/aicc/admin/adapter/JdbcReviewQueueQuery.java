@@ -25,7 +25,7 @@ class JdbcReviewQueueQuery implements ReviewQueueQuery {
 			       creator.nickname,
 			       -- V17 이 백필했지만 null 인 행이 남아 있어도 화면이 비지 않게 한다.
 			       -- 규칙의 정본은 User.defaultHandle 이다 - 바꾸려면 양쪽을 같이 본다.
-			       COALESCE(creator.handle, 'u' || creator.id) AS creator_handle,
+			       COALESCE(creator.handle, 'u' || creator.user_id) AS creator_handle,
 			       COALESCE(primary_style.tag_id, artwork.declared_style_tag_id) AS style_id,
 			       artwork.origin,
 			       (latest_job.response_payload -> 'moderation' -> 'scores' ->> 'sexual')::numeric
@@ -61,7 +61,7 @@ class JdbcReviewQueueQuery implements ReviewQueueQuery {
 	 */
 	private static final String FROM = """
 			FROM artworks artwork
-			JOIN users creator ON creator.id = artwork.creator_id
+			JOIN user_profiles creator ON creator.user_id = artwork.creator_id
 			LEFT JOIN artwork_tags primary_style
 			       ON primary_style.artwork_id = artwork.id
 			      AND primary_style.primary_style = true

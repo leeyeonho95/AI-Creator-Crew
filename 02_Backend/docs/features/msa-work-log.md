@@ -5,8 +5,8 @@
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
 - 진행 중: 2a 마일스톤 검증 대기(검증 에이전트) / 2b단계 회원 명부 직접 읽기 제거 — 커밋 단위 ①사용자 읽기 모델(V33)·이벤트 전달 ②Identity 밖 `users` JOIN 12파일을 읽기 모델로 ③멘토 설정 소유(D21) — `mentor_*` 를 Mentoring 표로 ④Identity 전용 schema·계정 → 마일스톤
-- 마지막 커밋: 2b ① (`git log -1`)
-- 다음 할 일: 2b ② — admin 3·artwork 3(모듈 2 + PromptUnlockService)·evaluation 3·mentoring 2·report 1 의 `users` 읽기를 `user_profiles` 로. 새 사용자가 이벤트 도착 전 몇 초간 없을 수 있으니 INNER JOIN 은 결과가 사라지지 않게 판단
+- 마지막 커밋: 2b ②③ `users` JOIN 제거 + 멘토 설정 분리 (`git log -1`)
+- 다음 할 일: 2b ④ Identity 전용 schema·계정 → 2b 마일스톤(스택: 닉네임 변경이 gateway 뒤 갤러리·랭킹에 몇 초 뒤 반영되는지, 멘토 설정 저장·조회)
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |

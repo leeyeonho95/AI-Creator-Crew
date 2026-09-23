@@ -19,9 +19,9 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 			SELECT nickname, handle, profile_image, public_profile, rank_visible, prompt_default,
 			       /* 멘토 칸을 보여줄지. **is_mentor 가 아니다** - 그 칸을 켜주는 코드가
 			          없어서 늘 false 였다. 자격은 계산으로 나오고 끄는 것만 저장한다
-			          (V23 mentor_opted_out). 규칙은 창작자 랭킹과 같다.
+			          (mentor_settings.opted_out, V35). 규칙은 창작자 랭킹과 같다.
 			          is_mentor 는 수동 부여로 남긴다 - 자격이 없어도 켜 둔 경우를 존중한다 */
-			       (users.mentor_opted_out = false AND (users.is_mentor = true OR EXISTS (
+			       (COALESCE(ms.opted_out, false) = false AND (users.is_mentor = true OR EXISTS (
 			          SELECT 1
 			            FROM artwork_ratings r
 			            JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
@@ -29,11 +29,13 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 			           WHERE a.creator_id = users.id AND r.comparison_count >= 20
 			           GROUP BY st.tag_id
 			          HAVING count(*) >= 3))) AS is_mentor,
-			       mentor_price, mentor_daily_limit,
+			       ms.price AS mentor_price, ms.daily_limit AS mentor_daily_limit,
 			       notify_mentoring_request, notify_mentoring_answer,
 			       notify_tier_change, notify_weekly_digest
 			  FROM users
-			 WHERE id = :userId
+			  -- 멘토 설정은 Mentoring 소유 표에 있다(V35). 행이 없으면 기본값이다
+			  LEFT JOIN mentor_settings ms ON ms.user_id = users.id
+			 WHERE users.id = :userId
 			""";
 
 	/** 컬럼 이름을 문자열로 조립하지 않는다. 이 표에 있는 것만 SET 절에 들어간다. */
@@ -41,9 +43,6 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 			Map.entry("publicProfile", "public_profile"),
 			Map.entry("rankVisible", "rank_visible"),
 			Map.entry("promptDefault", "prompt_default"),
-			Map.entry("mentorPrice", "mentor_price"),
-			Map.entry("mentorDailyLimit", "mentor_daily_limit"),
-			Map.entry("mentorOptedOut", "mentor_opted_out"),
 			Map.entry("notifyMentoringRequest", "notify_mentoring_request"),
 			Map.entry("notifyMentoringAnswer", "notify_mentoring_answer"),
 			Map.entry("notifyTierChange", "notify_tier_change"),
@@ -89,17 +88,16 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 	 * <p>{@code updated_at} 을 같이 올린다. 안 그러면 설정만 바꾼 사용자가 영영 옛날 사람으로 남는다.
 	 */
 	@Override
+	@Transactional
 	public void update(long userId, Patch patch) {
 		if (patch.isEmpty()) {
 			return;
 		}
+		updateMentorSettings(userId, patch);
 		Map<String, Object> values = new LinkedHashMap<>();
 		put(values, "publicProfile", patch.publicProfile());
 		put(values, "rankVisible", patch.rankVisible());
 		put(values, "promptDefault", patch.promptDefault());
-		put(values, "mentorPrice", patch.mentorPrice());
-		put(values, "mentorDailyLimit", patch.mentorDailyLimit());
-		put(values, "mentorOptedOut", patch.mentorOptedOut());
 		put(values, "notifyMentoringRequest", patch.notifyMentoringRequest());
 		put(values, "notifyMentoringAnswer", patch.notifyMentoringAnswer());
 		put(values, "notifyTierChange", patch.notifyTierChange());
@@ -145,6 +143,29 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 		if (updated == 1) {
 			outbox.appendProfileChanged(userId);
 		}
+	}
+
+	/**
+	 * 멘토 칸은 Mentoring 소유 표에 쓴다(V35). 보낸 칸만 바꾸는 규칙은 users 쪽과 같다 — 행이 없으면 만든다.
+	 */
+	private void updateMentorSettings(long userId, Patch patch) {
+		if (patch.mentorPrice() == null && patch.mentorDailyLimit() == null && patch.mentorOptedOut() == null) {
+			return;
+		}
+		jdbcClient.sql("""
+				INSERT INTO mentor_settings (user_id, price, daily_limit, opted_out)
+				VALUES (:userId, :price, :dailyLimit, COALESCE(:optedOut, false))
+				ON CONFLICT (user_id) DO UPDATE SET
+				    price = COALESCE(:price, mentor_settings.price),
+				    daily_limit = COALESCE(:dailyLimit, mentor_settings.daily_limit),
+				    opted_out = COALESCE(:optedOut, mentor_settings.opted_out),
+				    updated_at = CURRENT_TIMESTAMP
+				""")
+				.param("userId", userId)
+				.param("price", patch.mentorPrice())
+				.param("dailyLimit", patch.mentorDailyLimit())
+				.param("optedOut", patch.mentorOptedOut())
+				.update();
 	}
 
 	private static void put(Map<String, Object> values, String key, Object value) {

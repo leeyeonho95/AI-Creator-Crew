@@ -31,7 +31,9 @@ MSA 설계 문서와 골격은 `refactor/BE/msa-structure`(Blockchain 전환 흐
 | `UserRepository` + `User` 직접 사용 | `admin/service/UserSanctionSync`, `blockchain/WorkRegistrationRequestTransaction` | 계정 정지 쓰기, 지갑 조회 | **이번 단계에서 제거한다**(§8 커밋 3). 상위 설계 2단계 완료 조건이다 |
 | SQL로 `users` JOIN | 아래 표 | 표시용 창작자·멘토 정보 | 소비 서비스의 read model(§6.2 이벤트). 각 서비스 추출 단계에서 한다 |
 
-`users`를 JOIN하는 파일과 읽는 컬럼:
+**(MSA 2b단계, 2026-09-23 해소)** 아래 파일들은 이제 `users` 대신 사용자 읽기 모델 `user_profiles`(V33)을 읽는다. 멘토 설정(`mentor_price`·`mentor_daily_limit`·`mentor_opted_out`)은 Mentoring 소유 `mentor_settings`(V35)로 옮겼다(D21, 결정 기록 #10). `users` 를 읽는 SQL 은 Identity 코드(`modules/identity`, `app/.../identity/adapter`)에만 남는다.
+
+당시 `users`를 JOIN하던 파일과 읽던 컬럼:
 
 | 파일 | 읽는 컬럼 |
 | --- | --- |
@@ -399,7 +401,7 @@ Blockchain 전환 흐름 쪽 번호를 바꿔야 한다. 이 브랜치에서는 
 | ID | 항목 | 제안 |
 | --- | --- | --- |
 | D20 | Identity 전환기 DB 공유와 분리 시점 | §4 — 공유 + 테이블 권한, 분리는 §4.4 조건 충족 뒤 |
-| D21 | 멘토 컬럼(`is_mentor`, `mentor_*`) 소유권 | Mentoring 소유, 자격 판정 입력은 Evaluation 이벤트. 상위 설계 §10의 Mentoring 소유권 결정과 같이 정한다 |
+| D21 | 멘토 컬럼(`is_mentor`, `mentor_*`) 소유권 | **추천안으로 결정(MSA 2b단계, 결정 기록 #10)**: `mentor_*` 는 Mentoring 소유 `mentor_settings`(V35). `is_mentor`(수동 부여 표시)는 공개 프로필 필드라 Identity 에 남긴다 |
 | D22 | 서비스 간 이벤트 전달 방식 | **결정(2026-09-23)**: outbox → HTTP relay → inbox를 공통으로 쓴다. envelope는 JSON 계약만 공유(§6.3 B2) |
 
 ## 12. 관련 문서

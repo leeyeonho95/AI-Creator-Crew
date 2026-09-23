@@ -107,7 +107,7 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			       r.rank,
 			       r.total
 			FROM ranked r
-			JOIN users u ON u.id = r.creator_id
+			JOIN user_profiles u ON u.user_id = r.creator_id
 			LEFT JOIN top_public t ON t.creator_id = r.creator_id
 			WHERE (
 			        CAST(:cursorScore AS bigint) IS NULL

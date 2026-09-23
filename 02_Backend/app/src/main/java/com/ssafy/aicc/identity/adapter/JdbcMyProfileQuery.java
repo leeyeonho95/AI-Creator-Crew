@@ -132,9 +132,11 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 	/** 사람 자체의 값. 활동 중인 계정만 본다 - 정지·탈퇴한 사람의 프로필을 내보내지 않는다. */
 	private static final String CARD = """
 			SELECT handle, nickname, profile_image, public_profile,
-			       is_mentor, mentor_price, created_at
+			       is_mentor, ms.price AS mentor_price, created_at
 			  FROM users
-			 WHERE id = :userId
+			  -- 멘토 가격은 Mentoring 소유 표에 있다(V35)
+			  LEFT JOIN mentor_settings ms ON ms.user_id = users.id
+			 WHERE users.id = :userId
 			   AND status = 'ACTIVE'
 			""";
 

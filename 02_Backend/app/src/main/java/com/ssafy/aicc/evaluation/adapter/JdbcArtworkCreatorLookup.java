@@ -32,7 +32,7 @@ class JdbcArtworkCreatorLookup implements ArtworkCreatorLookup {
 			       u.profile_image,
 			       (a.status = 'ACTIVE' AND a.hidden = false) AS displayable
 			  FROM artworks a
-			  JOIN users u ON u.id = a.creator_id
+			  JOIN user_profiles u ON u.user_id = a.creator_id
 			 WHERE a.id IN (:ids)
 			""";
 

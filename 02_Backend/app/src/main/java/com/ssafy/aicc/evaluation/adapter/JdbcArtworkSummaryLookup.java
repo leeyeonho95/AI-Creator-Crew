@@ -33,7 +33,7 @@ public class JdbcArtworkSummaryLookup implements ArtworkSummaryLookup {
 			       u.nickname,
 			       u.is_mentor
 			FROM artworks a
-			JOIN users u ON u.id = a.creator_id
+			JOIN user_profiles u ON u.user_id = a.creator_id
 			JOIN artwork_tags primary_style
 			  ON primary_style.artwork_id = a.id
 			 AND primary_style.primary_style = true
