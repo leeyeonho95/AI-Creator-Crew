@@ -21,9 +21,6 @@ import com.ssafy.aicc.artwork.repository.AiAnalysisJobRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkTagRepository;
 import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
-import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
-import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
-import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
 import com.ssafy.aicc.blockchain.remote.WorkRegistrationRequest;
 import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.identity.repository.UserRepository;
@@ -34,7 +31,6 @@ public class WorkRegistrationRequestTransaction {
 	private final AiAnalysisJobRepository analysisJobs;
 	private final ArtworkTagRepository artworkTags;
 	private final UserRepository users;
-	private final WorkRegistrationService registrations;
 	private final ArtworkReviewDecisionRepository reviewDecisions;
 
 	public WorkRegistrationRequestTransaction(
@@ -42,14 +38,12 @@ public class WorkRegistrationRequestTransaction {
 			AiAnalysisJobRepository analysisJobs,
 			ArtworkTagRepository artworkTags,
 			UserRepository users,
-			WorkRegistrationService registrations,
 			ArtworkReviewDecisionRepository reviewDecisions
 	) {
 		this.artworks = artworks;
 		this.analysisJobs = analysisJobs;
 		this.artworkTags = artworkTags;
 		this.users = users;
-		this.registrations = registrations;
 		this.reviewDecisions = reviewDecisions;
 	}
 
@@ -59,15 +53,8 @@ public class WorkRegistrationRequestTransaction {
 	}
 
 	@Transactional
-	public Optional<WorkRegistrationResult> createRequest(PreparedArtworkProvenance provenance) {
-		return request(provenance).map(payload -> registrations.request(new WorkRegistrationCommand(
-				payload.artworkId(), payload.styleId(), payload.contentHash(), payload.metadataHash(),
-				payload.origin(), payload.creatorAddress(), payload.metadataUri())));
-	}
-
-	@Transactional
-	public Optional<WorkRegistrationRequest> prepareRemoteRequest(PreparedArtworkProvenance provenance) {
-		// Return an immutable snapshot; the caller sends it after this transaction commits.
+	public Optional<WorkRegistrationRequest> prepareRequestSnapshot(PreparedArtworkProvenance provenance) {
+		// Return an immutable snapshot; remote callers send it after this transaction commits.
 		return request(provenance);
 	}
 
