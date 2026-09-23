@@ -77,7 +77,8 @@ public class SecurityConfig {
 					.csrfTokenRepository(CsrfCookieRepositories.create(csrfProperties))
 					.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
 					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed", "/internal/v1/users/*/status",
-							"/internal/v1/identity-events"))
+							"/internal/v1/identity-events", "/internal/v1/artworks/summaries:batch-get",
+							"/internal/v1/artworks/generated"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -110,6 +111,10 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/status").permitAll()
 						// Identity 이벤트 수신부(사용자 읽기 모델). 컨트롤러가 키를 본다
 						.requestMatchers(HttpMethod.POST, "/internal/v1/identity-events").permitAll()
+						// Artwork 내부 API(요약·생성물 등록, MSA 3a). 컨트롤러가 키를 본다
+						.requestMatchers(HttpMethod.GET, "/internal/v1/artworks/*/summary").permitAll()
+						.requestMatchers(HttpMethod.POST, "/internal/v1/artworks/summaries:batch-get",
+								"/internal/v1/artworks/generated").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()

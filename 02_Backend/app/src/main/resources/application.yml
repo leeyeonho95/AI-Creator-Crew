@@ -78,6 +78,12 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  # Artwork 내부 API(요약·생성물 등록, MSA 3a). 전환기에는 app 이 답한다. 3b 에서 artwork-service 로 옮기면 여기서 끈다.
+  # 키가 비어 있으면 모든 요청을 거절한다(기동은 막지 않는다).
+  artwork:
+    internal-api:
+      enabled: ${ARTWORK_INTERNAL_API_ENABLED:true}
+      key: ${AICC_SERVICE_INTERNAL_KEY:}
   work-confirmation:
     receiver:
       enabled: ${WORK_CONFIRMATION_RECEIVER_ENABLED:false}

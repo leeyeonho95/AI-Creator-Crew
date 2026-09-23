@@ -4,9 +4,9 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 진행 중: 2b 마일스톤 검증(검증 에이전트) / 2b② 검증 🔴 2건 수정 커밋 / 3a 작품 이벤트·내부 API 착수(`V37__create_artwork_outbox.sql`·`ArtworkEvents` 초안은 커밋 전)
-- 마지막 커밋: 2b② 검증 🔴 수정 (`git log -1`)
-- 다음 할 일: 2b 마일스톤 결과 반영 → 푸시 → 3a ① `artwork.*` 이벤트(상태 변경과 같은 트랜잭션, 받는 쪽은 4단계 Evaluation 후보 읽기 모델) ② 요약(단건·배치)·생성물 등록 내부 API
+- 진행 중: 3a Artwork 이벤트·내부 API — ① 작품 이벤트(V37 커밋 시점 트리거) ② 요약 단건·배치·생성물 등록 내부 API → 검증 → 3a 마일스톤
+- 마지막 커밋: 3a ② (`git log -1`). 2b 까지 푸시함(`93ce0ed`)
+- 다음 할 일: 3a 커밋 검증 → 3a 마일스톤(스택: 작품 공개·숨김이 outbox 에 한 건씩, 내부 API 키·경로 변형) → 3b artwork-service 가 업로드~AI~공개를 자기 schema 로
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -34,6 +34,9 @@
 | 2026-09-23 | 2b ② 🔴 수정 | `6e47ba2` | 재검증 **진행 가능** — 변이 2종(반영 끔·행 안 닫음)을 새 테스트가 모두 잡음, relay 켠 실행에서 로컬 반영 뒤 HTTP 재전달 `applied:false`·결과 동일. 🟡 문서 조립 표·거절 시 무로그 → 다음 커밋에서 정정 | ⓐ `LocalProfileEventSink` 로 같은 트랜잭션 반영, relay 꺼짐이면 outbox DELIVERED ⓑ `MentorSettingsStore` 포트. 트리거 없이 도는 `UserProfileLocalProjectionTests` 2건 추가. 🟡 수신부 길이 검사·키 먼저 확인·옛 버전 `applied:false`·프로필 relay 설정 검사도 반영. 설정 화면 멘토 자격 20경기 → `RANK_ELIGIBLE_FROM`(10)으로 멘토 찾기와 맞춤 |
 | 2026-09-23 | 2b ③ Identity schema·FK 끊기 | `a4bb53e` | 마일스톤에서 함께 검증 |
 | 2026-09-23 | 2b 마일스톤 | `b55a61c..8b66771` | **진행 가능.** Identity 밖 `users`·`auth_identities`·`identity_outbox` SQL·Repository import 0. gateway 로 바꾼 닉네임이 약 10초 뒤 갤러리·상세·랭킹·멘토 목록에 반영, app 중단 중 변경은 재시작 뒤 5번째 시도에 DELIVERED. `aicc_identity` 전용 계정은 public 표 조회·표 생성·DELETE 가 모두 거절되고 그 계정으로 가입·로그인·내부 API 42건 정상. 경로 89/89, 가입·투표 보상 CONFIRMED. 🟠 app 단독에서 새 사용자 행 부재(= 2b② 🔴 ⓐ, 수정 커밋에서 해결), 🟡 Identity 문서 옛 문장·⚪ yml 주석 → 정정 |
+| 2026-09-23 | 2b 전체 테스트 | `93ce0ed` | 716건 통과 (app 543, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 6), `verifyServiceBoundaries` 통과 → 작업 브랜치 푸시 |
+| 2026-09-23 | 3a ① 작품 이벤트 | `cfe9db2` | 관련 테스트 7건(공개 전 무음, 공개 스냅샷, 한 트랜잭션 한 건, JPA 경로, 프롬프트·해시태그, 철회·삭제, 동시 변경 번호) |
+| 2026-09-23 | 3a ② 작품 내부 API | (이 커밋) | 관련 테스트: 내부 API 5건, Studio 12개 클래스, `modules:artwork` |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
