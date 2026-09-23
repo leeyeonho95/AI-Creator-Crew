@@ -41,6 +41,36 @@ class DatabaseMigrationTests {
 		assertThat(nicknameMigrationCount).isOne();
 	}
 
+	/**
+	 * V38: Artwork 소유 표·함수가 artwork schema 에 있고, 다른 schema 에서 거기로 걸린 FK 가 없다. 이벤트 함수는
+	 * 세션 검색 경로와 상관없이 artwork 를 본다.
+	 */
+	@Test
+	void keepsArtworkTablesInTheirOwnSchemaWithoutForeignKeysFromOutside() {
+		java.util.List<String> misplaced = jdbcClient.sql("""
+				SELECT table_name FROM information_schema.tables
+				WHERE table_name IN ('artworks', 'artwork_generation_metadata', 'tags', 'artwork_tags', 'ai_analysis_jobs',
+				                     'ai_analysis_job_tags', 'artwork_registration_inbox', 'artwork_outbox',
+				                     'artwork_event_state', 'creator_profiles', 'creator_event_inbox')
+				  AND table_schema <> 'artwork'
+				""").query(String.class).list();
+		assertThat(misplaced).isEmpty();
+
+		Integer foreignKeys = jdbcClient.sql("""
+				SELECT count(*) FROM pg_constraint c JOIN pg_class target ON target.oid = c.confrelid
+				WHERE c.contype = 'f' AND target.relnamespace = 'artwork'::regnamespace
+				  AND c.connamespace <> 'artwork'::regnamespace
+				""").query(Integer.class).single();
+		assertThat(foreignKeys).isZero();
+
+		java.util.List<String> functions = jdbcClient.sql("""
+				SELECT p.proname || ':' || array_to_string(p.proconfig, ',') FROM pg_proc p
+				WHERE p.proname LIKE 'artwork_event_%' ORDER BY p.proname
+				""").query(String.class).list();
+		assertThat(functions).hasSize(4)
+				.allSatisfy(function -> assertThat(function).endsWith(":search_path=artwork, pg_catalog"));
+	}
+
 	@Test
 	void createsUserWithDatabaseDefaults() {
 		Long userId = createUser("aicc-user");

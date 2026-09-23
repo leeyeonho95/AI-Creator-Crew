@@ -17,7 +17,7 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "ai_analysis_job_tags")
+@Table(name = "ai_analysis_job_tags", schema = "artwork")
 public class AiAnalysisJobTag {
 
 	@EmbeddedId

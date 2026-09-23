@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 
+import com.ssafy.aicc.common.identity.LocalIdentityEventSink;
 import com.ssafy.aicc.common.trace.TraceIdContext;
 
 /**
@@ -31,18 +32,18 @@ public class IdentityOutbox {
 
 	private final JdbcClient jdbc;
 	private final ObjectMapper objectMapper;
-	private final ObjectProvider<LocalProfileEventSink> localSink;
+	private final ObjectProvider<LocalIdentityEventSink> localSinks;
 	private final IdentityOutboxProperties properties;
 
 	IdentityOutbox(
 			JdbcClient jdbc,
 			ObjectMapper objectMapper,
-			ObjectProvider<LocalProfileEventSink> localSink,
+			ObjectProvider<LocalIdentityEventSink> localSinks,
 			IdentityOutboxProperties properties
 	) {
 		this.jdbc = jdbc;
 		this.objectMapper = objectMapper;
-		this.localSink = localSink;
+		this.localSinks = localSinks;
 		this.properties = properties;
 	}
 
@@ -91,8 +92,8 @@ public class IdentityOutbox {
 	}
 
 	/**
-	 * 같은 프로세스에 읽기 모델이 있으면({@link LocalProfileEventSink}) 같은 트랜잭션에서 바로 반영한다. 이때
-	 * 프로필 relay 가 꺼져 있으면 받을 곳이 그 읽기 모델뿐이므로 outbox 행을 DELIVERED 로 닫는다 — 안 그러면
+	 * 같은 프로세스에 읽기 모델이 있으면({@link LocalIdentityEventSink}, 여럿이면 모두) 같은 트랜잭션에서 바로
+	 * 반영한다. 이때 프로필 relay 가 꺼져 있으면 받을 곳이 그 읽기 모델들뿐이므로 outbox 행을 DELIVERED 로 닫는다 — 안 그러면
 	 * app 단독 배포에서 PENDING 이 끝없이 쌓인다. relay 가 켜져 있으면 행을 그대로 두고 relay 도 보낸다(받는
 	 * 쪽이 eventId 로 거른다).
 	 */
@@ -121,14 +122,21 @@ public class IdentityOutbox {
 				.param("payload", payload)
 				.param("occurredAt", OffsetDateTime.now(ZoneOffset.UTC))
 				.update();
-		LocalProfileEventSink sink = localSink.getIfAvailable();
-		if (sink == null) {
+		List<LocalIdentityEventSink> sinks = localSinks.orderedStream().toList();
+		if (sinks.isEmpty()) {
 			return;
 		}
-		if (!sink.accept(eventId, eventType, payload)) {
-			// Identity 가 만든 스냅샷을 읽기 모델이 거절했다 — 열 크기·상태 값이 두 쪽에서 어긋났다는 뜻이다.
-			// 행은 PENDING 으로 남긴다. 원인을 고친 뒤 relay 를 켜면 다시 나간다
-			log.warn("사용자 읽기 모델이 프로필 스냅샷을 거절했다 eventId={}", eventId);
+		boolean allAccepted = true;
+		for (LocalIdentityEventSink sink : sinks) {
+			if (!sink.accept(eventId, eventType, payload)) {
+				// Identity 가 만든 스냅샷을 읽기 모델이 거절했다 — 열 크기·상태 값이 두 쪽에서 어긋났다는 뜻이다.
+				// 행은 PENDING 으로 남긴다. 원인을 고친 뒤 relay 를 켜면 다시 나간다
+				log.warn("사용자 읽기 모델이 프로필 스냅샷을 거절했다 eventId={}, sink={}", eventId,
+						sink.getClass().getSimpleName());
+				allAccepted = false;
+			}
+		}
+		if (!allAccepted) {
 			return;
 		}
 		if (!properties.profileRelayEnabled()) {

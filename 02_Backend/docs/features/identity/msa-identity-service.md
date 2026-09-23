@@ -278,7 +278,7 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 - **전달 방식:** Blockchain 전환 흐름의 작품 등록 확정 전달과 같은 방식(outbox → HTTP relay → 수신부 inbox 중복 제거)을 따른다. 합의됨(§6.3 B2).
 - **envelope는 JSON 계약만 공유한다.** `shared/common`에 범용 Java record를 지금 만들지 않는다. Identity 이벤트에 필요한 타입을 먼저 만들고, 두 번째 서비스가 재사용할 때 공통화한다(§6.3 B2).
 - **첫 소비자는 가입 보상이다.** 지금은 지갑 연결 직후 동기 HTTP로 보상을 요청하고, 실패하면 로그만 남겨 보상이 영구히 사라질 수 있다. `wallet-linked`를 outbox로 남기면 전달이 보장되고, 보상 요청 ID(`reward:accrued:<wallet>`)가 결정적이라 재전달해도 안전하다. 수신부는 기존 `POST /internal/v1/rewards/signup`이다(§6.3 B3).
-- **받는 쪽:** `user-created`·`profile-changed` 는 MSA 2a단계부터 기록하고, 2b단계부터 `ProfileEventRelay` 가 `app` 의 사용자 읽기 모델(`user_profiles`, `POST /internal/v1/identity-events`)로 보낸다. Identity 가 app 안에서 도는 단독 배포에서는 `LocalProfileEventSink` 로 기록 트랜잭션 안에서 바로 반영하고, 프로필 relay 가 꺼져 있으면 outbox 행을 DELIVERED 로 닫는다(`msa-assumed-decisions.md` #9).
+- **받는 쪽:** `user-created`·`profile-changed` 는 MSA 2a단계부터 기록하고, 2b단계부터 `ProfileEventRelay` 가 `app` 의 사용자 읽기 모델(`user_profiles`, `POST /internal/v1/identity-events`)로 보낸다. Identity 가 app 안에서 도는 단독 배포에서는 `LocalIdentityEventSink`(shared/common, 읽기 모델마다 하나 — app `user_profiles`, Artwork `creator_profiles`)로 기록 트랜잭션 안에서 바로 반영하고, 프로필 relay 가 꺼져 있으면 outbox 행을 DELIVERED 로 닫는다(`msa-assumed-decisions.md` #9).
 
 ### 6.3 Blockchain 전환 흐름과의 합의 (2026-09-23)
 

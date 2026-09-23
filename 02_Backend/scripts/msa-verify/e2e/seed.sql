@@ -1,12 +1,17 @@
 -- 원격 모드 스택 검증용 합성 데이터 (로컬 전용).
 \set ON_ERROR_STOP on
 BEGIN;
+-- 작품 표는 artwork schema 에 있다(V38). app 과 같은 검색 경로로 이름만 쓴다
+SET LOCAL search_path = public, identity, artwork;
 -- 창작자(지갑 있음)·요청자
 -- Identity 표는 identity schema 에 있다(V36). SQL 로 넣은 사용자는 이벤트가 없으니 읽기 모델에도 직접 넣는다
 INSERT INTO identity.users (nickname, wallet_address) VALUES ('e2e-creator', '0xc0000000000000000000000000000000000000c1');
 INSERT INTO identity.users (nickname, wallet_address) VALUES ('e2e-asker', '0xa0000000000000000000000000000000000000a1');
 INSERT INTO user_profiles (user_id, nickname, handle, profile_image, status, is_mentor, wallet_address, version, created_at)
 SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, profile_version, created_at
+  FROM identity.users WHERE nickname IN ('e2e-creator', 'e2e-asker');
+INSERT INTO artwork.creator_profiles (user_id, nickname, profile_image, status, is_mentor, version)
+SELECT id, nickname, profile_image, status, is_mentor, profile_version
   FROM identity.users WHERE nickname IN ('e2e-creator', 'e2e-asker');
 
 -- 투표 후보: 창작자의 ACTIVE 작품 4개, 첫 STYLE 태그

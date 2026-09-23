@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-import com.ssafy.aicc.identity.outbox.LocalProfileEventSink;
+import com.ssafy.aicc.common.identity.LocalIdentityEventSink;
 
 /**
  * Identity 이벤트를 {@code user_profiles} 읽기 모델에 반영한다(V33).
@@ -21,10 +21,10 @@ import com.ssafy.aicc.identity.outbox.LocalProfileEventSink;
  * 와도 결과가 같다.
  *
  * <p>두 길로 받는다. identity-service 가 따로 돌면 HTTP 수신부({@code IdentityEventInboxController})로,
- * Identity 가 같은 app 안에서 돌면 {@link LocalProfileEventSink} 로 기록 트랜잭션 안에서 바로 받는다.
+ * Identity 가 같은 app 안에서 돌면 {@link LocalIdentityEventSink} 로 기록 트랜잭션 안에서 바로 받는다.
  */
 @Component
-class UserProfileProjection implements LocalProfileEventSink {
+class UserProfileProjection implements LocalIdentityEventSink {
 
 	static final Set<String> EVENT_TYPES = Set.of("identity.user-created.v1", "identity.profile-changed.v1");
 	private static final Set<String> STATUSES = Set.of("ACTIVE", "SUSPENDED", "WITHDRAWN");
