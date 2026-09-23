@@ -23,14 +23,14 @@ class RemoteMentoringReleaseReconciler {
 
 	private final MentoringThreadRepository threads;
 	private final BlockchainRemoteClient blockchain;
-	private final RemoteMentoringSettlementTransaction settlements;
+	private final MentoringSettlementTransaction settlements;
 	private final int batchSize;
 	private long cursor;
 
 	RemoteMentoringReleaseReconciler(
 			MentoringThreadRepository threads,
 			BlockchainRemoteClient blockchain,
-			RemoteMentoringSettlementTransaction settlements,
+			MentoringSettlementTransaction settlements,
 			@Value("${aicc.blockchain.mentoring-release.reconciliation-batch-size:20}") int batchSize
 	) {
 		if (batchSize <= 0) throw new IllegalArgumentException("mentoring release batch size must be positive");
