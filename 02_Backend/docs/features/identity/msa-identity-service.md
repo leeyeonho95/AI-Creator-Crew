@@ -276,6 +276,7 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | --- | --- | --- |
 | 1 | 완료 (2026-09-23) | |
 | 2 | 완료 (2026-09-23) | `shared/common`의 보안 부품은 Security 의존성이 `compileOnly`다. 쓰는 서비스가 직접 선언한다. 빈 골격 서비스는 Security 없이 그대로 뜬다(health 200 확인) |
+| 3 | 완료 (2026-09-23) | 계정 상태 변경은 `UserStatusService`, 상태와 무관한 조회는 `CurrentUserQueryService.findUser`. Identity 밖에서 `identity.domain`·`identity.repository` import 0건. 두 호출처에 기존 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때

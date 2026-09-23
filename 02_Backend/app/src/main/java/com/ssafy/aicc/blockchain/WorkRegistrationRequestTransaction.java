@@ -24,15 +24,15 @@ import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
-import com.ssafy.aicc.identity.domain.User;
-import com.ssafy.aicc.identity.repository.UserRepository;
+import com.ssafy.aicc.identity.application.CurrentUserQueryService;
+import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 @Component
 public class WorkRegistrationRequestTransaction {
 	private final ArtworkRepository artworks;
 	private final AiAnalysisJobRepository analysisJobs;
 	private final ArtworkTagRepository artworkTags;
-	private final UserRepository users;
+	private final CurrentUserQueryService users;
 	private final WorkRegistrationService registrations;
 	private final ArtworkReviewDecisionRepository reviewDecisions;
 
@@ -40,7 +40,7 @@ public class WorkRegistrationRequestTransaction {
 			ArtworkRepository artworks,
 			AiAnalysisJobRepository analysisJobs,
 			ArtworkTagRepository artworkTags,
-			UserRepository users,
+			CurrentUserQueryService users,
 			WorkRegistrationService registrations,
 			ArtworkReviewDecisionRepository reviewDecisions
 	) {
@@ -107,11 +107,14 @@ public class WorkRegistrationRequestTransaction {
 		if (styleId > 255) {
 			throw new IllegalStateException("AI primary style id exceeds WorkRegistry uint8 range");
 		}
-		User creator = users.findById(artwork.getCreatorId()).orElse(null);
-		if (creator == null || creator.getWalletAddress() == null || creator.getWalletAddress().isBlank()) {
+		// 창작자의 계정 상태는 보지 않는다. 지갑만 본다.
+		String walletAddress = users.findUser(artwork.getCreatorId())
+				.map(CurrentUserResult::walletAddress)
+				.orElse(null);
+		if (walletAddress == null || walletAddress.isBlank()) {
 			return Optional.empty();
 		}
-		return Optional.of(new RegistrationCandidate((int) styleId, creator.getWalletAddress()));
+		return Optional.of(new RegistrationCandidate((int) styleId, walletAddress));
 	}
 
 	/**
