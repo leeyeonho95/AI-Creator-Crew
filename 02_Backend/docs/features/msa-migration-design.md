@@ -387,6 +387,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - Blockchain 원격 클라이언트는 명령·조회·영수증 API의 연결 실패 및 필수 응답 누락을 503으로 취급한다. 멱등 명령의 409는 기존 충돌로, 400은 요청 검증 오류로 전달하고, 존재하지 않는 요청·작품 등록의 404만 조회 결과 없음으로 해석한다. 원격 명령 timeout은 이미 Blockchain Service에 저장됐을 수 있으므로 새로운 업무 ID나 다른 payload로 자동 재요청하지 않는다.
 - 작품 등록 원격 요청은 `app` 소유 `WorkRegistrationRequest` 스냅샷으로 전송한다. 로컬 등록 경로에서만 Blockchain module의 `WorkRegistrationCommand`로 변환하며, 원격 HTTP 클라이언트는 해당 module의 명령 타입에 의존하지 않는다. 다만 로컬 호환 경로와 다른 연동 때문에 `app`의 Blockchain module 의존성은 아직 남아 있다.
 - 작품 등록 후보 판정과 요청 스냅샷 준비는 Blockchain module을 모르는 `WorkRegistrationRequestTransaction`이 맡는다. 로컬 등록에서만 `LocalWorkRegistrationRequestService`가 같은 DB 트랜잭션으로 후보 잠금과 Blockchain 요청 저장을 묶고, 원격 등록은 스냅샷 준비 트랜잭션이 끝난 뒤 HTTP를 호출한다.
+- `GET /api/works/{workId}/provenance`의 등록 상태 조회는 `WorkRegistrationStatusReader`로 분리한다. 원격 모드에서는 Blockchain Service 내부 HTTP 조회만 사용하고, 로컬 모드에서만 기존 Blockchain module 상태 서비스를 주입한다. 응답 계약은 유지한다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 
