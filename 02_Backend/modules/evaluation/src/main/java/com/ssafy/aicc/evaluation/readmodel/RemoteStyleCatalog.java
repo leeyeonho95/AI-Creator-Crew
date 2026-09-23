@@ -157,10 +157,11 @@ public class RemoteStyleCatalog implements StyleCatalog {
 		} catch (RuntimeException unavailable) {
 			nextAttemptAt = clock.instant().plus(RETRY_AFTER_FAILURE);
 			if (held != null) {
-				log.warn("화풍 목록을 새로 받지 못해 {} 에 받은 목록을 쓴다 reason={}", held.fetchedAt(),
-						unavailable.getClass().getSimpleName());
+				log.warn("화풍 목록을 새로 받지 못해 {} 에 받은 목록을 쓴다 reason={}: {}", held.fetchedAt(),
+						unavailable.getClass().getSimpleName(), unavailable.getMessage());
 			} else {
-				log.warn("화풍 목록을 받지 못했다 reason={}", unavailable.getClass().getSimpleName());
+				log.warn("화풍 목록을 받지 못했다 reason={}: {}", unavailable.getClass().getSimpleName(),
+						unavailable.getMessage());
 			}
 			throw unavailable;
 		} finally {

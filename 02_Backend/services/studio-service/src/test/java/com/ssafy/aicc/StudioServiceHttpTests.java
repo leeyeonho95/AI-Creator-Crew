@@ -231,6 +231,20 @@ class StudioServiceHttpTests {
 				.andExpect(jsonPath("$.data.status").value("CONFIRMED"));
 		assertThat(jdbc.sql("SELECT settle_tx_hash FROM studio_generate_jobs WHERE request_id = CAST(:id AS uuid)")
 				.param("id", jobId).query(String.class).single()).isEqualTo("0x" + "12".repeat(32));
+
+		// 토큰 내역의 Studio 몫. 키 없이는 거절한다
+		int hold = jdbc.sql("SELECT hold_amount FROM studio_generate_jobs WHERE request_id = CAST(:id AS uuid)")
+				.param("id", jobId).query(Integer.class).single();
+		mockMvc.perform(get("/internal/v1/users/{id}/studio-wallet-entries", userId).header("X-Internal-Api-Key", KEY))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.entries[0].reason").value("STUDIO_GENERATE"))
+				.andExpect(jsonPath("$.data.entries[0].amount").value(-hold))
+				.andExpect(jsonPath("$.data.entries[0].txHash").value("0x" + "12".repeat(32)))
+				.andExpect(jsonPath("$.data.spent").value(hold));
+		mockMvc.perform(get("/internal/v1/users/{id}/studio-wallet-entries", userId))
+				.andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/internal/v1/users/{id}/studio-wallet-entries", userId).header("X-Internal-Api-Key", "x"))
+				.andExpect(status().isUnauthorized());
 	}
 
 	/** 이 서비스 몫이 아닌 경로(작품·분류·출품·내부 API)는 답하지 않는다 */

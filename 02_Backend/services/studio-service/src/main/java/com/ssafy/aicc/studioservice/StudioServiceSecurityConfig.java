@@ -26,7 +26,7 @@ import com.ssafy.aicc.common.security.SpaCsrfTokenRequestHandler;
  *
  * <p>이 서비스가 맡은 경로만 연다 — 생성 모델·생성 요청·진행 폴링·만든 그림 목록·소각 정산, 코칭, 토큰 잔액. 모두
  * 로그인이 필요하다(app 의 {@code /api/**} 규칙과 같다). 출품 전 분류·생성물 분류·출품은 Artwork 가 답하고(결정 #28)
- * Gateway 가 artwork-service 로 보낸다. 받는 내부 API 는 없다.
+ * Gateway 가 artwork-service 로 보낸다. 받는 내부 API 는 토큰 내역의 Studio 몫 하나다.
  *
  * <p>CORS 는 설정하지 않는다. 상위 설계 §5 대로 Gateway 가 단일 Origin 과 CORS 를 맡는다.
  */
@@ -78,6 +78,8 @@ class StudioServiceSecurityConfig {
 				.addFilterBefore(accessTokenFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+						// 토큰 내역의 Studio 몫. 키는 컨트롤러 메서드 안에서 본다
+						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/studio-wallet-entries").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers(HttpMethod.GET, "/api/studio/models", "/api/studio/creations",
 								"/api/studio/jobs/*", "/api/tokens/balance", "/api/coach/taxonomy").authenticated()

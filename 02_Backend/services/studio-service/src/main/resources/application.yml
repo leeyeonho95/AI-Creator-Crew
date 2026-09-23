@@ -60,6 +60,10 @@ aicc:
     result-retry:
       enabled: ${STUDIO_RESULT_RETRY_ENABLED:true}
       fixed-delay: ${STUDIO_RESULT_RETRY_DELAY:15s}
+    # 토큰 내역의 Studio 몫(GET /internal/v1/users/{id}/studio-wallet-entries)
+    wallet-entries:
+      internal:
+        enabled: ${STUDIO_WALLET_ENTRIES_INTERNAL_ENABLED:true}
     # 작품 등록·작품 상태는 Artwork 내부 API, 지갑은 Identity 내부 API 로 묻는다(결정 #28)
     remote:
       enabled: true
