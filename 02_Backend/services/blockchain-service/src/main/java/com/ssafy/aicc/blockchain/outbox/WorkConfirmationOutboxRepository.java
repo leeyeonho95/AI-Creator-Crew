@@ -20,6 +20,7 @@ class WorkConfirmationOutboxRepository {
 				SELECT id, event_id, request_id, artwork_id, work_id, confirmed_at, delivery_attempts
 				FROM work_registration_confirmation_outbox
 				WHERE delivered_at IS NULL
+				  AND failed_at IS NULL
 				  AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
 				ORDER BY id
 				LIMIT :batchSize
@@ -41,6 +42,7 @@ class WorkConfirmationOutboxRepository {
 				    next_attempt_at = :leaseUntil
 				WHERE id = :id
 				  AND delivered_at IS NULL
+				  AND failed_at IS NULL
 				  AND delivery_attempts = :oldAttempts
 				  AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
 				""")
@@ -55,7 +57,8 @@ class WorkConfirmationOutboxRepository {
 		jdbc.sql("""
 				UPDATE work_registration_confirmation_outbox
 				SET delivered_at = :deliveredAt, next_attempt_at = NULL
-				WHERE id = :id AND delivered_at IS NULL AND delivery_attempts = :attempts
+				WHERE id = :id AND delivered_at IS NULL AND failed_at IS NULL
+				  AND delivery_attempts = :attempts
 				""")
 				.param("id", event.id())
 				.param("attempts", event.deliveryAttempts() + 1)
@@ -67,11 +70,26 @@ class WorkConfirmationOutboxRepository {
 		jdbc.sql("""
 				UPDATE work_registration_confirmation_outbox
 				SET next_attempt_at = :nextAttemptAt
-				WHERE id = :id AND delivered_at IS NULL AND delivery_attempts = :attempts
+				WHERE id = :id AND delivered_at IS NULL AND failed_at IS NULL
+				  AND delivery_attempts = :attempts
 				""")
 				.param("id", event.id())
 				.param("attempts", event.deliveryAttempts() + 1)
 				.param("nextAttemptAt", nextAttemptAt)
+				.update();
+	}
+
+	void markRejected(PendingConfirmation event, OffsetDateTime failedAt, int status) {
+		jdbc.sql("""
+				UPDATE work_registration_confirmation_outbox
+				SET failed_at = :failedAt, failure_status = :status, next_attempt_at = NULL
+				WHERE id = :id AND delivered_at IS NULL AND failed_at IS NULL
+				  AND delivery_attempts = :attempts
+				""")
+				.param("id", event.id())
+				.param("attempts", event.deliveryAttempts() + 1)
+				.param("failedAt", failedAt)
+				.param("status", status)
 				.update();
 	}
 

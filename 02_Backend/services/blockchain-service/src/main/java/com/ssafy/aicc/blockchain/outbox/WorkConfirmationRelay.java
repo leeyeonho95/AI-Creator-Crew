@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.ssafy.aicc.blockchain.outbox.WorkConfirmationOutboxRepository.PendingConfirmation;
 
@@ -44,11 +45,24 @@ class WorkConfirmationRelay {
 				// No DB transaction is held while waiting for Artwork.
 				client.deliver(event);
 				outbox.markDelivered(event, OffsetDateTime.now(ZoneOffset.UTC));
+			} catch (RestClientResponseException exception) {
+				int status = exception.getStatusCode().value();
+				if (status == 400 || status == 409) {
+					outbox.markRejected(event, OffsetDateTime.now(ZoneOffset.UTC), status);
+					log.error("Artwork confirmation rejected permanently. eventId={}, status={}",
+							event.eventId(), status);
+				} else {
+					retry(event, exception);
+				}
 			} catch (RuntimeException exception) {
-				log.warn("Artwork confirmation delivery failed. eventId={}, errorType={}",
-						event.eventId(), exception.getClass().getSimpleName());
-				outbox.retryAfter(event, OffsetDateTime.now(ZoneOffset.UTC).plus(properties.retryDelay()));
+				retry(event, exception);
 			}
 		}
+	}
+
+	private void retry(PendingConfirmation event, RuntimeException exception) {
+		log.warn("Artwork confirmation delivery failed. eventId={}, errorType={}",
+				event.eventId(), exception.getClass().getSimpleName());
+		outbox.retryAfter(event, OffsetDateTime.now(ZoneOffset.UTC).plus(properties.retryDelay()));
 	}
 }
