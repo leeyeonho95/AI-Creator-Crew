@@ -391,7 +391,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 작품 등록 후보 판정과 요청 스냅샷 준비는 Blockchain module을 모르는 `WorkRegistrationRequestTransaction`이 맡는다. 로컬 등록에서만 `LocalWorkRegistrationRequestService`가 같은 DB 트랜잭션으로 후보 잠금과 Blockchain 요청 저장을 묶고, 원격 등록은 스냅샷 준비 트랜잭션이 끝난 뒤 HTTP를 호출한다.
 - `GET /api/works/{workId}/provenance`의 등록 상태 조회는 `WorkRegistrationStatusReader`로 분리한다. 원격 모드에서는 Blockchain Service 내부 HTTP 조회만 사용하고, 로컬 모드에서만 기존 Blockchain module 상태 서비스를 주입한다. 응답 계약은 유지한다.
 - 원격 작품 등록 재검사는 `RemoteWorkRegistrationCandidateRepository`에서 Artwork 테이블만 조회한다. `blockchain_requests`를 JOIN하는 누락 요청·확정 projection 재검사는 로컬 Blockchain 모드의 `WorkRegistrationReconciliationRepository`에만 남긴다. 이는 원격 worker의 교차 DB SQL 의존 제거이며, 앱 전체의 JPA entity/repository 스캔과 기존 Flyway migration을 분리한 것은 아니다.
-- Blockchain module의 로컬 요청·제출·영수증 트랜잭션 빈은 `BLOCKCHAIN_ENABLED=true`에서만 생성한다. 작품 등록 상태 조회는 보상 제출을 끈 기존 모놀리스에서도 필요하므로 원격 모드가 아닐 때 유지한다. `app`의 로컬 작품 확정 projection도 로컬 Blockchain 모드에서만 생성한다. Identity 지갑 연결의 가입 보상은 (MSA 1단계부터) `identity.wallet-linked.v1` outbox 하나로만 간다. 따라서 `app`의 Blockchain module Gradle 의존성·JPA repository/entity 스캔·기존 Flyway migration 제거는 아직 완료되지 않았다.
+- Blockchain module의 로컬 요청·제출·영수증 트랜잭션 빈은 `BLOCKCHAIN_ENABLED=true`에서만 생성한다. 작품 등록 상태 조회는 보상 제출을 끈 기존 모놀리스에서도 필요하므로 원격 모드가 아닐 때 유지한다. `app`의 로컬 작품 확정 projection도 로컬 Blockchain 모드에서만 생성한다. Identity 지갑 연결의 가입 보상은 (MSA 1단계부터) `identity.wallet-linked.v1` outbox 하나로만 간다. (이 문단은 전환 과정의 기록이다. 2026-09-23 기준 `app`의 Blockchain module Gradle 의존성은 제거됐고 — 실행 jar 에도 없다 — 기존 Flyway migration 은 적용된 DB 호환을 위해 남긴다. MSA 1단계 마일스톤에서 확인)
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 
