@@ -3,9 +3,10 @@
 세션이 바뀌어도 이 파일만 읽고 이어갈 수 있게 적는다. 결정은 [`msa-assumed-decisions.md`](msa-assumed-decisions.md), 설계는 [`msa-migration-design.md`](msa-migration-design.md) §9.
 
 ## 현재 위치
-- 진행 중: 0단계 완료 → 다음은 **1단계 Blockchain 마무리**
-- 마지막 커밋: 이 일지를 올린 커밋 (`git log -1 -- 02_Backend/docs/features/msa-work-log.md`)
-- 다음 할 일: 새 세션에서 `origin/dev` 새 커밋 병합 확인 → 아래 "1단계로 넘긴 것"을 커밋 단위로 처리 → 설계 §9 1단계 완료 기준(원격 모드에서 보상·작품 등록·멘토링 정산 동작)을 로컬 스택으로 확인
+- 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
+- 진행 중: 1단계 Blockchain 마무리 — 커밋 단위 ①가입 보상 경로 정리 ②투표·게임 완료 장애 분리(이슈 3) ③멘토링 지급 실패 종결(이슈 11) ④app 의 Blockchain 표 직접 읽기 정리 ⑤테스트 보강 ⑥이관 스크립트 로컬 검증 ⑦원격 모드 동작 확인(스택) → 마일스톤
+- 마지막 커밋: ① 가입 보상 경로를 outbox 하나로 (`git log -1`)
+- 다음 할 일: ② 이슈 3
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -29,9 +30,9 @@
 - 기존 `blockchain_requests`·`blockchain_transaction_attempts` 를 app DB 에서 Blockchain DB 로 옮기는 이관 스크립트(작성·로컬 검증까지, 실행 안 함). **`scripts/blockchain-export.psql`·`blockchain-import.psql` 이 이미 있다(`5701e62`).** 새로 쓰기 전에 이것을 로컬에서 검증하고 빠진 것(시퀀스 재설정, 건수 대조, 롤백 절차 등)만 채운다
 - 이슈 3번: Blockchain 장애 시 투표 완료가 503. `RemoteBlockchainRewardAdapter`·`RemoteBlockchainGameRewardAdapter`·`PlayFinishService` 에 catch 가 없다
 - 이슈 11번: 멘토링 지급 REJECTED/VOIDED 가 reconciler 에 영원히 남아 warn 만 반복
-- 이슈 6번 잔여: app 이 원격 모드·outbox 꺼짐이면 `RemoteSignupRewardTrigger` 가 실패 시 로그만 남긴다. 원격 모드면 outbox 를 강제하고 이 클래스를 지우는 것이 맞다. 원격 모드도 꺼지면 `DisabledSignupRewardTrigger` 가 보상을 조용히 버린다
+- ~~이슈 6번 잔여~~ → 1단계 ① 에서 해결: 지갑 연결은 항상 outbox 에 기록, 트리거 포트·구현 삭제
 - `JdbcMyWalletQuery` 의 로컬 모드 SQL 이 아직 app DB 의 `blockchain_requests`·`blockchain_transaction_attempts` 를 읽는다. app 로컬 체인 모드는 `20e5a7b` 에서 없어졌으니 원격 전용으로 정리
-- `services/identity-service/.../SignupRewardModeCheck` 주석이 없어진 "app 로컬 블록체인 모드"를 말한다
+- ~~`SignupRewardModeCheck` 주석~~ → 1단계 ① 에서 클래스째 삭제
 - ⚪ gateway `/actuator/health` 는 nginx 고정 200 이라 upstream 이 죽어도 healthy 다
 - 🟠 테스트 부족: blockchain-service `GET /internal/v1/prompt-unlocks/{id}/access`·`promptHasAccess` 오류 변환 테스트 없음, `MyWalletApiTests` 에 `PROMPT_BUY`·`PROMPT_SELL`·원격 모드 사례 없음 (이슈 7번)
 

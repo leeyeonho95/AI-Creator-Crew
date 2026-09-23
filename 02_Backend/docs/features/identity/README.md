@@ -20,7 +20,6 @@ modules/identity/                      Identity 서비스로 옮길 것 전부. 
                  NicknameService(+Transaction), CurrentUserQueryService, UserStatusService,
                  TokenRefreshService, WalletLinkService,
                  ExternalAuthenticationProvider(port), ProfileImageUrlProvider(port),
-                 SignupRewardTrigger(port, 지갑 연결 뒤 가입 보상),
                  AuthenticatedExternalIdentity
   token/         JwtAuthTokenService, RefreshSessionStore(Redis), TokenSubject, TokenSubjectFactory,
                  AccessTokenSigning, AccessTokenKeyProperties(ES256 전환 설정)
@@ -31,15 +30,13 @@ modules/identity/                      Identity 서비스로 옮길 것 전부. 
   oauth/         OAuthLoginFlow(세 제공자 공통 begin/callback), OAuthLoginStateService
   ssafy/ google/ kakao/   제공자별 Controller, Properties, AuthenticationProvider
   web/           AuthCookieService, AuthCookieProperties, IdentityWebConfiguration(설정 바인딩)
-  outbox/        IdentityOutbox(identity_outbox), WalletLinkedRelay(가입 보상 전달), IdentityOutboxProperties
+  outbox/        IdentityOutbox(identity_outbox, 지갑 연결이 늘 기록), WalletLinkedRelay(가입 보상 전달), IdentityOutboxProperties
 
 app/.../identity/                      다른 도메인을 조립하는 HTTP 어댑터 (전환 설계 §3.2)
   controller/    UserController(프로필·설정·지갑·공개 프로필), MyProfileAliasController,
                  LocalAuthController(@Profile local)
   service/       MyProfileService, MySettingsService, MyWalletService, PublicProfileService,
-                 ProfileImageService(ProfileImageUrlProvider 구현),
-                 LegacySignupRewardTrigger(로컬 Blockchain 모드),
-                 RemoteSignupRewardTrigger(outbox 없이 원격 직접 호출), SignupRewardModeGuard
+                 ProfileImageService(ProfileImageUrlProvider 구현)
 app/.../config/security/               SecurityConfig(인가 규칙·조립)
 
 shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품. 빈이 아니라 각 서비스가 조립한다

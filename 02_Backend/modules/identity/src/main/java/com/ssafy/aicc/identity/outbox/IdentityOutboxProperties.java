@@ -6,15 +6,14 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Identity outbox 설정. 두 스위치는 따로 켠다.
+ * Identity outbox 설정.
  *
- * <ul>
- *   <li>{@code walletLinkedEnabled} — 지갑 연결 때 {@code identity.wallet-linked.v1} 을 기록한다.
- *       켜면 가입 보상을 원격으로 직접 부르지 않고 이 이벤트로 넘긴다. 지갑 연결을 처리하는 모든
- *       실행 파일에 같은 값을 준다</li>
- *   <li>{@code relayEnabled} — 이 실행 파일에서 전달 worker 를 돌린다. <b>한 실행 파일에서만 켠다.</b>
- *       전환기에는 identity-service 에서 켠다({@code features/identity/msa-identity-service.md} §4.1)</li>
- * </ul>
+ * <p>지갑 연결은 <b>늘</b> {@code identity.wallet-linked.v1} 을 기록한다. 가입 보상은 이 이벤트로만 간다 —
+ * 원격 직접 호출이나 "보상 없음" 모드를 두면 실패·설정 누락 때 보상이 조용히 사라진다.
+ *
+ * <p>{@code relayEnabled} — 이 실행 파일에서 전달 worker 를 돌린다. <b>한 실행 파일에서만 켠다.</b>
+ * 전환기에는 identity-service 에서 켠다({@code features/identity/msa-identity-service.md} §4.1).
+ * 아무 데서도 켜지 않으면 이벤트는 PENDING 으로 남았다가 relay 를 켜는 순간 나간다.
  *
  * @param blockchainBaseUrl Blockchain Service 내부 주소. 가입 보상 수신부가 거기 있다
  * @param leaseDuration     전달 중인 항목을 다른 worker 가 다시 집지 않는 시간. 연결+응답 timeout 보다 길어야 한다
@@ -22,7 +21,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("aicc.identity.outbox")
 public record IdentityOutboxProperties(
-		boolean walletLinkedEnabled,
 		boolean relayEnabled,
 		URI blockchainBaseUrl,
 		String internalApiKey,

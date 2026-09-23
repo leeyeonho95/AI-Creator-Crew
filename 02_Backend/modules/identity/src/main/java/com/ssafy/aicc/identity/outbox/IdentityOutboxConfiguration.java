@@ -13,7 +13,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 설정 바인딩은 늘 연다 — 지갑 연결 쪽이 {@code walletLinkedEnabled} 를 읽는다.
+ * 설정 바인딩은 늘 연다. 지갑 연결은 relay 가 없어도 이벤트를 기록한다.
  * 전달 worker 는 {@code relayEnabled=true} 인 실행 파일에서만 만든다.
  */
 @Configuration(proxyBeanMethods = false)

@@ -72,7 +72,6 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
       MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
       # 지갑 연결 가입 보상은 outbox로만 보낸다. relay는 이 서비스에서만 켜고 app에서는 끈다.
-      IDENTITY_OUTBOX_WALLET_LINKED_ENABLED: "true"
       IDENTITY_OUTBOX_RELAY_ENABLED: ${IDENTITY_OUTBOX_RELAY_ENABLED:-true}
       BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}

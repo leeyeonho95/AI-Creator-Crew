@@ -49,7 +49,6 @@ import jakarta.servlet.http.Cookie;
 @Import(TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {
-		"aicc.identity.outbox.wallet-linked-enabled=true",
 		"aicc.identity.outbox.relay-enabled=true",
 		"aicc.identity.outbox.internal-api-key=test-internal-key",
 		"aicc.identity.outbox.fixed-delay=1h",

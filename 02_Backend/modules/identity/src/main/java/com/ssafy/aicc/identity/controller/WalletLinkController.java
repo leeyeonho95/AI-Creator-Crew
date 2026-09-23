@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ssafy.aicc.identity.application.SignupRewardTrigger;
 import com.ssafy.aicc.identity.application.WalletLinkService;
 import com.ssafy.aicc.identity.dto.LinkWalletRequest;
 import com.ssafy.aicc.identity.token.TokenSubject;
@@ -29,11 +28,9 @@ import jakarta.validation.Valid;
 public class WalletLinkController {
 
 	private final WalletLinkService walletLinkService;
-	private final SignupRewardTrigger signupReward;
 
-	public WalletLinkController(WalletLinkService walletLinkService, SignupRewardTrigger signupReward) {
+	public WalletLinkController(WalletLinkService walletLinkService) {
 		this.walletLinkService = walletLinkService;
-		this.signupReward = signupReward;
 	}
 
 	@Operation(summary = "내 지갑 연결")
@@ -43,8 +40,8 @@ public class WalletLinkController {
 			@AuthenticationPrincipal TokenSubject subject,
 			@Valid @RequestBody LinkWalletRequest request
 	) {
-		// 지갑 연결은 여기서 커밋된다. 보상 요청은 그 뒤다 — 보상 쪽 장애가 연결 결과를 뒤집지 않는다.
-		String walletAddress = walletLinkService.link(subject.userId(), request.walletAddress());
-		signupReward.walletLinked(subject.userId(), walletAddress);
+		// 가입 보상 이벤트는 지갑 연결과 같은 트랜잭션에 기록된다. 전달은 relay 가 한다 — 보상 쪽 장애가
+		// 연결 결과를 뒤집지 않고, 보상도 잃지 않는다.
+		walletLinkService.link(subject.userId(), request.walletAddress());
 	}
 }

@@ -202,10 +202,9 @@ aicc:
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
   identity:
-    # 지갑 연결 가입 보상을 outbox 로 전달한다(features/identity/msa-identity-service.md §6.3 B3).
-    # wallet-linked-enabled 는 지갑 연결을 처리하는 모든 실행 파일에 같은 값을, relay-enabled 는 한 곳에서만 켠다.
+    # 지갑 연결은 늘 가입 보상 이벤트를 outbox 에 기록한다(features/identity/msa-identity-service.md §6.3 B3).
+    # relay-enabled 는 한 실행 파일에서만 켠다. 전환기에는 identity-service 가 켜고 app 은 끈다.
     outbox:
-      wallet-linked-enabled: ${IDENTITY_OUTBOX_WALLET_LINKED_ENABLED:false}
       relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
       blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
