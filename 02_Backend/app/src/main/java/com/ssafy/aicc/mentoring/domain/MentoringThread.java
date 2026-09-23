@@ -197,7 +197,8 @@ public class MentoringThread {
 
 	/**
 	 * 지급·기한 반환이 체인에서 되돌릴 수 없게 끝났다. 상태는 그대로 두고 표시만 한다 — 업무 규칙(답변됨·
-	 * 만료 대기)은 바꾸지 않는다. 운영자가 원인을 고친 뒤 표시를 지우면 reconciler 가 다시 확인한다.
+	 * 만료 대기)은 바꾸지 않는다. 표시를 지우면 reconciler 가 다시 확인하지만, Blockchain Service 의 요청이
+	 * 그대로면 같은 답이 와서 다시 표시된다({@code blockchain-internal-api.md} 멘토링 절).
 	 */
 	public void recordChainFailure(String failureStatus, Instant now) {
 		this.chainFailureStatus = failureStatus;

@@ -27,7 +27,7 @@
 
 ## 1단계로 넘긴 것
 - 원격 모드 동작 확인: 투표·게임 보상, 작품 등록(요청→확정 outbox→Artwork 수신), 멘토링 지급·반환. 0단계에서는 가입 보상만 끝까지 확인했다
-- 기존 `blockchain_requests`·`blockchain_transaction_attempts` 를 app DB 에서 Blockchain DB 로 옮기는 이관 스크립트(작성·로컬 검증까지, 실행 안 함). **`scripts/blockchain-export.psql`·`blockchain-import.psql` 이 이미 있다(`5701e62`).** 새로 쓰기 전에 이것을 로컬에서 검증하고 빠진 것(시퀀스 재설정, 건수 대조, 롤백 절차 등)만 채운다
+- ~~이관 스크립트~~ → ⑥ 에서 기존 `scripts/blockchain-*.psql` 을 로컬 검증(합성 6건, `cmp` 일치, 재실행 차단, 시퀀스·자기 참조 보존, 내부 API 조회). 결과는 `docs/database/blockchain-db-cutover.md` 「로컬 검증」, 표본은 `scripts/msa-verify/blockchain-cutover-seed.sql`
 - ~~이슈 3번~~ → 1단계 ② 에서 해결: 장애 시 `REWARD_STATUS_UNKNOWN` 으로 완료, V31 `reward_dispatched_at` + `RemoteRewardDispatchReconciler` 재전송. 게임은 전에 로그만 남기고 보상이 사라졌다
 - ~~이슈 11번~~ → 1단계 ③ 에서 해결: V32 `chain_failure_status`·`chain_failed_at`, 재검사 제외, 운영 로그 코드
 - ~~이슈 6번 잔여~~ → 1단계 ① 에서 해결: 지갑 연결은 항상 outbox 에 기록, 트리거 포트·구현 삭제
@@ -38,6 +38,7 @@
 - ⚪ (① 검증, 범위 밖) `06_Infra/docker-compose.yml` 이 `BLOCKCHAIN_ENABLED=true` 를 넘겨 이 브랜치의 app 은 그 구성으로 뜨지 않는다(`BlockchainModeGuard`). 배포는 범위 밖이라 기록만 한다
 - 🟡 (② 검증) 보상 재전송 worker 는 지속 5xx·잘못된 응답 본문에 시도 상한·백오프가 없다. 1분 50건으로 묶여 부하는 작다. 6단계 운영 정리 때 상한·FAILED 상태를 검토
 - 🟡 (② 검증) 원격 모드가 꺼진 동안(Noop) 제재 보류는 기록되지 않는다. 나중에 원격 모드를 켜면 그 기간 청구는 V31 백필로 이미 "보냄"이라 영향 없음 — 단, V31 적용 뒤 원격 모드를 끈 채 쌓인 청구는 켤 때 그 시점 제재 기준으로 판단된다
+- 🟡 (③ 검증) 멘토링 지급·반환 실패 표시를 지워도 Blockchain Service 의 요청이 REJECTED·VOIDED 면 다시 표시된다. 끝난 요청을 되살리는 경로가 없어 실제 복구 절차는 6단계 운영 정리에서 정한다(문서에 명시, 표시 해제 뒤 CONFIRMED 면 기록되는 테스트 추가)
 - ⚪ gateway `/actuator/health` 는 nginx 고정 200 이라 upstream 이 죽어도 healthy 다
 - ~~🟠 테스트 부족: 열람권 내부 API·`promptHasAccess` 오류 변환~~ → ⑤ `BlockchainPromptAccessHttpTests` 4, `BlockchainRemoteClientTest` 9, 경로 우회 목록에 열람권 추가. ~~🟠 (② 검증) 제재 중 완료가 `withheld` 를 부르는지~~ → ⑤ `PlayFinishApiTests` 1. ~~`MyWalletApiTests` 원격 모드·프롬프트 줄~~ → ④ 에서 원격 모드로 전환, 게임·프롬프트 사례 추가 (이슈 7번)
 

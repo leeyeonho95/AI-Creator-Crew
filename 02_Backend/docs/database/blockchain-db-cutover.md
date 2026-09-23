@@ -5,7 +5,7 @@
 ## 선행 조건
 
 1. 기존 DB를 백업하고 복구 가능한지 확인한다. 모든 Blockchain 요청 생성·제출·영수증 polling과 이를 호출하는 `app` API를 멈춘다. 두 CSV를 별도 명령으로 내보내므로 이 기간에는 **새 요청과 attempt가 전혀 기록되면 안 된다**.
-2. 새 전용 DB에 `services/blockchain-service`의 Flyway V1~V4를 적용한다. `blockchain_requests`, `blockchain_transaction_attempts`, `work_registration_confirmation_outbox`가 모두 비어 있어야 한다. Blockchain Service의 제출 worker는 아직 켜지 않는다.
+2. 새 전용 DB에 `services/blockchain-service`의 Flyway V1~V5를 적용한다. `blockchain_requests`, `blockchain_transaction_attempts`, `work_registration_confirmation_outbox`가 모두 비어 있어야 한다. Blockchain Service의 제출 worker는 아직 켜지 않는다.
 3. Source와 Target이 서로 다른 DB/schema인지 확인한다. Target에 `users`, `artworks` 등 `app` 소유 테이블이 함께 있으면 분리된 DB라고 판정하지 않는다.
 4. `psql`과 PostgreSQL 접근 권한이 필요하다. 아래 `service=aicc_app_source`와 `service=aicc_blockchain_target`은 예시 libpq service 이름이다. 비밀번호는 저장소나 명령줄에 넣지 말고 제한된 권한의 `PGSERVICEFILE`·`PGPASSFILE` 등으로 공급한다.
 
@@ -36,7 +36,7 @@ cmp /secure/aicc-blockchain-cutover/source/blockchain_requests.csv blockchain_re
 cmp /secure/aicc-blockchain-cutover/source/blockchain_transaction_attempts.csv blockchain_transaction_attempts.csv
 ```
 
-두 `cmp`가 모두 0으로 끝나야 한다. 이후 Target의 `flyway_schema_history`에서 V1~V4 성공 여부와 다음 쿼리를 확인한다.
+두 `cmp`가 모두 0으로 끝나야 한다. 이후 Target의 `flyway_schema_history`에서 V1~V5 성공 여부와 다음 쿼리를 확인한다.
 
 ```sql
 SELECT request_type, status, count(*) FROM blockchain_requests
@@ -51,5 +51,23 @@ WHERE a.blockchain_request_id <> r.id;
 마지막 쿼리는 0이어야 한다. 그다음 Blockchain Service를 전용 DB와 `BLOCKCHAIN_ENABLED=true`로 시작하고, `app`은 `BLOCKCHAIN_ENABLED=false`, `BLOCKCHAIN_REMOTE_ENABLED=true`, `BLOCKCHAIN_SERVICE_BASE_URL`, `AICC_SERVICE_INTERNAL_KEY`로 실행한다. 앱과 새 서비스가 같은 DB에서 동시에 worker를 돌리지 않는다. 먼저 health와 기존 `GET /internal/v1/requests/{requestId}`의 읽기 결과를 비교하고, 쓰기 API는 별도 시연/점검 계획에 따라 열어야 한다.
 
 Target에서 새 요청을 받기 **전**에는 새 서비스를 멈추고 기존 `app` 경로로 돌아갈 수 있다. Target에서 새 요청·거래가 생긴 뒤에는 Source가 오래된 정본이므로 단순히 설정만 되돌리면 요청이 유실된다. 이 시점의 롤백은 서비스 중지, 새 데이터 검산·역이관 계획 및 담당자 승인 없이는 수행하지 않는다. CSV는 검산 후 조직의 보안 절차에 따라 안전하게 폐기한다.
+
+## 로컬 검증 (2026-09-23, MSA 1단계)
+
+실행하지 않고 **로컬 컨테이너에서 합성 데이터로만** 확인했다. 표본은 `scripts/msa-verify/blockchain-cutover-seed.sql`(요청 6건: 가입·세션·게임·작품 등록, CONFIRMED·SUBMITTED·REQUESTED·REJECTED·UNKNOWN, 교체된 시도의 자기 참조 포함)이다.
+
+| 확인 | 결과 |
+| --- | --- |
+| app DB(Flyway V32) → export | 요청 6, 시도 6 |
+| blockchain-service Flyway V1~V5 로 만든 빈 DB → import | 성공, 시퀀스 106·206 |
+| 같은 import 재실행 | `Blockchain target tables must be empty before import` 로 중단 |
+| Target 재-export 후 `cmp` | 두 CSV 모두 바이트 일치 |
+| final attempt 불일치 쿼리 | 0 |
+| 교체 시도 자기 참조(203→204) | 보존 |
+| 기동 뒤 `GET /internal/v1/requests/reward:accrued:<지갑>` | 이관된 CONFIRMED·txHash·blockNumber 그대로 |
+| 새 요청 | id 107 — 이관된 ID 와 겹치지 않음 |
+
+- 표본의 `canonical_payload` 는 손으로 지은 값이라, 이관된 청구를 같은 값으로 다시 보내면 409(다른 payload)가 났다. 실제 데이터는 같은 코드가 만든 payload 라 바이트 그대로 옮겨지면(위 `cmp`) 재전송이 멱등하게 기존 요청을 돌려받는다. 표본을 고칠 때는 `payload_hash = sha256(canonical_payload)` 이고 형식은 `SESSION_REWARD|v1|<claimId>|<소문자 지갑>|<쌍 수>` 같은 실제 형식을 쓴다.
+- `app` 의 V31(`reward_dispatched_at`)은 기존 투표·게임 청구를 "보냄"으로 채운다. 이관 전 청구는 모두 app DB 의 `blockchain_requests` 에 있으므로 이 이관으로 넘어가고, 원격 재전송 worker 가 다시 보내지 않는다.
 
 이 절차는 데이터 이관 준비와 검산 방법이다. `app`의 `modules:blockchain` 빌드 의존 제거 및 분리 상태의 보상·작품 등록 통합 검증까지 완료됐다는 의미는 아니다.

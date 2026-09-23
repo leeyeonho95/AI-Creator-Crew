@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Target: a newly migrated, empty Blockchain Service database (Flyway V1-V4).
+-- Target: a newly migrated, empty Blockchain Service database (Flyway V1-V5).
 -- Run from the private directory containing both CSV files. Never run against the app DB.
 BEGIN;
 SET LOCAL lock_timeout = '5s';

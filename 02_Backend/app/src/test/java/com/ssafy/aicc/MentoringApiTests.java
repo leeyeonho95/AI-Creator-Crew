@@ -311,6 +311,30 @@ class MentoringApiTests {
 		verify(blockchain, times(2)).releaseMentoring(threadId, ESCROW_REQUEST_ID);
 	}
 
+	/** 운영자가 표시를 지우면 다시 확인한다. 체인에서 확정됐다면 이번에는 지급이 기록된다 */
+	@Test
+	void rechecksAReleaseOnceTheFailureMarkIsCleared() throws Exception {
+		long threadId = escrowedThread();
+		answer(threadId);
+		when(blockchain.releaseMentoring(anyLong(), anyLong())).thenReturn(snapshot("REJECTED"));
+		releaseReconciler.reconcile();
+		org.assertj.core.api.Assertions.assertThat(chainFailure(threadId)).isEqualTo("REJECTED");
+
+		jdbc.sql("UPDATE mentoring_threads SET chain_failure_status = NULL, chain_failed_at = NULL WHERE id = :id")
+				.param("id", threadId).update();
+		String settleHash = "0x" + "55".repeat(32);
+		when(blockchain.releaseMentoring(anyLong(), anyLong())).thenReturn(new BlockchainRemoteClient.RequestSnapshot(
+				"mentoring:x", "MENTORING_RELEASE", "MENTORING_THREAD", "1", "CONFIRMED", false,
+				settleHash, null, 1L, 12, java.time.OffsetDateTime.now()));
+		// 커서가 방금 이 스레드에 멈춰 있다. 한 바퀴 돌려야 다시 본다
+		releaseReconciler.reconcile();
+		releaseReconciler.reconcile();
+
+		org.assertj.core.api.Assertions.assertThat(chainFailure(threadId)).isNull();
+		org.assertj.core.api.Assertions.assertThat(jdbc.sql("SELECT settle_tx_hash FROM mentoring_threads WHERE id = :id")
+				.param("id", threadId).query(String.class).single()).isEqualTo(settleHash);
+	}
+
 	/** 결과를 모르는 동안은 계속 확인한다. 풀릴 수 있다 */
 	@Test
 	void keepsCheckingAnUnknownRelease() throws Exception {
