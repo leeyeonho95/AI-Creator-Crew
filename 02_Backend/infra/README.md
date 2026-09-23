@@ -4,13 +4,14 @@
 
 ## MSA 서비스 골격 실행
 
-`compose.msa.yml`은 MSA 전환 중인 다섯 Spring Boot 서비스를 각각 별도 이미지와 컨테이너로 실행한다. Blockchain Service는 전용 PostgreSQL과 Flyway migration을 사용한다. 나머지 서비스는 아직 업무 Controller가 없는 골격이며, 이 Compose만으로 Frontend 업무 API를 사용할 수 없다. 기존 업무 API는 별도 실행한 `app`에서 계속 확인한다.
+`compose.msa.yml`은 MSA 전환 중인 다섯 Spring Boot 서비스를 각각 별도 이미지와 컨테이너로 실행한다. Blockchain Service는 전용 PostgreSQL과 Flyway migration을 사용한다. Identity Service는 인증(`/api/auth/**`)과 `/api/users/me`, 지갑 연결(`PATCH /api/users/me/wallet`)을 처리하며, 전환기에는 `compose.yml`의 PostgreSQL·Redis를 `app`과 같이 쓴다. 나머지 서비스는 아직 업무 Controller가 없는 골격이며, 이 Compose만으로 Frontend 업무 API를 사용할 수 없다. 기존 업무 API는 별도 실행한 `app`에서 계속 확인한다.
 
 ```powershell
 cd C:\workspace\S15P21A302\02_Backend\infra
 Copy-Item .env.example .env
 # .env의 BLOCKCHAIN_DB_USERNAME/PASSWORD, AICC_SERVICE_INTERNAL_KEY,
-# CONTRACT_TOKEN_ADDRESS, CHAIN_LISTENER_BASE_URL, INTERNAL_KEY, CHAIN_RPC_URL을 채운다.
+# CONTRACT_TOKEN_ADDRESS, CHAIN_LISTENER_BASE_URL, INTERNAL_KEY, CHAIN_RPC_URL,
+# JWT_SECRET_BASE64(호스트 app과 같은 값)를 채운다. compose.yml(PostgreSQL·Redis)이 먼저 떠 있어야 한다.
 docker compose -f compose.msa.yml up -d --build
 docker compose -f compose.msa.yml ps
 ```
@@ -34,7 +35,7 @@ docker compose -f compose.msa.yml down
 
 `compose.msa.yml`은 현재 서비스 실행 경계 검증용이다. Blockchain 전용 PostgreSQL은 이 파일에서 실행한다. 기존 `app`용 PostgreSQL·Redis·MinIO는 `compose.yml`로 별도 실행하며, 다른 업무 모듈을 서비스로 옮길 때 필요한 데이터 계층 환경변수와 내부 network를 단계별로 연결한다. 두 Compose의 PostgreSQL은 서로 다른 데이터 볼륨이다.
 
-Gateway의 `/api/**` 라우트는 목표 경계를 보여주는 설정일 뿐, 업무 Controller 이관 전에는 404가 난다. Frontend를 연결할 때는 아직 기존 `app`의 주소를 사용한다. 로컬에서는 `8081~8085`의 health를 직접 확인할 수 있지만, 배포 환경에서는 Gateway만 외부에 연결해야 한다.
+Gateway는 Identity 경로만 identity-service로 보내고, 나머지 `/api/**`는 호스트 18080 포트의 `app`으로 보낸다. `app`을 띄우지 않으면 그 경로는 502다. 호스트 `app`은 identity-service와 같은 `JWT_SECRET_BASE64`, `BLOCKCHAIN_REMOTE_ENABLED=true`로 띄우고 `IDENTITY_OUTBOX_RELAY_ENABLED`는 끈 채로 둔다(가입 보상 전달은 identity-service가 맡는다). 로컬에서는 `8081~8085`의 health를 직접 확인할 수 있지만, 배포 환경에서는 Gateway만 외부에 연결해야 한다.
 
 Blockchain Service가 healthy여도 listener·RPC에 실제로 연결됐다는 뜻은 아니다. 로컬 기본값은 receipt polling과 작품 등록 worker를 끄지만 내부 보상 API는 켜진다. 실지갑·운영 컨트랙트 주소를 넣거나 요청을 보내기 전에 테스트 환경인지 확인한다. 작품 등록 worker를 켤 때는 `CONTRACT_WORK_ADDRESS`, confirmation relay 및 Artwork 수신부를 별도로 준비해야 한다.
 

@@ -37,6 +37,45 @@ services:
       args:
         SERVICE_NAME: identity-service
         SERVICE_PORT: 8081
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # 전환기에는 app과 같은 DB·Redis를 쓴다(Identity 설계 §4.1). compose.yml이 호스트에 게시한 포트로 붙는다.
+      # .env의 DB_HOST·REDIS_HOST(localhost)는 호스트에서 도는 app용이라 여기서는 쓰지 않는다.
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
+      # app과 같은 값이어야 서로 발급한 토큰을 검증한다.
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      JWT_ACCESS_SIGNING_ALGORITHM: ${JWT_ACCESS_SIGNING_ALGORITHM:-HS256}
+      JWT_ACCESS_ACCEPT_LEGACY_HS256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:-true}
+      JWT_ACCESS_KEY_ID: ${JWT_ACCESS_KEY_ID:-}
+      JWT_ACCESS_PRIVATE_KEY: ${JWT_ACCESS_PRIVATE_KEY:-}
+      JWT_ACCESS_PUBLIC_KEY: ${JWT_ACCESS_PUBLIC_KEY:-}
+      # 로컬 Gateway는 HTTP다. 운영에서는 true로 둔다.
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      SSAFY_CLIENT_ID: ${SSAFY_CLIENT_ID:-}
+      SSAFY_CLIENT_SECRET: ${SSAFY_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      # 프로필 사진 서명 URL은 브라우저가 연다. 컨테이너 안 주소가 아니라 호스트 주소를 쓴다.
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      # 지갑 연결 가입 보상은 outbox로만 보낸다. relay는 이 서비스에서만 켜고 app에서는 끈다.
+      IDENTITY_OUTBOX_WALLET_LINKED_ENABLED: "true"
+      IDENTITY_OUTBOX_RELAY_ENABLED: ${IDENTITY_OUTBOX_RELAY_ENABLED:-true}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
     ports:
       - "127.0.0.1:${IDENTITY_HOST_PORT:-8081}:8081"
     restart: unless-stopped
