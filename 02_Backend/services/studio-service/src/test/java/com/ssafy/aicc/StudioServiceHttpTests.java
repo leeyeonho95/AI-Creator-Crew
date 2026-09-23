@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -39,6 +40,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 import com.rabbitmq.client.Channel;
@@ -76,8 +78,10 @@ class StudioServiceHttpTests {
 	private static final long ARTWORK_ID = 777_777L;
 
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"));
+	// 포트가 열린 뒤에도 브로커가 준비되기 전이면 연결이 끊긴다(전체 테스트에서 EOFException). 기동 완료 로그를 기다린다
 	static final GenericContainer<?> RABBITMQ = new GenericContainer<>(DockerImageName.parse("rabbitmq:3.13-alpine"))
-			.withExposedPorts(5672);
+			.withExposedPorts(5672)
+			.waitingFor(Wait.forLogMessage(".*Server startup complete.*", 1).withStartupTimeout(Duration.ofMinutes(2)));
 	/** 생성물 등록이 돌려줄 상태. 503 이면 Artwork 장애다 */
 	static final AtomicInteger REGISTRATION_STATUS = new AtomicInteger(200);
 	static final AtomicInteger REGISTRATIONS = new AtomicInteger();

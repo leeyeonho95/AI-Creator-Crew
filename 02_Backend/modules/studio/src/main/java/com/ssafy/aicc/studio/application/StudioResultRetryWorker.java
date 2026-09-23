@@ -16,8 +16,11 @@ import com.ssafy.aicc.studio.application.StudioResultTransaction.JobSnapshot;
 @Component
 public class StudioResultRetryWorker {
 
-	/** 한 번에 다 집으면 긴 주기가 된다. 남으면 다음 주기가 가져간다 */
-	private static final int BATCH = 20;
+	/**
+	 * 한 번에 다 집으면 긴 주기가 된다. 남으면 다음 주기가 가져간다. 한 건이 읽기 한도(10초)를 다 써도 임대(2분) 안에
+	 * 끝나야 다른 worker 가 같은 잡을 겹쳐 부르지 않는다(5단계 검증 🟡)
+	 */
+	private static final int BATCH = 5;
 
 	/** 집은 잡을 부르는 동안 다른 worker 가 집지 않게 미루는 시간. 등록 한 건의 읽기 한도보다 길다 */
 	private static final Duration LEASE = Duration.ofMinutes(2);

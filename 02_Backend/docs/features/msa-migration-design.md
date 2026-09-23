@@ -160,7 +160,7 @@
 핵심 원칙:
 
 - 투표 처리 시 Artwork Service를 매번 호출하지 않는다. `artwork.*` 이벤트로 후보 read model을 유지해 현재 추첨 성능과 장애 격리를 보존한다.
-- 이미지 URL처럼 호출 시점에 새로 만들어야 하는 값은 결과 조립 단계에서 Artwork 내부 batch API로 얻는다. 일시 장애 시 명확한 503으로 처리한다.
+- 이미지 URL처럼 호출 시점에 새로 만들어야 하는 값은 서비스 안에서 같은 버킷·키로 직접 서명한다(서명은 로컬 계산이라 Artwork 장애와 무관하다, 결정 #26). 작품 칸 자체는 Evaluation 읽기 모델에서 읽는다.
 - Vote 저장과 Rating 갱신은 계속 Evaluation DB의 한 로컬 트랜잭션으로 처리한다.
 
 ### 4.4 Blockchain Integration Service

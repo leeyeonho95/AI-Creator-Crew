@@ -13,6 +13,10 @@ SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, p
 INSERT INTO artwork.creator_profiles (user_id, nickname, profile_image, status, is_mentor, version)
 SELECT id, nickname, profile_image, status, is_mentor, profile_version
   FROM identity.users WHERE nickname IN ('e2e-creator', 'e2e-asker');
+-- Evaluation 회원 읽기 모델(V43). 요약·창작자 조회가 이 표와 JOIN 하므로 없으면 seed 작품이 완료 화면·랭킹에서 빠진다
+INSERT INTO evaluation.member_profiles (user_id, nickname, profile_image, status, is_mentor, wallet_address, version)
+SELECT id, nickname, profile_image, status, is_mentor, wallet_address, profile_version
+  FROM identity.users WHERE nickname IN ('e2e-creator', 'e2e-asker');
 
 -- 투표 후보: 창작자의 ACTIVE 작품 4개, 첫 STYLE 태그
 INSERT INTO artworks (creator_id, title, status, origin, hidden, image_object_key, image_content_type,
