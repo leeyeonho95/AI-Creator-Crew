@@ -1,6 +1,7 @@
 package com.ssafy.aicc.mentoring.service;
 
 import java.time.Clock;
+import java.math.BigInteger;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.ListenerSubmissionResponse;
 import com.ssafy.aicc.blockchain.client.MentoringReleaseRequest;
 import com.ssafy.aicc.blockchain.config.BlockchainProperties;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.mentoring.domain.MentoringStatus;
@@ -47,6 +49,8 @@ public class MentoringThreadService {
 	private final ObjectProvider<BlockchainProperties> propertiesProvider;
 	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
 	private final ObjectProvider<ChainListenerClient> listenerClientProvider;
+	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final MentoringDeclineTransaction declineTransaction;
 	private final Clock clock;
 
 	public MentoringThreadService(
@@ -55,6 +59,8 @@ public class MentoringThreadService {
 			ObjectProvider<BlockchainProperties> propertiesProvider,
 			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
 			ObjectProvider<ChainListenerClient> listenerClientProvider,
+			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			MentoringDeclineTransaction declineTransaction,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
@@ -62,6 +68,8 @@ public class MentoringThreadService {
 		this.propertiesProvider = propertiesProvider;
 		this.chainRpcClientProvider = chainRpcClientProvider;
 		this.listenerClientProvider = listenerClientProvider;
+		this.remoteClientProvider = remoteClientProvider;
+		this.declineTransaction = declineTransaction;
 		this.clock = clock;
 	}
 
@@ -81,16 +89,22 @@ public class MentoringThreadService {
 	 *
 	 * <p>확인 없이 적으면 돈은 아직 에스크로에 잠겨 있는데 화면은 「돌려받았다」고 말한다.
 	 */
-	@Transactional
 	public MentoringThread decline(long userId, long threadId, String txHash) {
 		MentoringThread thread = mineAsMentor(userId, threadId);
 		requirePending(thread);
+		if (txHash == null || !txHash.matches("^0x[0-9a-fA-F]{64}$")) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "반환 거래 해시가 올바르지 않습니다.");
+		}
+		BigInteger requestId = thread.getEscrowRequestId();
+		if (requestId == null) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"반환 영수증을 확인하지 못했습니다.");
+		}
 
-		if (!verifyDecline(thread, txHash)) {
+		if (!verifyDecline(requestId, txHash)) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "반환 영수증을 확인하지 못했습니다.");
 		}
-		thread.decline(clock.instant(), txHash);
-		return thread;
+		return declineTransaction.decline(userId, threadId, requestId, txHash);
 	}
 
 	/**
@@ -166,7 +180,12 @@ public class MentoringThreadService {
 		}
 	}
 
-	private boolean verifyDecline(MentoringThread thread, String txHash) {
+	private boolean verifyDecline(BigInteger requestId, String txHash) {
+		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
+		if (remote != null) {
+			remote.verifyMentoringDecline(txHash, requestId.toString());
+			return true;
+		}
 		BlockchainProperties properties = propertiesProvider.getIfAvailable();
 		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
 		if (properties == null || chainRpcClient == null
@@ -174,9 +193,6 @@ public class MentoringThreadService {
 				|| properties.contracts().mentoringEscrowAddress().isBlank()) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 					"지금은 반환을 확인할 수 없습니다.");
-		}
-		if (thread.getEscrowRequestId() == null) {
-			return false;
 		}
 		Optional<com.ssafy.aicc.blockchain.client.RpcTransactionReceipt> receipt =
 				chainRpcClient.getTransactionReceipt(txHash);
@@ -186,7 +202,7 @@ public class MentoringThreadService {
 		return decoder.isDeclined(
 				receipt.get(),
 				properties.contracts().mentoringEscrowAddress(),
-				thread.getEscrowRequestId());
+				requestId);
 	}
 
 	// ── 거들기 ──────────────────────────────────────────────

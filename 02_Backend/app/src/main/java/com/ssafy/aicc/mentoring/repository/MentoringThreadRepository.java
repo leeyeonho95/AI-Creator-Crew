@@ -7,11 +7,14 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ssafy.aicc.mentoring.domain.MentoringStatus;
 import com.ssafy.aicc.mentoring.domain.MentoringThread;
+
+import jakarta.persistence.LockModeType;
 
 public interface MentoringThreadRepository extends JpaRepository<MentoringThread, Long> {
 
@@ -61,6 +64,10 @@ public interface MentoringThreadRepository extends JpaRepository<MentoringThread
 	Optional<MentoringThread> findByEscrowTxHash(String escrowTxHash);
 
 	Optional<MentoringThread> findByEscrowRequestId(BigInteger escrowRequestId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT t FROM MentoringThread t WHERE t.id = :threadId")
+	Optional<MentoringThread> lockById(@Param("threadId") long threadId);
 
 	long countByMentorIdAndStatus(long mentorId, MentoringStatus status);
 }

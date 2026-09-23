@@ -294,6 +294,43 @@ class BlockchainInternalController {
 		}
 	}
 
+	@GetMapping("/receipts/{txHash}/mentoring-decline")
+	ApiResponse<MentoringDeclineResponse> mentoringDecline(
+			@PathVariable String txHash,
+			@RequestParam String requestId
+	) {
+		if (txHash == null || !txHash.matches("^0x[0-9a-fA-F]{64}$")
+				|| requestId == null || !requestId.matches("^[0-9]{1,78}$")) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"Invalid mentoring decline verification request");
+		}
+		BigInteger escrowRequestId = new BigInteger(requestId);
+		if (escrowRequestId.signum() <= 0) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"requestId must be positive");
+		}
+		String escrowAddress = blockchainProperties.contracts().mentoringEscrowAddress();
+		if (escrowAddress == null || escrowAddress.isBlank()) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"MentoringEscrow 컨트랙트 주소가 설정되지 않았습니다.");
+		}
+		try {
+			Optional<RpcTransactionReceipt> receipt = chainRpc.getTransactionReceipt(txHash);
+			if (receipt.isEmpty()) return ApiResponse.of(new MentoringDeclineResponse("PENDING"));
+			if (!mentoringEventDecoder.isDeclined(receipt.get(), escrowAddress, escrowRequestId)) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+						"반환 영수증을 확인하지 못했습니다.");
+			}
+			return ApiResponse.of(new MentoringDeclineResponse("CONFIRMED"));
+		} catch (ChainRpcException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 반환을 확인할 수 없습니다.");
+		}
+	}
+
+	private record MentoringDeclineResponse(String status) {
+	}
+
 	private ResponseEntity<ApiResponse<BlockchainRequestResponse>> response(String requestId, boolean created) {
 		return ResponseEntity.status(created ? HttpStatus.ACCEPTED : HttpStatus.OK)
 				.body(ApiResponse.of(requestQuery.find(requestId, created)));

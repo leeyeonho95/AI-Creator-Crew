@@ -1,6 +1,6 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각·멘토링 예치 영수증 조회 내부 API 구현
+- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각·멘토링 예치/거절 영수증 조회 내부 API 구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
@@ -21,7 +21,7 @@
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
 - Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
-- 멘토링 요청도 예치 영수증은 Blockchain Service에서 검증하고, 요청 행은 별도 DB 트랜잭션에서 지갑을 다시 확인한 뒤 만든다. 멘토링 거절·지급·기한 반환은 아직 기존 `app`의 직접 RPC/listener 호출에 묶여 있다.
+- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 앱은 검증 뒤 별도 DB 트랜잭션에서 지갑 또는 요청 상태·예치 번호를 다시 확인한다. 지급·기한 반환은 아직 기존 `app`의 직접 listener 호출에 묶여 있다.
 - 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
@@ -323,7 +323,17 @@ GET /internal/v1/receipts/{txHash}/mentoring-escrow?menteeAddress={menteeAddress
 - 영수증은 있지만 지갑·컨트랙트·이벤트가 다르면 `400`, RPC 장애나 컨트랙트 주소 미설정은 `503`이다.
 - 조회 자체는 체인이나 DB를 변경하지 않는다. 기존 `POST /api/mentorings`가 검증 뒤 앱 DB에 요청을 기록한다. 동일한 예치 번호의 재요청은 같은 요청으로 취급한다.
 
-## 11. timeout과 재시도
+## 11. 멘토링 거절 영수증 검증
+
+```http
+GET /internal/v1/receipts/{txHash}/mentoring-decline?requestId={requestId}
+```
+
+- `requestId`는 MentoringEscrow가 발급한 양의 정수이며 문자열로 전달한다. 아직 영수증이 없으면 `data.status=PENDING`, 해당 예치 번호의 유효한 `Declined` 이벤트가 있으면 `CONFIRMED`다.
+- 영수증은 있지만 이벤트·컨트랙트·예치 번호가 다르면 `400`, RPC 장애나 컨트랙트 주소 미설정은 `503`이다. 조회는 체인과 DB를 변경하지 않는다.
+- 앱은 검증 뒤 해당 요청 행을 잠그고 `PENDING` 상태와 예치 번호를 재확인한 다음 `DECLINED`로 바꾼다. 그 사이 다른 처리가 끝났다면 거절하지 않는다.
+
+## 12. timeout과 재시도
 
 - Client 권장 connect timeout: `2s`
 - Client 권장 read timeout: `10s`
@@ -333,7 +343,7 @@ GET /internal/v1/receipts/{txHash}/mentoring-escrow?menteeAddress={menteeAddress
 - 상태가 없을 때만 동일 payload로 POST를 재시도한다.
 - `UNKNOWN`은 listener가 requestId 조회·멱등 계약을 제공하기 전까지 자동 재제출하지 않는다.
 
-## 12. 구현 순서
+## 13. 구현 순서
 
 1. Blockchain Service에 내부 인증 filter와 DTO 추가
 2. 가입·세션 보상 Controller를 기존 application service에 연결
@@ -345,7 +355,7 @@ GET /internal/v1/receipts/{txHash}/mentoring-escrow?menteeAddress={menteeAddress
 
 Controller가 구현되기 전에는 이 문서의 endpoint가 존재한다고 간주하지 않는다.
 
-## 13. 관련 문서
+## 14. 관련 문서
 
 - [MSA 전환 설계](msa-migration-design.md)
 - [Blockchain Client 설계](blockchain-client-design.md)

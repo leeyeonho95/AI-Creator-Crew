@@ -167,6 +167,7 @@
 - `GET /internal/v1/wallets/{walletAddress}/token-balance`
 - `GET /internal/v1/receipts/{txHash}/studio-burn`
 - `GET /internal/v1/receipts/{txHash}/mentoring-escrow`
+- `GET /internal/v1/receipts/{txHash}/mentoring-decline`
 
 요청에는 업무에 필요한 불변 snapshot을 담는다. 처리 도중 Identity나 Artwork DB를 조회하지 않는다. 예를 들어 세션 보상 요청에는 `userId`, `walletAddress`, `claimId`, `completedPairs`를 전달한다.
 

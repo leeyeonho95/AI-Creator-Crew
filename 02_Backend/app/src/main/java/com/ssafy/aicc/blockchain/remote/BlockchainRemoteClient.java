@@ -26,6 +26,8 @@ public class BlockchainRemoteClient {
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<MentoringEscrowSnapshot>> MENTORING_ESCROW_TYPE =
 			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<MentoringDeclineSnapshot>> MENTORING_DECLINE_TYPE =
+			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
 
@@ -170,6 +172,43 @@ public class BlockchainRemoteClient {
 		}
 	}
 
+	public void verifyMentoringDecline(String txHash, String requestId) {
+		try {
+			ApiResponse<MentoringDeclineSnapshot> response = client.get()
+					.uri(builder -> builder.path("/internal/v1/receipts/{txHash}/mentoring-decline")
+							.queryParam("requestId", requestId)
+							.build(txHash))
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(MENTORING_DECLINE_TYPE);
+			if (response == null || response.data() == null) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"지금은 반환을 확인할 수 없습니다.");
+			}
+			String status = response.data().status();
+			if ("PENDING".equals(status)) {
+				throw new BusinessException(CommonErrorCode.CONFLICT, "반환이 아직 확인되지 않았습니다.");
+			}
+			if (!"CONFIRMED".equals(status)) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"Blockchain Service returned an invalid mentoring decline response");
+			}
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+						"반환 영수증을 확인하지 못했습니다.");
+			}
+			if (exception.getStatusCode().is5xxServerError()) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"지금은 반환을 확인할 수 없습니다.");
+			}
+			throw exception;
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 반환을 확인할 수 없습니다.");
+		}
+	}
+
 	private RequestSnapshot post(String path, Object body) {
 		ApiResponse<RequestSnapshot> response;
 		try {
@@ -253,5 +292,8 @@ public class BlockchainRemoteClient {
 	public record MentoringEscrowSnapshot(
 			String status, String requestId, Integer styleId, Integer price, String deadline
 	) {
+	}
+
+	private record MentoringDeclineSnapshot(String status) {
 	}
 }
