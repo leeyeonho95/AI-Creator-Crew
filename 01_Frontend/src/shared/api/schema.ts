@@ -87,8 +87,23 @@ export const PromptSchema = z.discriminatedUnion('visibility', [
   z.object({
     visibility: z.literal('for_sale'),
     price: z.union([z.string(), z.number()]).transform(String),
+    /* **주인에게만 온다.** 아래 `private` 과 같은 이유다 */
+    text: z.string().nullish(),
+    model: z.string().nullish(),
   }),
-  z.object({ visibility: z.literal('private') }),
+  /* **`private` 인데 본문이 올 수 있다 — 주인이 볼 때다.**
+     공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다.
+     (`ArtworkCatalogService` 의 `forOwner`)
+
+     ⚠ **이 두 줄이 없으면 값이 조용히 사라진다.** zod 의 discriminated union 은
+       스키마에 없는 키를 **버린다** — 던지지 않는다. 그래서 서버가 채워 보내도
+       화면에는 안 온다. 실제로 그래서 스튜디오 등록 화면의 모델·프롬프트 칸이
+       비어 있었다 */
+  z.object({
+    visibility: z.literal('private'),
+    text: z.string().nullish(),
+    model: z.string().nullish(),
+  }),
 ])
 export type Prompt = z.infer<typeof PromptSchema>
 

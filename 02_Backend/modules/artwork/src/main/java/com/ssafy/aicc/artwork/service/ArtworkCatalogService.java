@@ -22,6 +22,7 @@ import com.ssafy.aicc.artwork.repository.ArtworkDetailRepository;
 import com.ssafy.aicc.artwork.repository.GalleryArtworkRow;
 import com.ssafy.aicc.common.api.CursorPageResponse;
 import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
+import com.ssafy.aicc.artwork.domain.PromptVisibility;
 import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
 import com.ssafy.aicc.artwork.web.dto.StyleResponse;
 import com.ssafy.aicc.artwork.web.dto.TagSuggestionResponse;
@@ -56,6 +57,18 @@ public class ArtworkCatalogService {
 		this.artworkRatingLookup = artworkRatingLookup;
 	}
 
+	/** DB 문자열을 enum 으로. 모르는 값은 가장 닫힌 쪽으로 읽는다 — 실수로 새지 않게. */
+	private static PromptVisibility visibilityOf(String raw) {
+		if (raw == null) {
+			return PromptVisibility.PRIVATE;
+		}
+		try {
+			return PromptVisibility.valueOf(raw);
+		} catch (IllegalArgumentException exception) {
+			return PromptVisibility.PRIVATE;
+		}
+	}
+
 	public WorkDetailResponse getWork(long artworkId, Long viewerId) {
 		/* 숨긴 작품은 창작자에게만 보인다. 남에게는 없는 것과 같아야 하므로 403 이 아니라
 		   404 다 — 「숨겨둔 작품이 있다」는 사실 자체를 흘리지 않는다 */
@@ -63,11 +76,20 @@ public class ArtworkCatalogService {
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 		var creator = new WorkDetailResponse.CreatorResponse(
 				String.valueOf(row.creatorId()), row.creatorNickname(), null, row.creatorMentor());
-		var prompt = switch (row.promptVisibility() == null ? "PRIVATE" : row.promptVisibility()) {
-			case "PUBLIC" -> WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName());
-			case "FOR_SALE" -> WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
-			default -> WorkDetailResponse.PromptResponse.privatePrompt();
-		};
+		boolean mine = viewerId != null && viewerId.equals(row.creatorId());
+		/* **주인은 공개 범위와 무관하게 자기 프롬프트를 본다.**
+		   공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다. 전에는
+		   생성물이 PRIVATE 로 만들어지는 탓에 자기가 쓴 것을 자기가 못 봤고, 스튜디오에서
+		   만든 그림을 등록하려 하면 확인 화면의 모델·프롬프트 칸이 비어 있었다. */
+		var prompt = mine
+				? WorkDetailResponse.PromptResponse.forOwner(
+						visibilityOf(row.promptVisibility()), row.prompt(), row.modelName(),
+						row.promptPriceRaw())
+				: switch (row.promptVisibility() == null ? "PRIVATE" : row.promptVisibility()) {
+					case "PUBLIC" -> WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName());
+					case "FOR_SALE" -> WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
+					default -> WorkDetailResponse.PromptResponse.privatePrompt();
+				};
 		// 경기가 없으면 행이 없다. 그때는 경기 0회이고 점수·승률·순위가 없다.
 		var rating = artworkRatingLookup.findSummary(row.id())
 				.orElseGet(() -> new ArtworkRatingLookup.RatingSummary(null, 0L, null, null));
@@ -95,7 +117,7 @@ public class ArtworkCatalogService {
 				   false 로 두면 「다시 보이기」가 「숨김」으로 나오고 눌러도 같은 상태를
 				   다시 보내서 아무 일이 없다 */
 				row.hidden(),
-				viewerId != null && viewerId.equals(row.creatorId()),
+				mine,
 				row.createdAt()
 		);
 	}
