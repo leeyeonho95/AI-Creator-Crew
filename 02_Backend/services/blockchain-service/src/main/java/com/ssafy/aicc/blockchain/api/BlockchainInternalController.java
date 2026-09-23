@@ -1,5 +1,7 @@
 package com.ssafy.aicc.blockchain.api;
 
+import java.math.BigInteger;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -28,6 +30,9 @@ import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationStatus;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationStatusService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationSubmissionService;
+import com.ssafy.aicc.blockchain.client.ChainRpcClient;
+import com.ssafy.aicc.blockchain.client.ChainRpcException;
+import com.ssafy.aicc.blockchain.config.BlockchainProperties;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -47,6 +52,8 @@ class BlockchainInternalController {
 	private final WorkRegistrationStatusService workRegistrationStatuses;
 	private final ObjectProvider<WorkRegistrationSubmissionService> workSubmissions;
 	private final BlockchainRequestQuery requestQuery;
+	private final ChainRpcClient chainRpc;
+	private final BlockchainProperties blockchainProperties;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -58,7 +65,9 @@ class BlockchainInternalController {
 			WorkRegistrationService workRegistrations,
 			WorkRegistrationStatusService workRegistrationStatuses,
 			ObjectProvider<WorkRegistrationSubmissionService> workSubmissions,
-			BlockchainRequestQuery requestQuery
+			BlockchainRequestQuery requestQuery,
+			ChainRpcClient chainRpc,
+			BlockchainProperties blockchainProperties
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -70,6 +79,8 @@ class BlockchainInternalController {
 		this.workRegistrationStatuses = workRegistrationStatuses;
 		this.workSubmissions = workSubmissions;
 		this.requestQuery = requestQuery;
+		this.chainRpc = chainRpc;
+		this.blockchainProperties = blockchainProperties;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -167,6 +178,33 @@ class BlockchainInternalController {
 	ApiResponse<WorkRegistrationStatus> workRegistrationStatus(@PathVariable long artworkId) {
 		return ApiResponse.of(workRegistrationStatuses.find(artworkId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND)));
+	}
+
+	@GetMapping("/wallets/{walletAddress}/token-balance")
+	ApiResponse<TokenBalanceResponse> tokenBalance(@PathVariable String walletAddress) {
+		if (walletAddress == null || !walletAddress.matches("^0x[0-9a-fA-F]{40}$")) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"walletAddress must be a 20-byte hex address");
+		}
+		String tokenAddress = blockchainProperties.contracts().crewTokenAddress();
+		if (tokenAddress == null || tokenAddress.isBlank()) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"CrewToken 컨트랙트 주소가 설정되지 않았습니다.");
+		}
+		try {
+			BigInteger amount = chainRpc.tokenBalanceOf(tokenAddress, walletAddress);
+			long blockNumber = chainRpc.getLatestBlockNumber();
+			return ApiResponse.of(new TokenBalanceResponse(
+					walletAddress, amount.toString(), 18, "CREW", Long.toString(blockNumber)));
+		} catch (ChainRpcException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"토큰 잔액을 확인할 수 없습니다.");
+		}
+	}
+
+	private record TokenBalanceResponse(
+			String walletAddress, String amountRaw, int decimals, String symbol, String blockNumber
+	) {
 	}
 
 	private ResponseEntity<ApiResponse<BlockchainRequestResponse>> response(String requestId, boolean created) {

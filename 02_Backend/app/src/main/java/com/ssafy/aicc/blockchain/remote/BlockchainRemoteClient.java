@@ -1,11 +1,13 @@
 package com.ssafy.aicc.blockchain.remote;
 
+import java.math.BigInteger;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.RestClientException;
 
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -17,6 +19,8 @@ public class BlockchainRemoteClient {
 	private static final ParameterizedTypeReference<ApiResponse<RequestSnapshot>> RESPONSE_TYPE =
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<WorkRegistrationSnapshot>> WORK_STATUS_TYPE =
+			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<TokenBalanceSnapshot>> TOKEN_BALANCE_TYPE =
 			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
@@ -61,6 +65,27 @@ public class BlockchainRemoteClient {
 				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
 			}
 			throw exception;
+		}
+	}
+
+	public TokenBalanceSnapshot tokenBalance(String walletAddress) {
+		try {
+			ApiResponse<TokenBalanceSnapshot> response = client.get()
+					.uri("/internal/v1/wallets/{walletAddress}/token-balance", walletAddress)
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(TOKEN_BALANCE_TYPE);
+			if (response == null || response.data() == null) {
+				throw new IllegalStateException("Blockchain Service returned an incomplete token balance");
+			}
+			return response.data();
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().is5xxServerError()) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+			}
+			throw exception;
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
 		}
 	}
 
@@ -124,5 +149,20 @@ public class BlockchainRemoteClient {
 			Long blockNumber,
 			int confirmationCount
 	) {
+	}
+
+	public record TokenBalanceSnapshot(
+			String walletAddress, String amountRaw, int decimals, String symbol, String blockNumber
+	) {
+		public long wholeTokens() {
+			if (amountRaw == null || decimals != 18 || !"CREW".equals(symbol)) {
+				throw new IllegalStateException("Blockchain Service returned an invalid token balance");
+			}
+			BigInteger raw = new BigInteger(amountRaw);
+			if (raw.signum() < 0) {
+				throw new IllegalStateException("Blockchain Service returned a negative token balance");
+			}
+			return raw.divide(BigInteger.TEN.pow(decimals)).longValueExact();
+		}
 	}
 }

@@ -2,6 +2,7 @@ package com.ssafy.aicc.studio.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.OptionalLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,17 +47,20 @@ public class StudioGenerateService {
 	private final StudioGenerateTransaction transaction;
 	private final GpuJobPublisher publisher;
 	private final PromptTranslationPort translator;
+	private final TokenBalancePort tokenBalancePort;
 	private final Clock clock;
 
 	public StudioGenerateService(
 			StudioGenerateTransaction transaction,
 			GpuJobPublisher publisher,
 			PromptTranslationPort translator,
+			TokenBalancePort tokenBalancePort,
 			Clock clock
 	) {
 		this.transaction = transaction;
 		this.publisher = publisher;
 		this.translator = translator;
+		this.tokenBalancePort = tokenBalancePort;
 		this.clock = clock;
 	}
 
@@ -65,7 +69,9 @@ public class StudioGenerateService {
 		// **토큰을 잡기 전에 옮긴다.** 홀드 뒤에 하면 번역이 실패했을 때 잡을 되돌려야 하고,
 		// 그 사이 사용자는 잔액이 줄었다 늘었다 하는 것을 본다.
 		StudioGenerateCommand translated = translate(command);
-		QueuedJob queued = transaction.queue(translated, now);
+		// External balance lookup must finish before the DB transaction takes the user lock.
+		OptionalLong balance = tokenBalancePort.balanceOf(command.userId());
+		QueuedJob queued = transaction.queue(translated, now, balance);
 		StudioGenerateJob job = queued.job();
 
 		try {

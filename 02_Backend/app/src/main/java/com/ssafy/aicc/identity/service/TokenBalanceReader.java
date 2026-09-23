@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.config.BlockchainProperties;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 /**
@@ -31,19 +32,22 @@ public class TokenBalanceReader {
 	private static final BigInteger ONE_TOKEN = BigInteger.TEN.pow(18);
 
 	/**
-	 * <b>둘 다 조건부 빈이다.</b> {@code BlockchainClientConfiguration} 이
+	 * 로컬 RPC 빈 둘은 조건부다. {@code BlockchainClientConfiguration} 이
 	 * {@code @ConditionalOnProperty(aicc.blockchain.enabled=true)} 라, 체인을 끈 환경에서는
 	 * {@code BlockchainProperties} 조차 없다. 필수로 받으면 그 환경의 컨텍스트가 통째로 못 뜬다.
 	 */
 	private final ObjectProvider<BlockchainProperties> propertiesProvider;
 	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
+	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
 
 	public TokenBalanceReader(
 			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider
+			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
+			ObjectProvider<BlockchainRemoteClient> remoteClientProvider
 	) {
 		this.propertiesProvider = propertiesProvider;
 		this.chainRpcClientProvider = chainRpcClientProvider;
+		this.remoteClientProvider = remoteClientProvider;
 	}
 
 	/**
@@ -57,10 +61,19 @@ public class TokenBalanceReader {
 	 * 그걸 받아 「—」로 그리는데 지갑만 0 으로 단정하고 있었다. 셋을 맞춘다.
 	 */
 	public Long balanceOf(CurrentUserResult user) {
+		if (user.walletAddress() == null || user.walletAddress().isBlank()) return null;
+		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
+		if (remote != null) {
+			try {
+				return remote.tokenBalance(user.walletAddress()).wholeTokens();
+			} catch (RuntimeException exception) {
+				log.warn("토큰 잔액 조회 실패 — 모른다로 표시합니다 userId={}", user.userId(), exception);
+				return null;
+			}
+		}
 		BlockchainProperties properties = propertiesProvider.getIfAvailable();
 		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
-		if (properties == null || chainRpcClient == null
-				|| user.walletAddress() == null || user.walletAddress().isBlank()) {
+		if (properties == null || chainRpcClient == null) {
 			return null;
 		}
 		String tokenAddress = properties.contracts().crewTokenAddress();

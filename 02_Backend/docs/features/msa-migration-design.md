@@ -162,9 +162,9 @@
 
 - `POST /internal/v1/rewards/signup`
 - `POST /internal/v1/rewards/sessions`
-- `POST /internal/v1/works/registrations`
+- `POST /internal/v1/work-registrations`
 - `GET /internal/v1/requests/{requestId}`
-- `GET /internal/v1/wallets/{address}/token-balance`
+- `GET /internal/v1/wallets/{walletAddress}/token-balance`
 
 요청에는 업무에 필요한 불변 snapshot을 담는다. 처리 도중 Identity나 Artwork DB를 조회하지 않는다. 예를 들어 세션 보상 요청에는 `userId`, `walletAddress`, `claimId`, `completedPairs`를 전달한다.
 

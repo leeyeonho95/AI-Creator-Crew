@@ -40,16 +40,13 @@ class StudioGenerateTransaction {
 
 	private final StudioModelRepository modelRepository;
 	private final StudioGenerateJobRepository jobRepository;
-	private final TokenBalancePort tokenBalancePort;
 
 	StudioGenerateTransaction(
 			StudioModelRepository modelRepository,
-			StudioGenerateJobRepository jobRepository,
-			TokenBalancePort tokenBalancePort
+			StudioGenerateJobRepository jobRepository
 	) {
 		this.modelRepository = modelRepository;
 		this.jobRepository = jobRepository;
-		this.tokenBalancePort = tokenBalancePort;
 	}
 
 	/**
@@ -59,7 +56,7 @@ class StudioGenerateTransaction {
 	}
 
 	@Transactional
-	QueuedJob queue(StudioGenerateCommand command, Instant now) {
+	QueuedJob queue(StudioGenerateCommand command, Instant now, OptionalLong balance) {
 		StudioModel model = activeModel(command.modelId());
 		requireSupportedOption(model, command);
 
@@ -68,7 +65,7 @@ class StudioGenerateTransaction {
 		jobRepository.lockUserForGeneration(command.userId());
 
 		int price = model.getPriceToken();
-		long available = requireAffordable(command.userId(), price, now);
+		long available = requireAffordable(command.userId(), price, now, balance);
 
 		UUID requestId = UUID.randomUUID();
 		StudioGenerateJob job = StudioGenerateJob.queue(
@@ -130,8 +127,7 @@ class StudioGenerateTransaction {
 	/**
 	 * @return 홀드 전 가용 잔액. 잔액을 모르면 -1이다 — 0과 구분해야 한다
 	 */
-	private long requireAffordable(long userId, int price, Instant now) {
-		OptionalLong balance = tokenBalancePort.balanceOf(userId);
+	private long requireAffordable(long userId, int price, Instant now, OptionalLong balance) {
 		if (balance.isEmpty()) {
 			// 체인 미연동이거나 지갑이 없다. 로컬에서 화면을 붙일 수 있어야 하므로 막지 않는다.
 			// RPC 장애는 여기로 오지 않는다 - 어댑터가 503으로 올린다.

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
@@ -36,7 +35,6 @@ public class MyWalletService {
 		this.balanceReader = balanceReader;
 	}
 
-	@Transactional(readOnly = true)
 	public MyWalletView get(long userId, String reason, Integer page, Integer size) {
 		CurrentUserResult user = currentUserQueryService.findActiveUser(userId);
 		int pageNumber = page == null || page < 1 ? 1 : page;

@@ -4,7 +4,6 @@ import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.evaluation.rating.RatingTier;
@@ -46,7 +45,6 @@ public class MyProfileService {
 		this.balanceReader = balanceReader;
 	}
 
-	@Transactional(readOnly = true)
 	public MyProfileView get(long userId) {
 		CurrentUserResult user = currentUserQueryService.findActiveUser(userId);
 		MyProfileQuery.Activity activity = profileQuery.activity(userId);

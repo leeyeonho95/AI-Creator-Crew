@@ -1,6 +1,6 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션·게임 보상/요청 조회 및 작품 확정 outbox 전달 구현, 잔액 조회 미구현
+- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달 및 잔액 조회 내부 API 구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
@@ -18,7 +18,10 @@
 - 원격 모드에서 응답 timeout 뒤 자동 재전송하지 않는다. 사용자가 같은 업무 요청을 다시 호출하면 동일 `claimId`/지갑 기준의 멱등 계약으로 처리한다.
 - `app`에서 `BLOCKCHAIN_REMOTE_ENABLED=true`와 `WORK_REGISTRATION_ENABLED=true`이면 작품 분석 완료 이벤트와 재검사 worker가 Blockchain 내부 API로 등록 요청을 보낸다. 대상 작품·AI 분석·대표 화풍·지갑을 Artwork DB 트랜잭션에서 확인해 불변 snapshot을 만든 뒤 HTTP를 호출한다. provenance 화면의 상태도 Blockchain Service에서 조회한다.
 - 이 전환 모드는 두 DB를 한 트랜잭션으로 묶지 않는다. 자격 확인 직후 작품이 변경될 경쟁 가능성은 남아 있으므로 작품의 확정된 입력 값을 변경하지 않는 정책이 필요하다. 장애 뒤에는 같은 `artworkId`로만 재요청한다. 재검사 worker는 자체 작품 테이블만 순회하며 원격 상태가 이미 있으면 다시 등록하지 않는다.
-- 잔액 조회, 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
+- 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
+- Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
+- Studio의 소각 영수증 검증은 아직 기존 `app`의 직접 RPC 호출에 묶여 있다. 원격 모드에서 정산까지 완료하려면 이 검증을 Blockchain Service로 분리하는 후속 작업이 필요하다.
+- 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
 
@@ -293,10 +296,10 @@ GET /internal/v1/wallets/{walletAddress}/token-balance
 }
 ```
 
-- `amountRaw`와 `blockNumber`는 JavaScript 정밀도 손실을 피하기 위해 문자열이다.
+- `amountRaw`와 `blockNumber`는 JavaScript 정밀도 손실을 피하기 위해 문자열이다. `blockNumber`는 잔액 조회 직후 읽은 최신 블록 높이이며, 잔액을 읽은 블록과 정확히 동일하다는 보장은 없다.
 - Studio Service는 사람이 읽는 단위로 바꾸기 전에 `decimals`를 확인한다.
 - RPC 장애를 잔액 0으로 처리하지 않고 `503`으로 반환한다.
-- 현재 `balanceOf` RPC는 구현되어 있지만 이 내부 Controller는 아직 구현되지 않았다.
+- 컨트랙트 주소가 비어 있거나 RPC가 실패하면 `503`이다. 지갑 주소 형식이 잘못되면 `400`이다. 이 GET은 체인 상태를 변경하지 않는다.
 
 ## 9. timeout과 재시도
 
