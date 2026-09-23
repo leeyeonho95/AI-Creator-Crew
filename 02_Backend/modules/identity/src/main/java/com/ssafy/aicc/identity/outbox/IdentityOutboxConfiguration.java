@@ -1,7 +1,10 @@
 package com.ssafy.aicc.identity.outbox;
 
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -32,11 +35,16 @@ public class IdentityOutboxConfiguration {
 				IdentityOutboxProperties properties,
 				ObjectMapper objectMapper
 		) {
-			if (properties.profileConsumerBaseUrl() == null
-					|| !("http".equalsIgnoreCase(properties.profileConsumerBaseUrl().getScheme())
-							|| "https".equalsIgnoreCase(properties.profileConsumerBaseUrl().getScheme()))) {
-				throw new IllegalStateException("IDENTITY_PROFILE_CONSUMER_BASE_URL must be an HTTP(S) URL");
-			}
+			Map<String, URI> consumers = properties.effectiveProfileConsumers();
+			consumers.forEach((name, url) -> {
+				if (name == null || !name.matches("^[a-z][a-z0-9-]{0,39}$")) {
+					throw new IllegalStateException("profile consumer names must match [a-z][a-z0-9-]{0,39}: " + name);
+				}
+				if (url == null || !("http".equalsIgnoreCase(url.getScheme())
+						|| "https".equalsIgnoreCase(url.getScheme()))) {
+					throw new IllegalStateException("profile consumer " + name + " must have an HTTP(S) URL");
+				}
+			});
 			if (properties.internalApiKey() == null || properties.internalApiKey().isBlank()) {
 				throw new IllegalStateException("AICC_SERVICE_INTERNAL_KEY is required for the identity profile relay");
 			}
@@ -46,12 +54,13 @@ public class IdentityOutboxConfiguration {
 					.build();
 			JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
 			factory.setReadTimeout(properties.readTimeout());
-			RestClient restClient = RestClient.builder()
-					.baseUrl(properties.profileConsumerBaseUrl().toString())
+			Map<String, RestClient> clients = new LinkedHashMap<>();
+			consumers.forEach((name, url) -> clients.put(name, RestClient.builder()
+					.baseUrl(url.toString())
 					.defaultHeader("X-Internal-Api-Key", properties.internalApiKey())
 					.requestFactory(factory)
-					.build();
-			return new ProfileEventRelay(outbox, restClient, objectMapper, properties);
+					.build()));
+			return new ProfileEventRelay(outbox, clients, objectMapper, properties);
 		}
 	}
 

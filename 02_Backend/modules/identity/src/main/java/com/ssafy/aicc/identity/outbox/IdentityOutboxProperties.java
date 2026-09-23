@@ -2,6 +2,8 @@ package com.ssafy.aicc.identity.outbox;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -17,7 +19,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <p>{@code profileRelayEnabled} — {@code user-created}·{@code profile-changed} 를 사용자 읽기 모델
  * ({@code profileConsumerBaseUrl} 의 {@code POST /internal/v1/identity-events}) 으로 보낸다. 가입 보상 relay 와
- * 따로 켠다. 전환기의 받는 쪽은 {@code app} 이다.
+ * 따로 켠다. 받는 쪽이 여럿이면 {@code profileConsumers} 에 이름과 주소를 적는다(3b 부터 app 과
+ * artwork-service). 비어 있으면 {@code profileConsumerBaseUrl} 하나를 {@code app} 이라는 이름으로 쓴다.
  *
  * @param blockchainBaseUrl Blockchain Service 내부 주소. 가입 보상 수신부가 거기 있다
  * @param leaseDuration     전달 중인 항목을 다른 worker 가 다시 집지 않는 시간. 연결+응답 timeout 보다 길어야 한다
@@ -29,6 +32,7 @@ public record IdentityOutboxProperties(
 		URI blockchainBaseUrl,
 		boolean profileRelayEnabled,
 		URI profileConsumerBaseUrl,
+		Map<String, URI> profileConsumers,
 		String internalApiKey,
 		Duration connectTimeout,
 		Duration readTimeout,
@@ -38,4 +42,14 @@ public record IdentityOutboxProperties(
 		Duration retryMaxDelay,
 		int batchSize
 ) {
+
+	/** 수신처 이름 → 주소. 이름은 전달 상태 표의 {@code consumer} 로 남으니 바꾸지 않는다 */
+	public Map<String, URI> effectiveProfileConsumers() {
+		if (profileConsumers != null && !profileConsumers.isEmpty()) {
+			return new LinkedHashMap<>(profileConsumers);
+		}
+		Map<String, URI> single = new LinkedHashMap<>();
+		single.put("app", profileConsumerBaseUrl);
+		return single;
+	}
 }

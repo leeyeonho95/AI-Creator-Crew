@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -17,8 +18,10 @@ import tools.jackson.databind.ObjectMapper;
 import com.ssafy.aicc.identity.outbox.IdentityOutbox.PendingEnvelope;
 
 /**
- * {@code identity.user-created.v1}·{@code identity.profile-changed.v1} 을 사용자 읽기 모델로 보낸다
- * ({@code features/identity/msa-identity-service.md} §6.2, §6.3 B2).
+ * {@code identity.user-created.v1}·{@code identity.profile-changed.v1} 을 사용자 읽기 모델들로 보낸다
+ * ({@code features/identity/msa-identity-service.md} §6.2, §6.3 B2). 수신처(app 의 {@code user_profiles},
+ * artwork-service 의 {@code creator_profiles} 등)마다 따로 보내고 따로 재시도한다 — 전달 상태는
+ * {@code identity_profile_deliveries}(V39)에 수신처별로 적고, 모두 끝나면 outbox 행을 닫는다.
  *
  * <p>받는 쪽({@code POST /internal/v1/identity-events})은 {@code eventId} 로 중복을 거르고 버전이 낮은 것을
  * 버린다. 그래서 timeout 뒤 같은 이벤트를 다시 보내도 안전하다. 오류 분류는 {@link WalletLinkedRelay} 와 같다 —
@@ -33,14 +36,17 @@ class ProfileEventRelay {
 	private static final List<String> EVENT_TYPES = List.of(IdentityOutbox.USER_CREATED, IdentityOutbox.PROFILE_CHANGED);
 
 	private final IdentityOutbox outbox;
-	private final RestClient client;
+	private final Map<String, RestClient> clients;
+	private final List<String> consumers;
 	private final ObjectMapper objectMapper;
 	private final IdentityOutboxProperties properties;
 
-	ProfileEventRelay(IdentityOutbox outbox, RestClient client, ObjectMapper objectMapper,
+	/** @param clients 수신처 이름 → 그 수신처 base URL 의 클라이언트. 이름은 전달 상태 표의 {@code consumer} 다 */
+	ProfileEventRelay(IdentityOutbox outbox, Map<String, RestClient> clients, ObjectMapper objectMapper,
 			IdentityOutboxProperties properties) {
 		this.outbox = outbox;
-		this.client = client;
+		this.clients = Map.copyOf(clients);
+		this.consumers = clients.keySet().stream().sorted().toList();
 		this.objectMapper = objectMapper;
 		this.properties = properties;
 	}
@@ -49,19 +55,24 @@ class ProfileEventRelay {
 			fixedDelayString = "${aicc.identity.outbox.fixed-delay:10s}",
 			initialDelayString = "${aicc.identity.outbox.fixed-delay:10s}")
 	public void deliverPending() {
-		OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-		for (PendingEnvelope event : outbox.dueEnvelopes(now, EVENT_TYPES, properties.batchSize())) {
-			OffsetDateTime claimTime = OffsetDateTime.now(ZoneOffset.UTC);
-			if (!outbox.reserve(event.asPendingEvent(), claimTime, claimTime.plus(properties.leaseDuration()))) {
-				continue;
+		for (String consumer : consumers) {
+			OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+			for (PendingEnvelope event : outbox.dueProfileDeliveries(consumer, now, EVENT_TYPES,
+					properties.batchSize())) {
+				OffsetDateTime claimTime = OffsetDateTime.now(ZoneOffset.UTC);
+				if (!outbox.reserveDelivery(event, consumer, claimTime,
+						claimTime.plus(properties.leaseDuration()))) {
+					continue;
+				}
+				deliver(consumer, event);
 			}
-			deliver(event);
 		}
+		outbox.closeProfileEvents(consumers, EVENT_TYPES);
 	}
 
-	private void deliver(PendingEnvelope event) {
+	private void deliver(String consumer, PendingEnvelope event) {
 		try {
-			client.post()
+			clients.get(consumer).post()
 					.uri("/internal/v1/identity-events")
 					.header("X-Trace-Id", event.traceId() == null ? event.eventId() : event.traceId())
 					.body(new Envelope(event.eventId(), event.eventType(), event.schemaVersion(),
@@ -69,31 +80,31 @@ class ProfileEventRelay {
 							objectMapper.readTree(event.payload())))
 					.retrieve()
 					.toBodilessEntity();
-			outbox.markDelivered(event.asPendingEvent(), OffsetDateTime.now(ZoneOffset.UTC));
+			outbox.markDeliveryDelivered(event, consumer, OffsetDateTime.now(ZoneOffset.UTC));
 		} catch (RestClientResponseException rejected) {
 			int status = rejected.getStatusCode().value();
 			if (PERMANENT_REJECTIONS.contains(status)) {
-				log.error("IDENTITY_OUTBOX_FAILED 프로필 이벤트가 거절돼 재시도를 멈춘다. eventId={}, status={}",
-						event.eventId(), status);
-				outbox.markFailed(event.asPendingEvent(), "HTTP " + status);
+				log.error("IDENTITY_OUTBOX_FAILED 프로필 이벤트가 거절돼 재시도를 멈춘다. eventId={}, consumer={}, status={}",
+						event.eventId(), consumer, status);
+				outbox.markDeliveryFailed(event, consumer, "HTTP " + status);
 				return;
 			}
-			retry(event, "HTTP " + status);
+			retry(consumer, event, "HTTP " + status);
 		} catch (RuntimeException unavailable) {
-			retry(event, unavailable.getClass().getSimpleName());
+			retry(consumer, event, unavailable.getClass().getSimpleName());
 		}
 	}
 
-	private void retry(PendingEnvelope event, String reason) {
+	private void retry(String consumer, PendingEnvelope event, String reason) {
 		int attempts = event.deliveryAttempts() + 1;
 		int exponent = Math.min(Math.max(attempts - 1, 0), 20);
 		Duration delay = properties.retryBaseDelay().multipliedBy(1L << exponent);
 		if (delay.compareTo(properties.retryMaxDelay()) > 0) {
 			delay = properties.retryMaxDelay();
 		}
-		log.warn("프로필 이벤트 전달 실패, 재시도한다. eventId={}, attempts={}, reason={}, retryIn={}",
-				event.eventId(), attempts, reason, delay);
-		outbox.retryAfter(event.asPendingEvent(), OffsetDateTime.now(ZoneOffset.UTC).plus(delay), reason);
+		log.warn("프로필 이벤트 전달 실패, 재시도한다. eventId={}, consumer={}, attempts={}, reason={}, retryIn={}",
+				event.eventId(), consumer, attempts, reason, delay);
+		outbox.retryDeliveryAfter(event, consumer, OffsetDateTime.now(ZoneOffset.UTC).plus(delay), reason);
 	}
 
 	/** 상위 설계 §6 envelope. payload 는 JSON 객체 그대로 싣는다 */

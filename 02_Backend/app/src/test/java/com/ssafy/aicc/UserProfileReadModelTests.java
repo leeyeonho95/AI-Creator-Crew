@@ -211,8 +211,10 @@ class UserProfileReadModelTests {
 		rename("장애" + UUID.randomUUID().toString().substring(0, 4));
 		RESPONSE_STATUS.set(503);
 		ProfileEventRelayTestAccess.deliverPending(context);
-		Map<String, Object> retrying = jdbc.sql("SELECT status, delivery_attempts, next_attempt_at > now() AS later"
-						+ " FROM identity_outbox WHERE aggregate_id = :id AND status = 'PENDING'")
+		// 재시도 상태는 수신처별로 적힌다(V39). outbox 행은 끝날 때까지 PENDING 이다
+		Map<String, Object> retrying = jdbc.sql("SELECT d.status, d.delivery_attempts, d.next_attempt_at > now() AS later"
+						+ " FROM identity_profile_deliveries d JOIN identity_outbox o ON o.id = d.outbox_id"
+						+ " WHERE o.aggregate_id = :id AND o.status = 'PENDING' AND d.consumer = 'app'")
 				.param("id", Long.toString(userId)).query().singleRow();
 		assertThat(retrying.get("delivery_attempts")).isEqualTo(1);
 		assertThat(retrying.get("later")).isEqualTo(true);

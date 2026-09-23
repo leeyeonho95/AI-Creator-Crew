@@ -150,18 +150,25 @@ public class IdentityOutbox {
 		}
 	}
 
-	/** 여러 종류를 한 번에. 프로필 이벤트 전달이 쓴다 */
-	List<PendingEnvelope> dueEnvelopes(OffsetDateTime now, List<String> eventTypes, int batchSize) {
+	/**
+	 * 이 수신처에 아직 안 간 프로필 이벤트. 일은 outbox 행이 PENDING 인 동안에만 있다 — 모든 수신처가 끝나면
+	 * {@link #closeProfileEvents} 가 행을 닫는다. {@code deliveryAttempts} 는 이 수신처에 보낸 횟수다.
+	 */
+	List<PendingEnvelope> dueProfileDeliveries(String consumer, OffsetDateTime now, List<String> eventTypes,
+			int batchSize) {
 		return jdbc.sql("""
-				SELECT id, event_id, event_type, schema_version, aggregate_id, trace_id, payload, occurred_at,
-				       delivery_attempts
-				FROM identity_outbox
-				WHERE status = 'PENDING'
-				  AND event_type IN (:eventTypes)
-				  AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
-				ORDER BY id
+				SELECT o.id, o.event_id, o.event_type, o.schema_version, o.aggregate_id, o.trace_id, o.payload,
+				       o.occurred_at, COALESCE(d.delivery_attempts, 0) AS delivery_attempts
+				FROM identity_outbox o
+				LEFT JOIN identity_profile_deliveries d ON d.outbox_id = o.id AND d.consumer = :consumer
+				WHERE o.status = 'PENDING'
+				  AND o.event_type IN (:eventTypes)
+				  AND (d.outbox_id IS NULL
+				       OR (d.status = 'PENDING' AND (d.next_attempt_at IS NULL OR d.next_attempt_at <= :now)))
+				ORDER BY o.id
 				LIMIT :batchSize
 				""")
+				.param("consumer", consumer)
 				.param("eventTypes", eventTypes)
 				.param("now", now)
 				.param("batchSize", batchSize)
@@ -171,6 +178,85 @@ public class IdentityOutbox {
 						row.getString("payload"), row.getObject("occurred_at", OffsetDateTime.class),
 						row.getInt("delivery_attempts")))
 				.list();
+	}
+
+	/** 한 수신처에 한 worker 만 보내게 시도 횟수로 CAS 한다. 처음이면 줄을 만든다 */
+	boolean reserveDelivery(PendingEnvelope event, String consumer, OffsetDateTime now, OffsetDateTime leaseUntil) {
+		return jdbc.sql("""
+				INSERT INTO identity_profile_deliveries AS d (outbox_id, consumer, delivery_attempts, next_attempt_at)
+				VALUES (:id, :consumer, 1, :leaseUntil)
+				ON CONFLICT (outbox_id, consumer) DO UPDATE
+				SET delivery_attempts = d.delivery_attempts + 1,
+				    next_attempt_at = :leaseUntil
+				WHERE d.status = 'PENDING'
+				  AND d.delivery_attempts = :oldAttempts
+				  AND (d.next_attempt_at IS NULL OR d.next_attempt_at <= :now)
+				""")
+				.param("id", event.id())
+				.param("consumer", consumer)
+				.param("oldAttempts", event.deliveryAttempts())
+				.param("now", now)
+				.param("leaseUntil", leaseUntil)
+				.update() == 1;
+	}
+
+	void markDeliveryDelivered(PendingEnvelope event, String consumer, OffsetDateTime deliveredAt) {
+		finishDelivery(event, consumer, "DELIVERED", deliveredAt, null, null);
+	}
+
+	void retryDeliveryAfter(PendingEnvelope event, String consumer, OffsetDateTime nextAttemptAt, String error) {
+		finishDelivery(event, consumer, "PENDING", null, nextAttemptAt, error);
+	}
+
+	/** 재시도해도 소용없는 거절. 원인을 고친 뒤 이 줄을 PENDING 으로 돌리고 outbox 행도 PENDING 이면 다시 나간다 */
+	void markDeliveryFailed(PendingEnvelope event, String consumer, String error) {
+		finishDelivery(event, consumer, "FAILED", null, null, error);
+	}
+
+	private void finishDelivery(PendingEnvelope event, String consumer, String status, OffsetDateTime deliveredAt,
+			OffsetDateTime nextAttemptAt, String error) {
+		jdbc.sql("""
+				UPDATE identity_profile_deliveries
+				SET status = :status, delivered_at = :deliveredAt, next_attempt_at = :nextAttemptAt, last_error = :error
+				WHERE outbox_id = :id AND consumer = :consumer AND status = 'PENDING' AND delivery_attempts = :attempts
+				""")
+				.param("status", status)
+				.param("deliveredAt", deliveredAt)
+				.param("nextAttemptAt", nextAttemptAt)
+				.param("error", truncate(error))
+				.param("id", event.id())
+				.param("consumer", consumer)
+				.param("attempts", event.deliveryAttempts() + 1)
+				.update();
+	}
+
+	/**
+	 * 설정된 모든 수신처가 끝난 프로필 이벤트의 outbox 행을 닫는다 — 모두 DELIVERED 면 DELIVERED, 하나라도
+	 * FAILED 면 FAILED. 운영자는 outbox 행만 보고 "끝나지 않은 이벤트"를 알 수 있다.
+	 */
+	void closeProfileEvents(List<String> consumers, List<String> eventTypes) {
+		jdbc.sql("""
+				UPDATE identity_outbox o
+				SET status = CASE WHEN done.failed > 0 THEN 'FAILED' ELSE 'DELIVERED' END,
+				    delivered_at = CASE WHEN done.failed > 0 THEN NULL ELSE CURRENT_TIMESTAMP END,
+				    next_attempt_at = NULL,
+				    last_error = CASE WHEN done.failed > 0 THEN done.errors ELSE NULL END
+				FROM (
+				    SELECT d.outbox_id,
+				           count(*) FILTER (WHERE d.status = 'FAILED') AS failed,
+				           left(string_agg(d.consumer || ': ' || d.last_error, '; ') FILTER (WHERE d.status = 'FAILED'),
+				                500) AS errors
+				    FROM identity_profile_deliveries d
+				    WHERE d.consumer IN (:consumers) AND d.status IN ('DELIVERED', 'FAILED')
+				    GROUP BY d.outbox_id
+				    HAVING count(*) = :consumerCount
+				) done
+				WHERE o.id = done.outbox_id AND o.status = 'PENDING' AND o.event_type IN (:eventTypes)
+				""")
+				.param("consumers", consumers)
+				.param("consumerCount", consumers.size())
+				.param("eventTypes", eventTypes)
+				.update();
 	}
 
 	List<PendingEvent> due(OffsetDateTime now, String eventType, int batchSize) {
@@ -270,13 +356,12 @@ public class IdentityOutbox {
 			boolean isMentor, String walletAddress, long version, Instant createdAt) {
 	}
 
-	/** 전달용 한 줄. {@code features/msa-migration-design.md} §6 envelope 의 필드를 모두 담는다 */
+	/**
+	 * 전달용 한 줄. {@code features/msa-migration-design.md} §6 envelope 의 필드를 모두 담는다.
+	 * {@code deliveryAttempts} 는 한 수신처에 보낸 횟수다.
+	 */
 	record PendingEnvelope(
 			long id, String eventId, String eventType, int schemaVersion, String aggregateId, String traceId,
 			String payload, OffsetDateTime occurredAt, int deliveryAttempts) {
-
-		PendingEvent asPendingEvent() {
-			return new PendingEvent(id, eventId, traceId, payload, deliveryAttempts);
-		}
 	}
 }
