@@ -78,6 +78,16 @@ class EvaluationServiceHttpTests {
 				.locations("filesystem:../../app/src/main/resources/db/migration")
 				.load()
 				.migrate();
+		// 서비스는 기동할 때 화풍 목록을 받아 둔다. 가짜 Artwork 가 그때부터 진짜 화풍 번호를 주게 여기서 정한다
+		try (java.sql.Connection connection = java.sql.DriverManager.getConnection(
+				POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+				java.sql.ResultSet rows = connection.createStatement().executeQuery(
+						"SELECT id FROM artwork.tags WHERE category = 'STYLE' AND active ORDER BY id LIMIT 1")) {
+			rows.next();
+			styleId = rows.getLong(1);
+		} catch (java.sql.SQLException exception) {
+			throw new IllegalStateException(exception);
+		}
 	}
 
 	/** 활성 화풍 목록만 주는 Artwork 내부 API. 첫 STYLE 태그 하나를 돌려준다 */
@@ -123,8 +133,6 @@ class EvaluationServiceHttpTests {
 
 	@BeforeEach
 	void seed() {
-		styleId = jdbc.sql("SELECT id FROM artwork.tags WHERE category = 'STYLE' AND active ORDER BY id LIMIT 1")
-				.query(Long.class).single();
 		creatorId = member("작가");
 		voterId = member("투표자");
 		artworkId = Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L) + 1_000_000;
