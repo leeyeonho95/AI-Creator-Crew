@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +18,8 @@ import com.ssafy.aicc.mentoring.domain.MentoringThread;
 import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 
 /**
- * 멘토링에서 <b>돈이 제자리를 못 찾은 건</b>을 주기적으로 밀어준다.
+ * 로컬 listener 모드에서 <b>돈이 제자리를 못 찾은 건</b>을 주기적으로 밀어준다.
+ * 원격 MSA 모드는 별도 지급·반환 reconciler가 처리한다.
  *
  * <p>두 가지를 본다.
  *
@@ -37,6 +39,8 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
  * 남의 행을 건드린다({@code StudioJobReaper} 와 같은 이유).
  */
 @Component
+@ConditionalOnProperty(prefix = "aicc.blockchain.remote", name = "enabled",
+		havingValue = "false", matchIfMissing = true)
 public class MentoringReaper {
 
 	private static final Logger log = LoggerFactory.getLogger(MentoringReaper.class);

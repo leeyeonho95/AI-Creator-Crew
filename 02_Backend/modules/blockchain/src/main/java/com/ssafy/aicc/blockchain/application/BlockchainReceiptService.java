@@ -73,6 +73,12 @@ public class BlockchainReceiptService {
 						BigInteger.valueOf(preparation.mentoringReleaseId().orElseThrow()))) {
 			throw invalidRpcResponse();
 		}
+		if (preparation.mentoringRefundId().isPresent()
+				&& !mentoringEventDecoder.isRefunded(receipt,
+						properties.contracts().mentoringEscrowAddress(),
+						BigInteger.valueOf(preparation.mentoringRefundId().orElseThrow()))) {
+			throw invalidRpcResponse();
+		}
 		WorkRegistrationEvent workRegistrationEvent = preparation.workRegistration()
 				.map(expectation -> workRegistrationEventDecoder.decode(
 						receipt, properties.contracts().workRegistryAddress(), expectation))
@@ -106,7 +112,7 @@ public class BlockchainReceiptService {
 		String expectedAddress = switch (preparation.requestType()) {
 			case ACCRUED_REWARD, SESSION_REWARD, GAME_REWARD -> properties.contracts().crewTokenAddress();
 			case WORK_REGISTRATION -> properties.contracts().workRegistryAddress();
-			case MENTORING_RELEASE -> properties.contracts().mentoringEscrowAddress();
+			case MENTORING_RELEASE, MENTORING_REFUND -> properties.contracts().mentoringEscrowAddress();
 			default -> throw invalidRpcResponse();
 		};
 		if (expectedAddress == null || !expectedAddress.equalsIgnoreCase(actualAddress)) {

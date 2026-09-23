@@ -45,6 +45,9 @@ public class MentoringRequestedEventDecoder {
 	private static final String RELEASED_TOPIC = "0x" + HexFormat.of().formatHex(
 			new Keccak.Digest256().digest(
 					"Released(uint256,address,uint256)".getBytes(StandardCharsets.UTF_8)));
+	private static final String REFUNDED_TOPIC = "0x" + HexFormat.of().formatHex(
+			new Keccak.Digest256().digest(
+					"Refunded(uint256,address,uint256)".getBytes(StandardCharsets.UTF_8)));
 
 	/** CrewToken 은 18 decimals 다. 사람이 세는 1 T 가 1e18 이다. */
 	private static final BigInteger WEI_PER_TOKEN = BigInteger.TEN.pow(18);
@@ -134,6 +137,19 @@ public class MentoringRequestedEventDecoder {
 				.filter(log -> escrowAddress.equalsIgnoreCase(log.address()))
 				.filter(log -> log.topics().size() == 3)
 				.filter(log -> RELEASED_TOPIC.equalsIgnoreCase(log.topics().get(0)))
+				.filter(log -> requestId.equals(word(log.topics().get(1))))
+				.anyMatch(log -> strip(log.data()).length() == WORD
+						&& word(log.data()).signum() > 0);
+	}
+
+	public boolean isRefunded(
+			RpcTransactionReceipt receipt, String escrowAddress, BigInteger requestId
+	) {
+		if (!receipt.successful()) return false;
+		return receipt.logs().stream()
+				.filter(log -> escrowAddress.equalsIgnoreCase(log.address()))
+				.filter(log -> log.topics().size() == 3)
+				.filter(log -> REFUNDED_TOPIC.equalsIgnoreCase(log.topics().get(0)))
 				.filter(log -> requestId.equals(word(log.topics().get(1))))
 				.anyMatch(log -> strip(log.data()).length() == WORD
 						&& word(log.data()).signum() > 0);

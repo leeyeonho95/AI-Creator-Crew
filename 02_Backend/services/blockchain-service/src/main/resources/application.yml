@@ -39,6 +39,10 @@ aicc:
       enabled: ${MENTORING_RELEASE_ENABLED:false}
       submission-delay: ${MENTORING_RELEASE_SUBMISSION_DELAY:5s}
       submission-batch-size: ${MENTORING_RELEASE_SUBMISSION_BATCH_SIZE:10}
+    mentoring-refund:
+      enabled: ${MENTORING_REFUND_ENABLED:false}
+      submission-delay: ${MENTORING_REFUND_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${MENTORING_REFUND_SUBMISSION_BATCH_SIZE:10}
     work-confirmation:
       relay-enabled: ${WORK_CONFIRMATION_RELAY_ENABLED:false}
       artwork-base-url: ${ARTWORK_SERVICE_BASE_URL:http://artwork-service:8082}

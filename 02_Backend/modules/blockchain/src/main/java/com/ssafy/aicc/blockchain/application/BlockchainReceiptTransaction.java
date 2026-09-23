@@ -53,17 +53,20 @@ public class BlockchainReceiptTransaction {
 		}
 		Optional<WorkRegistrationReceiptExpectation> workRegistration = Optional.empty();
 		Optional<Long> mentoringReleaseId = Optional.empty();
+		Optional<Long> mentoringRefundId = Optional.empty();
 		if (request.getRequestType() == BlockchainRequestType.WORK_REGISTRATION) {
 			WorkRegistrationPayload payload = WorkRegistrationPayload.verify(request);
 			workRegistration = Optional.of(new WorkRegistrationReceiptExpectation(
 					payload.artworkId(), payload.styleId(), payload.creatorAddress()));
 		} else if (request.getRequestType() == BlockchainRequestType.MENTORING_RELEASE) {
 			mentoringReleaseId = Optional.of(MentoringReleasePayload.verify(request).escrowRequestId());
+		} else if (request.getRequestType() == BlockchainRequestType.MENTORING_REFUND) {
+			mentoringRefundId = Optional.of(MentoringRefundPayload.verify(request).escrowRequestId());
 		}
 		return new ReceiptPreparation(
 				request.getId(), attempt.getId(), requestId, request.getStatus(), attempt.getTxHash(),
 				attempt.getBlockNumber(), attempt.getConfirmationCount(), request.getRequestType(),
-				workRegistration, mentoringReleaseId);
+				workRegistration, mentoringReleaseId, mentoringRefundId);
 	}
 
 	@Transactional(readOnly = true)
@@ -235,7 +238,8 @@ public class BlockchainReceiptTransaction {
 			int confirmationCount,
 			BlockchainRequestType requestType,
 			Optional<WorkRegistrationReceiptExpectation> workRegistration,
-			Optional<Long> mentoringReleaseId
+			Optional<Long> mentoringReleaseId,
+			Optional<Long> mentoringRefundId
 	) {
 	}
 

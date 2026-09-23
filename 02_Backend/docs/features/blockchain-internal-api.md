@@ -1,8 +1,8 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각·멘토링 예치/거절 영수증 조회 및 멘토링 지급 의도 저장 API 구현
+- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각·멘토링 예치/거절 영수증 조회 및 멘토링 지급·반환 의도/제출/확정 API 구현
 - 대상 서비스: `blockchain-service`
-- 호출자: Identity, Evaluation, Artwork, Studio Service
+- 호출자: Identity, Evaluation, Artwork, Studio, Mentoring Service
 - 기준일: 2026-09-21
 
 ## 2026-09-23 구현 상태
@@ -21,7 +21,7 @@
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
 - Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
-- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 앱은 검증 뒤 별도 DB 트랜잭션에서 지갑 또는 요청 상태·예치 번호를 다시 확인한다. 지급 의도를 저장하는 내부 API는 추가됐지만 앱 호출 전환·listener 제출·영수증 확인은 아직 연결되지 않았다. 기존 `app`의 직접 지급/기한 반환 호출은 그대로다.
+- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 로컬 모드의 기존 직접 호출은 남아 있다.
 - 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
@@ -349,9 +349,24 @@ Content-Type: application/json
 - 앱은 답변 DB 커밋 후 이 API로 지급 의도를 보내고, 전송이 실패해도 `ANSWERED`이면서 지급 해시가 없는 요청을 주기적으로 재검사한다. 재검사는 같은 의도를 조회·저장하는 호출이며 체인에 직접 재제출하지 않는다.
 - Blockchain Service worker가 `REQUESTED`를 listener의 `release`로 제출한다. listener 응답이 불명확하면 `UNKNOWN`으로 멈추고 자동 재제출하지 않는다. 명시적 거절은 `REJECTED`다. 운영자가 체인과 listener 상태를 확인해야 한다.
 - 제출된 거래는 기존 영수증 polling에서 MentoringEscrow 주소, 성공 여부, `Released` 이벤트의 예치 번호와 양수 금액을 확인한 뒤 `CONFIRMED`로 기록한다. 앱 재검사가 확인된 거래 해시를 `mentoring_threads.settle_tx_hash`에 기록한다. 답변 직후에는 해시가 비어 있을 수 있다.
-- 지급을 켜기 전에 이미 저장된 `mentoring:release:*` 의도가 있는지 점검해야 한다. 이 worker를 켜면 기존 `REQUESTED`도 제출 대상이다. 기한 만료 `refund`의 원격 이전은 아직 완료되지 않았다.
+- 지급을 켜기 전에 이미 저장된 `mentoring:release:*` 의도가 있는지 점검해야 한다. 이 worker를 켜면 기존 `REQUESTED`도 제출 대상이다.
 
-## 13. timeout과 재시도
+## 13. 멘토링 기한 만료 반환
+
+```http
+POST /internal/v1/mentorings/refunds
+Content-Type: application/json
+
+{"threadId": 42, "escrowRequestId": 7}
+```
+
+- 앱은 `PENDING` 또는 `ACCEPTED` 요청의 만료 시각이 지난 것을 DB 잠금으로 재확인한 뒤 호출한다. 답변과 수락은 만료 시각 이후 허용하지 않는다. Blockchain Service는 앱 DB를 조회하지 않으며, 컨트랙트가 실제 deadline 경과와 예치 상태를 최종 검증한다.
+- `requestId=mentoring:refund:{escrowRequestId}`와 `MENTORING_REFUND|v1|{escrowRequestId}|{threadId}` payload로 멱등 저장한다. 동일 예치 번호의 다른 스레드는 `409`다. listener의 JavaScript 정수 계약 때문에 예치 번호는 1부터 `9007199254740991`까지만 허용한다.
+- 앱과 Blockchain Service 양쪽에 `MENTORING_REFUND_ENABLED=true`를 명시해야 한다. 기본값은 `false`다. Blockchain Service worker가 `REQUESTED`를 listener의 `refund`로 제출하며, 불명확한 응답은 `UNKNOWN`으로 멈추고 자동 재제출하지 않는다.
+- 기존 영수증 polling이 MentoringEscrow 주소와 해당 예치 번호의 `Refunded` 이벤트를 확인한 뒤 `CONFIRMED`로 기록한다. 앱은 이 결과를 재검사하여 거래 해시와 `EXPIRED` 상태를 함께 기록한다. 제출만 됐거나 영수증이 아직 없으면 `PENDING`/`ACCEPTED`로 남는다.
+- 활성화 전에 기존 `mentoring:refund:*`의 `REQUESTED`를 점검한다. 켜면 기존 요청도 제출된다. 이 API는 실제 토큰을 반환하므로 내부 인증이 필요하다.
+
+## 14. timeout과 재시도
 
 - Client 권장 connect timeout: `2s`
 - Client 권장 read timeout: `10s`
@@ -361,7 +376,7 @@ Content-Type: application/json
 - 상태가 없을 때만 동일 payload로 POST를 재시도한다.
 - `UNKNOWN`은 listener가 requestId 조회·멱등 계약을 제공하기 전까지 자동 재제출하지 않는다.
 
-## 14. 구현 순서
+## 15. 구현 순서
 
 1. Blockchain Service에 내부 인증 filter와 DTO 추가
 2. 가입·세션 보상 Controller를 기존 application service에 연결
@@ -373,7 +388,7 @@ Content-Type: application/json
 
 Controller가 구현되기 전에는 이 문서의 endpoint가 존재한다고 간주하지 않는다.
 
-## 15. 관련 문서
+## 16. 관련 문서
 
 - [MSA 전환 설계](msa-migration-design.md)
 - [Blockchain Client 설계](blockchain-client-design.md)

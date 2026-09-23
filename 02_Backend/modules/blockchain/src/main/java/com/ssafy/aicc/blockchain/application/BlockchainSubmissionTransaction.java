@@ -174,6 +174,24 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	@Transactional
+	public MentoringRefundPreparation prepareMentoringRefund(String requestId, long chainId) {
+		BlockchainRequest request = findRequestForUpdate(requestId);
+		if (request.getRequestType() != BlockchainRequestType.MENTORING_REFUND
+				|| request.getReferenceType() != BlockchainReferenceType.MENTORING_ESCROW
+				|| request.getStatus() != BlockchainRequestStatus.REQUESTED) {
+			throw new BlockchainSubmissionStateException("mentoring refund request is not ready");
+		}
+		MentoringRefundPayload payload = MentoringRefundPayload.verify(request);
+		int attemptNo = attemptRepository.findTopByBlockchainRequestIdOrderByAttemptNoDesc(request.getId())
+				.map(attempt -> attempt.getAttemptNo() + 1).orElse(1);
+		BlockchainTransactionAttempt attempt = attemptRepository.save(
+				BlockchainTransactionAttempt.create(request.getId(), attemptNo, chainId));
+		request.beginSubmission();
+		return new MentoringRefundPreparation(
+				request.getId(), attempt.getId(), request.getRequestId(), payload.escrowRequestId());
+	}
+
+	@Transactional
 	public void markSubmitted(SubmissionPreparation preparation, String txHash, OffsetDateTime now) {
 		BlockchainRequest request = findRequestForUpdate(preparation.requestId());
 		BlockchainTransactionAttempt attempt = findAttempt(preparation.attemptId());
@@ -222,7 +240,8 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	public sealed interface SubmissionPreparation permits AccruedRewardPreparation, SessionRewardPreparation,
-			GameRewardPreparation, WorkRegistrationPreparation, MentoringReleasePreparation {
+			GameRewardPreparation, WorkRegistrationPreparation, MentoringReleasePreparation,
+			MentoringRefundPreparation {
 		Long blockchainRequestId();
 
 		Long attemptId();
@@ -274,6 +293,11 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	public record MentoringReleasePreparation(
+			Long blockchainRequestId, Long attemptId, String requestId, long escrowRequestId
+	) implements SubmissionPreparation {
+	}
+
+	public record MentoringRefundPreparation(
 			Long blockchainRequestId, Long attemptId, String requestId, long escrowRequestId
 	) implements SubmissionPreparation {
 	}

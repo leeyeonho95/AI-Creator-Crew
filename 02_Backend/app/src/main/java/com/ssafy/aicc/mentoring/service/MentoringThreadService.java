@@ -33,7 +33,7 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
  *   예치  request()   멘티가 서명      → 영수증을 서버가 확인 (MentoringAskService)
  *   거절  decline()   멘토가 서명      → 영수증을 서버가 확인 (여기)
  *   지급  release()   릴레이어가 서명   → 서버가 직접 부른다 (여기)
- *   반환  refund()    누구나           → 아직 경로 없음 (아래 주석)
+ *   반환  refund()    누구나           → 만료 배치가 Blockchain Service에 의도를 보낸다
  * </pre>
  *
  * <p>거절을 멘토가 서명해야 하는 이유는 컨트랙트가 {@code NotMentor} 로 막기 때문이다 —
@@ -82,8 +82,9 @@ public class MentoringThreadService {
 	 */
 	@Transactional
 	public MentoringThread accept(long userId, long threadId) {
-		MentoringThread thread = mineAsMentor(userId, threadId);
+		MentoringThread thread = mineAsMentorForUpdate(userId, threadId);
 		requirePending(thread);
+		requireBeforeExpiry(thread);
 		thread.accept(clock.instant());
 		return thread;
 	}
@@ -123,11 +124,12 @@ public class MentoringThreadService {
 	 */
 	@Transactional
 	public MentoringThread answer(long userId, long threadId, String text) {
-		MentoringThread thread = mineAsMentor(userId, threadId);
+		MentoringThread thread = mineAsMentorForUpdate(userId, threadId);
 		if (thread.getStatus() != MentoringStatus.PENDING
 				&& thread.getStatus() != MentoringStatus.ACCEPTED) {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "답변할 수 있는 요청이 아닙니다.");
 		}
+		requireBeforeExpiry(thread);
 		thread.answer(text, clock.instant(), release(thread));
 		return thread;
 	}
@@ -227,6 +229,19 @@ public class MentoringThreadService {
 				.filter(found -> found.isMentor(userId))
 				.orElseThrow(() -> new BusinessException(
 						CommonErrorCode.RESOURCE_NOT_FOUND, "요청을 찾을 수 없습니다."));
+	}
+
+	private MentoringThread mineAsMentorForUpdate(long userId, long threadId) {
+		return threadRepository.lockById(threadId)
+				.filter(found -> found.isMentor(userId))
+				.orElseThrow(() -> new BusinessException(
+						CommonErrorCode.RESOURCE_NOT_FOUND, "요청을 찾을 수 없습니다."));
+	}
+
+	private void requireBeforeExpiry(MentoringThread thread) {
+		if (!clock.instant().isBefore(thread.getExpiresAt())) {
+			throw new BusinessException(CommonErrorCode.CONFLICT, "멘토링 요청 기한이 지났습니다.");
+		}
 	}
 
 	private MentoringThread mineAsAsker(long userId, long threadId) {

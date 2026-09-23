@@ -6,7 +6,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@ConditionalOnProperty(prefix = "aicc.blockchain", name = {"remote.enabled", "mentoring-release.enabled"},
-		havingValue = "true")
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "remote.enabled", havingValue = "true")
 class RemoteMentoringSchedulingConfiguration {
 }

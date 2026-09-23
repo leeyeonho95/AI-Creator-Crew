@@ -96,6 +96,15 @@ public interface BlockchainRequestRepository extends JpaRepository<BlockchainReq
 			""")
 	List<String> findMentoringReleaseSubmissionCandidates(Pageable pageable);
 
+	@Query("""
+			SELECT request.requestId FROM BlockchainRequest request
+			WHERE request.requestType = com.ssafy.aicc.blockchain.domain.BlockchainRequestType.MENTORING_REFUND
+			  AND request.referenceType = com.ssafy.aicc.blockchain.domain.BlockchainReferenceType.MENTORING_ESCROW
+			  AND request.status = com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus.REQUESTED
+			ORDER BY request.createdAt ASC
+			""")
+	List<String> findMentoringRefundSubmissionCandidates(Pageable pageable);
+
 	/**
 	 * 소급 지급 대상. <b>마지막 시도의 {@code error_code} 로 좁힌다.</b>
 	 *

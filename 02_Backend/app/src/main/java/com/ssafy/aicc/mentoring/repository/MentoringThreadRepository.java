@@ -42,9 +42,19 @@ public interface MentoringThreadRepository extends JpaRepository<MentoringThread
 
 	/** 기한이 지난 것을 걷는다. 배치가 쓴다. */
 	@Query("SELECT t FROM MentoringThread t"
-			+ " WHERE t.status = com.ssafy.aicc.mentoring.domain.MentoringStatus.PENDING"
+			+ " WHERE t.status IN (com.ssafy.aicc.mentoring.domain.MentoringStatus.PENDING,"
+			+ " com.ssafy.aicc.mentoring.domain.MentoringStatus.ACCEPTED)"
 			+ " AND t.expiresAt < :now ORDER BY t.expiresAt")
 	List<MentoringThread> findExpired(@Param("now") Instant now, Limit limit);
+
+	@Query("SELECT t FROM MentoringThread t"
+			+ " WHERE t.id > :afterId"
+			+ " AND t.status IN (com.ssafy.aicc.mentoring.domain.MentoringStatus.PENDING,"
+			+ " com.ssafy.aicc.mentoring.domain.MentoringStatus.ACCEPTED)"
+			+ " AND t.expiresAt < :now AND t.escrowRequestId IS NOT NULL"
+			+ " ORDER BY t.id")
+	List<MentoringThread> findRefundCandidatesAfterId(
+			@Param("afterId") long afterId, @Param("now") Instant now, Limit limit);
 
 	/**
 	 * 답변은 됐는데 지급이 안 나간 건. 리퍼가 다시 민다.

@@ -58,6 +58,11 @@ public class BlockchainRemoteClient {
 				new MentoringReleaseRequest(threadId, escrowRequestId));
 	}
 
+	public RequestSnapshot refundMentoring(long threadId, long escrowRequestId) {
+		return post("/internal/v1/mentorings/refunds",
+				new MentoringRefundRequest(threadId, escrowRequestId));
+	}
+
 	public Optional<WorkRegistrationSnapshot> workRegistration(long artworkId) {
 		if (artworkId <= 0) throw new IllegalArgumentException("artworkId must be positive");
 		try {
@@ -249,6 +254,9 @@ public class BlockchainRemoteClient {
 	}
 
 	private record MentoringReleaseRequest(long threadId, long escrowRequestId) {
+	}
+
+	private record MentoringRefundRequest(long threadId, long escrowRequestId) {
 	}
 
 	public record RequestSnapshot(

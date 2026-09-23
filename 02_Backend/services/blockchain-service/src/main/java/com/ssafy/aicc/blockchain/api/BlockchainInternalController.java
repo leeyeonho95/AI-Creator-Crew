@@ -32,6 +32,9 @@ import com.ssafy.aicc.blockchain.application.MentoringReleaseCommand;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseResult;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseService;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseSubmissionService;
+import com.ssafy.aicc.blockchain.application.MentoringRefundCommand;
+import com.ssafy.aicc.blockchain.application.MentoringRefundService;
+import com.ssafy.aicc.blockchain.application.MentoringRefundSubmissionService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
@@ -67,6 +70,8 @@ class BlockchainInternalController {
 	private final MentoringRequestedEventDecoder mentoringEventDecoder;
 	private final MentoringReleaseService mentoringReleases;
 	private final ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions;
+	private final MentoringRefundService mentoringRefunds;
+	private final ObjectProvider<MentoringRefundSubmissionService> mentoringRefundSubmissions;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -84,7 +89,9 @@ class BlockchainInternalController {
 			SpentEventDecoder spentEventDecoder,
 			MentoringRequestedEventDecoder mentoringEventDecoder,
 			MentoringReleaseService mentoringReleases,
-			ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions
+			ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions,
+			MentoringRefundService mentoringRefunds,
+			ObjectProvider<MentoringRefundSubmissionService> mentoringRefundSubmissions
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -102,6 +109,8 @@ class BlockchainInternalController {
 		this.mentoringEventDecoder = mentoringEventDecoder;
 		this.mentoringReleases = mentoringReleases;
 		this.mentoringReleaseSubmissions = mentoringReleaseSubmissions;
+		this.mentoringRefunds = mentoringRefunds;
+		this.mentoringRefundSubmissions = mentoringRefundSubmissions;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -207,6 +216,25 @@ class BlockchainInternalController {
 			MentoringReleaseResult result = mentoringReleases.request(
 					new MentoringReleaseCommand(body.threadId(), body.escrowRequestId()));
 			// Persist first; the worker submits it after this transaction commits.
+			return response(result.requestId(), result.created());
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
+		} catch (BlockchainIdempotencyConflictException exception) {
+			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
+		}
+	}
+
+	@PostMapping("/mentorings/refunds")
+	ResponseEntity<ApiResponse<BlockchainRequestResponse>> mentoringRefund(
+			@RequestBody MentoringRefundRequest body
+	) {
+		if (mentoringRefundSubmissions.getIfAvailable() == null) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"멘토링 반환 제출이 활성화되지 않았습니다.");
+		}
+		try {
+			MentoringReleaseResult result = mentoringRefunds.request(
+					new MentoringRefundCommand(body.threadId(), body.escrowRequestId()));
 			return response(result.requestId(), result.created());
 		} catch (IllegalArgumentException exception) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
@@ -382,5 +410,8 @@ class BlockchainInternalController {
 	}
 
 	record MentoringReleaseRequest(long threadId, long escrowRequestId) {
+	}
+
+	record MentoringRefundRequest(long threadId, long escrowRequestId) {
 	}
 }

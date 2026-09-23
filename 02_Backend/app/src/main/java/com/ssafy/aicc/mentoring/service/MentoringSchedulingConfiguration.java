@@ -1,5 +1,6 @@
 package com.ssafy.aicc.mentoring.service;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -13,6 +14,8 @@ import org.springframework.scheduling.annotation.Scheduled;
  * 사용자가 알아채기 전에 정리된다.
  */
 @Configuration
+@ConditionalOnProperty(prefix = "aicc.blockchain.remote", name = "enabled",
+		havingValue = "false", matchIfMissing = true)
 public class MentoringSchedulingConfiguration {
 
 	private final MentoringReaper reaper;

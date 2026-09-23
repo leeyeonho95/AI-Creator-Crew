@@ -158,6 +158,10 @@ aicc:
       enabled: ${MENTORING_RELEASE_ENABLED:false}
       reconciliation-delay: ${MENTORING_RELEASE_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${MENTORING_RELEASE_RECONCILIATION_BATCH_SIZE:20}
+    mentoring-refund:
+      enabled: ${MENTORING_REFUND_ENABLED:false}
+      reconciliation-delay: ${MENTORING_REFUND_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${MENTORING_REFUND_RECONCILIATION_BATCH_SIZE:20}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}

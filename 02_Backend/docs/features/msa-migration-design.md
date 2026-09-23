@@ -169,6 +169,7 @@
 - `GET /internal/v1/receipts/{txHash}/mentoring-escrow`
 - `GET /internal/v1/receipts/{txHash}/mentoring-decline`
 - `POST /internal/v1/mentorings/releases` (답변 커밋 후 지급 의도 저장 → Blockchain Service 제출·영수증 확정 → 앱 지급 해시 동기화; 양쪽 설정으로 활성화)
+- `POST /internal/v1/mentorings/refunds` (만료 재확인 후 반환 의도 저장 → Blockchain Service 제출·영수증 확정 → 앱 `EXPIRED` 반영; 양쪽 설정으로 활성화)
 
 요청에는 업무에 필요한 불변 snapshot을 담는다. 처리 도중 Identity나 Artwork DB를 조회하지 않는다. 예를 들어 세션 보상 요청에는 `userId`, `walletAddress`, `claimId`, `completedPairs`를 전달한다.
 
