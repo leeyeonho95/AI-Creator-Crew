@@ -72,6 +72,24 @@ class DatabaseMigrationTests {
 				.allSatisfy(function -> assertThat(function).endsWith(":search_path=artwork, pg_catalog"));
 	}
 
+	/** V42: Evaluation 표·시퀀스가 evaluation schema 에 있고, 다른 schema 에서 거기로 걸린 FK 가 없다 */
+	@Test
+	void keepsEvaluationTablesInTheirOwnSchema() {
+		java.util.List<String> misplaced = jdbcClient.sql("""
+				SELECT c.relname FROM pg_class c
+				WHERE c.relname IN ('play_sessions', 'votes', 'artwork_ratings', 'rating_history', 'game_sessions',
+				                    'reward_claim_id_seq', 'vote_processing_seq')
+				  AND c.relnamespace <> 'evaluation'::regnamespace
+				""").query(String.class).list();
+		assertThat(misplaced).isEmpty();
+		Integer foreignKeys = jdbcClient.sql("""
+				SELECT count(*) FROM pg_constraint c JOIN pg_class target ON target.oid = c.confrelid
+				WHERE c.contype = 'f' AND target.relnamespace = 'evaluation'::regnamespace
+				  AND c.connamespace <> 'evaluation'::regnamespace
+				""").query(Integer.class).single();
+		assertThat(foreignKeys).isZero();
+	}
+
 	@Test
 	void createsUserWithDatabaseDefaults() {
 		Long userId = createUser("aicc-user");
