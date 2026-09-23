@@ -227,7 +227,7 @@ Redis TTL 세션을 만든다. DB에는 아무것도 쓰지 않는다.
 | `REWARD_PENDING` | Request 저장·제출·confirmation 진행 중 |
 | `DAILY_REWARD_CAP_EXCEEDED` | 컨트랙트 일일 지급 한도 초과 |
 | `REWARD_FAILED` | listener 영구 거절 또는 트랜잭션 실패 |
-| `REWARD_STATUS_UNKNOWN` | timeout 또는 listener 장애로 제출 여부가 불명확함. 자동 재전송하지 않음 |
+| `REWARD_STATUS_UNKNOWN` | 제출 여부가 불명확함. ① app 이 Blockchain Service 에 닿지 못함 — 청구가 `reward_dispatched_at` 없이 남고 app 의 재전송 worker 가 같은 `claimId` 로 다시 보낸다(MSA 1단계). ② Blockchain Service 가 listener 제출 결과를 모름 — Blockchain Service 쪽에서 자동 재전송하지 않는다 |
 
 최초 요청과 반복 요청 모두 같은 `reward_claim_id`로 RewardPort를 호출한다. Request/Attempt 상태와 DB 잠금으로 실제 listener 제출은 한 번만 수행하며, 반복 요청은 저장된 보상 상태를 반환한다.
 

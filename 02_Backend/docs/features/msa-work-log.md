@@ -36,8 +36,10 @@
 - 🟡 (① 검증) relay 가 아무 데도 없으면 가입 보상 이벤트가 PENDING 으로만 쌓이고 알림이 없다. 배포 구성에서 identity-service relay 를 반드시 켠다 — 6단계 운영 정리 때 오래된 PENDING 경고 로그를 검토
 - ~~⚪ `BlockchainRemoteClient.signup()` 죽은 코드~~ → ④ 에서 제거
 - ⚪ (① 검증, 범위 밖) `06_Infra/docker-compose.yml` 이 `BLOCKCHAIN_ENABLED=true` 를 넘겨 이 브랜치의 app 은 그 구성으로 뜨지 않는다(`BlockchainModeGuard`). 배포는 범위 밖이라 기록만 한다
+- 🟡 (② 검증) 보상 재전송 worker 는 지속 5xx·잘못된 응답 본문에 시도 상한·백오프가 없다. 1분 50건으로 묶여 부하는 작다. 6단계 운영 정리 때 상한·FAILED 상태를 검토
+- 🟡 (② 검증) 원격 모드가 꺼진 동안(Noop) 제재 보류는 기록되지 않는다. 나중에 원격 모드를 켜면 그 기간 청구는 V31 백필로 이미 "보냄"이라 영향 없음 — 단, V31 적용 뒤 원격 모드를 끈 채 쌓인 청구는 켤 때 그 시점 제재 기준으로 판단된다
 - ⚪ gateway `/actuator/health` 는 nginx 고정 200 이라 upstream 이 죽어도 healthy 다
-- 🟠 테스트 부족: blockchain-service `GET /internal/v1/prompt-unlocks/{id}/access`·`promptHasAccess` 오류 변환 테스트 없음, ~~`MyWalletApiTests` 원격 모드·프롬프트 줄~~ → ④ 에서 원격 모드로 전환, 게임·프롬프트 사례 추가 (이슈 7번)
+- ~~🟠 테스트 부족: 열람권 내부 API·`promptHasAccess` 오류 변환~~ → ⑤ `BlockchainPromptAccessHttpTests` 4, `BlockchainRemoteClientTest` 9, 경로 우회 목록에 열람권 추가. ~~🟠 (② 검증) 제재 중 완료가 `withheld` 를 부르는지~~ → ⑤ `PlayFinishApiTests` 1. ~~`MyWalletApiTests` 원격 모드·프롬프트 줄~~ → ④ 에서 원격 모드로 전환, 게임·프롬프트 사례 추가 (이슈 7번)
 
 ## 2a단계로 넘긴 것
 - 🟡 identity-service 설정이 기존 app 과 다르다. `infra/.env.example` 에 OAuth 키(`SSAFY_*`·`GOOGLE_*`·`KAKAO_*`)가 없고, `compose.msa.yml` 이 `*_REDIRECT_URI`·`*_LOGIN_SUCCESS_URI`·`*_LOGIN_FAILURE_URI`·`JWT_ISSUER`·`JWT_AUDIENCE`·토큰 TTL·쿠키 이름을 넘기지 않는다. 그래서 gateway 뒤에서 소셜 로그인 3종(`GET /api/auth/{ssafy,google,kakao}/login`)이 500 이다. 호스트 app 은 `application-local.yml` 의 `optional:file:.env` 로 **실행 디렉터리의** `.env` 를 읽어 값을 받으므로, `02_Backend` 에서 띄우면 302 가 난다

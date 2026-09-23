@@ -70,7 +70,8 @@ class BlockchainInternalApiKeyHttpTests {
 				new RequestCase("GET", "/wallets/0x6666666666666666666666666666666666666666/token-balance"),
 				new RequestCase("GET", "/receipts/0x0000000000000000000000000000000000000000000000000000000000000001/studio-burn"),
 				new RequestCase("GET", "/receipts/0x0000000000000000000000000000000000000000000000000000000000000001/mentoring-escrow"),
-				new RequestCase("GET", "/receipts/0x0000000000000000000000000000000000000000000000000000000000000001/mentoring-decline")
+				new RequestCase("GET", "/receipts/0x0000000000000000000000000000000000000000000000000000000000000001/mentoring-decline"),
+				new RequestCase("GET", "/prompt-unlocks/7/access?buyerAddress=0x6666666666666666666666666666666666666666")
 		};
 		for (RequestCase endpoint : endpoints) {
 			for (String prefix : new String[] {"/internal", "/internal;a=b", "/%69nternal", "//internal"}) {
