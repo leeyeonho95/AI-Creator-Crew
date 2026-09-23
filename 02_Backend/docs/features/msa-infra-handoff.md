@@ -57,7 +57,7 @@ docker build -f Dockerfile.service --build-arg SERVICE_NAME=identity-service --b
 | `JWT_ACCESS_*` | ES256 전환 시 공개키(`JWT_ACCESS_PUBLIC_KEY`, `KEY_ID`, 이전 키). 발급 쪽(identity-service)만 `JWT_ACCESS_PRIVATE_KEY` |
 | `CSRF_COOKIE_SECURE` | 운영 기본 true(HTTPS) |
 | `MINIO_PUBLIC_ENDPOINT`·`MINIO_ACCESS_KEY`·`MINIO_SECRET_KEY`·`MINIO_BUCKET` | 브라우저가 여는 주소를 서명한다. artwork-service 는 `MINIO_INTERNAL_ENDPOINT` 도 |
-| `SCHEDULING_POOL_SIZE` | 기본 4 |
+| `SCHEDULING_POOL_SIZE` | artwork·evaluation·studio 와 app 이 읽는다(기본 4) |
 
 서비스별 주소·스위치:
 
@@ -84,6 +84,7 @@ IDENTITY_OUTBOX_RELAY_ENABLED=false IDENTITY_PROFILE_RELAY_ENABLED=false
 SANCTION_INTERNAL_ENABLED=true            # evaluation-service 가 묻는 제재 판정 내부 API 를 app 이 답한다
 BLOCKCHAIN_REMOTE_ENABLED=true            # 체인은 blockchain-service 로
 ACCOUNT_STATUS_REMOTE_ENABLED=true        # 정지·해제를 identity-service 로 보낸다(결정 #30)
+ACCOUNT_STATUS_RELAY_ENABLED=true         # 보내기는 app 한 대에서만 켠다. 나머지 app 은 false
 IDENTITY_SERVICE_BASE_URL=http://identity-service:8081
 WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록 확정을 app 이 받는다(체인 연동 시)
 ```

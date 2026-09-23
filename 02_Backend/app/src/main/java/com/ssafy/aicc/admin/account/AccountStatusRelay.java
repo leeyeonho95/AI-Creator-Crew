@@ -25,11 +25,15 @@ import com.ssafy.aicc.common.trace.TraceIdContext;
  *
  * <p>Identity 가 받아들이면 DELIVERED, 영구히 받지 않을 요청(400 입력 오류·404 없는 사용자·409 갈 수 없는 전이, 예를 들어
  * 탈퇴 계정 복구)은 FAILED 로 닫는다. 그 밖(연결 실패·시간 초과·5xx·401 키 어긋남)은 10초부터 두 배씩 10분까지 늘려
- * 다시 보낸다 — 정지는 집행이라 포기하지 않는다. <b>한 프로세스에서만 켠다</b>(같은 사용자의 의도가 뒤섞여 도착하지
- * 않게 한 스레드가 번호 순서대로 보낸다).
+ * 다시 보낸다 — 정지는 집행이라 포기하지 않는다.
+ *
+ * <p><b>relay 는 한 프로세스에서만 켠다</b>({@code relay-enabled}). 의도 기록({@code enabled})은 app 을 여러 대 띄워도
+ * 모두 켜되, 보내기는 한 대만 한다 — 두 대가 같은 사용자의 정지·해제를 나눠 보내면 도착 순서가 뒤바뀌어 해제했는데 정지로
+ * 끝날 수 있다. Identity 요청에 순서 값이 없어서다.
  */
 @Component
-@ConditionalOnProperty(prefix = "aicc.sanction.account-status.remote", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "aicc.sanction.account-status.remote", name = {"enabled", "relay-enabled"},
+		havingValue = "true")
 public class AccountStatusRelay {
 
 	private static final Logger log = LoggerFactory.getLogger(AccountStatusRelay.class);
@@ -89,7 +93,7 @@ public class AccountStatusRelay {
 			outbox.delivered(intent.id(), clock.instant());
 		} catch (RestClientResponseException rejected) {
 			int status = rejected.getStatusCode().value();
-			if (status == 400 || status == 404 || status == 409) {
+			if (identityRejected(status, rejected.getResponseBodyAsString())) {
 				log.error("Identity 가 계정 상태 변경을 받지 않아 닫는다 userId={} target={} status={}",
 						intent.userId(), intent.targetStatus(), status);
 				outbox.failed(intent.id(), "HTTP " + status, clock.instant());
@@ -99,6 +103,21 @@ public class AccountStatusRelay {
 		} catch (RuntimeException unavailable) {
 			retryLater(intent, unavailable.getClass().getSimpleName());
 		}
+	}
+
+	/**
+	 * Identity 컨트롤러가 "영구히 받지 않는다"고 답했는가. 상태 코드만 보지 않고 공통 오류 본문의 {@code code} 까지 본다 —
+	 * 주소를 Gateway 로 잘못 주거나 Identity 내부 API 가 꺼져 있을 때 나는 404(경로 없음)를 "없는 사용자"로 읽고 정지를
+	 * 영구히 버리면 안 된다(6단계 검증 🟠). 그런 404 는 설정을 고칠 때까지 계속 다시 보낸다.
+	 */
+	private static boolean identityRejected(int status, String body) {
+		String expected = switch (status) {
+			case 400 -> "\"VALIDATION_FAILED\"";
+			case 404 -> "\"RESOURCE_NOT_FOUND\"";
+			case 409 -> "\"CONFLICT\"";
+			default -> null;
+		};
+		return expected != null && body != null && body.replace(" ", "").contains("\"code\":" + expected);
 	}
 
 	private void retryLater(Intent intent, String error) {

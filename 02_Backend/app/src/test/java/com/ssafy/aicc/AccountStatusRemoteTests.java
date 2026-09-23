@@ -49,6 +49,9 @@ class AccountStatusRemoteTests {
 
 	private static final HttpServer IDENTITY;
 	private static final AtomicInteger RESPONSE = new AtomicInteger(200);
+	/** 오류 응답 본문. Identity 컨트롤러는 공통 오류 형식({@code code}), 경로가 없는 곳은 그 밖의 본문을 준다 */
+	private static final java.util.concurrent.atomic.AtomicReference<String> ERROR_BODY =
+			new java.util.concurrent.atomic.AtomicReference<>("{}");
 	private static final List<String> RECEIVED = new CopyOnWriteArrayList<>();
 
 	static {
@@ -59,7 +62,7 @@ class AccountStatusRemoteTests {
 				String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 				RECEIVED.add(exchange.getRequestURI().getPath() + " " + body);
 				int status = authorized ? RESPONSE.get() : 401;
-				byte[] response = "{}".getBytes(StandardCharsets.UTF_8);
+				byte[] response = (status == 200 ? "{}" : ERROR_BODY.get()).getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().add("Content-Type", "application/json");
 				exchange.sendResponseHeaders(status, response.length);
 				exchange.getResponseBody().write(response);
@@ -93,6 +96,7 @@ class AccountStatusRemoteTests {
 	@BeforeEach
 	void seed() {
 		RESPONSE.set(200);
+		ERROR_BODY.set("{}");
 		RECEIVED.clear();
 		jdbc.sql("DELETE FROM account_status_outbox").update();
 		String suffix = UUID.randomUUID().toString().substring(0, 6);
@@ -152,10 +156,22 @@ class AccountStatusRemoteTests {
 		relay.deliverDue();
 		assertThat(RECEIVED).hasSize(1);
 
+		// 경로가 없어서 난 404(주소를 Gateway 로 잘못 줬거나 Identity 내부 API 가 꺼짐)는 "없는 사용자"가 아니다 — 계속 보낸다
+		RESPONSE.set(404);
+		ERROR_BODY.set("<html>404 Not Found</html>");
+		makeDue();
+		relay.deliverDue();
+		assertThat(outbox()).containsExactly("SUSPENDED:PENDING");
+
 		RESPONSE.set(409);
-		jdbc.sql("UPDATE account_status_outbox SET next_attempt_at = now() - interval '1 second'").update();
+		ERROR_BODY.set("{\"code\":\"CONFLICT\",\"message\":\"갈 수 없는 전이\"}");
+		makeDue();
 		relay.deliverDue();
 		assertThat(outbox()).containsExactly("SUSPENDED:FAILED");
+	}
+
+	private void makeDue() {
+		jdbc.sql("UPDATE account_status_outbox SET next_attempt_at = now() - interval '1 second'").update();
 	}
 
 	private org.springframework.test.web.servlet.ResultActions sanction(String status) throws Exception {

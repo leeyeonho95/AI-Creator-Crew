@@ -8,7 +8,7 @@
   제공 API, Infra 인계 문서). app 을 걷어내는 나머지는 사람의 결정이 필요해 "막힘·보류" 에 적었다
 - 마지막 커밋: `git log -1`. 푸시는 3단계·4단계 ③ 까지(`5f217a3`) — 전체 테스트 뒤 4·5·6단계를 푸시한다
 - 다음 할 일: 전체 테스트 → 푸시 → 5·6단계 마일스톤(스택) → 최종 보고
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false ACCOUNT_STATUS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081` 로 띄운다
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false ACCOUNT_STATUS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 BLOCKCHAIN_REMOTE_ENABLED=true` 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
 - 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
 - 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
 
@@ -83,7 +83,7 @@
 | Admin 서비스를 만들지, `/api/admin/**`·`user_sanctions`·`artwork_review_decisions` 의 주인 | 설계 §4·§10 미정. 관리자 목록·대시보드·검수 큐가 artwork·evaluation·identity 표를 직접 JOIN(`JdbcAdmin*Query`, `JdbcReviewQueueQuery`) | 제재 → Identity 는 소유권과 상관없이 outbox 로 뗐다(결정 #30). 교차 SQL 은 주인이 정해진 뒤 서비스별 집계 API 로 |
 | Mentoring 서비스(`/api/mentors/**`, `/api/mentorings/**`, `mentoring_threads`, `mentor_settings`) | 설계 §10 미정. 멘토 찾기가 evaluation·artwork 표를 JOIN | Identity 쪽은 포트(`MentorSettingsStore`)로 이미 떼었다(2b) |
 | 프롬프트 열람권(`prompt_unlocks`)·작품 출처(provenance)의 주인 | Artwork / Blockchain / 별도 거래 도메인 중 미정 | artwork-service 는 열람권 확인을 app 내부 API 로 부른다(결정 #18) |
-| 내 정보(프로필·설정·토큰 내역)·공개 프로필·리포트를 조립할 곳, 토큰 내역 읽기 모델 위치와 허용 지연 | 설계 §4.1 "구현 전에 확정". app 이 `identity.users` 에 직접 UPDATE(설정·사진, `JdbcMySettingsQuery`)하고 토큰 내역이 다섯 도메인 표를 UNION | Evaluation·Studio 가 자기 몫 내역 API 를 이미 낸다(`evaluation-wallet-entries`, `studio-wallet-entries`). 조립만 남았다 |
+| 내 정보(프로필·설정·토큰 내역)·공개 프로필·리포트를 조립할 곳, 토큰 내역 읽기 모델 위치와 허용 지연 | 설계 §4.1 "구현 전에 확정". app 이 `identity.users` 에 직접 UPDATE(설정·사진, `JdbcMySettingsQuery`)하고 토큰 내역이 다섯 도메인 표를 UNION | Evaluation·Studio 는 자기 몫 내역 API 를 낸다(`evaluation-wallet-entries`, `studio-wallet-entries`). 가입 보상(Identity·Blockchain 몫), 프롬프트 열람권 구매·판매, 멘토링 예치·지급·반환은 제공 API 가 아직 없다 — 열람권·멘토링은 주인 미정이고, 가입 보상 몫을 Identity 가 낼지 Blockchain 이 낼지도 조립 위치와 함께 정한다 |
 | 제재 전파 지연·장애 때 보상 정책, Access Token 최대 15분 통과 허용 | 설계 §9 단계 6·§11 | 지금은 원격 판정 실패 시 finish 503, 정지는 다음 토큰 갱신에서 끊김 |
 | `/api/me/**` 별칭·`/api/auth/local/**`·`/dev/**` 정리 시점 | 프론트 배포에 맞춰야 한다 | — |
 | 운영 전환(실데이터 이관, public 레거시 blockchain 표 삭제, 공용 계정 권한 회수, ES256 키 배포, `06_Infra` 편입) | Infra·운영 승인이 필요하다(작업 지시서 §8: 배포 범위 밖) | [`msa-infra-handoff.md`](msa-infra-handoff.md) 로 넘길 것을 정리했다 |
