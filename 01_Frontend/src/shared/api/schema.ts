@@ -28,7 +28,12 @@ export const MeSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'DELETED']).optional(),
 
   handle: z.string().optional(),
-  tokenBalance: z.number().optional(),
+  /* **`tokenBalance` 는 여기 없다.** 서버가 안 주고, 줘서도 안 된다 — 모든 화면이
+     세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다.
+     잔액은 `/api/tokens/balance`(`useTokenBalance`) 로 따로 읽는다.
+
+     선언만 optional 로 남겨 뒀더니 세 화면이 이걸 읽었고, 늘 undefined 라
+     `?? 0` 이 0 이 되어 **멘토링 요청이 통째로 막혀 있었다.** 지웠다 */
   profileImage: z.string().nullable().optional(),
   walletAddress: z.string().nullable().optional(),
 })
