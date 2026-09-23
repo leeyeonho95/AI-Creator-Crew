@@ -131,9 +131,8 @@ identity-service 전용 계정을 만들고 자기 테이블에만 권한을 준
 CREATE ROLE aicc_identity LOGIN PASSWORD '...';
 GRANT CONNECT ON DATABASE aicc TO aicc_identity;
 GRANT USAGE ON SCHEMA public TO aicc_identity;
-GRANT SELECT, INSERT, UPDATE ON users, auth_identities TO aicc_identity;
+GRANT SELECT, INSERT, UPDATE ON users, auth_identities, identity_outbox TO aicc_identity;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO aicc_identity;
--- 이벤트 outbox 를 추가하면(커밋 6) 그 테이블에도 같은 권한을 준다
 ```
 
 `app` 계정은 전환기 동안 기존 권한을 유지한다. 상위 설계 완료 기준의 "각 DB 계정은 자신의 schema만 쓴다"는 §4.4의 분리 시점에 충족한다.
@@ -328,7 +327,7 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 
 ## 8. 커밋 계획
 
-각 커밋은 컴파일로 검증하고 사용자가 커밋한다.
+각 커밋은 바꾼 부분과 관련된 테스트로 검증하고, 전체 테스트는 push 전에 한 번 돌린다.
 
 | # | 내용 | 완료 확인 |
 | --- | --- | --- |
