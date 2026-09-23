@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +52,7 @@ public class MentoringThreadService {
 	private final ObjectProvider<ChainListenerClient> listenerClientProvider;
 	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
 	private final MentoringDeclineTransaction declineTransaction;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public MentoringThreadService(
@@ -61,6 +63,7 @@ public class MentoringThreadService {
 			ObjectProvider<ChainListenerClient> listenerClientProvider,
 			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
 			MentoringDeclineTransaction declineTransaction,
+			ApplicationEventPublisher events,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
@@ -70,6 +73,7 @@ public class MentoringThreadService {
 		this.listenerClientProvider = listenerClientProvider;
 		this.remoteClientProvider = remoteClientProvider;
 		this.declineTransaction = declineTransaction;
+		this.events = events;
 		this.clock = clock;
 	}
 
@@ -108,13 +112,14 @@ public class MentoringThreadService {
 	}
 
 	/**
-	 * 답변한다. <b>이 순간 예치금이 멘토에게 넘어간다.</b>
+	 * 답변한다. 원격 Blockchain Service 모드에서는 DB 커밋 뒤 지급 의도를 보내고,
+	 * 체인 영수증이 확정될 때 예치금이 멘토에게 넘어간다.
 	 *
 	 * <p>릴레이어 호출이 실패해도 답변은 남긴다 — 멘토가 쓴 글을 버리면 그 일을 다시 시켜야
 	 * 한다. 돈은 {@code settle_tx_hash} 가 빈 채로 남고, 그건 <b>나중에 다시 밀어야 할 건</b>을
 	 * 뜻한다. 반대로 답변을 막고 돈만 먼저 보내면 되돌릴 수 없다.
 	 *
-	 * <p>⚠ 아직 재시도 배치는 없다. 빈 해시가 쌓이면 손으로 밀어야 한다.
+	 * <p>원격 모드에서는 빈 해시를 재검사한다. 로컬 listener 모드에는 이 배치가 없다.
 	 */
 	@Transactional
 	public MentoringThread answer(long userId, long threadId, String text) {
@@ -163,6 +168,15 @@ public class MentoringThreadService {
 	 * @return 트랜잭션 해시. 실패하면 null 이고, 그건 「돈이 아직 안 넘어갔다」는 표시다
 	 */
 	private String release(MentoringThread thread) {
+		if (remoteClientProvider.getIfAvailable() != null) {
+			if (thread.getEscrowRequestId() == null) {
+				log.warn("멘토링 {} 지급 의도를 보낼 예치 번호가 없습니다", thread.getId());
+			} else {
+				events.publishEvent(new MentoringAnsweredEvent(
+						thread.getId(), thread.getEscrowRequestId()));
+			}
+			return null;
+		}
 		ChainListenerClient listener = listenerClientProvider.getIfAvailable();
 		if (listener == null || thread.getEscrowRequestId() == null) {
 			log.warn("멘토링 {} 지급을 건너뛴다 — 리스너 없음 또는 예치 번호 없음", thread.getId());

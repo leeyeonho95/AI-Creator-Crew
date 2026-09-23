@@ -269,4 +269,8 @@ public class MentoringThread {
 	public String getEscrowTxHash() {
 		return escrowTxHash;
 	}
+
+	public String getSettleTxHash() {
+		return settleTxHash;
+	}
 }

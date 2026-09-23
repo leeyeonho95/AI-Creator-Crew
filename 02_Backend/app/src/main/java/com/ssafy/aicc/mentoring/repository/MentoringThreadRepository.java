@@ -59,6 +59,13 @@ public interface MentoringThreadRepository extends JpaRepository<MentoringThread
 			+ " ORDER BY t.answeredAt")
 	List<MentoringThread> findAnsweredWithoutSettlement(Limit limit);
 
+	@Query("SELECT t FROM MentoringThread t"
+			+ " WHERE t.id > :afterId"
+			+ " AND t.status = com.ssafy.aicc.mentoring.domain.MentoringStatus.ANSWERED"
+			+ " AND t.settleTxHash IS NULL AND t.escrowRequestId IS NOT NULL"
+			+ " ORDER BY t.id")
+	List<MentoringThread> findAnsweredWithoutSettlementAfterId(@Param("afterId") long afterId, Limit limit);
+
 	boolean existsByEscrowTxHash(String escrowTxHash);
 
 	Optional<MentoringThread> findByEscrowTxHash(String escrowTxHash);

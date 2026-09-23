@@ -52,15 +52,18 @@ public class BlockchainReceiptTransaction {
 			throw new BlockchainSubmissionStateException("attempt chain or transaction hash is invalid");
 		}
 		Optional<WorkRegistrationReceiptExpectation> workRegistration = Optional.empty();
+		Optional<Long> mentoringReleaseId = Optional.empty();
 		if (request.getRequestType() == BlockchainRequestType.WORK_REGISTRATION) {
 			WorkRegistrationPayload payload = WorkRegistrationPayload.verify(request);
 			workRegistration = Optional.of(new WorkRegistrationReceiptExpectation(
 					payload.artworkId(), payload.styleId(), payload.creatorAddress()));
+		} else if (request.getRequestType() == BlockchainRequestType.MENTORING_RELEASE) {
+			mentoringReleaseId = Optional.of(MentoringReleasePayload.verify(request).escrowRequestId());
 		}
 		return new ReceiptPreparation(
 				request.getId(), attempt.getId(), requestId, request.getStatus(), attempt.getTxHash(),
 				attempt.getBlockNumber(), attempt.getConfirmationCount(), request.getRequestType(),
-				workRegistration);
+				workRegistration, mentoringReleaseId);
 	}
 
 	@Transactional(readOnly = true)
@@ -231,7 +234,8 @@ public class BlockchainReceiptTransaction {
 			Long blockNumber,
 			int confirmationCount,
 			BlockchainRequestType requestType,
-			Optional<WorkRegistrationReceiptExpectation> workRegistration
+			Optional<WorkRegistrationReceiptExpectation> workRegistration,
+			Optional<Long> mentoringReleaseId
 	) {
 	}
 

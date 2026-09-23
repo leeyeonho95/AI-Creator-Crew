@@ -53,6 +53,11 @@ public class BlockchainRemoteClient {
 		return post("/internal/v1/work-registrations", command);
 	}
 
+	public RequestSnapshot releaseMentoring(long threadId, long escrowRequestId) {
+		return post("/internal/v1/mentorings/releases",
+				new MentoringReleaseRequest(threadId, escrowRequestId));
+	}
+
 	public Optional<WorkRegistrationSnapshot> workRegistration(long artworkId) {
 		if (artworkId <= 0) throw new IllegalArgumentException("artworkId must be positive");
 		try {
@@ -241,6 +246,9 @@ public class BlockchainRemoteClient {
 	}
 
 	private record GameRequest(long claimId, long userId, String walletAddress, int amountTokens) {
+	}
+
+	private record MentoringReleaseRequest(long threadId, long escrowRequestId) {
 	}
 
 	public record RequestSnapshot(

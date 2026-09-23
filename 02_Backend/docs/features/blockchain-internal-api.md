@@ -333,7 +333,7 @@ GET /internal/v1/receipts/{txHash}/mentoring-decline?requestId={requestId}
 - 영수증은 있지만 이벤트·컨트랙트·예치 번호가 다르면 `400`, RPC 장애나 컨트랙트 주소 미설정은 `503`이다. 조회는 체인과 DB를 변경하지 않는다.
 - 앱은 검증 뒤 해당 요청 행을 잠그고 `PENDING` 상태와 예치 번호를 재확인한 다음 `DECLINED`로 바꾼다. 그 사이 다른 처리가 끝났다면 거절하지 않는다.
 
-## 12. 멘토링 지급 의도 저장 (제출 미연결)
+## 12. 멘토링 지급 의도와 확정
 
 ```http
 POST /internal/v1/mentorings/releases
@@ -345,7 +345,11 @@ Content-Type: application/json
 - 답변이 앱 DB에 확정된 뒤 앱만 호출해야 한다. Blockchain Service는 앱 DB를 조회하지 않으므로 답변 여부를 독자적으로 판정할 수 없다. 내부 키를 가진 호출자를 신뢰하는 전환기 계약이다.
 - `requestId=mentoring:release:{escrowRequestId}`, `referenceType=MENTORING_ESCROW`, `referenceId={escrowRequestId}`로 `blockchain_requests`에 `REQUESTED`를 기록한다. canonical payload는 `MENTORING_RELEASE|v1|{escrowRequestId}|{threadId}`다. 같은 예치 번호와 스레드는 재호출해도 한 건이고, 다른 스레드면 `409`다.
 - `escrowRequestId`는 현재 Node listener의 JavaScript 정수 계약 때문에 1부터 `9007199254740991`까지만 허용한다. 범위를 벗어나면 `400`이다.
-- **현재 이 API는 listener를 호출하지 않으며 토큰을 지급하지 않는다.** 저장한 `REQUESTED`를 제출·확정하는 worker와 앱의 답변 후 호출 연결은 후속 커밋 범위다. 준비 전에는 운영에서 이 endpoint를 사용하지 않는다.
+- `aicc.blockchain.mentoring-release.enabled=true`일 때만 이 API를 받는다. 앱과 Blockchain Service 양쪽에서 명시적으로 켜야 한다. 기본값은 `false`다.
+- 앱은 답변 DB 커밋 후 이 API로 지급 의도를 보내고, 전송이 실패해도 `ANSWERED`이면서 지급 해시가 없는 요청을 주기적으로 재검사한다. 재검사는 같은 의도를 조회·저장하는 호출이며 체인에 직접 재제출하지 않는다.
+- Blockchain Service worker가 `REQUESTED`를 listener의 `release`로 제출한다. listener 응답이 불명확하면 `UNKNOWN`으로 멈추고 자동 재제출하지 않는다. 명시적 거절은 `REJECTED`다. 운영자가 체인과 listener 상태를 확인해야 한다.
+- 제출된 거래는 기존 영수증 polling에서 MentoringEscrow 주소, 성공 여부, `Released` 이벤트의 예치 번호와 양수 금액을 확인한 뒤 `CONFIRMED`로 기록한다. 앱 재검사가 확인된 거래 해시를 `mentoring_threads.settle_tx_hash`에 기록한다. 답변 직후에는 해시가 비어 있을 수 있다.
+- 지급을 켜기 전에 이미 저장된 `mentoring:release:*` 의도가 있는지 점검해야 한다. 이 worker를 켜면 기존 `REQUESTED`도 제출 대상이다. 기한 만료 `refund`의 원격 이전은 아직 완료되지 않았다.
 
 ## 13. timeout과 재시도
 

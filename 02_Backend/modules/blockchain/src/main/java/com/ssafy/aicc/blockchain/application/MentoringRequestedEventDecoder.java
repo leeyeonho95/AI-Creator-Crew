@@ -14,8 +14,8 @@ import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
 
 /**
  * {@code MentoringEscrow} 가 남긴 영수증을 읽는다. 예치({@code Requested})와
- * 거절({@code Declined}) 둘 다 <b>사용자가 직접 서명</b>하므로 서버가 확인해야 한다 —
- * 지급({@code Released})만 릴레이어가 부르고 그건 우리가 낸 것이라 확인이 필요 없다.
+ * 거절({@code Declined}) 둘 다 <b>사용자가 직접 서명</b>하므로 서버가 확인해야 한다.
+ * 릴레이어가 제출하는 지급({@code Released})도 확정 전에 요청 번호와 이벤트를 확인한다.
  *
  * <pre>
  * event Requested(
@@ -42,6 +42,9 @@ public class MentoringRequestedEventDecoder {
 	private static final String DECLINED_TOPIC = "0x" + HexFormat.of().formatHex(
 			new Keccak.Digest256().digest(
 					"Declined(uint256,address,uint256)".getBytes(StandardCharsets.UTF_8)));
+	private static final String RELEASED_TOPIC = "0x" + HexFormat.of().formatHex(
+			new Keccak.Digest256().digest(
+					"Released(uint256,address,uint256)".getBytes(StandardCharsets.UTF_8)));
 
 	/** CrewToken 은 18 decimals 다. 사람이 세는 1 T 가 1e18 이다. */
 	private static final BigInteger WEI_PER_TOKEN = BigInteger.TEN.pow(18);
@@ -121,6 +124,19 @@ public class MentoringRequestedEventDecoder {
 				.filter(log -> log.topics().size() == 3)
 				.filter(log -> DECLINED_TOPIC.equalsIgnoreCase(log.topics().get(0)))
 				.anyMatch(log -> requestId.equals(word(log.topics().get(1))));
+	}
+
+	public boolean isReleased(
+			RpcTransactionReceipt receipt, String escrowAddress, BigInteger requestId
+	) {
+		if (!receipt.successful()) return false;
+		return receipt.logs().stream()
+				.filter(log -> escrowAddress.equalsIgnoreCase(log.address()))
+				.filter(log -> log.topics().size() == 3)
+				.filter(log -> RELEASED_TOPIC.equalsIgnoreCase(log.topics().get(0)))
+				.filter(log -> requestId.equals(word(log.topics().get(1))))
+				.anyMatch(log -> strip(log.data()).length() == WORD
+						&& word(log.data()).signum() > 0);
 	}
 
 	/**

@@ -35,6 +35,10 @@ aicc:
       submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
       reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
+    mentoring-release:
+      enabled: ${MENTORING_RELEASE_ENABLED:false}
+      submission-delay: ${MENTORING_RELEASE_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${MENTORING_RELEASE_SUBMISSION_BATCH_SIZE:10}
     work-confirmation:
       relay-enabled: ${WORK_CONFIRMATION_RELAY_ENABLED:false}
       artwork-base-url: ${ARTWORK_SERVICE_BASE_URL:http://artwork-service:8082}

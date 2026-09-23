@@ -31,6 +31,7 @@ import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseCommand;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseResult;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseService;
+import com.ssafy.aicc.blockchain.application.MentoringReleaseSubmissionService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
@@ -65,6 +66,7 @@ class BlockchainInternalController {
 	private final SpentEventDecoder spentEventDecoder;
 	private final MentoringRequestedEventDecoder mentoringEventDecoder;
 	private final MentoringReleaseService mentoringReleases;
+	private final ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -81,7 +83,8 @@ class BlockchainInternalController {
 			BlockchainProperties blockchainProperties,
 			SpentEventDecoder spentEventDecoder,
 			MentoringRequestedEventDecoder mentoringEventDecoder,
-			MentoringReleaseService mentoringReleases
+			MentoringReleaseService mentoringReleases,
+			ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -98,6 +101,7 @@ class BlockchainInternalController {
 		this.spentEventDecoder = spentEventDecoder;
 		this.mentoringEventDecoder = mentoringEventDecoder;
 		this.mentoringReleases = mentoringReleases;
+		this.mentoringReleaseSubmissions = mentoringReleaseSubmissions;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -195,10 +199,14 @@ class BlockchainInternalController {
 	ResponseEntity<ApiResponse<BlockchainRequestResponse>> mentoringRelease(
 			@RequestBody MentoringReleaseRequest body
 	) {
+		if (mentoringReleaseSubmissions.getIfAvailable() == null) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"멘토링 지급 제출이 활성화되지 않았습니다.");
+		}
 		try {
 			MentoringReleaseResult result = mentoringReleases.request(
 					new MentoringReleaseCommand(body.threadId(), body.escrowRequestId()));
-			// Persistence only: a later worker will submit REQUESTED intents to the listener.
+			// Persist first; the worker submits it after this transaction commits.
 			return response(result.requestId(), result.created());
 		} catch (IllegalArgumentException exception) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
