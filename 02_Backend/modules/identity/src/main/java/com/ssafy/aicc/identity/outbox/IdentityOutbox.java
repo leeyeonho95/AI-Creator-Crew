@@ -5,6 +5,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -20,6 +22,8 @@ import com.ssafy.aicc.common.trace.TraceIdContext;
  */
 @Repository
 public class IdentityOutbox {
+
+	private static final Logger log = LoggerFactory.getLogger(IdentityOutbox.class);
 
 	public static final String WALLET_LINKED = "identity.wallet-linked.v1";
 	public static final String USER_CREATED = "identity.user-created.v1";
@@ -118,7 +122,16 @@ public class IdentityOutbox {
 				.param("occurredAt", OffsetDateTime.now(ZoneOffset.UTC))
 				.update();
 		LocalProfileEventSink sink = localSink.getIfAvailable();
-		if (sink != null && sink.accept(eventId, eventType, payload) && !properties.profileRelayEnabled()) {
+		if (sink == null) {
+			return;
+		}
+		if (!sink.accept(eventId, eventType, payload)) {
+			// Identity 가 만든 스냅샷을 읽기 모델이 거절했다 — 열 크기·상태 값이 두 쪽에서 어긋났다는 뜻이다.
+			// 행은 PENDING 으로 남긴다. 원인을 고친 뒤 relay 를 켜면 다시 나간다
+			log.warn("사용자 읽기 모델이 프로필 스냅샷을 거절했다 eventId={}", eventId);
+			return;
+		}
+		if (!properties.profileRelayEnabled()) {
 			jdbc.sql("""
 					UPDATE identity_outbox
 					SET status = 'DELIVERED', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL

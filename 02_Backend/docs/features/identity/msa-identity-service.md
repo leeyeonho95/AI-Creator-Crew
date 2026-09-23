@@ -56,9 +56,9 @@ Identity 경로 중 상당수가 여러 도메인을 조립하는 화면용 API�
 
 | 경로 | 조립하는 데이터 | 근거 |
 | --- | --- | --- |
-| `GET /api/users/me/profile`, `/api/me/profile` | `artworks`, `votes`, `artwork_ratings`, `tags`, Evaluation `RatingTier`·`RatingDisclosure` | `JdbcMyProfileQuery`, `MyProfileService` |
+| `GET /api/users/me/profile`, `/api/me/profile` | `artworks`, `votes`, `artwork_ratings`, `tags`, `mentoring_threads`, Evaluation `RatingTier`·`RatingDisclosure`, 멘토 가격(Mentoring `MentorSettingsStore` 포트) | `JdbcMyProfileQuery`, `MyProfileService` |
 | `GET /api/users/{userId}` | Evaluation `RatingTier`, Artwork 이미지 URL | `PublicProfileService` |
-| `GET/PATCH /api/users/me/settings`, `/api/me/settings` | `users` 컬럼 + **멘토 자격 계산**(`artwork_ratings`·`artworks`·`artwork_tags`) | `JdbcMySettingsQuery` |
+| `GET/PATCH /api/users/me/settings`, `/api/me/settings` | `users` 컬럼 + 멘토 설정 읽기·쓰기와 **멘토 자격 계산**(Mentoring `MentorSettingsStore` 포트가 `mentor_settings`·`artwork_ratings`·`artworks`·`artwork_tags` 를 읽는다) | `JdbcMySettingsQuery`, `JdbcMentorSettingsStore` |
 | `POST/DELETE /api/users/me/profile-image` | Artwork 모듈의 `ArtworkObjectStorage`·`ArtworkImageInspector`. 응답이 설정 전체라 위 멘토 자격 계산도 탄다 | `ProfileImageService` |
 | `GET /api/users/me/wallet`, `/api/me/wallet` | Blockchain·투표·게임·멘토링·스튜디오 테이블 6개 | `JdbcMyWalletQuery`. **Blockchain 전환 흐름이 고치는 중이다** |
 | `GET /api/users/me` | 사진 주소를 Artwork 저장소로 서명 | `ProfileImageService.urlOf` |
