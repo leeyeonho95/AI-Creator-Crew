@@ -2,6 +2,7 @@ package com.ssafy.aicc.admin.service;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import com.ssafy.aicc.admin.domain.UserSanctionStatus;
 
@@ -22,6 +23,16 @@ public interface AdminUserQuery {
 	}
 
 	List<Row> find(String keyword, Filter filter, int limit);
+
+	/** 한 명. 방금 제재한 유저를 돌려줄 때 쓴다. */
+	Optional<Row> findOne(long userId);
+
+	/**
+	 * handle 로 사용자 id 를 찾는다. 제재 경로가 handle 로 들어오기 때문이다.
+	 *
+	 * <p>화면이 id 를 모른다. 목록이 내려보낸 handle 을 그대로 다시 보낸다.
+	 */
+	Optional<Long> findUserIdByHandle(String handle);
 
 	/**
 	 * 조건에 맞는 전체 건수. 화면이 「N명」으로 쓴다.

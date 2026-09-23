@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,6 +17,9 @@ import com.ssafy.aicc.admin.service.AdminUserQuery;
 
 @Component
 class JdbcAdminUserQuery implements AdminUserQuery {
+
+	/** handle 은 V17 이 백필했지만 null 인 행이 남아 있어도 화면이 비지 않게 한다. */
+	private static final String HANDLE = "COALESCE(account.handle, 'u' || account.id)";
 
 	/**
 	 * 화면에 보이는 상태.
@@ -33,8 +37,21 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 			END
 			""";
 
-	/** handle 은 V17 이 백필했지만 null 인 행이 남아 있어도 화면이 비지 않게 한다. */
-	private static final String HANDLE = "COALESCE(account.handle, 'u' || account.id)";
+	private static final String SELECT = """
+			SELECT %s AS handle,
+				account.nickname,
+				account.created_at,
+				(SELECT count(*)
+					FROM artworks work
+					WHERE work.creator_id = account.id
+					AND work.status NOT IN ('UPLOAD_PENDING', 'UPLOAD_EXPIRED')) AS works,
+				vote_stats.total_votes,
+				vote_stats.gold_total,
+				vote_stats.gold_passed,
+				vote_stats.avg_response_ms,
+				%s AS status,
+				sanction.note
+			""".formatted(HANDLE, STATUS);
 
 	/**
 	 * 골드 스탠다드 통과 판정.
@@ -47,7 +64,9 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 	 * <p>레이팅 행이 없는 작품이 섞인 쌍은 <b>분모에서도 뺀다.</b> {@code NULL >= x} 가 거짓이
 	 * 되어 조용히 「B 가 정답」으로 흘러가면, 판정이 없는 것이 오답으로 기록된다.
 	 */
-	private static final String VOTE_STATS = """
+	private static final String FROM = """
+			FROM users account
+			LEFT JOIN user_sanctions sanction ON sanction.user_id = account.id
 			LEFT JOIN LATERAL (
 				SELECT count(*) AS total_votes,
 					count(*) FILTER (WHERE vote.gold_standard
@@ -93,29 +112,46 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 	public List<Row> find(String keyword, Filter filter, int limit) {
 		Map<String, Object> params = new HashMap<>();
 		params.put("limit", limit);
-		String sql = """
-				SELECT %s AS handle,
-					account.nickname,
-					account.created_at,
-					(SELECT count(*)
-						FROM artworks work
-						WHERE work.creator_id = account.id
-						AND work.status NOT IN ('UPLOAD_PENDING', 'UPLOAD_EXPIRED')) AS works,
-					vote_stats.total_votes,
-					vote_stats.gold_total,
-					vote_stats.gold_passed,
-					vote_stats.avg_response_ms,
-					%s AS status,
-					sanction.note
-				FROM users account
-				LEFT JOIN user_sanctions sanction ON sanction.user_id = account.id
-				%s
-				%s
+		String sql = SELECT + FROM + where(keyword, filter, params) + """
 				ORDER BY account.created_at DESC, account.id DESC
 				LIMIT :limit
-				""".formatted(HANDLE, STATUS, VOTE_STATS, where(keyword, filter, params));
-
+				""";
 		return jdbcClient.sql(sql).params(params).query(MAPPER).list();
+	}
+
+	/**
+	 * 한 명. 방금 제재한 유저를 돌려줄 때 쓴다.
+	 *
+	 * <p>목록에서 골라내지 않는 이유는 검색어·필터 조건 밖으로 밀려날 수 있어서다 -
+	 * 「검토 대상」을 보고 있다가 정상으로 풀면 그 줄이 목록에서 사라진다
+	 * ({@code ReviewQueueQuery.findOne} 과 같은 판단이다).
+	 */
+	@Override
+	public Optional<Row> findOne(long userId) {
+		return jdbcClient.sql(SELECT + FROM + "WHERE account.id = :userId\n")
+				.param("userId", userId)
+				.query(MAPPER)
+				.optional();
+	}
+
+	/**
+	 * handle 로 사용자를 찾는다. 대소문자를 무시한다 - {@code uk_users_handle} 이
+	 * {@code lower(handle)} 로 걸려 있고 프론트 중복 확인도 소문자로 비교한다.
+	 *
+	 * <p>{@code COALESCE} 를 거는 이유는 목록이 내려보낸 handle 을 그대로 다시 받기 때문이다.
+	 * 컬럼이 비어 {@code u12} 로 보여 준 사람을 {@code u12} 로 제재할 수 있어야 한다.
+	 */
+	@Override
+	public Optional<Long> findUserIdByHandle(String handle) {
+		if (handle == null || handle.isBlank()) {
+			return Optional.empty();
+		}
+		String sql = """
+				SELECT account.id
+				FROM users account
+				WHERE lower(%s) = lower(:handle)
+				""".formatted(HANDLE);
+		return jdbcClient.sql(sql).param("handle", handle.trim()).query(Long.class).optional();
 	}
 
 	/**
@@ -130,7 +166,6 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 				LEFT JOIN user_sanctions sanction ON sanction.user_id = account.id
 				%s
 				""".formatted(where(keyword, filter, params));
-
 		return jdbcClient.sql(sql).params(params).query(Long.class).single();
 	}
 
