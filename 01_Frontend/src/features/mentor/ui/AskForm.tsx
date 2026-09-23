@@ -11,8 +11,8 @@ import { ApiError } from '@/shared/api/client'
 import { contactLabel, findContacts } from '@/shared/lib/contactGuard'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMyWorks } from '@/features/me/api/queries'
+import { useTokenBalance } from '@/features/wallet/api/balance'
 import { useAskMentor } from '@/features/mentor/api/queries'
-import { useSession } from '@/features/account/model/session'
 import type { MentorProfile } from '@/shared/api/schema'
 
 /* 멘토링 요청 폼. SC-20
@@ -62,8 +62,14 @@ export function AskForm({
 }) {
   const navigate = useNavigate()
   const styles = useStyles()
-  const { me } = useSession()
   const ask = useAskMentor()
+  /* **잔액은 전용 경로에서 읽는다.** `me.tokenBalance` 를 읽고 있었는데 서버가
+     `/api/users/me` 에 그 필드를 주지 않는다 — 늘 undefined 라 `?? 0` 이 0 이 되고,
+     잔액이 얼마든 「토큰이 모자랍니다」가 떠서 **멘토링 요청이 통째로 막혀 있었다.**
+     네브바와 계정 메뉴는 진작 이 경로로 옮겼는데 여기만 남아 있었다.
+
+     홀드를 뺀 `available` 을 본다. 생성 중에 잡아 둔 토큰은 쓸 수 없다 */
+  const balance = useTokenBalance()
 
   /* 질문에 붙일 내 작품. **보관함도 같이 올린다.**
    *
@@ -93,7 +99,11 @@ export function AskForm({
   const short = question.trim().length < 10
 
   const blocked = contacts.length > 0 || tooLong || short || askStyle === null
-  const poor = (me?.tokenBalance ?? 0) < mentor.price
+  /* 쓸 수 있는 돈. **모르면(null) 막지 않는다** — 지갑을 안 붙였거나 조회에 실패한
+     것이고, 그때 「부족하다」고 단정하면 멀쩡한 사람이 못 보낸다. 실제로 모자라면
+     서버가 INSUFFICIENT_TOKEN 으로 돌려주고 아래에서 그 말을 그대로 보여준다 */
+  const spendable = balance.data?.available ?? null
+  const poor = spendable !== null && spendable < mentor.price
 
   const openConfirm = () => {
     if (blocked || poor) return
@@ -275,9 +285,7 @@ export function AskForm({
               회색과 강조색이 섞여 있어서, 어떤 줄이 막는 줄이고 어떤 줄이
               그냥 안내인지 구별이 안 됐다 (2026-09-21 피드백) */}
           {poor && (
-            <p className="text-alert">
-              * 토큰이 {mentor.price - (me?.tokenBalance ?? 0)} T 모자랍니다.
-            </p>
+            <p className="text-alert">* 토큰이 {mentor.price - (spendable ?? 0)} T 모자랍니다.</p>
           )}
           {short && question.length > 0 && <p className="text-alert">* 10자 이상 입력해주세요.</p>}
           {ask.isError && (

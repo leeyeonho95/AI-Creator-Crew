@@ -226,7 +226,7 @@ export default function PlayStartPage() {
 
             {start.isError && (
               <p role="alert" className="px-4 pb-4 text-sm text-accent">
-                {startFailure(start.error)}
+                {startFailure(start.error, start.variables?.targetPairs ?? null)}
               </p>
             )}
           </Step>
@@ -252,12 +252,40 @@ export default function PlayStartPage() {
 /* 왜 못 시작했는지. **서버가 이유를 코드로 준다** — 「잠시 후 다시」로 뭉개면
    후보가 모자란 스타일에서 같은 버튼을 계속 누르게 된다.
    `02_Backend/docs/features/evaluation/api.md` 2.3 */
-function startFailure(error: unknown): string {
+function startFailure(error: unknown, target: number | null): string {
   if (error instanceof ApiError) {
-    if (error.serverCode === 'NOT_ENOUGH_ARTWORKS') return '이 스타일은 아직 작품이 모자랍니다'
+    if (error.serverCode === 'NOT_ENOUGH_ARTWORKS') {
+      /* **스타일 탓으로 돌리지 않는다.** 「이 스타일은 작품이 모자랍니다」라고만
+         적어 뒀었는데, 일러스트는 94장이 있는데도 이 말이 떴다 — 모자란 건
+         스타일이 아니라 **고른 조합의 후보**다. 「상위」는 상위 30%만 겨루게 해서
+         후보를 3분의 1로 줄인다.
+
+         위 「몇 쌍 볼까요」의 비활성 판정은 `maxPairs` 를 쓰는데 그 값은 전체 작품
+         기준이라 모드를 모른다. 그래서 눌리는 채로 남았다가 여기서 막힌다 —
+         서버가 몇 장인지 알려주므로 그 수를 그대로 말해준다.
+
+         **「N쌍까지 됩니다」라고 말하지 않는다.** 서버가 받는 값은 10·20·null
+         셋뿐이라(`PlayStartRequest.isTargetPairsAllowed`) 「7쌍까지」라고 해봤자
+         고를 수가 없다. 지금 자리에서 실제로 누를 수 있는 것만 가리킨다 */
+      const have = countOf(error.detail, 'currentCount')
+      if (have === null) return '고른 조건에 겨룰 작품이 모자랍니다. 다른 조합을 골라주세요'
+      /* 「계속」이 막힌 것이면 더 줄일 쌍 수가 없다. 남은 길은 조합을 바꾸는 것뿐 */
+      if (target === null) {
+        return `고른 조건에는 작품이 ${have}장뿐입니다. 「추천·최신」으로 고르거나 다른 화풍을 골라주세요`
+      }
+      return `고른 조건에는 작품이 ${have}장뿐이라 ${target}쌍은 안 됩니다. 「계속」으로 하거나 「추천·최신」으로 골라주세요`
+    }
     if (error.serverCode === 'STYLE_NOT_FOUND') return '없는 스타일입니다'
   }
   return '시작하지 못했습니다. 잠시 후 다시 눌러주세요'
+}
+
+/** 서버가 details 에 실어 준 수. 모양이 다르면 null 이고 화면은 일반 문구로 떨어진다 */
+function countOf(detail: unknown, key: string): number | null {
+  if (typeof detail !== 'object' || detail === null) return null
+  const raw = (detail as Record<string, unknown>)[key]
+  const n = typeof raw === 'string' ? Number(raw) : raw
+  return typeof n === 'number' && Number.isFinite(n) ? n : null
 }
 
 /* 걸음 하나. 열려 있으면 고르는 칸이 펼쳐지고, 답하면 한 줄로 접힌다.
