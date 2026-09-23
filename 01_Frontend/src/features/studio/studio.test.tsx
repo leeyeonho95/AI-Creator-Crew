@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
+import StudioResultPage from '@/pages/StudioResultPage'
+import { studioCreations } from '@/mocks/fixtures'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import StudioCreatePage from '@/pages/StudioCreatePage'
 import UploadPage from '@/pages/UploadPage'
@@ -848,3 +850,22 @@ async function pngFile(w: number, h: number): Promise<File> {
 
   return new File([bytes], `${w}x${h}.png`, { type: 'image/png' })
 }
+
+/* 2026-09-23 피드백. 「올리기」가 업로드 1단계(확인 화면)로 보냈는데, 거기는
+   「이 그림 올릴 건가요」를 한 번 더 묻는 자리다 — 방금 올리기를 누른 사람에게는
+   이미 답한 질문이다. 제목·설명·프롬프트를 적는 칸은 2단계에 있다.
+
+   ⚠ `Canvas` 로는 못 본다. **그 컴포넌트는 아무 데서도 안 그려진다** — 실제
+   화면은 `ChatStage`(대화형)와 이 결과 지면이다. */
+describe('올리기가 가는 곳', () => {
+  it('결과 화면의 올리기는 적는 칸으로 곧장 간다', async () => {
+    // 목의 보관함에 미출품 건이 넷 있다. 그중 하나를 골라 연다
+    const item = studioCreations.find((c) => !c.submitted)!
+    renderWithProviders(<StudioResultPage />, {
+      route: `/studio/result?work=${item.workId}`,
+    })
+
+    const link = await screen.findByRole('link', { name: '올리기' }, { timeout: 4000 })
+    expect(link.getAttribute('href')).toMatch(/^\/upload\/review\?work=/)
+  })
+})
