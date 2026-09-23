@@ -2,19 +2,12 @@ package com.ssafy.aicc.mentoring.service;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.math.BigInteger;
 import java.util.Locale;
 import java.util.Optional;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
-import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
-import com.ssafy.aicc.blockchain.config.BlockchainProperties;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
@@ -43,29 +36,20 @@ public class MentoringAskService {
 
 	private final MentoringThreadRepository threadRepository;
 	private final CurrentUserQueryService currentUserQueryService;
-	private final MentoringRequestedEventDecoder decoder;
-	private final ObjectProvider<BlockchainProperties> propertiesProvider;
-	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
-	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final MentoringReceiptVerifier receiptVerifier;
 	private final MentoringAskTransaction transaction;
 	private final Clock clock;
 
 	public MentoringAskService(
 			MentoringThreadRepository threadRepository,
 			CurrentUserQueryService currentUserQueryService,
-			MentoringRequestedEventDecoder decoder,
-			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
-			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			MentoringReceiptVerifier receiptVerifier,
 			MentoringAskTransaction transaction,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
 		this.currentUserQueryService = currentUserQueryService;
-		this.decoder = decoder;
-		this.propertiesProvider = propertiesProvider;
-		this.chainRpcClientProvider = chainRpcClientProvider;
-		this.remoteClientProvider = remoteClientProvider;
+		this.receiptVerifier = receiptVerifier;
 		this.transaction = transaction;
 		this.clock = clock;
 	}
@@ -97,8 +81,8 @@ public class MentoringAskService {
 		requireWallet(asker, "지갑이 연결돼 있지 않습니다.");
 		requireWallet(mentor, "멘토의 지갑이 연결돼 있지 않습니다.");
 
-		EscrowEvidence escrowed =
-				verifyEscrow(asker.walletAddress(), mentor.walletAddress(), txHash);
+		MentoringReceiptVerifier.EscrowEvidence escrowed =
+				receiptVerifier.verifyEscrow(asker.walletAddress(), mentor.walletAddress(), txHash);
 
 		Instant now = clock.instant();
 		try {
@@ -119,44 +103,4 @@ public class MentoringAskService {
 		}
 	}
 
-	/**
-	 * 예치 영수증을 읽는다.
-	 *
-	 * <p>아직 블록에 안 들어갔으면 <b>409</b> 다. 정산과 달리 여기서는 「나중에」가 없다 —
-	 * 요청을 세우지 않으면 멘토에게 아무것도 안 보이므로, 화면이 같은 해시로 다시 부르게 한다.
-	 */
-	private EscrowEvidence verifyEscrow(
-			String askerWallet, String mentorWallet, String txHash) {
-		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
-		if (remote != null) {
-			BlockchainRemoteClient.MentoringEscrowSnapshot result =
-					remote.verifyMentoringEscrow(txHash, askerWallet, mentorWallet);
-			return new EscrowEvidence(new BigInteger(result.requestId()),
-					result.styleId(), result.price());
-		}
-		BlockchainProperties properties = propertiesProvider.getIfAvailable();
-		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
-		if (properties == null || chainRpcClient == null
-				|| properties.contracts().mentoringEscrowAddress() == null
-				|| properties.contracts().mentoringEscrowAddress().isBlank()) {
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-					"지금은 예치를 확인할 수 없습니다.");
-		}
-
-		Optional<RpcTransactionReceipt> receipt = chainRpcClient.getTransactionReceipt(txHash);
-		if (receipt.isEmpty()) {
-			throw new BusinessException(CommonErrorCode.CONFLICT, "예치가 아직 확인되지 않았습니다.");
-		}
-		MentoringRequestedEventDecoder.Escrowed result = decoder.decode(
-						receipt.get(),
-						properties.contracts().mentoringEscrowAddress(),
-						askerWallet,
-						mentorWallet)
-				.orElseThrow(() -> new BusinessException(
-						CommonErrorCode.VALIDATION_FAILED, "예치 영수증을 확인하지 못했습니다."));
-		return new EscrowEvidence(result.requestId(), result.styleId(), result.price());
-	}
-
-	private record EscrowEvidence(BigInteger requestId, int styleId, int price) {
-	}
 }

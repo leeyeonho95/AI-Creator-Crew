@@ -2,7 +2,6 @@ package com.ssafy.aicc.mentoring.service;
 
 import java.time.Clock;
 import java.math.BigInteger;
-import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,12 +10,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
 import com.ssafy.aicc.blockchain.client.ChainListenerClient;
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.ListenerSubmissionResponse;
 import com.ssafy.aicc.blockchain.client.MentoringReleaseRequest;
-import com.ssafy.aicc.blockchain.config.BlockchainProperties;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
@@ -46,9 +42,7 @@ public class MentoringThreadService {
 	private static final Logger log = LoggerFactory.getLogger(MentoringThreadService.class);
 
 	private final MentoringThreadRepository threadRepository;
-	private final MentoringRequestedEventDecoder decoder;
-	private final ObjectProvider<BlockchainProperties> propertiesProvider;
-	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
+	private final MentoringReceiptVerifier receiptVerifier;
 	private final ObjectProvider<ChainListenerClient> listenerClientProvider;
 	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
 	private final MentoringDeclineTransaction declineTransaction;
@@ -57,9 +51,7 @@ public class MentoringThreadService {
 
 	public MentoringThreadService(
 			MentoringThreadRepository threadRepository,
-			MentoringRequestedEventDecoder decoder,
-			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
+			MentoringReceiptVerifier receiptVerifier,
 			ObjectProvider<ChainListenerClient> listenerClientProvider,
 			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
 			MentoringDeclineTransaction declineTransaction,
@@ -67,9 +59,7 @@ public class MentoringThreadService {
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
-		this.decoder = decoder;
-		this.propertiesProvider = propertiesProvider;
-		this.chainRpcClientProvider = chainRpcClientProvider;
+		this.receiptVerifier = receiptVerifier;
 		this.listenerClientProvider = listenerClientProvider;
 		this.remoteClientProvider = remoteClientProvider;
 		this.declineTransaction = declineTransaction;
@@ -106,9 +96,7 @@ public class MentoringThreadService {
 					"반환 영수증을 확인하지 못했습니다.");
 		}
 
-		if (!verifyDecline(requestId, txHash)) {
-			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "반환 영수증을 확인하지 못했습니다.");
-		}
+		receiptVerifier.verifyDecline(requestId, txHash);
 		return declineTransaction.decline(userId, threadId, requestId, txHash);
 	}
 
@@ -194,31 +182,6 @@ public class MentoringThreadService {
 			log.error("멘토링 {} 지급 실패. 답변은 남긴다", thread.getId(), exception);
 			return null;
 		}
-	}
-
-	private boolean verifyDecline(BigInteger requestId, String txHash) {
-		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
-		if (remote != null) {
-			remote.verifyMentoringDecline(txHash, requestId.toString());
-			return true;
-		}
-		BlockchainProperties properties = propertiesProvider.getIfAvailable();
-		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
-		if (properties == null || chainRpcClient == null
-				|| properties.contracts().mentoringEscrowAddress() == null
-				|| properties.contracts().mentoringEscrowAddress().isBlank()) {
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-					"지금은 반환을 확인할 수 없습니다.");
-		}
-		Optional<com.ssafy.aicc.blockchain.client.RpcTransactionReceipt> receipt =
-				chainRpcClient.getTransactionReceipt(txHash);
-		if (receipt.isEmpty()) {
-			throw new BusinessException(CommonErrorCode.CONFLICT, "반환이 아직 확인되지 않았습니다.");
-		}
-		return decoder.isDeclined(
-				receipt.get(),
-				properties.contracts().mentoringEscrowAddress(),
-				requestId);
 	}
 
 	// ── 거들기 ──────────────────────────────────────────────

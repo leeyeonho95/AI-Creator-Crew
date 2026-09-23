@@ -379,6 +379,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - `JdbcMyWalletQuery`의 Blockchain 테이블 직접 조회를 내부 조회/확정 이벤트 기반으로 전환한다. 보상 해시와 상태가 DB 분리 후에도 유지되는지 검산한다.
 - 원격 모드에서는 가입 보상 상태를 기존 request 조회로, 표시 페이지의 투표·게임 보상 해시를 `POST /internal/v1/requests/confirmed-tx-hashes:batch-get`로 읽는다. 나머지 토큰 내역의 교차 DB 조회는 Identity 전환 단계에서 계속 제거한다.
 - Studio 생성 소각 영수증 검증은 `StudioBurnVerifier` 경계로 분리한다. 원격 모드는 Blockchain Service의 영수증 API로만 검증하고, 로컬 모드는 기존 RPC·이벤트 검증을 유지한다. 이는 Studio 업무 서비스의 직접 Blockchain 의존을 한 곳 줄인 것이며 `app`의 Blockchain 모듈 의존성 제거 완료를 뜻하지 않는다.
+- Mentoring의 예치·거절 영수증 검증도 `MentoringReceiptVerifier`로 분리한다. 원격 모드는 Blockchain Service 내부 영수증 API를 사용하고, 로컬 모드는 기존 RPC·이벤트 검증을 유지한다. 답변 후 지급·만료 반환과 재시도는 이번 경계에 포함하지 않는다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 
