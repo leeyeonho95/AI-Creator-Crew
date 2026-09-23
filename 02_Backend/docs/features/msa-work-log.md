@@ -4,10 +4,10 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 진행 중: 4단계 Evaluation 추출 — ① evaluation schema(V42) ② 작품 이벤트 relay·Evaluation 읽기 모델(V43), 조회를 읽기 모델로 ③ 컨트롤러·설정·자기 표 어댑터 모듈 이동, 보상·제재 클라이언트 ④ Rating 조회를 읽기 모델로, evaluation-service 실행·스택 연결 → 커밋 검증 → 4단계 마일스톤
-- 마지막 커밋: 4 ④ evaluation-service 실행 (`git log -1`). 3단계와 4단계 ③ 까지 푸시함(`5f217a3`)
-- 다음 할 일: 4단계 마일스톤(스택: gateway 뒤 투표 시작→pick→finish 가 evaluation-service 에서, artwork-service 를 멈춰도 발급된 pair 의 pick 저장, 작품 공개가 relay 로 후보에, 닉네임 변경이 세 수신처로, 가짜 체인 보상, 전용 계정) → 5단계 Studio
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true` 로 띄운다
+- 진행 중: 5단계 Studio 추출 — ① studio schema(V44) ② RESULT_RECEIVED·등록 재시도·Artwork 멱등 키(V45) ③ Studio 코드 모듈 이동·포트 ④ studio-service 실행·Gateway·compose 까지 커밋함 → 5단계 커밋 검증 중. 4단계 마일스톤 검증도 아직 돌고 있다
+- 마지막 커밋: 5 ④ studio-service (`git log -1`). 푸시는 3단계·4단계 ③ 까지(`5f217a3`)
+- 다음 할 일: 4단계 마일스톤·5단계 커밋 검증 결과 반영 → 전체 테스트 → 푸시 → 5단계 마일스톤(스택) → 6단계
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false` 로 띄운다
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -56,6 +56,12 @@
 | 2026-09-24 | 4 ② 작품 이벤트 relay·읽기 모델 | `ea1bd2f`, `533f1b3` | relay 같은 프로세스·HTTP 5건, 평가 관련 163건(철회 픽스처 하나는 실제 경로 ACTIVE→WITHDRAWN 으로) |
 | 2026-09-24 | 4 ③ 모듈 이동·보상/제재 클라이언트 | `5f217a3` | 164건, 모듈 `-parameters` 빠짐(이름 없는 인자 500)을 테스트가 잡아 고침 |
 | 2026-09-24 | 4 ④ Rating 조회 읽기 모델·evaluation-service | `e400105`, (이 커밋) | Rating 조회 기대값 테스트 3건, evaluation-service 단독 기동 5건, artwork-service 5건, 왕복 6건 |
+| 2026-09-24 | 4단계 앞 커밋 검증 | `f185728..e400105` | **🔴 1건** — 내 작품 목록(`/api/users/me/works`)을 비동기 읽기 모델로 만들어 숨김·제목 변경이 1.3~3초 늦게 보임 → `930c8c1` 에서 목록은 Artwork 표로, 숫자만 Evaluation 에 번호별로(`standings:batch-get`). 🟡 relay 가 보상 재전송과 스케줄 스레드 하나를 나눠 씀(→ 스레드 4개), 숨긴 작품이 랭킹에 약 2초 남음(결정 #25 에 적음), 대조 스크립트가 철회 작품도 비교(→ 공개만), `tags.code` 변경은 이벤트 없음(코드 경로 없음), Evaluation 수신부 전용 테스트 없음(evaluation-service 기동 테스트가 일부 덮음). 확인됨: 실데이터 V42·V43 적용, API 836건 옛 app 과 같음, relay 1249건 중복·교착 0, 수신부 경로 변형 11종 거절, 보상 판정 12명 같음 |
+| 2026-09-24 | 4단계 🔴 수정 | `930c8c1` | 관련 31건 + 숨김·제목을 읽기 모델 없이 바꿔도 목록이 곧바로 따라오는 테스트 |
+| 2026-09-24 | 5 ① studio schema | `d8cd522` | Studio·지갑·migration 132건 |
+| 2026-09-24 | 5 ② RESULT_RECEIVED·재시도·멱등 키 | `4fad7d4` | 123건(결과 수신 뒤 등록 실패 → 재시도 → 성공, 한도 뒤 실패로 닫기, 리퍼가 안 내림, 재배달, 두 worker 동시 집기, 객체 키 재호출은 객체를 다시 안 읽음, 남의 키 409) |
+| 2026-09-24 | 5 ③ Studio 모듈 이동·포트 | `c899ad8` | Studio·코칭·토큰·분류·경계 167건 |
+| 2026-09-24 | 5 ④ studio-service | `aafdda0` | studio-service 단독 기동 2건(실제 RabbitMQ·Postgres, 가짜 Artwork·Identity·Blockchain), Studio 소유 경계 검사, artwork-service 5건 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
