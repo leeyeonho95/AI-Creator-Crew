@@ -39,29 +39,31 @@ public class EvaluationRemoteConfiguration {
 
 	private static final Logger log = LoggerFactory.getLogger(EvaluationRemoteConfiguration.class);
 
-	/** 원격이 4xx(인증 오류 제외)로 답했으면 그 코드·메시지로, 아니면 null */
+	/**
+	 * 사용자 입력 때문에 원격이 거절한 경우만 그대로 넘긴다 — 잘못된 cursor(400 {@code INVALID_REQUEST})와 상태 충돌
+	 * (409 {@code CONFLICT}). 본문의 {@code code} 가 이 목록에 있고 상태 코드와도 맞아야 한다. 그 밖의 4xx(404·405·
+	 * 내부 계약 위반 400 등)는 배포·계약이 어긋났다는 뜻이라 null 을 돌려 503 과 경고 로그로 남긴다(3b 수정 검증 🟠).
+	 */
 	private static BusinessException clientError(RuntimeException cause, ObjectMapper objectMapper) {
 		if (!(cause instanceof RestClientResponseException response)) {
 			return null;
 		}
-		int status = response.getStatusCode().value();
-		if (status < 400 || status >= 500 || status == 401 || status == 403) {
-			return null;
-		}
-		CommonErrorCode code = status == 404 ? CommonErrorCode.RESOURCE_NOT_FOUND : CommonErrorCode.INVALID_REQUEST;
-		String message = null;
 		try {
 			tools.jackson.databind.JsonNode body = objectMapper.readTree(response.getResponseBodyAsString());
-			if (body != null && body.hasNonNull("code")) {
-				code = CommonErrorCode.valueOf(body.get("code").asString());
+			String code = body == null || !body.hasNonNull("code") ? null : body.get("code").asString();
+			CommonErrorCode passed = switch (code == null ? "" : code) {
+				case "INVALID_REQUEST" -> CommonErrorCode.INVALID_REQUEST;
+				case "CONFLICT" -> CommonErrorCode.CONFLICT;
+				default -> null;
+			};
+			if (passed == null || passed.status().value() != response.getStatusCode().value()) {
+				return null;
 			}
-			if (body != null && body.hasNonNull("message")) {
-				message = body.get("message").asString();
-			}
+			String message = body.hasNonNull("message") ? body.get("message").asString() : null;
+			return message == null ? new BusinessException(passed) : new BusinessException(passed, message);
 		} catch (RuntimeException unreadable) {
-			// 모르는 모양이면 상태 코드로만 옮긴다
+			return null;
 		}
-		return message == null ? new BusinessException(code) : new BusinessException(code, message);
 	}
 
 	@Bean

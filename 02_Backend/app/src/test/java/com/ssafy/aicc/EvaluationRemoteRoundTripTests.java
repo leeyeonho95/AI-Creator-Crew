@@ -171,7 +171,9 @@ class EvaluationRemoteRoundTripTests {
 	void fallsBackPerScreenWhenEvaluationIsUnreachable() {
 		EvaluationRemoteTestAccess wrongKey = client("http://127.0.0.1:" + port, "wrong");
 		EvaluationRemoteTestAccess closed = client("http://127.0.0.1:1", KEY);
-		for (EvaluationRemoteTestAccess broken : List.of(wrongKey, closed)) {
+		// 경로가 없는 곳(배포·계약 어긋남)의 404 는 사용자 오류로 넘기지 않고 장애로 본다(3b 수정 검증 🟠)
+		EvaluationRemoteTestAccess wrongPath = client("http://127.0.0.1:" + port + "/no-such-prefix", KEY);
+		for (EvaluationRemoteTestAccess broken : List.of(wrongKey, closed, wrongPath)) {
 			ArtworkRatingLookup ratings = broken.ratings();
 			assertThat(ratings.findSummary(artworks.get(0))).isEmpty();
 			assertThatThrownBy(() -> ratings.hasAnyMatch(artworks.get(0))).isInstanceOf(BusinessException.class)
