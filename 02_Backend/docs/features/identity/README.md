@@ -20,7 +20,8 @@ modules/identity/                      Identity 서비스로 옮길 것 전부. 
                  NicknameService(+Transaction), CurrentUserQueryService, UserStatusService,
                  ExternalAuthenticationProvider(port), ProfileImageUrlProvider(port),
                  AuthenticatedExternalIdentity
-  token/         JwtAuthTokenService, RefreshSessionStore(Redis), TokenSubject, TokenSubjectFactory
+  token/         JwtAuthTokenService, RefreshSessionStore(Redis), TokenSubject, TokenSubjectFactory,
+                 AccessTokenSigning, AccessTokenKeyProperties(ES256 전환 설정)
   repository/    UserRepository, AuthIdentityRepository
   error/         IdentityErrorCode
   controller/    AuthController, CurrentUserController(/api/users/me), LocalAccountController,
@@ -38,6 +39,7 @@ app/.../config/security/               SecurityConfig(인가 규칙·조립)
 
 shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품. 빈이 아니라 각 서비스가 조립한다
   AccessTokenVerifier, AccessTokenCookieAuthenticationFilter, AccessTokenPrincipalFactory,
+  AccessTokenDecoders(ES256·HS256 선택), EcPemKeys(PEM 키 읽기),
   CsrfCookieRepositories, SpaCsrfTokenRequestHandler, 401·403 JSON 응답
 ```
 

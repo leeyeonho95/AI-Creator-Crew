@@ -81,6 +81,15 @@ aicc:
       # 기본값을 두지 않는다. 비어 있으면 JwtConfiguration 이 prod 가 아닐 때 임의 키를 만드는데,
       # 그 키로 발급한 토큰은 app 이 검증하지 못한다. 같은 키를 app 과 나눠 가진다(§5.3 전환기 예외).
       secret-base64: ${JWT_SECRET_BASE64}
+      # Access Token ES256 전환(§5.2). 비워 두면 기존 HS256 그대로다. 변수 이름은 app 과 같다.
+      access:
+        signing-algorithm: ${JWT_ACCESS_SIGNING_ALGORITHM:HS256}
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        private-key: ${JWT_ACCESS_PRIVATE_KEY:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}
     csrf:
       cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
       cookie-path: ${CSRF_COOKIE_PATH:/}

@@ -170,11 +170,36 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 2. **Identity가 Access Token을 ES256으로 발급한다.** 남아 있던 HS256 Access Token은 최대 15분 안에 만료된다.
 3. **15분 뒤 검증기에서 HS256 Access Token 수용을 끈다.** 설정 플래그로 끄고, 다음 정리 커밋에서 코드를 지운다.
 
+**구현됨 (커밋 5b).** 세 단계를 환경 변수만으로 바꾼다. 아무것도 넣지 않으면 기존 HS256 그대로다. `app`과 identity-service에 **같은 값을 같은 순서로** 넣는다.
+
+| 단계 | 설정 | 발급 | 받는 Access Token |
+| --- | --- | --- | --- |
+| 0 (지금) | 없음 | HS256 | HS256 |
+| 1 | `JWT_ACCESS_KEY_ID`, `JWT_ACCESS_PRIVATE_KEY`, `JWT_ACCESS_PUBLIC_KEY` | HS256 | HS256, ES256 |
+| 2 | 위 + `JWT_ACCESS_SIGNING_ALGORITHM=ES256` | **ES256** | HS256, ES256 |
+| 3 (2단계 15분 뒤) | 위 + `JWT_ACCESS_ACCEPT_LEGACY_HS256=false` | ES256 | **ES256만** |
+
+- 한 단계를 모든 실행 파일에 배포한 뒤 다음 단계로 간다. 특히 **1단계를 건너뛰고 2단계로 가면 안 된다** — 아직 ES256을 모르는 실행 파일이 새 토큰을 거절해 401 루프가 생긴다.
+- 모순된 설정은 기동 단계에서 멈춘다: ES256 발급인데 개인키가 없음, HS256 발급인데 HS256 수용을 끔, HS256 수용을 끄는데 ES256 공개키가 없음, 개인키와 공개키가 한 쌍이 아님.
+- 되돌릴 때는 역순이다. 3단계에서 바로 0단계로 가면 이미 나간 ES256 토큰이 거절돼 한 번씩 갱신이 일어난다(로그아웃은 아니다 — Refresh Token은 HS256 그대로다).
+- Refresh Token은 어느 단계에서도 HS256이다. ES256으로 서명된 토큰을 Refresh Token으로 내밀면 거절된다.
+
 사용자에게는 로그아웃이 보이지 않는다. 거절된 Access Token은 401이 되고, 프론트가 한 번 갱신한 뒤 재시도한다(`01_Frontend/src/shared/api/client.ts` 3번 규칙). 갱신은 HS256 Refresh Token으로 성공하고 새 ES256 Access Token을 받는다.
 
 ### 5.3 공개키 배포
 
-- 공개키는 설정으로 배포한다. `kid`별 여러 키를 받을 수 있게 해서 키 교체 때 새 키와 옛 키를 함께 둔다.
+- 공개키는 설정으로 배포한다. 현재 키(`JWT_ACCESS_KEY_ID`, `JWT_ACCESS_PUBLIC_KEY`)와 교체 중인 옛 키(`JWT_ACCESS_PREVIOUS_KEY_ID`, `JWT_ACCESS_PREVIOUS_PUBLIC_KEY`)를 함께 받는다. 토큰 헤더의 `kid`로 고른다. 옛 키는 교체 전 토큰이 모두 만료된 뒤(15분) 뺀다.
+- 키는 P-256 EC이고 `openssl`로 만든다. 개인키는 PKCS#8, 공개키는 X.509 PEM이다. 환경 변수에는 머리·꼬리 줄을 뺀 본문 한 줄을 넣어도 된다.
+
+```bash
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out access-private.pem
+openssl pkey -in access-private.pem -pubout -out access-public.pem
+# 환경 변수용 한 줄
+grep -v '^-----' access-private.pem | tr -d '\n'
+grep -v '^-----' access-public.pem | tr -d '\n'
+```
+
+- **개인키는 발급하는 실행 파일만 가진다**(Identity, 그리고 전환기의 `app`). 검증만 하는 서비스에는 공개키와 `kid`만 준다. 공통 부품은 `AccessTokenDecoders`(알고리즘별 디코더)와 `EcPemKeys`(PEM 읽기)다.
 - 다른 서비스는 요청마다 Identity를 부르지 않는다(상위 설계 §4.1). 설정 배포를 택한 이유도 이것이다 — JWKS를 실시간으로 받으면 Identity 장애가 다른 서비스의 인증 장애로 번진다.
 - JWKS endpoint는 필요해지면 추가한다. 추가해도 서비스는 캐시한 키로 검증한다.
 - **전환기 예외:** 롤백 때 `app`이 다시 토큰을 발급해야 하므로, 단계 2를 닫을 때까지 `app`도 같은 개인키와 Refresh 비밀키를 가진다. 단계 2를 닫는 커밋에서 `app`의 발급 코드와 키를 함께 지운다.
@@ -267,7 +292,11 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | `SSAFY_*`, `GOOGLE_*`, `KAKAO_*` | `app`과 같음 | 클라이언트 ID가 비어 있으면 해당 로그인 시작이 500이다(기존 동작) |
 | `AUTH_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | `true` | 로컬 HTTP에서만 `false` |
 | `MINIO_PUBLIC_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` | 없음(필수) | 프로필 사진 서명용. `app`과 같은 값. 서명 URL 유효 시간은 `app`처럼 10분 고정 |
-| 이후 추가 | | ES256 개인키와 `kid`(커밋 5), `AICC_SERVICE_INTERNAL_KEY`(커밋 6) |
+| `JWT_ACCESS_SIGNING_ALGORITHM` | `HS256` | `ES256`이면 Access Token을 ES256으로 발급(§5.2 2단계) |
+| `JWT_ACCESS_ACCEPT_LEGACY_HS256` | `true` | `false`이면 HS256 Access Token 거절(§5.2 3단계) |
+| `JWT_ACCESS_KEY_ID`, `JWT_ACCESS_PRIVATE_KEY`, `JWT_ACCESS_PUBLIC_KEY` | 없음 | ES256 현재 키. 넣으면 ES256 검증을 시작한다(§5.2 1단계). `app`과 같은 값 |
+| `JWT_ACCESS_PREVIOUS_KEY_ID`, `JWT_ACCESS_PREVIOUS_PUBLIC_KEY` | 없음 | 키 교체 중인 옛 공개키 |
+| 이후 추가 | | `AICC_SERVICE_INTERNAL_KEY`(커밋 6) |
 - health: `/actuator/health`. 내부 포트 8081.
 
 ## 8. 커밋 계획
@@ -297,7 +326,8 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 4a | 완료 (2026-09-23) | 32개 파일을 패키지 이름 그대로 옮겼다. `UserController`는 `/me` 두 경로만 `CurrentUserController`로 떼어 냈다. 사진 주소는 `ProfileImageUrlProvider` 포트로, 전환기 구현은 `app`의 `ProfileImageService`다. 옮긴 뒤 `@RequestParam` 이름 누락으로 요청 시 500이 나는 문제를 테스트로 잡아 17곳에 이름을 적었다. ID/PW 가입·로그인은 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
 | 4b | 완료 (2026-09-23) | identity-service가 `modules/identity`로 기동한다. Flyway 없음, `ddl-auto=validate`. 보안 설정은 §3.1 경로만 열고 나머지는 막는다. CORS는 Gateway 몫이라 두지 않았다. 사진 주소는 4c 전까지 비어 있었다(4c에서 해소). 임시 Postgres(`app` migration 30개 적용)·Redis로 실제 기동해 가입·조회·닉네임 수정·로그인·갱신·CSRF 거절·로그아웃, OAuth 시작 302, 맡지 않은 경로 차단, Redis 키 형식이 `app`과 같음을 확인했다 |
 | 4c | 완료 (2026-09-23) | `AvatarUrlProvider`가 `users.profile_image` 키를 `app`과 같은 방식(MinIO public 주소, path-style, 10분)으로 서명한다. **`avatars/` 접두사만 서명**하고 다른 키는 사진 없음으로 답한다. 사진 올리기·지우기는 `app`에 남으므로 서명기만 두고 S3 클라이언트는 두지 않았다. 4b의 임시 구현을 지웠다. 임시 MinIO에 사진을 올려 서명 주소로 내려받은 파일이 원본과 같음, `avatars/` 밖 키는 null, 서명 없는 직접 접근은 403임을 확인했다 |
-| 5a | 완료 (2026-09-23) | `TokenRefreshService`가 갱신마다 DB 상태를 본다. 기존 `rotate(String)`은 테스트 호환을 위해 남기고 DB 상태를 받는 `rotate(String, TokenSubject)`를 추가했다. DB에 없는 사용자로 갱신하던 `AuthHttpIntegrationTests` 한 건을 실제 사용자로 바꿨다(이번 수정이 막는 바로 그 경우였다). 정지 뒤 갱신 거절·세션 폐기(정지를 풀어도 옛 토큰 재사용 불가)·역할 변경 반영·삭제 사용자 거절·정상 갱신을 임시 통합 테스트로 확인하고 지웠다 |
+| 5a | 완료 (2026-09-23) | `TokenRefreshService`가 갱신마다 DB 상태를 본다. 기존 `rotate(String)`은 테스트 호환을 위해 남기고 DB 상태를 받는 `rotate(String, TokenSubject)`를 추가했다. DB에 없는 사용자로 갱신하던 `AuthHttpIntegrationTests` 한 건을 실제 사용자로 바꿨다(이번 수정이 막는 바로 그 경우였다). 정지 뒤 갱신 거절·세션 폐기(정지를 풀어도 옛 토큰 재사용 불가)·역할 변경 반영·삭제 사용자 거절·정상 갱신을 임시 통합 테스트로 확인했고, 사용자 요청으로 `RefreshStatusIntegrationTests`로 정식 추가했다 |
+| 5b | 완료 (2026-09-23) | ES256 발급·검증을 설정 플래그로 넣었다. 기본값은 HS256이라 동작 변경이 없다. `JwtAuthTokenService`의 기존 5인자 생성자는 테스트 호환을 위해 남겼다. 전환 3단계·키 교체·모르는 키 거절·Refresh 자리의 ES256 거절·모순 설정의 기동 중단을 임시 단위 테스트로 확인하고 지웠다. `openssl`로 만든 실제 키로 identity-service를 띄워 발급 헤더(`ES256`, `kid`)와 Refresh의 HS256 유지, 1단계에서 ES256 수용, 3단계에서 HS256 거절(401)·ES256 수용(200)을 확인했다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때

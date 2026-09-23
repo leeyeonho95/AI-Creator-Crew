@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -35,14 +36,18 @@ public class JwtAuthTokenService {
 	private static final String REFRESH = "refresh";
 	private static final String REMEMBER_ME = "remember_me";
 
+	/** Refresh Token 전용. HS256 이고 Identity 밖으로 나가지 않는다 */
 	private final JwtEncoder encoder;
 	private final JwtDecoder decoder;
 	private final JwtProperties properties;
 	private final RefreshSessionStore refreshSessionStore;
 	private final Clock clock;
+	/** Access Token 서명. 설정에 따라 HS256 또는 ES256 이다(§5.2) */
+	private final AccessTokenSigning accessSigning;
 	private final AccessTokenVerifier accessTokenVerifier;
 	private final TokenSubjectFactory subjects = new TokenSubjectFactory();
 
+	/** Access·Refresh 를 모두 같은 HS256 키로 다룬다. ES256 설정이 없던 때와 같다 */
 	public JwtAuthTokenService(
 			JwtEncoder encoder,
 			JwtDecoder decoder,
@@ -50,12 +55,28 @@ public class JwtAuthTokenService {
 			RefreshSessionStore refreshSessionStore,
 			Clock clock
 	) {
+		this(encoder, decoder, properties, refreshSessionStore, clock,
+				new AccessTokenSigning(encoder, MacAlgorithm.HS256, null),
+				new AccessTokenVerifier(decoder, properties.issuer(), properties.audience()));
+	}
+
+	@Autowired
+	public JwtAuthTokenService(
+			JwtEncoder encoder,
+			JwtDecoder decoder,
+			JwtProperties properties,
+			RefreshSessionStore refreshSessionStore,
+			Clock clock,
+			AccessTokenSigning accessSigning,
+			AccessTokenVerifier accessTokenVerifier
+	) {
 		this.encoder = encoder;
 		this.decoder = decoder;
 		this.properties = properties;
 		this.refreshSessionStore = refreshSessionStore;
 		this.clock = clock;
-		this.accessTokenVerifier = new AccessTokenVerifier(decoder, properties.issuer(), properties.audience());
+		this.accessSigning = accessSigning;
+		this.accessTokenVerifier = accessTokenVerifier;
 	}
 
 	public IssuedTokenPair issue(TokenSubject subject, boolean rememberMe) {
@@ -180,6 +201,11 @@ public class JwtAuthTokenService {
 				.claim(STATUS, subject.status().name())
 				.claim(REMEMBER_ME, rememberMe)
 				.build();
+		if (ACCESS.equals(tokenType)) {
+			return accessSigning.encoder()
+					.encode(JwtEncoderParameters.from(accessSigning.header(), claims))
+					.getTokenValue();
+		}
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 		return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
 	}

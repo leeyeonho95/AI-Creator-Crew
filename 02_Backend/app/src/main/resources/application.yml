@@ -239,3 +239,13 @@ aicc:
       refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
       remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
       secret-base64: ${JWT_SECRET_BASE64:}
+      # Access Token ES256 전환(features/identity/msa-identity-service.md §5.2). 비워 두면 기존 HS256 그대로다.
+      # 전환기에는 app 도 identity-service 와 같은 키를 가진다 — 되돌릴 때 app 이 다시 발급해야 한다(§5.3).
+      access:
+        signing-algorithm: ${JWT_ACCESS_SIGNING_ALGORITHM:HS256}
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        private-key: ${JWT_ACCESS_PRIVATE_KEY:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}

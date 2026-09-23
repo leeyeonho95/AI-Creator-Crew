@@ -288,7 +288,7 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 
 ## 2026-09-23: Access Token은 ES256, Refresh Token은 Identity 전용 HS256
 
-- 상태: 설계 제안
+- 상태: 사용자 결정, 구현 완료(커밋 5b). 전환은 설정 플래그 세 단계다(`msa-identity-service.md` §5.2)
 - 결정: 다른 서비스가 검증하는 Access Token만 ES256 공개키 검증으로 바꾼다. Identity만 읽는 Refresh Token은 기존 HS256 비밀키를 유지한다.
 - 이유: Refresh Token까지 바꾸면 로그인 유지(최대 14일) 사용자가 전부 로그아웃된다. Refresh Token은 Identity 밖으로 나가지 않으므로 대칭키 배포 문제가 없다.
 - 영향: 검증기가 먼저 두 형식을 받고, 그 뒤 발급 형식을 바꾸고, 15분 뒤 HS256 Access Token 수용을 끄는 순서를 지켜야 한다. 어기면 401 루프가 생긴다.
