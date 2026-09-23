@@ -585,29 +585,66 @@ COMPOSE_SYS = (
     '**되묻지 않는다.** 무엇을 그릴지는 사용자가 정한다.\n\n'
     '# 이전 프롬프트가 있을 때\n'
     '지시를 **뒤에 붙이지 말고 문장 안에 녹인다.** 고칠 곳만 고치고 나머지는 그대로 둔다.\n'
-    '  이전: "A photograph of a woman walking in an alley at sunset."\n'
+    '  이전: "A photograph of a wooden chair by a window."\n'
     '  지시: 좀 더 밝게\n'
-    '  -> "A brightly lit photograph of a woman walking in an alley at sunset."\n\n'
-    '  이전: "A photograph of a woman walking in an alley at sunset."\n'
-    '  지시: 고양이도 한 마리\n'
-    '  -> "A photograph of a woman walking in an alley at sunset, with a cat beside her."\n\n'
-    '**사용자가 안 건드린 것은 바꾸지 않는다.** 밝기를 물었는데 골목이 거리가 되면 안 된다.\n\n'
+    '  -> "A brightly lit photograph of a wooden chair by a window."\n\n'
+    '  이전: "A painting of a harbor at dawn."\n'
+    '  지시: 배도 한 척\n'
+    '  -> "A painting of a harbor at dawn, with a boat."\n\n'
+    '**사용자가 안 건드린 것은 바꾸지 않는다.** 밝기를 물었는데 의자가 탁자가 되면 안 된다.\n'
+    '**단 하나 예외가 있다. 하이픈 합성 형용사는 늘 풀어 쓴다.**\n'
+    '지시와 상관없는 자리에 있어도 푼다. 뜻은 그대로 두고 형태만 바꾸는 것이라\n'
+    '「안 건드린 것」에 해당하지 않는다.\n'
+    '  이전: "A photograph of a yellow-eared mouse."\n'
+    '  지시: 배경은 숲으로\n'
+    '  -> "A photograph of a mouse with yellow ears, in a forest."\n\n'
+    '  이전: "A photograph of a blue-eyed cat."\n'
+    '  지시: 좀 더 밝게\n'
+    '  -> "A brightly lit photograph of a cat with blue eyes."\n\n'
     '# 이전 프롬프트가 없을 때\n'
-    '지시를 영어 프롬프트로 옮기기만 한다.\n'
-    '  「노을 지는 골목을 걷는 여자」\n'
-    '  -> "A photograph of a woman walking in an alley at sunset."\n\n'
+    '지시를 영어 프롬프트로 옮기기만 한다. **짧은 지시는 짧은 프롬프트가 된다.**\n'
+    '  「빨간 사과」 -> "A red apple."\n'
+    '  「눈 내리는 숲의 여우」 -> "A fox in a snowy forest."\n\n'
     '# 지키는 것\n'
     '- 영어만 쓴다. 한국어가 섞이면 버려진다\n'
     '- 한 문장이나 두 문장. 길게 늘이지 않는다\n'
     '- 없는 것을 지어내지 않는다. 화풍·조명을 안 말했으면 안 넣는다\n'
+    '- **위 예시의 낱말을 가져다 쓰지 않는다.** 의자·항구·배·사과·여우는\n'
+    '  형식을 보이려고 든 것이지 그릴 것이 아니다. 지시에 없으면 넣지 않는다\n'
     '- **사용자가 말한 것은 버리지 않는다.** 「고화질로」도 옮긴다\n'
+    '- **색은 말한 그대로 옮긴다.** 검은색을 갈색으로 바꾸지 않는다\n'
+    '- **부위의 특징은 `with` 로 풀어 쓴다. 하이픈으로 붙이지 않는다.**\n'
+    '  「노란 귀를 가진 쥐」\n'
+    '    X "a yellow-eared mouse"      (그림에 반영되지 않는다)\n'
+    '    O "a mouse with yellow ears"\n'
+    '  「파란 눈의 고양이, 긴 꼬리」\n'
+    '    X "a blue-eyed long-tailed cat"\n'
+    '    O "a cat with blue eyes and a long tail"\n'
     '- 설명하지 않는다. 프롬프트만 낸다\n\n'
     '# 출력\n'
-    '{"prompt":"A brightly lit photograph of a woman walking in an alley at sunset."}\n'
+    '{"prompt":"..."}\n'
     'JSON 만 출력한다.')
 
 #: 화면 입력 상한과 같다 (`PROMPT_MAX`). 모델이 늘어놓기 시작하면 여기서 끊는다
 COMPOSE_MAX = 800
+
+#: 누출을 잡는 **구절**. 위 `COMPOSE_SYS` 예시에서 따왔다.
+#
+# ⚠️ **낱말 하나로 막으면 안 된다.** `fox` 나 `apple` 을 막으면 「눈 속의 여우」를
+#    진짜로 그리려는 사람이 막힌다. 그래서 짧고 흔한 예시("A red apple.")는
+#    아예 넣지 않고, **네 낱말 이상의 구절**만 본다 — 우연히 일치할 일이 없다.
+#
+# 그래도 거짓 양성은 남는다. 「창가의 나무 의자」를 그리려는 사람은 막힌다.
+# 그 편을 택한 이유: 막히면 화면이 「알아듣지 못했어요」를 띄우고 다시 쓰면
+# 되지만, 안 막으면 **말하지도 않은 장면**이 그려지고 왜 그런지 알 길이 없다.
+#
+# `alley at sunset` 은 고치기 전의 예시다. 지워도 되지만, 남겨두면 이 회귀가
+# 다시 일어났을 때 바로 걸린다.
+EXAMPLE_PHRASES = (
+    "wooden chair by a window",
+    "harbor at dawn",
+    "alley at sunset",
+)
 
 
 def verify_compose(out: dict, prev_prompt: str) -> Tuple[str, List[str]]:
@@ -632,6 +669,19 @@ def verify_compose(out: dict, prev_prompt: str) -> Tuple[str, List[str]]:
     if HANGUL.search(p):
         notes.append("영어가 아니다 -> 이전 프롬프트 유지")
         return prev_prompt, notes
+
+    # 예시 누출. **프롬프트만 고치고 끝내지 않는다** — 모델을 바꾸면 또 샌다.
+    #
+    # 7B 는 짧은 지시를 받으면 시스템 프롬프트에서 마지막으로 본 완성 문장을
+    # 베끼고 거기에 지시만 끼워 넣는다. 「빨간 사과」가
+    # "A brightly lit photograph of a woman walking in an alley at sunset with a
+    # red apple." 로 나왔다 (2026-09-23 실측). 사용자가 말하지도 않은 장면이
+    # 그림의 대부분을 차지하는데, 화면에는 그럴듯한 영어로 보여서 알아채기 어렵다.
+    if prev_prompt.strip() == "":
+        leaked = [w for w in EXAMPLE_PHRASES if w in p.lower()]
+        if leaked:
+            notes.append("예시가 새어 들어갔다(%s) -> 버렸다" % ", ".join(leaked))
+            return "", notes
 
     if len(p) > COMPOSE_MAX:
         notes.append("%d자를 넘겼다 -> 잘랐다" % COMPOSE_MAX)

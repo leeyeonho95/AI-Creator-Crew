@@ -119,3 +119,43 @@ def test_endpoint_turns_an_unreachable_model_into_502(monkeypatch):
 def test_endpoint_rejects_a_missing_instruction():
     r = client.post("/coach/compose", json={"prev_prompt": PREV})
     assert r.status_code == 422
+
+
+# ── 예시 누출 ───────────────────────────────────────────────
+#
+# 7B 는 짧은 지시를 받으면 시스템 프롬프트에서 마지막으로 본 완성 문장을 베끼고
+# 거기에 지시만 끼워 넣는다. 「빨간 사과」가 「노을 지는 골목을 걷는 여자, 그리고
+# 빨간 사과」로 나왔다 (2026-09-23 실측). 화면에는 그럴듯한 영어로 보여서
+# **사용자가 알아챌 방법이 없다** — 말하지도 않은 장면이 그림의 대부분을 차지한다.
+
+def test_a_leaked_example_on_the_first_turn_is_thrown_away():
+    """첫 턴에는 이어받을 것이 없다. 예시가 보이면 그건 베낀 것이다"""
+    out = {"prompt": "A brightly lit photograph of a woman walking in "
+                     "an alley at sunset with a red apple."}
+    p, notes = llm.verify_compose(out, "")
+    assert p == ""
+    assert any("예시" in n for n in notes), notes
+
+
+def test_it_says_which_phrase_leaked():
+    """조용히 버리면 품질이 나빠져도 모른다"""
+    _, notes = llm.verify_compose({"prompt": "A photograph of a harbor at dawn."}, "")
+    assert any("harbor at dawn" in n for n in notes), notes
+
+
+def test_the_check_is_skipped_once_there_is_a_previous_prompt():
+    """**이어가는 중이면 검사하지 않는다.** 이전 프롬프트에 그 말이 이미 있으면
+    다음 턴에도 남아 있는 게 맞다 — 거기서 막으면 대화가 끊긴다"""
+    prev = "A photograph of a wooden chair by a window."
+    out = {"prompt": "A brightly lit photograph of a wooden chair by a window."}
+    p, _ = llm.verify_compose(out, prev)
+    assert p == out["prompt"]
+
+
+def test_common_words_from_examples_are_not_blocked():
+    """**낱말 하나로 막지 않는다.** `fox`·`apple` 을 막으면 「눈 속의 여우」를
+    진짜로 그리려는 사람이 막힌다. 그래서 네 낱말 이상의 구절만 본다"""
+    for p_in in ("A fox in a snowy forest.", "A red apple.",
+                 "A photograph of a harbor.", "Seagulls over the sea."):
+        p, notes = llm.verify_compose({"prompt": p_in}, "")
+        assert p == p_in, (p_in, notes)
