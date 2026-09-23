@@ -3,6 +3,10 @@ spring:
     name: aicc-backend
   profiles:
     default: local
+  # Accept-Language 가 없을 때의 기본 로케일(검증 메시지 언어). JVM 기본값을 따르면 호스트(ko)와 컨테이너(en)가
+  # 다른 말로 답한다(MSA 0단계 검증). app 과 서비스가 같은 값을 쓴다
+  web:
+    locale: ko_KR
   lifecycle:
     timeout-per-shutdown-phase: 30s
   servlet:

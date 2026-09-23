@@ -301,7 +301,7 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 
 - **가입 보상 경로는 하나다 (2026-09-23 MSA 1단계):** `app`과 identity-service 어느 쪽이 지갑을 연결하든 같은 트랜잭션에 `identity.wallet-linked.v1`을 기록하고, relay만 Blockchain Service로 보낸다. `app`의 로컬 블록체인 모드는 `20e5a7b`에서 없어졌고, 원격 직접 호출(`RemoteSignupRewardTrigger`)과 보상 없음(`DisabledSignupRewardTrigger`) 구현도 지웠다 — 둘 다 실패·설정 누락 때 보상이 조용히 사라졌다. relay를 아무 데서도 켜지 않으면 이벤트는 PENDING으로 남았다가 켜는 순간 나간다.
 
-- identity-service 환경 변수는 `app`과 **같은 이름**을 쓴다. 같은 `.env`로 두 실행 파일을 띄울 수 있어야 되돌릴 수 있다.
+- identity-service 환경 변수는 `app`과 **같은 이름**을 쓴다. 같은 `.env`로 두 실행 파일을 띄울 수 있어야 되돌릴 수 있다. 로컬 compose 는 `env_file: ../.env`(선택)로 호스트 `app`과 같은 파일을 읽는다 — 전에는 OAuth 키를 빈 값으로 덮어 gateway 뒤 소셜 로그인이 500 이었다(MSA 2a단계에서 고침). 기본 로케일은 `app`과 같이 `ko_KR`(`spring.web.locale`)
 
 | 변수 | 기본값 | 비고 |
 | --- | --- | --- |

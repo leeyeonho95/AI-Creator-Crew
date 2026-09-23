@@ -5,8 +5,8 @@
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
 - 진행 중: 1단계 마일스톤 검증 대기(검증 에이전트 실행 중, 전체 테스트 699 통과) / 2a단계 Identity 이벤트·내부 API — 커밋 단위 ①내부 API + user-created·profile-changed 기록 ②identity-service 설정 차이(소셜 로그인 500)·로케일 → 마일스톤
-- 마지막 커밋: 2a ① (`git log -1`)
-- 다음 할 일: 1단계 마일스톤 결과 반영·푸시, 2a ②
+- 마지막 커밋: 2a ② identity-service 설정·로케일 (`git log -1`)
+- 다음 할 일: 1단계 마일스톤 결과 반영·푸시 → 2a 마일스톤(스택: 내부 API·소셜 로그인 302·로케일) → 2b
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -51,8 +51,8 @@
 - ~~🟠 테스트 부족: 열람권 내부 API·`promptHasAccess` 오류 변환~~ → ⑤ `BlockchainPromptAccessHttpTests` 4, `BlockchainRemoteClientTest` 9, 경로 우회 목록에 열람권 추가. ~~🟠 (② 검증) 제재 중 완료가 `withheld` 를 부르는지~~ → ⑤ `PlayFinishApiTests` 1. ~~`MyWalletApiTests` 원격 모드·프롬프트 줄~~ → ④ 에서 원격 모드로 전환, 게임·프롬프트 사례 추가 (이슈 7번)
 
 ## 2a단계로 넘긴 것
-- 🟡 identity-service 설정이 기존 app 과 다르다. `infra/.env.example` 에 OAuth 키(`SSAFY_*`·`GOOGLE_*`·`KAKAO_*`)가 없고, `compose.msa.yml` 이 `*_REDIRECT_URI`·`*_LOGIN_SUCCESS_URI`·`*_LOGIN_FAILURE_URI`·`JWT_ISSUER`·`JWT_AUDIENCE`·토큰 TTL·쿠키 이름을 넘기지 않는다. 그래서 gateway 뒤에서 소셜 로그인 3종(`GET /api/auth/{ssafy,google,kakao}/login`)이 500 이다. 호스트 app 은 `application-local.yml` 의 `optional:file:.env` 로 **실행 디렉터리의** `.env` 를 읽어 값을 받으므로, `02_Backend` 에서 띄우면 302 가 난다
-- ⚪ 검증 메시지 언어가 로케일을 따른다: `Accept-Language` 가 없으면 호스트 app 은 한국어, 컨테이너 identity-service 는 영어. 컨테이너에 기본 로케일을 주거나 기본 메시지 로케일을 고정한다
+- ~~🟡 identity-service 설정이 기존 app 과 다르다~~ → 2a ② 에서 compose `env_file: ../.env` 로 해결(결정 #8). `infra/.env.example` 에 OAuth 키(`SSAFY_*`·`GOOGLE_*`·`KAKAO_*`)가 없고, `compose.msa.yml` 이 `*_REDIRECT_URI`·`*_LOGIN_SUCCESS_URI`·`*_LOGIN_FAILURE_URI`·`JWT_ISSUER`·`JWT_AUDIENCE`·토큰 TTL·쿠키 이름을 넘기지 않는다. 그래서 gateway 뒤에서 소셜 로그인 3종(`GET /api/auth/{ssafy,google,kakao}/login`)이 500 이다. 호스트 app 은 `application-local.yml` 의 `optional:file:.env` 로 **실행 디렉터리의** `.env` 를 읽어 값을 받으므로, `02_Backend` 에서 띄우면 302 가 난다
+- ~~⚪ 검증 메시지 언어가 로케일을 따른다~~ → 2a ② 에서 `spring.web.locale: ko_KR`(app·identity). `Accept-Language` 가 없으면 호스트 app 은 한국어, 컨테이너 identity-service 는 영어. 컨테이너에 기본 로케일을 주거나 기본 메시지 로케일을 고정한다
 
 ## 원격 모드 스택 검증 (가짜 체인)
 - `scripts/msa-verify/e2e/fake_chain.py <포트>` — listener(`POST /ops/*`)와 JSON-RPC(`POST /`)를 흉내 낸다. 제출마다 txHash 를 만들고, 영수증에 경로별 컨트랙트 주소와 `WorkRegistered`·`Released`·`Refunded` 로그를 붙인다. 환경변수 `CONTRACT_TOKEN_ADDRESS`·`CONTRACT_WORK_ADDRESS`·`CONTRACT_ESCROW_ADDRESS` 가 compose 와 같아야 한다. **Java HTTP 클라이언트는 chunked 로 보낸다** — 가짜 서버가 이를 읽어야 한다(처음에 못 읽어 전부 실패했다)
