@@ -30,6 +30,7 @@ import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * 멘토 자격(SC-18).
@@ -113,9 +114,9 @@ class MentorEligibilityApiTests {
 	/** 20경기를 못 채운 작품은 안 센다. */
 	@Test
 	void ignoresWorksBelowTwentyMatches() throws Exception {
-		rated(thinId, 1500, 19);
-		rated(thinId, 1400, 19);
-		rated(thinId, 1300, 19);
+		rated(thinId, 1500, RatingDisclosure.RANK_ELIGIBLE_FROM - 1);
+		rated(thinId, 1400, RatingDisclosure.RANK_ELIGIBLE_FROM - 1);
+		rated(thinId, 1300, RatingDisclosure.RANK_ELIGIBLE_FROM - 1);
 
 		mockMvc.perform(get("/api/mentors").with(authentication(actor(viewerId))))
 				.andExpect(jsonPath(itemById(thinId)).doesNotExist());

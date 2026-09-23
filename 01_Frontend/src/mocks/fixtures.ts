@@ -1342,14 +1342,20 @@ export function myProfile() {
     activity: {
       comparedPairs: 348,
       works: mine.length,
-      mentorings: 3,
+      mentoringsAsked: 3,
+      mentoringsAnswered: 1,
       joinedAt: new Date(Date.UTC(2026, 6, 12)).toISOString(),
     },
     // 최근 순 — 목에서는 번호가 곧 순서다
     recentWorks: [...mine]
       .reverse()
       .slice(0, 6)
-      .map((w) => ({ workId: w.workId, thumbUrl: w.thumbUrl, styleId: w.styleId })),
+      .map((w) => ({
+        workId: w.workId,
+        title: workDetail(w.workId)!.title,
+        thumbUrl: w.thumbUrl,
+        styleId: w.styleId,
+      })),
   }
 }
 
@@ -1413,6 +1419,7 @@ export function publicProfile(handle: string) {
       .slice(0, 6)
       .map((w) => ({
         workId: w.workId,
+        title: workDetail(w.workId)!.title,
         thumbUrl: w.thumbUrl,
         styleId: w.styleId,
         rating: w.rating,
@@ -2000,6 +2007,7 @@ export function mentorProfile(userId: string) {
       .slice(0, 6)
       .map((w) => ({
         workId: w.workId,
+        title: workDetail(w.workId)!.title,
         thumbUrl: w.thumbUrl,
         styleId: w.styleId,
         rating: w.rating,

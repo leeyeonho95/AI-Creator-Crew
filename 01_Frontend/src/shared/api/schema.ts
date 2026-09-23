@@ -893,11 +893,21 @@ export const MyProfileSchema = z.object({
     /** 내가 비교한 쌍 수 */
     comparedPairs: z.number(),
     works: z.number(),
-    mentorings: z.number(),
+    /** **요청과 답변을 나눈다.** 한 숫자면 「내가 물어본 것」인지 「내가 답해준 것」인지
+     *  알 수가 없다 (2026-09-23 피드백). 전에는 서버가 0 을 박아 보냈다 */
+    mentoringsAsked: z.number(),
+    mentoringsAnswered: z.number(),
     joinedAt: z.string(),
   }),
   /** 최근 올린 작품 */
-  recentWorks: z.array(z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string() })),
+  recentWorks: z.array(
+    z.object({
+      workId: z.string(),
+      title: z.string(),
+      thumbUrl: z.string(),
+      styleId: z.string(),
+    }),
+  ),
 })
 export type MyProfile = z.infer<typeof MyProfileSchema>
 
@@ -919,6 +929,7 @@ export const PublicProfileSchema = z.object({
   bestWorks: z.array(
     z.object({
       workId: z.string(),
+      title: z.string(),
       thumbUrl: z.string(),
       styleId: z.string(),
       rating: z.number(),
@@ -1182,7 +1193,13 @@ export const MentorProfileSchema = z.object({
   /** 그 안에서 필요한 배지 수 */
   badgesRequired: z.number(),
   bestWorks: z.array(
-    z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string(), rating: z.number() }),
+    z.object({
+      workId: z.string(),
+      title: z.string(),
+      thumbUrl: z.string(),
+      styleId: z.string(),
+      rating: z.number(),
+    }),
   ),
   answers: z.array(MentorAnswerPreviewSchema),
   /** 오늘 더 받을 수 있는가. 멘토가 정한 하루 한도 */

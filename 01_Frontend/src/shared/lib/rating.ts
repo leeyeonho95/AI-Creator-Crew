@@ -38,7 +38,10 @@ export function tierOf(rating: number): Tier {
 export const MEASURING_THRESHOLD = 10
 
 /** 랭킹에 이름이 오르는 최소 경기 수. */
-export const RANKING_THRESHOLD = 20
+/* **측정 기준과 같은 수다(2026-09-23).** 20 으로 두었더니 점수는 보이는데 순위만
+   「-」인 구간이 열 판 생겼다 — 화면이 그 이유를 말해주지도 않았다.
+   BE `RatingDisclosure.RANK_ELIGIBLE_FROM` 과 같이 움직여야 한다 */
+export const RANKING_THRESHOLD = MEASURING_THRESHOLD
 
 export function isMeasuring(matchCount: number): boolean {
   return matchCount < MEASURING_THRESHOLD

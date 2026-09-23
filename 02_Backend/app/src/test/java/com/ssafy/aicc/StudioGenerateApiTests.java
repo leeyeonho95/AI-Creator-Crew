@@ -54,6 +54,15 @@ class StudioGenerateApiTests {
 	private static final String FAST = "sdxl-lightning-4";
 	private static final String BASE = "sdxl-base";
 
+	/**
+	 * {@code BASE} 모델의 단가. <b>숫자를 박지 않는다.</b>
+	 *
+	 * <p>전에는 3 을 그대로 적어 두어서, 토큰 경제를 손보느라 단가를 올리자
+	 * 이 파일에서만 시험 여섯 개가 깨졌다(2026-09-23, 3 → 30 T). 시험이 확인하려는
+	 * 것은 「홀드가 단가만큼 잡히는가」이지 「단가가 3 인가」가 아니다.
+	 */
+	private int basePrice;
+
 	@Autowired
 	private MockMvc mockMvc;
 
@@ -70,6 +79,8 @@ class StudioGenerateApiTests {
 
 	@BeforeEach
 	void seed() {
+		basePrice = jdbc.sql("SELECT price_token FROM studio_models WHERE id = :id")
+				.param("id", BASE).query(Integer.class).single();
 		// 닉네임은 2~12자다(ck_users_nickname_length).
 		userId = jdbc.sql("INSERT INTO users (nickname) VALUES (:nickname) RETURNING id")
 				.param("nickname", "gn-" + java.util.UUID.randomUUID().toString().substring(0, 8))
@@ -91,12 +102,12 @@ class StudioGenerateApiTests {
 				.andExpect(status().isAccepted())
 				.andExpect(jsonPath("$.data.jobId").isString())
 				// 단가는 V11 시드 기준. 프론트가 빼서 계산하지 않으므로 서버가 준다.
-				.andExpect(jsonPath("$.data.holdAmount").value(3))
+				.andExpect(jsonPath("$.data.holdAmount").value(basePrice))
 				.andExpect(jsonPath("$.data.balanceAfterHold").value(0));
 
 		Map<String, Object> job = onlyJob();
 		assertThat(job.get("status")).isEqualTo("QUEUED");
-		assertThat(job.get("hold_amount")).isEqualTo(3);
+		assertThat(job.get("hold_amount")).isEqualTo(basePrice);
 		assertThat(job.get("model_id")).isEqualTo(BASE);
 		assertThat(job.get("completed_at")).isNull();
 	}
@@ -205,13 +216,14 @@ class StudioGenerateApiTests {
 	/** 잔액을 알 수 있을 때만 막는다. details 가 있어야 화면이 "N개 모자랍니다"를 만든다. */
 	@Test
 	void refusesWhenTheBalanceIsKnownAndTooLow() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(2));
+		// 한 장 값에서 1 모자란다
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(basePrice - 1L));
 
 		mockMvc.perform(generate(BASE, "1:1", 1024))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("INSUFFICIENT_TOKEN"))
-				.andExpect(jsonPath("$.details.required").value(3))
-				.andExpect(jsonPath("$.details.balance").value(2));
+				.andExpect(jsonPath("$.details.required").value(basePrice))
+				.andExpect(jsonPath("$.details.balance").value(basePrice - 1));
 
 		assertThat(jobCount()).isZero();
 	}
@@ -219,11 +231,12 @@ class StudioGenerateApiTests {
 	/** 이미 잡아 둔 홀드는 가용 잔액에서 빠진다. 같은 잔액으로 두 번 사지 못한다. */
 	@Test
 	void countsExistingHoldsAgainstTheBalance() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(5));
+		// 한 장은 되고 두 장은 안 되는 잔액
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(basePrice + 2L));
 
 		mockMvc.perform(generate(BASE, "1:1", 1024))
 				.andExpect(status().isAccepted())
-				.andExpect(jsonPath("$.data.balanceAfterHold").value(2));
+				.andExpect(jsonPath("$.data.balanceAfterHold").value(2));  // basePrice + 2 - basePrice
 
 		mockMvc.perform(generate(BASE, "1:1", 1024))
 				.andExpect(status().isConflict())
@@ -233,7 +246,7 @@ class StudioGenerateApiTests {
 	/** 실패·만료 잡은 홀드가 풀린 것이므로 가용 잔액을 깎지 않는다. */
 	@Test
 	void ignoresHoldsOfFinishedJobs() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(3));
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(basePrice));
 		mockMvc.perform(generate(BASE, "1:1", 1024)).andExpect(status().isAccepted());
 		jdbc.sql("UPDATE studio_generate_jobs SET status = 'FAILED', error_code = 'GEN_TIMEOUT',"
 						+ " completed_at = CURRENT_TIMESTAMP WHERE user_id = :id")
@@ -248,7 +261,7 @@ class StudioGenerateApiTests {
 	 */
 	@Test
 	void expiresTheHoldOfASucceededJobAfterThirtyMinutes() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(3));
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(basePrice));
 		mockMvc.perform(generate(BASE, "1:1", 1024)).andExpect(status().isAccepted());
 		// 성공으로 끝났지만 아직 정산되지 않은 잡. 31분 전에 끝났다.
 		jdbc.sql("UPDATE studio_generate_jobs SET status = 'SUCCEEDED',"
@@ -261,7 +274,7 @@ class StudioGenerateApiTests {
 	/** 30분이 지나지 않았으면 아직 잡고 있다. 그 사이에 settle 이 오면 정산된다. */
 	@Test
 	void keepsTheHoldOfARecentlySucceededJob() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(3));
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(basePrice));
 		mockMvc.perform(generate(BASE, "1:1", 1024)).andExpect(status().isAccepted());
 		jdbc.sql("UPDATE studio_generate_jobs SET status = 'SUCCEEDED',"
 						+ " completed_at = CURRENT_TIMESTAMP - INTERVAL '5 minutes' WHERE user_id = :id")

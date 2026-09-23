@@ -626,6 +626,9 @@ export const handlers = [
     })
   }),
 
+  /* 프롬프트 구매 보고. 실서버는 체인의 hasAccess 로 확인하고 기록한다 */
+  http.post(url('/works/:workId/prompt-unlock'), () => HttpResponse.json({ data: null })),
+
   http.post(url('/works/:workId/upload-complete'), async ({ params }) => {
     const workId = String(params['workId'])
     // 올라간 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다

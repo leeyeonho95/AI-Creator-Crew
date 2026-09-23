@@ -145,7 +145,9 @@ function Activity({ activity }: { activity: MyProfile['activity'] }) {
   const rows = [
     { label: '비교한 쌍', value: `${activity.comparedPairs.toLocaleString()}쌍` },
     { label: '출품한 작품', value: `${activity.works}작` },
-    { label: '멘토링', value: `${activity.mentorings}건` },
+    /* 토큰 내역이 「멘토링 요청 / 멘토링 답변」으로 갈라 적으므로 여기도 같은 말을 쓴다 */
+    { label: '멘토링 요청', value: `${activity.mentoringsAsked}건` },
+    { label: '멘토링 답변', value: `${activity.mentoringsAnswered}건` },
     { label: '함께한 날', value: new Date(activity.joinedAt).toLocaleDateString('ko-KR') },
   ]
 

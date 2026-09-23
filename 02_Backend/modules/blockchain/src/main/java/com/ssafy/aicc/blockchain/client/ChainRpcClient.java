@@ -19,6 +19,15 @@ public interface ChainRpcClient {
 	BigInteger tokenBalanceOf(String tokenAddress, String holderAddress);
 
 	/**
+	 * 이 사람이 이 작품의 프롬프트 열람권을 샀나. {@code PaidUnlock.hasAccess}.
+	 *
+	 * <p><b>구매는 서버를 거치지 않는다.</b> 사용자가 컨트랙트를 직접 부르고 토큰이 창작자에게
+	 * 바로 간다. 그래서 「샀는지」는 체인에만 있고, 서버가 물어봐야만 알 수 있다.
+	 * 전에는 묻지 않아서 <b>사고도 프롬프트를 못 봤다</b>(2026-09-23).
+	 */
+	boolean promptHasAccess(String unlockAddress, long workId, String buyerAddress);
+
+	/**
 	 * CrewToken 의 KST 기준 오늘 일자 번호. 일일 한도가 이 값으로 갈린다.
 	 *
 	 * <p><b>서버 시계로 계산하지 않는다.</b> 식은 같지만(`(block.timestamp + 9 hours) / 86400`)

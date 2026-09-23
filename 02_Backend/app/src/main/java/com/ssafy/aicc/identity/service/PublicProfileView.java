@@ -29,7 +29,7 @@ public record PublicProfileView(
 ) {
 
 	/** @param rating 점수 단위. 1/1000 단위 저장값을 절단한 값이다 */
-	public record BestWork(String workId, String thumbUrl, String styleId, long rating) {
+	public record BestWork(String workId, String title, String thumbUrl, String styleId, long rating) {
 	}
 
 	/**

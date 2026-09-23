@@ -121,6 +121,7 @@ public class MentorDirectoryService {
 				works.stream()
 						.map(work -> new MentorProfileResponse.BestWork(
 								String.valueOf(work.artworkId()),
+								work.title(),
 								imageUrlResolver.resolve(work.objectKey()),
 								work.styleId(),
 								work.ratingMilli() / MILLI_PER_POINT))

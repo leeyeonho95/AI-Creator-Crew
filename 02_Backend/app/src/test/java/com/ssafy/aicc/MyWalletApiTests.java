@@ -64,6 +64,9 @@ class MyWalletApiTests {
 	void cleanUp() {
 		jdbc.sql("DELETE FROM studio_generate_jobs WHERE user_id IN (:a, :b)")
 				.param("a", userId).param("b", otherUserId).update();
+		jdbc.sql("DELETE FROM mentoring_threads WHERE asker_id IN (:a, :b)"
+						+ " OR mentor_id IN (:a, :b)")
+				.param("a", userId).param("b", otherUserId).update();
 		jdbc.sql("DELETE FROM play_sessions WHERE user_id IN (:a, :b)")
 				.param("a", userId).param("b", otherUserId).update();
 		// 시도가 요청을 FK 로 가리킨다. 요청의 final_attempt_id 를 먼저 끊어야 지워진다.
@@ -240,6 +243,37 @@ class MyWalletApiTests {
 				.andExpect(jsonPath("$.data.items[0].txHash").value(txHash));
 	}
 
+	/**
+	 * 2026-09-23 피드백. 멘토링으로 30 T 가 오갔는데 내역에 한 줄도 안 남았다.
+	 * 화면에는 「멘토링 요청」·「멘토링 답변」 필터 칩이 진작 있어서, 눌러도 영영
+	 * 0건인 칩이 둘 떠 있었다.
+	 */
+	@Test
+	void showsMentoringOnBothSides() throws Exception {
+		long other = insertUser("0x%040x".formatted(SEQUENCE.incrementAndGet()));
+		mentoringThread(userId, other, 30, "ANSWERED");   // 내가 물어본 것
+		mentoringThread(other, userId, 20, "ANSWERED");   // 내가 답해준 것
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[?(@.reason == 'MENTORING_PAY')].amount")
+						.value(org.hamcrest.Matchers.contains(-30)))
+				.andExpect(jsonPath("$.data.items[?(@.reason == 'MENTORING_EARN')].amount")
+						.value(org.hamcrest.Matchers.contains(20)));
+	}
+
+	/** 거절·만료는 돌려받는다. 「썼다」고 적으면 잔액과 어긋난다 */
+	@Test
+	void leavesOutMentoringThatWasRefunded() throws Exception {
+		long other = insertUser("0x%040x".formatted(SEQUENCE.incrementAndGet()));
+		mentoringThread(userId, other, 30, "DECLINED");
+		mentoringThread(userId, other, 30, "EXPIRED");
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items").isEmpty());
+	}
+
 	@Test
 	void requiresAuthentication() throws Exception {
 		mockMvc.perform(get(CANONICAL)).andExpect(status().isUnauthorized());
@@ -306,6 +340,22 @@ class MyWalletApiTests {
 						+ " completed_at = CURRENT_TIMESTAMP WHERE id = :id")
 				.param("attemptId", attemptId).param("id", id).update();
 		return txHash;
+	}
+
+	private void mentoringThread(long askerId, long mentorId, int price, String status) {
+		// ck_mentoring_answer_paired: answer_text 와 answered_at 은 같이 있거나 같이 없어야 한다
+		jdbc.sql("INSERT INTO mentoring_threads (asker_id, mentor_id, style_tag_id, question,"
+						+ " price, status, asked_at, expires_at, answered_at, answer_text) VALUES"
+						+ " (:asker, :mentor, :style, 'x', :price, CAST(:status AS varchar),"
+						+ " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + interval '72 hours',"
+						+ " CASE WHEN :status = 'ANSWERED' THEN CURRENT_TIMESTAMP END,"
+						+ " CASE WHEN :status = 'ANSWERED' THEN 'a' END)")
+				.param("asker", askerId)
+				.param("mentor", mentorId)
+				.param("style", anyStyleTagId())
+				.param("price", price)
+				.param("status", status)
+				.update();
 	}
 
 	private void voteSession(int pairs) {

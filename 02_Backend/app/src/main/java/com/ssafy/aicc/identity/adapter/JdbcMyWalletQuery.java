@@ -24,7 +24,12 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  *   <li><b>STUDIO_GENERATE</b> — 생성 소비. 성공한 잡의 {@code hold_amount} 다
  * </ul>
  *
- * <p>{@code MENTORING_*}·{@code PROMPT_*} 는 기능 자체가 없어 행이 생기지 않는다.
+ * <p><b>{@code MENTORING_PAY}·{@code MENTORING_EARN} 이 2026-09-23 에 붙었다.</b> 「기능 자체가
+ * 없어 행이 생기지 않는다」고 적혀 있었는데 그 사이에 멘토링이 생겼다. 화면에는 필터 칩이
+ * 진작 있어서, 눌러도 영영 0건인 칩이 둘 떠 있었다.
+ *
+ * <p>{@code PROMPT_BUY}·{@code PROMPT_SELL} 도 2026-09-23 에 붙었다. 구매가 서버를 안 거쳐서
+ * 기록할 표가 없었는데, {@code prompt_unlocks}(V27)와 구매 보고 경로를 만들면서 생겼다.
  *
  * <h2>거래 해시</h2>
  *
@@ -121,6 +126,56 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			     WHERE game.user_id = :userId
 			       AND game.reward_claim_id IS NOT NULL
 			       AND game.earned_tokens > 0
+
+			    UNION ALL
+
+			    -- **멘토링 요청 — 내가 낸 것.** 예치 시점의 단가로 굳어 있다(V22 주석).
+			    -- 거절·만료는 돌려받으므로 안 적는다. 잔액과 맞추는 쪽을 택했다
+			    SELECT 'mentoring-pay-' || t.id,
+			           'MENTORING_PAY',
+			           -CAST(t.price AS bigint),
+			           t.asked_at,
+			           t.escrow_tx_hash
+			      FROM mentoring_threads t
+			     WHERE t.asker_id = :userId
+			       AND t.status <> 'DECLINED'
+			       AND t.status <> 'EXPIRED'
+
+			    UNION ALL
+
+			    -- **멘토링 답변 — 내가 받은 것.** 컨트랙트가 `release()` 로 넘길 때 확정되므로
+			    -- 답변이 올라간 것만 센다. 예치만 걸린 것은 아직 내 돈이 아니다
+			    SELECT 'mentoring-earn-' || t.id,
+			           'MENTORING_EARN',
+			           CAST(t.price AS bigint),
+			           t.answered_at,
+			           t.settle_tx_hash
+			      FROM mentoring_threads t
+			     WHERE t.mentor_id = :userId
+			       AND t.status = 'ANSWERED'
+
+			    UNION ALL
+
+			    -- **프롬프트 구매 — 내가 낸 것.** 구매는 체인으로 직행하므로 우리 표에
+			    -- 남은 것이 유일한 기록이다(`prompt_unlocks`, V27)
+			    SELECT 'prompt-buy-' || u.id,
+			           'PROMPT_BUY',
+			           -CAST(u.price AS bigint),
+			           u.created_at,
+			           u.tx_hash
+			      FROM prompt_unlocks u
+			     WHERE u.buyer_id = :userId
+
+			    UNION ALL
+
+			    -- **프롬프트 판매 — 내가 받은 것.** 전액이 창작자에게 바로 간다(수수료 없음)
+			    SELECT 'prompt-sell-' || u.id,
+			           'PROMPT_SELL',
+			           CAST(u.price AS bigint),
+			           u.created_at,
+			           u.tx_hash
+			      FROM prompt_unlocks u
+			     WHERE u.seller_id = :userId
 
 			    UNION ALL
 
