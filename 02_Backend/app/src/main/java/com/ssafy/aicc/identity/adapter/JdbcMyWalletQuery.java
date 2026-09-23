@@ -14,14 +14,15 @@ import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
 
 /**
- * 토큰 내역을 여덟 출처에서 모은다. 원격 Blockchain 모드에서는 Blockchain 소유 표를
- * SQL로 읽지 않고 가입 보상 상태와 표시 페이지의 보상 거래 해시를 내부 API에서 가져온다.
+ * 토큰 내역을 여덟 출처에서 모은다. Blockchain 소유 표는 SQL 로 읽지 않는다 — 가입 보상 상태와 표시
+ * 페이지의 보상 거래 해시는 Blockchain Service 내부 API 에서 가져온다. 원격 모드가 꺼진 개발 환경에서는
+ * 가입 보상 줄이 없고 투표·게임 해시가 null 이다(체인을 안 쓰니 사실이다).
  *
  * <p>새 표를 만들지 않는 대신 이미 남아 있는 기록을 합친다. 금액이 전부 상수이거나
  * 컬럼에 있어서 가능하다.
  *
  * <ul>
- *   <li><b>SIGNUP</b> — 가입 보상. {@code blockchain_requests} 의 {@code ACCRUED_REWARD} 이고
+ *   <li><b>SIGNUP</b> — 가입 보상. Blockchain Service 의 {@code reward:accrued:<지갑>} 요청이 확정됐고
  *       {@code reference_id} 가 내 지갑 주소다. 금액 40 은 {@code AccruedRewardPayload} 의 상수
  *   <li><b>VOTE_SESSION</b> — 투표 보상. 보상 청구가 붙은 완료 세션이고
  *       금액은 {@code completed_pairs × 2} 다({@code RewardOutcome.confirmed})
@@ -56,10 +57,8 @@ import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
  * 으로 그렸다(2026-09-23 피드백). 해시는 진작 있었고 안 가져왔을 뿐이다.
  *
  * <ul>
- *   <li>투표·게임 — 로컬 모드는 {@code blockchain_requests}, 원격 모드는 Blockchain
- *       Service의 확인된 보상 해시 배치 조회를 청구 번호로 찾는다. 보상 요청이
- *       {@code reference_id} 에 {@code reward_claim_id} 를 문자열로 넣어 둔다
- *       ({@code SessionRewardPayload}·{@code DefaultGameRewardService})
+ *   <li>투표·게임 — Blockchain Service 의 확인된 보상 해시 배치 조회를 청구 번호로 찾는다
+ *       ({@code reward:session:<claimId>}·{@code reward:game:<claimId>})
  *   <li>생성 — 소각은 사용자가 직접 부르므로 {@code settle_tx_hash} 컬럼에 있다(V21)
  *   <li>멘토링 — 예치는 {@code escrow_tx_hash}, 지급은 {@code settle_tx_hash} 다(V22).
  *       둘 다 컬럼에 있어 조인이 필요 없다
@@ -92,40 +91,13 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	 * 기준으로 맞췄다 — 둘이 다르면 「게임만 안 보인다」가 또 생긴다. 확정 기준으로 통일하는
 	 * 것은 세 출처를 함께 바꿔야 하는 별개 작업이다.
 	 */
-	private static final String LOCAL_SIGNUP = """
-			SELECT 'signup-' || request.id AS entry_id, 'SIGNUP' AS reason,
-			       CAST(:signupReward AS bigint) AS amount,
-			       COALESCE(request.completed_at, request.created_at) AS at,
-			       (SELECT attempt.tx_hash FROM blockchain_transaction_attempts attempt
-			         WHERE attempt.id = request.final_attempt_id) AS tx_hash,
-			       request.request_id AS request_id
-			  FROM blockchain_requests request
-			 WHERE request.request_type = 'ACCRUED_REWARD' AND request.status = 'CONFIRMED'
-			   AND CAST(:walletAddress AS varchar) IS NOT NULL
-			   AND lower(request.reference_id) = lower(CAST(:walletAddress AS varchar))
-			""";
-	private static final String REMOTE_SIGNUP = """
+	private static final String SIGNUP = """
 			SELECT 'signup-' || CAST(:walletAddress AS varchar) AS entry_id, 'SIGNUP' AS reason,
 			       CAST(:signupReward AS bigint) AS amount, CAST(:signupAt AS timestamptz) AS at,
 			       CAST(:signupTxHash AS varchar) AS tx_hash,
 			       CAST(:signupRequestId AS varchar) AS request_id
 			 WHERE CAST(:signupAt AS timestamptz) IS NOT NULL
 			""";
-	private static final String LOCAL_VOTE_HASH = """
-			(SELECT attempt.tx_hash FROM blockchain_requests req
-			 JOIN blockchain_transaction_attempts attempt ON attempt.id = req.final_attempt_id
-			 WHERE req.request_type = 'SESSION_REWARD'
-			   AND req.reference_type = 'REWARD_CLAIM'
-			   AND req.reference_id = CAST(session.reward_claim_id AS varchar))
-			""";
-	private static final String LOCAL_GAME_HASH = """
-			(SELECT attempt.tx_hash FROM blockchain_requests req
-			 JOIN blockchain_transaction_attempts attempt ON attempt.id = req.final_attempt_id
-			 WHERE req.request_type = 'GAME_REWARD'
-			   AND req.reference_type = 'REWARD_CLAIM'
-			   AND req.reference_id = CAST(game.reward_claim_id AS varchar))
-			""";
-
 	private static final String ENTRIES_TEMPLATE = """
 			WITH ledger AS (
 			    %s
@@ -233,25 +205,22 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			       AND thread.status = 'ANSWERED'
 			)
 			""";
-	private static final String LOCAL_ENTRIES = ENTRIES_TEMPLATE.formatted(
-			LOCAL_SIGNUP, LOCAL_VOTE_HASH, LOCAL_GAME_HASH);
-	private static final String REMOTE_ENTRIES = ENTRIES_TEMPLATE.formatted(
-			REMOTE_SIGNUP, "CAST(NULL AS varchar)", "CAST(NULL AS varchar)");
+	/* 투표·게임 해시는 SQL 에서 비워 두고 Blockchain Service 배치 조회로 채운다 */
+	private static final String ENTRIES = ENTRIES_TEMPLATE.formatted(
+			SIGNUP, "CAST(NULL AS varchar)", "CAST(NULL AS varchar)");
 
 	private final JdbcClient jdbcClient;
 	private final BlockchainRemoteClient blockchain;
-	private final String entries;
 
 	JdbcMyWalletQuery(JdbcClient jdbcClient, ObjectProvider<BlockchainRemoteClient> blockchainProvider) {
 		this.jdbcClient = jdbcClient;
 		this.blockchain = blockchainProvider.getIfAvailable();
-		this.entries = blockchain == null ? LOCAL_ENTRIES : REMOTE_ENTRIES;
 	}
 
 	@Override
 	public List<Entry> page(long userId, String walletAddress, String reason, int page, int size) {
 		Optional<RequestSnapshot> signup = signup(walletAddress);
-		String sql = entries + """
+		String sql = ENTRIES + """
 				SELECT entry_id, reason, amount, at, tx_hash, request_id
 				  FROM ledger
 				 WHERE (CAST(:reason AS varchar) IS NULL OR reason = CAST(:reason AS varchar))
@@ -286,7 +255,7 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	 */
 	@Override
 	public Totals totals(long userId, String walletAddress, String reason) {
-		String sql = entries + """
+		String sql = ENTRIES + """
 				SELECT COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0)  AS earned,
 				       COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0) AS spent,
 				       COUNT(*) FILTER (WHERE CAST(:reason AS varchar) IS NULL
@@ -308,7 +277,6 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 				.param("reason", reason)
 				.param("signupReward", SIGNUP_REWARD)
 				.param("pairReward", PAIR_REWARD);
-		if (blockchain == null) return bound;
 		return bound.param("signupAt", signup.map(RequestSnapshot::completedAt).orElse(null))
 				.param("signupTxHash", signup.map(RequestSnapshot::txHash).orElse(null))
 				.param("signupRequestId", signup.map(RequestSnapshot::requestId).orElse(null));

@@ -40,10 +40,6 @@ public class BlockchainRemoteClient {
 		this.client = client;
 	}
 
-	public RequestSnapshot signup(long userId, String walletAddress) {
-		return post("/internal/v1/rewards/signup", new SignupRequest(userId, walletAddress));
-	}
-
 	public RequestSnapshot session(long claimId, long userId, String walletAddress, int completedPairs) {
 		return post("/internal/v1/rewards/sessions",
 				new SessionRequest(claimId, userId, walletAddress, completedPairs));
@@ -314,9 +310,6 @@ public class BlockchainRemoteClient {
 
 	private static BusinessException unavailable() {
 		return new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
-	}
-
-	private record SignupRequest(long userId, String walletAddress) {
 	}
 
 	private record SessionRequest(long claimId, long userId, String walletAddress, int completedPairs) {

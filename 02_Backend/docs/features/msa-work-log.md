@@ -31,13 +31,13 @@
 - ~~이슈 3번~~ → 1단계 ② 에서 해결: 장애 시 `REWARD_STATUS_UNKNOWN` 으로 완료, V31 `reward_dispatched_at` + `RemoteRewardDispatchReconciler` 재전송. 게임은 전에 로그만 남기고 보상이 사라졌다
 - ~~이슈 11번~~ → 1단계 ③ 에서 해결: V32 `chain_failure_status`·`chain_failed_at`, 재검사 제외, 운영 로그 코드
 - ~~이슈 6번 잔여~~ → 1단계 ① 에서 해결: 지갑 연결은 항상 outbox 에 기록, 트리거 포트·구현 삭제
-- `JdbcMyWalletQuery` 의 로컬 모드 SQL 이 아직 app DB 의 `blockchain_requests`·`blockchain_transaction_attempts` 를 읽는다. app 로컬 체인 모드는 `20e5a7b` 에서 없어졌으니 원격 전용으로 정리
+- ~~`JdbcMyWalletQuery` 로컬 SQL~~ → 1단계 ④ 에서 제거. app 코드에 Blockchain 소유 표 SQL 0건
 - ~~`SignupRewardModeCheck` 주석~~ → 1단계 ① 에서 클래스째 삭제
 - 🟡 (① 검증) relay 가 아무 데도 없으면 가입 보상 이벤트가 PENDING 으로만 쌓이고 알림이 없다. 배포 구성에서 identity-service relay 를 반드시 켠다 — 6단계 운영 정리 때 오래된 PENDING 경고 로그를 검토
-- ⚪ (① 검증) `BlockchainRemoteClient.signup()` 이 이제 호출자가 없다 → ④ 에서 제거
+- ~~⚪ `BlockchainRemoteClient.signup()` 죽은 코드~~ → ④ 에서 제거
 - ⚪ (① 검증, 범위 밖) `06_Infra/docker-compose.yml` 이 `BLOCKCHAIN_ENABLED=true` 를 넘겨 이 브랜치의 app 은 그 구성으로 뜨지 않는다(`BlockchainModeGuard`). 배포는 범위 밖이라 기록만 한다
 - ⚪ gateway `/actuator/health` 는 nginx 고정 200 이라 upstream 이 죽어도 healthy 다
-- 🟠 테스트 부족: blockchain-service `GET /internal/v1/prompt-unlocks/{id}/access`·`promptHasAccess` 오류 변환 테스트 없음, `MyWalletApiTests` 에 `PROMPT_BUY`·`PROMPT_SELL`·원격 모드 사례 없음 (이슈 7번)
+- 🟠 테스트 부족: blockchain-service `GET /internal/v1/prompt-unlocks/{id}/access`·`promptHasAccess` 오류 변환 테스트 없음, ~~`MyWalletApiTests` 원격 모드·프롬프트 줄~~ → ④ 에서 원격 모드로 전환, 게임·프롬프트 사례 추가 (이슈 7번)
 
 ## 2a단계로 넘긴 것
 - 🟡 identity-service 설정이 기존 app 과 다르다. `infra/.env.example` 에 OAuth 키(`SSAFY_*`·`GOOGLE_*`·`KAKAO_*`)가 없고, `compose.msa.yml` 이 `*_REDIRECT_URI`·`*_LOGIN_SUCCESS_URI`·`*_LOGIN_FAILURE_URI`·`JWT_ISSUER`·`JWT_AUDIENCE`·토큰 TTL·쿠키 이름을 넘기지 않는다. 그래서 gateway 뒤에서 소셜 로그인 3종(`GET /api/auth/{ssafy,google,kakao}/login`)이 500 이다. 호스트 app 은 `application-local.yml` 의 `optional:file:.env` 로 **실행 디렉터리의** `.env` 를 읽어 값을 받으므로, `02_Backend` 에서 띄우면 302 가 난다

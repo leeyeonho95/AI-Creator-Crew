@@ -26,7 +26,7 @@ import com.ssafy.aicc.studio.repository.StudioGenerateJobRepository;
  * 빠져나간 뒤</b>였다. 게다가 홀드가 30분 동안 그대로 남아 잔액이 두 번 깎여 보였다.
  *
  * <p><b>화면 말을 믿지 않는다.</b> 소각은 사용자의 지갑이 보낸 트랜잭션이라 우리 릴레이어의
- * {@code blockchain_requests} 에 행이 없다. 해시만 받고 닫아주면 아무 해시나 보내
+ * Blockchain 요청 기록에 행이 없다. 해시만 받고 닫아주면 아무 해시나 보내
  * 홀드를 공짜로 풀 수 있다 — 소각 없이 무한히 생성하는 길이 된다. 로컬 모드에서는
  * 영수증을 직접 읽고, 원격 모드에서는 Blockchain Service가 「누가·얼마를·무슨 사유로」를
  * 확인한다.
