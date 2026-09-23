@@ -164,7 +164,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'PROMPT_BUY',
 			           -CAST(u.price AS bigint),
 			           u.created_at,
-			           u.tx_hash
+			           u.tx_hash,
+			           CAST(NULL AS varchar)
 			      FROM prompt_unlocks u
 			     WHERE u.buyer_id = :userId
 
@@ -175,7 +176,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'PROMPT_SELL',
 			           CAST(u.price AS bigint),
 			           u.created_at,
-			           u.tx_hash
+			           u.tx_hash,
+			           CAST(NULL AS varchar)
 			      FROM prompt_unlocks u
 			     WHERE u.seller_id = :userId
 
@@ -208,8 +210,10 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 
 			    UNION ALL
 
-			    -- 멘토링 수입(멘토). 답변 뒤 지급이 확정되어 해시가 기록된 것만 센다.
-			    -- 예치나 답변만으로 수입을 적으면 실제 체인 잔액과 어긋난다.
+			    -- 멘토링 수입(멘토). **답변이 끝난 것만 센다** - 컨트랙트가 release() 로
+			    -- 실제로 넘길 때 확정되기 때문이다. 예치만 걸린 건을 수입으로 적으면
+			    -- 거절·만료됐을 때 받지도 않은 토큰이 내역에 남는다. 지급 해시는 아직 없으면
+			    -- null 이고 화면이 「체인 기록 없음」으로 적는다(dev 규칙, msa-assumed-decisions #4).
 			    --
 			    -- answered_at 에 COALESCE 를 건다. 상태와 시각을 함께 강제하는 제약이 없어서
 			    -- ANSWERED 인데 시각이 비어 있으면 정렬 키가 null 이 되고, 읽는 쪽이
@@ -223,7 +227,6 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			      FROM mentoring_threads thread
 			     WHERE thread.mentor_id = :userId
 			       AND thread.status = 'ANSWERED'
-			       AND thread.settle_tx_hash IS NOT NULL
 			)
 			""";
 	private static final String LOCAL_ENTRIES = ENTRIES_TEMPLATE.formatted(
