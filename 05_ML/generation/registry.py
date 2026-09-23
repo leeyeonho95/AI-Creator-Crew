@@ -53,6 +53,25 @@ def dimensions(aspect: str, resolution: int) -> dict:
             "upscale": f}
 
 
+# ── 기본 네거티브 프롬프트 ───────────────────────────────────
+#
+# **비워 두면 안 된다.** 확산 모델에서 네거티브는 선택이 아니라 위생에 가깝다.
+# 비운 채로 내보냈더니 팔·손이 무너지고 소재가 엉뚱한 데로 새는 그림이 나왔다
+# (2026-09-23 배포 확인). 화면은 「빼고 싶은 것」을 고급 설정에서만 받는데
+# 대부분 안 적고 넘어가므로, **안 적어도 늘 붙게** 여기에 둔다.
+#
+# ⚠️ 사용자 입력을 **덮어쓰지 않는다.** `resolve()` 가 앞에 이어 붙인다 —
+#    사용자가 적은 말을 지우면 「내 말이 안 먹혔다」가 된다.
+#
+# ⚠️ **손을 여기서 고치려 들지 않는다.** 사전의 `known_hard.hands` 가 적어 둔
+#    대로 문장으로 해결되는 문제가 아니다. 빈도를 줄일 뿐이고, 사람이 여럿인
+#    장면은 여전히 깨진다.
+BASE_NEGATIVE = (
+    "deformed hands, extra fingers, fused fingers, missing fingers, "
+    "malformed limbs, extra limbs, extra arms, bad anatomy, disfigured, mutated, "
+    "text, watermark, signature, jpeg artifacts"
+)
+
 # ── 모델 ─────────────────────────────────────────────────────
 #
 # fixed   사용자 값을 **무시하고 덮어쓴다.** clamp 가 아니다 (아래 참고)
@@ -66,7 +85,7 @@ MODELS = {
         "sort_order": 20,
         "repo": "stabilityai/stable-diffusion-xl-base-1.0",
         "loader": "plain",
-        "defaults": {"steps": 25, "cfg_scale": 7.0},
+        "defaults": {"steps": 25, "cfg_scale": 7.0, "negative_prompt": BASE_NEGATIVE},
         "ranges": {"steps": (20, 40), "cfg_scale": (3.0, 12.0)},
         "res_caps": {2048: {"max_steps": 20}},     # 2048 은 스텝을 잠근다
         "aspects": ASPECTS,
@@ -162,6 +181,17 @@ def resolve(model_id: str, req: dict) -> dict:
         if req.get(key):
             overridden[key] = {"requested": req[key], "used": ""}
             warnings.append("%s 는 이 모델에서 효과가 없습니다." % key)
+
+    # 4) 네거티브는 **이어 붙인다.** 위 단계들과 달리 덮어쓰지 않는다 —
+    #    사용자가 적은 말을 지우면 「내 말이 안 먹혔다」가 되고, 그건 우리가
+    #    없애려던 것이다. 기본값을 앞에 두는 이유는 뒤가 잘릴 때 사용자 말이
+    #    남게 하려는 것이다 (CLIP 은 77토큰에서 끊는다).
+    #
+    #    `ignored` 에 든 모델(cfg 0 이라 네거티브가 안 타는 lightning)은 건너뛴다.
+    if "negative_prompt" not in m.get("ignored", []):
+        user_neg = (req.get("negative_prompt") or "").strip()
+        base_neg = (m.get("defaults", {}) or {}).get("negative_prompt", "")
+        applied["negative_prompt"] = ", ".join(x for x in (base_neg, user_neg) if x)
 
     applied.update(width=dim["width"], height=dim["height"])
     return {"model_id": model_id, "applied": applied, "overridden": overridden,
