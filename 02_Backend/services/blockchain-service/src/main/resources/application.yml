@@ -29,6 +29,8 @@ aicc:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
       work-registry-address: ${CONTRACT_WORK_ADDRESS:}
       mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
+      # 프롬프트 열람권. 프론트의 VITE_CONTRACT_UNLOCK_ADDRESS 와 같은 주소여야 한다
+      paid-unlock-address: ${CONTRACT_UNLOCK_ADDRESS:}
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
       submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}

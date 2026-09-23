@@ -283,6 +283,32 @@ class BlockchainInternalController {
 	) {
 	}
 
+	@GetMapping("/prompt-unlocks/{artworkId}/access")
+	ApiResponse<PromptAccessResponse> promptAccess(
+			@PathVariable long artworkId,
+			@RequestParam String buyerAddress
+	) {
+		if (artworkId <= 0 || buyerAddress == null || !buyerAddress.matches("^0x[0-9a-fA-F]{40}$")) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"Invalid prompt access request");
+		}
+		String unlockAddress = blockchainProperties.contracts().paidUnlockAddress();
+		if (unlockAddress == null || unlockAddress.isBlank()) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"PaidUnlock 컨트랙트 주소가 설정되지 않았습니다.");
+		}
+		try {
+			return ApiResponse.of(new PromptAccessResponse(
+					chainRpc.promptHasAccess(unlockAddress, artworkId, buyerAddress)));
+		} catch (ChainRpcException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 구매를 확인할 수 없습니다.");
+		}
+	}
+
+	private record PromptAccessResponse(boolean hasAccess) {
+	}
+
 	@GetMapping("/receipts/{txHash}/studio-burn")
 	ApiResponse<StudioBurnResponse> studioBurn(
 			@PathVariable String txHash,

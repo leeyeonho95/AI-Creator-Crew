@@ -25,6 +25,8 @@ public class BlockchainRemoteClient {
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<TokenBalanceSnapshot>> TOKEN_BALANCE_TYPE =
 			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<PromptAccessSnapshot>> PROMPT_ACCESS_TYPE =
+			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<StudioBurnSnapshot>> STUDIO_BURN_TYPE =
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<MentoringEscrowSnapshot>> MENTORING_ESCROW_TYPE =
@@ -135,6 +137,33 @@ public class BlockchainRemoteClient {
 			throw unavailable();
 		} catch (RestClientException exception) {
 			throw unavailable();
+		}
+	}
+
+	public boolean promptHasAccess(long artworkId, String buyerAddress) {
+		try {
+			ApiResponse<PromptAccessSnapshot> response = client.get()
+					.uri(builder -> builder.path("/internal/v1/prompt-unlocks/{artworkId}/access")
+							.queryParam("buyerAddress", buyerAddress)
+							.build(artworkId))
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(PROMPT_ACCESS_TYPE);
+			if (response == null || response.data() == null) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"지금은 구매를 확인할 수 없습니다.");
+			}
+			return response.data().hasAccess();
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+						"구매를 확인하지 못했습니다.");
+			}
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 구매를 확인할 수 없습니다.");
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 구매를 확인할 수 없습니다.");
 		}
 	}
 
@@ -346,6 +375,9 @@ public class BlockchainRemoteClient {
 			}
 			return raw.divide(BigInteger.TEN.pow(decimals)).longValueExact();
 		}
+	}
+
+	private record PromptAccessSnapshot(boolean hasAccess) {
 	}
 
 	private record StudioBurnSnapshot(String status) {

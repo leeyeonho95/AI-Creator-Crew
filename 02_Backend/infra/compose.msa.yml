@@ -144,6 +144,7 @@ services:
       ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_BASE_URL:-http://host.docker.internal:18080}
       CONTRACT_WORK_ADDRESS: ${CONTRACT_WORK_ADDRESS:-}
       CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
+      CONTRACT_UNLOCK_ADDRESS: ${CONTRACT_UNLOCK_ADDRESS:-}
     depends_on:
       blockchain-postgres:
         condition: service_healthy

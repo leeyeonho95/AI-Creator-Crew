@@ -8,8 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.service.PromptUnlockLookup;
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
-import com.ssafy.aicc.blockchain.config.BlockchainProperties;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -42,17 +41,14 @@ public class PromptUnlockService implements PromptUnlockLookup {
 	private static final Logger log = LoggerFactory.getLogger(PromptUnlockService.class);
 
 	private final JdbcClient jdbc;
-	private final ObjectProvider<BlockchainProperties> propertiesProvider;
-	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
+	private final ObjectProvider<BlockchainRemoteClient> blockchainProvider;
 
 	public PromptUnlockService(
 			JdbcClient jdbc,
-			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider
+			ObjectProvider<BlockchainRemoteClient> blockchainProvider
 	) {
 		this.jdbc = jdbc;
-		this.propertiesProvider = propertiesProvider;
-		this.chainRpcClientProvider = chainRpcClientProvider;
+		this.blockchainProvider = blockchainProvider;
 	}
 
 	/**
@@ -113,14 +109,13 @@ public class PromptUnlockService implements PromptUnlockLookup {
 	}
 
 	private boolean hasAccessOnChain(long artworkId, String wallet) {
-		BlockchainProperties properties = propertiesProvider.getIfAvailable();
-		ChainRpcClient client = chainRpcClientProvider.getIfAvailable();
-		String unlock = properties == null ? null : properties.contracts().paidUnlockAddress();
-		if (client == null || unlock == null || unlock.isBlank()) {
+		/* 체인 조회는 blockchain-service 가 한다. PaidUnlock 주소도 그쪽 설정에 있다 */
+		BlockchainRemoteClient blockchain = blockchainProvider.getIfAvailable();
+		if (blockchain == null) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 					"지금은 구매를 확인할 수 없습니다.");
 		}
-		return client.promptHasAccess(unlock, artworkId, wallet);
+		return blockchain.promptHasAccess(artworkId, wallet);
 	}
 
 	private String walletOf(long userId) {
