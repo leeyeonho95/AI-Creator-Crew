@@ -14,13 +14,13 @@ import org.springframework.stereotype.Component;
 class RemoteWorkRegistrationReconciliationWorker {
 	private static final Logger log = LoggerFactory.getLogger(RemoteWorkRegistrationReconciliationWorker.class);
 
-	private final WorkRegistrationReconciliationRepository candidates;
+	private final RemoteWorkRegistrationCandidateRepository candidates;
 	private final RemoteWorkRegistrationOrchestrationService orchestration;
 	private final int batchSize;
 	private long artworkCursor;
 
 	RemoteWorkRegistrationReconciliationWorker(
-			WorkRegistrationReconciliationRepository candidates,
+			RemoteWorkRegistrationCandidateRepository candidates,
 			RemoteWorkRegistrationOrchestrationService orchestration,
 			@org.springframework.beans.factory.annotation.Value(
 					"${aicc.blockchain.work-registration.reconciliation-batch-size:20}") int batchSize
@@ -35,7 +35,7 @@ class RemoteWorkRegistrationReconciliationWorker {
 			fixedDelayString = "${aicc.blockchain.work-registration.reconciliation-delay:1m}",
 			initialDelayString = "${aicc.blockchain.work-registration.reconciliation-delay:1m}")
 	public void reconcile() {
-		List<Long> artworkIds = candidates.findRemoteCandidateArtworkIds(artworkCursor, batchSize);
+		List<Long> artworkIds = candidates.findCandidateArtworkIds(artworkCursor, batchSize);
 		if (artworkIds.isEmpty()) {
 			artworkCursor = 0;
 			return;
