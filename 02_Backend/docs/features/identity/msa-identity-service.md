@@ -10,7 +10,7 @@
 - **순수 Identity API만 먼저 옮긴다.** 로그인·토큰·`/api/users/me`·닉네임은 identity-service로 가고, 다른 도메인 데이터를 조립하는 프로필·설정·토큰 내역은 그 데이터를 줄 서비스가 생길 때까지 `app`에 남는다.
 - **DB는 전환기 동안 기존 DB를 같이 쓴다.** `users`를 JOIN하는 11개 파일과 `app`에 남는 API가 같은 테이블을 계속 읽고 쓰기 때문이다. 쓰기 범위는 전용 DB 계정의 테이블 권한으로 좁히고, 실제 분리는 read model이 생긴 뒤에 한다.
 - **Access Token은 ES256, Refresh Token은 Identity 전용 HS256으로 나눈다.** 다른 서비스는 공개키로 Access Token만 검증한다. Refresh Token은 Identity만 읽으므로 비밀키를 나눠 줄 필요가 없고, 서명 방식을 안 바꾸니 기존 로그인이 풀리지 않는다.
-- **`users` JOIN 제거는 이번 단계에서 하지 않는다.** 이번 단계는 read model이 구독할 이벤트와 조회 API를 제공하고, JOIN 제거는 각 소비 서비스의 추출 단계에서 한다.
+- **`users` JOIN 제거는 MSA 2b단계에서 끝났다.** 2a단계는 read model이 구독할 이벤트와 조회 API를 제공했고, 2b단계가 Identity 밖 조회를 모두 `user_profiles` 읽기 모델로 바꿨다(`msa-assumed-decisions.md` #9·#13).
 - **계정 정지가 로그인 중인 사용자에게 반영되지 않는 기존 문제를 함께 고친다.** Refresh 전담이 Identity로 모이는 이번 단계가 고칠 자리다.
 
 ## 1. 이 문서의 위치
@@ -29,7 +29,7 @@ MSA 설계 문서와 골격은 `refactor/BE/msa-structure`(Blockchain 전환 흐
 | --- | --- | --- | --- |
 | `CurrentUserQueryService` 호출 | 보상 어댑터 4(`evaluation/adapter/*RewardAdapter`), `mentoring/service/MentoringAsk*` 2, `studio/*TokenBalanceAdapter`·`StudioSettle*` 4 | 지갑 주소·상태 조회 | Identity 내부 조회 API(§6.1). 전환기에는 `app` 안의 Java 호출을 유지한다 |
 | `UserRepository` + `User` 직접 사용 | `admin/service/UserSanctionSync`, `blockchain/WorkRegistrationRequestTransaction` | 계정 정지 쓰기, 지갑 조회 | **이번 단계에서 제거한다**(§8 커밋 3). 상위 설계 2단계 완료 조건이다 |
-| SQL로 `users` JOIN | 아래 표 | 표시용 창작자·멘토 정보 | 소비 서비스의 read model(§6.2 이벤트). 각 서비스 추출 단계에서 한다 |
+| SQL로 `users` JOIN | 아래 표 | 표시용 창작자·멘토 정보 | 소비 서비스의 read model(§6.2 이벤트). 2b단계에서 `user_profiles` 로 바꿨다 |
 
 **(MSA 2b단계, 2026-09-23 해소)** 아래 파일들은 이제 `users` 대신 사용자 읽기 모델 `user_profiles`(V33)을 읽는다. 멘토 설정(`mentor_price`·`mentor_daily_limit`·`mentor_opted_out`)은 Mentoring 소유 `mentor_settings`(V35)로 옮겼다(D21, 결정 기록 #10). `users` 를 읽는 SQL 은 Identity 코드(`modules/identity`, `app/.../identity/adapter`)에만 남는다.
 
@@ -106,14 +106,14 @@ Identity 경로 중 상당수가 여러 도메인을 조립하는 화면용 API�
 
 ### 3.3 하지 않는 것
 
-- 다른 서비스 코드의 `users` JOIN 제거. 이벤트와 조회 API만 제공한다(§6).
+- 다른 서비스 코드의 `users` JOIN 제거. 이 단계(2a)는 이벤트와 조회 API만 제공했고, 제거는 2b단계에서 했다(§6).
 - Identity 전용 DB·schema로의 데이터 이관(§4.1).
 - 멘토 컬럼의 소유권 결정(D21).
 - 토큰 내역·잔액 조회. Blockchain 전환 흐름의 범위다.
 
 **상위 설계와 다른 점:** §9 단계 2의 완료 조건은 "다른 서비스가 `users`를 JOIN하지 않는다"인데, 단계 3 본문은 Artwork의 `users` JOIN 제거를 단계 3의 일로 적는다. 11개 파일의 JOIN을 이번에 없애려면 Artwork·Evaluation·Mentoring 코드를 함께 고쳐야 하고, 그 서비스들은 아직 빈 골격이다. 병합 뒤 단계 2 완료 조건을 다음처럼 고칠 것을 제안한다.
 
-> 다른 서비스가 Identity Repository·Entity를 import하지 않는다. `users` JOIN은 소비 서비스의 read model로 대체하며, 이 제거는 각 서비스 추출 단계의 완료 조건으로 둔다. 단계 2는 그 read model이 구독할 이벤트와 조회 API를 제공한다.
+> 다른 서비스가 Identity Repository·Entity를 import하지 않는다. `users` JOIN은 소비 서비스의 read model로 대체한다. 2a단계가 그 read model이 구독할 이벤트와 조회 API를 제공했고, 2b단계에서 대체를 마쳤다.
 
 ## 4. 데이터
 
@@ -395,7 +395,7 @@ Blockchain 전환 흐름 쪽 번호를 바꿔야 한다. 이 브랜치에서는 
 1. §3.1 경로를 identity-service가 처리하고, 경로·Cookie·응답 envelope·오류 형식이 `app`과 같다.
 2. Identity 밖 코드가 Identity Repository·Entity를 import하지 않는다.
 3. Access Token이 ES256이고 모든 서비스가 공통 검증기로 로컬 검증한다. `app`의 서명키 보유는 §5.3 예외로 문서에 남는다.
-4. §6의 내부 API와 이벤트 계약이 있고, `users` JOIN 11건이 소비 서비스별 후속 작업으로 기록되어 있다.
+4. §6의 내부 API와 이벤트 계약이 있고, Identity 밖 `users` JOIN 이 `user_profiles` 읽기 모델로 바뀌어 있다(2b).
 5. 정지된 사용자는 다음 갱신에서 로그아웃된다.
 
 ## 11. 미결
