@@ -2,7 +2,7 @@
 
 - 상태: Draft
 - 대상: `02_Backend`
-- 기준일: 2026-09-21
+- 기준일: 2026-09-23
 - 전환 방식: 모듈러 모놀리스에서 서비스별 독립 Spring Boot 애플리케이션으로 점진 전환
 
 ## 1. 목표
@@ -36,7 +36,7 @@
 - Entity나 Repository를 `shared`에 넣어 서비스끼리 공유하지 않는다.
 - 첫 단계부터 저장소를 여러 Git repository로 나누지 않는다.
 - 분산 트랜잭션(2PC)으로 서비스 간 원자성을 만들지 않는다.
-- 아직 구현되지 않은 Mentoring을 빈 서비스로 먼저 만들지 않는다.
+- 기존 Mentoring 업무 규칙을 전환 과정에서 재작성하지 않는다.
 - Node listener, FastAPI, GPU worker의 책임을 Spring 서비스로 흡수하지 않는다.
 
 ## 3. 현재 구조와 실제 결합 지점
@@ -391,20 +391,15 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 기존 공용 DB 계정과 교차 schema 권한을 제거한다.
 - `app`과 중복된 configuration/adapter/migration을 제거한다.
 
-## 10. 이 브랜치의 권장 범위
+## 10. 이 브랜치의 범위와 MR 완료 기준
 
-서비스 전체를 한 브랜치에서 물리 분리하면 문제 원인을 찾기 어렵고 rollback 단위도 너무 커진다. 이 브랜치는 다음 기반까지만 담당하는 것이 안전하다.
+이 브랜치의 최종 목표는 Spring Boot 코드를 실제로 서비스별 독립 실행 구조로 전환하는 것이다. 2026-09-21에 만든 실행 골격만으로는 MSA 전환이 아니다. 기능 코드, 소유 DB와 migration, 서비스 간 통신, 인증 및 외부 API 호환성을 전환하고 검증해야 MR을 완료로 표시한다.
 
-1. 이 설계와 서비스/API/데이터 소유권 표 확정
-2. `services/*` 디렉터리와 독립 Boot application 골격
-3. 공통 health, trace, 오류 응답, 설정 규약
-4. 서비스 간 직접 Gradle 의존을 막는 규칙
-5. local compose에서 서비스별 기동과 Gateway route 확인
-6. 첫 추출 대상인 Blockchain Service가 사용할 내부 API 계약 정의
+Infra 담당자는 컨테이너 배포·프록시·Jenkins·운영 비밀값을 적용한다. Backend는 Infra에 서비스별 이미지, 내부 포트, 필수 환경 변수, health 경로와 Gateway route 계약을 전달한다. 이 브랜치에서 실제 배포 성공을 주장하지 않는다.
 
-실제 도메인 이동은 단계별 브랜치와 MR로 분리한다. 각 단계는 이전 단계가 배포 가능한 상태에서만 시작한다.
+2026-09-23 기준 새로 구현된 Mentoring, Coach, Token, Admin, 내 정보, Game, Report API도 서비스 소유권과 Gateway route에 반영해야 한다. 기존 다섯 서비스의 소유권 표만으로는 모든 `app` API를 이관할 수 없다. 소유권이 정해지지 않은 API를 임의로 한 서비스에 묶지 않고 전환 전에 확정한다.
 
-### 2026-09-21 구현 결과
+### 2026-09-21에 완료된 기반
 
 - 다섯 서비스의 독립 Boot application과 `bootJar` 구성을 추가했다.
 - 공통 Trace ID·오류 응답·health·graceful shutdown 규약을 적용했다.
@@ -413,7 +408,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - Nginx Gateway의 외부 API route와 `/internal/**` 차단 규칙을 추가했다.
 - Blockchain Service 내부 HTTP 계약을 문서화했다.
 
-이 브랜치에서는 업무 Controller, Entity, migration을 새 서비스로 이동하지 않았다. 다음 단계는 9절의 순서대로 별도 브랜치에서 진행한다.
+이 기반만으로는 업무 Controller가 새 서비스에서 동작하지 않는다. 2026-09-23부터 Blockchain Service의 도메인 모듈 및 전용 migration을 연결하는 첫 코드 단위를 시작했다. 기존 모놀리스의 Blockchain 호출과 데이터는 아직 분리되지 않았으므로 두 실행 파일을 같은 운영 DB에 동시에 연결하거나 둘 다 worker를 켜면 안 된다.
 
 ## 11. 주요 위험과 대응
 
