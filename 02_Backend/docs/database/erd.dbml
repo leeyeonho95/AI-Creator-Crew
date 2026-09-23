@@ -1,0 +1,659 @@
+Project aicc_backend {
+  database_type: 'PostgreSQL'
+  Note: '핵심 기능 목표 누적 ERD: 인증, 일반 작품 갤러리, AI 태깅, 관리자 검수, 자유 투표, Rating/Ranking, 투표 세션, 시즌 Snapshot, 안목 게임, 블록체인 봉인. Topic은 후순위 확장으로 정의만 보존한다.'
+}
+
+Enum user_role {
+  USER
+  ADMIN
+}
+
+Enum user_status {
+  ACTIVE
+  SUSPENDED
+  WITHDRAWN
+}
+
+Enum artwork_status {
+  UPLOAD_PENDING
+  ANALYSIS_PENDING
+  ACTIVE
+  REVIEW_NEEDED
+  REJECTED
+  UPLOAD_EXPIRED
+  WITHDRAWN
+}
+
+Enum artwork_origin {
+  GENERATED
+  UPLOADED
+}
+
+Enum ai_job_status {
+  QUEUED
+  RUNNING
+  RETRY_WAIT
+  SUCCEEDED
+  FAILED
+}
+
+Enum artwork_reject_reason {
+  SEXUAL
+  VIOLENCE
+  HATE
+  COPYRIGHT
+  NOT_AI
+  DUPLICATE
+  OTHER
+}
+
+Enum vote_result {
+  SELECTED
+  SKIPPED
+}
+
+Enum topic_status {
+  DRAFT
+  PUBLISHED
+  FINALIZING
+  CLOSED
+  CANCELLED
+}
+
+Enum snapshot_status {
+  CREATED
+  ANCHOR_PENDING
+  ANCHORED
+}
+
+Enum batch_status {
+  BUILDING
+  READY
+  ANCHOR_PENDING
+  ANCHORED
+}
+
+Enum blockchain_request_type {
+  ACCRUED_REWARD
+  SESSION_REWARD
+  GAME_REWARD
+  WORK_REGISTRATION
+  SEASON_SEAL
+  VOTE_BATCH_ANCHOR
+  RANKING_SNAPSHOT_ANCHOR
+}
+
+Enum blockchain_reference_type {
+  WALLET
+  REWARD_CLAIM
+  ARTWORK
+  SEASON
+  VOTE_BATCH
+  RANKING_SNAPSHOT
+}
+
+Enum blockchain_request_status {
+  REQUESTED
+  SUBMITTING
+  SUBMITTED
+  CONFIRMING
+  CONFIRMED
+  VOIDED
+  REJECTED
+  UNKNOWN
+}
+
+Enum blockchain_attempt_status {
+  CREATED
+  SUBMITTED
+  PENDING
+  CONFIRMED
+  VOIDED
+  REJECTED
+  UNKNOWN
+  REPLACED
+}
+
+Table users {
+  id bigint [pk, increment]
+  nickname varchar(50) [not null, note: 'trim 기준 2~12자, lower(trim(nickname)) unique index로 대소문자 무시 중복 금지']
+  handle varchar(20) [note: 'V17. 로그인 아이디이자 공개 프로필 주소(/u/:handle). 기존 행은 u+id로 backfill했고 그 꼴은 예약어라 새로 고를 수 없다. OAuth만 쓰는 계정은 nullable']
+  wallet_address varchar(42) [note: 'nullable. 소문자 0x + 40자리 hex, 연결 후 변경·해제 미지원']
+  is_mentor boolean [not null, default: false]
+  role user_role [not null, default: 'USER']
+  status user_status [not null, default: 'ACTIVE']
+  public_profile boolean [not null, default: true, note: 'V16. 이하 설정은 전부 사용자당 한 값이라 별도 표를 만들지 않았다']
+  rank_visible boolean [not null, default: true]
+  prompt_default varchar(20) [not null, default: 'PRIVATE', note: '업로드 시 Prompt 공개 범위 기본값']
+  notify_mentoring_request boolean [not null, default: true]
+  notify_mentoring_answer boolean [not null, default: true]
+  notify_tier_change boolean [not null, default: true]
+  notify_weekly_digest boolean [not null, default: true]
+  mentor_price integer [note: 'nullable. 멘토링 단가와 일일 한도는 멘토만 채운다']
+  mentor_daily_limit integer
+  profile_image varchar(1024) [note: 'nullable. 업로드 경로(POST /api/me/profile-image)보다 먼저 만들었다 - 없으면 사진 지우기를 받을 자리가 없다']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    status
+    handle [unique, name: 'uk_users_handle', note: 'lower(handle) 기준. NULL은 서로 중복으로 보지 않는다']
+    wallet_address [unique, name: 'uk_users_wallet_address', note: 'partial: wallet_address IS NOT NULL']
+    id [name: 'idx_users_mentor', note: 'partial: is_mentor = true']
+  }
+}
+
+Table auth_identities {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  provider varchar(30) [not null]
+  provider_user_id varchar(255) [not null]
+  provider_email varchar(255)
+  password_hash varchar(100) [note: 'V17. 자체 가입만 채운다(OAuth 행은 null). BCrypt는 60자지만 알고리즘 교체 여지로 100. 별도 표로 빼지 않은 것은 기존 코드가 AuthIdentity를 @OneToOne(optional=false)로 전제하기 때문이다']
+  last_login_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (provider, provider_user_id) [unique, name: 'uk_auth_provider_user']
+  }
+}
+
+Table topics {
+  id bigint [pk, increment]
+  created_by bigint [not null]
+  title varchar(150) [not null]
+  description text [not null]
+  evaluation_criteria text [not null]
+  status topic_status [not null, default: 'DRAFT']
+  submission_start_at timestamptz [not null]
+  submission_end_at timestamptz [not null]
+  vote_start_at timestamptz [not null]
+  vote_end_at timestamptz [not null]
+  max_file_size_bytes bigint [not null]
+  allowed_file_types jsonb [not null]
+  policy_version varchar(50) [not null]
+  status_reason varchar(500)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  Note: '후순위 확장(2026-09-14 결정). 정의만 보존하며 migration·FK·API는 만들지 않는다. artworks.topic_id도 없다.'
+}
+
+Table artworks {
+  id bigint [pk, increment]
+  creator_id bigint [not null]
+  title varchar(150) [not null]
+  intention_description varchar(500)
+  status artwork_status [not null, default: 'UPLOAD_PENDING']
+  hidden boolean [not null, default: false]
+  hidden_at timestamptz
+  image_object_key varchar(1024) [not null, unique]
+  image_original_filename varchar(255)
+  image_content_type varchar(100)
+  image_size_bytes bigint
+  image_width int
+  image_height int
+  image_sha256_hash varchar(64)
+  image_thumb_object_key varchar(1024) [note: '격자 화면용 파생본(긴 변 512px JPEG). nullable - V20 이전 작품과 생성 실패는 원본으로 떨어진다']
+  image_medium_object_key varchar(1024) [note: '큰 화면용 파생본(긴 변 1024px JPEG). thumb 과 짝이며 둘 다 있거나 둘 다 없다']
+  upload_expires_at timestamptz [not null]
+  upload_completed_at timestamptz
+  primary_style_override_count smallint [not null, default: 0]
+  declared_style_tag_id bigint
+  origin artwork_origin [not null]
+  image_keccak256_hash varchar(64)
+  onchain_work_id decimal(78,0)
+  onchain_confirmed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (creator_id, created_at)
+    (status, upload_expires_at)
+    image_sha256_hash
+    (creator_id, image_sha256_hash) [unique, name: 'uk_artworks_creator_image_hash']
+    onchain_work_id [unique, name: 'uk_artworks_onchain_work_id', note: 'partial: onchain_work_id IS NOT NULL']
+    origin
+    image_thumb_object_key [unique, name: 'uk_artworks_image_thumb_object_key', note: 'partial: NOT NULL']
+    image_medium_object_key [unique, name: 'uk_artworks_image_medium_object_key', note: 'partial: NOT NULL']
+  }
+  Note: 'Topic 없는 일반 작품. 공개 갤러리는 ACTIVE이면서 hidden=false인 작품만 조회한다. 객체 키와 Prompt는 공개 DTO에 직접 포함하지 않는다. 화면에 나가는 이미지는 원본이 아니라 파생본이다 - 격자는 thumb, 한 장을 크게 보는 화면은 medium, 원본은 다운로드에서만 나간다.'
+}
+
+Table artwork_generation_metadata {
+  artwork_id bigint [pk]
+  prompt text [not null]
+  model_name varchar(150) [not null]
+  seed varchar(100)
+  prompt_visibility varchar(20) [not null, default: 'PRIVATE', note: 'PUBLIC, FOR_SALE, PRIVATE']
+  prompt_price_raw decimal(78,0)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+}
+
+Table tags {
+  id bigint [pk, increment]
+  category varchar(50) [not null]
+  code varchar(100) [not null]
+  display_name varchar(100) [not null]
+  sort_order int
+  parent_id bigint
+  taxonomy_version varchar(50)
+  active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (category, code) [unique, name: 'uk_tag_category_code']
+  }
+}
+
+Table ai_analysis_jobs {
+  id bigint [pk, increment]
+  artwork_id bigint [not null]
+  revision int [not null]
+  status ai_job_status [not null, default: 'QUEUED']
+  request_id uuid [not null, unique]
+  schema_version varchar(20)
+  taxonomy_version varchar(50)
+  tagging_status varchar(20)
+  tagging_error varchar(500)
+  moderation_status varchar(20)
+  moderation_decision varchar(20)
+  tagger_model varchar(150)
+  moderator_model varchar(150)
+  mock_result boolean
+  elapsed_ms int
+  response_payload jsonb
+  attempt_count int [not null, default: 0]
+  next_retry_at timestamptz
+  lease_until timestamptz
+  error_code varchar(100)
+  error_message varchar(500)
+  created_at timestamptz [not null]
+  started_at timestamptz
+  completed_at timestamptz
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (artwork_id, revision) [unique, name: 'uk_analysis_artwork_revision']
+    (status, next_retry_at)
+  }
+  Note: 'AI를 끈 환경(aicc.ai.enabled=false)에서는 upload-complete가 이 행을 만들자마자 SUCCEEDED로 닫고 작품을 ACTIVE로 보낸다. 그때 tagger_model·moderator_model은 disabled이고 response_payload는 {"skipped":true}다. 모델이 돈 것과 운영자가 끈 것을 이 두 칸으로 가른다.'
+}
+
+Table ai_analysis_job_tags {
+  analysis_job_id bigint [not null]
+  tag_id bigint [not null]
+  axis varchar(20) [not null, note: 'STYLE, SUBJECT, MOOD']
+  parent_tag_id bigint
+  confidence decimal(5,4) [not null]
+  created_at timestamptz [not null]
+  indexes {
+    (analysis_job_id, tag_id) [pk]
+    (tag_id, analysis_job_id)
+  }
+  Note: '특정 분석 revision의 원본 닫힌 vocabulary 결과. 현재 서비스에 적용된 Tag는 artwork_tags가 표현한다.'
+}
+
+Table artwork_tags {
+  artwork_id bigint [not null]
+  tag_id bigint [not null]
+  primary_style boolean [not null, default: false]
+  source varchar(20) [not null, note: 'AI 또는 USER']
+  confidence decimal(5,4)
+  created_at timestamptz [not null]
+  indexes {
+    (artwork_id, tag_id) [pk]
+    (tag_id, artwork_id)
+  }
+}
+
+Table artwork_review_decisions {
+  artwork_id bigint [pk, note: '작품당 결정은 하나다. 번복은 이 행을 갱신하며 쌓지 않는다']
+  admin_id bigint [not null, note: '결정한 관리자. 사람이 한 판단이므로 누가 했는지가 기록의 일부다']
+  approved boolean [not null]
+  reason artwork_reject_reason [note: '반려일 때만. 승인이면 null']
+  note varchar(500) [not null, default: '', note: '관리자 메모. 라벨만으로는 판단 근거가 안 된다']
+  decided_at timestamptz [not null]
+  indexes {
+    decided_at [name: 'idx_artwork_review_decisions_decided_at', note: '처리함 탭이 최신순으로 읽는다']
+    artwork_id [name: 'idx_artwork_review_decisions_rejected', note: 'partial: approved = false. priorRejections 집계']
+  }
+  Note: 'REVIEW_NEEDED 작품에 대한 관리자 승인·반려(SC-30). artworks.status만으로는 왜 반려됐는지가 남지 않고, 창작자 통지·이의신청 판단·반복 위반 집계에 사유가 필요하다. 승인도 적는다 - 검사를 통과한 ACTIVE와 AI를 끈 채 올라온 ACTIVE를 구별해야 하기 때문이다. 반려에는 reason이 필수이고 승인에는 없다(CHECK).'
+}
+
+Table play_sessions {
+  id bigint [pk, increment]
+  session_key varchar(64) [not null, unique, note: 'Redis 세션 식별자. start 응답의 sessionId']
+  user_id bigint [not null]
+  style_tag_id bigint [not null]
+  mode varchar(20) [not null, note: 'RECOMMENDED, RECENT, TOP']
+  target_pairs int [note: 'null이면 계속 모드']
+  completed_pairs int [not null, default: 0]
+  status varchar(20) [not null, default: 'IN_PROGRESS', note: 'IN_PROGRESS, COMPLETED']
+  reward_claim_id bigint [unique, note: '보상 요청 시 reward_claim_id_seq에서 발급. 온체인 멱등키. game_sets와 공유']
+  started_at timestamptz [not null]
+  finished_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (user_id, started_at)
+    (style_tag_id, finished_at)
+  }
+  Note: '첫 pick에서 생성한다. 화면 진입·새로고침만으로는 만들지 않는다.'
+}
+
+Table votes {
+  id bigint [pk, increment]
+  play_session_id bigint [not null]
+  voter_id bigint [not null]
+  style_tag_id bigint [not null, note: '발급 당시 대표 STYLE 범위']
+  artwork_a_id bigint [not null, note: '화면 왼쪽']
+  artwork_b_id bigint [not null, note: '화면 오른쪽']
+  selected_artwork_id bigint
+  result vote_result [not null]
+  pair_token_hash char(64) [not null, unique, note: 'SHA-256(pairId). 멱등 재전송 방지']
+  processing_sequence bigint [unique, note: 'Rating 적용 순서. vote_processing_seq. SKIPPED는 null']
+  response_time_ms int
+  gold_standard boolean [not null, default: false]
+  vote_batch_id bigint [note: 'Stage 6에서 nullable ALTER로 추가']
+  leaf_index int [note: 'Stage 6']
+  leaf_hash char(64) [note: 'Stage 6']
+  voted_at timestamptz [not null]
+  indexes {
+    (voter_id, voted_at)
+    (style_tag_id, processing_sequence)
+    (artwork_a_id, voted_at)
+    (artwork_b_id, voted_at)
+    (play_session_id, voted_at)
+    (vote_batch_id, leaf_index) [unique]
+  }
+  Note: '불변 이벤트. updated_at 없음. 노출 순서 그대로 저장하고 export 시 작은 ID를 A로 정규화한다.'
+}
+
+Table artwork_ratings {
+  artwork_id bigint [pk]
+  rating_milli bigint [not null, default: 1000000, note: '1/1000 단위 정수. 하한 0. 기술 스펙 4-2']
+  wins bigint [not null, default: 0]
+  losses bigint [not null, default: 0]
+  comparison_count bigint [not null, default: 0]
+  algorithm_version varchar(50) [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (rating_milli, artwork_id)
+    comparison_count
+  }
+  Note: '첫 경기 트랜잭션에서 지연 생성. SELECT FOR UPDATE 잠금. 스타일은 artwork_tags.primary_style로 join한다.'
+}
+
+Table rating_history {
+  id bigint [pk, increment]
+  vote_id bigint [not null]
+  artwork_id bigint [not null]
+  rating_before_milli bigint [not null]
+  rating_after_milli bigint [not null]
+  rating_delta_milli bigint [not null]
+  outcome varchar(10) [not null, note: 'WIN, LOSS']
+  k_factor_milli int [not null, note: '32000 또는 16000']
+  match_count_before bigint [not null]
+  algorithm_version varchar(50) [not null]
+  processing_sequence bigint [not null]
+  created_at timestamptz [not null]
+  indexes {
+    (vote_id, artwork_id) [unique, name: 'uk_rating_history_vote_artwork']
+    (artwork_id, processing_sequence)
+  }
+}
+
+Table ranking_snapshots {
+  id bigint [pk, increment]
+  style_tag_id bigint [not null]
+  snapshot_version int [not null]
+  status snapshot_status [not null, default: 'CREATED']
+  period_start_at timestamptz [not null]
+  period_end_at timestamptz [not null]
+  cutoff_sequence bigint [not null]
+  algorithm_version varchar(50) [not null]
+  ranking_policy_version varchar(50) [not null]
+  eligible_count int [not null]
+  match_count int [not null]
+  work_count int [not null]
+  canonical_payload text [not null]
+  payload_hash char(64) [not null]
+  created_at timestamptz [not null]
+  indexes {
+    (style_tag_id, snapshot_version) [unique, name: 'uk_snapshot_style_version']
+    payload_hash
+  }
+  Note: 'period_*, match_count, work_count는 SeasonRegistry.sealSeason 인자와 1:1. 정정은 새 snapshot_version으로만.'
+}
+
+Table ranking_snapshot_entries {
+  snapshot_id bigint [not null]
+  artwork_id bigint [not null]
+  rank int [note: 'eligible=false면 null']
+  percentile decimal(7,4)
+  rating_milli bigint [not null]
+  wins bigint [not null]
+  losses bigint [not null]
+  comparison_count bigint [not null]
+  eligible boolean [not null]
+  indexes {
+    (snapshot_id, artwork_id) [pk]
+    (snapshot_id, rank) [unique, note: 'rank IS NOT NULL 부분 인덱스']
+  }
+}
+
+Table game_sets {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  game_type varchar(20) [not null, note: 'RATING, PROMPT']
+  source_snapshot_id bigint [not null, note: '문항의 정답 근거. 확정 Snapshot만']
+  status varchar(20) [not null, default: 'IN_PROGRESS', note: 'IN_PROGRESS, COMPLETED']
+  question_count int [not null]
+  correct_count int [not null, default: 0]
+  reward_claim_id bigint [unique, note: 'play_sessions와 같은 시퀀스']
+  started_at timestamptz [not null]
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (user_id, started_at)
+  }
+}
+
+Table game_questions {
+  id bigint [pk, increment]
+  game_set_id bigint [not null]
+  question_no int [not null]
+  artwork_a_id bigint [not null]
+  artwork_b_id bigint [not null]
+  prompt_artwork_id bigint [note: 'PROMPT 게임에서 프롬프트를 보여준 작품. RATING은 null']
+  correct_artwork_id bigint [not null]
+  rating_gap_milli bigint [not null, note: 'Snapshot 기준 두 작품 Rating 차. 보상 차등']
+  user_answer_artwork_id bigint
+  is_correct boolean
+  answered_at timestamptz
+  indexes {
+    (game_set_id, question_no) [unique, name: 'uk_game_question_no']
+  }
+}
+
+Table vote_batches {
+  id bigint [pk, increment]
+  style_tag_id bigint [not null]
+  status batch_status [not null, default: 'BUILDING']
+  schema_version varchar(50) [not null]
+  leaf_version varchar(50) [not null]
+  first_sequence bigint [not null]
+  last_sequence bigint [not null]
+  vote_count int [not null]
+  merkle_root char(64)
+  canonical_payload text
+  created_at timestamptz [not null]
+  ready_at timestamptz
+  indexes {
+    (style_tag_id, first_sequence)
+    (status, created_at)
+  }
+  Note: '한 Vote는 votes.vote_batch_id를 통해 최대 한 Batch에 속한다.'
+}
+
+Table blockchain_requests {
+  id bigint [pk, increment]
+  request_id varchar(120) [not null, unique, note: '업무 의미를 가진 멱등성 key']
+  request_type blockchain_request_type [not null]
+  reference_type blockchain_reference_type [not null]
+  reference_id varchar(120) [not null, note: '가입 보상은 지갑 주소, 세션·게임 보상은 reward_claim id 사용']
+  canonical_payload text [not null, note: '재전송과 hash 재현에 사용하는 불변 입력']
+  payload_hash char(64) [not null]
+  status blockchain_request_status [not null, default: 'REQUESTED']
+  final_attempt_id bigint [unique, note: '최종 성공 attempt. CONFIRMED일 때 필수']
+  next_retry_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  completed_at timestamptz
+  version bigint [not null, default: 0]
+  indexes {
+    (request_type, reference_type, reference_id) [unique, name: 'uk_blockchain_requests_reference']
+    (status, next_retry_at)
+  }
+}
+
+Table blockchain_transaction_attempts {
+  id bigint [pk, increment]
+  blockchain_request_id bigint [not null]
+  attempt_no int [not null]
+  status blockchain_attempt_status [not null, default: 'CREATED']
+  chain_id bigint [not null]
+  contract_address varchar(100) [note: '현재 listener 제출 응답에는 포함되지 않아 nullable']
+  tx_hash varchar(100)
+  nonce bigint
+  replaced_attempt_id bigint
+  block_number bigint
+  block_hash varchar(100)
+  confirmation_count int [not null, default: 0]
+  error_code varchar(100)
+  error_message varchar(500)
+  created_at timestamptz [not null]
+  submitted_at timestamptz
+  confirmed_at timestamptz
+  updated_at timestamptz [not null]
+  version bigint [not null, default: 0]
+  indexes {
+    (blockchain_request_id, attempt_no) [unique, name: 'uk_blockchain_request_attempt']
+    (chain_id, tx_hash) [unique]
+  }
+}
+
+Table studio_models {
+  id varchar(50) [pk, note: '모델 식별자. 화면과 워커가 같은 문자열을 쓴다']
+  display_name varchar(100) [not null]
+  price_token integer [not null, note: '정수 T. 0은 무료 모델을 열 여지로 남겼다']
+  sort_order integer [not null]
+  is_active boolean [not null, default: true]
+  aspects "text[]" [not null, note: "1:1 · 4:5 · 3:2 · 16:9 · 9:16 중 부분집합. 빈 배열 금지 - cardinality로 막는다(array_length는 빈 배열에서 NULL이라 CHECK를 통과한다)"]
+  resolutions "integer[]" [not null, note: '1024 · 1536 · 2048 중 부분집합. 빈 배열 금지']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (is_active, sort_order, id) [name: 'idx_studio_models_active_sort']
+  }
+  Note: 'V13. 스튜디오 생성 모델 카탈로그. 허용 값을 CHECK로 좁힌 것은 프론트 zod 계약(schema.ts)이 받는 값만 넣기 위해서다 - 그 밖의 값이 들어가면 스튜디오 화면 전체가 뜨지 않는다.'
+}
+
+Table studio_generate_jobs {
+  id bigint [pk, increment]
+  request_id uuid [not null, unique, note: '화면의 jobId. bigint PK를 노출하면 남의 잡 개수와 생성 속도가 새어 나간다']
+  user_id bigint [not null]
+  model_id varchar(50) [not null]
+  prompt varchar(2000) [not null]
+  negative varchar(2000) [not null, default: '']
+  aspect varchar(10) [not null]
+  resolution integer [not null]
+  width integer [note: '워커가 알려준 실제 치수. 요청 시점에는 모른다']
+  height integer
+  seed bigint
+  output_key varchar(1024) [not null, unique, note: '저장 위치는 BE가 정한다. 재배달돼도 같은 키를 덮어써 멱등하다']
+  status varchar(20) [not null, default: 'QUEUED', note: 'QUEUED · RUNNING · SUCCEEDED · FAILED · EXPIRED']
+  hold_amount integer [not null, note: '요청 시점 단가를 박아 둔 홀드. 단가가 바뀌어도 이 잡의 금액은 그대로다']
+  settled_at timestamptz [note: 'SUCCEEDED 일 때만 채울 수 있다']
+  artwork_id bigint [note: '작품이 지워져도 잡 기록은 남는다(SET NULL). 정산 감사에 필요하다']
+  deadline_at timestamptz [not null]
+  error_code varchar(50) [note: 'FAILED 이면 필수']
+  error_message varchar(500)
+  created_at timestamptz [not null]
+  started_at timestamptz
+  completed_at timestamptz [note: '끝난 잡은 반드시 있다. 없으면 리퍼가 영원히 다시 집는다']
+  elapsed_ms integer
+  indexes {
+    (user_id, status) [name: 'idx_studio_jobs_user_status']
+    deadline_at [name: 'idx_studio_jobs_deadline', note: "partial: status IN ('QUEUED','RUNNING')"]
+  }
+  Note: 'V14. 스튜디오 생성 잡. 요청은 RabbitMQ로 GPU 워커에 나가고 결과는 gpu_result_queue로 돌아온다.'
+}
+
+Table game_sessions {
+  id bigint [pk, increment]
+  game_key varchar(64) [not null, unique]
+  user_id bigint [not null]
+  kind varchar(20) [not null, note: 'RATING 또는 PROMPT']
+  total_questions integer [not null]
+  correct_count integer [not null, note: '0 이상 total_questions 이하']
+  earned_tokens integer [not null, note: '규칙대로 계산한 지급 예정액. 실제로 체인에 나갔는지는 reward_claim_id로 좇는다']
+  reward_claim_id bigint [unique, note: 'play_sessions와 같은 reward_claim_id_seq를 쓴다(D16). CrewToken.claimGameReward의 setId가 claimSessionReward의 sessionId와 같은 키 공간이라 번호를 나눠 써야 겹치지 않는다']
+  finished_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (user_id, finished_at) [name: 'idx_game_sessions_user_finished']
+  }
+  Note: 'V18. 끝난 안목 게임 한 판. 진행 중인 판은 여기 없다 - Redis TTL로만 산다. 끝나지 않은 판은 남겨 둘 값이 없고 보상이 걸리는 것은 판이 끝나는 순간이다. play_sessions를 첫 pick에서만 만드는 것과 같은 이유다.'
+}
+
+Ref: auth_identities.user_id - users.id
+Ref: studio_generate_jobs.user_id > users.id
+Ref: studio_generate_jobs.model_id > studio_models.id
+Ref: studio_generate_jobs.artwork_id > artworks.id
+Ref: game_sessions.user_id > users.id
+Ref: artworks.creator_id > users.id
+Ref: artworks.declared_style_tag_id > tags.id
+Ref: artwork_generation_metadata.artwork_id - artworks.id
+Ref: ai_analysis_jobs.artwork_id > artworks.id
+Ref: ai_analysis_job_tags.analysis_job_id > ai_analysis_jobs.id
+Ref: ai_analysis_job_tags.tag_id > tags.id
+Ref: ai_analysis_job_tags.parent_tag_id > tags.id
+Ref: tags.parent_id > tags.id
+Ref: artwork_tags.artwork_id > artworks.id
+Ref: artwork_tags.tag_id > tags.id
+Ref: topics.created_by > users.id
+Ref: artwork_review_decisions.artwork_id - artworks.id
+Ref: artwork_review_decisions.admin_id > users.id
+Ref: play_sessions.user_id > users.id
+Ref: play_sessions.style_tag_id > tags.id
+Ref: votes.play_session_id > play_sessions.id
+Ref: votes.voter_id > users.id
+Ref: votes.style_tag_id > tags.id
+Ref: votes.artwork_a_id > artworks.id
+Ref: votes.artwork_b_id > artworks.id
+Ref: votes.selected_artwork_id > artworks.id
+Ref: votes.vote_batch_id > vote_batches.id
+Ref: artwork_ratings.artwork_id - artworks.id
+Ref: rating_history.vote_id > votes.id
+Ref: rating_history.artwork_id > artworks.id
+Ref: ranking_snapshots.style_tag_id > tags.id
+Ref: ranking_snapshot_entries.snapshot_id > ranking_snapshots.id
+Ref: ranking_snapshot_entries.artwork_id > artworks.id
+Ref: game_sets.user_id > users.id
+Ref: game_sets.source_snapshot_id > ranking_snapshots.id
+Ref: game_questions.game_set_id > game_sets.id
+Ref: game_questions.artwork_a_id > artworks.id
+Ref: game_questions.artwork_b_id > artworks.id
+Ref: vote_batches.style_tag_id > tags.id
+Ref: blockchain_requests.final_attempt_id - blockchain_transaction_attempts.id
+Ref: blockchain_transaction_attempts.blockchain_request_id > blockchain_requests.id
+Ref: blockchain_transaction_attempts.replaced_attempt_id > blockchain_transaction_attempts.id

@@ -1,0 +1,10 @@
+# 평가용 생성 이미지. 용량이 커서 커밋하지 않는다.
+# gen_samples.py 를 다시 돌리면 만들어진다.
+samples/
+samples_edge/
+samples_animal/
+samples_mod/
+
+# 생성 모델 비교 결과 (gen_compare.py). 모델 5종 × 14장 + HTML.
+# 선정 근거는 작업로그에 글로 남기고 이미지는 올리지 않는다.
+gen_compare/

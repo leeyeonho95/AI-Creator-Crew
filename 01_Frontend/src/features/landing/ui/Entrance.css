@@ -1,0 +1,559 @@
+.entrance-content {
+  opacity: 0;
+  pointer-events: none;
+  clip-path: polygon(50% 46vh, 50% 46vh, 50% 46vh, 50% 46vh);
+  will-change: clip-path, opacity;
+}
+
+/* The 3D stage now owns the scene timeline; old image keyframes are not mounted. */
+.entrance-curtain.entrance-curtain {
+  background: #fff3e2;
+  animation: none;
+}
+.entrance-curtain[data-phase='reveal'] {
+  opacity: 0;
+  transition: opacity 900ms cubic-bezier(0.22, 0.78, 0.25, 1);
+}
+.entrance-stage {
+  position: absolute;
+  inset: 0;
+}
+.entrance-transition-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  perspective: 70rem;
+}
+.entrance-transition-logo {
+  position: absolute;
+  z-index: 2;
+  height: auto;
+  filter: drop-shadow(0 0 1.4rem rgb(255 245 217 / 24%));
+  transform-origin: 0 0;
+  will-change: top, left, clip-path, opacity, transform;
+}
+.entrance-transition-carpet {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 17%, rgb(255 222 204 / 24%) 17.2% 17.5%, transparent 17.7%),
+    linear-gradient(90deg, transparent 82%, rgb(255 222 204 / 24%) 82.2% 82.5%, transparent 82.7%),
+    linear-gradient(90deg, #55151b 0%, #7d1d27 22%, #a12d38 50%, #7d1d27 78%, #55151b 100%);
+  filter: drop-shadow(0 0 2.4rem rgb(144 35 48 / 34%));
+  will-change: clip-path, opacity;
+}
+.entrance-transition-door,
+.entrance-transition-door-glow {
+  position: absolute;
+  will-change: top, left, width, height, opacity;
+}
+.entrance-transition-door {
+  z-index: 3;
+  object-fit: contain;
+  user-select: none;
+}
+.entrance-transition-door-glow {
+  z-index: 2;
+  border-radius: 46% 46% 12% 12%;
+  background: radial-gradient(ellipse at 50% 55%, #fff 0%, #fff4ce 44%, transparent 74%);
+  filter: blur(1.8rem);
+  mix-blend-mode: screen;
+  transform: scale(0.72);
+}
+.entrance-transition-mascot {
+  position: absolute;
+  z-index: 5;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 0.8rem 0.7rem rgb(29 12 8 / 35%));
+  transform-origin: 50% 72%;
+  transform-style: preserve-3d;
+  will-change: top, left, width, opacity, transform;
+}
+.entrance-transition-mascot::before {
+  position: absolute;
+  z-index: 0;
+  bottom: 1.5%;
+  left: 24%;
+  width: 52%;
+  height: 5%;
+  border-radius: 50%;
+  background: rgb(34 14 10 / 34%);
+  filter: blur(5px);
+  content: '';
+}
+.entrance-transition-mascot-frame {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+.entrance-logo-composition {
+  position: absolute;
+  width: 1324px;
+  height: 623px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.entrance-mask-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.entrance-logo-original,
+.entrance-logo-person-patch,
+.entrance-logo-carpet,
+.entrance-stage .entrance-logo-character {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+.entrance-logo-door-light {
+  position: absolute;
+  z-index: 2;
+  top: 348px;
+  left: 362px;
+  width: 150px;
+  height: 185px;
+  border-radius: 48% 48% 16% 16%;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    #fff 0%,
+    #fff9df 30%,
+    #ffd98a 68%,
+    transparent 100%
+  );
+  box-shadow:
+    0 0 38px 18px rgb(255 246 205 / 86%),
+    0 0 96px 42px rgb(255 206 118 / 54%);
+  mix-blend-mode: screen;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+.entrance-light-wash {
+  position: absolute;
+  z-index: 9;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 46%,
+    #fff 0%,
+    #fffdf6 36%,
+    #ffefc9 68%,
+    transparent 100%
+  );
+  pointer-events: none;
+  will-change: opacity;
+}
+.entrance-logo-character-shadow {
+  position: absolute;
+  width: 115px;
+  height: 22px;
+  border-radius: 50%;
+  background: #70422b;
+  filter: blur(5px);
+}
+.entrance-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.entrance-stage .entrance-final-logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(58vw, 240px, 40dvh);
+  height: auto;
+  image-rendering: pixelated;
+  opacity: 0;
+  pointer-events: none;
+}
+.entrance-stage .entrance-white-flash {
+  animation: none;
+}
+.entrance-curtain .entrance-skip {
+  border: 1px solid #75473226;
+  border-radius: 2rem;
+  padding: 0.7rem 1.15rem;
+  background: #fff8eac9;
+  color: #754732;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.entrance-curtain .entrance-skip:focus-visible {
+  outline-color: #754732;
+}
+.entrance-curtain .entrance-skip:hover,
+.entrance-curtain .entrance-skip:focus-visible {
+  color: #754732;
+  border-color: #75473266;
+}
+
+.entrance-content--visible {
+  opacity: 1;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  transition:
+    clip-path 900ms cubic-bezier(0.22, 0.78, 0.25, 1),
+    opacity 240ms ease-out;
+}
+
+.entrance-content:not([inert]) {
+  pointer-events: auto;
+}
+
+.entrance-curtain {
+  --door-width: min(clamp(15rem, 31vw, 27.5rem), 49.58dvh);
+  --door-height: calc(var(--door-width) * 455 / 376);
+  /* Original pixels: opening bottom 426/455, painter center 234/376, bottom 415/455. */
+  --threshold-y: calc(44dvh + var(--door-height) * 0.4362637363);
+  --painter-feet-y: calc(var(--threshold-y) - var(--door-height) * 0.0241758242);
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  /* 입장 중에는 개발용 시안 전환기도 연출 뒤에 둔다. */
+  z-index: calc(var(--z-devtool) + 1);
+  min-height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background: #130f0e;
+  animation: entrance-curtain-release 5600ms linear both;
+}
+
+.entrance-ambient {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 42%, rgb(102 70 58 / 28%), transparent 24%),
+    radial-gradient(ellipse at 50% 115%, rgb(83 37 34 / 28%), transparent 54%),
+    linear-gradient(180deg, #090706 0%, #17100f 62%, #241616 100%);
+}
+
+.entrance-ambient::after {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 28%, rgb(0 0 0 / 62%) 100%);
+  content: '';
+}
+
+.entrance-floor-lines {
+  position: absolute;
+  inset: 53% -20% -10%;
+  opacity: 0.2;
+  background:
+    linear-gradient(90deg, transparent 49.85%, rgb(255 255 255 / 22%) 50%, transparent 50.15%),
+    repeating-linear-gradient(0deg, transparent 0 13vh, rgb(255 255 255 / 8%) 13.1vh 13.2vh);
+  transform: perspective(35rem) rotateX(62deg) scaleX(1.7);
+  transform-origin: top center;
+}
+
+.entrance-carpet {
+  position: absolute;
+  z-index: 2;
+  top: var(--threshold-y);
+  bottom: -8%;
+  left: 50%;
+  width: min(94vw, 74rem);
+  overflow: hidden;
+  clip-path: polygon(47.5% 0, 52.5% 0, 96% 100%, 4% 100%);
+  background: linear-gradient(
+    90deg,
+    #55151b 0%,
+    #7d1d27 22%,
+    #a12d38 50%,
+    #7d1d27 78%,
+    #55151b 100%
+  );
+  box-shadow: 0 0 3rem rgb(144 35 48 / 28%);
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: 50% 0;
+  animation: entrance-carpet-unroll 700ms cubic-bezier(0.22, 0.78, 0.25, 1) both;
+}
+
+.entrance-carpet::before,
+.entrance-carpet::after {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgb(255 222 204 / 24%);
+  content: '';
+}
+
+.entrance-carpet::before {
+  left: 17%;
+}
+.entrance-carpet::after {
+  right: 17%;
+}
+
+.entrance-carpet-weave {
+  position: absolute;
+  inset: 0;
+  opacity: 0.12;
+  background: repeating-linear-gradient(90deg, transparent 0 4px, rgb(255 255 255 / 18%) 4px 5px);
+}
+
+.entrance-carpet-light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    #fff9e9 0%,
+    #f5d898 38%,
+    rgb(245 216 152 / 0%) 84%
+  );
+  animation: entrance-carpet-to-light 5600ms ease-in-out both;
+}
+
+.entrance-doorway {
+  position: absolute;
+  z-index: 3;
+  top: var(--threshold-y);
+  left: 50%;
+  width: var(--door-width);
+  aspect-ratio: 376 / 455;
+  opacity: 0;
+  transform: translate(-50%, -93.62637363%) scale(0.28);
+  transform-origin: 50% 93.62637363%;
+  animation: entrance-door-approach 5600ms cubic-bezier(0.48, 0.02, 0.82, 0.3) both;
+  will-change: transform, opacity;
+}
+
+.entrance-doorway-glow {
+  position: absolute;
+  z-index: -1;
+  inset: 21% 25% 4%;
+  border-radius: 50% 50% 7% 7%;
+  background: radial-gradient(circle at 50% 38%, #fffef9 0%, #fff1c9 48%, #dfb868 100%);
+  box-shadow: 0 0 7rem rgb(255 229 176 / 52%);
+  animation: entrance-glow-breathe 5600ms ease-in both;
+}
+
+.entrance-door,
+.entrance-painter {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.entrance-painter-track {
+  position: absolute;
+  z-index: 4;
+  top: var(--painter-feet-y);
+  left: calc(50% + var(--door-width) * 0.1223404255);
+  width: calc(var(--door-width) * 0.25);
+  opacity: 0;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  animation: entrance-painter-walk 5600ms cubic-bezier(0.42, 0, 0.72, 1) both;
+  will-change: transform, opacity;
+}
+
+.entrance-painter-step {
+  transform-origin: 50% 100%;
+  animation: entrance-painter-step 440ms ease-in-out 500ms 8 alternate both;
+}
+
+.entrance-painter-shadow {
+  position: absolute;
+  right: 20%;
+  bottom: -2%;
+  left: 20%;
+  height: 7%;
+  border-radius: 50%;
+  opacity: 0.46;
+  background: rgb(15 6 5 / 76%);
+  filter: blur(3px);
+  animation: entrance-painter-shadow 440ms ease-in-out 500ms 8 alternate both;
+}
+
+.entrance-white-flash {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  opacity: 0;
+  background: #fffdf7;
+  animation: entrance-flash 5600ms ease-in both;
+}
+
+.entrance-skip {
+  position: absolute;
+  z-index: calc(var(--z-devtool) + 2);
+  right: max(1.25rem, env(safe-area-inset-right));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid rgb(255 250 242 / 48%);
+  padding: 0.6rem 0;
+  color: rgb(255 250 242 / 76%);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  transition:
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.entrance-skip:hover,
+.entrance-skip:focus-visible {
+  border-color: #fffaf2;
+  color: #fffaf2;
+}
+
+.entrance-skip:focus-visible {
+  outline: 2px solid #fffaf2;
+  outline-offset: 5px;
+}
+
+@keyframes entrance-carpet-unroll {
+  0% {
+    transform: translateX(-50%) scaleY(0);
+  }
+  100% {
+    transform: translateX(-50%) scaleY(1);
+  }
+}
+
+@keyframes entrance-carpet-to-light {
+  0%,
+  67.8% {
+    opacity: 0;
+  }
+  82.1%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes entrance-door-approach {
+  0%,
+  19.6% {
+    opacity: 0;
+    transform: translate(-50%, -93.62637363%) scale(0.28);
+  }
+  32% {
+    opacity: 0.34;
+  }
+  67.8% {
+    opacity: 1;
+    transform: translate(-50%, -93.62637363%) scale(1);
+  }
+  83.9%,
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -93.62637363%) scale(7);
+  }
+}
+
+@keyframes entrance-glow-breathe {
+  0%,
+  45% {
+    opacity: 0.52;
+  }
+  67.8% {
+    opacity: 0.92;
+  }
+  83.9%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes entrance-painter-walk {
+  0%,
+  8.9% {
+    opacity: 0;
+    transform: translate(-50%, -100%) translateX(calc(var(--door-width) * -0.1223404255))
+      translateY(calc(96dvh - var(--painter-feet-y))) scale(1.7);
+  }
+  12% {
+    opacity: 1;
+  }
+  67.8% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+  73%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -100%) translateY(-1rem) scale(0.96);
+  }
+}
+
+@keyframes entrance-painter-step {
+  0% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  100% {
+    transform: translateY(-0.38rem) rotate(1.2deg);
+  }
+}
+
+@keyframes entrance-painter-shadow {
+  0% {
+    opacity: 0.48;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0.26;
+    transform: scaleX(0.72);
+  }
+}
+
+@keyframes entrance-flash {
+  0%,
+  78.5% {
+    opacity: 0;
+  }
+  87.5%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes entrance-curtain-release {
+  0%,
+  87.5% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .entrance-curtain {
+    --door-width: min(clamp(15rem, 72vw, 20rem), 49.58dvh);
+  }
+  .entrance-carpet {
+    width: 112vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entrance-curtain,
+  .entrance-carpet,
+  .entrance-carpet-light,
+  .entrance-doorway,
+  .entrance-doorway-glow,
+  .entrance-painter-track,
+  .entrance-painter-step,
+  .entrance-painter-shadow,
+  .entrance-white-flash {
+    animation: none;
+  }
+}

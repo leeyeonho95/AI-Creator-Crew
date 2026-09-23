@@ -1,0 +1,44 @@
+/* 지면 색 — 「마」로 확정했다 (2026-09-21).
+ *
+ * 시안이 다섯이었다(회벽·야간·마·도판·살롱). 고르는 화면(`ThemeSwitch`)을
+ * 개발 빌드에만 띄워두고 돌려보다가 **마로 정했다.** 나머지 넷은 지웠다 —
+ * 남겨두면 「어느 게 진짜인가」를 매번 다시 묻게 된다.
+ *
+ * ⚠ **이 파일이 `tokens.css` 뒤에 온다**(`index.css` 의 import 순서).
+ *   그래서 여기 값이 이긴다. tokens.css 의 `:root` 는 이제 밑바탕이고,
+ *   화면에 실제로 나가는 색은 아래 값이다.
+ *
+ * 따뜻한 벽에 세이지 강조. 흰 바탕보다 그림이 덜 튀고 오래 봐도 덜 피곤하다.
+ */
+:root {
+  --color-bg: #f4f1e9;
+  --color-surface: #fffdf8;
+  --color-sunken: #e7e2d5;
+  --color-line: #ddd7c8;
+  --color-line-2: #c6bda9;
+
+  --color-ink: #2c2a23;
+  --color-ink-2: #63604f;
+  --color-mute: #8e8a76;
+
+  --color-accent: #4f6138; /* 세이지를 눌러 만든 것. 5.9:1 */
+  --color-accent-fg: #fbfaf4;
+  --color-accent-soft: #dfe5ce;
+
+  --color-ok: #4f6138;
+  --color-ok-bg: #e9eede;
+  --color-alert: #9d4b46;
+  --color-alert-bg: #f6e8e5;
+
+  --color-admin-bg: #26241d;
+  --color-admin-fg: #eceadf;
+
+  --color-tier-bronze: #a08a6a;
+  --color-tier-silver: #8b8878;
+  --color-tier-gold: #7b6b40;
+  --color-tier-platinum: #55603f;
+  --color-tier-diamond: #36421f;
+
+  --color-mat: #fffefa;
+  --color-molding: #3c4a2b;
+}

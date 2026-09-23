@@ -1,0 +1,146 @@
+package com.ssafy.aicc.config.security;
+
+import java.util.List;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.ssafy.aicc.common.trace.TraceIdFilter;
+import com.ssafy.aicc.identity.google.GoogleOAuthProperties;
+import com.ssafy.aicc.identity.kakao.KakaoOAuthProperties;
+import com.ssafy.aicc.identity.ssafy.SsafyOAuthProperties;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties({
+		CorsProperties.class,
+		CsrfProperties.class,
+		AuthCookieProperties.class,
+		LocalAuthProperties.class,
+		SsafyOAuthProperties.class,
+		GoogleOAuthProperties.class,
+		KakaoOAuthProperties.class
+})
+public class SecurityConfig {
+
+	@Bean
+	SecurityFilterChain securityFilterChain(
+			HttpSecurity http,
+			RestAuthenticationEntryPoint authenticationEntryPoint,
+			RestAccessDeniedHandler accessDeniedHandler,
+			JwtCookieAuthenticationFilter jwtCookieAuthenticationFilter,
+			CsrfProperties csrfProperties
+	) throws Exception {
+		CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		csrfTokenRepository.setCookieName(csrfProperties.cookieName());
+		csrfTokenRepository.setHeaderName("X-XSRF-TOKEN");
+		csrfTokenRepository.setCookieCustomizer(cookie -> cookie
+				.path(csrfProperties.cookiePath())
+				.secure(csrfProperties.secure())
+				.sameSite("Lax"));
+
+		http
+				.cors(Customizer.withDefaults())
+				.csrf(csrf -> csrf
+						.csrfTokenRepository(csrfTokenRepository)
+						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+				.sessionManagement(session -> session
+						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.requestCache(cache -> cache.disable())
+				.formLogin(form -> form.disable())
+				.httpBasic(basic -> basic.disable())
+				.logout(logout -> logout.disable())
+				.exceptionHandling(exceptions -> exceptions
+						.authenticationEntryPoint(authenticationEntryPoint)
+						.accessDeniedHandler(accessDeniedHandler))
+				.addFilterBefore(jwtCookieAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+				.authorizeHttpRequests(authorize -> authorize
+						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+						// 모두 @Profile("local") 컨트롤러다. 배포 스택은 prod 프로필로 뜨므로
+						// 서버에는 핸들러 자체가 없고 이 규칙에 걸릴 요청도 없다.
+						.requestMatchers("/dev/assets/**", "/dev/auth-test", "/dev/blockchain-test",
+								"/dev/play-test", "/dev/studio/**").permitAll()
+						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+						.requestMatchers("/internal/**").denyAll()
+						.requestMatchers("/api/admin/**").hasRole("ADMIN")
+						.requestMatchers("/api/auth/**").permitAll()
+						// /api/rankings/** 공개 목록보다 앞이어야 한다. 뒤에 두면 /me가 먼저 permitAll에
+						// 걸려 인증 주체가 null이 되고 500으로 새어 나간다.
+						.requestMatchers(HttpMethod.GET, "/api/rankings/me").authenticated()
+						// 같은 이유로 /api/users/* 공개보다 앞이다. 순서가 뒤집히면 /api/users/me 와
+						// 그 아래(프로필·설정·지갑·내 작품)가 통째로 비로그인에 열린다.
+						.requestMatchers("/api/users/me", "/api/users/me/**").authenticated()
+						.requestMatchers(HttpMethod.GET,
+								"/api/system/status",
+								"/api/styles",
+								"/api/tags/**",
+								"/api/topics/**",
+								"/api/works",
+								"/api/works/*",
+								"/api/works/*/download",
+								"/api/works/*/provenance",
+								"/api/works/*/rating",
+								"/api/rankings/**",
+								// 공개 프로필(SC-25). 발주자나 채용 담당이 링크로 받아 보는 자리라
+								// 로그인 없이 열린다. 본인이 공개를 꺼두면 서비스가 404 로 답한다.
+								"/api/users/*",
+								"/api/play/demo",
+								"/api/seasons/**"
+						).permitAll()
+						.requestMatchers("/api/**").authenticated()
+						.anyRequest().denyAll());
+
+		return http.build();
+	}
+
+	/**
+	 * 자체 가입(provider = LOCAL)의 비밀번호 해시.
+	 *
+	 * <p>{@code {bcrypt}} 처럼 알고리즘 접두어가 붙어 저장된다. 나중에 알고리즘을 바꿔도
+	 * 옛 해시를 그대로 검증할 수 있다 - {@code auth_identities.password_hash} 를
+	 * varchar(100) 으로 잡아둔 이유다(BCrypt 자체는 60자).
+	 *
+	 * <p>OAuth 로그인은 이 빈을 쓰지 않는다.
+	 */
+	@Bean
+	PasswordEncoder passwordEncoder() {
+		return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+	}
+
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+		CorsConfiguration configuration = new CorsConfiguration();
+		configuration.setAllowedOrigins(properties.allowedOrigins());
+		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+		configuration.setAllowedHeaders(List.of(
+				HttpHeaders.ACCEPT,
+				HttpHeaders.CONTENT_TYPE,
+				"X-XSRF-TOKEN",
+				TraceIdFilter.TRACE_ID_HEADER
+		));
+		configuration.setExposedHeaders(List.of(
+				TraceIdFilter.TRACE_ID_HEADER,
+				HttpHeaders.LOCATION,
+				HttpHeaders.RETRY_AFTER
+		));
+		configuration.setAllowCredentials(true);
+		configuration.setMaxAge(3600L);
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/**", configuration);
+		return source;
+	}
+}

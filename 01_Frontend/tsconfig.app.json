@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* 경로 별칭. vite.config.ts 의 resolve.alias 와 짝이다. 한쪽만 바꾸면 깨진다.
+     * baseUrl 은 TS 6 에서 폐기됐다. paths 는 이 파일 위치 기준으로 해석된다. */
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
+    /* 검사 — strict 는 끄지 않는다. CLAUDE.md 가 any 를 금지한다 */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"],
+
+  /* 프로덕션 빌드(npm run build = tsc -b && vite build)는 테스트를 타입 검사하지 않는다.
+   *
+   * merkle.crosscheck.test.ts 가 03_Chain 의 픽스처를 상대경로로 직접 가져오는데,
+   *   import vectorJson from '../../../../03_Chain/listener/test/fixtures/merkle-vector.json'
+   * 프론트 도커 이미지의 빌드 컨텍스트는 01_Frontend 하나뿐이라 그 경로가 존재하지 않는다.
+   * 그래서 tsc 가 TS2307 로 죽고 이미지 빌드 전체가 실패했다.
+   *
+   * vite build 는 테스트를 번들에 넣지 않으므로 산출물에는 영향이 없다.
+   * 테스트 검증은 파이프라인의 Test 단계가 담당한다 — 거기서는 저장소 전체를
+   * 마운트하므로 03_Chain 경로가 해석된다 (06_Infra/scripts/test.sh 의 run_in 참조). */
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

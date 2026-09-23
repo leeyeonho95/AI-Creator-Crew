@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>A302 API 적재 점검</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1d21; --muted: #5c6470; --line: #d9dee5;
+    --card: #f7f9fc; --accent: #1f6feb; --ok: #1a7f37; --err: #b62324; --warn: #9a6700;
+    --code: #eef2f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --fg: #e6e9ef; --muted: #98a2b3; --line: #2a303a;
+      --card: #171c23; --accent: #4c8dff; --ok: #3fb950; --err: #f85149; --warn: #d29922;
+      --code: #11151a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.6 ui-sans-serif, system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .n {
+    width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: 12px; display: grid; place-items: center; flex: none;
+  }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  section {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px; margin-bottom: 14px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .row:last-child { margin-bottom: 0; }
+  button {
+    font: inherit; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--accent);
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button.sec { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  input, select {
+    font: inherit; padding: 6px 9px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  }
+  input[type=text] { min-width: 150px; }
+  label { color: var(--muted); font-size: 13px; }
+  .env {
+    display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px;
+    font-size: 13px; margin-bottom: 20px; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 10px;
+  }
+  .env dt { color: var(--muted); }
+  .env dd { margin: 0; font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+  .verdict { margin-top: 10px; padding: 9px 12px; border-radius: 7px; font-size: 13px; display: none; }
+  .verdict.show { display: block; }
+  .verdict.ok  { background: color-mix(in srgb, var(--ok) 14%, transparent);  border: 1px solid var(--ok); }
+  .verdict.err { background: color-mix(in srgb, var(--err) 14%, transparent); border: 1px solid var(--err); }
+  .verdict.warn{ background: color-mix(in srgb, var(--warn) 16%, transparent);border: 1px solid var(--warn); }
+  .verdict b { display: block; margin-bottom: 2px; }
+  pre {
+    background: var(--code); border: 1px solid var(--line); border-radius: 7px;
+    padding: 10px; overflow: auto; max-height: 260px; margin: 8px 0 0;
+    font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all;
+  }
+  #log { max-height: 420px; }
+  .s-ok { color: var(--ok); } .s-err { color: var(--err); } .s-muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  img.preview { max-width: 180px; border-radius: 7px; border: 1px solid var(--line); margin-top: 8px; display: none; }
+  .bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>A302 API 적재 점검</h1>
+  <p class="lead">버튼을 누르면 실제 API를 호출하고, 바로 뒤이어 조회 API로 <strong>DB에 남았는지</strong>를 다시 확인합니다.</p>
+
+  <dl class="env">
+    <dt>페이지</dt>      <dd id="e-origin">-</dd>
+    <dt>API base</dt>    <dd id="e-api">-</dd>
+    <dt>CSRF 쿠키</dt>   <dd id="e-csrf">-</dd>
+    <dt>로그인</dt>      <dd id="e-auth">-</dd>
+  </dl>
+
+  <section>
+    <h2><span class="n">1</span> 연결 확인 <span class="s-muted" style="font-weight:400">로그인 불필요</span></h2>
+    <div class="row">
+      <button data-act="status">시스템 상태</button>
+      <button data-act="styles" class="sec">스타일 목록</button>
+      <button data-act="works" class="sec">작품 목록</button>
+      <button data-act="rankings" class="sec">랭킹</button>
+    </div>
+    <div class="verdict" id="v-1"></div>
+    <pre id="o-1" hidden></pre>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span> 로그인</h2>
+    <p class="hint">
+      배포 환경에는 로컬 전용 로그인(<code>/api/auth/local/login</code>)이 없습니다.
+      <code>@Profile("local")</code>이라 실제 OAuth만 가능합니다. 로그인하면 이 페이지로 돌아옵니다.
+    </p>
+    <div class="row">
+      <button data-act="login-ssafy">SSAFY 로그인</button>
+      <button data-act="login-google" class="sec">Google</button>
+      <button data-act="login-kakao" class="sec">Kakao</button>
+      <button data-act="me" class="sec">내 정보 조회</button>
+      <button data-act="logout" class="sec">로그아웃</button>
+    </div>
+    <div class="verdict" id="v-2"></div>
+    <pre id="o-2" hidden></pre>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span> 사용자 쓰기 <span class="s-muted" style="font-weight:400">users 테이블</span></h2>
+    <div class="row">
+      <label>닉네임</label>
+      <input type="text" id="in-nickname" placeholder="2~12자" maxlength="12">
+      <button data-act="nickname">PATCH /api/users/me</button>
+    </div>
+    <div class="row">
+      <label>지갑</label>
+      <input type="text" id="in-wallet" placeholder="0x + 40자리 hex" size="46">
+      <button data-act="wallet-gen" class="sec">임의 주소</button>
+      <button data-act="wallet">PATCH /me/wallet</button>
+    </div>
+    <div class="verdict" id="v-3"></div>
+    <pre id="o-3" hidden></pre>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span> 작품 업로드 <span class="s-muted" style="font-weight:400">artworks 테이블 + MinIO</span></h2>
+    <p class="hint">3단계입니다. 등록 준비 → 브라우저가 MinIO로 직접 PUT → 완료 처리. 파일 바이트는 백엔드를 거치지 않습니다.</p>
+    <div class="row">
+      <label>제목</label>
+      <input type="text" id="in-title" value="적재 점검용 작품">
+      <label>스타일</label>
+      <select id="in-style"><option value="">스타일 목록을 먼저 불러오세요</option></select>
+    </div>
+    <div class="row">
+      <label>이미지</label>
+      <input type="file" id="in-file" accept="image/png,image/jpeg,image/webp">
+      <button data-act="gen-image" class="sec">샘플 생성 (1024²)</button>
+    </div>
+    <div class="row">
+      <button data-act="upload">전체 실행</button>
+      <span class="s-muted" id="up-step"></span>
+    </div>
+    <img class="preview" id="preview" alt="">
+    <div class="verdict" id="v-4"></div>
+    <pre id="o-4" hidden></pre>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span> 투표 <span class="s-muted" style="font-weight:400">play_sessions · votes 테이블</span></h2>
+    <p class="hint">스타일당 작품이 최소 8개 있어야 세션이 시작됩니다. 부족하면 몇 개 모자란지 서버가 알려줍니다.</p>
+    <div class="row">
+      <label>스타일</label>
+      <select id="in-play-style"><option value="">스타일 목록을 먼저 불러오세요</option></select>
+      <label>모드</label>
+      <select id="in-mode">
+        <option>RECOMMENDED</option><option>RECENT</option><option>TOP</option>
+      </select>
+      <label>쌍 수</label>
+      <select id="in-pairs"><option value="10">10</option><option value="20">20</option></select>
+    </div>
+    <div class="row">
+      <button data-act="availability" class="sec">투표 가능 여부</button>
+      <button data-act="vote">세션 시작 → 1표 제출</button>
+    </div>
+    <div class="verdict" id="v-5"></div>
+    <pre id="o-5" hidden></pre>
+  </section>
+
+  <section>
+    <div class="bar">
+      <h2 style="margin:0"><span class="n">≡</span> 요청 로그</h2>
+      <button class="sec" data-act="clear-log">비우기</button>
+    </div>
+    <pre id="log">대기 중.</pre>
+  </section>
+
+</div>
+
+<script>
+'use strict';
+
+// 이 페이지는 /dev/test/ 로 서빙되고 백엔드는 /dev/api/ 로 붙는다.
+// 경로에서 유도하므로 dev·prod 어디에 올려도 같은 파일이 동작한다.
+const BASE = location.pathname.replace(/\/test\/?$/, '');   // "/dev"  또는  ""
+const API  = BASE + '/api';
+
+// CSRF 쿠키 이름이 환경마다 다르다. dev 는 docker-compose.dev.yml 이
+// CSRF_COOKIE_NAME 을 AICC_DEV_XSRF_TOKEN 으로 덮어쓴다.
+const CSRF_NAMES = ['AICC_DEV_XSRF_TOKEN', 'AICC_XSRF_TOKEN', 'XSRF-TOKEN'];
+
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+
+function cookie(name) {
+  return document.cookie.split('; ')
+    .map((c) => c.split('='))
+    .filter(([k]) => k === name)
+    .map(([, v]) => decodeURIComponent(v))[0];
+}
+function csrf() {
+  for (const n of CSRF_NAMES) { const v = cookie(n); if (v) return { name: n, value: v }; }
+  return null;
+}
+
+function log(line, cls) {
+  if (logEl.textContent === '대기 중.') logEl.textContent = '';
+  const t = new Date().toTimeString().slice(0, 8);
+  const span = document.createElement('span');
+  if (cls) span.className = cls;
+  span.textContent = `[${t}] ${line}\n`;
+  logEl.appendChild(span);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function show(n, data) {
+  const pre = $('o-' + n);
+  pre.hidden = false;
+  pre.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+}
+function verdict(n, kind, title, detail) {
+  const el = $('v-' + n);
+  el.className = 'verdict show ' + kind;
+  el.innerHTML = '';
+  const b = document.createElement('b');
+  b.textContent = title;
+  el.appendChild(b);
+  if (detail) el.appendChild(document.createTextNode(detail));
+}
+
+/**
+ * API 호출 한 곳. 모든 요청이 여기를 지나므로 로그가 빠짐없이 남는다.
+ *
+ * - credentials: 'include'  JWT 가 HttpOnly 쿠키라 반드시 필요하다
+ * - 상태 변경이면 X-XSRF-TOKEN 을 붙인다
+ * - 204 와 비 JSON 응답을 구분해서 다룬다
+ */
+async function call(method, path, body) {
+  const url = API + path;
+  const headers = {};
+  const init = { method, credentials: 'include', headers };
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    const t = csrf();
+    if (t) headers['X-XSRF-TOKEN'] = t.value;
+    else log(`  ! CSRF 쿠키가 없다. GET 을 한 번 보낸 뒤 다시 시도할 것`, 's-err');
+  }
+
+  let res;
+  try {
+    res = await fetch(url, init);
+  } catch (e) {
+    log(`${method} ${path} → 네트워크 실패: ${e.message}`, 's-err');
+    throw e;
+  }
+
+  const trace = res.headers.get('X-Trace-Id');
+  const cls = res.ok ? 's-ok' : 's-err';
+  log(`${method} ${path} → ${res.status}${trace ? '  trace=' + trace : ''}`, cls);
+
+  if (res.status === 204) return { res, data: null };
+
+  const text = await res.text();
+  let parsed = text;
+  try { parsed = JSON.parse(text); } catch { /* 비 JSON 은 원문 그대로 둔다 */ }
+
+  if (!res.ok) {
+    const code = parsed && parsed.code ? parsed.code : res.status;
+    const msg = parsed && parsed.message ? parsed.message : '';
+    log(`  ↳ ${code} ${msg}`, 's-err');
+  }
+  return { res, data: parsed };
+}
+
+/** 성공 응답은 {data: ...} 로 감싸여 온다. */
+const unwrap = (d) => (d && typeof d === 'object' && 'data' in d ? d.data : d);
+
+function refreshEnv() {
+  $('e-origin').textContent = location.origin + location.pathname;
+  $('e-api').textContent = API;
+  const t = csrf();
+  $('e-csrf').innerHTML = t
+    ? `<span class="s-ok">${t.name}</span>`
+    : '<span class="s-err">없음 — GET 을 한 번 호출하면 발급됩니다</span>';
+}
+
+async function refreshAuth() {
+  const { res, data } = await call('GET', '/users/me');
+  if (res.ok) {
+    const u = unwrap(data);
+    $('e-auth').innerHTML = `<span class="s-ok">${u.nickname}</span> (id=${u.userId ?? u.id ?? '?'}, role=${u.role})`;
+    return u;
+  }
+  $('e-auth').innerHTML = '<span class="s-muted">비로그인</span>';
+  return null;
+}
+
+// ─────────────────────────────────────────────── 1. 연결 확인
+
+async function actStatus() {
+  const { res, data } = await call('GET', '/system/status');
+  show(1, data);
+  refreshEnv();
+  if (res.ok) verdict(1, 'ok', '백엔드 응답 정상', 'nginx → backend 경로가 살아 있습니다.');
+  else verdict(1, 'err', `실패 (${res.status})`, '백엔드 컨테이너와 nginx 라우팅을 확인하세요.');
+}
+
+let STYLES = [];
+async function actStyles() {
+  const { res, data } = await call('GET', '/styles');
+  show(1, data);
+  if (!res.ok) { verdict(1, 'err', '스타일 조회 실패', ''); return; }
+  STYLES = unwrap(data) || [];
+  for (const id of ['in-style', 'in-play-style']) {
+    const sel = $(id);
+    sel.innerHTML = '';
+    if (!STYLES.length) { sel.innerHTML = '<option value="">(없음)</option>'; continue; }
+    for (const s of STYLES) {
+      const o = document.createElement('option');
+      o.value = s.id ?? s.styleId ?? s.tagId;
+      o.textContent = `${o.value} · ${s.name ?? s.displayName ?? '?'}`;
+      sel.appendChild(o);
+    }
+  }
+  if (STYLES.length) verdict(1, 'ok', `스타일 ${STYLES.length}건`, 'tags 테이블이 채워져 있습니다. 아래 선택 목록에 반영했습니다.');
+  else verdict(1, 'warn', '스타일이 0건', 'tags 테이블이 비어 있습니다. 업로드와 투표는 스타일이 있어야 동작합니다.');
+}
+
+async function actWorks() {
+  const { res, data } = await call('GET', '/works?size=5');
+  show(1, data);
+  if (!res.ok) { verdict(1, 'err', '작품 조회 실패', ''); return; }
+  const page = unwrap(data) || {};
+  const n = (page.items || []).length;
+  if (n) verdict(1, 'ok', `작품 ${n}건 조회`, `total=${page.total ?? '?'} · artworks 테이블에 데이터가 있습니다.`);
+  else verdict(1, 'warn', '작품이 0건', '아직 등록된 작품이 없습니다. 4번으로 하나 올려보세요.');
+}
+
+async function actRankings() {
+  const { res, data } = await call('GET', '/rankings/works');
+  show(1, data);
+  verdict(1, res.ok ? 'ok' : 'err', res.ok ? '랭킹 조회 정상' : '랭킹 조회 실패', '');
+}
+
+// ─────────────────────────────────────────────── 2. 로그인
+
+function login(provider) {
+  // OAuth 는 fetch 가 아니라 브라우저 이동이다. 돌아올 주소는 서버 .env 의
+  // PUBLIC_BASE_URL 로 정해지므로 이 페이지가 아닐 수 있다. 그때는 수동으로 돌아오면 된다.
+  log(`OAuth 이동 → ${API}/auth/${provider}/login`, 's-muted');
+  location.href = `${API}/auth/${provider}/login`;
+}
+
+async function actMe() {
+  const u = await refreshAuth();
+  show(2, u || '(비로그인)');
+  if (u) {
+    verdict(2, 'ok', `로그인됨 — ${u.nickname}`, `walletAddress=${u.walletAddress ?? 'null'}`);
+    if (!$('in-nickname').value) $('in-nickname').value = u.nickname;
+  } else {
+    verdict(2, 'warn', '비로그인 상태', '3·4·5번은 로그인해야 동작합니다.');
+  }
+}
+
+async function actLogout() {
+  const { res } = await call('POST', '/auth/logout');
+  await refreshAuth();
+  verdict(2, res.ok ? 'ok' : 'err', res.ok ? '로그아웃됨' : '로그아웃 실패', '');
+}
+
+// ─────────────────────────────────────────────── 3. 사용자 쓰기
+
+async function actNickname() {
+  const nickname = $('in-nickname').value.trim();
+  if (nickname.length < 2 || nickname.length > 12) {
+    verdict(3, 'err', '닉네임은 2~12자', '서버로 보내기 전에 막았습니다.'); return;
+  }
+  const w = await call('PATCH', '/users/me', { nickname });
+  if (!w.res.ok) {
+    show(3, w.data);
+    verdict(3, 'err', `쓰기 실패 (${w.res.status})`, w.data && w.data.message ? w.data.message : '');
+    return;
+  }
+  // 적재 확인 — 쓰기 응답을 믿지 않고 다시 읽는다
+  const r = await call('GET', '/users/me');
+  const after = unwrap(r.data);
+  show(3, { 쓰기응답: unwrap(w.data), 다시조회: after });
+  if (after && after.nickname === nickname) {
+    verdict(3, 'ok', 'DB 적재 확인', `users 테이블의 nickname 이 "${nickname}" 로 반영됐습니다. pgAdmin 에서 users 를 조회하면 같은 값이 보입니다.`);
+  } else {
+    verdict(3, 'err', '적재 안 됨', '쓰기는 성공했는데 다시 읽은 값이 다릅니다.');
+  }
+  await refreshAuth();
+}
+
+function randomWallet() {
+  const b = new Uint8Array(20);
+  crypto.getRandomValues(b);
+  return '0x' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function actWallet() {
+  const walletAddress = $('in-wallet').value.trim();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(walletAddress)) {
+    verdict(3, 'err', '지갑 주소 형식이 아님', '0x + 40자리 hex 여야 합니다.'); return;
+  }
+  const w = await call('PATCH', '/users/me/wallet', { walletAddress });
+  if (!w.res.ok) {
+    show(3, w.data);
+    const code = w.data && w.data.code;
+    let hint = '';
+    if (code === 'WALLET_MISMATCH') hint = '이 계정에 이미 다른 주소가 연결돼 있습니다.';
+    if (code === 'WALLET_ALREADY_LINKED') hint = '다른 계정이 그 주소를 쓰고 있습니다.';
+    verdict(3, 'err', `쓰기 실패 (${w.res.status})`, hint || (w.data && w.data.message) || '');
+    return;
+  }
+  const r = await call('GET', '/users/me');
+  const after = unwrap(r.data);
+  show(3, { 쓰기응답: '204 No Content', 다시조회: after });
+  if (after && (after.walletAddress || '').toLowerCase() === walletAddress.toLowerCase()) {
+    verdict(3, 'ok', 'DB 적재 확인', 'users.wallet_address 에 반영됐습니다.');
+  } else {
+    verdict(3, 'err', '적재 안 됨', `다시 읽은 값이 ${after && after.walletAddress} 입니다.`);
+  }
+}
+
+// ─────────────────────────────────────────────── 4. 작품 업로드
+
+let PICKED = null;
+
+function setPicked(file) {
+  PICKED = file;
+  const img = $('preview');
+  img.src = URL.createObjectURL(file);
+  img.style.display = 'block';
+  log(`파일 준비 — ${file.name} ${file.type} ${(file.size / 1024).toFixed(0)}KB`, 's-muted');
+}
+
+/** 짧은 변 1024px 이상이라는 서버 조건을 만족하는 PNG 를 즉석에서 만든다. */
+function generateImage() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 1024;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 1024, 1024);
+  grad.addColorStop(0, `hsl(${Math.random() * 360 | 0} 70% 55%)`);
+  grad.addColorStop(1, `hsl(${Math.random() * 360 | 0} 70% 35%)`);
+  g.fillStyle = grad; g.fillRect(0, 0, 1024, 1024);
+  g.fillStyle = 'rgba(255,255,255,.85)';
+  g.font = 'bold 56px sans-serif'; g.textAlign = 'center';
+  g.fillText('A302 TEST', 512, 500);
+  g.font = '32px monospace';
+  g.fillText(new Date().toISOString(), 512, 560);
+  return new Promise((resolve) => c.toBlob((blob) => {
+    resolve(new File([blob], `a302-test-${Date.now()}.png`, { type: 'image/png' }));
+  }, 'image/png'));
+}
+
+async function actUpload() {
+  if (!PICKED) { verdict(4, 'err', '이미지가 없습니다', '파일을 고르거나 "샘플 생성"을 누르세요.'); return; }
+  const styleId = $('in-style').value;
+  if (!styleId) { verdict(4, 'err', '스타일이 없습니다', '1번에서 스타일 목록을 먼저 불러오세요.'); return; }
+
+  const step = $('up-step');
+  const out = {};
+
+  // 1단계 — 등록 준비. 여기서 artworks 행이 UPLOAD_PENDING 으로 생긴다
+  step.textContent = '1/3 등록 준비';
+  const prep = await call('POST', '/works', {
+    title: $('in-title').value.trim() || '적재 점검용 작품',
+    description: '04_Test 페이지가 만든 점검용 작품입니다.',
+    prompt: 'a302 deployment smoke test',
+    model: 'manual-test',
+    promptVisibility: 'PUBLIC',
+    primaryStyleId: Number(styleId),
+    subStyleIds: [],
+    hashtags: [],
+    file: { filename: PICKED.name, contentType: PICKED.type, sizeBytes: PICKED.size }
+  });
+  out['1_등록준비'] = unwrap(prep.data);
+  if (!prep.res.ok) {
+    step.textContent = '';
+    show(4, out);
+    verdict(4, 'err', `1단계 실패 (${prep.res.status})`, (prep.data && prep.data.message) || '');
+    return;
+  }
+
+  const prepared = unwrap(prep.data);
+  const workId = prepared.workId;
+  const up = prepared.upload || {};
+
+  // 2단계 — 브라우저가 MinIO 로 직접 PUT. 백엔드를 거치지 않는다
+  step.textContent = '2/3 MinIO 업로드';
+  log(`PUT ${up.url ? up.url.split('?')[0] : '(url 없음)'} (presigned)`, 's-muted');
+  let putRes;
+  try {
+    putRes = await fetch(up.url, {
+      method: up.method || 'PUT',
+      headers: up.requiredHeaders || {},
+      body: PICKED,
+      credentials: 'omit'
+    });
+  } catch (e) {
+    step.textContent = '';
+    show(4, out);
+    verdict(4, 'err', '2단계 실패 — MinIO 에 닿지 못함',
+      'presigned URL 의 호스트가 브라우저에서 접근 가능한지 확인하세요. '
+      + 'MINIO_PUBLIC_ENDPOINT 가 http://minio:9000 이면 이 오류가 납니다.');
+    return;
+  }
+  log(`  ↳ ${putRes.status}`, putRes.ok ? 's-ok' : 's-err');
+  if (!putRes.ok) {
+    out['2_업로드'] = `${putRes.status} ${await putRes.text()}`;
+    step.textContent = '';
+    show(4, out);
+    const hint = putRes.status === 403
+      ? '서명 불일치입니다. nginx 가 경로나 Host 를 고쳐 쓰고 있지 않은지 확인하세요.'
+      : '';
+    verdict(4, 'err', `2단계 실패 (${putRes.status})`, hint);
+    return;
+  }
+  out['2_업로드'] = `${putRes.status} OK`;
+
+  // 3단계 — 백엔드가 객체를 검증하고 ACTIVE 로 전환
+  step.textContent = '3/3 완료 처리';
+  const done = await call('POST', `/works/${workId}/upload-complete`);
+  out['3_완료'] = unwrap(done.data);
+  if (!done.res.ok) {
+    step.textContent = '';
+    show(4, out);
+    verdict(4, 'err', `3단계 실패 (${done.res.status})`, (done.data && done.data.message) || '');
+    return;
+  }
+
+  // 적재 확인 — 공개 조회로 다시 읽는다
+  const check = await call('GET', `/works/${workId}`);
+  out['4_다시조회'] = unwrap(check.data);
+  step.textContent = '';
+  show(4, out);
+
+  const after = unwrap(check.data);
+  if (check.res.ok && after) {
+    verdict(4, 'ok', `DB 적재 확인 — workId=${workId}`,
+      `artworks 행이 ACTIVE 로 남았고 MinIO 에 객체가 올라갔습니다. `
+      + `pgAdmin 에서 SELECT * FROM artworks WHERE id = ${workId} 로 같은 값을 볼 수 있습니다.`);
+  } else {
+    verdict(4, 'err', '적재 확인 실패', '완료 처리는 됐는데 조회가 되지 않습니다.');
+  }
+}
+
+// ─────────────────────────────────────────────── 5. 투표
+
+async function actAvailability() {
+  const { res, data } = await call('GET', '/play/availability');
+  show(5, data);
+  if (!res.ok) { verdict(5, 'err', `조회 실패 (${res.status})`, res.status === 401 ? '로그인이 필요합니다.' : ''); return; }
+  const list = unwrap(data) || [];
+  const ready = list.filter((x) => x.available || x.playable);
+  if (ready.length) verdict(5, 'ok', `투표 가능한 스타일 ${ready.length}개`, '아래 "세션 시작"을 눌러보세요.');
+  else verdict(5, 'warn', '투표 가능한 스타일이 없습니다', '스타일당 작품이 8개 이상 있어야 합니다. 4번으로 채우세요.');
+}
+
+async function actVote() {
+  const styleId = $('in-play-style').value;
+  if (!styleId) { verdict(5, 'err', '스타일이 없습니다', '1번에서 스타일 목록을 먼저 불러오세요.'); return; }
+  const out = {};
+
+  // 세션 시작 — play_sessions 는 첫 pick 에서 만들어진다(설계상 지연 생성)
+  const start = await call('POST', '/play/start', {
+    styleId: String(styleId),
+    mode: $('in-mode').value,
+    targetPairs: Number($('in-pairs').value)
+  });
+  out['1_세션시작'] = unwrap(start.data);
+  if (!start.res.ok) {
+    show(5, out);
+    const d = start.data || {};
+    let hint = d.message || '';
+    if (d.details && d.details.missing != null) hint = `작품이 ${d.details.missing}개 더 필요합니다.`;
+    verdict(5, 'err', `세션 시작 실패 (${start.res.status})`, hint);
+    return;
+  }
+  const sessionId = unwrap(start.data).sessionId;
+
+  // 비교 쌍 받기
+  const next = await call('GET', `/play/${sessionId}/next?count=1`);
+  out['2_다음쌍'] = unwrap(next.data);
+  const pairs = (unwrap(next.data) || {}).pairs || [];
+  if (!next.res.ok || !pairs.length) {
+    show(5, out);
+    verdict(5, 'err', '비교 쌍을 받지 못했습니다', '');
+    return;
+  }
+
+  // 한 표 제출 — 여기서 votes 행이 생긴다
+  const pair = pairs[0];
+  const winner = (pair.a && (pair.a.workId ?? pair.a.id)) ?? pair.aId;
+  const pick = await call('POST', `/play/${sessionId}/pick`, {
+    pairId: pair.pairId ?? pair.id,
+    winnerId: String(winner),
+    elapsedMs: 1200
+  });
+  out['3_투표'] = unwrap(pick.data);
+  if (!pick.res.ok) {
+    show(5, out);
+    verdict(5, 'err', `투표 실패 (${pick.res.status})`, (pick.data && pick.data.message) || '');
+    return;
+  }
+
+  // 적재 확인 — 오늘 현황을 다시 읽는다
+  const today = await call('GET', '/play/today');
+  out['4_오늘현황'] = unwrap(today.data);
+  show(5, out);
+
+  const done = (unwrap(pick.data) || {}).donePairs;
+  verdict(5, 'ok', `DB 적재 확인 — sessionId=${sessionId}`,
+    `votes 에 1건 기록됐습니다 (donePairs=${done}). `
+    + `pgAdmin 에서 SELECT * FROM votes ORDER BY id DESC LIMIT 5 로 확인할 수 있습니다.`);
+}
+
+// ─────────────────────────────────────────────── 배선
+
+const ACTIONS = {
+  status: actStatus, styles: actStyles, works: actWorks, rankings: actRankings,
+  'login-ssafy': () => login('ssafy'),
+  'login-google': () => login('google'),
+  'login-kakao': () => login('kakao'),
+  me: actMe, logout: actLogout,
+  nickname: actNickname, wallet: actWallet,
+  'wallet-gen': () => { $('in-wallet').value = randomWallet(); },
+  'gen-image': async () => { setPicked(await generateImage()); },
+  upload: actUpload,
+  availability: actAvailability, vote: actVote,
+  'clear-log': () => { logEl.textContent = '대기 중.'; }
+};
+
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const fn = ACTIONS[btn.dataset.act];
+  if (!fn) return;
+  btn.disabled = true;
+  try { await fn(); }
+  catch (err) { log(`예외: ${err.message}`, 's-err'); }
+  finally { btn.disabled = false; refreshEnv(); }
+});
+
+$('in-file').addEventListener('change', (e) => {
+  if (e.target.files[0]) setPicked(e.target.files[0]);
+});
+
+// OAuth 복귀 처리 — ?result=success&provider=... 를 읽고 주소창을 정리한다
+(function handleOAuthReturn() {
+  const q = new URLSearchParams(location.search);
+  const result = q.get('result');
+  if (!result) return;
+  log(`OAuth 복귀 — result=${result} provider=${q.get('provider') || '?'}`,
+      result === 'success' ? 's-ok' : 's-err');
+  if (result === 'failure') log(`  ↳ reason=${q.get('reason') || '?'}`, 's-err');
+  history.replaceState(null, '', location.pathname);
+})();
+
+refreshEnv();
+actStatus().then(actStyles).then(actMe).catch(() => {});
+</script>
+</body>
+</html>

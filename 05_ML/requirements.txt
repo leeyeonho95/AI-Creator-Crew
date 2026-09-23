@@ -1,0 +1,20 @@
+# -*- coding: utf-8 -*-
+# pip 는 이 파일을 로케일 인코딩(윈도우 cp949)으로 읽는다. 위 선언이 없으면
+# 한글 주석에서 UnicodeDecodeError 로 설치가 아예 안 된다.
+# AI 서버 — **가벼운 쪽만.**
+#
+# 모델(torch·transformers)은 requirements-model.txt 로 뺐다.
+# CI 테스트가 이 파일만 설치하므로, 여기 torch 를 두면 **테스트마다 200MB 를 받는다.**
+# 테스트는 MODEL_BACKEND=mock 으로 도는데 모델이 필요 없다.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+httpx==0.28.1
+pillow==11.1.0
+
+# 테스트. 여기 두는 이유 — 리뷰어가 `pip install -r requirements.txt` 뒤에
+# 바로 `pytest` 를 칠 수 있어야 한다. 별 파일로 빼면 그 한 줄을 빠뜨린다.
+# 무겁지 않고(수 MB) CI 도 이 파일만 설치한다.
+# 범위로 둔 이유 - 검증은 9.1.1 로 했고, 8.x 에서도 쓰는 기능만 쓴다.
+# 안 돌려본 버전을 정확히 박아두면 그게 거짓말이 된다.
+pytest>=8.0

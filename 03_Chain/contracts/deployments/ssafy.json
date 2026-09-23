@@ -1,0 +1,61 @@
+{
+  "network": "ssafy",
+  "chainId": 31221,
+  "deployedAt": "2026-09-14T00:44:05.557Z",
+  "deployer": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+  "deployBlocks": {
+    "SeasonRegistry": 11235380,
+    "CrewToken": 11242760,
+    "PaidUnlock": 11242761,
+    "WorkRegistry": 11242776,
+    "MentoringEscrow": 11267367
+  },
+  "deployBlocksNote": "eth_getLogs 의 fromBlock 으로 쓴다. 0 부터 긁으면 싸피 체인이 1100만 블록이라 35초가 걸려 브라우저에서 못 쓴다 — 배포 블록부터면 0.4초다(2026-09-17 실측). 너무 크게 잡으면 에러 없이 앞쪽 시즌이 빠지므로 추측하지 말 것. 재배포하면 이 값도 같이 고친다. deployedAt 은 마지막 배포 실행 시각이라 이 블록들과 맞지 않는다.",
+  "contracts": {
+    "SeasonRegistry": "0x2364449C3B15644e1196e63e6D563999fD077104",
+    "CrewToken": "0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e",
+    "PaidUnlock": "0xf900e5BCA291637c31CC9D28C8AA93ff4de4fc61",
+    "WorkRegistry": "0xDFad8934269Db69f2736cf3eD9993bE723BB71E1",
+    "MentoringEscrow": "0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b"
+  },
+  "txHashes": {
+    "deploySeasonRegistry": "0xd6d4206407a31ee1b016b1422a833a8980d16f55e4551ddcd9651f4789cc36c5",
+    "crewTokenDeploy": "0x211d647c77a8553a103bed510dd65de44789e1c3ca8f6ccc0a0a5cf8806312c3",
+    "paidUnlockDeploy": "0x79ba31621586eb3f9cdc3e4fb9db0f34532dda4a118b9c2e9b58d560b0a9f1f8",
+    "deployWorkRegistry": "0x65c73f1724a031ed8d194dada04665220bb45276dc09ae25b0dd95ec15cddc83",
+    "mentoringEscrowDeploy": "0xc221d48b64e33da06e28656143a544ce167f529b22f96d0fca8f942a14b5e5a3"
+  },
+  "constructorArgs": {
+    "CrewToken": [
+      "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+      "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+      "10000000000000000000000000"
+    ],
+    "PaidUnlock": [
+      "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+      "0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e"
+    ],
+    "WorkRegistry": {
+      "admin": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+      "oracle": "0x9ffC18d0557db038d54BF9858675CA76Ba934796"
+    },
+    "MentoringEscrow": [
+      "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+      "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+      "0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e"
+    ]
+  },
+  "roles": {
+    "admin": "0x9ffC18d0557db038d54BF9858675CA76Ba934796",
+    "relayer": "0x03A8cB3Fe15B48F5f8A9d21077144F0B215E3cBd",
+    "note": "2026-09-22 배포자의 운영 권한 4종(sealer·rewardMinter·oracle x2)을 회수했다. 배포자는 admin 만, relayer 는 운영 권한 4종만 보유한다. 되돌릴 때는 배포자 admin 으로 grant-relayer-roles.js 를 실행한다. 컨트랙트별 권한 표는 03_Chain/docs/컨트랙트_구조.md 2장.",
+    "grantedAt": "2026-09-16",
+    "deployerOperationsRevokedAt": "2026-09-22",
+    "deployerOperationsRevokeTxHashes": {
+      "SeasonRegistry.SEALER_ROLE": "0x6d3a04ed492921ab1e6be7dfab6f7c624f21f143d8d10d8f76fedddb89598fe8",
+      "CrewToken.REWARD_MINTER_ROLE": "0xf61d8cfb1f4d563be6abd91db6c81107a5dc2eff4e8548fedbd7024da3d9c56e",
+      "WorkRegistry.ORACLE_ROLE": "0x7cf04e9fcb936c899e77cee1254bea5cd8b45c645597b6fa97afda7b210aa8a0",
+      "MentoringEscrow.ORACLE_ROLE": "0x7223e13081efc5fe1e4af0f0fcf1c68af2fb56b95a234a60b560401711d25721"
+    }
+  }
+}

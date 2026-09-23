@@ -1,0 +1,11 @@
+# -*- coding: utf-8 -*-
+# pip 는 이 파일을 로케일 인코딩(윈도우 cp949)으로 읽는다. 위 선언이 없으면
+# 한글 주석에서 UnicodeDecodeError 로 설치가 아예 안 된다.
+# 모델 — 실제 추론에만 필요하다. Dockerfile 이 같이 설치한다.
+#
+# torch 는 **CPU 빌드**를 쓴다 (Dockerfile 의 --extra-index-url).
+# GPU 서버에서 돌릴 때는 그쪽 가상환경의 cu121 빌드를 쓰므로 여기와 무관하다.
+torch==2.5.1
+transformers==4.48.0
+sentencepiece==0.2.0
+protobuf==5.29.3

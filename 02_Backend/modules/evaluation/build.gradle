@@ -1,0 +1,11 @@
+plugins { id 'java-library' }
+
+description = 'Vote, rating, ranking, and mission module'
+
+dependencies {
+	implementation project(':shared:common')
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}

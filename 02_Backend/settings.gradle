@@ -1,0 +1,9 @@
+rootProject.name = 'aicc-backend'
+
+include 'app'
+include 'shared:common'
+include 'modules:identity'
+include 'modules:artwork'
+include 'modules:evaluation'
+include 'modules:blockchain'
+include 'modules:studio'

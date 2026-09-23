@@ -1,0 +1,214 @@
+spring:
+  application:
+    name: aicc-backend
+  profiles:
+    default: local
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  servlet:
+    multipart:
+      # 기본값은 1MB 다. 그대로 두면 POST /api/studio/classify 가 1MB 넘는 그림을 컨트롤러에
+      # 닿기도 전에 막는데, 작품 업로드 상한은 10MB 라 사실상 거의 모든 그림이 막힌다.
+      #
+      # 상한보다 넉넉히 둔다. 여기서 자르면 Spring 예외가 그대로 나가 「왜 안 되는지」가 안 보인다 —
+      # 10MB 규칙은 ArtworkImageInspector 가 FILE_TOO_LARGE 로 말하게 둔다.
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:12MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:16MB}
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-migration-naming: true
+  data:
+    redis:
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: ${RABBITMQ_CONNECT_TIMEOUT:5s}
+    listener:
+      simple:
+        # 실패한 결과 메시지를 되돌리지 않는다. 같은 메시지가 영원히 돌며 GPU 를 먹는다.
+        # 잡은 리퍼가 데드라인에 내리므로 홀드가 새지 않는다.
+        default-requeue-rejected: false
+        # GPU 는 하나다. 결과도 한 건씩 처리해 MinIO 읽기가 겹치지 않게 한다.
+        prefetch: 1
+        # 브로커가 없어도 애플리케이션은 떠야 한다. 로컬에서 큐 없이 화면을 붙일 수 있어야 한다.
+        missing-queues-fatal: false
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    display-request-duration: true
+    doc-expansion: none
+
+aicc:
+  studio:
+    queue:
+      # 05_ML/config.py 의 JOB_QUEUE 와 같아야 한다. 큐의 소유자는 EC2 이고 양쪽 다 선언하지 않는다.
+      job-queue: ${GPU_JOB_QUEUE:gpu_queue}
+      # 결과 큐. 이쪽은 Spring 이 소비한다.
+      result-queue: ${GPU_RESULT_QUEUE:gpu_result_queue}
+      # 왕복 프로브의 응답 대기. 생성(8.6초)이 아니라 살아 있는지 보는 용도라 짧다.
+      probe-timeout: ${GPU_PROBE_TIMEOUT:5s}
+    reaper:
+      # 데드라인을 넘긴 잡의 홀드를 푼다. 없으면 토큰이 영원히 잡힌 채로 남는다.
+      enabled: ${STUDIO_REAPER_ENABLED:true}
+      fixed-delay: ${STUDIO_REAPER_DELAY:15s}
+  ai:
+    enabled: ${AI_ANALYSIS_ENABLED:false}
+    base-url: ${ML_BASE_URL:http://ml:8000}
+    internal-key: ${ML_INTERNAL_KEY:${INTERNAL_KEY:}}
+    connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
+    read-timeout: ${ML_READ_TIMEOUT:30s}
+    allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    # 출품 전 확인 화면이 분석한 결과를 워커가 집어 갈 때까지 두는 시간.
+    # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
+    # 다른 그림에 잘못 붙지 않는다.
+    result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
+    vocabulary:
+      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
+      sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
+      initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
+  # AI 가이드 프록시(`docs/coaching-api.md`). 위 ai(태깅)와 같은 서버를 부르지만 설정은 가른다 —
+  # 태깅을 끈 채로 가이드만 쓰는 상태가 있다.
+  #
+  # 전부 기본값이 있으므로 compose 가 따로 줄 것이 없다. ML_BASE_URL·ML_INTERNAL_KEY 는
+  # 이미 backend 컨테이너에 주입돼 있어 그대로 물려받는다.
+  coach:
+    base-url: ${COACH_BASE_URL:${ML_BASE_URL:http://ml:8000}}
+    internal-key: ${COACH_INTERNAL_KEY:${ML_INTERNAL_KEY:${INTERNAL_KEY:}}}
+    connect-timeout: ${COACH_CONNECT_TIMEOUT:2s}
+    # taxonomy·assemble 전용. LLM 을 안 타므로 짧게 끊어 장애를 빨리 본다
+    read-timeout: ${COACH_READ_TIMEOUT:5s}
+    # parse·classify·subject-count. ML 의 OLLAMA_TIMEOUT 이 120초라 그보다 먼저 끊는다 —
+    # 스레드를 2분씩 잡고 있을 수 없다. 실측하면 이 값을 조정한다(coaching-api.md §4)
+    llm-read-timeout: ${COACH_LLM_READ_TIMEOUT:60s}
+    # **코칭은 큐를 탄다.** EC2 어디에도 Ollama 가 없고(qwen2.5:7b 은 GPU 서버에 있다)
+    # EC2 -> GPU 방향은 교육망이 막았다. 위 두 read-timeout 은 VITE_COACH_BASE 직통과
+    # 로컬에서 ML 을 띄워 붙일 때만 쓰인다.
+    #
+    # 스튜디오의 probe-timeout(5s)과 따로 둔다 — 그쪽은 살아 있는지 보는 용도라
+    # 짧아야 장애를 빨리 안다. 실측은 parse 0.7초지만 모델이 내려가 있으면 올리는
+    # 시간이 붙는다(BE-QUEUE-CONTRACT.md §2).
+    queue-timeout: ${COACH_QUEUE_TIMEOUT:30s}
+  blockchain:
+    enabled: ${BLOCKCHAIN_ENABLED:false}
+    chain-id: ${CHAIN_ID:31221}
+    confirmations: ${CHAIN_CONFIRMATIONS:3}
+    # 서명 키 사고(2026-09-17~22)로 거절된 보상을 다시 보내는 일회성 스위치.
+    # 켜고 기동하면 한 번 돌고, 끝나면 이 변수를 지운다.
+    # 자세한 것은 docs/features/vote-reward-connection-fix.md §6.6
+    backfill:
+      accrued-enabled: ${BACKFILL_ACCRUED_ENABLED:false}
+      # 세션 보상은 주소당 하루 100 CREW 한도가 있어 여러 날 돌려야 한다.
+      # 켜 둔 채로 하루 한 번 backend 를 다시 올리면 그날 예산만큼만 나간다.
+      session-enabled: ${BACKFILL_SESSION_ENABLED:false}
+    contracts:
+      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
+      work-registry-address: ${CONTRACT_WORK_ADDRESS:}
+      mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
+      # 프롬프트 열람권. 프론트의 VITE_CONTRACT_UNLOCK_ADDRESS 와 같은 주소여야 한다
+      paid-unlock-address: ${CONTRACT_UNLOCK_ADDRESS:}
+    work-registration:
+      enabled: ${WORK_REGISTRATION_ENABLED:false}
+      submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
+      reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
+    listener:
+      base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
+      internal-api-key: ${INTERNAL_KEY:}
+      connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
+      read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
+    rpc:
+      url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
+      connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
+      read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
+    polling:
+      enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
+      fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
+      batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
+    test:
+      claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
+      claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
+  evaluation:
+    play:
+      session-ttl: ${PLAY_SESSION_TTL:PT6H}
+      completed-ttl: ${PLAY_COMPLETED_TTL:PT10M}
+      max-prefetch: ${PLAY_MAX_PREFETCH:3}
+      draw:
+        weight-offset: ${PLAY_WEIGHT_OFFSET:10}
+        recent-window: ${PLAY_RECENT_WINDOW:P30D}
+        top-fraction: ${PLAY_TOP_FRACTION:0.3}
+        near-gap-points: ${PLAY_NEAR_GAP_POINTS:150}
+        far-gap-points: ${PLAY_FAR_GAP_POINTS:400}
+        gold-min-matches: ${PLAY_GOLD_MIN_MATCHES:20}
+        min-candidates: ${PLAY_MIN_CANDIDATES:8}
+  auth:
+    ssafy:
+      client-id: ${SSAFY_CLIENT_ID:}
+      client-secret: ${SSAFY_CLIENT_SECRET:}
+      redirect-uri: ${SSAFY_REDIRECT_URI:http://localhost:8080/api/auth/ssafy/callback}
+      login-success-uri: ${SSAFY_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${SSAFY_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://project.ssafy.com/oauth/sso-check
+      token-uri: https://project.ssafy.com/ssafy/oauth2/token
+      user-info-uri: https://project.ssafy.com/ssafy/resources/userInfo
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/auth/google/callback}
+      login-success-uri: ${GOOGLE_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${GOOGLE_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+      token-uri: https://oauth2.googleapis.com/token
+      user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:8080/api/auth/kakao/callback}
+      login-success-uri: ${KAKAO_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${KAKAO_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://kauth.kakao.com/oauth/authorize
+      token-uri: https://kauth.kakao.com/oauth/token
+      user-info-uri: https://kapi.kakao.com/v2/user/me
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
+      remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
+      secret-base64: ${JWT_SECRET_BASE64:}

@@ -1,0 +1,171 @@
+# -*- coding: utf-8 -*-
+"""모델 레지스트리 — 「무엇을 얼마나 크게 그리는가」의 정본.
+
+FE 는 `{modelId, aspect, resolution}` 만 보낸다. 그것을 실제 파이프라인 인자로 바꾸는
+규칙이 전부 여기 있다. 라우터도 워커도 이 표를 읽는다.
+
+## 치수 — latent 은 항상 1024급, resolution 은 **업스케일 배수**다
+
+SDXL 은 1024² 근방에서 학습됐다. 그보다 크게 뽑으면 인물이 둘로 갈라진다.
+실측 0.43s/step(1Mpx 기준)으로 2048 네이티브 30스텝은 **62초**라 서버 데드라인(90초)에
+너무 가깝다. 그래서 **크게 뽑지 않고 크게 키운다.**
+
+latent 5종은 전부 64의 배수이고 픽셀 수가 1.00~1.03M 로 균일하다 —
+비율을 바꿔도 생성 시간이 튀지 않는다.
+
+⚠️ `4:5`(0.778 vs 0.800)와 `16:9`(1.750 vs 1.778)는 **정확한 비가 아니다.** 픽셀 예산 안에서
+/64 를 만족하는 정확비 조합이 없다. 오차 ≤2.8% 이고, FE 는 응답의 `width`/`height` 로
+그리므로 레이아웃은 깨지지 않는다.
+"""
+from typing import Dict, Tuple
+
+# aspect -> latent (w, h). 전부 /64
+LATENT: Dict[str, Tuple[int, int]] = {
+    "1:1":  (1024, 1024),
+    "4:5":  (896, 1152),
+    "3:2":  (1216, 832),
+    "16:9": (1344, 768),
+    "9:16": (768, 1344),
+}
+
+# resolution -> 업스케일 배수
+UPSCALE = {1024: 1.0, 1536: 1.5, 2048: 2.0}
+
+ASPECTS = list(LATENT)
+RESOLUTIONS = sorted(UPSCALE)
+
+
+def _mult8(v: float) -> int:
+    """VAE 가 8의 배수를 요구한다. 아니면 unet 이 거부한다."""
+    return max(8, int(round(v / 8.0)) * 8)
+
+
+def dimensions(aspect: str, resolution: int) -> dict:
+    if aspect not in LATENT:
+        raise ValueError("모르는 비율입니다: %s (가능: %s)" % (aspect, ", ".join(ASPECTS)))
+    if resolution not in UPSCALE:
+        raise ValueError("모르는 해상도입니다: %s (가능: %s)"
+                         % (resolution, ", ".join(map(str, RESOLUTIONS))))
+    lw, lh = LATENT[aspect]
+    f = UPSCALE[resolution]
+    return {"width": lw, "height": lh,                    # 실제로 그리는 크기
+            "out_width": _mult8(lw * f), "out_height": _mult8(lh * f),
+            "upscale": f}
+
+
+# ── 모델 ─────────────────────────────────────────────────────
+#
+# fixed   사용자 값을 **무시하고 덮어쓴다.** clamp 가 아니다 (아래 참고)
+# ranges  사용자가 고를 수 있는 폭
+# ready   가중치가 디스크에 있나. false 면 GET /models 에서 빠진다 —
+#         첫 요청 때 7GB 를 받으면 데드라인 안에 절대 못 들어온다
+MODELS = {
+    "sdxl-base": {
+        "name": "SDXL 1.0",
+        # 2026-09-23: 3 → 30. 토큰이 사라지는 곳이 생성 하나뿐인데 그게 너무 싸서
+        # 경제가 안 돌았다. DB(V26)·BE 시험과 같이 올린다 — 셋이 갈리면 models-diff 가 운다
+        "price_token": 30,
+        "sort_order": 20,
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "loader": "plain",
+        "defaults": {"steps": 25, "cfg_scale": 7.0},
+        "ranges": {"steps": (20, 40), "cfg_scale": (3.0, 12.0)},
+        "res_caps": {2048: {"max_steps": 20}},     # 2048 은 스텝을 잠근다
+        "aspects": ASPECTS,
+        "resolutions": [1024, 1536],               # 2048 은 실측 뒤에 연다
+    },
+    "sdxl-lightning-4": {
+        "name": "빠른 생성 (4스텝)",
+        # 2026-09-23: 1 → 10. 위와 같은 이유
+        "price_token": 10,
+        "sort_order": 10,
+        "repo": "ByteDance/SDXL-Lightning",
+        "base": "stabilityai/stable-diffusion-xl-base-1.0",
+        "unet_file": "sdxl_lightning_4step_unet.safetensors",
+        "loader": "lightning",
+        # 4스텝용으로 증류된 UNet 이다. steps=20 을 주면 에러 없이 돌지만
+        # 디테일이 뭉개지고 채도가 튀며 시간이 5배가 된다 — **느려지고 나빠진다.**
+        # 그래서 clamp 가 아니라 force 다.
+        "fixed": {"steps": 4, "cfg_scale": 0.0},
+        # cfg=0 이면 CFG 자체가 없어 네거티브 프롬프트가 아예 타지 않는다
+        "ignored": ["negative_prompt"],
+        "aspects": ASPECTS,
+        "resolutions": [1024, 1536],
+    },
+}
+
+
+def catalog(ready_of) -> list:
+    """`GET /models` 응답. **엔진 세부는 내보내지 않는다.**
+
+    FE 계약(StudioModelSchema)이 이미 id·name·priceToken·sortOrder·isActive·
+    aspects·resolutions 만 받는다. 체크포인트 경로 같은 건 나갈 이유가 없다.
+    `fixed`/`ignored` 는 더해서 준다 — 화면이 슬라이더를 아예 비활성화할 수 있게.
+    """
+    out = []
+    for mid, m in sorted(MODELS.items(), key=lambda kv: kv[1]["sort_order"]):
+        out.append({
+            "id": mid, "name": m["name"], "priceToken": m["price_token"],
+            "sortOrder": m["sort_order"], "isActive": bool(ready_of(mid)),
+            "aspects": m["aspects"], "resolutions": m["resolutions"],
+            "fixed": m.get("fixed", {}), "ignored": m.get("ignored", []),
+        })
+    return out
+
+
+def resolve(model_id: str, req: dict) -> dict:
+    """요청 -> 실제 인자. 무엇을 무시했는지 **반드시 함께 돌려준다.**
+
+    조용히 고치면 BE 가 「steps 20 을 보냈는데 왜 4 가 오지」로 하루를 쓴다.
+    """
+    if model_id not in MODELS:
+        raise ValueError("모르는 모델입니다: %s (가능: %s)"
+                         % (model_id, ", ".join(sorted(MODELS))))
+    m = MODELS[model_id]
+
+    aspect = req.get("aspect") or "1:1"
+    resolution = int(req.get("resolution") or 1024)
+    if aspect not in m["aspects"]:
+        raise ValueError("%s 는 %s 비율을 지원하지 않습니다" % (model_id, aspect))
+    if resolution not in m["resolutions"]:
+        raise ValueError("%s 는 %s 해상도를 지원하지 않습니다" % (model_id, resolution))
+
+    dim = dimensions(aspect, resolution)
+    applied, overridden, warnings = dict(m.get("defaults", {})), {}, []
+
+    # 1) 사용자 값 — 범위 안으로 clamp
+    for key, (lo, hi) in m.get("ranges", {}).items():
+        if req.get(key) is None:
+            continue
+        want = type(lo)(req[key])
+        got = min(hi, max(lo, want))
+        applied[key] = got
+        if got != want:
+            overridden[key] = {"requested": want, "used": got}
+            warnings.append("%s 는 %s~%s 범위입니다." % (key, lo, hi))
+
+    # 2) 해상도별 상한
+    for key, cap in (m.get("res_caps", {}).get(resolution) or {}).items():
+        if key.startswith("max_") and applied.get(key[4:], 0) > cap:
+            k = key[4:]
+            overridden[k] = {"requested": applied[k], "used": cap}
+            applied[k] = cap
+            warnings.append("%s 해상도에서는 %s 가 %s 로 제한됩니다." % (resolution, k, cap))
+
+    # 3) 고정값 — 사용자 값을 **덮어쓴다.** 마지막에 적용해야 아무도 못 뒤집는다
+    for key, val in m.get("fixed", {}).items():
+        want = req.get(key)
+        applied[key] = val
+        if want is not None and want != val:
+            overridden[key] = {"requested": want, "used": val}
+    if m.get("fixed"):
+        warnings.append("%s 는 %s 고정 모델입니다. 요청값을 무시했습니다."
+                        % (model_id, " · ".join("%s=%s" % kv for kv in m["fixed"].items())))
+    for key in m.get("ignored", []):
+        if req.get(key):
+            overridden[key] = {"requested": req[key], "used": ""}
+            warnings.append("%s 는 이 모델에서 효과가 없습니다." % key)
+
+    applied.update(width=dim["width"], height=dim["height"])
+    return {"model_id": model_id, "applied": applied, "overridden": overridden,
+            "warnings": warnings, "dim": dim, "spec": m}

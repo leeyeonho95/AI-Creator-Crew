@@ -1,0 +1,100 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1280px;font:14px/1.5 "Malgun Gothic","맑은 고딕",system-ui,sans-serif;color:#1F2328;background:#fff;padding:26px 24px}
+  h1{font-size:27px;font-weight:700;text-align:center;letter-spacing:-.4px}
+  h1 em{font-style:normal;color:#0969DA}
+  .sub{text-align:center;color:#57606A;font-size:13.5px;margin:7px 0 20px}
+  .cols{display:flex;gap:14px;align-items:stretch}
+  .col{border:1.5px solid #D0D7DE;border-radius:11px;padding:13px}
+  .cap{display:inline-block;color:#fff;font-weight:700;font-size:15px;padding:5px 14px;border-radius:7px;margin-bottom:4px}
+  .capsub{font-size:12px;color:#57606A;margin-bottom:11px}
+  .c-user{flex:0 0 232px;background:#F4F8FE;border-color:#A9CBF5}
+  .c-user .cap{background:#1F6FEB}
+  .c-chain{flex:1;background:#F3FAF5;border-color:#9BD3AE}
+  .c-chain .cap{background:#1A7F37}
+  .c-srv{flex:0 0 250px;background:#FFF9F0;border-color:#E8C88A}
+  .c-srv .cap{background:#BC6A15}
+  .card{background:#fff;border:1px solid #D8DEE4;border-radius:8px;padding:9px 11px;margin-bottom:8px}
+  .card b{display:block;font-size:13.5px;margin-bottom:2px}
+  .card span{font-size:11.5px;color:#57606A;display:block;line-height:1.45}
+  .note{background:#E7F3EA;border:1px solid #9BD3AE;border-radius:7px;padding:8px 11px;font-size:12px;text-align:center;margin-bottom:11px;line-height:1.5}
+  .nodes{display:flex;gap:11px}
+  .node{flex:1;background:#fff;border:1px solid #BFD4C7;border-radius:8px;padding:9px}
+  .node h3{font-size:13px;text-align:center;margin-bottom:2px}
+  .node .who{font-size:11px;color:#57606A;text-align:center;margin-bottom:8px}
+  .led{background:#F6F8FA;border:1px solid #E1E6EA;border-radius:6px;padding:7px}
+  .led .lt{font-size:10.5px;color:#57606A;text-align:center;margin-bottom:5px}
+  .ct{background:#EAF3FB;border:1px solid #BBD9F2;border-radius:4px;font-size:11px;padding:3px 6px;margin-bottom:3px;text-align:center}
+  .ct:last-child{margin-bottom:0}
+  .flow{margin-top:11px;background:#fff;border:1px dashed #9BD3AE;border-radius:8px;padding:10px 12px}
+  .flow .ft{font-size:12.5px;font-weight:700;margin-bottom:6px}
+  .row{display:flex;gap:9px;font-size:11.5px;align-items:flex-start;margin-bottom:4px}
+  .ar{flex:0 0 106px;white-space:nowrap;font-weight:700;font-size:11px;padding:2px 0;text-align:center;border-radius:4px}
+  .w{background:#FFEBE9;color:#8B1A1A;border:1px solid #F5B5B3}
+  .r{background:#EAF3FB;color:#0A4E8B;border:1px solid #BBD9F2}
+  .row div:last-child{color:#424A53;line-height:1.5}
+  .warn{background:#FFF6D9;border:1px solid #E3C77A;border-radius:7px;padding:8px 11px;font-size:11.5px;line-height:1.55;margin-top:8px}
+  .sum{display:flex;gap:12px;margin-top:16px}
+  .sc{flex:1;border:1px solid #D0D7DE;border-radius:9px;padding:11px 13px;background:#FAFBFC}
+  .sc b{font-size:13.5px;display:block;margin-bottom:4px}
+  .sc span{font-size:11.5px;color:#57606A;line-height:1.55;display:block}
+  .fin{margin-top:12px;background:#0969DA;color:#fff;border-radius:9px;padding:11px;text-align:center;font-size:14px;font-weight:700}
+  .fin small{display:block;font-weight:400;font-size:12px;opacity:.9;margin-top:3px}
+</style>
+<h1>아크크 — <em>블록체인 · 컨트랙트 · 리스너</em> 실제 구조</h1>
+<p class="sub">우리는 Sepolia 가 아니라 <b>싸피 체인</b>을 쓰고, 리스너는 이벤트를 <b>듣는</b> 게 아니라 트랜잭션을 <b>보냅니다</b>.</p>
+
+<div class="cols">
+  <div class="col c-user">
+    <div class="cap">사용자 컴퓨터</div>
+    <div class="capsub">내 노트북 · 장부를 들고 있지 않다</div>
+    <div class="card"><b>프론트엔드 (React)</b><span>갤러리 · 투표 · 스튜디오 화면</span></div>
+    <div class="card"><b>MetaMask</b><span>지갑으로 직접 서명<br>SSAFY 네트워크 추가 · CREW 등록</span></div>
+    <div class="card" style="background:#EAF3FB;border-color:#BBD9F2">
+      <b>본인만 할 수 있는 것</b>
+      <span>spend 소각 · transfer 송금<br>request 예치 · decline 거절<br>refund 반환 · purchase 구매</span>
+    </div>
+  </div>
+
+  <div class="col c-chain">
+    <div class="cap">싸피 블록체인</div>
+    <div class="capsub">Hyperledger Besu · chainId 31221 · gasPrice 0 · 블록 탐색기 없음</div>
+    <div class="note"><b>컨트랙트는 한 대에만 있는 것이 아니다.</b> 여러 노드가 같은 코드와 상태를 함께 저장한다.<br>한 대가 자기 장부를 고쳐도 나머지와 달라져서 안 먹힌다.</div>
+    <div class="nodes">
+      <div class="node"><h3>노드 A</h3><div class="who">싸피가 운영</div><div class="led"><div class="lt">같은 장부 · 같은 컨트랙트</div>
+        <div class="ct">CrewToken</div><div class="ct">SeasonRegistry</div><div class="ct">WorkRegistry</div><div class="ct">MentoringEscrow</div><div class="ct">PaidUnlock</div></div></div>
+      <div class="node"><h3>노드 B</h3><div class="who">싸피가 운영</div><div class="led"><div class="lt">같은 장부 · 같은 컨트랙트</div>
+        <div class="ct">CrewToken</div><div class="ct">SeasonRegistry</div><div class="ct">WorkRegistry</div><div class="ct">MentoringEscrow</div><div class="ct">PaidUnlock</div></div></div>
+      <div class="node"><h3>노드 C …</h3><div class="who">싸피가 운영</div><div class="led"><div class="lt">같은 장부 · 같은 컨트랙트</div>
+        <div class="ct">CrewToken</div><div class="ct">SeasonRegistry</div><div class="ct">WorkRegistry</div><div class="ct">MentoringEscrow</div><div class="ct">PaidUnlock</div></div></div>
+    </div>
+    <div class="flow">
+      <div class="ft">체인과 오가는 것 — 전부 RPC 한 가지로</div>
+      <div class="row"><div class="ar w">사용자 → 체인</div><div>MetaMask 가 직접 쓴다. 우리 서버를 거치지 않는다</div></div>
+      <div class="row"><div class="ar w">리스너 → 체인</div><div>보상 발행 · 시즌 봉인 · 작품 등록 · 멘토링 지급</div></div>
+      <div class="row"><div class="ar r">체인 → 리스너</div><div>자기가 보낸 트랜잭션의 영수증을 폴링해서 확인</div></div>
+      <div class="row"><div class="ar r">체인 → 누구나</div><div>잔액 · 봉인값 조회. 인증도 권한도 필요 없다</div></div>
+    </div>
+  </div>
+
+  <div class="col c-srv">
+    <div class="cap">우리 서버</div>
+    <div class="capsub">장부를 들고 있지 않다</div>
+    <div class="card"><b>Spring 백엔드</b><span>회원 · 투표 · 작품 · 멘토링<br>경기 로그 원본을 들고 있다</span></div>
+    <div class="card" style="background:#FFF4E6;border-color:#E8C88A">
+      <b>리스너 (Listener)</b>
+      <span><b style="color:#8B1A1A">이름과 달리 듣지 않는다.</b><br>릴레이어 키로 트랜잭션을 만들어 체인에 보내는 프로그램이다.</span>
+    </div>
+    <div class="card"><b>PostgreSQL</b><span>투표 · 작품 · 토큰 원장</span></div>
+    <div class="warn"><b>리스너는 블록체인 안이 아니라 우리 서버에서 도는 일반 프로그램이다.</b><br>MetaMask 와 똑같이 바깥에서 요청만 보낸다.</div>
+  </div>
+</div>
+
+<div class="sum">
+  <div class="sc"><b>블록체인 = 여러 노드가 함께 유지하는 장부</b><span>싸피가 운영한다. 우리는 못 끄고 못 고친다. 우리 서버가 멈춰도 사용자는 체인에 직접 말을 건다.</span></div>
+  <div class="sc"><b>컨트랙트 = 장부에 올린 규칙 있는 프로그램</b><span>사람마다 생기는 게 아니라 5개뿐이고 모두가 같은 것을 쓴다. 지갑 주소는 그 장부의 한 줄이다.</span></div>
+  <div class="sc"><b>리스너 = 우리 서버에서 체인에 쓰는 프로그램</b><span>이벤트 구독도 WebSocket 도 쓰지 않는다. 보상·봉인·등록·지급을 RPC 로 보낸다.</span></div>
+</div>
+<div class="fin">우리가 못 하는 것 세 가지 — 이것이 "왜 블록체인이냐" 에 대한 답이다
+<small>소각은 본인 지갑에서만 · 멘토링 환불은 서버가 죽어도 멘티가 직접 · 봉인은 한 번 박히면 우리도 못 고친다</small></div>

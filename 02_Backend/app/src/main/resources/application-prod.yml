@@ -1,0 +1,63 @@
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}"
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+aicc:
+  storage:
+    # 이 블록이 없으면 ArtworkStorageConfiguration 의 기본값이 쓰인다.
+    #   public-endpoint: http://localhost:9000
+    #   access-key: aicc / secret-key: aicc-local-password
+    # 컨테이너 안의 localhost 에는 아무도 없으므로 업로드와 조회가 전부 실패하는데,
+    # 기동은 성공하고 헬스체크도 통과해서 기능을 써보기 전까지 드러나지 않는다.
+    # 기본값을 두지 않는 이유가 이것이다 — 없으면 기동 단계에서 바로 멈춘다.
+    #
+    # internal 은 백엔드가, public 은 브라우저가 쓴다. 둘은 다른 주소다.
+    # presigned URL 에 public 이 그대로 박혀 나가므로 반드시 바깥에서 닿아야 한다.
+    # 배포 값은 06_Infra/docker-compose.yml 이 주입한다.
+    internal-endpoint: ${MINIO_INTERNAL_ENDPOINT}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+    # 스튜디오 결과 URL. 갤러리(get-url-ttl, 기본 10분)와 분리한다 - 프론트는 done 결과를
+    # 컴포넌트 상태로 들고 있고 갱신 경로가 없어, 짧으면 떠 있던 그림이 403 으로 깨진다.
+    studio-presign-ttl: ${STUDIO_PRESIGN_TTL:60m}
+  auth:
+    ssafy:
+      login-success-uri: ${SSAFY_LOGIN_SUCCESS_URI}
+      login-failure-uri: ${SSAFY_LOGIN_FAILURE_URI}
+    google:
+      login-success-uri: ${GOOGLE_LOGIN_SUCCESS_URI}
+      login-failure-uri: ${GOOGLE_LOGIN_FAILURE_URI}
+    kakao:
+      login-success-uri: ${KAKAO_LOGIN_SUCCESS_URI}
+      login-failure-uri: ${KAKAO_LOGIN_FAILURE_URI}
+  security:
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:https://j15a302.p.ssafy.io}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
+      refresh-name: ${AUTH_REFRESH_COOKIE_NAME:AICC_REFRESH_TOKEN}
+      access-path: /
+      refresh-path: /api/auth
+      secure: ${AUTH_COOKIE_SECURE:true}
+      same-site: Lax

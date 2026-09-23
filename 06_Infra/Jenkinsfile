@@ -1,0 +1,232 @@
+// A302 배포 파이프라인 — dev / master 공용.
+//
+// Jenkins Job은 하나만 만든다 (a302-deploy, Pipeline script from SCM).
+// 어느 브랜치를 배포할지는 GitLab 웹훅이 보낸 ref 로 결정한다.
+//
+//   refs/heads/dev    → a302-dev  스택 (fe 3010 / be 8081)
+//   refs/heads/master → a302-prod 스택 (fe 3000 / be 8080)
+//
+// Job을 브랜치별로 두 개 만들지 않는 이유:
+// 파이프라인 정의가 두 벌이 되면 반드시 한쪽만 고쳐지고 갈라진다.
+// 도커 데몬도 어차피 한 대라 동시 빌드는 어느 쪽이든 막아야 한다.
+//
+// 설정 절차는 jenkins/README.md 참고.
+
+pipeline {
+    agent any
+
+    options {
+        // 이미지 롤백은 이전 빌드번호 태그에 의존한다. 20개는 남긴다.
+        buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '20'))
+        timeout(time: 40, unit: 'MINUTES')
+        // 도커 데몬이 하나뿐이다. dev 배포와 prod 배포가 겹치면 안 된다.
+        disableConcurrentBuilds()
+        timestamps()
+        // 아래 Checkout 스테이지에서 ref 를 보고 직접 체크아웃한다.
+        skipDefaultCheckout(true)
+    }
+
+    parameters {
+        // 웹훅이 아니라 사람이 손으로 돌릴 때 쓴다.
+        choice(name: 'BRANCH', choices: ['dev', 'master'], description: '수동 실행 시 배포할 브랜치')
+        booleanParam(name: 'FORCE_ALL', defaultValue: false, description: '변경 감지를 무시하고 전 서비스를 다시 빌드한다')
+        booleanParam(name: 'SKIP_TESTS', defaultValue: false, description: '테스트를 건너뛴다 (긴급 배포 전용)')
+    }
+
+    triggers {
+        // GitLab → https://j15a302.p.ssafy.io/jenkins/generic-webhook-trigger/invoke?token=...
+        // 토큰은 Jenkins Credentials(Secret text, id: gitlab-webhook-token)에서 읽는다.
+        // 파이프라인에 토큰을 적지 않는다 — CLAUDE.md 시크릿 규칙.
+        GenericTrigger(
+            genericVariables: [
+                [key: 'WEBHOOK_REF',    value: '$.ref'],
+                [key: 'WEBHOOK_AFTER',  value: '$.after'],
+                [key: 'WEBHOOK_BEFORE', value: '$.before'],
+                [key: 'WEBHOOK_EVENT',  value: '$.event_name'],
+                [key: 'WEBHOOK_USER',   value: '$.user_name']
+            ],
+            tokenCredentialId: 'gitlab-webhook-token',
+            causeString: '$WEBHOOK_USER pushed to $WEBHOOK_REF',
+            printContributedVariables: true,
+            printPostContent: false,
+            // dev / master 로 들어온 push 만 통과시킨다.
+            // feat/* 브랜치 push 는 여기서 걸러져 빌드가 아예 시작되지 않는다.
+            regexpFilterText: '$WEBHOOK_EVENT/$WEBHOOK_REF',
+            regexpFilterExpression: '^push/refs/heads/(dev|master)$'
+        )
+    }
+
+    environment {
+        INFRA_DIR   = '06_Infra'
+        // 서버 고정 경로. 워크스페이스는 빌드마다 지워지므로 .env 를 여기 둔다.
+        DEPLOY_ROOT = '/srv/a302'
+        REPO_URL    = 'https://lab.ssafy.com/s15-blockchain-pred-sub1/S15P21A302.git'
+        DOCKER_BUILDKIT = '1'
+    }
+
+    stages {
+
+        stage('Init') {
+            steps {
+                script {
+                    // 웹훅이 준 ref 가 있으면 그것이 우선, 없으면 수동 파라미터.
+                    def ref = env.WEBHOOK_REF ?: ''
+                    env.TARGET_BRANCH = ref ? ref.replaceFirst('^refs/heads/', '') : (params.BRANCH ?: 'dev')
+
+                    if (!(env.TARGET_BRANCH in ['dev', 'master'])) {
+                        error("배포 대상이 아닌 브랜치다: ${env.TARGET_BRANCH}")
+                    }
+
+                    env.DEPLOY_ENV      = (env.TARGET_BRANCH == 'master') ? 'prod' : 'dev'
+                    env.COMPOSE_PROJECT = "a302-${env.DEPLOY_ENV}"
+                    env.IMAGE_TAG       = "${env.DEPLOY_ENV}-${env.BUILD_NUMBER}"
+
+                    // GitLab은 브랜치 최초 push 시 before 를 0으로 40자 채워 보낸다.
+                    def before = env.WEBHOOK_BEFORE ?: ''
+                    env.PREV_SHA = (before ==~ /^0{40}$/) ? '' : before
+
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.DEPLOY_ENV} (${env.TARGET_BRANCH})"
+                    currentBuild.description = env.WEBHOOK_USER ? "by ${env.WEBHOOK_USER}" : '수동 실행'
+
+                    echo """
+                    |├─ 브랜치      : ${env.TARGET_BRANCH}
+                    |├─ 배포 환경   : ${env.DEPLOY_ENV}
+                    |├─ compose -p  : ${env.COMPOSE_PROJECT}
+                    |├─ 이미지 태그 : ${env.IMAGE_TAG}
+                    |└─ 이전 커밋   : ${env.PREV_SHA ?: '(없음 — 전체 빌드)'}
+                    """.stripMargin()
+                }
+            }
+        }
+
+        stage('Checkout') {
+            steps {
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: "*/${env.TARGET_BRANCH}"]],
+                    userRemoteConfigs: [[
+                        url: env.REPO_URL,
+                        credentialsId: 'gitlab-credentials',
+                        refspec: "+refs/heads/${env.TARGET_BRANCH}:refs/remotes/origin/${env.TARGET_BRANCH}"
+                    ]],
+                    extensions: [
+                        // 변경 감지를 위해 이전 커밋이 로컬에 있어야 한다. shallow 금지.
+                        [$class: 'CloneOption', shallow: false, noTags: true, timeout: 20],
+                        [$class: 'CheckoutOption', timeout: 20]
+                    ]
+                ])
+                script {
+                    env.GIT_SHA = sh(returnStdout: true, script: 'git rev-parse --short HEAD').trim()
+                    echo "체크아웃 완료: ${env.GIT_SHA}"
+                }
+            }
+        }
+
+        stage('Detect changes') {
+            steps {
+                script {
+                    def args = ''
+                    if (params.FORCE_ALL) {
+                        args = '--all'
+                    } else if (env.PREV_SHA) {
+                        args = "--since ${env.PREV_SHA}"
+                    }
+
+                    env.BUILD_SERVICES = sh(
+                        returnStdout: true,
+                        script: "bash ${env.INFRA_DIR}/scripts/changed-services.sh ${args}"
+                    ).trim()
+
+                    // 배포하지 않고 테스트만 할 대상 (03_Chain/contracts).
+                    // 컨트랙트는 온체인에 올라가므로 이미지를 굽지 않는다.
+                    env.CHECK_SERVICES = sh(
+                        returnStdout: true,
+                        script: "bash ${env.INFRA_DIR}/scripts/changed-services.sh ${args} --kind check"
+                    ).trim()
+
+                    if (env.BUILD_SERVICES) {
+                        echo "빌드 대상: ${env.BUILD_SERVICES}"
+                    } else {
+                        echo '빌드할 애플리케이션 서비스 없음'
+                    }
+                    if (env.CHECK_SERVICES) {
+                        echo "검사 대상: ${env.CHECK_SERVICES}"
+                    }
+                }
+            }
+        }
+
+        stage('Build') {
+            when { expression { return (env.BUILD_SERVICES?.trim()) as Boolean } }
+            steps {
+                // 빌드는 반드시 워크스페이스에서 돈다. build 컨텍스트(../01_Frontend 등)가 여기 있다.
+                // /var/jenkins_home 을 호스트와 동일 경로로 마운트했기 때문에
+                // 호스트 도커 데몬이 이 경로를 그대로 찾을 수 있다.
+                sh 'bash 06_Infra/scripts/build.sh --env "$DEPLOY_ENV" --tag "$IMAGE_TAG" --services "$BUILD_SERVICES"'
+            }
+        }
+
+        stage('Test') {
+            when {
+                allOf {
+                    // 배포 대상이 없어도 컨트랙트만 바뀌었으면 테스트는 돌아야 한다.
+                    expression {
+                        return ((env.BUILD_SERVICES?.trim()) || (env.CHECK_SERVICES?.trim())) as Boolean
+                    }
+                    expression { !params.SKIP_TESTS }
+                }
+            }
+            steps {
+                // 테스트 설정이 아직 없는 서비스는 조용히 건너뛴다.
+                // 앱 코드가 들어오면 여기가 자동으로 켜진다.
+                sh 'bash 06_Infra/scripts/test.sh --services "$BUILD_SERVICES $CHECK_SERVICES"'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh 'bash 06_Infra/scripts/deploy.sh --env "$DEPLOY_ENV" --tag "$IMAGE_TAG" --services "$BUILD_SERVICES" --sha "$GIT_SHA"'
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                sh 'bash 06_Infra/scripts/health-check.sh --env "$DEPLOY_ENV" --retries 20'
+            }
+        }
+    }
+
+    // post 블록 실행 순서: always → failure/success → cleanup.
+    // 워크스페이스 삭제를 always 에 두면 롤백 스크립트를 실행하기도 전에
+    // 스크립트 파일이 사라진다. 정리는 반드시 cleanup 에 둔다.
+    post {
+        failure {
+            // Deploy 이후에 실패했으면 되돌린다.
+            // Build/Test 단계 실패라면 배포가 시작되지 않았으므로 롤백할 것이 없다.
+            sh '''
+                set -eu
+                # Init 스테이지에서 실패하면 DEPLOY_ENV 자체가 없다.
+                if [ -z "${DEPLOY_ENV:-}" ]; then
+                    echo "배포 환경이 정해지기 전에 실패했다. 되돌릴 것이 없다."
+                elif [ -f "${DEPLOY_ROOT}/${DEPLOY_ENV}/.deploy-state" ]; then
+                    echo "── 배포 실패. 이전 태그로 롤백한다 ──"
+                    bash 06_Infra/scripts/deploy.sh --env "${DEPLOY_ENV}" --rollback || echo "롤백도 실패했다. 서버에서 수동 확인이 필요하다."
+                else
+                    echo "배포 전 단계에서 실패했다. 롤백할 것이 없다."
+                fi
+            '''
+            echo "❌ ${env.DEPLOY_ENV} 배포 실패 — #${env.BUILD_NUMBER}"
+        }
+        success {
+            // 헬스체크까지 통과했으므로 롤백 지점을 폐기한다.
+            sh 'bash 06_Infra/scripts/deploy.sh --env "$DEPLOY_ENV" --commit'
+            echo "✅ ${env.DEPLOY_ENV} 배포 성공 — ${env.IMAGE_TAG} (${env.GIT_SHA})"
+        }
+        cleanup {
+            // 디스크가 306GB뿐이다. 매 빌드마다 dangling 이미지를 치운다.
+            // `prune -a` 는 쓰지 않는다. 롤백용 이전 태그 이미지까지 지워버린다.
+            sh 'docker image prune -f >/dev/null 2>&1 || true'
+            cleanWs(deleteDirs: true, notFailBuild: true)
+        }
+    }
+}

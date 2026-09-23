@@ -1,0 +1,37 @@
+.claude/
+CLAUDE.md
+.idea
+
+.env
+.env.local
+06_Infra/.env
+
+samples/
+# ⚠️ 위 `samples/` 는 **이름이 samples 인 폴더를 전부** 무시한다. 화면이 쓰는
+#    선택지 보기 이미지가 거기 걸려서 조용히 빠졌다 — 기능이 반쪽이 된다.
+#    이건 로컬 표본이 아니라 배포에 실리는 자산이라 예외로 뺀다
+!01_Frontend/public/coach/samples/
+__pycache__/
+
+# 블록체인
+03_Chain/contracts/artifacts/
+03_Chain/contracts/cache/
+**/node_modules/
+# 인프라 시크릿 — 서버에만 둔다
+**/.env
+# .env 파생본(.bak, .save, .old ...)도 전부. 템플릿인 .example 만 예외
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+
+# ── 작업 중 생기는 것들 (kca/) ────────────────────────────────
+# 로그와 캐시는 올리지 않는다. 산출물이 아니라 흔적이다.
+kca/.venv/
+kca/__pycache__/
+kca/*.log
+kca/samples/
+
+# 작업용 임시 폴더 — 레포에 올리지 않는다. 지우지도 않는다
+gpt/
+gpt_previous/

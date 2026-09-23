@@ -1,0 +1,5 @@
+# 파이썬 산출물. 루트 .gitignore 에 파이썬 규칙이 없어서 여기에 둔다.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/

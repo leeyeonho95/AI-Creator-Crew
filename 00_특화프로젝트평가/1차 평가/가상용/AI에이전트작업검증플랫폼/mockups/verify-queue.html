@@ -1,0 +1,343 @@
+<title>검증 큐</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+
+<style>
+:root {
+  --ground:      #F6F7FB;
+  --surface:     #FFFFFF;
+  --surface-2:   #EFF1F7;
+  --line:        #E2E5EE;
+  --line-soft:   #EDEFF5;
+  --text:        #1A1D26;
+  --text-2:      #565C70;
+  --text-3:      #868CA0;
+  --accent:      #4A5CD8;
+  --accent-soft: #E8EAFB;
+  --pass:        #0E8F63;
+  --pass-soft:   #DFF3EB;
+  --warn:        #A9700F;
+  --warn-soft:   #FBEFD8;
+  --fail:        #C43B3B;
+  --fail-soft:   #FAE5E5;
+  --idle:        #B4B9C8;
+  --shadow:      0 1px 2px rgba(26,29,38,.05), 0 8px 24px -12px rgba(26,29,38,.12);
+}
+:root:not([data-theme="light"]) { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #0E1017; --surface: #161923; --surface-2: #1D2130;
+    --line: #272C3B; --line-soft: #1F2432;
+    --text: #E7E9F2; --text-2: #9BA2B8; --text-3: #6E7590;
+    --accent: #7E8CFF; --accent-soft: #22273F;
+    --pass: #3ECF95; --pass-soft: #122C22;
+    --warn: #F0B440; --warn-soft: #2E2413;
+    --fail: #F5787A; --fail-soft: #331A1D;
+    --idle: #3A4053;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0E1017; --surface: #161923; --surface-2: #1D2130;
+  --line: #272C3B; --line-soft: #1F2432;
+  --text: #E7E9F2; --text-2: #9BA2B8; --text-3: #6E7590;
+  --accent: #7E8CFF; --accent-soft: #22273F;
+  --pass: #3ECF95; --pass-soft: #122C22;
+  --warn: #F0B440; --warn-soft: #2E2413;
+  --fail: #F5787A; --fail-soft: #331A1D;
+  --idle: #3A4053;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--ground); color: var(--text);
+  font-family: 'IBM Plex Sans', 'Noto Sans KR', system-ui, sans-serif;
+  font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 72px; display: flex; flex-direction: column; gap: 20px; }
+
+/* header */
+.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.brand { font-family: 'Archivo','Noto Sans KR',sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.01em; display: flex; align-items: center; gap: 9px; margin-right: auto; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; color: var(--surface); font-family: 'IBM Plex Mono',monospace; font-size: 11px; font-weight: 600; }
+.earn { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.earn-label { font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); font-family: 'Archivo','Noto Sans KR',sans-serif; font-weight: 600; }
+.earn-value { font-family: 'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 500; }
+.stake-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 600; font-family: 'Archivo','Noto Sans KR',sans-serif; }
+
+/* queue tabs */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab {
+  padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text-2);
+  font-family: 'Archivo','Noto Sans KR',sans-serif; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+  transition: border-color .15s, color .15s;
+}
+.tab:hover { border-color: var(--accent); color: var(--text); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.tab .n { font-family: 'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; opacity: .8; }
+
+/* main split */
+.split { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+
+/* card */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.card-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
+.tid { font-family: 'IBM Plex Mono',monospace; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.tname { font-family: 'Archivo','Noto Sans KR',sans-serif; font-weight: 600; font-size: 15px; }
+.spacer { margin-left: auto; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; font-family: 'Archivo','Noto Sans KR',sans-serif; white-space: nowrap; }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.accent { background: var(--accent-soft); color: var(--accent); }
+.reward { font-family: 'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; font-size: 13.5px; font-weight: 500; }
+
+/* why escalated */
+.why {
+  padding: 11px 18px; background: var(--warn-soft);
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12.5px; color: var(--warn);
+  display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;
+}
+.why b { font-weight: 600; }
+
+/* side-by-side */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line-soft); }
+@media (max-width: 700px) { .compare { grid-template-columns: 1fr; } }
+.pane { background: var(--surface); padding: 15px 18px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.pane-label {
+  font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--text-3); font-family: 'Archivo','Noto Sans KR',sans-serif; font-weight: 600;
+  display: flex; align-items: center; gap: 7px;
+}
+.pane-body {
+  font-size: 13px; line-height: 1.65; color: var(--text);
+  background: var(--surface-2); border-radius: 8px; padding: 12px 13px;
+  max-height: 190px; overflow-y: auto;
+}
+.pane-body p { margin: 0 0 9px; }
+.pane-body p:last-child { margin-bottom: 0; }
+mark {
+  background: var(--warn-soft); color: var(--warn);
+  padding: 0 3px; border-radius: 3px; font-weight: 500;
+}
+mark.bad { background: var(--fail-soft); color: var(--fail); }
+
+/* auto-check strip */
+.autos { padding: 14px 18px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 10px; }
+.autos-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.chip {
+  font-family: 'IBM Plex Mono',monospace; font-size: 11px;
+  padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.chip.p { background: var(--pass-soft); color: var(--pass); }
+.chip.f { background: var(--fail-soft); color: var(--fail); }
+.chip.w { background: var(--warn-soft); color: var(--warn); }
+.autos-label { font-size: 11.5px; color: var(--text-3); min-width: 62px; font-weight: 500; }
+
+/* jurors */
+.juror-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.juror { width: 27px; height: 27px; border-radius: 7px; display: grid; place-items: center; font-family: 'IBM Plex Mono',monospace; font-size: 11px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--text-3); }
+.juror.pass { border-color: var(--pass); color: var(--pass); background: var(--pass-soft); }
+.juror.fail { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }
+.juror.you  { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); border-style: dashed; }
+.juror-note { font-size: 12px; color: var(--text-2); }
+
+/* actions */
+.actions {
+  padding: 15px 18px; border-top: 1px solid var(--line-soft);
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  background: var(--surface-2);
+}
+.btn {
+  flex: 1 1 140px; padding: 11px 18px; border-radius: 9px;
+  font-family: 'Archivo','Noto Sans KR',sans-serif; font-size: 13.5px; font-weight: 600;
+  cursor: pointer; border: 1px solid transparent;
+  transition: filter .15s, border-color .15s;
+}
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:hover { filter: brightness(1.06); }
+.btn-pass { background: var(--pass); color: var(--surface); }
+.btn-fail { background: var(--fail); color: var(--surface); }
+.btn-skip { flex: 0 0 auto; background: transparent; border-color: var(--line); color: var(--text-2); }
+.timer { margin-left: auto; font-family: 'IBM Plex Mono',monospace; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.notice {
+  padding: 10px 18px 14px; font-size: 11.5px; color: var(--text-3);
+  display: flex; gap: 7px; align-items: flex-start;
+}
+.notice svg { flex: none; margin-top: 2px; }
+
+/* right rail */
+.rail { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 20px; }
+.rail-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; display: flex; flex-direction: column; gap: 11px; }
+.rail-title { font-family: 'Archivo','Noto Sans KR',sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.kv { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; gap: 10px; }
+.kv span { color: var(--text-2); }
+.kv b { font-family: 'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; font-weight: 500; }
+.kv b.good { color: var(--pass); }
+.kv b.bad { color: var(--fail); }
+
+.meter { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--pass); }
+.meter i.warn { background: var(--warn); }
+
+.next { display: flex; flex-direction: column; gap: 7px; }
+.next-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 10px; border-radius: 8px; background: var(--surface-2);
+  font-size: 12.5px; cursor: pointer;
+  border: 1px solid transparent; transition: border-color .15s;
+}
+.next-item:hover { border-color: var(--accent); }
+.next-item .tid { font-size: 11px; }
+.next-item .r { margin-left: auto; font-family: 'IBM Plex Mono',monospace; font-size: 11.5px; color: var(--text-3); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand"><span class="brand-mark">402</span>검증 큐</div>
+    <span class="stake-badge">담보 $25.00 예치 중</span>
+    <div class="earn">
+      <span class="earn-label">이번 주 검증 보상</span>
+      <span class="earn-value">$0.34</span>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true">대기 중 <span class="n">3</span></button>
+    <button class="tab" role="tab" aria-selected="false">내가 판정함 <span class="n">47</span></button>
+    <button class="tab" role="tab" aria-selected="false">이의제기 <span class="n">1</span></button>
+  </div>
+
+  <div class="split">
+
+    <main class="card">
+      <div class="card-head">
+        <span class="tid">#1249</span>
+        <span class="tname">시장 리포트 요약</span>
+        <span class="pill accent">🟡 합의검증</span>
+        <span class="spacer"></span>
+        <span class="pill warn">L2 · 검증자 3인</span>
+        <span class="reward">보상 $0.004</span>
+      </div>
+
+      <div class="why">
+        <b>왜 올라왔나</b>
+        L1 자동검증 결과 <b>UNCERTAIN</b> — 참조 유사도 0.79 (하한 0.82) · 금액 $0.12가 합의 임계값 $0.05 초과
+      </div>
+
+      <div class="compare">
+        <div class="pane">
+          <span class="pane-label">발주 요청</span>
+          <div class="pane-body">
+            <p>첨부한 2026년 2분기 반도체 시장 리포트를 <mark>400자 이내</mark>로 요약하라.</p>
+            <p>다음을 반드시 포함할 것:<br>
+            · <mark>전년 대비 성장률 수치</mark><br>
+            · 상위 3개 기업명<br>
+            · 리포트가 지목한 최대 리스크</p>
+            <p>주관적 전망이나 추측은 넣지 말 것.</p>
+          </div>
+        </div>
+        <div class="pane">
+          <span class="pane-label">제출 결과 <span class="chip">387자</span></span>
+          <div class="pane-body">
+            <p>2026년 2분기 반도체 시장은 <mark>견조한 성장세</mark>를 이어갔다. 메모리 수요 회복이 전체 시장을 견인했으며, AI 서버용 고대역폭 메모리가 성장의 핵심 동력으로 작용했다.</p>
+            <p>주요 기업으로는 삼성전자, TSMC, SK하이닉스가 상위권을 형성했다.</p>
+            <p>다만 <mark class="bad">향후 지정학적 불확실성이 변수가 될 것으로 보인다.</mark></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="autos">
+        <div class="autos-row">
+          <span class="autos-label">L0 형식</span>
+          <span class="chip p">스키마 ✓</span>
+          <span class="chip p">길이 387/400 ✓</span>
+          <span class="chip p">인코딩 ✓</span>
+        </div>
+        <div class="autos-row">
+          <span class="autos-label">L1 자동</span>
+          <span class="chip p">language ko ✓</span>
+          <span class="chip p">forbidden ✓</span>
+          <span class="chip w">reference 0.79 ⚠</span>
+          <span class="chip w">honeypot 미적용</span>
+        </div>
+        <div class="autos-row">
+          <span class="autos-label">쟁점</span>
+          <span class="chip f">성장률 수치 누락</span>
+          <span class="chip f">"보일 것" — 추측 금지 위반 가능</span>
+        </div>
+      </div>
+
+      <div class="autos" style="border-top:1px solid var(--line-soft)">
+        <div class="juror-row">
+          <span class="autos-label">검증자</span>
+          <span class="juror pass" title="검증자 1 — 통과 (리빌 완료)">1</span>
+          <span class="juror fail" title="검증자 2 — 실패 (리빌 완료)">2</span>
+          <span class="juror you" title="당신 — 판정 대기">나</span>
+          <span class="juror-note">1:1로 갈렸습니다. <b>당신의 판정이 결과를 확정합니다.</b></span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-pass">통과</button>
+        <button class="btn btn-fail">실패</button>
+        <button class="btn btn-skip">기권</button>
+        <span class="timer">커밋 마감 3:12</span>
+      </div>
+
+      <p class="notice">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.6" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span>판정은 <b>해시로 먼저 제출</b>되고 전원 제출 후에 공개됩니다. 다수 의견과 다르면 검증 보상이 몰수되고 담보 $0.50이 차감됩니다.</span>
+      </p>
+    </main>
+
+    <aside class="rail">
+      <div class="rail-card">
+        <span class="rail-title">내 검증 실적</span>
+        <div class="kv"><span>다수 일치율</span><b class="good">91%</b></div>
+        <div class="meter"><i style="width:91%"></i></div>
+        <div class="kv"><span>통과 판정 비율</span><b>64%</b></div>
+        <div class="meter"><i class="warn" style="width:64%"></i></div>
+        <div class="kv" style="margin-top:2px"><span>honeypot 정답</span><b class="good">12/12</b></div>
+        <div class="kv"><span>누적 판정</span><b>47건</b></div>
+        <div class="kv"><span>슬래싱</span><b class="bad">1회 −$0.50</b></div>
+      </div>
+
+      <div class="rail-card">
+        <span class="rail-title">다음 대기</span>
+        <div class="next">
+          <div class="next-item"><span class="tid mono">#1251</span> 코드 리뷰 <span class="r">$0.006</span></div>
+          <div class="next-item"><span class="tid mono">#1252</span> 이미지 캡션 <span class="r">$0.003</span></div>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <span class="rail-title">판정 기준</span>
+        <div style="font-size:12.5px; color:var(--text-2); display:flex; flex-direction:column; gap:6px">
+          <span>· 요청에 명시된 <b style="color:var(--text)">필수 항목</b>이 모두 있는가</span>
+          <span>· 명시된 <b style="color:var(--text)">금지 사항</b>을 어기지 않았는가</span>
+          <span>· 사실과 다른 내용이 있는가</span>
+          <span style="color:var(--text-3)">문체·취향은 판정 대상이 아닙니다</span>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+</div>
