@@ -1,6 +1,6 @@
 package com.ssafy.aicc;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,9 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.math.BigInteger;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -32,12 +30,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import com.ssafy.aicc.blockchain.client.ChainListenerClient;
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
-import com.ssafy.aicc.blockchain.client.ListenerSubmissionResponse;
-import com.ssafy.aicc.blockchain.client.MentoringReleaseRequest;
-import com.ssafy.aicc.blockchain.client.RpcLog;
-import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
@@ -47,37 +42,36 @@ import com.ssafy.aicc.identity.token.TokenSubject;
  *
  * <p><b>돈이 실제로 잠겼는지를 서버가 확인해야 한다.</b> 예치는 멘티가 직접 서명하므로 우리
  * 릴레이어 기록에 없다. 영수증 없이 요청을 세우면 <b>토큰이 안 들어왔는데 멘토가 일하게</b>
- * 된다. 그래서 「남이 건 예치」·「엉뚱한 멘토에게 건 예치」·「같은 영수증 재사용」을 막는지 본다.
+ * 된다.
+ *
+ * <p>영수증 내용 판정(남이 건 예치·엉뚱한 멘토·되돌림)은 Blockchain Service 가 한다 —
+ * {@code MentoringRequestedEventDecoderTest}. 여기서는 app 이 <b>요청자와 멘토의 지갑으로</b> 확인을
+ * 맡기는지, 거절·대기 답을 어떻게 돌려주는지, 같은 영수증 재사용을 막는지 본다.
  *
  * <p>지급은 반대다. 답변이 등록됐다는 것은 오프체인 사실이라 릴레이어가 대신 서명한다.
- * 그래서 답변 때 릴레이어를 실제로 부르는지, 그게 실패해도 <b>답변은 남는지</b>를 본다 —
+ * 그래서 답변 때 지급 의도를 실제로 보내는지, 그게 실패해도 <b>답변은 남는지</b>를 본다 —
  * 멘토가 쓴 글을 버리면 같은 일을 다시 시켜야 한다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
-		"aicc.blockchain.enabled=true",
-		"aicc.blockchain.contracts.crew-token-address=0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e",
-		"aicc.blockchain.contracts.mentoring-escrow-address=0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b",
-		"aicc.blockchain.polling.enabled=false",
+		"aicc.blockchain.remote.enabled=true",
+		"aicc.blockchain.remote.base-url=http://localhost:1",
+		"aicc.blockchain.remote.internal-key=test",
 		"aicc.blockchain.work-registration.enabled=false",
-		"aicc.blockchain.listener.base-url=http://localhost:1",
-		"aicc.blockchain.listener.internal-api-key=test",
-		"aicc.blockchain.rpc.url=http://localhost:1"
+		"aicc.blockchain.mentoring-release.enabled=true",
+		// 재전송 스캔이 테스트 중에 목을 부르지 않게 한다. 답변 직후 전달만 본다
+		"aicc.blockchain.mentoring-release.reconciliation-delay=1h",
+		"aicc.blockchain.mentoring-refund.enabled=false"
 })
 @AutoConfigureMockMvc
 class MentoringApiTests {
 
-	private static final String ESCROW = "0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b";
 	private static final String ASKER_WALLET = "0xaaa0000000000000000000000000000000000001";
 	private static final String MENTOR_WALLET = "0xbbb0000000000000000000000000000000000002";
 	private static final String STRANGER_WALLET = "0xccc0000000000000000000000000000000000003";
 	private static final String TX = "0x" + "33".repeat(32);
 
-	/* 체인에서 뽑아 박아 둔다. 구현과 같은 식으로 계산하면 서명이 틀려도 양쪽이
-	   똑같이 틀려서 시험이 통과한다 */
-	private static final String REQUESTED_TOPIC =
-			"0x7f1a6ec7f234cdaf80e3042ba48d0c19eae99f4f1ecdd0568212aad7757e9f76";
-
+	private static final long ESCROW_REQUEST_ID = 1L;
 	private static final int PRICE = 190;
 
 	@Autowired
@@ -87,10 +81,7 @@ class MentoringApiTests {
 	private JdbcClient jdbc;
 
 	@MockitoBean
-	private ChainRpcClient chainRpcClient;
-
-	@MockitoBean
-	private ChainListenerClient chainListenerClient;
+	private BlockchainRemoteClient blockchain;
 
 	private long askerId;
 	private long mentorId;
@@ -102,8 +93,6 @@ class MentoringApiTests {
 		mentorId = insertUser("me", MENTOR_WALLET, true);
 		styleTagId = jdbc.sql("SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1")
 				.query(Long.class).single();
-		when(chainListenerClient.releaseMentoring(any()))
-				.thenReturn(new ListenerSubmissionResponse("0x" + "44".repeat(32), "pending"));
 	}
 
 	@AfterEach
@@ -118,7 +107,7 @@ class MentoringApiTests {
 
 	@Test
 	void createsAThreadOnlyAfterTheEscrowIsVerified() throws Exception {
-		givenEscrow(ASKER_WALLET, MENTOR_WALLET, PRICE);
+		givenEscrow();
 
 		mockMvc.perform(ask(TX))
 				.andExpect(status().isOk())
@@ -128,37 +117,24 @@ class MentoringApiTests {
 				.andExpect(jsonPath("$.data.expiresAt").isString());
 
 		org.assertj.core.api.Assertions.assertThat(threadCount()).isEqualTo(1);
+		// 요청자와 고른 멘토의 지갑으로 확인해야 남의 예치·엉뚱한 멘토의 예치가 걸러진다
+		verify(blockchain).verifyMentoringEscrow(TX, ASKER_WALLET, MENTOR_WALLET);
 	}
 
-	/** 남이 건 예치로 내 요청을 세울 수 없다. */
+	/** Blockchain Service 가 영수증을 거절하면 400 이고 요청은 안 선다. */
 	@Test
-	void rejectsAnEscrowFromSomeoneElse() throws Exception {
-		givenEscrow(STRANGER_WALLET, MENTOR_WALLET, PRICE);
+	void rejectsAnEscrowTheVerifierRefuses() throws Exception {
+		when(blockchain.verifyMentoringEscrow(anyString(), anyString(), anyString()))
+				.thenThrow(new BusinessException(CommonErrorCode.VALIDATION_FAILED, "예치 영수증을 확인하지 못했습니다."));
 		mockMvc.perform(ask(TX)).andExpect(status().isBadRequest());
 		org.assertj.core.api.Assertions.assertThat(threadCount()).isZero();
-	}
-
-	/** 엉뚱한 멘토에게 건 예치를 가져다 쓸 수 없다. */
-	@Test
-	void rejectsAnEscrowForAnotherMentor() throws Exception {
-		givenEscrow(ASKER_WALLET, STRANGER_WALLET, PRICE);
-		mockMvc.perform(ask(TX)).andExpect(status().isBadRequest());
-		org.assertj.core.api.Assertions.assertThat(threadCount()).isZero();
-	}
-
-	/** 되돌려진 트랜잭션은 예치가 아니다. */
-	@Test
-	void rejectsARevertedEscrow() throws Exception {
-		when(chainRpcClient.getTransactionReceipt(anyString())).thenReturn(Optional.of(
-				new RpcTransactionReceipt(TX, 1L, "0xb", null, false,
-						List.of(requestedLog(ASKER_WALLET, MENTOR_WALLET, PRICE)))));
-		mockMvc.perform(ask(TX)).andExpect(status().isBadRequest());
 	}
 
 	/** 아직 블록에 없으면 <b>409</b> 다. 화면이 같은 해시로 다시 부른다. */
 	@Test
 	void asksToRetryWhileTheEscrowIsNotMinedYet() throws Exception {
-		when(chainRpcClient.getTransactionReceipt(anyString())).thenReturn(Optional.empty());
+		when(blockchain.verifyMentoringEscrow(anyString(), anyString(), anyString()))
+				.thenThrow(new BusinessException(CommonErrorCode.CONFLICT, "예치가 아직 확인되지 않았습니다."));
 		mockMvc.perform(ask(TX)).andExpect(status().isConflict());
 		org.assertj.core.api.Assertions.assertThat(threadCount()).isZero();
 	}
@@ -166,7 +142,7 @@ class MentoringApiTests {
 	/** 같은 영수증으로 두 요청을 세울 수 없다. 두 번째는 첫 번째를 그대로 돌려준다. */
 	@Test
 	void reusesTheSameThreadForTheSameReceipt() throws Exception {
-		givenEscrow(ASKER_WALLET, MENTOR_WALLET, PRICE);
+		givenEscrow();
 
 		String first = threadIdOf(mockMvc.perform(ask(TX)).andReturn().getResponse().getContentAsString());
 		String again = threadIdOf(mockMvc.perform(ask(TX)).andReturn().getResponse().getContentAsString());
@@ -220,7 +196,7 @@ class MentoringApiTests {
 
 	// ── 답변 = 지급 ──────────────────────────────────────────
 
-	/** 답변하면 <b>릴레이어가 지급을 낸다.</b> */
+	/** 답변하면 <b>Blockchain Service 에 지급 의도를 보낸다.</b> 릴레이어 서명은 그쪽이 한다. */
 	@Test
 	void paysTheMentorWhenTheAnswerLands() throws Exception {
 		long threadId = escrowedThread();
@@ -235,18 +211,18 @@ class MentoringApiTests {
 				// 아직 올리는 경로가 없다. 배열이 비어 있어야 화면이 선다
 				.andExpect(jsonPath("$.data.answer.images").isArray());
 
-		verify(chainListenerClient).releaseMentoring(any(MentoringReleaseRequest.class));
+		verify(blockchain).releaseMentoring(threadId, ESCROW_REQUEST_ID);
 	}
 
 	/**
 	 * <b>지급이 실패해도 답변은 남는다.</b> 멘토가 쓴 글을 버리면 같은 일을 다시 시켜야 한다.
-	 * 돈은 영수증이 빈 채로 남고 리퍼가 다시 민다.
+	 * 돈은 영수증이 빈 채로 남고 재전송 스캔({@code RemoteMentoringReleaseReconciler})이 다시 민다.
 	 */
 	@Test
 	void keepsTheAnswerEvenWhenThePayoutFails() throws Exception {
 		long threadId = escrowedThread();
-		when(chainListenerClient.releaseMentoring(any()))
-				.thenThrow(new IllegalStateException("릴레이어가 죽었다"));
+		when(blockchain.releaseMentoring(anyLong(), anyLong()))
+				.thenThrow(new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
 
 		mockMvc.perform(post("/api/mentorings/" + threadId + "/answer")
 						.contentType(MediaType.APPLICATION_JSON)
@@ -272,7 +248,7 @@ class MentoringApiTests {
 						.with(authentication(actor(askerId))).with(csrf()))
 				.andExpect(status().isNotFound());
 
-		verify(chainListenerClient, never()).releaseMentoring(any());
+		verify(blockchain, never()).releaseMentoring(anyLong(), anyLong());
 	}
 
 	/** 수락은 체인을 안 건드린다. 토큰은 예치된 채로 있다. */
@@ -287,7 +263,7 @@ class MentoringApiTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.status").value("ACCEPTED"));
 
-		verify(chainListenerClient, never()).releaseMentoring(any());
+		verify(blockchain, never()).releaseMentoring(anyLong(), anyLong());
 	}
 
 	/** 거절에는 영수증이 필요하다. 없으면 돈은 잠겨 있는데 화면만 「돌려받았다」가 된다. */
@@ -314,36 +290,16 @@ class MentoringApiTests {
 	}
 
 	private long escrowedThread() throws Exception {
-		givenEscrow(ASKER_WALLET, MENTOR_WALLET, PRICE);
+		givenEscrow();
 		String body = mockMvc.perform(ask(TX)).andReturn().getResponse().getContentAsString();
 		return Long.parseLong(threadIdOf(body));
 	}
 
-	private void givenEscrow(String mentee, String mentor, int price) {
-		when(chainRpcClient.getTransactionReceipt(anyString())).thenReturn(Optional.of(
-				new RpcTransactionReceipt(TX, 1L, "0xb", null, true,
-						List.of(requestedLog(mentee, mentor, price)))));
-	}
-
-	/**
-	 * {@code Requested(uint256 indexed id, address indexed mentee, address indexed mentor,
-	 * uint8 styleId, uint256 amount, uint64 deadline)}
-	 */
-	private RpcLog requestedLog(String mentee, String mentor, int price) {
-		BigInteger wei = BigInteger.valueOf(price).multiply(BigInteger.TEN.pow(18));
-		String data = word(BigInteger.valueOf(styleTagId)) + word(wei) + word(BigInteger.valueOf(1_800_000_000L));
-		return new RpcLog(
-				ESCROW,
-				List.of(REQUESTED_TOPIC, word(BigInteger.ONE), padded(mentee), padded(mentor)),
-				"0x" + data);
-	}
-
-	private static String word(BigInteger value) {
-		return String.format("%064x", value);
-	}
-
-	private static String padded(String address) {
-		return "0x" + "0".repeat(24) + address.substring(2);
+	/** Blockchain Service 가 체인에서 읽어 준 예치. 금액·화풍은 화면이 아니라 여기서 온다 */
+	private void givenEscrow() {
+		when(blockchain.verifyMentoringEscrow(anyString(), anyString(), anyString()))
+				.thenReturn(new BlockchainRemoteClient.MentoringEscrowSnapshot(
+						"CONFIRMED", Long.toString(ESCROW_REQUEST_ID), (int) styleTagId, PRICE, "1800000000"));
 	}
 
 	private static String threadIdOf(String body) {
