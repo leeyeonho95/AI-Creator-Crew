@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,7 @@ import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
 import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptRepository;
 
 @Service
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class BlockchainReceiptTransaction {
 
 	private static final String TRANSACTION_REVERTED = "TRANSACTION_REVERTED";
