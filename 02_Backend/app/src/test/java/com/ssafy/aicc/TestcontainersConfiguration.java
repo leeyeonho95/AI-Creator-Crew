@@ -1,5 +1,7 @@
 package com.ssafy.aicc;
 
+import java.time.Duration;
+
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,6 +9,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -48,12 +51,33 @@ import org.testcontainers.utility.DockerImageName;
 @SuppressWarnings("rawtypes")
 class TestcontainersConfiguration {
 
+	/**
+	 * 기동 대기 한도와 재시도.
+	 *
+	 * <p><b>하나가 늦게 뜨면 시험 전체가 쓸려 나간다.</b> 이 세 컨테이너는 static 블록에서
+	 * 뜨므로, 하나라도 실패하면 {@code ExceptionInInitializerError} 가 되고 이 설정을 쓰는
+	 * 모든 컨텍스트가 못 뜬다. 2026-09-23 CI 빌드 #170 에서 <b>499개 중 459개</b>가 그렇게
+	 * 죽었다 — 원인은 {@code HostPortWaitStrategy} 타임아웃 하나였다.
+	 *
+	 * <p>기본값은 60초다. 이 서버는 dev·prod 스택과 Jenkins 가 같이 도는 기계라, 배포
+	 * 직후처럼 디스크가 바쁠 때 그 안에 다 못 뜬다. 넉넉히 준다 — <b>늦게 뜨는 것은
+	 * 기다리면 되지만 못 뜬 것은 되돌릴 수 없다.</b>
+	 */
+	private static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(3);
+
+	/** 한 번 어긋났다고 459개를 버리지 않는다. 두 번째는 대개 뜬다. */
+	private static final int STARTUP_ATTEMPTS = 2;
+
 	private static final PostgreSQLContainer POSTGRES =
-			new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"));
+			new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))
+					.withStartupAttempts(STARTUP_ATTEMPTS);
 
 	private static final GenericContainer<?> REDIS =
 			new GenericContainer<>(DockerImageName.parse("redis:8-alpine"))
-					.withExposedPorts(6379);
+					.withExposedPorts(6379)
+					// 기본 전략과 같되 한도만 늘린다. 다른 전략으로 바꾸면 이미지가 바뀔 때 같이 깨진다
+					.waitingFor(Wait.forListeningPort().withStartupTimeout(STARTUP_TIMEOUT))
+					.withStartupAttempts(STARTUP_ATTEMPTS);
 
 	/**
 	 * 테스트 전용 브로커. **없으면 CI 에서 컨텍스트가 통째로 죽는다.**
@@ -78,7 +102,9 @@ class TestcontainersConfiguration {
 	 */
 	private static final GenericContainer<?> RABBITMQ =
 			new GenericContainer<>(DockerImageName.parse("rabbitmq:3.13-alpine"))
-					.withExposedPorts(5672);
+					.withExposedPorts(5672)
+					.waitingFor(Wait.forListeningPort().withStartupTimeout(STARTUP_TIMEOUT))
+					.withStartupAttempts(STARTUP_ATTEMPTS);
 
 	static {
 		// 셋을 동시에 올린다. 순차로 올리면 기동 시간이 그대로 더해진다.
