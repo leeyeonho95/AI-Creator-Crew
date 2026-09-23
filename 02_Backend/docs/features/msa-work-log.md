@@ -4,10 +4,13 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 진행 중: 5단계 Studio 추출 — ① studio schema(V44) ② RESULT_RECEIVED·등록 재시도·Artwork 멱등 키(V45) ③ Studio 코드 모듈 이동·포트 ④ studio-service 실행·Gateway·compose 까지 커밋함 → 5단계 커밋 검증 중. 4단계 마일스톤 검증도 아직 돌고 있다
-- 마지막 커밋: 5 ④ studio-service (`git log -1`). 푸시는 3단계·4단계 ③ 까지(`5f217a3`)
-- 다음 할 일: 4단계 마일스톤·5단계 커밋 검증 결과 반영 → 전체 테스트 → 푸시 → 5단계 마일스톤(스택) → 6단계
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false` 로 띄운다
+- 진행 중: 6단계 — 소유권과 상관없이 할 수 있는 것부터 했다(제재 → Identity 원격 전달, 서비스 공용 DB 계정 물러남 제거, Studio 토큰 내역
+  제공 API, Infra 인계 문서). app 을 걷어내는 나머지는 사람의 결정이 필요해 "막힘·보류" 에 적었다
+- 마지막 커밋: `git log -1`. 푸시는 3단계·4단계 ③ 까지(`5f217a3`) — 전체 테스트 뒤 4·5·6단계를 푸시한다
+- 다음 할 일: 전체 테스트 → 푸시 → 5·6단계 마일스톤(스택) → 최종 보고
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false ACCOUNT_STATUS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081` 로 띄운다
+- 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
+- 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -62,12 +65,28 @@
 | 2026-09-24 | 5 ② RESULT_RECEIVED·재시도·멱등 키 | `4fad7d4` | 123건(결과 수신 뒤 등록 실패 → 재시도 → 성공, 한도 뒤 실패로 닫기, 리퍼가 안 내림, 재배달, 두 worker 동시 집기, 객체 키 재호출은 객체를 다시 안 읽음, 남의 키 409) |
 | 2026-09-24 | 5 ③ Studio 모듈 이동·포트 | `c899ad8` | Studio·코칭·토큰·분류·경계 167건 |
 | 2026-09-24 | 5 ④ studio-service | `aafdda0` | studio-service 단독 기동 2건(실제 RabbitMQ·Postgres, 가짜 Artwork·Identity·Blockchain), Studio 소유 경계 검사, artwork-service 5건 |
+| 2026-09-24 | 5단계 커밋 검증 | `72b4c37..aafdda0` | **진행 가능.** 🟡 화면 폴링(2분)보다 긴 등록 재시도, MinIO 일시 실패가 영구 실패(STORAGE_MISSING)로, 재시도 worker 한 번 20건이 임대보다 길 수 있음, 작업 일지 → 결정 #27 보완·worker 5건으로(`652e571`). 확인: 경계(남의 표·모듈 0), 내부 API 키 메서드 안, 원격 503 변환·트랜잭션 밖, 분류·출품 응답 옛 컨트롤러와 같음, 관련 196건 |
+| 2026-09-24 | 4단계 마일스톤 | `3ce9f32..72b4c37` | **🔴 1건** — Artwork 를 `docker pause` 로 멈추면 랭킹이 읽기 트랜잭션 안에서 화풍 목록을 기다려 풀이 마르고 이미 받은 pair 의 pick 이 10~30초·실패 → `652e571`. 통과: 투표 흐름이 evaluation-service 에서(app 접근 0), artwork-service 중단 중 pick·finish 200, 공개→후보 0.2초, 닉네임 세 수신처, 가짜 체인 보상·장애 뒤 재전송, 제재 보류, route_check 90/90, 읽기 모델 대조 0, 내부 API 735건 우회 0. 🟠 화풍 목록 테스트 없음(→ 추가), 🟡 설계 §4.3·결정 #26·seed 회원 읽기 모델(→ 정정), ⚪ 서비스 기동 로그의 자동 생성 비밀번호(로그인 방식이 모두 꺼져 쓸 곳 없음) |
+| 2026-09-24 | 4단계 마일스톤 🔴 수정 | `652e571`, `60db3ab` | 화풍 목록 비동기화. 검증: 느린 Artwork·풀 3개·랭킹 40건 동시 — 수정 전 pick 30초 뒤 500·Artwork 호출 30번 → 수정 후 랭킹 모두 200(최대 0.78초), pick 0.73초, 호출 1번. 테스트 픽스처(가짜 Artwork 화풍 번호)를 기동 전에 정하게 고침 |
+| 2026-09-24 | 6 ① 제재 → Identity 원격 | `35a5a56` | outbox·relay·스위치(결정 #30). 3건(커밋 뒤 전달, 마지막 의도만, 장애 재시도·409 닫기) + 관리자·마이그레이션·투표 완료 29건 |
+| 2026-09-24 | 6 ② 공용 DB 계정 물러남 제거 | `07ec13a` | 결정 #31. 서비스 기동 테스트 12건 |
+| 2026-09-24 | 6 ③ Studio 토큰 내역 제공 | `64deef9` | studio-service 기동 테스트(키 없이 401) |
+| 2026-09-24 | 6 ④ Infra 인계 문서 | `8f2be5d` | 문서 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
+6단계 완료 조건("app 의 route 가 모두 새 서비스로 이동", "공용 DB 계정과 교차 schema 권한 제거")은 아래 결정 없이는 끝낼 수 없다.
+상위 설계 §10 이 "소유권이 정해지지 않은 API 를 임의로 한 서비스에 묶지 않고 전환 전에 확정한다" 고 해서 추천안으로 정하지 않았다.
+
 | 무엇 | 왜 | 시도한 것 |
 |---|---|---|
-| (없음) | | |
+| Admin 서비스를 만들지, `/api/admin/**`·`user_sanctions`·`artwork_review_decisions` 의 주인 | 설계 §4·§10 미정. 관리자 목록·대시보드·검수 큐가 artwork·evaluation·identity 표를 직접 JOIN(`JdbcAdmin*Query`, `JdbcReviewQueueQuery`) | 제재 → Identity 는 소유권과 상관없이 outbox 로 뗐다(결정 #30). 교차 SQL 은 주인이 정해진 뒤 서비스별 집계 API 로 |
+| Mentoring 서비스(`/api/mentors/**`, `/api/mentorings/**`, `mentoring_threads`, `mentor_settings`) | 설계 §10 미정. 멘토 찾기가 evaluation·artwork 표를 JOIN | Identity 쪽은 포트(`MentorSettingsStore`)로 이미 떼었다(2b) |
+| 프롬프트 열람권(`prompt_unlocks`)·작품 출처(provenance)의 주인 | Artwork / Blockchain / 별도 거래 도메인 중 미정 | artwork-service 는 열람권 확인을 app 내부 API 로 부른다(결정 #18) |
+| 내 정보(프로필·설정·토큰 내역)·공개 프로필·리포트를 조립할 곳, 토큰 내역 읽기 모델 위치와 허용 지연 | 설계 §4.1 "구현 전에 확정". app 이 `identity.users` 에 직접 UPDATE(설정·사진, `JdbcMySettingsQuery`)하고 토큰 내역이 다섯 도메인 표를 UNION | Evaluation·Studio 가 자기 몫 내역 API 를 이미 낸다(`evaluation-wallet-entries`, `studio-wallet-entries`). 조립만 남았다 |
+| 제재 전파 지연·장애 때 보상 정책, Access Token 최대 15분 통과 허용 | 설계 §9 단계 6·§11 | 지금은 원격 판정 실패 시 finish 503, 정지는 다음 토큰 갱신에서 끊김 |
+| `/api/me/**` 별칭·`/api/auth/local/**`·`/dev/**` 정리 시점 | 프론트 배포에 맞춰야 한다 | — |
+| 운영 전환(실데이터 이관, public 레거시 blockchain 표 삭제, 공용 계정 권한 회수, ES256 키 배포, `06_Infra` 편입) | Infra·운영 승인이 필요하다(작업 지시서 §8: 배포 범위 밖) | [`msa-infra-handoff.md`](msa-infra-handoff.md) 로 넘길 것을 정리했다 |
 
 ## 1단계로 넘긴 것
 - ~~원격 모드 동작 확인~~ → ⑦ 에서 가짜 체인으로 가입·투표 보상, 작품 등록, 멘토링 지급을 끝까지 확인(아래 「원격 모드 스택 검증」). 멘토링 반환·게임 보상은 스택에서 따로 태우지 않았다(통합 테스트가 본다)
