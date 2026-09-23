@@ -1,5 +1,11 @@
 package com.ssafy.aicc.identity.token;
 
+import static com.ssafy.aicc.common.security.AccessTokenClaims.ACCESS;
+import static com.ssafy.aicc.common.security.AccessTokenClaims.ROLE;
+import static com.ssafy.aicc.common.security.AccessTokenClaims.SESSION_ID;
+import static com.ssafy.aicc.common.security.AccessTokenClaims.STATUS;
+import static com.ssafy.aicc.common.security.AccessTokenClaims.TOKEN_TYPE;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,18 +22,17 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.aicc.common.security.AccessTokenVerifier;
+import com.ssafy.aicc.common.security.InvalidAccessTokenException;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 
 @Service
 public class JwtAuthTokenService {
 
-	private static final String TOKEN_TYPE = "token_type";
-	private static final String ACCESS = "access";
+	// Access Token 클레임 이름은 검증하는 서비스와 공유하는 AccessTokenClaims 에 있다.
+	// 아래 둘은 Refresh Token 에만 쓰고 Identity 밖으로 나가지 않는다.
 	private static final String REFRESH = "refresh";
-	private static final String SESSION_ID = "sid";
-	private static final String ROLE = "role";
-	private static final String STATUS = "status";
 	private static final String REMEMBER_ME = "remember_me";
 
 	private final JwtEncoder encoder;
@@ -35,6 +40,8 @@ public class JwtAuthTokenService {
 	private final JwtProperties properties;
 	private final RefreshSessionStore refreshSessionStore;
 	private final Clock clock;
+	private final AccessTokenVerifier accessTokenVerifier;
+	private final TokenSubjectFactory subjects = new TokenSubjectFactory();
 
 	public JwtAuthTokenService(
 			JwtEncoder encoder,
@@ -48,6 +55,7 @@ public class JwtAuthTokenService {
 		this.properties = properties;
 		this.refreshSessionStore = refreshSessionStore;
 		this.clock = clock;
+		this.accessTokenVerifier = new AccessTokenVerifier(decoder, properties.issuer(), properties.audience());
 	}
 
 	public IssuedTokenPair issue(TokenSubject subject, boolean rememberMe) {
@@ -85,10 +93,16 @@ public class JwtAuthTokenService {
 		return next;
 	}
 
+	/**
+	 * 요청 인증 필터와 같은 검증 경로를 탄다({@link AccessTokenVerifier} + {@link TokenSubjectFactory}).
+	 * Access Token 검증 규칙이 두 벌로 갈라지지 않게 하려는 것이다.
+	 */
 	public TokenSubject parseAccessToken(String accessToken) {
-		TokenSubject subject = subject(decode(accessToken, ACCESS));
-		requireActive(subject);
-		return subject;
+		try {
+			return subjects.create(accessTokenVerifier.verify(accessToken));
+		} catch (InvalidAccessTokenException exception) {
+			throw new InvalidAuthTokenException(exception.getMessage(), exception);
+		}
 	}
 
 	public void revoke(String refreshToken) {

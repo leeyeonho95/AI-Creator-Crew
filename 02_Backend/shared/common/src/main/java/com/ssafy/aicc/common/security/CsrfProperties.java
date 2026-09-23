@@ -1,4 +1,4 @@
-package com.ssafy.aicc.config.security;
+package com.ssafy.aicc.common.security;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

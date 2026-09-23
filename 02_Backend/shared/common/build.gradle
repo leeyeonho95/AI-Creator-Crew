@@ -5,4 +5,10 @@ description = 'Shared technical primitives without business domain models'
 dependencies {
 	api 'org.springframework.boot:spring-boot-starter-validation'
 	api 'org.springframework.boot:spring-boot-starter-webmvc'
+
+	// compileOnly 다. api 로 두면 이 모듈을 쓰는 모든 서비스에 Security 가 따라가고,
+	// 보안 설정이 없는 서비스는 Spring Boot 기본 보안으로 전부 잠긴다(health check 포함).
+	// common.security 를 쓰는 서비스가 Security 의존성을 직접 선언한다.
+	compileOnly 'org.springframework.boot:spring-boot-starter-security'
+	compileOnly 'org.springframework.security:spring-security-oauth2-jose'
 }

@@ -1,4 +1,4 @@
-package com.ssafy.aicc.config.security;
+package com.ssafy.aicc.common.security;
 
 import java.io.IOException;
 
@@ -7,11 +7,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
-import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
-@Component
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
 	private final SecurityErrorResponseWriter responseWriter;

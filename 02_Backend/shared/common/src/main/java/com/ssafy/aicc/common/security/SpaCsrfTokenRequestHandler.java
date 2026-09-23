@@ -1,4 +1,4 @@
-package com.ssafy.aicc.config.security;
+package com.ssafy.aicc.common.security;
 
 import java.util.function.Supplier;
 
@@ -10,7 +10,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.util.StringUtils;
 
-final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
+public final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
 
 	private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
 	private final CsrfTokenRequestHandler xor = new XorCsrfTokenRequestAttributeHandler();

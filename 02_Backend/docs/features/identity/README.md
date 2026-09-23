@@ -27,8 +27,15 @@ app/.../identity/                      HTTP 어댑터
   controller/    AuthController, UserController, NicknameAvailabilityController, LocalAuthController
   oauth/         OAuthLoginFlow(세 제공자 공통 begin/callback), OAuthLoginStateService
   ssafy/ google/ kakao/   제공자별 Controller, Properties, AuthenticationProvider
-app/.../config/security/               SecurityConfig, JwtCookieAuthenticationFilter, AuthCookieService
+app/.../config/security/               SecurityConfig(인가 규칙·조립), AuthCookieService
+
+shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품. 빈이 아니라 각 서비스가 조립한다
+  AccessTokenVerifier, AccessTokenCookieAuthenticationFilter, AccessTokenPrincipalFactory,
+  CsrfCookieRepositories, SpaCsrfTokenRequestHandler, 401·403 JSON 응답
 ```
+
+Access Token 검증은 한 경로다. 요청 필터와 `JwtAuthTokenService.parseAccessToken`이 모두
+`AccessTokenVerifier` + `TokenSubjectFactory`를 탄다.
 
 다른 기능이 따르는 패턴이 여기서 정해졌다.
 

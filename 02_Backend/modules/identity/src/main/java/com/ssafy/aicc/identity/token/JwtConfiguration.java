@@ -18,6 +18,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
+import com.ssafy.aicc.common.security.AccessTokenVerifier;
+
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtConfiguration {
@@ -60,5 +62,16 @@ public class JwtConfiguration {
 		return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
 				.macAlgorithm(MacAlgorithm.HS256)
 				.build();
+	}
+
+	/** 요청 인증 필터가 쓴다. 발급자·대상은 발급 설정과 같은 값이어야 한다 */
+	@Bean
+	AccessTokenVerifier accessTokenVerifier(JwtDecoder jwtDecoder, JwtProperties properties) {
+		return new AccessTokenVerifier(jwtDecoder, properties.issuer(), properties.audience());
+	}
+
+	@Bean
+	TokenSubjectFactory tokenSubjectFactory() {
+		return new TokenSubjectFactory();
 	}
 }

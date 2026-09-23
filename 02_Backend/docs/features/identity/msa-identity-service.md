@@ -270,6 +270,19 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 6 | 내부 API(§6.1), 이벤트 outbox·relay(§6.2), 가입 보상을 `wallet-linked`로 이전, 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거 |
 | 7 | Gateway `app` upstream·라우트, compose, `Dockerfile.service` | 로컬 스택에서 §7 라우트 확인 |
 
+### 진행 현황
+
+| # | 상태 | 비고 |
+| --- | --- | --- |
+| 1 | 완료 (2026-09-23) | |
+| 2 | 완료 (2026-09-23) | `shared/common`의 보안 부품은 Security 의존성이 `compileOnly`다. 쓰는 서비스가 직접 선언한다. 빈 골격 서비스는 Security 없이 그대로 뜬다(health 200 확인) |
+
+**기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
+`V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때
+Flyway가 실패하고 통합 테스트도 모두 깨진다. dev의 V25는 dev 스택에 이미 적용됐을 수 있으므로
+Blockchain 전환 흐름 쪽 번호를 바꿔야 한다. 이 브랜치에서는 고치지 않는다. 커밋 2의 통합 테스트는
+해당 파일을 임시로 다른 번호로 옮겨 실행하고 되돌렸다.
+
 `modules/identity`는 지금 웹 의존성이 없다. 커밋 4에서 OAuth·인증 컨트롤러가 들어오며 Spring Web 의존성이 생긴다. 전환기에 `app`과 identity-service가 같은 컨트롤러를 쓰게 하려는 선택이고, `app`에서 Identity를 걷어낼 때 identity-service로 옮긴다.
 
 ## 9. 위험과 대응
