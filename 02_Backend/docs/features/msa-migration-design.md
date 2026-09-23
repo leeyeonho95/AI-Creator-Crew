@@ -375,6 +375,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 가장 독립적인 `modules/blockchain`과 관련 worker/client를 먼저 옮긴다.
 - Evaluation과 Identity의 직접 Java 호출을 내부 HTTP client로 바꾼다.
 - Blockchain migration과 계정을 분리한다.
+- 기존 요청·거래 시도를 전용 DB로 옮길 때는 [Blockchain DB 이관 절차](../database/blockchain-db-cutover.md)에 따라 쓰기 중지, 빈 Target 확인, 원본 ID·참조 보존, CSV 대조를 수행한다. 실제 DB 이관은 코드 병합과 별개 작업이다.
 - 기존 request ID와 canonical payload 멱등 계약을 유지한다.
 - `JdbcMyWalletQuery`의 Blockchain 테이블 직접 조회를 내부 조회/확정 이벤트 기반으로 전환한다. 보상 해시와 상태가 DB 분리 후에도 유지되는지 검산한다.
 - 원격 모드에서는 가입 보상 상태를 기존 request 조회로, 표시 페이지의 투표·게임 보상 해시를 `POST /internal/v1/requests/confirmed-tx-hashes:batch-get`로 읽는다. 나머지 토큰 내역의 교차 DB 조회는 Identity 전환 단계에서 계속 제거한다.
