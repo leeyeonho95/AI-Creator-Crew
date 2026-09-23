@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { useAdminUsers, useSanctionUser } from '@/features/admin/api/queries'
 import type { AdminUser, AdminUserStatus } from '@/shared/api/schema'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* SC-31 유저 관리.
  *
@@ -151,7 +152,7 @@ function UserRow({
           lowPass ? 'text-accent' : 'text-ink-2'
         }`}
       >
-        {user.goldPassRate === null ? '—' : `${Math.round(user.goldPassRate * 100)}%`}
+        {user.goldPassRate === null ? NO_VALUE : `${Math.round(user.goldPassRate * 100)}%`}
       </td>
       <td
         className={`px-3 py-1.5 text-right font-mono text-xs ${
@@ -180,7 +181,7 @@ function Detail({ user }: { user: AdminUser }) {
         <Stat label="투표" value={user.votes.toLocaleString()} />
         <Stat
           label="쌍당 평균"
-          value={user.secPerPair === null ? '—' : `${user.secPerPair.toFixed(1)}초`}
+          value={user.secPerPair === null ? NO_VALUE : `${user.secPerPair.toFixed(1)}초`}
         />
       </div>
 
@@ -219,7 +220,7 @@ function Detail({ user }: { user: AdminUser }) {
         {/* 이 문장이 화면에 있어야 「집계 되돌리기」 버튼을 요구받지 않는다 */}
         <p className="text-xs text-mute">
           제재는 앞으로를 막습니다.{' '}
-          <strong className="text-ink-2">이미 쌓인 집계는 고치지 않습니다</strong> — 컨트랙트에 그런
+          <strong className="text-ink-2">이미 쌓인 집계는 고치지 않습니다</strong>. 컨트랙트에 그런
           함수가 없고, 있으면 「우리도 못 고칩니다」가 거짓말이 됩니다
         </p>
 

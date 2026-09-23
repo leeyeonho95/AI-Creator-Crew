@@ -63,10 +63,14 @@ def test_unslotted_axis_is_reported():
 
 
 def test_options_for_filters_by_category():
-    """표현의 categories 는 **선택지**를 거른다."""
+    """표현의 categories 는 **선택지**를 거른다.
+
+    예시를 「하이키」로 둔다 — 전에는 「렘브란트 조명」이었는데 그 항목을 뺐다
+    (마스코트 보기 이미지로 설명할 수 없는 조명이라, 2026-09-21).
+    """
     person = {e["ko"] for e in options_for("lighting", "person")}
     land = {e["ko"] for e in options_for("lighting", "landscape")}
-    assert "렘브란트 조명" in person and "렘브란트 조명" not in land
+    assert "하이키" in person and "하이키" not in land
 
 
 def test_axes_for_is_priority_ordered():

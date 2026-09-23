@@ -3,12 +3,15 @@ import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
+import { isNotFound } from '@/shared/api/client'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMentorProfile } from '@/features/mentor/api/queries'
 import { Avatar } from '@/features/account/ui/Avatar'
 import { WorkSlider } from '@/features/account/ui/WorkSlider'
 import type { MentorAnswerPreview, MentorCredential, MentorProfile } from '@/shared/api/schema'
+import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* SC-19 멘토 프로필.
  *
@@ -41,24 +44,38 @@ export default function MentorProfilePage() {
 
   if (profile.isPending) return <Skeleton />
 
+  /* **없는 사람과 못 불러온 것을 가른다.** 둘 다 「멘토가 아닙니다」로 덮고 있었는데,
+     서버가 400 을 주는 버그가 그 문구 뒤에 숨어서 한참 안 보였다 — 목록에 뜬 사람을
+     눌렀는데 멘토가 아니라니 데이터 탓으로 읽힌다. 다시 시도할 길도 없었다 */
   if (profile.isError || !profile.data) {
+    const missing = isNotFound(profile.error)
     return (
       <div className="mx-auto max-w-5xl space-y-4">
         <BackButton />
-        <EmptyState
-          title="멘토가 아닙니다"
-          hint="멘토 자격은 스타일별 성적이 조건을 넘으면 자동으로 열립니다"
-          action={
-            <Link to={PATH.MENTOR}>
-              <Button size="sm">멘토 찾기</Button>
-            </Link>
-          }
-        />
+        {missing ? (
+          <EmptyState
+            title="멘토가 아닙니다"
+            hint="멘토 자격은 스타일별 성적이 조건을 넘으면 자동으로 열립니다"
+            action={
+              <Link to={PATH.MENTOR}>
+                <Button size="sm">멘토 찾기</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <ErrorState
+            title="멘토 정보를 불러오지 못했습니다"
+            hint="잠시 뒤에 다시 시도해주세요"
+            onRetry={() => void profile.refetch()}
+          />
+        )}
       </div>
     )
   }
 
   const m = profile.data
+  /** 단가를 정했는가. 0 은 「공짜」가 아니라 「아직 안 정함」이다 */
+  const priced = m.price >= 1
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -79,30 +96,51 @@ export default function MentorProfilePage() {
           <Badges credentials={m.credentials} styleName={styleName} />
 
           <div className="space-y-2 border-t border-line pt-4">
-            <p className="font-mono text-2xl tabular-nums text-ink">{m.price} T</p>
-            <Link to={to.mentorAsk(m.handle)} className="block">
-              <Button block disabled={!m.acceptingToday}>
-                {m.acceptingToday ? '멘토링 요청' : '오늘 마감'}
+            {/* **0 T 는 공짜가 아니라 「미정」이다.** 자격이 계산으로 열려서 단가를
+                한 번도 안 적은 멘토가 여기 선다 */}
+            <p className="font-mono text-2xl tabular-nums text-ink">
+              {priced ? `${m.price} T` : '단가 미정'}
+            </p>
+            {/* **지갑이 없으면 예치할 곳이 없다.** 전에는 여기까지 열어 두고 질문을
+                다 쓴 뒤 요청을 누르는 순간에야 막았다 — 헛걸음이 한 화면 더 길다 */}
+            <Link to={to.mentorAsk(m.userId)} className="block">
+              <Button block disabled={!m.acceptingToday || !m.walletAddress || !priced}>
+                {!m.walletAddress || !priced
+                  ? '요청 불가'
+                  : m.acceptingToday
+                    ? '멘토링 요청'
+                    : '오늘 마감'}
               </Button>
             </Link>
             <p className="text-xs text-ink-2">
               요청 시 예치됩니다. 거절되거나 72시간이 지나면 돌아옵니다
             </p>
-            {!m.acceptingToday && (
+            {!priced ? (
               <p className="text-xs text-mute">
-                오늘 받을 수 있는 수를 넘겼습니다. 내일 다시 열립니다
+                이 멘토는 아직 단가를 정하지 않았습니다. 정해야 요청을 받을 수 있습니다
               </p>
+            ) : !m.walletAddress ? (
+              <p className="text-xs text-mute">
+                이 멘토는 아직 지갑을 연결하지 않았습니다. 예치할 곳이 없어 요청을 만들 수 없습니다
+              </p>
+            ) : (
+              !m.acceptingToday && (
+                <p className="text-xs text-mute">
+                  오늘 받을 수 있는 수를 넘겼습니다. 내일 다시 열립니다
+                </p>
+              )
             )}
           </div>
 
           <dl className="space-y-1.5 border-t border-line pt-4">
             <Fact k="응답률" v={`${Math.round(m.responseRate * 100)}%`} />
-            <Fact k="평균 응답" v={m.responseHours === null ? '—' : `${m.responseHours}시간`} />
+            {/* 서버가 avg() 를 그대로 준다. 안 자르면 「3.4166666666666665시간」이 찍힌다 */}
+            <Fact k="평균 응답" v={m.responseHours === null ? NO_VALUE : hours(m.responseHours)} />
             <Fact k="답변" v={`${m.answered}건`} />
           </dl>
 
           <Link
-            to={to.publicProfile(m.handle)}
+            to={to.publicProfile(m.userId)}
             className="block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
           >
             작품 전체 보기
@@ -111,7 +149,17 @@ export default function MentorProfilePage() {
 
         <div className="space-y-6">
           <Section title="대표작" hint="가르치는 스타일에서만 고릅니다">
-            <WorkSlider works={m.bestWorks} styleName={styleName} label="대표작" />
+            {/* **자격과 대표작은 따로 논다.** 자격은 창작자 랭킹과 같은 규칙이라 숨긴
+                작품도 세지만(RTG-05), 남에게 보여주는 자리에는 숨긴 것을 걸 수 없다.
+                그래서 「3작」이라고 적힌 사람의 대표작이 비어 있을 수 있다 —
+                제목만 남겨 두면 안 뜬 것처럼 보인다 */}
+            {m.bestWorks.length === 0 ? (
+              <p className="text-sm text-mute">
+                공개된 대표작이 없습니다. 자격에 든 작품을 멘토가 숨겨 두었습니다
+              </p>
+            ) : (
+              <WorkSlider works={m.bestWorks} styleName={styleName} label="대표작" />
+            )}
           </Section>
 
           <Section
@@ -172,6 +220,12 @@ function Badges({
       ))}
     </ul>
   )
+}
+
+/** 평균 응답 시간. 한 시간이 안 되면 분으로 말한다 — 「0.4시간」은 읽고 나서 다시 계산해야 한다 */
+function hours(value: number) {
+  if (value < 1) return `${Math.max(1, Math.round(value * 60))}분`
+  return `${Math.round(value * 10) / 10}시간`
 }
 
 function Fact({ k, v }: { k: string; v: string }) {

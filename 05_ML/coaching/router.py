@@ -44,6 +44,23 @@ class CountIn(BaseModel):
     count_ko: str = Field(..., description="개수 표현. 「셋」 「여럿 (대략)」")
 
 
+class SubjectAskIn(BaseModel):
+    value_ko: str = Field(..., description="주제의 한국어. 「고양이」")
+    category: Optional[str] = Field(None, description="person|animal|object|landscape|architecture")
+
+
+class ComposeIn(BaseModel):
+    """대화형 스튜디오의 한 턴.
+
+    **서버는 대화를 기억하지 않는다.** 이력 대신 `prev_prompt` 한 줄을 받는다 —
+    누적된 프롬프트라 지금까지 말한 것이 이미 다 녹아 있다.
+    """
+    instruction_ko: str = Field(..., description="사용자가 한국어로 쓴 지시")
+    prev_prompt: str = Field("", description="직전 턴의 영어 프롬프트. 첫 턴이면 비운다")
+    prev_facts: Optional[Dict[str, Any]] = Field(
+        None, description="직전 그림에서 VLM 이 읽은 사실. **지금은 늘 null** — 다음 단계용")
+
+
 # ── 사전 ─────────────────────────────────────────────────────
 @router.get("/taxonomy")
 def taxonomy(category: Optional[str] = None):
@@ -66,8 +83,20 @@ def taxonomy(category: Optional[str] = None):
             "name": ax,
             "ko": T.AXIS_KO.get(ax, ax),
             "question": T.QUESTIONS[ax].get("q0"),
+            # 막연한 답(level 1)을 **되비추는** 질문. `{value}` 자리에 사용자가
+            # 한 말이 들어간다 — 「지금은 분위기 있게 라고만 적혀 있어요」.
+            #
+            # 안 내보내던 동안 화면이 문구를 지어 썼다. 사전에 있는 말을 두고
+            # 화면이 따로 지으면 **두 벌이 되어 서로 어긋난다**
+            "question_vague": T.QUESTIONS[ax].get("q1"),
             "why": T.QUESTIONS[ax].get("why"),
             "priority": T.QUESTIONS[ax].get("priority"),
+            # 성격이 비슷한 기준끼리의 묶음. 1 장면 · 2 구도 · 3 분위기.
+            #
+            # 화면이 한 턴에 몇 개씩 펼칠 때 쓴다. 안 내보내던 동안에는
+            # `priority` 순으로 그냥 잘라서, 한 턴에 **자세(1)와 앵글(2)이
+            # 섞여** 「지금 무엇을 정하는 중인지」가 흐려졌다
+            "group": T.QUESTIONS[ax].get("group"),
             "options": options_for(ax, category),
         } for ax in order],
         "known_hard": T.KNOWN_HARD,
@@ -138,6 +167,54 @@ async def subject_count(body: CountIn):
     except llm.LlmError as e:
         raise HTTPException(502, str(e))
     return {"en": en, "meter": meter}
+
+
+@router.post("/subject-ask", dependencies=[Depends(require_key)])
+async def subject_ask(body: SubjectAskIn):
+    """주제를 더 또렷하게 할 선택지를 만든다.
+
+    **주인공을 안 묻고 있었다.** 「고양이」라고만 써도 주제는 확정으로 치고
+    조명·배경을 아홉 개나 물었는데, 품종·색·나이가 그림을 제일 크게 바꾼다.
+
+    축과 달리 사전을 못 만든다 — 주제마다 물어볼 게 다르다. 그래서 모델이
+    그때그때 만들고, **3개 미만이면 통째로 버린다**(`verify_subject_ask`).
+    둘 중에 고르라는 건 고르라는 게 아니다.
+
+    선택지의 `en` 은 **조각이 아니라 완성된 주제**다 — 「샴」이 아니라
+    `a siamese cat`. 고른 뒤에 합치려고 LLM 을 또 부르지 않아도 된다.
+
+    이미 구체적이면 `needed: false` 다. 화면은 그때 아무것도 안 띄운다.
+    """
+    try:
+        r, meter = await llm.subject_ask(body.value_ko, body.category)
+    except llm.LlmError as e:
+        raise HTTPException(502, str(e))
+    return {**r, "meter": meter}
+
+
+# ── 대화형 스튜디오 ──────────────────────────────────────────
+@router.post("/compose", dependencies=[Depends(require_key)])
+async def compose(body: ComposeIn):
+    """지시를 이전 프롬프트에 **녹여서** 새 프롬프트 하나를 만든다.
+
+    **되묻지 않는다.** AI 가이드와 성격이 정반대다 — 여기서는 사용자가 한 말을
+    그대로 그림으로 옮기기만 한다. 응답에 질문이나 선택지가 없는 이유다.
+
+    덧붙이지 않는 것이 핵심이다. 「좀 더 밝게」를 뒤에 이으면
+    `A photograph of a woman at sunset, brighter.` 가 되는데, 모델이 앞뒤를
+    따로 읽어 「brighter」 가 어디에 걸리는지 모른다.
+
+    **실패해도 502 를 내지 않는다.** 모델이 한국어를 뱉거나 빈 값을 주면
+    `verify_compose` 가 이전 프롬프트를 그대로 돌려주고 `notes` 에 이유를 적는다 —
+    대화 한 턴이 통째로 죽는 것보다 한 장 더 그리는 편이 낫다. Ollama 자체에
+    못 닿은 경우만 502 다.
+    """
+    try:
+        prompt, notes, meter = await llm.compose(
+            body.instruction_ko, body.prev_prompt, body.prev_facts)
+    except llm.LlmError as e:
+        raise HTTPException(502, str(e))
+    return {"prompt": prompt, "notes": notes, "meter": meter}
 
 
 # ── 조립 ─────────────────────────────────────────────────────

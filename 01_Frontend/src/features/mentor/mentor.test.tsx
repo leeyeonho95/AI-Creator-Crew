@@ -1,4 +1,22 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+
+/* 예치는 체인을 탄다. 시험에서는 둘을 세워 둬야 흐름이 끝까지 간다.
+ *
+ *   주소        빌드 인자(VITE_CONTRACT_*)라 시험 환경에는 비어 있다.
+ *               비면 훅이 「컨트랙트 주소가 설정되지 않았습니다」에서 멈춘다
+ *   readAllowance  실제 RPC 로 나간다. 망을 타면 CI 에서 죽는다
+ *
+ * 서명 자체는 아래 installConnectedWallet 의 가짜 provider 가 받는다. */
+vi.mock('@/shared/config/chain', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  CREW_TOKEN_ADDRESS: '0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e',
+  MENTORING_ESCROW_ADDRESS: '0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b',
+}))
+vi.mock('@/shared/lib/wallet', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  // 승인이 없는 상태로 둔다 - 1차 서명까지 도는 것을 보려면 0 이어야 한다
+  readAllowance: async () => 0,
+}))
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupServer } from 'msw/node'
@@ -123,15 +141,12 @@ describe('SC-18 목록', () => {
     for (const m of l.recommended) expect(l.items.some((x) => x.userId === m.userId)).toBe(true)
   })
 
-  it('정렬 세 가지가 실제로 다르게 준다', () => {
-    const prices = mentorList(null, 'price').items.map((m) => m.price)
-    expect([...prices]).toEqual([...prices].sort((a, b) => a - b))
-
+  it('응답률순은 응답률이 높은 멘토부터 준다', () => {
     const rates = mentorList(null, 'response').items.map((m) => m.responseRate)
     expect([...rates]).toEqual([...rates].sort((a, b) => b - a))
 
     const byRating = mentorList(null, 'rating').items.map((m) => m.handle)
-    expect(byRating).not.toEqual(mentorList(null, 'price').items.map((m) => m.handle))
+    expect(byRating).not.toEqual(mentorList(null, 'response').items.map((m) => m.handle))
   })
 
   it('스타일로 거르면 그 스타일을 가르치는 사람만 남는다', () => {
@@ -248,7 +263,13 @@ describe('SC-20 요청', () => {
     expect(send).toBeEnabled()
   })
 
+  /* **요청에는 지갑 서명이 두 번 붙는다.**
+   *
+   * 예치는 서버가 대신 못 한다 — `MentoringEscrow.request()` 가 호출자의 토큰을
+   * 끌어가므로 멘티가 직접 서명해야 한다. 그래서 이 시험은 지갑을 세워 둔다.
+   * 없으면 「지갑을 찾을 수 없습니다」에서 멈춘다. */
   it('요청하면 토큰이 예치되고 대화로 넘어간다', async () => {
+    installConnectedWallet()
     const user = userEvent.setup()
     const { router } = open()
 
@@ -275,6 +296,25 @@ describe('SC-20 요청', () => {
     expect(t.minutesLeft).toBe(72 * 60)
   })
 })
+
+/** 설치 + 승인된 계정 + 싸피 체인. 서명은 가짜 해시를 돌려준다.
+ *
+ *  `eth_sendTransaction` 을 막지 않으면 훅이 지갑 응답을 영영 기다린다 —
+ *  시험이 5초에서 죽는 것이 그 증상이다. */
+function installConnectedWallet() {
+  ;(window as unknown as { ethereum: unknown }).ethereum = {
+    request: vi.fn().mockImplementation(({ method }: { method: string }) => {
+      if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
+        return Promise.resolve(['0xabc0000000000000000000000000000000000001'])
+      }
+      if (method === 'eth_chainId') return Promise.resolve('0x79f5')
+      if (method === 'eth_sendTransaction') return Promise.resolve('0x' + '11'.repeat(32))
+      return Promise.resolve(null)
+    }),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  }
+}
 
 describe('SC-22 대화', () => {
   const openThread = (id: string) =>

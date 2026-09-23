@@ -28,7 +28,12 @@ export const MeSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'DELETED']).optional(),
 
   handle: z.string().optional(),
-  tokenBalance: z.number().optional(),
+  /* **`tokenBalance` 는 여기 없다.** 서버가 안 주고, 줘서도 안 된다 — 모든 화면이
+     세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다.
+     잔액은 `/api/tokens/balance`(`useTokenBalance`) 로 따로 읽는다.
+
+     선언만 optional 로 남겨 뒀더니 세 화면이 이걸 읽었고, 늘 undefined 라
+     `?? 0` 이 0 이 되어 **멘토링 요청이 통째로 막혀 있었다.** 지웠다 */
   profileImage: z.string().nullable().optional(),
   walletAddress: z.string().nullable().optional(),
 })
@@ -82,8 +87,23 @@ export const PromptSchema = z.discriminatedUnion('visibility', [
   z.object({
     visibility: z.literal('for_sale'),
     price: z.union([z.string(), z.number()]).transform(String),
+    /* **주인에게만 온다.** 아래 `private` 과 같은 이유다 */
+    text: z.string().nullish(),
+    model: z.string().nullish(),
   }),
-  z.object({ visibility: z.literal('private') }),
+  /* **`private` 인데 본문이 올 수 있다 — 주인이 볼 때다.**
+     공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다.
+     (`ArtworkCatalogService` 의 `forOwner`)
+
+     ⚠ **이 두 줄이 없으면 값이 조용히 사라진다.** zod 의 discriminated union 은
+       스키마에 없는 키를 **버린다** — 던지지 않는다. 그래서 서버가 채워 보내도
+       화면에는 안 온다. 실제로 그래서 스튜디오 등록 화면의 모델·프롬프트 칸이
+       비어 있었다 */
+  z.object({
+    visibility: z.literal('private'),
+    text: z.string().nullish(),
+    model: z.string().nullish(),
+  }),
 ])
 export type Prompt = z.infer<typeof PromptSchema>
 
@@ -142,6 +162,23 @@ export const WorkDetailSchema = z.object({
   createdAt: z.string(),
 })
 export type WorkDetail = z.infer<typeof WorkDetailSchema>
+
+/* PATCH /api/users/me/works/:id — 수정 후의 실제 값.
+ *
+ * **보낸 것과 다를 수 있다.** 해시태그는 서버가 정규화한다(`#새벽 ` → `새벽`).
+ * 그래서 응답을 그대로 그려야 화면과 DB 가 어긋나지 않는다.
+ *
+ * `promptVisibility` 는 **소문자**다 — 요청은 대문자 enum 인데 응답만 소문자인 것이
+ * 헷갈리지만 `PromptSchema` 와 같은 규칙이다. */
+export const WorkPatchSchema = z.object({
+  workId: z.string(),
+  description: z.string().nullish(),
+  hashtags: z.array(z.string()),
+  /** 생성 정보가 없는 작품은 서버가 null 을 준다 */
+  promptVisibility: z.enum(['public', 'for_sale', 'private']).nullish(),
+  promptPrice: z.string().nullish(),
+})
+export type WorkPatch = z.infer<typeof WorkPatchSchema>
 
 /** 커서 페이지네이션. 모든 목록이 이 모양이다. §2-4 */
 export function pageOf<T extends z.ZodTypeAny>(item: T) {
@@ -288,7 +325,7 @@ export const AvailabilityCheckSchema = z.object({
 /** POST /api/auth/signup · /api/auth/login — 둘 다 가입/로그인 직후 상태를 준다 */
 export const AuthResultSchema = z.object({
   me: MeSchema,
-  /** 가입 보상. 로그인이면 null */
+  /** 가입·로그인 응답에서는 null. 가입 보상은 지갑 연결 시 별도 체인 경로로 지급한다. */
   grantedTokens: z.number().nullable(),
   /** 소셜에서 방금 계정이 만들어졌는지. 소셜은 로그인과 가입을 구분하지 않아서
    *  서버만 알 수 있다. 첫 진입이면 안내를 다르게 해야 한다 */
@@ -333,6 +370,23 @@ export const StudioModelSchema = z.object({
 export type StudioModel = z.infer<typeof StudioModelSchema>
 export const StudioModelListSchema = z.array(StudioModelSchema)
 
+/** GET /api/tokens/balance — 온체인 토큰 잔액.
+ *
+ *  **`null` 과 0 은 다르다.** 0 은 「없다」이고 `null` 은 「모른다」다(지갑 미연결·
+ *  주소 미설정). 갈라 그려야 한다 — 지갑을 안 연결한 사람에게 「0 T · 부족」이라고 하면
+ *  투표하러 보내게 되는데 정작 필요한 건 지갑 연결이다.
+ *
+ *  `available` 은 생성 중 잡아둔 홀드를 뺀 값이다. 프론트가 빼지 않는다 —
+ *  다른 탭에서 동시에 만들면 어긋난다. */
+export const TokenBalanceSchema = z.object({
+  balance: z.number().nullable(),
+  held: z.number(),
+  available: z.number().nullable(),
+  provider: z.enum(['chain', 'none']),
+  asOf: z.string(),
+})
+export type TokenBalance = z.infer<typeof TokenBalanceSchema>
+
 /** 지갑 서명이 필요한 행위.
  *
  *  **쓰는 것만 서명한다.** 버는 쪽(세션 보상)은 오라클이 대신 호출하므로
@@ -368,6 +422,19 @@ export const GenerateJobSchema = z.discriminatedUnion('status', [
     mediumUrl: z.string(),
     width: z.number(),
     height: z.number(),
+    /** 이 그림을 만든 시드.
+     *
+     *  **같은 시드·같은 설정이면 같은 그림이 나온다** — 디퓨전 모델은 시드로 초기
+     *  노이즈를 정하고 거기서 결정론적으로 푼다. SDXL 에서 두 번 뽑아 파일 해시가
+     *  같은 것까지 확인했다.
+     *
+     *  ⚠️ **zod 는 모르는 키를 조용히 버린다**(`passthrough` 를 안 쓴다). 그래서
+     *     서버가 실어 보내도 여기 적어두지 않으면 화면까지 오지 않는다.
+     *
+     *  지금은 생성 서비스가 아직 없어서 `optional` 이다. 들어오기 시작하면
+     *  「같은 그림 다시」와 「토큰으로 프롬프트 열람」이 성립하고,
+     *  AI 가이드는 비교용 장수를 2에서 1로 줄일 수 있다 (`useRevise` 의 `SHOTS`) */
+    seed: z.number().optional(),
   }),
   z.object({
     status: z.literal('failed'),
@@ -474,6 +541,10 @@ export const CompleteUploadSchema = z.object({
 export const RankRowSchema = z.object({
   rank: z.number(),
   workId: z.string(),
+  /** 작품 이름. **번호를 이름 자리에 적지 않는다** — 「작품 124」는 아무 말도 아니다.
+   *
+   *  씨딩 작품은 제목이 한국어 한 줄이고, 줄이 좁아 화면에서 끊는다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -517,48 +588,72 @@ export type CreatorRankRow = z.infer<typeof CreatorRankRowSchema>
 
 /* ── 월별 랭킹 ───────────────────────────────────────────────
  *
- * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은
- * 표다. 달이 바뀌면 0부터 다시 센다. 그래서 행 모양도 따로 둔다 —
- * `rating` 을 그대로 쓰면 두 랭킹이 같은 것처럼 읽힌다.
+ * 누적과 **세는 값이 다르다.** 누적은 평생 레이팅이고 월별은 **그 달 경기만으로
+ * 전원 1000 부터 다시 계산한 Elo** 다. 같은 `rating` 이라는 이름을 쓰지만
+ * 다른 숫자라 행 모양을 따로 둔다.
  *
- * ⚠ **「표」는 그 작품이 선택된 횟수다.** 등장한 경기 수가 아니다.
- *   등장 수로 세면 많이 노출된 작품이 올라가는데, 노출은 1/(경기+10) 으로
- *   일부러 고르게 뿌리고 있어서 그건 실력이 아니라 참가량이 된다.
- *   (`PairDrawPolicy.DEFAULT` 의 `weightOffset = 10`. 전에 여기 1 이라고
- *    적어뒀는데 확인 안 한 추정값이었다 — 신규 작품 가중치가 10배 어긋난다)
+ * ⚠ **표 수 기준이었다가 뒤집혔다 (2026-09-18).** 표 수는 `승률 × 경기 수` 라
+ *   많이 나온 작품이 유리했다. 시연 데이터에서 승률 89%(28경기)가 표 수 10위,
+ *   승률 66%(38경기)가 7위로 나왔다. Elo 로 바꾸니 89% 가 2위가 됐다.
  *
- * ✅ 서버와 확정됐다 (2026-09-17). 표 수 기준, 최소 경기 조건 없음.
- *   정렬은 표 → 경기 → workId 3단이고 컷 경계 동점자는 배지를 함께 받는다.
- *   규칙 전문은 02_Backend/docs/랭킹_기준.md §13·§14
+ * ⛔ **이 기준은 사실상 못 바꾼다.** 정렬 규칙이 `rankingHash` 로 시즌 4건에
+ *   봉인돼 있다(`03_Chain/verify/lib/ranking.js`). 화면이 다른 순서를 내면
+ *   체인 검증이 깨진다.
+ *
+ *     정렬      그 달 Elo 내림차순 → 같으면 workId 오름차순
+ *     최소 경기  그 달 20회 이상
+ *     표·경기    정렬에 안 쓴다. 「25표 / 30전」으로 보여주기만 한다
+ *
+ * 규칙 전문은 02_Backend/docs/랭킹_기준.md §12~14
  */
 
 export const MonthlyRankRowSchema = z.object({
   rank: z.number(),
   workId: z.string(),
+  /** 작품 이름. 누적 랭킹과 같은 자리다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
-  /** 이 달에 받은 표. **정렬 기준이다** */
+  /** **그 달 경기만으로 1000 부터 다시 계산한 Elo.** 이게 정렬 기준이다.
+   *  누적 랭킹의 `rating` 과 이름은 같지만 다른 숫자다 */
+  rating: z.number(),
+  /** 이 달에 받은 표. **정렬에 안 쓴다** — 보조 지표다 */
   votes: z.number(),
-  /** 이 달에 치른 경기. 표/경기 가 그 달 승률 */
+  /** 이 달에 치른 경기. 20회를 채워야 순위에 오른다 */
   matches: z.number(),
   creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
 })
 export type MonthlyRankRow = z.infer<typeof MonthlyRankRowSchema>
 
+/* 월별 창작자.
+ *
+ * ⚠ **`handle` 을 안 쓴다 (2026-09-21).** `users` 에 그 컬럼이 없어서, 화면이
+ *   그걸로 프로필 링크를 걸면 서버를 붙이는 순간 깨진다. 누적 창작자 랭킹과
+ *   같이 `creator.userId` 로 건다.
+ *
+ * ⚠ **`rating` 이 아니라 `score` 다.** 작품은 Elo 그 자체지만 창작자는
+ *   상위 3작 평균이라 Elo 가 아니다. 누적 창작자 랭킹도 `score` 를 쓴다. */
 export const MonthlyCreatorRankRowSchema = z.object({
   rank: z.number(),
-  handle: z.string(),
-  nickname: z.string(),
-  /** 이 달에 그 사람 작품들이 받은 표의 합 */
+  creator: z.object({ userId: z.string(), nickname: z.string(), isMentor: z.boolean() }),
+  /** 그 달 20경기↑ 작품의 상위 3작 평균. **모자란 자리는 1000(출발점)으로 채운다** —
+   *  한 작품만 잘 나온 사람이 꾸준한 사람을 이기지 않게 한다 */
+  score: z.number(),
+  /** 이 달에 그 사람 작품들이 받은 표의 합. 정렬에 안 쓴다 */
   votes: z.number(),
   matches: z.number(),
-  /** 집계에 들어간 작품 수 */
+  /** 그 달 20경기를 채운 작품 수. 평균에 들어간 수가 아니다 */
   works: z.number(),
   /** 프로필 사진. 누적 창작자 랭킹과 같이 선택이다 */
   profileImage: z.string().nullable().optional(),
-  topWorkId: z.string(),
-  topThumbUrl: z.string(),
+  /** 대표작. **누적 창작자 랭킹과 같이 null 이 올 수 있다.**
+   *
+   *  그 사람의 1위 작품이 숨겨졌거나 공개 대상이 아니면 서버가 null 을 준다. 여기만
+   *  필수로 두는 바람에 스무 명 중 일곱이 걸려 **콘솔에 스키마 경고가 계속 찍혔다** —
+   *  화면은 이 값을 쓰지도 않는데 매번 열 때마다 오염됐다 */
+  topWorkId: z.string().nullable(),
+  topThumbUrl: z.string().nullable(),
 })
 export type MonthlyCreatorRankRow = z.infer<typeof MonthlyCreatorRankRowSchema>
 
@@ -569,6 +664,12 @@ const monthlyMeta = {
   month: z.string(),
   /** 아직 진행 중인 달인가. 달이 끝나 확정되면 false */
   ongoing: z.boolean(),
+  /* 그 달에 **한 번이라도 겨룬** 작품 수. `total` 은 그중 20경기를 채운 수다.
+   *
+   * ⚠ **둘이 다른 수다.** 달 초에는 겨룬 작품은 많은데 20경기를 채운 게
+   *   없을 수 있다. 그때 「이번 달에 겨룬 작품이 없습니다」라고 하면 거짓말이다.
+   *   빈 화면 문구를 이 둘로 가른다. */
+  entered: z.number(),
 }
 
 export const MonthlyRankPageSchema = pageOf(MonthlyRankRowSchema).extend(monthlyMeta)
@@ -782,7 +883,8 @@ export const MyProfileSchema = z.object({
   profileImage: z.string().nullable(),
   /** 가장 높은 스타일의 티어. 없으면 null */
   topTier: TierSchema.nullable(),
-  tokenBalance: z.number(),
+  /** 온체인 잔액. **모르면 null** — 지갑 미연결·조회 실패다. 0(없다)과 다르게 그린다 */
+  tokenBalance: z.number().nullable(),
   standings: z.array(StyleStandingSchema),
   activity: z.object({
     /** 내가 비교한 쌍 수 */
@@ -858,7 +960,11 @@ export type LedgerRow = z.infer<typeof LedgerRowSchema>
 
 /** GET /api/me/wallet — SC-26. 내 작품과 같은 번호 쪽이다 */
 export const WalletSchema = z.object({
-  balance: z.number(),
+  /** 온체인 잔액. **모르면 null** — 지갑을 안 붙였거나 조회에 실패한 것이다.
+   *
+   *  0 으로 그리면 「받은 것 +1,574」 옆에 「잔액 0 T」가 서서 토큰이 사라진 것으로
+   *  읽힌다. 네브바·작업실은 이미 `—` 로 그린다 */
+  balance: z.number().nullable(),
   earned: z.number(),
   spent: z.number(),
   walletAddress: z.string().nullable(),
@@ -1028,7 +1134,7 @@ export const MentorCardSchema = z.object({
 })
 export type MentorCard = z.infer<typeof MentorCardSchema>
 
-export const MentorSortSchema = z.enum(['rating', 'response', 'price'])
+export const MentorSortSchema = z.enum(['rating', 'response'])
 export type MentorSort = z.infer<typeof MentorSortSchema>
 
 /** GET /api/mentors?style=…&sort=… — SC-18 */
@@ -1057,6 +1163,11 @@ export const MentorProfileSchema = z.object({
   handle: z.string(),
   nickname: z.string(),
   profileImage: z.string().nullable(),
+  /** 예치를 걸 상대. **화면이 이 주소로 트랜잭션을 보낸다.**
+   *
+   *  `MentoringEscrow.request(mentor, styleId)` 의 첫 인자다. 멘토가 지갑을 안
+   *  연결했으면 null 이고, 그때는 요청 버튼을 막아야 한다 — 예치할 곳이 없다 */
+  walletAddress: z.string().nullable(),
   price: z.number(),
   responseRate: z.number(),
   responseHours: z.number().nullable(),
@@ -1111,6 +1222,8 @@ export const MentoringRequestSchema = z.object({
   askedAt: z.string(),
   /** 남은 시간(분). 지나면 자동 반환이라 멘토가 알아야 한다 */
   minutesLeft: z.number(),
+  /** 거절 서명에 쓴다 */
+  escrowRequestId: z.string().nullable(),
 })
 export type MentoringRequest = z.infer<typeof MentoringRequestSchema>
 
@@ -1156,6 +1269,11 @@ export const MentoringThreadSchema = z.object({
   /** 🟡 미결 13 — 수익 분배 비율. 서버가 확정값을 내려준다 */
   archiveShare: z.object({ mentor: z.number(), asker: z.number() }),
   minutesLeft: z.number().nullable(),
+  /** 컨트랙트가 발급한 예치 번호.
+   *
+   *  **멘토가 거절할 때 필요하다** — `decline(id)` 는 멘토 본인만 부를 수 있어서
+   *  서버가 대신 못 한다. 화면이 이 번호로 서명한다 */
+  escrowRequestId: z.string().nullable(),
 })
 export type MentoringThread = z.infer<typeof MentoringThreadSchema>
 

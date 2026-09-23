@@ -54,8 +54,22 @@ public class GpuQueueProbe {
 	 * @param payload 종류별 본문. 계약의 정본은 05_ML의 HTTP 본문이다
 	 */
 	public GpuProbeResult roundTrip(String type, Map<String, Object> payload) {
+		return roundTrip(type, payload, properties.probeTimeout());
+	}
+
+	/**
+	 * 시간 제한을 지정해 왕복한다.
+	 *
+	 * <p>{@code probe-timeout}(5초)은 <b>살아 있는지 보는 용도</b>라 짧다. 코칭처럼 LLM 을
+	 * 타는 호출은 그보다 오래 걸린다 — 모델이 내려가 있으면 올리는 시간까지 붙는다.
+	 * 프로브 값을 늘리면 장애를 늦게 알아채므로 부르는 쪽이 자기 값을 준다.
+	 *
+	 * @param timeout 응답 대기. {@code deadline_at} 과 메시지 TTL 에도 같은 값이 들어가
+	 *                우리가 포기한 요청을 GPU 가 태우지 않는다
+	 */
+	public GpuProbeResult roundTrip(String type, Map<String, Object> payload, java.time.Duration timeout) {
 		String jobId = UUID.randomUUID().toString();
-		long timeoutMs = properties.probeTimeout().toMillis();
+		long timeoutMs = timeout.toMillis();
 		long startedAt = clock.millis();
 
 		Message reply = rabbitTemplate.sendAndReceive(

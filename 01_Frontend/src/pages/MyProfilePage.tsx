@@ -1,9 +1,11 @@
+import { NO_VALUE } from '@/shared/lib/glyph'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMyProfile } from '@/features/account/api/queries'
+import { useSession } from '@/features/account/model/session'
 import { Avatar } from '@/features/account/ui/Avatar'
 import { StandingList } from '@/features/account/ui/StandingList'
 import { WorkSlider } from '@/features/account/ui/WorkSlider'
@@ -31,9 +33,16 @@ import type { MyProfile } from '@/shared/api/schema'
  *   가 있다). 대표작으로 바꾸려면 BE 에 칸을 하나 받아야 한다.
  */
 
+/** `origin` 뒤에 붙일 base. dev 배포는 `/dev/` 밑에 선다 */
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
+
 export default function MyProfilePage() {
   const profile = useMyProfile()
   const styles = useStyles()
+  /* 공개 프로필 주소의 열쇠는 `userId` 다 — 내 프로필 계약에는 그 칸이 없어서
+     로그인 정보에서 가져온다. `handle` 로 걸면 랭킹·작품 상세가 거는 주소와
+     달라진다 (`routes.ts` PUBLIC_PROFILE 주석 참조) */
+  const { me } = useSession()
 
   if (profile.isPending) return <Skeleton />
   if (profile.isError || !profile.data) {
@@ -64,14 +73,14 @@ export default function MyProfilePage() {
 
         <Link to={PATH.ME_WALLET} className="ml-auto shrink-0 text-right">
           <span className="block font-mono text-lg tabular-nums text-ink">
-            {p.tokenBalance.toLocaleString()} T
+            {p.tokenBalance === null ? NO_VALUE : p.tokenBalance.toLocaleString()} T
           </span>
           <span className="block text-xs text-mute">토큰 내역</span>
         </Link>
 
         <Link to={PATH.ME_SETTINGS} className="shrink-0">
           <Button variant="ghost" size="sm">
-            내 정보
+            설정
           </Button>
         </Link>
       </div>
@@ -102,20 +111,26 @@ export default function MyProfilePage() {
           <Activity activity={p.activity} />
         </Section>
 
-        <Section title="공개 프로필">
-          <div className="space-y-2 rounded-sm border border-line bg-surface px-3 py-2.5">
-            {/* 밖에 보내는 포트폴리오라 주소를 바로 집을 수 있어야 한다.
-                **이 단추는 여기에만 있다** — 공개 프로필 화면에도 달아뒀다가
-                남의 프로필에서 남의 주소를 집어 가는 꼴이 돼서 뺐다 */}
-            <CopyLink url={`${window.location.origin}${to.publicProfile(p.handle)}`} />
-            <Link
-              to={to.publicProfile(p.handle)}
-              className="block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
-            >
-              남에게 보이는 화면 보기
-            </Link>
-          </div>
-        </Section>
+        {me && (
+          <Section title="공개 프로필">
+            <div className="space-y-2 rounded-sm border border-line bg-surface px-3 py-2.5">
+              {/* 밖에 보내는 포트폴리오라 주소를 바로 집을 수 있어야 한다.
+                  **이 단추는 여기에만 있다** — 공개 프로필 화면에도 달아뒀다가
+                  남의 프로필에서 남의 주소를 집어 가는 꼴이 돼서 뺐다.
+
+                  ⚠ **`origin` 뒤에 base 를 넣는다.** dev 배포는 `/dev/` 밑에
+                  서는데 `to.publicProfile` 은 앱 안 경로라 그게 안 붙는다.
+                  그대로 집어 가면 `도메인/u/5` 라 남한테 보내면 안 열린다 */}
+              <CopyLink url={`${window.location.origin}${BASE}${to.publicProfile(me.id)}`} />
+              <Link
+                to={to.publicProfile(me.id)}
+                className="block text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+              >
+                남에게 보이는 화면 보기
+              </Link>
+            </div>
+          </Section>
+        )}
       </div>
     </Shell>
   )

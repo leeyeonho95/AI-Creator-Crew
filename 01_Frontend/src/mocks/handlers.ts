@@ -2,61 +2,63 @@ import { http, HttpResponse, delay } from 'msw'
 import type { Me } from '@/shared/api/schema'
 import { RANKING_THRESHOLD, tierOf } from '@/shared/lib/rating'
 import {
-  createSession,
-  drawPairs,
-  finishSession,
-  getSession,
   DAILY_REWARD_CAP,
   MIN_WORKS_TO_PLAY,
+  MY_HANDLE,
   STUDIO_MODELS,
+  STYLES,
+  WORKS,
+  addStyle,
+  adminDashboard,
+  adminStyles,
+  adminUsers,
+  answerPrompt,
+  answerRating,
+  answerThread,
+  askMentor,
   classify,
   classifyFile,
   createJob,
-  jobStatus,
-  maxPairsFor,
-  myWorks,
-  workReport,
-  myProfile,
-  publicProfile,
-  ledger,
-  settings,
-  MY_HANDLE,
-  seasons,
-  seasonLogCsv,
-  startRatingGame,
-  ratingQuiz,
-  answerRating,
-  startPromptGame,
-  promptQuiz,
-  answerPrompt,
+  createSession,
   currentMonth,
+  isMentorHandle,
+  decideReview,
+  drawPairs,
+  finishSession,
+  getSession,
+  jobStatus,
+  ledger,
+  maxPairsFor,
+  mentorInbox,
+  mentorList,
+  mentorProfile,
+  mentoringThread,
+  monthlyEntered,
+  myMentorings,
+  myProfile,
+  myWorks,
+  promptQuiz,
+  publicProfile,
   rankCreators,
   rankMonthlyCreators,
   rankMonthlyWorks,
   rankWorks,
-  studioCreations,
-  STYLES,
-  WORKS,
-  workDetail,
-  mentorList,
-  mentorProfile,
-  mentorInbox,
-  mentoringThread,
-  myMentorings,
-  askMentor,
-  respondToRequest,
-  answerThread,
   rateThread,
-  setThreadArchived,
-  adminDashboard,
-  reviewQueue,
-  decideReview,
-  adminUsers,
-  sanctionUser,
-  adminStyles,
-  setStyleActive,
-  addStyle,
+  ratingQuiz,
   resolveStyleAppeal,
+  respondToRequest,
+  reviewQueue,
+  sanctionUser,
+  seasonLogCsv,
+  seasons,
+  setStyleActive,
+  setThreadArchived,
+  settings,
+  startPromptGame,
+  startRatingGame,
+  studioCreations,
+  workDetail,
+  workReport,
 } from './fixtures'
 
 /* 목 핸들러.
@@ -119,11 +121,12 @@ let mockRole: Me['role'] = storedRole()
  *
  * **새로고침을 넘겨야 한다.** 모듈 변수로만 들고 있으면 목이 다시 뜨면서
  * 상태가 되돌아간다 — 로그인하고 새로고침했더니 다시 나가 있는 꼴이라,
- * 확인할 수가 없다. 그래서 sessionStorage 에 적는다(탭을 닫으면 사라진다).
+ * 확인할 수가 없다. 새 탭에서 작품을 열어도 로그인 상태가 이어져야 하므로
+ * localStorage 에 적는다. 실서비스에서는 서버의 인증 쿠키가 이 역할을 한다.
  *
  * 콘솔에서 상태를 뒤집을 수 있다.
  *
- *     sessionStorage.setItem('mock:loggedIn','1'); location.reload()
+ *     localStorage.setItem('mock:loggedIn','1'); location.reload()
  *
  * (2026-09-18 전에는 지갑 없는 브라우저에서 로그아웃하면 다시 못 들어왔다 —
  *  로그인 화면이 게이트에 막혔다. 게이트를 걷어내서 이제 그냥 들어간다.)
@@ -135,7 +138,7 @@ const DEFAULT_LOGGED_OUT = !import.meta.env.TEST
 
 function readLoggedOut() {
   try {
-    const v = globalThis.sessionStorage?.getItem(IN_KEY)
+    const v = globalThis.localStorage?.getItem(IN_KEY)
     if (v === '1') return false
     if (v === '0') return true
     return DEFAULT_LOGGED_OUT
@@ -150,9 +153,9 @@ function setLoggedOut(v: boolean) {
   loggedOut = v
   try {
     // 기본값과 같아도 **적어 둔다.** 안 적으면 새로고침에 되돌아간다
-    globalThis.sessionStorage?.setItem(IN_KEY, v ? '0' : '1')
+    globalThis.localStorage?.setItem(IN_KEY, v ? '0' : '1')
   } catch {
-    // 저장소가 막혀 있으면 이번 탭에서만 산다
+    // 저장소가 막혀 있으면 현재 문서에서만 산다
   }
 }
 
@@ -161,16 +164,23 @@ let mockWalletAddress: string | null = null
 
 /** 로그인 상태를 바꿔가며 확인할 때 이 값을 손으로 고친다. */
 const MOCK_ME: Me | null = {
-  id: '1',
+  /* **작품의 `creator.userId` 와 같아야 한다.** `'1'` 로 두고 있었는데 목의
+     작품은 전부 `creator5` 가 그린 것이라, 공개 프로필을 `userId` 로 열면
+     내 프로필만 「없는 사용자」가 됐다. 목에서는 id 와 handle 이 같은 값이다 */
+  id: MY_HANDLE,
   // 로그인한 사람은 MY_HANDLE 한 명이다. 네브바는 「도시산책」인데 내 프로필은
   // 「레인」이면 같은 화면 안에서 사람이 둘이 된다
   handle: MY_HANDLE,
   nickname: '레인',
   role: 'USER',
-  tokenBalance: 0,
+  // tokenBalance 는 넣지 않는다. 실제 서버가 안 주는 값이라, 목에만 있으면
+  // 목에서는 되고 배포본에서는 안 되는 일이 생긴다 — 실제로 그랬다
   profileImage: null,
   walletAddress: null,
 }
+
+/** BE `play.max-prefetch` 와 같은 값. 한 요청에 이만큼까지만 준다 */
+const MAX_PREFETCH = 3
 
 function notFound() {
   return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작품입니다' }, { status: 404 })
@@ -390,7 +400,10 @@ export const handlers = [
     }
     const count = Number(new URL(request.url).searchParams.get('count') ?? 1)
     await delay(120)
-    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, 5)) })
+    /* **서버 상한과 같아야 한다.** BE 는 `play.max-prefetch: 3` 으로 자른다.
+       목만 5쌍을 주면 목에서는 큐가 넉넉하고 배포본에서는 안 넘쳐서, 화면이
+       목에서만 통과하는 가정을 갖게 된다 — 실제로 그래서 판이 일찍 꺼졌다 */
+    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, MAX_PREFETCH)) })
   }),
 
   http.post(url('/play/:sid/pick'), async ({ params, request }) => {
@@ -405,6 +418,25 @@ export const handlers = [
     s.picks.push(body.winnerId)
     return HttpResponse.json({ donePairs: s.picks.length })
   }),
+
+  /* 온체인 잔액. 스튜디오의 문·비용 패널·생성 게이트가 이 값 하나를 본다.
+   *
+   * 실서버는 `balance` 가 체인 값이고 `held` 가 생성 중 잡아둔 합계다. 목은 홀드 시점에
+   * 이미 `mockBalance` 를 빼므로 held 를 0 으로 둔다 — 두 번 빼면 화면이 어긋난다.
+   *
+   * `provider: 'none'` + `balance: null` 이 「지갑 미연결」이다. 그 화면을 보려면
+   * 아래 두 줄을 바꾼다. 0 으로 두면 「토큰 부족」이 되어 다른 안내가 뜬다 */
+  http.get(url('/tokens/balance'), () =>
+    HttpResponse.json({
+      data: {
+        balance: mockBalance,
+        held: 0,
+        available: mockBalance,
+        provider: 'chain',
+        asOf: new Date().toISOString(),
+      },
+    }),
+  ),
 
   /* ── 스튜디오 ─────────────────────────────────────────── */
 
@@ -627,12 +659,24 @@ export const handlers = [
     return HttpResponse.json(classify(String(params['id'])))
   }),
 
-  /* 파일로 올린 그림의 분류. **서버에 아직 없다** — 목에서만 돈다.
-     확인 화면이 대표 스타일을 적으려면 출품 전에 분류가 나와야 한다 */
+  /* 파일로 올린 그림의 분류. 확인 화면이 대표 스타일을 적으려면 출품 전에 나와야 한다.
+
+     **multipart 다.** 전에는 `{ filename, sizeBytes }` 를 JSON 으로 받았는데, 그건
+     목만 보고 만든 모양이라 바이트가 없었다 — 서버가 붙어도 분류가 될 수 없었다.
+     지금은 `POST /api/studio/classify` 가 파일 파트를 받아 CLIP 으로 돌린다.
+     목도 같은 모양으로 받아야 화면 코드가 양쪽에서 같게 동작한다. */
   http.post(url('/studio/classify'), async ({ request }) => {
-    const body = (await request.json().catch(() => ({}))) as { filename?: string }
+    const form = await request.formData().catch(() => null)
+    const file = form?.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      return HttpResponse.json(
+        { code: 'INVALID_IMAGE', message: '이미지를 올려주세요.' },
+        { status: 400 },
+      )
+    }
+    // 실제 모델은 1~3초다. 그 사이 화면이 「분류하는 중」을 띄우는지 목에서도 보이게 한다.
     await delay(900)
-    return HttpResponse.json(classifyFile(body.filename ?? 'untitled'))
+    return HttpResponse.json(classifyFile(file.name))
   }),
 
   /* 출품. **확인 화면이 적어 보낸 것을 받아 적는다** — 목이 몸통을 버리면
@@ -712,11 +756,13 @@ export const handlers = [
         handle: b.handle,
         nickname: b.nickname,
         role: 'USER',
-        tokenBalance: 100,
         profileImage: null,
         walletAddress: null,
       },
-      grantedTokens: 100,
+      /* 가입만으로는 지급할 주소가 없다. 실제 서버도 null 을 주고, 사용자가
+         지갑을 연결할 때 `/ops/reward/accrued` 로 40 T 를 지급한다. */
+      grantedTokens: null,
+      isNewAccount: true,
     })
   }),
 
@@ -780,6 +826,7 @@ export const handlers = [
         return {
           rank: cursor + i + 1,
           workId: w.workId,
+          title: w.title,
           thumbUrl: w.thumbUrl,
           width: w.width,
           height: w.height,
@@ -815,9 +862,11 @@ export const handlers = [
     })
   }),
 
-  /* 월별. 정렬 기준이 누적 레이팅이 아니라 **그 달에 받은 표**다.
-     어느 달인지와 그 달이 끝났는지를 같이 내려준다 — 집계 중인 달의 순위로
-     자격을 말하면 내일 바뀐다 */
+  /* 월별. **그 달 경기만으로 1000 부터 다시 계산한 Elo** 로 줄을 세운다.
+     표 수가 아니다 — 그건 2026-09-18 에 뒤집혔고 지금 규칙은 체인에 봉인돼 있다.
+
+     `entered`(겨룬 작품 수)와 `total`(20경기를 채운 수)을 둘 다 내려준다.
+     달 초에는 둘이 크게 다르고, 화면이 빈 이유를 그 차이로 가른다 */
   http.get(url('/rankings/monthly/works'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const limit = Number(q.get('limit') ?? PAGE_SIZE)
@@ -830,14 +879,17 @@ export const handlers = [
 
     return HttpResponse.json({
       ...currentMonth(),
-      items: slice.map(({ work, votes, matches }, i) => {
+      entered: monthlyEntered(q.get('style')),
+      items: slice.map(({ work, votes, matches, rating }, i) => {
         const d = workDetail(work.workId)!
         return {
           rank: cursor + i + 1,
           workId: work.workId,
+          title: work.title,
           thumbUrl: work.thumbUrl,
           width: work.width,
           height: work.height,
+          rating,
           votes,
           matches,
           creator: {
@@ -862,7 +914,20 @@ export const handlers = [
 
     return HttpResponse.json({
       ...currentMonth(),
-      items: slice.map((c, i) => ({ ...c, rank: cursor + i + 1 })),
+      entered: monthlyEntered(q.get('style')),
+      /* `handle` 을 안 보낸다. `users` 에 그 컬럼이 없어서 서버가 못 만든다 —
+         목이 보내면 화면이 그걸로 링크를 걸고 실서버에서 깨진다 */
+      items: slice.map((c, i) => ({
+        rank: cursor + i + 1,
+        creator: { userId: c.handle, nickname: c.nickname, isMentor: isMentorHandle(c.handle) },
+        score: c.score,
+        votes: c.votes,
+        matches: c.matches,
+        works: c.works,
+        profileImage: c.profileImage,
+        topWorkId: c.topWorkId,
+        topThumbUrl: c.topThumbUrl,
+      })),
       nextCursor: cursor + PAGE_SIZE < rows.length ? String(cursor + PAGE_SIZE) : null,
       hasNext: cursor + PAGE_SIZE < rows.length,
       total: rows.length,
@@ -1079,8 +1144,8 @@ export const handlers = [
   }),
 
   /** SC-25 공개 프로필. **로그인 없이 열린다** — 밖에 보내는 포트폴리오다 */
-  http.get(url('/users/:handle'), async ({ params }) => {
-    const p = publicProfile(String(params['handle']))
+  http.get(url('/users/:userId'), async ({ params }) => {
+    const p = publicProfile(String(params['userId']))
     await delay(180)
     return p
       ? HttpResponse.json(p)
@@ -1127,7 +1192,7 @@ export const handlers = [
   /* 프로필 사진. 고른 파일을 그대로 data URI 로 돌려준다 —
      저장소가 없는 목에서도 **올린 사진이 실제로 화면에 붙는 것**까지 봐야
      한다. 주소만 가짜로 주면 「올라갔다」는 글자만 보고 끝난다 */
-  http.post(url('/me/profile-image'), async ({ request }) => {
+  http.post(url('/users/me/profile-image'), async ({ request }) => {
     const form = await request.formData()
     const file = form.get('file')
 
@@ -1143,10 +1208,59 @@ export const handlers = [
     return HttpResponse.json(settings)
   }),
 
+  /* 지우기. **설정 PATCH 가 아니다** - 거기서 null 은 「안 바꾼다」라서
+     「비운다」를 표현할 수 없다(서버도 같은 이유로 제 엔드포인트를 뒀다) */
+  http.delete(url('/users/me/profile-image'), async () => {
+    settings.profileImage = null
+    await delay(250)
+    return HttpResponse.json(settings)
+  }),
+
   http.post(url('/users/me/works/:id/hidden'), async ({ request }) => {
     const b = (await request.json()) as { isHidden: boolean }
     await delay(250)
     return HttpResponse.json({ isHidden: b.isHidden })
+  }),
+
+  /* 작품 메타데이터 수정. 서버 `MyArtworkService.updateWork` 와 같은 규칙으로 답한다.
+   *
+   * **해시태그를 정규화해서 돌려준다.** 서버가 `#새벽 ` → `새벽` 로 깎으므로
+   * 보낸 문자열을 그대로 반사하면 목에서만 되는 화면이 된다 — 실서버에 붙는 순간
+   * 저장된 코드와 화면이 어긋난다. */
+  http.patch(url('/users/me/works/:id'), async ({ params, request }) => {
+    const b = (await request.json()) as {
+      description?: string
+      hashtags?: string[]
+      promptVisibility?: 'PUBLIC' | 'FOR_SALE' | 'PRIVATE'
+      promptPriceRaw?: string
+    }
+    if (
+      b.description === undefined &&
+      b.hashtags === undefined &&
+      b.promptVisibility === undefined &&
+      !b.promptPriceRaw
+    ) {
+      return HttpResponse.json(
+        { code: 'INVALID_REQUEST', message: '고칠 항목이 하나도 없습니다.' },
+        { status: 400 },
+      )
+    }
+    if (b.promptVisibility === 'FOR_SALE' && !/^[1-9][0-9]*$/.test(b.promptPriceRaw ?? '')) {
+      return HttpResponse.json(
+        { code: 'INVALID_REQUEST', message: '판매 Prompt 가격은 양의 정수여야 합니다.' },
+        { status: 400 },
+      )
+    }
+    await delay(300)
+    return HttpResponse.json({
+      workId: String(params['id']),
+      description: b.description === undefined ? null : b.description.trim() || null,
+      hashtags: (b.hashtags ?? []).map((t) =>
+        t.trim().replace(/^#/, '').replace(/\s+/g, '').toLowerCase(),
+      ),
+      promptVisibility: b.promptVisibility?.toLowerCase() ?? null,
+      promptPrice: b.promptVisibility === 'FOR_SALE' ? (b.promptPriceRaw ?? null) : null,
+    })
   }),
 
   /* ── 멘토링 ──────────────────────────────────────────── */
@@ -1155,9 +1269,7 @@ export const handlers = [
     const q = new URL(request.url).searchParams
     const sort = q.get('sort')
     await delay(200)
-    return HttpResponse.json(
-      mentorList(q.get('style'), sort === 'response' || sort === 'price' ? sort : 'rating'),
-    )
+    return HttpResponse.json(mentorList(q.get('style'), sort === 'response' ? sort : 'rating'))
   }),
 
   http.get(url('/mentors/:userId'), async ({ params }) => {

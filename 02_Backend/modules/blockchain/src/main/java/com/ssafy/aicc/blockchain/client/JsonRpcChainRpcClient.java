@@ -30,6 +30,18 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	/** keccak256("balanceOf(address)") 앞 4바이트. */
 	private static final String BALANCE_OF_SELECTOR = "0x70a08231";
 
+	/** keccak256("today()") — CrewToken 의 KST 일자 번호. */
+	private static final String TODAY_SELECTOR = "0xb74e452b";
+
+	/** keccak256("dailyRewarded(address,uint32)") — 그 날 이미 지급된 양. */
+	private static final String DAILY_REWARDED_SELECTOR = "0x60b242ed";
+
+	/** keccak256("DAILY_REWARD_CAP()") — 주소당 하루 상한. */
+	private static final String DAILY_REWARD_CAP_SELECTOR = "0x3a9a4530";
+
+	/** keccak256("PAIR_REWARD_RATE()") — 투표 한 쌍당 지급액. */
+	private static final String PAIR_REWARD_RATE_SELECTOR = "0xb88dc057";
+
 	/** eth_call 반환값은 32바이트 워드다. 0x + 64자리. */
 	private static final Pattern WORD = Pattern.compile("^0x[0-9a-fA-F]{64}$");
 	private static final Pattern TRANSACTION_HASH = Pattern.compile("^0x[0-9a-fA-F]{64}$");
@@ -121,6 +133,55 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 		validateEnvelope(response == null ? null : response.jsonrpc(), response == null ? null : response.id());
 		throwIfRpcError(response.error());
 		return parseWord(response.result());
+	}
+
+	@Override
+	public long tokenToday(String tokenAddress) {
+		BigInteger today = callWord(tokenAddress, TODAY_SELECTOR);
+		if (today.signum() < 0 || today.compareTo(MAX_LONG) > 0) {
+			throw invalidResponse();
+		}
+		return today.longValue();
+	}
+
+	@Override
+	public BigInteger tokenDailyRewarded(String tokenAddress, String holderAddress, long day) {
+		validateAddress(holderAddress);
+		if (day < 0 || day > 0xFFFF_FFFFL) {
+			// uint32 를 넘는 값은 컨트랙트가 표현할 수 없다. 보내기 전에 막는다
+			throw invalidResponse();
+		}
+		String data = DAILY_REWARDED_SELECTOR
+				+ padWord(holderAddress.substring(2).toLowerCase(Locale.ROOT))
+				+ padWord(Long.toHexString(day));
+		return callWord(tokenAddress, data);
+	}
+
+	@Override
+	public BigInteger tokenDailyRewardCap(String tokenAddress) {
+		return callWord(tokenAddress, DAILY_REWARD_CAP_SELECTOR);
+	}
+
+	@Override
+	public BigInteger tokenPairRewardRate(String tokenAddress) {
+		return callWord(tokenAddress, PAIR_REWARD_RATE_SELECTOR);
+	}
+
+	/** 인자 없는 호출은 selector 가 곧 data 다. 인자가 있으면 부르는 쪽이 붙여서 넘긴다. */
+	private BigInteger callWord(String tokenAddress, String data) {
+		validateAddress(tokenAddress);
+		RpcQuantityResponse response = execute(
+				new JsonRpcCallRequest(JSON_RPC_VERSION, REQUEST_ID, CALL,
+						List.of(new CallObject(tokenAddress, data), "latest")),
+				RpcQuantityResponse.class);
+		validateEnvelope(response == null ? null : response.jsonrpc(), response == null ? null : response.id());
+		throwIfRpcError(response.error());
+		return parseWord(response.result());
+	}
+
+	/** ABI 인자 하나는 32바이트 워드다. 왼쪽을 0 으로 채운다. */
+	private static String padWord(String hexWithoutPrefix) {
+		return "0".repeat(64 - hexWithoutPrefix.length()) + hexWithoutPrefix;
 	}
 
 	private <T> T execute(Object request, Class<T> responseType) {

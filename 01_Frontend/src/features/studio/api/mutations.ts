@@ -36,19 +36,37 @@ export function useClassification(workId: string | null) {
  * 확인 화면이 대표 스타일을 적어야 하고, `POST /api/works` 가
  * `primaryStyleId` 를 필수로 받는다.
  *
- * ⚠ **서버에 이 경로가 아직 없다.** 목에서만 돈다(BE 요청 건).
- *   파일 이름으로 키를 잡아서 다시 그려도 같은 결과가 나오게 한다 —
- *   렌더마다 화풍이 바뀌면 「AI 가 정한다」가 거짓말이 된다. */
+ * 파일 이름과 크기로 키를 잡아서 다시 그려도 같은 결과가 나오게 한다 —
+ * 렌더마다 화풍이 바뀌면 「AI 가 정한다」가 거짓말이 된다. */
+
+/** 올리기 화면과 확인 화면이 **같은 캐시**를 보게 하는 키.
+ *
+ *  「올리기」에서 미리 받아두고 다음 화면이 그걸 읽는다. 키가 어긋나면
+ *  같은 파일을 두 번 분류하고, 사용자는 넘어간 화면에서 또 기다린다. */
+export const draftClassificationKey = (file: File) =>
+  ['studio', 'classification', 'draft', file.name, file.size] as const
+
+/** 파일을 **그대로** 서버로 보낸다.
+ *
+ *  ⚠️ 전에는 `{ filename, sizeBytes }` 만 보냈다. 목을 상대로 만든 요청이라
+ *     바이트가 없었고, 그래서 서버가 붙은 뒤에도 분류가 될 수 없었다
+ *     (`POST /api/studio/classify` 가 404 를 30번 받았다).
+ *     서버는 작품을 만들지 않고 분류만 해서 돌려준다 — 등록은 그대로 presigned 3단계다. */
+export function fetchDraftClassification(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return request('/studio/classify', ClassificationSchema, { method: 'POST', body: form })
+}
+
 export function useDraftClassification(file: File | null) {
   return useQuery({
-    queryKey: ['studio', 'classification', 'draft', file?.name, file?.size],
-    queryFn: () =>
-      request('/studio/classify', ClassificationSchema, {
-        method: 'POST',
-        body: { filename: file!.name, sizeBytes: file!.size },
-      }),
+    queryKey: file ? draftClassificationKey(file) : ['studio', 'classification', 'draft', null],
+    queryFn: () => fetchDraftClassification(file!),
     enabled: file !== null,
     staleTime: Infinity,
+    // 분류는 **도우미지 관문이 아니다.** 실패해도 사용자는 직접 고르고 등록할 수 있다.
+    // 여기서 계속 다시 부르면 GPU 만 태우고 화면은 그대로다.
+    retry: false,
   })
 }
 
@@ -58,6 +76,11 @@ export interface GenerateInput {
   negative: string
   aspect: Aspect
   resolution: Resolution
+  /** 같은 그림을 다시 뽑고 싶을 때. **안 보내면 서버가 정한다.**
+   *
+   *  ⚠️ 시드가 같아도 `resolution` · 모델 · 서버 쪽 steps·cfg 가 하나라도 다르면
+   *     다른 그림이 나온다. 재현하려면 나머지도 그대로 보내야 한다 */
+  seed?: number
 }
 
 export function startGenerate(body: GenerateInput) {

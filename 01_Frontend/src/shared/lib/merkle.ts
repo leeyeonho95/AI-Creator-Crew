@@ -113,7 +113,7 @@ export function parseLogRow(row: string, line = 0): MatchLeaf {
 
   const choice = parseUint(cells[3]!, 'choice', line)
   if (choice !== 0n && choice !== 1n) {
-    throw new Error(`${line}행 choice: 0(A 승) 또는 1(B 승)이어야 한다 — 무승부는 없다`)
+    throw new Error(`${line}행 choice: 0(A 승) 또는 1(B 승)이어야 한다. 무승부는 없다`)
   }
 
   const workA = parseUint(cells[1]!, 'work_a', line)

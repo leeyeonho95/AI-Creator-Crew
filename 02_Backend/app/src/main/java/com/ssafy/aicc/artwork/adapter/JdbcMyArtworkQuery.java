@@ -36,7 +36,8 @@ class JdbcMyArtworkQuery implements MyArtworkQuery {
 				.single();
 		List<Row> rows = statement("""
 				SELECT artwork.id,
-				       artwork.image_object_key,
+				       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key)
+				           AS image_object_key,
 				       artwork.image_width,
 				       artwork.image_height,
 				       primary_style.tag_id AS style_id,

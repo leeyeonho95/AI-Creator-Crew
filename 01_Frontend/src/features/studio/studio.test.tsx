@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -17,20 +17,57 @@ import { API_BASE } from '@/shared/api/client'
  *
  * 브라우저로 끝까지 돌려보며 확인한 것을 고정한다.
  * 지갑이 없는 환경이므로 생성 흐름은 「지갑이 필요합니다」에서 멈추는 것까지 본다.
+ *
+ * **다만 문은 지갑을 붙여야 열린다.** 이젤의 버튼이 지금 막고 있는 것 하나를
+ * 골라 그 일을 시키기 때문에, 지갑이 없으면 큰 버튼이 「MetaMask 설치」다.
+ * 안을 보는 테스트는 연결된 지갑을 흉내 내서 「스튜디오 입장」을 띄운다.
  */
+
+/** 설치 + 승인된 계정 + 싸피 체인(0x79f5). 이젤이 「스튜디오 입장」을 띄우는 상태 */
+function installConnectedWallet() {
+  ;(window as unknown as { ethereum: unknown }).ethereum = {
+    request: vi.fn().mockImplementation(({ method }: { method: string }) => {
+      if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
+        return Promise.resolve(['0xAbC0000000000000000000000000000000000001'])
+      }
+      if (method === 'eth_chainId') return Promise.resolve('0x79f5')
+      return Promise.resolve(null)
+    }),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  }
+}
+
+function uninstallWallet() {
+  delete (window as unknown as { ethereum?: unknown }).ethereum
+}
 
 const server = setupServer(...handlers)
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  /* **지갑도 치운다.** 안 치우면 앞 테스트가 붙여둔 지갑이 남아서,
+     「지갑이 없으면」을 보는 테스트가 있는 지갑을 만난다 */
+  uninstallWallet()
+  /* **문을 지난 기록도 지운다.** 한 번 들어가면 세션에 표시가 남는데,
+     지갑까지 갖춘 상태에서는 그 표시만으로 이젤을 건너뛴다(StudioGate).
+     안 지우면 두 번째 테스트부터 이젤이 아예 안 뜬다 */
+  try {
+    sessionStorage.removeItem('arc:studio-entered')
+  } catch {
+    // jsdom 이 막아도 상관없다. 그러면 애초에 기록이 안 남는다
+  }
+})
 afterAll(() => server.close())
 
 /* 작업실에는 문이 하나 있다 — 들어가기 전에 잔액·단가·지갑을 보여준다.
-   지갑이 없는 환경이라 매번 열리므로, 안을 보는 테스트는 문을 지나서 시작한다 */
+   안을 보는 테스트는 문을 지나서 시작한다 */
 async function openStudio() {
+  installConnectedWallet()
   const user = userEvent.setup()
   renderWithProviders(<StudioCreatePage />, { route: '/studio' })
-  await user.click(await screen.findByRole('button', { name: '들어가기' }, { timeout: 4000 }))
+  await user.click(await screen.findByRole('button', { name: '스튜디오 입장' }, { timeout: 4000 }))
   return user
 }
 
@@ -46,7 +83,18 @@ describe('SC-12 작업실 문', () => {
     expect(screen.getByText('설치되지 않았습니다')).toBeInTheDocument()
   })
 
-  it('막지는 않는다 — 들어가기는 늘 열려 있다', async () => {
+  it('지갑이 없으면 큰 버튼이 설치로 바뀐다 — 들어가기와 나란히 두지 않는다', async () => {
+    uninstallWallet()
+    renderWithProviders(<StudioCreatePage />, { route: '/studio' })
+
+    expect(
+      await screen.findByRole('link', { name: 'MetaMask 설치' }, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    // 지갑 없이 들어가는 길은 없다. 들어가 봐야 아무것도 못 만든다
+    expect(screen.queryByRole('button', { name: '스튜디오 입장' })).toBeNull()
+  })
+
+  it('지갑을 다 갖추면 스튜디오 입장이 되고 안으로 들어간다', async () => {
     const user = await openStudio()
     expect(await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(user).toBeDefined()
@@ -92,23 +140,88 @@ describe('SC-12 만들기', () => {
     })
   })
 
-  it('프롬프트가 비면 보낼 수 없다', async () => {
+  it('지시가 비면 보낼 수 없다', async () => {
     const user = await openStudio()
     await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
 
-    const send = screen.getByRole('button', { name: '생성하기' })
+    const send = screen.getByRole('button', { name: '보내기' })
     expect(send).toBeDisabled()
 
-    await user.type(screen.getByRole('textbox', { name: '' }), '골목')
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
     await waitFor(() => expect(send).toBeEnabled())
   })
 
-  it('지갑이 없으면 설치 안내가 뜬다', async () => {
-    await openStudio()
-    expect(
-      await screen.findByText(/MetaMask 가 필요합니다/, {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
+  /* 잔액을 모를 때 버튼을 잠그면 **서버보다 엄격해진다.**
+     `StudioGenerateTransaction.requireAffordable` 은 잔액을 모르면 -1 을 돌려주고
+     통과시킨다 — 체인 미연동·지갑 미연결이 거기 해당한다. 화면만 막으면 서버는
+     허용하는데 버튼이 죽어 있고, 실제로 그렇게 잠겨서 못 만들었다. */
+  it('잔액을 몰라도 보낼 수 있다 — 판정은 서버가 한다', async () => {
+    server.use(
+      http.get(`${API_BASE}/tokens/balance`, () =>
+        HttpResponse.json({
+          data: {
+            balance: null,
+            held: 0,
+            available: null,
+            provider: 'none',
+            asOf: '2026-09-21T10:00:00Z',
+          },
+        }),
+      ),
+    )
+    const user = await openStudio()
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
+    await waitFor(() => expect(screen.getByRole('button', { name: '보내기' })).toBeEnabled())
+    // 막지 않는 대신 왜 「—」인지는 말해준다
+    expect(screen.getByText(/지갑을 연결하면 잔액이 보입니다/)).toBeInTheDocument()
   })
+
+  /** 조회가 실패해도 마찬가지다. 경로가 아직 배포되지 않았을 때가 여기 해당한다 */
+  it('잔액 조회가 실패해도 보낼 수 있다', async () => {
+    server.use(
+      http.get(`${API_BASE}/tokens/balance`, () =>
+        HttpResponse.json({ code: 'EXTERNAL_SERVICE_UNAVAILABLE', message: '' }, { status: 503 }),
+      ),
+    )
+    const user = await openStudio()
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
+    await waitFor(() => expect(screen.getByRole('button', { name: '보내기' })).toBeEnabled())
+    expect(screen.getByText(/잔액을 확인하지 못했습니다/)).toBeInTheDocument()
+  })
+
+  /** 반대로 **확실히** 모자라면 막는다. 서버에 헛걸음시킬 이유가 없다 */
+  it('잔액이 모자라면 막는다', async () => {
+    server.use(
+      http.get(`${API_BASE}/tokens/balance`, () =>
+        HttpResponse.json({
+          data: {
+            balance: 0,
+            held: 0,
+            available: 0,
+            provider: 'chain',
+            asOf: '2026-09-21T10:00:00Z',
+          },
+        }),
+      ),
+    )
+    const user = await openStudio()
+    await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })
+
+    await user.type(screen.getByLabelText('그리고 싶은 것'), '골목')
+    await waitFor(() => expect(screen.getByText(/개 부족/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled()
+  })
+
+  /* 「안에서 지갑이 없으면 안내가 뜬다」를 보던 자리였다. 이제 문이 지갑을
+     요구해서 **안에서는 그 상태에 닿을 수 없다** — 문을 지나려면 설치·연결·
+     싸피 체인이 다 갖춰져야 한다.
+
+     같은 것을 「SC-12 작업실 문」의 `지갑이 없으면 큰 버튼이 설치로 바뀐다` 가
+     본다. WalletNotice 자체는 방어로 남겨 두었다(들어간 뒤 연결이 끊길 수 있다). */
 })
 
 describe('SC-11 올리기 · 규격 검사', () => {
@@ -244,6 +357,67 @@ describe('SC-14 분류 확인', () => {
       await screen.findByText('사람이 한 번 더 봅니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '출품하기' })).toBeEnabled()
+  })
+
+  /* **모델·프롬프트가 미리 채워져야 한다.**
+   *
+   * 전에는 두 칸이 빈 채로 떴다. 스튜디오에서 만든 그림은 프롬프트와 모델이 이미
+   * 서버에 있는데(`artwork_generation_metadata`) 화면이 안 읽었다. 사용자는 자기가 쓴
+   * 것을 확인할 수도 고칠 수도 없었고, 그대로 등록하면 서버에 null 이 가서
+   * 「모델·프롬프트가 반영이 안 된다」로 보였다.
+   *
+   * 값의 출처는 `GET /api/works/:id` 의 `prompt` 다 — **주인은 공개 범위와 무관하게
+   * 본문을 받는다**(`ArtworkCatalogService.forOwner`). */
+  it('스튜디오에서 온 그림은 모델·프롬프트가 미리 채워져 있다', async () => {
+    server.use(
+      http.get(`${API_BASE}/works/2000`, () =>
+        HttpResponse.json({
+          data: {
+            workId: '2000',
+            title: '내 그림',
+            mediumUrl: 'https://example.test/m.png',
+            originalUrl: null,
+            width: 1024,
+            height: 1024,
+            creator: { userId: '1', nickname: '나', profileImage: null, isMentor: false },
+            styleId: '1',
+            styleName: '사실적',
+            subStyleIds: [],
+            hashtags: [],
+            description: null,
+            rating: null,
+            matchCount: 0,
+            winRate: null,
+            styleRank: null,
+            // **private 인데 본문이 온다.** 주인이라서다
+            prompt: { visibility: 'private', text: 'a sleeping cat', model: 'sdxl-base' },
+            status: 'approved',
+            isHidden: true,
+            isMine: true,
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      ),
+      http.get(`${API_BASE}/studio/works/2000/classification`, () =>
+        HttpResponse.json({
+          data: {
+            primary: { styleId: '1', confidence: 0.92 },
+            candidates: [],
+            secondary: [],
+            tags: [],
+            safety: { verdict: 'pass', reason: null },
+            styleChangeLeft: 1,
+          },
+        }),
+      ),
+    )
+
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=2000' })
+
+    expect(await screen.findByLabelText('프롬프트', {}, { timeout: 4000 })).toHaveValue(
+      'a sleeping cat',
+    )
+    expect(screen.getByLabelText('모델')).toHaveValue('sdxl-base')
   })
 
   it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
@@ -530,8 +704,18 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     })
     await screen.findByText('대표 스타일', {}, { timeout: 4000 })
 
-    await user.type(screen.getByPlaceholderText('이 그림을 만든 프롬프트'), '젖은 골목')
-    await user.type(screen.getByPlaceholderText('FLUX.1 dev'), 'SDXL 1.0')
+    /* **두 칸은 이미 채워져 있다.** 스튜디오에서 만든 그림의 프롬프트·모델을 서버가
+       주고 화면이 미리 넣는다. 고치려면 지우고 쓴다 — 예전에는 빈 칸에서 시작했고
+       이 시험도 그 시절 동작을 적고 있었다 */
+    const promptBox = screen.getByLabelText('프롬프트')
+    const modelBox = screen.getByLabelText('모델')
+    expect(promptBox).not.toHaveValue('')
+    expect(modelBox).not.toHaveValue('')
+
+    await user.clear(promptBox)
+    await user.type(promptBox, '젖은 골목')
+    await user.clear(modelBox)
+    await user.type(modelBox, 'SDXL 1.0')
     await user.click(screen.getByRole('button', { name: '출품하기' }))
 
     await waitFor(() => expect(sent).not.toBeNull())

@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,7 @@ import com.ssafy.aicc.artwork.repository.ArtworkGenerationMetadataRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkTagRepository;
 import com.ssafy.aicc.artwork.repository.TagRepository;
+import com.ssafy.aicc.artwork.storage.ArtworkImageDerivativeFactory;
 import com.ssafy.aicc.artwork.storage.ArtworkImageInspector;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
 import com.ssafy.aicc.artwork.web.dto.PrepareWorkUploadRequest;
@@ -39,6 +42,8 @@ public class ArtworkUploadService {
 
 	private static final Duration UPLOAD_TTL = Duration.ofMinutes(15);
 
+	private static final Logger log = LoggerFactory.getLogger(ArtworkUploadService.class);
+
 	private final ArtworkRepository artworkRepository;
 	private final ArtworkGenerationMetadataRepository metadataRepository;
 	private final ArtworkTagRepository artworkTagRepository;
@@ -47,6 +52,7 @@ public class ArtworkUploadService {
 	private final ArtworkImageInspector imageInspector;
 	private final ArtworkImageUrlResolver imageUrlResolver;
 	private final ArtworkUploadCompletionTransaction completionTransaction;
+	private final ArtworkImageDerivativeFactory derivativeFactory;
 
 	public ArtworkUploadService(
 			ArtworkRepository artworkRepository,
@@ -56,7 +62,8 @@ public class ArtworkUploadService {
 			ArtworkObjectStorage objectStorage,
 			ArtworkImageInspector imageInspector,
 			ArtworkImageUrlResolver imageUrlResolver,
-			ArtworkUploadCompletionTransaction completionTransaction
+			ArtworkUploadCompletionTransaction completionTransaction,
+			ArtworkImageDerivativeFactory derivativeFactory
 	) {
 		this.artworkRepository = artworkRepository;
 		this.metadataRepository = metadataRepository;
@@ -66,6 +73,7 @@ public class ArtworkUploadService {
 		this.imageInspector = imageInspector;
 		this.imageUrlResolver = imageUrlResolver;
 		this.completionTransaction = completionTransaction;
+		this.derivativeFactory = derivativeFactory;
 	}
 
 	@Transactional
@@ -149,7 +157,8 @@ public class ArtworkUploadService {
 			throw new BusinessException(ArtworkErrorCode.UPLOAD_DECLARATION_MISMATCH);
 		}
 		var image = imageInspector.inspect(stored.bytes(), stored.contentType());
-		Artwork completed = completionTransaction.complete(creatorId, artworkId, image);
+		ArtworkImageKeys derivatives = storeDerivatives(artworkId, artwork.getImageObjectKey(), stored.bytes());
+		Artwork completed = completionTransaction.complete(creatorId, artworkId, image, derivatives);
 		return completedResponse(completed);
 	}
 
@@ -175,10 +184,15 @@ public class ArtworkUploadService {
 	}
 
 	private CompleteWorkUploadResponse completedResponse(Artwork artwork) {
+		// 업로드 직후 확인 화면이 한 장을 크게 본다. 원본이 아니라 중간본이다.
+		// V20 이전 작품이나 파생 생성이 실패한 경우에는 원본으로 떨어진다.
+		String mediumKey = artwork.getImageMediumObjectKey() == null
+				? artwork.getImageObjectKey()
+				: artwork.getImageMediumObjectKey();
 		return new CompleteWorkUploadResponse(
 				String.valueOf(artwork.getId()),
 				artwork.getStatus().name(),
-				imageUrlResolver.resolve(artwork.getImageObjectKey()),
+				imageUrlResolver.resolve(mediumKey),
 				artwork.getImageWidth(),
 				artwork.getImageHeight()
 		);
@@ -210,42 +224,53 @@ public class ArtworkUploadService {
 		return unique.stream().map(this::activeStyle).toList();
 	}
 
+	/* Hashtag 정규화와 가격 규칙은 {@link ArtworkMetadataPolicy} 로 옮겼다. 작품 수정
+	   (`PATCH /api/users/me/works/{workId}`)이 같은 규칙을 써야 해서다 — 두 벌로 두면
+	   정규화가 갈려서 같은 태그가 두 행이 되고 검색이 한쪽만 찾는다 */
+
 	private List<Tag> hashtags(List<String> values) {
-		LinkedHashSet<String> codes = new LinkedHashSet<>();
-		values.stream().map(this::normalizeHashtag).forEach(codes::add);
-		if (codes.size() != values.size()) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "Hashtag는 중복될 수 없습니다.");
-		}
-		return codes.stream()
-				.map(code -> tagRepository.findByCategoryAndCode(TagCategory.HASHTAG, code)
-						.orElseGet(() -> tagRepository.save(Tag.create(TagCategory.HASHTAG, code, code))))
-				.toList();
+		return ArtworkMetadataPolicy.resolveHashtags(tagRepository, values);
 	}
 
 	private BigInteger promptPrice(PromptVisibility visibility, String rawPrice) {
-		if (visibility != PromptVisibility.FOR_SALE) {
-			if (rawPrice != null && !rawPrice.isBlank()) {
-				throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "판매 Prompt가 아니면 가격을 지정할 수 없습니다.");
-			}
-			return null;
-		}
-		try {
-			BigInteger price = new BigInteger(rawPrice == null ? "" : rawPrice);
-			if (price.signum() <= 0) throw new NumberFormatException();
-			return price;
-		} catch (NumberFormatException exception) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "판매 Prompt 가격은 양의 정수여야 합니다.");
-		}
+		return ArtworkMetadataPolicy.promptPrice(visibility, rawPrice);
 	}
 
-	private String normalizeHashtag(String value) {
-		String code = value.trim();
-		if (code.startsWith("#")) code = code.substring(1);
-		code = code.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
-		if (code.isBlank() || code.contains(",") || code.contains(".")) {
-			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "Hashtag 형식이 올바르지 않습니다.");
+	/**
+	 * 화면용 파생본을 만들어 저장소에 올린다.
+	 *
+	 * <p><b>DB 트랜잭션 밖이다.</b> 리사이즈와 두 번의 업로드는 수백 ms 가 걸린다. 트랜잭션 안에서
+	 * 하면 그동안 작품 행 잠금을 쥐고 있게 된다.
+	 *
+	 * <p><b>실패해도 업로드를 막지 않는다.</b> 그림은 이미 저장소에 있고, 썸네일이 없다고 등록을
+	 * 거부하면 사용자가 잃는 것이 더 크다. 비어 있으면 읽는 쪽이 원본으로 떨어진다.
+	 */
+	private ArtworkImageKeys storeDerivatives(long artworkId, String originalKey, byte[] original) {
+		var created = derivativeFactory.create(original, artworkId);
+		if (created.isEmpty()) return ArtworkImageKeys.none();
+		String thumbKey = derivativeKey(originalKey, "thumb");
+		String mediumKey = derivativeKey(originalKey, "medium");
+		try {
+			objectStorage.write(thumbKey, created.get().thumb(), ArtworkImageDerivativeFactory.CONTENT_TYPE);
+			objectStorage.write(mediumKey, created.get().medium(), ArtworkImageDerivativeFactory.CONTENT_TYPE);
+		} catch (RuntimeException exception) {
+			log.warn("Could not store artwork image derivatives. artworkId={}", artworkId, exception);
+			return ArtworkImageKeys.none();
 		}
-		return code;
+		return new ArtworkImageKeys(thumbKey, mediumKey);
+	}
+
+	/**
+	 * 원본 키에서 파생본 키를 만든다. {@code works/7/uuid.png} → {@code works/7/uuid-thumb.jpg}.
+	 *
+	 * <p>같은 접두사를 쓰므로 저장소에서 한 작품의 파일이 나란히 보인다. 확장자는 실제 형식과
+	 * 맞춘다 — 저장소나 CDN 이 확장자로 content type 을 정하는 설정에서 어긋나면 안 된다.
+	 */
+	private static String derivativeKey(String originalKey, String suffix) {
+		int dot = originalKey.lastIndexOf('.');
+		int slash = originalKey.lastIndexOf('/');
+		String base = dot > slash ? originalKey.substring(0, dot) : originalKey;
+		return base + "-" + suffix + ".jpg";
 	}
 
 	private String objectKey(long creatorId, String contentType) {

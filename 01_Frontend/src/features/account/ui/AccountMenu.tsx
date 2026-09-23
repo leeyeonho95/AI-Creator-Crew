@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { useLogout } from '../api/auth'
 import type { Me } from '@/shared/api/schema'
+import { useTokenBalance } from '@/features/wallet/api/balance'
 
 /* 계정 메뉴.
  *
@@ -23,6 +24,8 @@ interface AccountMenuProps {
 
 export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
   const logout = useLogout()
+  // 지갑이 없거나 조회가 실패하면 null 이다. 그때는 숫자 자리를 아예 접는다
+  const balance = useTokenBalance().data?.balance ?? null
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -85,13 +88,16 @@ export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
           <Group>
             <Item
               to={PATH.ME_WALLET}
-              trailing={
-                me.tokenBalance === undefined ? undefined : `${me.tokenBalance.toLocaleString()} T`
-              }
+              /* 네브바와 같은 이유로 전용 경로를 쓴다. `me.tokenBalance` 는
+                 서버가 주지 않는 값이라 늘 undefined 였다 (TokenBadge 주석) */
+              trailing={balance == null ? undefined : `${balance.toLocaleString()} T`}
             >
               토큰 내역
             </Item>
-            <Item to={PATH.ME_SETTINGS}>내 정보</Item>
+            {/* **「내 정보」가 아니다.** 바로 위 「내 프로필」과 뜻이 겹쳐서
+                어느 쪽이 남에게 보이는 화면이고 어느 쪽이 고치는 곳인지
+                이름만으로는 갈리지 않았다. 보는 곳은 프로필, 고치는 곳은 설정 */}
+            <Item to={PATH.ME_SETTINGS}>설정</Item>
           </Group>
 
           {me.role === 'ADMIN' && (

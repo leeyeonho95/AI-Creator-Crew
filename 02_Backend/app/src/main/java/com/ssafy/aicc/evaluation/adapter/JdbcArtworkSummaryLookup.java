@@ -21,7 +21,11 @@ public class JdbcArtworkSummaryLookup implements ArtworkSummaryLookup {
 
 	private static final String SQL = """
 			SELECT a.id,
-			       a.image_object_key,
+			       a.title,
+			       -- 두 파생본을 같이 꺼낸다. 이 레코드가 격자(랭킹)와 큰 화면(투표)을 함께 먹인다.
+			       -- 파생본이 없으면(V20 이전·생성 실패) 원본으로 떨어진다
+			       COALESCE(a.image_thumb_object_key, a.image_object_key)  AS thumb_object_key,
+			       COALESCE(a.image_medium_object_key, a.image_object_key) AS medium_object_key,
 			       a.image_width,
 			       a.image_height,
 			       primary_style.tag_id AS style_tag_id,
@@ -55,7 +59,9 @@ public class JdbcArtworkSummaryLookup implements ArtworkSummaryLookup {
 				.param("ids", List.copyOf(artworkIds))
 				.query((rs, rowNum) -> new ArtworkSummary(
 						rs.getLong("id"),
-						imageUrlResolver.resolve(rs.getString("image_object_key")),
+						rs.getString("title"),
+						imageUrlResolver.resolve(rs.getString("thumb_object_key")),
+						imageUrlResolver.resolve(rs.getString("medium_object_key")),
 						rs.getInt("image_width"),
 						rs.getInt("image_height"),
 						rs.getLong("style_tag_id"),

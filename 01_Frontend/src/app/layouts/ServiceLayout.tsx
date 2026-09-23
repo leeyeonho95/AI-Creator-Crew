@@ -7,6 +7,7 @@ import { NotifyBell } from '@/features/account/ui/NotifyBell'
 import { AccountMenu } from '@/features/account/ui/AccountMenu'
 import { useLinkWallet } from '@/features/wallet/model/useLinkWallet'
 import { WalletConnectNudge } from '@/features/wallet/ui/WalletConnectNudge'
+import { TokenBadge } from '@/features/wallet/ui/TokenBadge'
 import { ASSET } from '@/shared/config/asset'
 
 /** 서비스 레이아웃.
@@ -50,9 +51,12 @@ export function ServiceLayout() {
      OAuth 는 리다이렉트라 요청 본문이 없어서 주소를 실어 보낼 수 없다 —
      복귀한 뒤 여기서 따로 보낸다. 팝업은 뜨지 않는다(eth_accounts).
 
-     반환값의 error 를 아직 화면에 안 그린다. 지갑 상태 UI 는
-     features/wallet/ui/WalletStatus.tsx 쪽이라 거기서 받는 게 맞다. */
-  useLinkWallet(me)
+     **실패를 여기서 말한다.** 전에는 반환값을 버리고 「지갑 상태 UI 는
+     WalletStatus 쪽」이라고 미뤄 뒀는데, 그 화면은 사람이 찾아 들어가야 보인다.
+     그동안 메타마스크는 붙었으니 네브바의 연결 권유가 사라지고 — 계정에는 주소가
+     없어서 잔액도 안 뜨고 멘토링도 못 보낸다. **붙은 것처럼 보이는데 안 붙은
+     상태**가 가장 나쁘다. 같은 지갑을 다른 계정이 이미 쓰고 있을 때 늘 이렇게 된다 */
+  const link = useLinkWallet(me)
 
   return (
     <div className="min-h-full">
@@ -63,7 +67,7 @@ export function ServiceLayout() {
           흰색이라 선만 빼면 스크롤할 때 본문이 네브바 밑으로 그냥 스며든다 —
           **내려갔을 때만** 옅은 그림자로 갈라 둔다 */}
       <nav
-        className={`sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-4 bg-surface px-6 transition-shadow duration-200 ${
+        className={`sticky top-0 z-[var(--z-nav)] flex h-[var(--h-nav)] items-center gap-5 bg-surface px-6 transition-shadow duration-200 sm:gap-7 ${
           scrolled ? 'shadow-[0_1px_12px_rgba(46,37,33,0.10)]' : ''
         }`}
       >
@@ -72,7 +76,7 @@ export function ServiceLayout() {
             아치와 글자가 한 덩어리라 링크 이름은 alt 가 맡는다 */}
         <NavLink to={PATH.HOME} className="shrink-0">
           <img
-            src={`${ASSET}brand/arkk-logo.gif`}
+            src={`${ASSET}brand/arkk-logo.webp`}
             alt="아크크"
             width={692}
             height={322}
@@ -94,21 +98,37 @@ export function ServiceLayout() {
 
           {me ? (
             <>
-              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
-                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다 */}
-              <WalletConnectNudge />
+              {/* 잔액은 `/api/users/me` 에 없다. **거기 얹으면 안 되는 값이다** —
+                  모든 화면이 세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때
+                  전원이 로그아웃된다(`features/wallet/api/balance` 주석).
+                  그래서 전용 경로(`/api/tokens/balance`)로 따로 부른다.
 
-              {/* 잔액은 서버가 아직 안 내려줄 수 있다. 그럼 자리만 접는다 —
-                  0 을 그리면 없는 것과 빈 것이 구분되지 않는다 */}
-              {me.tokenBalance !== undefined && (
-                <span className="whitespace-nowrap font-mono text-base text-ink-2">
-                  {me.tokenBalance.toLocaleString()} T
-                </span>
-              )}
+                  `me.tokenBalance` 를 읽던 자리였는데 서버가 그 필드를 안 줘서
+                  **잔액이 영영 안 보였다.** 지갑을 붙이기 전에는 여기도 비어 있는 게
+                  맞다 - 그때는 서버가 balance 를 null 로 준다 */}
+              <TokenBadge />
               {/* 소식이 오는 자리. 프로필 바로 왼쪽이다 — 설정 화면에
                   스위치만 있고 켠 것이 어디로 오는지가 없었다 */}
               <NotifyBell />
               <AccountMenu me={me} />
+
+              {/* 지갑을 아직 안 붙인 사람에게만 나온다. 스튜디오에 들어가서야
+                  막힌 걸 아는 것보다 여기서 한 번 누르는 게 낫다.
+
+                  **맨 오른쪽 끝이다.** 잔액·알림·프로필은 늘 있는 것이고
+                  이건 아직 안 한 일이라, 계정 묶음 뒤에 선을 하나 긋고 뗀다 —
+                  앞에 두면 늘 있는 것들 사이에 끼어 같은 무게로 읽힌다 */}
+              <span className="hidden h-4 w-px bg-line-2 sm:block" aria-hidden="true" />
+              {link.state === 'failed' ? (
+                <span
+                  role="alert"
+                  className="max-w-56 whitespace-normal text-left text-xs leading-snug text-alert"
+                >
+                  {link.error}
+                </span>
+              ) : (
+                <WalletConnectNudge />
+              )}
             </>
           ) : (
             <NavLink

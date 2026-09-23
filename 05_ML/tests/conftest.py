@@ -15,3 +15,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 os.environ["MODEL_BACKEND"] = "mock"     # 모델을 받지 않는다
 os.environ.setdefault("INTERNAL_KEY", "")
+
+# 생성 라우터를 켠다. 운영 기본값은 0 이고 GPU 서버에서만 1 이지만,
+# **계약 시험은 라우터가 있어야 돌 수 있다.**
+#
+# 여기 둬야 하는 이유는 위와 같다 — test_generation_contract.py 안에서 넣으면
+# 알파벳 순으로 앞서는 test_assemble.py 가 config 를 먼저 읽어 ENABLE_GENERATION 이
+# False 로 굳고, 시험 9건이 **조용히 건너뛰어진다.** 실제로 그랬다.
+os.environ["ENABLE_GENERATION"] = "1"
+os.environ["GEN_BACKEND"] = "mock"       # 그림을 실제로 그리지 않는다

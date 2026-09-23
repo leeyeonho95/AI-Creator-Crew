@@ -28,6 +28,13 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 describe('SC-24 내 프로필', () => {
+  it('목 가입 보상도 실제 체인 지급과 같은 40 T다', () => {
+    const signup = ledger.find((row) => row.reason === 'SIGNUP')
+
+    expect(signup).toMatchObject({ amount: 40, balanceAfter: 40 })
+    expect(signup?.txHash).toMatch(/^0x[0-9a-f]{64}$/)
+  })
+
   it('변화량을 등수보다 앞에 둔다', async () => {
     renderWithProviders(<MyProfilePage />, { route: '/me' })
     const list = await screen.findByRole('list', { name: '스타일별 성적' }, { timeout: 4000 })
@@ -67,10 +74,10 @@ describe('SC-24 내 프로필', () => {
 })
 
 describe('SC-25 공개 프로필', () => {
-  const open = (handle: string) =>
+  const open = (userId: string) =>
     renderWithProviders(<PublicProfilePage />, {
-      route: `/u/${handle}`,
-      path: '/u/:handle',
+      route: `/u/${userId}`,
+      path: '/u/:userId',
     })
 
   it('숫자가 아니라 문장으로 말한다', async () => {

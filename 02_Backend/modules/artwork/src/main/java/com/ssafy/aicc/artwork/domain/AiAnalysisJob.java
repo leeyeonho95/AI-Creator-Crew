@@ -74,9 +74,21 @@ public class AiAnalysisJob {
 	@Column(name = "elapsed_ms")
 	private Integer elapsedMs;
 
+	/**
+	 * AI 응답 원본. <b>진단용이고 자바에서 읽지 않는다</b> — 값을 꺼내 쓰는 코드가 없다.
+	 *
+	 * <p>전에는 {@code tools.jackson.databind.JsonNode}(Jackson 3)로 두었는데, Hibernate 의
+	 * JSON 매퍼는 Jackson 2 로 역직렬화해서 <b>값이 있는 행을 읽는 순간 터졌다.</b>
+	 * <pre>Could not deserialize string to java type: class tools.jackson.databind.JsonNode</pre>
+	 * 쓰기는 되고 읽기만 깨져서, 분석이 실제로 성공하기 전까지는 드러나지 않았다 —
+	 * 2026-09-21 에 CLIP 을 켜려다 테스트에서 잡았다.
+	 *
+	 * <p>문자열로 둔다. 읽는 사람이 없으니 구조를 유지할 이유가 없고, 이러면 두 Jackson 중
+	 * 어느 쪽에도 매이지 않는다. 컬럼은 그대로 jsonb 다.
+	 */
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "response_payload", columnDefinition = "jsonb")
-	private JsonNode responsePayload;
+	private String responsePayload;
 
 	@Column(name = "attempt_count", nullable = false)
 	private int attemptCount;
@@ -193,7 +205,8 @@ public class AiAnalysisJob {
 		completedAt = now;
 		leaseUntil = null;
 		nextRetryAt = null;
-		responsePayload = payload;
+		// JsonNode.toString() 은 유효한 JSON 이다. jsonb 컬럼이 그대로 받는다.
+		responsePayload = payload == null ? null : payload.toString();
 		schemaVersion = schema;
 		taxonomyVersion = taxonomy;
 		taggingStatus = tagging;

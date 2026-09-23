@@ -130,6 +130,20 @@ export default function MyWorksPage() {
             <div key={i} className="h-20 animate-pulse rounded-sm bg-sunken" />
           ))}
         </div>
+      ) : works.isError ? (
+        /* **못 불러온 것과 없는 것을 갈라야 한다.** 여기가 갈리지 않아서,
+           서버가 500 을 주는 동안 작품 14개를 가진 사람에게 「아직 출품한
+           작품이 없습니다」가 떴다. 화면이 거짓말을 하면 사람은 자기 작품이
+           지워진 줄 안다 — 다시 불러올 길도 없었다 */
+        <EmptyState
+          title="작품을 불러오지 못했습니다"
+          hint="잠시 뒤 다시 시도해주세요"
+          action={
+            <Button size="sm" variant="ghost" onClick={() => void works.refetch()}>
+              다시 불러오기
+            </Button>
+          }
+        />
       ) : rows.length === 0 ? (
         <Empty tab={f.tab} filtered={filtered} onReset={() => f.setFilter('all')} />
       ) : (

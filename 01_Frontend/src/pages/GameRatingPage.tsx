@@ -99,7 +99,17 @@ export default function GameRatingPage() {
 
   return (
     <Shell>
-      <GameHud index={q.index} total={q.total} score={game.earned} />
+      <GameHud
+        index={q.index}
+        total={q.total}
+        score={game.earned}
+        action={
+          <LeaveGuard
+            active={game.stage === 'asking' || game.stage === 'revealed'}
+            onLeave={game.leave}
+          />
+        }
+      />
 
       <div key={q.quizId} className="arc-swap space-y-4 short:space-y-2">
         {/* **카드로 세우지 않는다.** 대결이 주인공이라 물음은 한 줄이면 된다 —
@@ -108,7 +118,7 @@ export default function GameRatingPage() {
             를 달아놨는데, 사진 두 장이 마주 보고 있으면 눌러서 고르는 화면인
             것은 설명 없이 보인다. 난이도와 보상은 시작 화면에 이미 적혀 있다 */}
         <h2 className="text-center font-display text-xl text-ink sm:text-2xl short:text-lg">
-          어떤 작품이 더 높은 점수를 받았을까요?
+          어느 쪽이 더 많은 선택을 받았을까요?
         </h2>
 
         <Arena quiz={q} answer={a} onPick={game.pick} pickedId={game.pickedId} />
@@ -156,9 +166,6 @@ export default function GameRatingPage() {
       <p className="sr-only" aria-live="polite">
         {q.total}문제 중 {q.index}번째
       </p>
-
-      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
-      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }

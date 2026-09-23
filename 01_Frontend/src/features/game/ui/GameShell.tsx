@@ -1,11 +1,10 @@
 import { Link, NavLink } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { Frame } from '@/shared/ui/Frame'
 import { PATH } from '@/shared/config/routes'
-import { request } from '@/shared/api/client'
-import { RankPageSchema, type RankRow } from '@/shared/api/schema'
+import { useWorkPreview } from '@/features/gallery/api/queries'
+import type { WorkCard } from '@/shared/api/schema'
 
 /* 안목 게임 두 판의 공통 껍데기.
  *
@@ -32,7 +31,7 @@ export function GameTabs() {
     <div className="flex justify-center">
       <nav className="inline-flex gap-1 rounded-full border border-line bg-surface p-1">
         <NavLink to={PATH.GAME_RATING} className={tab}>
-          레이팅 맞히기
+          대중의 픽은?
         </NavLink>
         <NavLink to={PATH.GAME_PROMPT} className={tab}>
           프롬프트 맞히기
@@ -139,10 +138,9 @@ export interface GameRule {
 export const GAMES = {
   rating: {
     path: PATH.GAME_RATING,
-    label: '레이팅 맞히기',
-    eyebrow: 'RATING GAME',
-    title: '어느 쪽이 레이팅이 높을까',
-    lead: '두 작품 중 블라인드 평가에서 더 높은 쪽을 고릅니다. 작품이 없어도 보는 눈으로 토큰을 법니다.',
+    label: '대중의 픽은?',
+    title: '어느 쪽이 더 많은 선택을 받았을까',
+    lead: '두 작품 중 투표에서 더 많은 선택을 받은 작품을 맞혀 보세요.',
     /** 시작 버튼 밑 한 줄 */
     nudge: '작품을 보고, 당신의 안목을 시험해보세요',
     /** 한 판의 문제 수. 시작 화면의 `1 / n` 에 쓴다 */
@@ -160,9 +158,8 @@ export const GAMES = {
   prompt: {
     path: PATH.GAME_PROMPT,
     label: '프롬프트 맞히기',
-    eyebrow: 'PROMPT GAME',
     title: '이 프롬프트의 결과는',
-    lead: '프롬프트를 읽고 그 결과물을 네 장 중에서 고릅니다. 프롬프트와 그림의 대응 감각이 붙습니다.',
+    lead: '프롬프트를 읽고 이에 해당하는 작품을 맞혀 보세요.',
     nudge: '설명 한 줄로 그림을 알아볼 수 있을까요',
     total: 5,
     rules: [
@@ -220,13 +217,23 @@ export function GameStart({
 }) {
   const here = GAMES[current]
 
-  /* 걸어둘 작품. **랜딩이 쓰는 것과 같은 열쇠다** — 이미 받아둔 게 있으면
-     그대로 쓴다. 없으면 자리만 비워두고 화면은 그대로 선다 */
-  const top = useQuery({
-    queryKey: ['rank', 'preview'],
-    queryFn: () => request('/rankings/works', RankPageSchema, { query: { limit: 8 } }),
-    staleTime: 5 * 60 * 1000,
-  })
+  /* 걸어둘 작품.
+   *
+   * ⛔ **`/rankings/works` 를 쓰면 안 된다.** 그쪽은 `style` 이 **필수**다
+   *   (`RankingController` 의 `@RequestParam long style`). 화풍을 안 주면
+   *   배포에서 400 이 나고 작품이 한 장도 안 온다 — 2026-09-21 에 실제로
+   *   랜딩 전시 줄과 게임 시작 화면이 그래서 비어 있었다.
+   *
+   *   빠뜨린 게 아니라 **순위가 화풍 안에서만 존재해서** 그렇다. 레이팅은
+   *   같은 화풍끼리 붙인 경기로만 계산되므로, 화풍을 가로지르는 순위는
+   *   뜻이 없다. 서버가 요구하는 게 맞다.
+   *
+   * 이 자리는 「1등부터 8등」이 아니라 **「괜찮은 그림 여덟 장」**이면 된다.
+   * 갤러리 목록이 그 일을 한다 — `style` 은 선택이고 `sort` 는
+   * `recent`(기본)·`rating` 둘이다. **랜딩과 같은 열쇠라 한 번만 받는다.**
+   *
+   * 투표 전에는 `rating` 이 0건이라 최신으로 떨어뜨린다 — `useWorkPreview` 주석 참조 */
+  const top = useWorkPreview()
   const shown = (top.data?.items ?? []).slice(0, 4)
 
   return (
@@ -250,10 +257,8 @@ export function GameStart({
           빼고 나니 좁은 창(1280 아래)에서 아래가 잘리던 것도 같이 없어졌다 */}
       <div className="mx-auto flex w-full max-w-5xl flex-col">
         <section className="flex flex-1 flex-col items-center px-8 py-6 text-center lg:px-10 short:py-4">
-          <p className="font-mono text-xs uppercase tracking-[0.22em] text-mute">{here.eyebrow}</p>
-
           {/* 제목이 이 지면에서 제일 크다. 눈이 여기서 출발한다 */}
-          <h1 className="mt-3 font-display text-3xl leading-tight text-ink sm:text-4xl lg:text-[2.75rem]">
+          <h1 className="font-display text-3xl leading-tight text-ink sm:text-4xl lg:text-[2.75rem]">
             {here.title}
           </h1>
           <p className="mt-4 max-w-2xl break-keep text-sm leading-relaxed text-ink-2 sm:text-base short:mt-3">
@@ -385,7 +390,7 @@ function RuleIcon({ name }: { name: string }) {
  *   아래 「시작하기」가 그 말을 이미 하고 있었고, 두 액자 사이에 VS 를
  *   세우면서 **묻는 그림**이 글자 없이도 읽히게 됐다.
  */
-function Hanging({ works, pairs }: { works: RankRow[]; pairs: boolean }) {
+function Hanging({ works, pairs }: { works: WorkCard[]; pairs: boolean }) {
   const shown = works.slice(0, pairs ? 2 : 4)
   if (shown.length === 0) return <div className="mt-5 h-40 flex-1 short:mt-3 short:h-28" />
 

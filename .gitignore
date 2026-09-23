@@ -7,6 +7,10 @@ CLAUDE.md
 06_Infra/.env
 
 samples/
+# ⚠️ 위 `samples/` 는 **이름이 samples 인 폴더를 전부** 무시한다. 화면이 쓰는
+#    선택지 보기 이미지가 거기 걸려서 조용히 빠졌다 — 기능이 반쪽이 된다.
+#    이건 로컬 표본이 아니라 배포에 실리는 자산이라 예외로 뺀다
+!01_Frontend/public/coach/samples/
 __pycache__/
 
 # 블록체인

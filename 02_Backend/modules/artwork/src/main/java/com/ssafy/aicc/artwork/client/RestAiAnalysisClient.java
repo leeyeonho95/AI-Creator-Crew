@@ -12,7 +12,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -90,7 +93,44 @@ public class RestAiAnalysisClient implements AiAnalysisClient {
 		MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
 		form.add("image_url", imageUrl.toString());
 		form.add("artwork_id", artworkId);
+		return send(form, artworkId);
+	}
 
+	/**
+	 * 저장소에 없는 이미지를 바이트째로 분석한다. <b>출품 전 확인 화면</b>이 쓴다.
+	 *
+	 * <p>등록 흐름은 MinIO 에 올린 뒤 {@code image_url} 로 분석하지만, 확인 화면은 아직
+	 * 작품 행도 객체도 없는 시점이라 줄 주소가 없다. ML 쪽 {@code /analyze} 가 {@code file} 과
+	 * {@code image_url} 을 모두 받게 돼 있어(05_ML/tagging/router.py) 폼만 바꾸면 된다.
+	 *
+	 * <p>{@code requestId} 는 작품 id 가 아니라 이 요청을 가리키는 이름이다. ML 이 받은 값을
+	 * 그대로 되돌려주고 응답 검증이 그것을 대조하므로 <b>비워 보낼 수 없다.</b>
+	 */
+	@Override
+	public AiAnalysisResult analyze(byte[] image, String filename, String contentType, String requestId) {
+		if (image == null || image.length == 0 || requestId == null || requestId.isBlank()) {
+			throw new IllegalArgumentException("image and requestId are required");
+		}
+
+		HttpHeaders partHeaders = new HttpHeaders();
+		partHeaders.setContentType(contentType == null || contentType.isBlank()
+				? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(contentType));
+		partHeaders.setContentDispositionFormData("file",
+				filename == null || filename.isBlank() ? "upload" : filename);
+
+		MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+		form.add("file", new HttpEntity<>(new ByteArrayResource(image), partHeaders));
+		form.add("artwork_id", requestId);
+		return send(form, requestId);
+	}
+
+	/**
+	 * 두 analyze 가 공유하는 부분. 보내는 파트만 다르고 검증은 같다.
+	 *
+	 * @param artworkId ML 이 되돌려준 값을 대조할 이름. 등록된 작품이면 작품 id 이고
+	 *                  출품 전 확인 화면이면 {@code draft-<sha256>} 이다
+	 */
+	private AiAnalysisResult send(MultiValueMap<String, Object> form, String artworkId) {
 		String body = execute(() -> restClient.post()
 				.uri("/analyze")
 				.header(INTERNAL_KEY_HEADER, properties.internalKey())

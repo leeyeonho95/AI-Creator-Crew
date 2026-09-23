@@ -1,9 +1,15 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { PATH } from '@/shared/config/routes'
 import { UploadFlow } from '@/features/studio/ui/UploadFlow'
-import { useCreations } from '@/features/studio/api/mutations'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  draftClassificationKey,
+  fetchDraftClassification,
+  useCreations,
+} from '@/features/studio/api/mutations'
 import { useUploadDraft } from '@/features/studio/model/uploadDraft'
 import {
   ACCEPT_ATTR,
@@ -77,6 +83,16 @@ function FromStudio({ workId }: { workId: string }) {
     return <div className="h-64 animate-pulse rounded-sm bg-sunken" />
   }
 
+  if (creations.isError) {
+    return (
+      <ErrorState
+        title="보관함을 불러오지 못했습니다"
+        hint="잠시 뒤에 다시 시도하거나 파일로 올려주세요"
+        onRetry={() => void creations.refetch()}
+      />
+    )
+  }
+
   const item = creations.data?.find((c) => c.workId === workId)
 
   /* 보관함에서 사라졌거나 주소를 직접 친 경우. 막다른 길로 두지 않고
@@ -132,6 +148,7 @@ function FromStudio({ workId }: { workId: string }) {
 function FromFile() {
   const navigate = useNavigate()
   const keep = useUploadDraft((s) => s.set)
+  const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [file, setFile] = useState<File | null>(null)
@@ -154,7 +171,25 @@ function FromFile() {
 
   function next() {
     if (!file || !checked?.ok || !checked.previewUrl) return
-    // 서버로 보내지 않는다. 다음 화면이 나머지를 채운 뒤 한 번에 올린다
+
+    /* **여기서 분류를 시작한다.** 기다리지는 않는다.
+     *
+     * 모델이 1~3초 걸리므로 붙들고 있으면 버튼이 먹통처럼 보인다. 미리 걸어두고
+     * 바로 넘어가면, 다음 화면이 도착할 즈음에는 대개 끝나 있다. 아직이면 그
+     * 화면이 「분류하는 중」을 띄운다.
+     *
+     * 확인 화면의 `useDraftClassification` 이 **같은 키**를 읽는다. 이미 도는
+     * 요청이 있으면 react-query 가 그걸 공유하므로 두 번 부르지 않는다.
+     *
+     * 등록은 **여기서 하지 않는다.** 작품 행은 다음 화면이 나머지를 채운 뒤
+     * presigned 3단계로 한 번에 만든다. */
+    void queryClient.prefetchQuery({
+      queryKey: draftClassificationKey(file),
+      queryFn: () => fetchDraftClassification(file),
+      staleTime: Infinity,
+      retry: false,
+    })
+
     keep({
       file,
       previewUrl: checked.previewUrl,

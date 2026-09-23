@@ -5,7 +5,7 @@ import { RouterProvider } from 'react-router'
 import { router } from './app/router'
 import { retryQuery, setAuthLostHandler } from './shared/api/client'
 import { meQueryKey } from './features/account/model/session'
-import { Entrance } from './features/landing/ui/Entrance'
+import { Intro } from './features/landing/ui/Intro'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -31,21 +31,68 @@ const queryClient = new QueryClient({
  *  `navigator.serviceWorker.controller` 만 남은 상태(포트를 바꿔 띄우거나
  *  워커를 수동으로 해제한 뒤에 생긴다)에서는 이 약속이 영영 안 풀린다.
  *  그러면 예외가 없으니 catch 에도 안 걸리고 화면만 백지로 남는다. */
-const MOCK_BOOT_TIMEOUT_MS = 3000
+/* **화면을 여기 얼마나 붙잡아 둘 것인가.**
+ *
+ * 워커가 따뜻하면 `start()` 는 수십 ms 에 끝난다. 3초가 걸리는 경우는
+ * 크롬이 워커 프로세스를 죽여놔서 새로 띄울 때뿐인데, **그 3초 동안
+ * 화면에 아무것도 없다.** 새로고침이 굼뜨게 느껴지던 몫이 이것이다.
+ *
+ * 그 경우는 이제 스스로 낫는다(아래 `invalidateQueries`). 그러니 오래
+ * 붙잡아 둘 이유가 없어서 1초로 줄인다. 따뜻할 때는 어차피 안 기다린다.
+ *
+ * ⚠ 0 으로 두지는 않는다. 목보다 먼저 그리면 첫 요청이 프록시로 새어
+ *   502 가 되고, 그 사이 오류 화면이 한 번 번쩍인 뒤에 낫는다. 1초면
+ *   따뜻한 경우를 전부 덮으므로 그 번쩍임이 안 보인다. */
+const MOCK_BOOT_TIMEOUT_MS = 1000
 
-async function prepare() {
+/* 늦게 뜬 목을 기다리지 않되, **떴을 때 스스로 낫게 한다.**
+ *
+ * 위 시간을 넘기면 목 없이 그린다. 그러면 `/api/*` 가 전부 Vite 프록시로 새어
+ * 나가 502 가 되고, 4xx·5xx 한 번씩 재시도하고 끝난다 — 화면은 오류로
+ * 굳는다. 실제로 「사진이 안 보이는데 새로고침하면 뜬다」가 이것이었다.
+ *
+ * 워커가 4초쯤에 붙어도 이미 실패한 쿼리는 저절로 다시 안 불린다. 그래서
+ * 늦게라도 뜨면 `invalidateQueries()` 를 한 번 돌린다. 새로고침이 필요없다.
+ *
+ * ⚠ 늦게 뜬 워커가 **이 판을 잡는다**는 전제다. `mockServiceWorker.js` 가
+ *   `skipWaiting` + `clients.claim()` 을 하고 있어서 성립한다. */
+async function prepare(): Promise<void> {
   if (!import.meta.env.DEV) return
+
+  let booting: Promise<unknown>
   try {
-    const { startMocks } = await import('./mocks/browser')
-    await Promise.race([
-      startMocks(),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('시간 초과')), MOCK_BOOT_TIMEOUT_MS),
-      ),
-    ])
+    const { startMocks, keepMocksAlive } = await import('./mocks/browser')
+    booting = startMocks()
+    /* 탭을 두고 왔다 오면 목이 죽어 있다. 되살아나면 그 사이 실패한
+       요청을 다시 부른다 — 자세한 이유는 `mocks/browser` 주석 */
+    keepMocksAlive(() => void queryClient.invalidateQueries())
   } catch (e) {
-    console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+    console.warn('[msw] 목을 불러오지 못했다. 실제 네트워크로 나간다.', e)
+    return
   }
+
+  let finished = false
+  const settled = booting
+    .then(() => {
+      finished = true
+      return true
+    })
+    .catch((e) => {
+      finished = true
+      console.warn('[msw] 목 서버를 켜지 못했다. 실제 네트워크로 나간다.', e)
+      return false
+    })
+
+  await Promise.race([settled, new Promise((r) => setTimeout(r, MOCK_BOOT_TIMEOUT_MS))])
+
+  if (finished) return
+  console.warn(`[msw] ${MOCK_BOOT_TIMEOUT_MS}ms 안에 못 떴다. 먼저 그리고, 뜨면 다시 부른다`)
+  /* async 함수가 Promise를 반환하면 바깥 Promise가 그 값을 자동으로 펼친다.
+     호출부로 settled를 넘겨 다시 기다리려 하면 완료 값(undefined)만 받게 된다.
+     늦은 시작의 후속 처리는 여기서 직접 등록해야 한다. */
+  void settled.then((started) => {
+    if (started) void queryClient.invalidateQueries()
+  })
 }
 
 /* 토큰 갱신까지 실패했을 때.
@@ -72,11 +119,18 @@ prepare().then(() => {
         {/* 입구.
             **랜딩이 아니라 여기서 감싼다.** 랜딩에만 달아두면 `/gallery` 나
             작품 링크로 바로 들어온 사람은 문을 못 지난다. 한 탭에 한 번만
-            돌고(sessionStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
-            다시 보려면 콘솔에서 `sessionStorage.removeItem('arc:entered')` */}
-        <Entrance>
+            돌고(localStorage `arc:entered`), 움직임을 끈 사람에게는 안 돈다.
+            다시 보려면 콘솔에서 `localStorage.removeItem('arc:entered')`
+
+            ⚠ 2026-09-21 에 **자동 재생에서 누르는 화면으로 바꿨다.**
+              예전 3D 입구(`Entrance.tsx` + `landing/three/`)는 8.35 초를
+              혼자 돌았다. 지금은 문 앞에 서 있다가 「아크크 입장하기」나
+              마스코트를 누르면 걸어 들어간다.
+              **예전 파일은 안 지웠다** — 여기를 `<Entrance>` 로 되돌리면
+              그대로 돈다. 아무도 안 부를 뿐이다 */}
+        <Intro>
           <RouterProvider router={router} />
-        </Entrance>
+        </Intro>
       </QueryClientProvider>
     </StrictMode>,
   )

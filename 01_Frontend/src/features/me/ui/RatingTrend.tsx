@@ -35,9 +35,30 @@ const H = 120
 const PAD_T = 10
 const PAD_B = 10
 
+const HOUR = 3_600_000
 const DAY = 86_400_000
-/** 눈금 간격 후보. 5일이 기본이고, 라벨이 여섯을 넘으면 벌린다 */
-const TICK_DAYS = [5, 10, 20, 30, 60]
+/**
+ * 눈금 간격 후보. 라벨이 여섯을 넘지 않는 첫 칸을 고른다.
+ *
+ * **한 시간부터 시작한다.** 전에는 5일이 제일 좁은 칸이라, 하루 안에 다 치른 작품에는
+ * 눈금이 **하나도 안 잡혔다.** 라벨이 없으면 가로가 시간이라는 것 자체가 안 보이고,
+ * 선이 왼쪽에 뭉쳐 보이는 이유도 설명되지 않는다 — 몰아서 친 경기라 실제로 그렇게
+ * 생긴 것인데 고장으로 읽힌다. 씨드 데이터가 전부 하루 안에 있어 늘 이 경우다.
+ */
+const TICK_STEPS = [
+  HOUR,
+  2 * HOUR,
+  3 * HOUR,
+  6 * HOUR,
+  12 * HOUR,
+  DAY,
+  2 * DAY,
+  5 * DAY,
+  10 * DAY,
+  20 * DAY,
+  30 * DAY,
+  60 * DAY,
+]
 const MAX_TICKS = 6
 /** 세로 눈금 단위. 레이팅은 한 경기에 20~30 씩 움직인다 */
 const STEP = 25
@@ -72,13 +93,23 @@ export function RatingTrend({ points }: { points: Point[] }) {
   const first = values[0]!
   const last = values[values.length - 1]!
 
-  // 눈금은 첫 경기 날 자정에서 출발한다. 경기 시각에 맞추면 날짜가 안 떨어진다
-  const midnight = new Date(t0)
-  midnight.setHours(0, 0, 0, 0)
-  const days = TICK_DAYS.find((d) => tSpan / (d * DAY) <= MAX_TICKS) ?? TICK_DAYS.at(-1)!
+  /* 눈금은 경기 시각이 아니라 **칸 경계**에서 출발한다. 경기 시각에 맞추면
+     「3시 07분」처럼 안 떨어지는 수가 찍힌다 */
+  const step = TICK_STEPS.find((s) => tSpan / s <= MAX_TICKS) ?? TICK_STEPS.at(-1)!
+  const anchor = new Date(t0)
+  if (step >= DAY) {
+    anchor.setHours(0, 0, 0, 0)
+  } else {
+    anchor.setMinutes(0, 0, 0)
+  }
   const ticks: number[] = []
-  for (let t = midnight.getTime(); t <= t1; t += days * DAY) {
+  for (let t = anchor.getTime(); t <= t1; t += step) {
     if (t >= t0) ticks.push(t)
+  }
+  /* 한 칸도 안 떨어질 만큼 짧으면(몇 분 안에 몰아서 친 경우) 양 끝을 찍는다.
+     눈금이 없는 그래프는 「그리다 만 것」으로 보인다 */
+  if (ticks.length < 2) {
+    ticks.splice(0, ticks.length, t0, t1)
   }
 
   /* 가운데 눈금도 **25 단위로 떨군다.** 그냥 반으로 자르면 「1,087.5」 처럼
@@ -161,7 +192,7 @@ export function RatingTrend({ points }: { points: Point[] }) {
               transform: i === ticks.length - 1 && px(t) > W * 0.9 ? 'translateX(-100%)' : 'none',
             }}
           >
-            {dateLabel(t)}
+            {tickLabel(t, step, i === 0)}
           </span>
         ))}
       </div>
@@ -169,8 +200,16 @@ export function RatingTrend({ points }: { points: Point[] }) {
   )
 }
 
-/** 9/2. 연도는 안 쓴다 — 한 작품의 경기 기록이 해를 넘기는 일은 드물다 */
-function dateLabel(t: number) {
+/**
+ * 9/2 · 14시. 연도는 안 쓴다 — 한 작품의 경기 기록이 해를 넘기는 일은 드물다.
+ *
+ * 칸이 하루보다 짧으면 시각을 쓴다. 다만 **맨 앞과 날이 바뀌는 자리에는 날짜**를 둔다 —
+ * 시각만 죽 늘어놓으면 언제 이야기인지가 빠진다.
+ */
+function tickLabel(t: number, step: number, isFirst: boolean) {
   const d = new Date(t)
-  return `${d.getMonth() + 1}/${d.getDate()}`
+  const date = `${d.getMonth() + 1}/${d.getDate()}`
+  if (step >= DAY) return date
+  if (isFirst || (d.getHours() === 0 && d.getMinutes() === 0)) return date
+  return `${d.getHours()}시`
 }

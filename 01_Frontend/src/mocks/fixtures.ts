@@ -102,12 +102,29 @@ function placeholder(seed: number, w: number, h: number): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
+/** 로컬 화면 확인용 멘토 사진. 폴더 자체는 Git에서 제외한다.
+ * 파일이 없는 dev·다른 팀원 환경에서는 null이 되어 빈 프로필로 보인다. */
+const LOCAL_MENTOR_AVATAR: Record<string, string> = import.meta.glob('./mentor-avatars/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+
+const DEMO_MENTOR_AVATAR: Record<string, string> = {
+  creator1: './mentor-avatars/city-walk.webp',
+  creator2: './mentor-avatars/night-texture.webp',
+  creator3: './mentor-avatars/four-pm.webp',
+  creator4: './mentor-avatars/nameless.webp',
+}
+
 /** 프로필 사진.
  *
  *  **전원에게 주지 않는다.** 안 올린 사람이 더 많은 게 실제 모습이고,
  *  Avatar 의 「닉네임 첫 글자」 갈래도 화면에 같이 떠야 한다. 셋 중 하나는
  *  비운다. 그림은 작품과 같은 도형 플레이스홀더를 쓴다 — 목인 게 보여야 한다 */
 export function avatarOf(handle: string): string | null {
+  const mentorAvatar = DEMO_MENTOR_AVATAR[handle]
+  if (mentorAvatar) return LOCAL_MENTOR_AVATAR[mentorAvatar] ?? null
   const n = Number(handle.replace(/\D/g, '')) || 0
   return n % 3 === 2 ? null : placeholder(n * 5 + 1, 96, 96)
 }
@@ -459,16 +476,22 @@ export function workDetail(id: string): WorkDetail | null {
     matchCount: w.matchCount,
     winRate: measuring ? null : 0.4 + ((i * 7) % 40) / 100,
     styleRank: measuring ? null : 1 + (i % 40),
-    prompt:
-      i % 3 === 0
-        ? {
-            visibility: 'public',
-            text: promptTextOf(i, w.styleId, w.tags),
-            model: 'FLUX.1 dev',
-          }
-        : i % 3 === 1
-          ? { visibility: 'for_sale', price: '80' }
-          : { visibility: 'private' },
+    /* **주인은 공개 범위와 무관하게 본문을 받는다.**
+       공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다
+       (`ArtworkCatalogService` 의 `forOwner`). 목이 이걸 안 따르면
+       등록 확인 화면의 모델·프롬프트 미리 채우기를 시험할 수 없다 */
+    prompt: (() => {
+      const mine = `creator${creatorAt(i)}` === MY_HANDLE
+      const text = promptTextOf(i, w.styleId, w.tags)
+      const visibility = i % 3 === 0 ? 'public' : i % 3 === 1 ? 'for_sale' : 'private'
+      if (visibility === 'public') return { visibility, text, model: 'FLUX.1 dev' } as const
+      if (visibility === 'for_sale') {
+        return mine
+          ? ({ visibility, price: '80', text, model: 'FLUX.1 dev' } as const)
+          : ({ visibility, price: '80' } as const)
+      }
+      return mine ? ({ visibility, text, model: 'FLUX.1 dev' } as const) : ({ visibility } as const)
+    })(),
     status: 'approved',
     isHidden: false,
     /* **창작자가 나면 내 작품이다.** 전에는 `i === 2` 한 장만 내 것으로
@@ -486,9 +509,12 @@ export function workDetail(id: string): WorkDetail | null {
  * 바로 올리는 길에는 번호가 아직 없다 — **출품하기 전에 분류가 나와야
  * 대표 스타일을 화면에 적을 수 있다.**
  *
- * ⚠ 서버에 이 API 가 없다. 목에서만 돈다. 파일 이름으로 값을 만들어서
- *   새로고침해도 같은 결과가 나오게 한다 — 누를 때마다 화풍이 바뀌면
- *   「AI 가 정한다」는 말이 거짓말이 된다. BE 요청 건.
+ * 2026-09-22 부터 서버에도 있다 — `POST /api/studio/classify` 가 파일을 받아
+ * CLIP 으로 돌린다. 목은 파일 이름으로 값을 만들어서 새로고침해도 같은 결과가
+ * 나오게 한다 — 누를 때마다 화풍이 바뀌면 「AI 가 정한다」는 말이 거짓말이 된다.
+ *
+ * **styleId 는 숫자 문자열이다**(`/api/styles` 의 id). 서버도 같은 값을 준다 —
+ * 확인 화면이 `Number()` 로 바꿔 `primaryStyleId` 로 보내기 때문이다.
  */
 export function classifyFile(filename: string) {
   let h = 0
@@ -841,22 +867,33 @@ function computeCreatorRank(styleId: string | null) {
 
 /* ── 월별 랭킹 ───────────────────────────────────────────────
  *
- * 누적 랭킹과 **세는 값이 다르다.** 누적 레이팅이 아니라 그 달에 받은 표다.
+ * 누적과 **세는 값이 다르다.** 누적은 평생 레이팅이고 월별은 **그 달 경기만으로
+ * 전원 1000 부터 다시 계산한 Elo** 다.
  *
- * **누적 조건(20경기)을 안 건다.** 이 달에 나온 적이 있으면 센다 — 월별을
- * 따로 만든 이유가 「이번 달에 잘한 사람」을 뽑는 것이라, 누적 문턱을 그대로
- * 가져오면 누적 랭킹을 한 번 더 그리는 것밖에 안 된다.
+ * ⚠ **표 수 기준이었다가 뒤집혔다 (2026-09-18).** 표 수는 `승률 × 경기 수` 라
+ *   많이 나온 작품이 이긴다. 정렬 규칙이 체인의 `rankingHash` 에 봉인돼 있어
+ *   사실상 못 바꾼다 — 목이 다른 순서를 내면 목만 틀린 것이다.
  *
- * 목에서는 작품 번호로 만들어낸다. **레이팅 순서와 일부러 어긋나게 둔다** —
- * 두 랭킹이 같은 순서로 나오면 화면을 둘로 나눈 의미가 화면에서 안 보인다.
+ *     정렬      그 달 Elo 내림차순 → 같으면 workId 오름차순
+ *     최소 경기  그 달 20회 이상 (이걸 안 걸면 순위가 체인과 어긋난다)
+ *
+ * 목에는 시즌별 경기 로그가 없다. 그래서 그 달 Elo 를 **작품 번호로 지어낸다** —
+ * 1000 언저리에서 흩어지게 만들고 누적 레이팅과 일부러 어긋나게 둔다. 두
+ * 랭킹이 같은 순서로 나오면 화면을 둘로 나눈 의미가 안 보인다.
  */
 
-/** 이 달의 성적 한 벌. 경기 6~45, 승률 25~79% */
+/** 이 달의 성적 한 벌.
+ *
+ *  `rating` 은 그 달 Elo(1000 에서 출발해 흩어진 값), `matches` 6~45,
+ *  `votes` 는 승률 25~79% 로 환산한 값이다. 셋 다 지어낸 값이다. */
 export function monthlyOf(workId: string) {
   const n = Number(workId)
   const matches = ((n * 13) % 40) + 6
   const votes = Math.round(matches * (0.25 + ((n * 7) % 55) / 100))
-  return { matches, votes }
+  /* 1000 을 가운데 두고 ±420 으로 흩는다. 누적 레이팅과 다른 씨앗을 써서
+     두 랭킹의 순서가 겹치지 않게 한다 */
+  const rating = 1000 + (((n * 37) % 841) - 420)
+  return { matches, votes, rating }
 }
 
 /** 집계 월. 목이라 오늘이 속한 달이고, 그래서 늘 진행 중이다 */
@@ -866,42 +903,82 @@ export function currentMonth() {
   return { month, ongoing: true }
 }
 
+/** 월별 랭킹에 오르는 최소 경기. 누적과 같은 20 이고, 체인이 그 값으로 봉인돼 있다 */
+export const MONTHLY_THRESHOLD = RANKING_THRESHOLD
+
+/** 그 달에 한 번이라도 겨룬 작품 수. 서버의 `entered` 와 같은 값이다 —
+ *  「겨룬 적이 없다」와 「20경기를 못 채웠다」를 화면이 갈라 말하려면 필요하다 */
+export function monthlyEntered(styleId: string | null) {
+  return (styleId ? WORKS.filter((w) => w.styleId === styleId) : WORKS).length
+}
+
 export function rankMonthlyWorks(styleId: string | null) {
   const pool = styleId ? WORKS.filter((w) => w.styleId === styleId) : WORKS
   return pool
     .map((w) => ({ work: w, ...monthlyOf(w.workId) }))
-    .sort((a, b) => b.votes - a.votes || b.matches - a.matches)
+    .filter((r) => r.matches >= MONTHLY_THRESHOLD)
+    .sort((a, b) => b.rating - a.rating || Number(a.work.workId) - Number(b.work.workId))
 }
+
+/* 월별 창작자 점수.
+ *
+ * **서버(`MonthlyCreatorScorer`)와 같은 식이다.** 다르면 목만 틀린 것이다.
+ *
+ *     score = (그 달 20경기↑ 작품의 상위 3작 Elo, 모자란 자리는 1000) / 3
+ *     자격  = 20경기↑ 작품 1개 이상
+ *
+ * ⚠ **빈 자리를 1000 으로 채우는 게 핵심이다.** 그냥 있는 것만 평균 내면
+ *   한 작품 1300 인 사람이 세 작품 1150 인 사람을 이긴다. 1000 은 Elo
+ *   출발점이라 「아직 근거 없음」이라는 뜻이 된다.
+ *
+ *     한 작품 1300  ->  (1300 + 1000 + 1000) / 3 = 1100
+ *     세 작품 1150  ->  (1150 + 1150 + 1150) / 3 = 1150   이쪽이 이긴다
+ *
+ * ⚠ 누적 창작자 랭킹은 「3작 미만 제외」인데 월별은 그걸 못 쓴다. 한 달 안에
+ *   20경기짜리를 셋 채운 사람이 스타일마다 두셋뿐이라 목록이 성립을 안 한다.
+ */
+const MONTHLY_BASE_RATING = 1000
+const MONTHLY_TOP_N = 3
 
 export function rankMonthlyCreators(styleId: string | null) {
   const map = new Map<
     string,
-    { nickname: string; votes: number; matches: number; works: number; top: (typeof WORKS)[number] }
+    {
+      nickname: string
+      votes: number
+      matches: number
+      works: number
+      ratings: number[]
+      top: (typeof WORKS)[number]
+    }
   >()
 
-  for (const { work, votes, matches } of rankMonthlyWorks(styleId)) {
+  for (const { work, votes, matches, rating } of rankMonthlyWorks(styleId)) {
     const { handle, nickname } = creatorOfWork(work.workId)
     const cur = map.get(handle)
     if (!cur) {
-      map.set(handle, {
-        nickname,
-        votes,
-        matches,
-        works: 1,
-        // 목록이 표 순으로 정렬돼 있으므로 처음 만난 것이 그 달 최고작이다
-        top: work,
-      })
+      // 목록이 레이팅 순이므로 처음 만난 것이 그 달 최고작이다
+      map.set(handle, { nickname, votes, matches, works: 1, ratings: [rating], top: work })
       continue
     }
     cur.votes += votes
     cur.matches += matches
     cur.works += 1
+    cur.ratings.push(rating)
+  }
+
+  const scoreOf = (ratings: number[]) => {
+    const top = [...ratings].sort((a, b) => b - a).slice(0, MONTHLY_TOP_N)
+    while (top.length < MONTHLY_TOP_N) top.push(MONTHLY_BASE_RATING)
+    // 서버가 정수 나눗셈(0 방향 절단)이다. 소수가 남으면 커서 페이징이 어긋난다
+    return Math.trunc(top.reduce((a, b) => a + b, 0) / MONTHLY_TOP_N)
   }
 
   return [...map]
     .map(([handle, v]) => ({
       handle,
       nickname: v.nickname,
+      score: scoreOf(v.ratings),
       votes: v.votes,
       matches: v.matches,
       works: v.works,
@@ -909,7 +986,7 @@ export function rankMonthlyCreators(styleId: string | null) {
       topWorkId: v.top.workId,
       topThumbUrl: v.top.thumbUrl,
     }))
-    .sort((a, b) => b.votes - a.votes || b.matches - a.matches)
+    .sort((a, b) => b.score - a.score || a.handle.localeCompare(b.handle))
 }
 
 /** 골드 이상 티어를 가진 스타일 개수로 센다. 동점이면 점수 합이 큰 쪽.
@@ -1374,14 +1451,15 @@ const LEDGER_KINDS = [
 
 export const ledger = (() => {
   const rows = []
-  let balance = 100
+  let balance = 40
   rows.push({
     id: 'L0',
     reason: 'SIGNUP' as const,
-    amount: 100,
+    amount: 40,
     balanceAfter: balance,
     at: new Date(Date.UTC(2026, 6, 12, 2, 0)).toISOString(),
-    txHash: null,
+    // 가입 시점이 아니라 지갑 연결 뒤 온체인 지급이 확정된 시각의 기록이다.
+    txHash: `0x${'40'.padStart(64, '0')}`,
   })
 
   for (let i = 0; i < 46; i++) {
@@ -1395,6 +1473,21 @@ export const ledger = (() => {
       at: new Date(Date.UTC(2026, 6, 13 + Math.floor(i / 2), 3 + (i % 12), 0)).toISOString(),
       // 지갑 연결 전 적립분은 오프체인 원장에만 있다. 블록체인 협의 B-2
       txHash: i < 6 ? null : `0x${(0xa1b2c3 + i * 7919).toString(16).padStart(64, '0')}`,
+    })
+  }
+
+  /* 가입 보상을 100 → 40 으로 바로잡아도 오래 활동한 목 계정의 현재 잔액까지
+     60 줄어들면 220 T 멘토링 시나리오가 막힌다. 가입 보상으로 메우지 않고,
+     실제 규칙인 10쌍 완주 × 2 T 세 번으로 번 내역을 둔다. */
+  for (let i = 0; i < 3; i++) {
+    balance += 20
+    rows.push({
+      id: `L${47 + i}`,
+      reason: 'VOTE_SESSION' as const,
+      amount: 20,
+      balanceAfter: balance,
+      at: new Date(Date.UTC(2026, 7, 6 + i, 3, 0)).toISOString(),
+      txHash: `0x${(0xb1c2d3 + i * 7919).toString(16).padStart(64, '0')}`,
     })
   }
   // 최근 것이 위로
@@ -1807,7 +1900,7 @@ function mentorCardOf(handle: string) {
   }
 }
 
-export function mentorList(styleId: string | null, sort: 'rating' | 'response' | 'price') {
+export function mentorList(styleId: string | null, sort: 'rating' | 'response') {
   // 나 자신은 목록에 없다. 자기한테 물어볼 수는 없다
   let cards = mentorHandles()
     .filter((h) => h !== MY_HANDLE)
@@ -1821,7 +1914,6 @@ export function mentorList(styleId: string | null, sort: 'rating' | 'response' |
       score(b.handle) - score(a.handle),
     response: (a: (typeof cards)[number], b: (typeof cards)[number]) =>
       b.responseRate - a.responseRate,
-    price: (a: (typeof cards)[number], b: (typeof cards)[number]) => a.price - b.price,
   }[sort]
 
   const sorted = [...cards].sort(by)
@@ -1894,6 +1986,9 @@ export function mentorProfile(userId: string) {
     handle: userId,
     nickname: CREATORS[c - 1]!,
     profileImage: avatarOf(userId),
+    /* 예치를 걸 상대. 목에서는 사람마다 다른 가짜 주소를 준다 —
+       하나로 두면 「남의 멘토에게 건 예치」를 가르는 시험을 못 쓴다 */
+    walletAddress: `0x${String(c).padStart(40, '0')}`,
     price: mentorPriceOf(userId),
     ...responseStatsOf(userId),
     credentials: creds,
@@ -2102,6 +2197,8 @@ function threadView(t: Thread) {
     archived: t.archived,
     archiveShare: ARCHIVE_SHARE,
     minutesLeft: t.minutesLeft,
+    // 멘토의 거절 서명에 쓴다. 컨트랙트가 발급하는 번호라 목에서는 스레드 번호로 둔다
+    escrowRequestId: t.threadId,
   }
 }
 
@@ -2128,6 +2225,8 @@ export function mentorInbox() {
         price: t.price,
         askedAt: t.askedAt,
         minutesLeft: t.minutesLeft ?? 0,
+        // 거절 서명에 쓴다. 목에서는 스레드 번호를 그대로 쓴다
+        escrowRequestId: t.threadId,
       }
     })
 

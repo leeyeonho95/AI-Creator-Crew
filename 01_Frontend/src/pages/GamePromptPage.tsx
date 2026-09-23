@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { to } from '@/shared/config/routes'
 import { useQuizGame } from '@/features/game/model/useQuizGame'
+import { clipPrompt, visibleClues } from '@/features/game/model/promptQuiz'
 import {
   GameDone,
   GameEmpty,
@@ -103,6 +104,11 @@ export default function GamePromptPage() {
   const q = game.quiz
   const a = game.answer
 
+  /* 지문은 300자까지만, 단서는 그 지문에 실제로 들어 있는 것만.
+     둘이 같은 글을 봐야 칠한 낱말과 단서 칸이 어긋나지 않는다 */
+  const shownPrompt = clipPrompt(q.prompt)
+  const clues = visibleClues(shownPrompt, a?.clues ?? [])
+
   return (
     <Shell>
       {/* 판 폭을 **화면 높이에서 되짚는다.**
@@ -118,13 +124,23 @@ export default function GamePromptPage() {
        *   눌려서, 1440 짜리 화면에서 소개 지면이 658px 로 접히고 작품 넉 장이
        *   세로로 쌓였다. 시작 화면은 제 폭을 쓴다 */}
       <div className="mx-auto w-full space-y-3">
-        <GameHud index={q.index} total={q.total} score={game.earned} />
+        <GameHud
+          index={q.index}
+          total={q.total}
+          score={game.earned}
+          action={
+            <LeaveGuard
+              active={game.stage === 'asking' || game.stage === 'revealed'}
+              onLeave={game.leave}
+            />
+          }
+        />
 
         {/* **문제마다 다시 그린다.** `key` 가 바뀌면서 짧게 올라온다 —
           화면을 새로 고치지 않고도 문제가 갈린 것이 보인다 */}
         <div key={q.quizId} className="arc-swap space-y-3">
           <MissionCard index={q.index}>
-            <Highlight text={q.prompt} clues={a?.clues ?? []} />
+            <Highlight text={shownPrompt} clues={clues} />
           </MissionCard>
 
           <Board dep={q.quizId}>
@@ -142,7 +158,7 @@ export default function GamePromptPage() {
           **자리는 미리 비워둔다** — 결과 줄이 나타나면서 사진 넉 장을
           밀어 올리면 방금 무엇을 눌렀는지 눈이 놓친다 */}
         <div className="min-h-[7.5rem] xl:min-h-[5.5rem]">
-          {a && <Reveal quiz={q} answer={a} onNext={game.next} busy={game.busy} />}
+          {a && <Reveal quiz={q} answer={a} clues={clues} onNext={game.next} busy={game.busy} />}
         </div>
 
         {/* 총 문제 수와 현재 번호. HUD 배지가 숫자를 말하지만 그건 계기판이라
@@ -151,9 +167,6 @@ export default function GamePromptPage() {
           {q.total}문제 중 {q.index}번째
         </p>
       </div>
-
-      {/* 판이 도는 중에 다른 탭을 누르면 한 번 묻는다 */}
-      <LeaveGuard active={game.stage === 'asking' || game.stage === 'revealed'} />
     </Shell>
   )
 }
@@ -280,11 +293,14 @@ function escape(s: string) {
 function Reveal({
   quiz,
   answer,
+  clues,
   onNext,
   busy,
 }: {
   quiz: PromptQuiz
   answer: PromptAnswer
+  /** **지문에 실제로 있는 것만** 걸러낸 단서. `answer.clues` 를 그대로 쓰면 안 된다 */
+  clues: string[]
   onNext: () => void
   busy: boolean
 }) {
@@ -321,12 +337,12 @@ function Reveal({
          *
          * 「위 프롬프트에서 … 가 단서였습니다」 였는데 문장을 걷어냈다.
          * 읽을 것이 아니라 **짚을 것**이라 낱말만 남기는 편이 빠르다 */
-        answer.clues.length > 0 ? (
+        clues.length > 0 ? (
           <p className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mute">
               단서
             </span>
-            {answer.clues.map((c) => (
+            {clues.map((c) => (
               <code
                 key={c}
                 className="rounded-sm bg-accent-soft px-1.5 py-0.5 font-mono text-sm text-ink"

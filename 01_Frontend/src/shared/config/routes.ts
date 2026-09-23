@@ -69,7 +69,12 @@ export const PATH = {
   ME_WALLET: '/me/wallet',
   ME_SETTINGS: '/me/settings',
 
-  PUBLIC_PROFILE: '/u/:handle',
+  /* **열쇠는 `userId` 다. `handle` 이 아니다.**
+     반은 `handle`, 반은 `creator.userId` 를 넣고 있었다. 지금은 서버에
+     `GET /api/users/{id}` 가 아예 없어서 둘 다 404 라 차이가 안 보이지만,
+     BE 가 만드는 순간 한쪽이 통째로 깨진다. 서버의 다른 곳이 전부 id 를
+     쓰므로(`creator.userId`, `/users/me`) 그쪽으로 맞춘다. (2026-09-21) */
+  PUBLIC_PROFILE: '/u/:userId',
 
   VERIFY: '/verify',
   /** 시즌 주기가 달력 월이 아니라 순번이 됐다.
@@ -98,8 +103,10 @@ export const to = {
   mentorThread: (id: string) => `/mentor/thread/${id}`,
   workReport: (id: string) => `/me/works/${id}/report`,
   /** 상대를 지정해 멘토링을 요청한다. 성적 리포트의 천적에서 바로 넘어온다 */
-  mentorAsk: (handle: string) => `/mentor/ask?to=${encodeURIComponent(handle)}`,
-  publicProfile: (handle: string) => `/u/${handle}`,
+  /** 상대를 지정해 멘토링을 요청한다. 성적 리포트의 천적에서 바로 넘어온다.
+   *  **`to` 는 `userId` 다** — 받는 쪽이 그대로 `GET /mentors/{userId}` 로 쓴다 */
+  mentorAsk: (userId: string) => `/mentor/ask?to=${encodeURIComponent(userId)}`,
+  publicProfile: (userId: string) => `/u/${userId}`,
   verifySeason: (styleSlug: string, seasonNo: number | string) =>
     `/verify/${styleSlug}/${seasonNo}`,
 } as const
@@ -123,11 +130,11 @@ interface NavEntry {
 export const SERVICE_NAV: readonly NavEntry[] = [
   { label: '갤러리', path: PATH.GALLERY },
   { label: '투표', path: PATH.PLAY },
+  { label: '랭킹', path: PATH.RANK },
   /* 게임은 두 종류(`/game/rating`·`/game/prompt`)라 **주소 하나로는 못 잡는다.**
      `NavLink` 는 `/game/rating` 을 기준으로 보므로 프롬프트 게임에 들어가면
      점이 꺼졌다. 켜질 범위를 따로 적어둔다 */
   { label: '게임', path: PATH.GAME_RATING, match: '/game' },
-  { label: '랭킹', path: PATH.RANK },
   { label: '스튜디오', path: PATH.STUDIO },
   { label: '업로드', path: PATH.UPLOAD },
   { label: '멘토', path: PATH.MENTOR },

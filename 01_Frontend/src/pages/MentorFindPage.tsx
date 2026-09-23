@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { Chip } from '@/shared/ui/Chip'
 import { ExhibitBar, ExhibitHead } from '@/shared/ui/Exhibit'
 import { PATH, to } from '@/shared/config/routes'
@@ -63,9 +64,8 @@ const TIER_TEXT: Record<Tier, string> = {
 }
 
 const SORT_LABEL: Record<MentorSort, string> = {
-  rating: '레이팅순',
+  rating: '인기순',
   response: '응답률순',
-  price: '가격순',
 }
 
 export default function MentorFindPage() {
@@ -151,13 +151,21 @@ export default function MentorFindPage() {
       <div className="space-y-10 pt-8">
         {list.isPending && <Skeleton />}
 
+        {list.isError && (
+          <ErrorState
+            title="멘토 목록을 불러오지 못했습니다"
+            hint="잠시 뒤에 다시 시도해주세요"
+            onRetry={() => void list.refetch()}
+          />
+        )}
+
         {list.data && list.data.recommended.length > 0 && (
           <section className="space-y-5">
             <h2 className="text-xs uppercase text-ink-2">추천</h2>
             <Grid>
               {list.data.recommended.map((m) => (
                 <li key={m.userId}>
-                  <MentorTile mentor={m} styles={styles.data} />
+                  <MentorTile mentor={m} styles={styles.data} pickedIn={styleId} />
                 </li>
               ))}
             </Grid>
@@ -168,19 +176,28 @@ export default function MentorFindPage() {
           <section className="space-y-5">
             <h2 className="text-xs uppercase text-ink-2">전체</h2>
             {list.data.items.length === 0 ? (
-              <EmptyState
-                title="이 스타일에는 아직 멘토가 없습니다"
-                action={
-                  <Button size="sm" variant="ghost" onClick={() => set('style', null)}>
-                    전체 보기
-                  </Button>
-                }
-              />
+              /* **거를 것이 없을 때 「전체 보기」를 주면 안 된다.** 이미 전체인데 누르면
+                 아무 일도 안 일어난다 — 고장으로 읽힌다 */
+              styleId === null ? (
+                <EmptyState
+                  title="아직 멘토가 없습니다"
+                  hint="한 화풍에서 20경기를 채운 작품이 3장 있으면 멘토 자격이 열립니다"
+                />
+              ) : (
+                <EmptyState
+                  title="이 스타일에는 아직 멘토가 없습니다"
+                  action={
+                    <Button size="sm" variant="ghost" onClick={() => set('style', null)}>
+                      전체 보기
+                    </Button>
+                  }
+                />
+              )
             ) : (
               <Grid>
                 {list.data.items.map((m) => (
                   <li key={m.userId}>
-                    <MentorTile mentor={m} styles={styles.data} />
+                    <MentorTile mentor={m} styles={styles.data} pickedIn={styleId} />
                   </li>
                 ))}
               </Grid>
@@ -201,7 +218,7 @@ function Grid({ children }: { children: React.ReactNode }) {
   return <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{children}</ul>
 }
 
-/** 정렬 한 칸. 갤러리의 「최신순 · 레이팅순」과 같은 모양이다 */
+/** 정렬 한 칸. 갤러리의 「최신순 · 인기순」과 같은 모양이다 */
 function SortButton({
   active,
   onClick,
@@ -244,14 +261,21 @@ function SortButton({
 function MentorTile({
   mentor,
   styles,
+  pickedIn,
 }: {
   mentor: MentorCard
   styles: Array<{ id: string; name: string }> | undefined
+  /** 지금 고른 화풍. 추천 근거가 **그 화풍 안에서** 센 수라서 한 줄에 같이 적는다 */
+  pickedIn: string | null
 }) {
   const nameOf = (id: string) => styles?.find((s) => s.id === id)?.name ?? id
   const [main, ...rest] = mentor.styleIds
   // 안 오면 열린 것으로 본다. 닫힌 것을 열렸다고 말하는 쪽이 헛걸음이 적다
   const open = mentor.acceptingToday !== false
+  /* **0 T 는 공짜가 아니라 「아직 안 정했다」다.** 자격이 계산으로 열리므로 단가를
+     한 번도 안 적은 멘토가 목록에 선다 — 그대로 「0 T」로 그리면 공짜로 읽히고,
+     눌러 들어가면 요청이 안 돼서 헛걸음이 된다 */
+  const priced = mentor.price >= 1
 
   return (
     <Link
@@ -292,7 +316,9 @@ function MentorTile({
           (「픽셀아트」) 넷을 이어 붙이면 어디까지가 한 스타일인지 안 보인다 */}
       <span className="mt-1 line-clamp-2 text-sm text-ink-2">
         {mentor.pickedByMe !== null
-          ? `최근 투표에서 ${mentor.pickedByMe}번 고른 창작자`
+          ? pickedIn
+            ? `${nameOf(pickedIn)} 투표에서 ${mentor.pickedByMe}번 고른 창작자`
+            : `최근 투표에서 ${mentor.pickedByMe}번 고른 창작자`
           : rest.length === 0
             ? `${nameOf(main ?? '')} 하나만 가르칩니다`
             : `${rest.slice(0, 2).map(nameOf).join(', ')}${
@@ -305,14 +331,18 @@ function MentorTile({
           카드가 섞여도 값이 같은 높이에 선다 */}
       <span
         className={`mt-auto pt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs tabular-nums ${
-          open ? 'bg-accent-soft text-accent' : 'bg-sunken text-mute'
+          priced && open ? 'bg-accent-soft text-accent' : 'bg-sunken text-mute'
         }`}
       >
-        {open ? '질문 가능' : '오늘 마감'}
-        <span aria-hidden="true" className="opacity-50">
-          ·
-        </span>
-        {mentor.price} T
+        {!priced ? '단가 미정' : open ? '질문 가능' : '오늘 마감'}
+        {priced && (
+          <>
+            <span aria-hidden="true" className="opacity-50">
+              ·
+            </span>
+            {mentor.price} T
+          </>
+        )}
       </span>
     </Link>
   )

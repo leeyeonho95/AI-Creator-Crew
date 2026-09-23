@@ -40,8 +40,23 @@ public class RestChainListenerClient implements ChainListenerClient {
 	}
 
 	@Override
+	public ListenerSubmissionResponse claimGameReward(GameRewardRequest request) {
+		return submit("/ops/reward/game", request);
+	}
+
+	@Override
 	public ListenerSubmissionResponse registerWork(WorkRegistrationRequest request) {
 		return submit("/ops/work/register", request);
+	}
+
+	@Override
+	public ListenerSubmissionResponse releaseMentoring(MentoringReleaseRequest request) {
+		return submit("/ops/mentoring/release", request);
+	}
+
+	@Override
+	public ListenerSubmissionResponse refundMentoring(MentoringRefundRequest request) {
+		return submit("/ops/mentoring/refund", request);
 	}
 
 	private ListenerSubmissionResponse submit(String uri, Object request) {

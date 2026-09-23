@@ -5,6 +5,15 @@ spring:
     default: local
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  servlet:
+    multipart:
+      # 기본값은 1MB 다. 그대로 두면 POST /api/studio/classify 가 1MB 넘는 그림을 컨트롤러에
+      # 닿기도 전에 막는데, 작품 업로드 상한은 10MB 라 사실상 거의 모든 그림이 막힌다.
+      #
+      # 상한보다 넉넉히 둔다. 여기서 자르면 Spring 예외가 그대로 나가 「왜 안 되는지」가 안 보인다 —
+      # 10MB 규칙은 ArtworkImageInspector 가 FILE_TOO_LARGE 로 말하게 둔다.
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:12MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:16MB}
   datasource:
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
@@ -84,17 +93,52 @@ aicc:
     connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
     read-timeout: ${ML_READ_TIMEOUT:30s}
     allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    # 출품 전 확인 화면이 분석한 결과를 워커가 집어 갈 때까지 두는 시간.
+    # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
+    # 다른 그림에 잘못 붙지 않는다.
+    result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
     vocabulary:
       sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
       sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
       initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
+  # AI 가이드 프록시(`docs/coaching-api.md`). 위 ai(태깅)와 같은 서버를 부르지만 설정은 가른다 —
+  # 태깅을 끈 채로 가이드만 쓰는 상태가 있다.
+  #
+  # 전부 기본값이 있으므로 compose 가 따로 줄 것이 없다. ML_BASE_URL·ML_INTERNAL_KEY 는
+  # 이미 backend 컨테이너에 주입돼 있어 그대로 물려받는다.
+  coach:
+    base-url: ${COACH_BASE_URL:${ML_BASE_URL:http://ml:8000}}
+    internal-key: ${COACH_INTERNAL_KEY:${ML_INTERNAL_KEY:${INTERNAL_KEY:}}}
+    connect-timeout: ${COACH_CONNECT_TIMEOUT:2s}
+    # taxonomy·assemble 전용. LLM 을 안 타므로 짧게 끊어 장애를 빨리 본다
+    read-timeout: ${COACH_READ_TIMEOUT:5s}
+    # parse·classify·subject-count. ML 의 OLLAMA_TIMEOUT 이 120초라 그보다 먼저 끊는다 —
+    # 스레드를 2분씩 잡고 있을 수 없다. 실측하면 이 값을 조정한다(coaching-api.md §4)
+    llm-read-timeout: ${COACH_LLM_READ_TIMEOUT:60s}
+    # **코칭은 큐를 탄다.** EC2 어디에도 Ollama 가 없고(qwen2.5:7b 은 GPU 서버에 있다)
+    # EC2 -> GPU 방향은 교육망이 막았다. 위 두 read-timeout 은 VITE_COACH_BASE 직통과
+    # 로컬에서 ML 을 띄워 붙일 때만 쓰인다.
+    #
+    # 스튜디오의 probe-timeout(5s)과 따로 둔다 — 그쪽은 살아 있는지 보는 용도라
+    # 짧아야 장애를 빨리 안다. 실측은 parse 0.7초지만 모델이 내려가 있으면 올리는
+    # 시간이 붙는다(BE-QUEUE-CONTRACT.md §2).
+    queue-timeout: ${COACH_QUEUE_TIMEOUT:30s}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
+    # 서명 키 사고(2026-09-17~22)로 거절된 보상을 다시 보내는 일회성 스위치.
+    # 켜고 기동하면 한 번 돌고, 끝나면 이 변수를 지운다.
+    # 자세한 것은 docs/features/vote-reward-connection-fix.md §6.6
+    backfill:
+      accrued-enabled: ${BACKFILL_ACCRUED_ENABLED:false}
+      # 세션 보상은 주소당 하루 100 CREW 한도가 있어 여러 날 돌려야 한다.
+      # 켜 둔 채로 하루 한 번 backend 를 다시 올리면 그날 예산만큼만 나간다.
+      session-enabled: ${BACKFILL_SESSION_ENABLED:false}
     contracts:
       crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
       work-registry-address: ${CONTRACT_WORK_ADDRESS:}
+      mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
       submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}

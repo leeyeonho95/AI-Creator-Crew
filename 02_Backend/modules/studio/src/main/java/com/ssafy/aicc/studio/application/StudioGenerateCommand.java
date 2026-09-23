@@ -12,6 +12,8 @@ public record StudioGenerateCommand(
 		String prompt,
 		String negative,
 		String aspect,
-		int resolution
+		int resolution,
+		/** 화면이 준 재현용 시드. null 이면 워커가 무작위로 고른다. */
+		Long seed
 ) {
 }

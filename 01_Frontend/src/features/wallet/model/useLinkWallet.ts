@@ -5,6 +5,7 @@ import { meQueryKey } from '@/features/account/model/session'
 import type { Me } from '@/shared/api/schema'
 import { getConnectedAddress, subscribeToAccountsChanged } from '@/shared/lib/wallet'
 import { linkWallet } from '../api/linkWallet'
+import { balanceQueryKey } from '../api/balance'
 
 /* 로그인은 됐는데 계정에 지갑 주소가 아직 없는 상태를 메운다.
  *
@@ -82,7 +83,16 @@ export function useLinkWallet(me: Me | null): LinkWalletResult {
         setState('linked')
         // 서버가 저장한 값을 다시 읽는다 — 정규화 결과가 정본이다
         void qc.invalidateQueries({ queryKey: meQueryKey })
+        /* **잔액도 다시 묻는다.** 주소가 붙기 전에는 서버가 「모른다」를 줬고
+           (`ChainTokenBalanceAdapter` 가 `users.wallet_address` 를 본다), 그 값이
+           캐시에 남아 있으면 지갑을 연결해도 잔액이 계속 「—」다. 스튜디오는 그 값으로
+           비용을 그리므로 사용자는 연결이 안 된 줄 안다 */
+        void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
+        /* **실패한 주소는 다시 보낼 수 있게 둔다.** 한 번 넣고 안 빼면 잠깐
+           끊긴 것만으로 이 페이지에서는 영영 안 붙는다 — 지갑을 다시 연결해도
+           아무 일이 안 일어난다 */
+        submitted.delete(address)
         if (!alive) return
         setState('failed')
         setError(messageOf(e))
@@ -111,6 +121,8 @@ function messageOf(e: unknown): string | null {
     case 'VALIDATION_ERROR':
       return '지갑 주소 형식이 올바르지 않습니다'
     default:
-      return null
+      /* **모르는 코드도 말은 한다.** null 로 두면 화면이 그릴 것이 없어 실패가
+         통째로 조용해진다 — 지갑은 붙은 것처럼 보이고 계정에는 주소가 없다 */
+      return '지갑을 계정에 연결하지 못했습니다. 잠시 뒤 새로고침해주세요'
   }
 }

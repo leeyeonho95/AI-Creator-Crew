@@ -78,6 +78,10 @@ public class StudioGenerateJob {
 	@Column(name = "settled_at")
 	private Instant settledAt;
 
+	/** 소각 영수증. 유니크라 한 영수증이 두 잡을 닫지 못한다(V21). */
+	@Column(name = "settle_tx_hash", length = 66)
+	private String settleTxHash;
+
 	@Column(name = "artwork_id")
 	private Long artworkId;
 
@@ -107,7 +111,7 @@ public class StudioGenerateJob {
 
 	private StudioGenerateJob(
 			UUID requestId, long userId, String modelId, String prompt, String negative,
-			String aspect, int resolution, String outputKey, int holdAmount,
+			String aspect, int resolution, Long seed, String outputKey, int holdAmount,
 			Instant deadlineAt, Instant createdAt
 	) {
 		this.requestId = requestId;
@@ -117,6 +121,8 @@ public class StudioGenerateJob {
 		this.negative = negative;
 		this.aspect = aspect;
 		this.resolution = resolution;
+		// 화면이 준 값. 안 줬으면 null 이고, 결과가 오면 워커가 실제로 쓴 값으로 덮인다.
+		this.seed = seed;
 		this.outputKey = outputKey;
 		this.holdAmount = holdAmount;
 		this.deadlineAt = deadlineAt;
@@ -126,11 +132,11 @@ public class StudioGenerateJob {
 
 	public static StudioGenerateJob queue(
 			UUID requestId, long userId, String modelId, String prompt, String negative,
-			String aspect, int resolution, String outputKey, int holdAmount,
+			String aspect, int resolution, Long seed, String outputKey, int holdAmount,
 			Instant deadlineAt, Instant now
 	) {
 		return new StudioGenerateJob(requestId, userId, modelId, prompt, negative == null ? "" : negative,
-				aspect, resolution, outputKey, holdAmount, deadlineAt, now);
+				aspect, resolution, seed, outputKey, holdAmount, deadlineAt, now);
 	}
 
 	/**
@@ -162,6 +168,18 @@ public class StudioGenerateJob {
 		this.status = StudioJobStatus.EXPIRED;
 		this.errorCode = "GEN_TIMEOUT";
 		this.completedAt = now;
+	}
+
+	/**
+	 * 소각을 확인하고 장부를 닫는다.
+	 *
+	 * <p>이 순간 홀드가 풀린다 — {@code sumActiveHolds} 가 {@code settled_at IS NULL} 인
+	 * 것만 세기 때문이다. <b>체인에서 실제로 태워진 것을 확인한 뒤에만</b> 불러야 한다.
+	 * 확인 없이 닫으면 소각하지 않고도 홀드를 풀 수 있다.
+	 */
+	public void settle(String txHash, Instant now) {
+		this.settleTxHash = txHash;
+		this.settledAt = now;
 	}
 
 	public void markStarted(Instant now) {
@@ -232,6 +250,10 @@ public class StudioGenerateJob {
 
 	public int getHoldAmount() {
 		return holdAmount;
+	}
+
+	public String getSettleTxHash() {
+		return settleTxHash;
 	}
 
 	public Instant getSettledAt() {

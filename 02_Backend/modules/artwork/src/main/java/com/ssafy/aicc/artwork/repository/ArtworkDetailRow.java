@@ -21,6 +21,8 @@ public record ArtworkDetailRow(
 		String modelName,
 		String promptVisibility,
 		BigInteger promptPriceRaw,
-		OffsetDateTime createdAt
+		OffsetDateTime createdAt,
+		/** 창작자가 숨긴 작품. 창작자에게만 이 행이 나온다 — {@code findViewableById} 참조 */
+		boolean hidden
 ) {
 }

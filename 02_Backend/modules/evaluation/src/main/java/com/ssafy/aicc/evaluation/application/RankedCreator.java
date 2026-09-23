@@ -13,6 +13,8 @@ public record RankedCreator(
 		long creatorId,
 		String nickname,
 		boolean isMentor,
+		/** 프로필 사진 주소. 안 올린 사람은 null 이고 화면이 닉네임 첫 글자로 떨어진다 */
+		String profileImage,
 		int score,
 		String tier,
 		int countedWorks,

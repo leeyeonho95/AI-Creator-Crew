@@ -46,6 +46,13 @@ OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "120"))
 VLM_MODEL = os.getenv("VLM_MODEL", "qwen2.5vl:7b")
 VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 
+# 판정기 없는 엔진(clip)에서 무엇으로 볼지 — review | allow.
+#
+# 기본은 review 다. 지금까지의 동작 그대로다.
+# allow 는 **유해 검사를 건너뛴다는 뜻**이라 dev 에서만 켠다
+# (06_Infra/docker-compose.dev.yml). VLM 이 올라가면 이 분기는 타지 않는다.
+MOD_FALLBACK = os.getenv("MOD_FALLBACK", "review")
+
 # 엔진 기본값 — clip | hybrid | vlm. 요청이 ?engine= 으로 덮을 수 있다.
 #
 # ⚠️ **clip 이 기본이다.** hybrid 는 ollama 에 VLM 이 떠 있어야 하는데 ml 컨테이너에는
@@ -53,6 +60,8 @@ VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 #    응답이 없으면 VLM_TIMEOUT(180초)까지 붙들린다.
 #    AI 서버에 VLM 을 올린 뒤 여기를 hybrid 로 바꾼다 — 코드는 안 바뀐다.
 #    06_Infra/docker-compose.yml 이 TAG_ENGINE: ${ML_ENGINE:-clip} 로 주입한다.
+#    GPU 서버에서는 워커의 ROUTES 가 /analyze 에 ?engine= 을 붙이지 않는다 —
+#    **큐로 들어오는 image.analyze 는 전부 이 값을 탄다.**
 TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
 
 
@@ -67,6 +76,13 @@ TAG_ENGINE = os.getenv("TAG_ENGINE", "clip")
 # VRAM 에 같은 모델이 두 벌 올라간다.
 GEN_BACKEND = os.getenv("GEN_BACKEND", "a1111")
 SD_URL = os.getenv("SD_URL", "http://127.0.0.1:7860")
+
+# sd-server 는 체크포인트를 **하나만** 들고 뜨고 바꾸지 못한다. 그래서 모델을 늘리려면
+# 서버를 늘린다. 쉼표로 여러 대를 적으면 backends 가 /health 를 물어
+# 「어느 서버가 어느 repo 를 들고 있는지」 표를 만들고, checkpoint 로 골라 보낸다.
+#   예) SD_URLS=http://127.0.0.1:7860,http://127.0.0.1:7861
+SD_URLS = [u.strip() for u in os.getenv("SD_URLS", "").split(",") if u.strip()] or [SD_URL]
+SD_FLEET_TTL = float(os.getenv("SD_FLEET_TTL", "30"))   # 표를 다시 묻는 주기(초)
 SD_TOKEN = os.getenv("SD_TOKEN", "")
 GEN_TIMEOUT = float(os.getenv("GEN_TIMEOUT", "90"))    # FE 폴링 상한 120초보다 안쪽이어야 한다
 GEN_LOCAL_DIR = os.getenv("GEN_LOCAL_DIR", "~/server/generated")

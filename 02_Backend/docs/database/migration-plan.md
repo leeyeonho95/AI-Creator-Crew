@@ -114,7 +114,11 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 운영 DB에는 같은 ALTER를 손으로 먼저 적용했다. 같은 타입으로 다시 바꾸는 것은 무해하므로 이 마이그레이션은 어느 환경에서 돌아도 같은 상태로 수렴한다. unique 인덱스와 CHECK 제약은 타입 변경 시 유지된다.
 
 > **예약 번호는 계획일 뿐이다.** 실제로 머지되는 파일이 번호를 가져가고 계획은 밀린다.
-> 2026-09-21 에 studio 가 V13·V14, WorkRegistry provenance가 V15를 사용하면서 아래를 V16~V18로 순연했다.
+> 2026-09-21 에 studio 가 V13·V14, WorkRegistry provenance가 V15를 사용하면서 아래를 V16~V18로 순연했고,
+> 같은 날 사용자 설정이 **V16** 을 가져갔다. 관리자 검수 결정과 이미지 파생본도 처음에는
+> V17·V18 을 썼지만, 그 사이 `dev` 가 **V17**(아이디·비밀번호)과 **V18**(게임 세션)을 먼저
+> 가져가는 바람에 2026-09-22 에 **V19·V20** 으로 다시 밀었다. 아래 예약도 V21~V23 으로 순연했다.
+> 예약해 둔 번호가 네 번 연속 다른 기능에 먹혔다 — 이 표의 번호를 믿고 파일을 만들지 말 것.
 >
 > 브랜치를 따로 파면 양쪽 다 "다음은 11"이라고 판단한다. 실제로 V11·V12 가
 > 각각 두 개씩 생겨 **Flyway 가 기동을 거부했고 테스트 244건이 한 번에 죽었다.**
@@ -136,11 +140,92 @@ Attempt에 실제 listener 전송과 receipt 결과를 기록한다.
 
 txHash와 제출 상태는 기존 `blockchain_requests`, `blockchain_transaction_attempts`가 정본이므로 `artworks`에 중복 저장하지 않는다.
 
+## 내 정보 설정 — V16 (적용 완료)
+
+내 정보 화면(SC-27)이 요구하는 공개 범위·알림·멘토 단가를 `users`에 컬럼으로 추가한다. 별도 표를 만들지 않은 것은 전부 사용자당 한 값이고 조인이 늘 따라붙기 때문이다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V16__add_user_settings.sql` | `users`의 `public_profile`, `rank_visible`, `prompt_default`, `notify_*` 4종, `mentor_price`, `mentor_daily_limit`, `profile_image` |
+
+`profile_image` 는 업로드 경로(`POST /api/me/profile-image`)가 아직 없는데도 미리 만들었다. 없으면 `PATCH {profileImage: null}`(사진 지우기)를 받을 자리가 없다.
+
+## 자체 가입 — V17 (적용 완료)
+
+아이디·비밀번호 가입을 받는다. 소셜 로그인 흐름은 건드리지 않는다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V17__add_user_handle_and_password.sql` | `users.handle`, `lower(handle)` unique index, `auth_identities.password_hash` |
+
+`handle` 은 로그인 아이디이면서 공개 프로필 주소(`/u/:handle`)다. 컬럼이 없던 동안
+`MyProfileService.handleOf()` 가 `"u" + userId` 로 지어내고 있었고, 백필에 같은 규칙을 써서
+이미 나간 프로필 주소가 그대로 유지된다. 그래서 `^u[0-9]+$` 는 예약어다 — 누가 `u1` 로
+가입하면 id 가 1인 사용자와 부딪힌다.
+
+유일성은 `lower(handle)` 기준이다. 구분하게 두면 `Admin` 과 `admin` 이 따로 만들어지는데
+중복 확인은 한쪽만 막아서, 화면은 「쓸 수 있다」고 하고 가입에서 unique 위반이 난다.
+NULL 은 서로 중복으로 보지 않으므로 OAuth 만 쓰는 계정은 비워 둬도 된다.
+
+`password_hash` 를 별도 표로 빼지 않고 `auth_identities` 에 둔 것은, 표를 나누면
+`auth_identities` 가 없는 사용자가 생기는데 기존 코드가 `AuthIdentity` 를
+`@OneToOne(optional = false)` 로 전제하고 있어 그 순간 깨지기 때문이다. OAuth 행은 null 이다.
+
+## 안목 게임 세션 — V18 (적용 완료)
+
+끝난 게임 한 판을 기록하고 보상 청구의 멱등키를 잡는다.
+
+| Flyway 파일 | 생성 대상 |
+| --- | --- |
+| `V18__create_game_sessions.sql` | game_sessions |
+
+**진행 중인 판은 여기 없다.** Redis TTL 로만 산다 — 끝나지 않은 판은 남겨 둘 값이 없고
+보상이 걸리는 것은 판이 끝나는 순간이다. `play_sessions` 를 첫 pick 에서만 만드는 것과 같다.
+
+`reward_claim_id` 는 `play_sessions` 와 **같은 `reward_claim_id_seq`** 를 쓴다(D16).
+`CrewToken.claimGameReward` 의 `setId` 가 `claimSessionReward` 의 `sessionId` 와 같은 키
+공간이라, 두 표가 번호를 나눠 써야 겹치지 않는다.
+
+`earned_tokens` 는 규칙대로 계산한 **지급 예정액**이다. 난이도별로 2·5·9 T 이고 컨트랙트가
+난이도를 모르므로 금액은 오프체인이 정해 넘긴다. 실제로 체인에 나갔는지는 `reward_claim_id`
+로 좇는다. 지금 `GameRewardPort` 에 붙어 있는 것은 no-op 이고, 금액을 받는 창구
+(`GameRewardService`)는 열려 있으나 어댑터가 아직 없다.
+
+아래 Stage 5 의 `game_sets`·`game_questions` 는 **이것과 다른 표**다. 이쪽은 끝난 판의
+결과이고, 그쪽은 확정 Snapshot 에서 출제한 문항이다. 현재 출제는 Redis 와 후보 조회로
+돌고 있어 그 표는 아직 없다.
+
+## 관리자 작품 검수 — V19 (적용 완료)
+
+`REVIEW_NEEDED` 작품을 사람이 매듭짓는다(SC-30). **업로드 흐름의 마지막 관문이다** — 배포 기본값인 `TAG_ENGINE=clip`에는 유해 판정기가 없어 ML이 `decision=review`를 돌려주고, 승인하지 않으면 갤러리에 아무것도 올라가지 않는다.
+
+| Flyway 파일 | 생성 대상 |
+| --- | --- |
+| `V19__create_artwork_review_decisions.sql` | artwork_review_decisions |
+
+`artworks.status`만으로는 **왜** 반려됐는지가 남지 않는다. 창작자에게 사유가 가야 하고, 이의신청 때 판단 근거가 있어야 하며, 창작자별 반려 수가 반복 위반을 가려낸다. 승인도 함께 적는다 — 검사를 통과한 `ACTIVE`와 AI를 끈 채 올라온 `ACTIVE`를 구별할 수 없기 때문이다.
+
+작품당 결정은 하나이고 `artwork_id`가 PK다. 쌓으면 화면이 어느 것을 최종으로 볼지 매번 정해야 한다. 반려에는 `reason`이 필수, 승인에는 없어야 한다는 것을 CHECK로 막는다.
+
+이의신청 표는 만들지 않았다. `tab=appeal`은 늘 빈 목록이고 `appeal` 필드는 늘 `null`이다.
+
+## 이미지 파생본 — V20 (적용 완료)
+
+모든 화면이 원본 objectKey 하나를 Presigned GET 으로 내보내고 있었다. 업로드 상한이 10MB 이고 갤러리 한 쪽이 20장이라 **최악의 경우 한 쪽에서 200MB 를 받는다.** 투표는 한 세션이 20쌍, 곧 40장이라 더 나쁘다.
+
+| Flyway 파일 | 변경 대상 |
+| --- | --- |
+| `V20__add_artwork_image_derivatives.sql` | `artworks.image_thumb_object_key`, `image_medium_object_key` 및 부분 unique 인덱스 |
+
+값은 **objectKey** 이지 URL 이 아니다 — Presigned URL 은 수명이 짧아 저장하면 안 된다. 둘 다 nullable 인 이유는 (1) 이 migration 이전 작품에는 파생본이 없고 (2) 파생 생성 실패가 업로드를 막지 않기 때문이다. 읽는 쪽은 `COALESCE(파생본, 원본)` 으로 떨어진다.
+
+형식은 **JPEG** 다. 설계 논의에서는 WebP 가 나왔지만 JDK `ImageIO` 에 WebP writer 가 없어 네이티브 라이브러리를 Docker 이미지에 넣어야 한다. 줄어드는 양의 대부분은 크기를 줄이는 데서 오지 형식에서 오지 않는다. 저장하는 것이 objectKey 라 나중에 바꿔도 컬럼은 그대로다.
+
 ## Stage 4 — 시즌 Snapshot (Evaluation 커밋 8)
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V16__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
+| `V21__create_ranking_snapshots.sql` | ranking_snapshots, ranking_snapshot_entries |
 
 스타일별 기간 마감 시 cutoff 이하의 `processing_sequence`로 순위를 고정한다. `period_*`, `match_count`, `work_count`는 `SeasonRegistry.sealSeason` 인자와 대응한다.
 
@@ -148,7 +233,7 @@ txHash와 제출 상태는 기존 `blockchain_requests`, `blockchain_transaction
 
 | Flyway 파일 | 생성 대상 |
 | --- | --- |
-| `V17__create_game_sets.sql` | game_sets, game_questions |
+| `V22__create_game_sets.sql` | game_sets, game_questions |
 
 문항은 확정 Snapshot entries에서만 만들고 PROMPT 게임은 `prompt_visibility = PUBLIC` 작품만 쓴다.
 
@@ -158,7 +243,7 @@ Snapshot 직렬화, Hash, Merkle Leaf, Batch, Chain과 컨펌 정책을 Blockcha
 
 | Flyway 파일 제안 | 생성 대상 |
 | --- | --- |
-| `V18__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
+| `V23__create_vote_batches.sql` | vote_batches 및 votes의 Batch 회원 컬럼·FK |
 | 기존 V7.1 구조 사용 | blockchain_requests, blockchain_transaction_attempts |
 
 한 Vote는 최대 한 Batch에만 속하므로 `vote_batch_items` 없이 `votes.vote_batch_id`, `leaf_index`, `leaf_hash`를 사용한다. V7.1의 범용 Blockchain Request에 `VOTE_BATCH` 또는 `RANKING_SNAPSHOT` 참조를 저장하고, Attempt에는 실제 전송 이력을 남긴다. 성공한 Request는 `final_attempt_id`로 최종 Attempt를 가리킨다.
@@ -183,7 +268,7 @@ Topic, Mentoring, Creator Portfolio, AI Mentoring, AI Studio는 해당 Story가 
 
 ## Migration 작성 규칙
 
-- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 활성 Style 7종 전환은 V10, AI 분석 구조는 V11, 픽셀 아트 code 정정은 V12를 사용한다. 후속 계획 번호는 V13~V15이지만, 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
+- 버전 번호는 저장소의 최신 migration 다음 번호를 사용한다. 2026-09-22 기준 마지막은 **V20**(이미지 파생본)이고 다음은 V21다. 이 문서의 Stage 4~6 번호는 **예약이지 확정이 아니다** — 구현 브랜치는 착수와 병합 직전에 `dev`의 migration 목록을 다시 확인한다.
 - 여러 브랜치가 동시에 DB를 수정할 때 문서의 제안 번호만 믿고 같은 버전을 만들지 않는다. 먼저 병합되는 migration이 번호를 차지하며, 아직 공유 DB에 적용되지 않은 후속 브랜치는 rebase 후 파일 번호를 다음 버전으로 재배정한다.
 - 더 낮은 미적용 번호를 남겨둔 채 높은 버전을 먼저 배포하지 않는다. Flyway `outOfOrder`에 기대지 않고 병합 순서대로 단조 증가시킨다.
 - 이미 공유 DB에 적용한 파일의 이름, 내용, 체크섬을 변경하지 않는다.

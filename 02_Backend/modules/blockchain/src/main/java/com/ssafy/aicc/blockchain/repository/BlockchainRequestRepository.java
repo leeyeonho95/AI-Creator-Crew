@@ -86,6 +86,38 @@ public interface BlockchainRequestRepository extends JpaRepository<BlockchainReq
 			""")
 	List<String> findWorkRegistrationSubmissionCandidates(Pageable pageable);
 
+	/**
+	 * 소급 지급 대상. <b>마지막 시도의 {@code error_code} 로 좁힌다.</b>
+	 *
+	 * <p>거절 사유를 가리지 않으면 정말로 잘못된 요청까지 되살아난다. 서명 키 사고는
+	 * {@code VALIDATION_ERROR} 로 기록됐고(§4.3), 한도에 걸린 건은
+	 * {@code DAILY_CAP_EXCEEDED} 라 다음 날 다시 보내면 된다. 그 둘만 고른다.
+	 *
+	 * <p>{@code error_code} 는 요청이 아니라 <b>시도</b>에 있어서 JPQL 로는 표현이 길어진다.
+	 * 마지막 시도 하나만 보면 되므로 native 로 둔다.
+	 */
+	@Query(value = """
+			SELECT request.request_id
+			  FROM blockchain_requests request
+			  JOIN LATERAL (
+			      SELECT attempt.error_code
+			        FROM blockchain_transaction_attempts attempt
+			       WHERE attempt.blockchain_request_id = request.id
+			       ORDER BY attempt.attempt_no DESC
+			       LIMIT 1
+			  ) last_attempt ON true
+			 WHERE request.request_type = :requestType
+			   AND request.status = 'REJECTED'
+			   AND last_attempt.error_code IN (:errorCodes)
+			 ORDER BY request.created_at ASC
+			 LIMIT :limit
+			""", nativeQuery = true)
+	List<String> findBackfillCandidates(
+			@Param("requestType") String requestType,
+			@Param("errorCodes") Collection<String> errorCodes,
+			@Param("limit") int limit
+	);
+
 	@Modifying
 	@Query("""
 			UPDATE BlockchainRequest request

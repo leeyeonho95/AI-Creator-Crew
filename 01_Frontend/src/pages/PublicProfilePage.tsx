@@ -2,12 +2,14 @@ import { Link, useParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { EmptyState } from '@/shared/ui/EmptyState'
+import { ErrorState } from '@/shared/ui/ErrorState'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { usePublicProfile } from '@/features/account/api/queries'
 import { StandingList } from '@/features/account/ui/StandingList'
 import { WorkSlider } from '@/features/account/ui/WorkSlider'
 import { Avatar } from '@/features/account/ui/Avatar'
+import { isNotFound } from '@/shared/api/client'
 import type { PublicProfile } from '@/shared/api/schema'
 
 /* SC-25 공개 프로필.
@@ -29,11 +31,25 @@ import type { PublicProfile } from '@/shared/api/schema'
  */
 
 export default function PublicProfilePage() {
-  const { handle } = useParams()
-  const profile = usePublicProfile(handle)
+  const { userId } = useParams()
+  const profile = usePublicProfile(userId)
   const styles = useStyles()
 
   if (profile.isPending) return <Skeleton />
+
+  /* **오류를 전부 「없는 사용자」로 말하지 않는다.** 서버가 잠깐 넘어져도
+     같은 말이 떴다 — 계정이 사라진 줄 알게 된다. 404 만 없음이다 */
+  if (profile.isError && !isNotFound(profile.error)) {
+    return (
+      <Shell>
+        <ErrorState
+          title="프로필을 불러오지 못했습니다"
+          hint="잠시 뒤에 다시 시도해주세요"
+          onRetry={() => void profile.refetch()}
+        />
+      </Shell>
+    )
+  }
 
   if (profile.isError || !profile.data) {
     return (
@@ -65,7 +81,7 @@ export default function PublicProfilePage() {
         </div>
 
         {p.mentor && (
-          <Link to={to.mentorAsk(p.handle)} className="ml-auto shrink-0">
+          <Link to={to.mentorAsk(userId!)} className="ml-auto shrink-0">
             <Button size="sm">멘토링 신청 · {p.mentor.price}T</Button>
           </Link>
         )}

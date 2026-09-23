@@ -84,12 +84,25 @@ export default function UploadReviewPage() {
   const [tags, setTags] = useState<string[] | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [desc, setDesc] = useState('')
-  const [model, setModel] = useState('')
-  const [prompt, setPrompt] = useState('')
+  /* **서버 값으로 한 번 채운다.** 스튜디오에서 만든 그림은 프롬프트와 모델이 이미
+     서버에 있는데(`artwork_generation_metadata`), 전에는 두 칸이 빈 채로 떠서
+     사용자가 자기가 쓴 것을 확인할 수도 고칠 수도 없었다. 그대로 등록하면
+     「모델·프롬프트가 반영이 안 된다」로 보였다.
+
+     `null` 이 「아직 안 건드렸다」다. 빈 문자열로 두면 <b>지우는 것과 구분이 안 돼</b>
+     비울 때마다 서버 값이 되살아난다 */
+  const [model, setModel] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState<string | null>(null)
   const [visibility, setVisibility] = useState<Visibility>('public')
   const [price, setPrice] = useState('')
 
   const fromStudio = workId !== null
+
+  /* 주인은 공개 범위와 무관하게 자기 프롬프트를 받는다(`PromptResponse.forOwner`).
+     판매 중이어도 온다 — 자기가 얼마에 걸어 뒀는지와 함께 본다 */
+  const mine = work.data?.prompt
+  const modelValue = model ?? (fromStudio ? (mine?.model ?? '') : '')
+  const promptValue = prompt ?? (fromStudio ? (mine?.text ?? '') : '')
 
   if (!fromStudio && !draft) {
     return (
@@ -148,8 +161,8 @@ export default function UploadReviewPage() {
     ? []
     : [
         title.trim() ? null : '제목',
-        prompt.trim() ? null : '프롬프트',
-        model.trim() ? null : '모델',
+        promptValue.trim() ? null : '프롬프트',
+        modelValue.trim() ? null : '모델',
         styleId ? null : '대표 스타일',
       ].filter((x): x is string => x !== null)
 
@@ -169,8 +182,11 @@ export default function UploadReviewPage() {
           ...(styleId ? { styleId } : {}),
           tags: list,
           description: desc.trim() || null,
-          model: model.trim() || null,
-          prompt: prompt.trim() || null,
+          /* **화면에 보이는 값을 그대로 보낸다.** 사용자가 안 고쳤으면 서버가 준
+             값이 그대로 돌아가고, 고쳤으면 고친 값이 간다. `model` 을 쓰면
+             안 고친 경우 null 이 가서 「반영이 안 된다」로 보인다 */
+          model: modelValue.trim() || null,
+          prompt: promptValue.trim() || null,
           promptVisibility: visibility,
           promptPrice: visibility === 'for_sale' ? price || '0' : null,
         },
@@ -185,8 +201,8 @@ export default function UploadReviewPage() {
         file: draft.file,
         title,
         description: desc.trim() || null,
-        prompt,
-        model,
+        prompt: promptValue,
+        model: modelValue,
         promptVisibility: VISIBILITY.find((v) => v.key === visibility)!.wire,
         promptPriceRaw: visibility === 'for_sale' ? price || '0' : null,
         primaryStyleId: styleId,
@@ -323,7 +339,7 @@ export default function UploadReviewPage() {
           <div className="space-y-5">
             <Field label="모델" hint={fromStudio ? '선택' : undefined}>
               <input
-                value={model}
+                value={modelValue}
                 onChange={(e) => setModel(e.target.value.slice(0, MODEL_MAX))}
                 placeholder="FLUX.1 dev"
                 aria-label="모델"
@@ -333,7 +349,7 @@ export default function UploadReviewPage() {
 
             <Field label="프롬프트" hint={fromStudio ? '선택' : undefined}>
               <textarea
-                value={prompt}
+                value={promptValue}
                 onChange={(e) => setPrompt(e.target.value.slice(0, PROMPT_MAX))}
                 rows={4}
                 placeholder="이 그림을 만든 프롬프트"
@@ -341,7 +357,7 @@ export default function UploadReviewPage() {
                 className="w-full resize-y rounded-sm border border-line-2 bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:font-sans placeholder:text-sm placeholder:text-mute focus:border-ink-2"
               />
               <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
-                {prompt.length} / {PROMPT_MAX}
+                {promptValue.length} / {PROMPT_MAX}
               </p>
 
               {/* 적어 넣은 내용을 누가 보는지 */}

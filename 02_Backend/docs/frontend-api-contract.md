@@ -130,8 +130,11 @@ Frontend는 이미지 binary를 Backend에 multipart로 보내지 않고 다음 
    → 브라우저가 requiredHeaders를 포함해 MinIO/S3에 직접 업로드
 
 3. POST /api/works/{workId}/upload-complete
-   → Backend가 객체와 이미지 조건을 검증하고 ANALYSIS_PENDING으로 전환
+   → Backend가 객체와 이미지 조건을 검증하고 AI 분석 Job을 만든다
+   → 끝 상태는 서버 설정에 따라 ANALYSIS_PENDING 또는 ACTIVE
 ```
+
+**응답의 이미지 URL은 원본이 아니다.** 격자에 그리는 `thumbUrl`은 긴 변 512px, 한 장을 크게 보는 `mediumUrl`은 긴 변 1024px JPEG다. 원본이 필요하면 `GET /api/works/{workId}/download`를 쓴다. 파생본이 없는 작품은 URL이 원본을 가리키므로 끊기지는 않지만 그만큼 무겁다.
 
 PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/upload-url`을 호출해 같은 작품과 object key의 URL을 다시 발급받는다. 이때 `POST /api/works`를 다시 호출해 새 Pending 작품을 만들지 않는다. PUT은 성공했지만 완료 요청만 늦어진 경우에는 URL을 재발급하지 않고 기존 `upload-complete`를 그대로 호출할 수 있다.
 
@@ -152,7 +155,16 @@ PUT이 실패하거나 Presigned URL이 만료되면 `POST /api/works/{workId}/u
 }
 ```
 
-Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. 완료 응답은 실제 Storage 객체에서 검증한 값을 사용한다. `ANALYSIS_PENDING`은 업로드가 접수되어 비동기 AI 분석을 기다리는 상태이며, 공개 완료 상태인 `ACTIVE`가 아니다.
+Frontend는 `requiredHeaders`를 고정 목록으로 가정하지 않고 Presigned PUT에 그대로 적용한다. 완료 응답은 실제 Storage 객체에서 검증한 값을 사용한다.
+
+**완료 응답의 `status`를 `ANALYSIS_PENDING`으로 단정하지 않는다.** 서버의 AI 분석 스위치에 따라 둘 중 하나다.
+
+| `status` | 뜻 | 화면이 할 일 |
+| --- | --- | --- |
+| `ANALYSIS_PENDING` | 업로드는 접수됐고 비동기 AI 분석을 기다린다. **공개 상태가 아니다** | `GET /api/works/{workId}/analysis`를 폴링한다 |
+| `ACTIVE` | AI 분석을 끈 환경이라 곧장 공개됐다 | 폴링할 것이 없다. 바로 작품 상세로 보낸다 |
+
+분석이 끝나도 자동으로 공개되지 않을 수 있다. 유해 판정이 `review`면 `REVIEW_NEEDED`가 되고 관리자 승인 전까지 갤러리에 나오지 않는다 — 폴링 화면은 「분석 중」과 「검토 대기」를 구별해 보여준다. 판정 값은 `GET /api/works/{workId}/analysis`의 `artworkStatus`로 읽는다.
 
 ```json
 {"data":{"workId":"201","status":"ANALYSIS_PENDING","mediumUrl":"https://storage.example/presigned-get","width":1024,"height":1200}}

@@ -93,7 +93,8 @@ class StudioGenerateConcurrencyTests {
 						}
 						try {
 							generateService.generate(new StudioGenerateCommand(
-									userId, "sdxl-base", "a cat", "", "1:1", 1024));
+									// 시드는 안 준다. 워커가 무작위로 고른다 — 동시성만 보는 시험이다.
+									userId, "sdxl-base", "a cat", "", "1:1", 1024, null));
 							accepted.incrementAndGet();
 						} catch (BusinessException expected) {
 							refused.incrementAndGet();

@@ -4,10 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { request } from '@/shared/api/client'
 import { PairBatchSchema, type Pair } from '@/shared/api/schema'
 import { Button } from '@/shared/ui/Button'
-import { Frame, frameTintAt } from '@/shared/ui/Frame'
+import { Frame } from '@/shared/ui/Frame'
 import { commonArea, fitToArea } from '@/shared/lib/fitArea'
 import { PATH } from '@/shared/config/routes'
 import { VoteArena } from './VoteArena'
+import { useSession } from '@/features/account/model/session'
 
 /* 로그인 없이 돌리는 체험 투표. SC-01
  *
@@ -32,6 +33,8 @@ const DEMO_HEIGHT = 460
 const SIGHT = { width: 100, height: 100 }
 
 export function DemoVote() {
+  // 체험이 끝난 뒤 무엇을 권할지가 갈린다. 아래 주석 참조
+  const { isLoggedIn } = useSession()
   const { data } = useQuery({
     queryKey: ['play', 'demo'],
     queryFn: () => request('/play/demo', PairBatchSchema),
@@ -53,13 +56,8 @@ export function DemoVote() {
        전시·투표와 같은 규칙으로 되돌린다. 액자 바깥 치수는 전부 같고,
        안쪽 작품만 면적을 맞춘 채 제 비율을 지킨다. 자르지 않는다. SC-04
 
-       **색도 전시 줄과 같이 간다.** 분홍·세이지를 번갈아 칠한다(frameTintAt).
-       같은 지면 위쪽에서 흐르는 줄이 이미 그 규칙이라, 여기만 참나무로
-       두면 「고른 것」이 다른 종류의 액자처럼 보인다.
-
-       ⚠ 위 투표 화면(VoteArena)에는 칠하지 않는다. 그쪽은 두 장을 **견주는**
-         자리라 액자에 색이 들어가면 그림 색을 견줄 수가 없다. 여기는 이미
-         고르기가 끝난 자리라서 칠해도 된다. Frame 의 FrameTint 주석 참조 */
+       위 갤러리 전시띠와 같은 기본 참나무 액자를 쓴다. 결과에 분홍·세이지
+       테두리를 번갈아 넣으면 작품보다 액자색이 먼저 눈에 들어온다. */
     const area = picks.reduce((min, w) => Math.min(min, commonArea(w, w, SIGHT)), Infinity)
 
     return (
@@ -70,13 +68,12 @@ export function DemoVote() {
         </div>
 
         <ul className="flex flex-wrap items-start justify-center gap-4 [--pick-box:150px] sm:[--pick-box:176px]">
-          {picks.map((w, i) => {
+          {picks.map((w) => {
             const fit = fitToArea(w, area)
             return (
               <li key={w.workId}>
                 <Frame
                   size="exhibit"
-                  tint={frameTintAt(i)}
                   style={{ width: 'var(--pick-box)', height: 'var(--pick-box)' }}
                 >
                   <img
@@ -94,15 +91,30 @@ export function DemoVote() {
           })}
         </ul>
 
+        {/* **로그인한 사람에게 로그인을 권하지 않는다.**
+            전에는 세션을 안 보고 늘 「로그인」을 띄웠다. 이미 들어와 있는
+            사람에게는 할 말이 다르다 — 여기 체험은 레이팅에 안 들어가므로
+            진짜 투표로 보낸다.
+
+            **글자와 가는 곳이 어긋나 있었다.** 「로그인」이라고 적어놓고
+            회원가입으로 보냈다(PATH.SIGNUP). 누른 사람이 계정이 없는 줄 안다 */}
         <div>
           <p className="text-sm text-ink-2">
-            로그인 후 투표하여 <b className="text-ink">토큰을</b> 받아보세요
+            {isLoggedIn ? (
+              <>
+                여기 결과는 <b className="text-ink">레이팅에 들어가지 않습니다</b>
+              </>
+            ) : (
+              <>
+                로그인 후 투표하여 <b className="text-ink">토큰을</b> 받아보세요
+              </>
+            )}
           </p>
         </div>
 
         <div className="flex justify-center gap-3">
-          <Link to={PATH.SIGNUP}>
-            <Button>로그인</Button>
+          <Link to={isLoggedIn ? PATH.PLAY : PATH.LOGIN}>
+            <Button>{isLoggedIn ? '투표하러 가기' : '로그인'}</Button>
           </Link>
           <Button variant="ghost" onClick={() => setPicks([])}>
             다시 해보기
