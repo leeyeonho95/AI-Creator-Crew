@@ -7,9 +7,9 @@ import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.artwork.service.ArtworkProvenanceService;
 import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
-import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
+import com.ssafy.aicc.blockchain.remote.WorkRegistrationRequest;
 
 @Service
 @ConditionalOnProperty(
@@ -33,7 +33,7 @@ class RemoteWorkRegistrationOrchestrationService {
 		if (!transaction.isEligible(artworkId)) return Optional.empty();
 		if (blockchain.workRegistration(artworkId).isPresent()) return Optional.empty();
 		PreparedArtworkProvenance provenance = provenanceService.prepare(artworkId);
-		Optional<WorkRegistrationCommand> command = transaction.prepareRemoteCommand(provenance);
+		Optional<WorkRegistrationRequest> command = transaction.prepareRemoteRequest(provenance);
 		// The Artwork transaction has committed before the cross-service HTTP call.
 		return command.map(blockchain::registerWork);
 	}

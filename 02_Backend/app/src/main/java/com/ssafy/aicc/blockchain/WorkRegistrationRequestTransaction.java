@@ -24,6 +24,7 @@ import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
+import com.ssafy.aicc.blockchain.remote.WorkRegistrationRequest;
 import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.identity.repository.UserRepository;
 
@@ -59,16 +60,18 @@ public class WorkRegistrationRequestTransaction {
 
 	@Transactional
 	public Optional<WorkRegistrationResult> createRequest(PreparedArtworkProvenance provenance) {
-		return command(provenance).map(registrations::request);
+		return request(provenance).map(payload -> registrations.request(new WorkRegistrationCommand(
+				payload.artworkId(), payload.styleId(), payload.contentHash(), payload.metadataHash(),
+				payload.origin(), payload.creatorAddress(), payload.metadataUri())));
 	}
 
 	@Transactional
-	public Optional<WorkRegistrationCommand> prepareRemoteCommand(PreparedArtworkProvenance provenance) {
+	public Optional<WorkRegistrationRequest> prepareRemoteRequest(PreparedArtworkProvenance provenance) {
 		// Return an immutable snapshot; the caller sends it after this transaction commits.
-		return command(provenance);
+		return request(provenance);
 	}
 
-	private Optional<WorkRegistrationCommand> command(PreparedArtworkProvenance provenance) {
+	private Optional<WorkRegistrationRequest> request(PreparedArtworkProvenance provenance) {
 		Artwork artwork = artworks.findByIdForUpdate(provenance.artworkId()).orElse(null);
 		Optional<RegistrationCandidate> found = candidate(artwork);
 		if (found.isEmpty()) return Optional.empty();
@@ -79,7 +82,7 @@ public class WorkRegistrationRequestTransaction {
 				|| !provenance.contentHash().equals(artwork.getImageKeccak256Hash())) {
 			throw new IllegalStateException("artwork changed while preparing work registration");
 		}
-		return Optional.of(new WorkRegistrationCommand(
+		return Optional.of(new WorkRegistrationRequest(
 				artwork.getId(), candidate.styleId(), provenance.contentHash(),
 				provenance.metadataHash(), provenance.origin().name(), candidate.walletAddress(),
 				provenance.metadataUri()));

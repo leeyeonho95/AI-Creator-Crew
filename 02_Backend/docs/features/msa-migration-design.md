@@ -385,6 +385,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 후속으로 로컬 Mentoring 지급도 답변 DB 커밋 뒤 이벤트에서 listener를 호출하도록 바꾼다. 영수증 해시는 별도 트랜잭션에 기록하고 실패한 답변은 기존 reaper가 다시 찾는다. 따라서 로컬 모드에서도 답변 직후 응답에는 지급 해시가 없을 수 있다.
 - 로컬 reaper의 만료 반환·미지급 답변 재시도는 후보 조회와 짧은 상태 확인 후 DB 트랜잭션 밖에서 listener를 호출하고, 지급/반환 해시를 각자 별도 트랜잭션으로 기록한다. 호출 timeout 뒤 제출 여부가 불명확하거나 여러 인스턴스가 같은 후보를 집는 경우에는 온체인 중복 거절에 의존하며, 정확히 한 번 제출·해시 복구가 보장되는 것은 아니다. 독립 DB 전환 시 Blockchain Service의 멱등 요청/상태 조회를 정본으로 사용해야 한다.
 - Blockchain 원격 클라이언트는 명령·조회·영수증 API의 연결 실패 및 필수 응답 누락을 503으로 취급한다. 멱등 명령의 409는 기존 충돌로, 400은 요청 검증 오류로 전달하고, 존재하지 않는 요청·작품 등록의 404만 조회 결과 없음으로 해석한다. 원격 명령 timeout은 이미 Blockchain Service에 저장됐을 수 있으므로 새로운 업무 ID나 다른 payload로 자동 재요청하지 않는다.
+- 작품 등록 원격 요청은 `app` 소유 `WorkRegistrationRequest` 스냅샷으로 전송한다. 로컬 등록 경로에서만 Blockchain module의 `WorkRegistrationCommand`로 변환하며, 원격 HTTP 클라이언트는 해당 module의 명령 타입에 의존하지 않는다. 다만 로컬 호환 경로와 다른 연동 때문에 `app`의 Blockchain module 의존성은 아직 남아 있다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 

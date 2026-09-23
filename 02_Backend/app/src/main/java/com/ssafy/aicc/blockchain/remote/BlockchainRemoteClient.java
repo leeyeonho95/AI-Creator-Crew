@@ -15,7 +15,6 @@ import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.common.trace.TraceIdContext;
-import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 
 public class BlockchainRemoteClient {
 	private static final ParameterizedTypeReference<ApiResponse<RequestSnapshot>> RESPONSE_TYPE =
@@ -53,8 +52,8 @@ public class BlockchainRemoteClient {
 				new GameRequest(claimId, userId, walletAddress, amountTokens));
 	}
 
-	public RequestSnapshot registerWork(WorkRegistrationCommand command) {
-		return post("/internal/v1/work-registrations", command);
+	public RequestSnapshot registerWork(WorkRegistrationRequest request) {
+		return post("/internal/v1/work-registrations", request);
 	}
 
 	public RequestSnapshot releaseMentoring(long threadId, long escrowRequestId) {
