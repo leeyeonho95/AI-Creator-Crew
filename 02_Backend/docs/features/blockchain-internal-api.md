@@ -1,6 +1,6 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션·게임 보상/요청 조회 Controller 구현, 작품 등록은 확인 projection 대기, 잔액 조회 미구현
+- 상태: 가입·세션·게임 보상/요청 조회 및 작품 확정 outbox 전달 구현, 잔액 조회 미구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
@@ -11,10 +11,12 @@
 - 가입·세션·게임 보상 POST는 기존 멱등 요청을 저장하고, 상태가 `REQUESTED`이면 listener 제출을 시도한 뒤 현재 저장 상태를 반환한다. 실제 토큰 전송을 유발할 수 있으므로 임의 데이터로 호출하지 않는다.
 - `GET /internal/v1/requests/{requestId}`는 저장된 요청과 마지막 전송 시도를 읽는다. 조회는 재전송하지 않는다.
 - 작품 등록 POST의 요청 저장 코드는 연결됐다. 별도 서비스의 영수증 확정은 Blockchain DB의 `work_registration_confirmation_outbox`에 같은 트랜잭션으로 기록한다. 같은 `requestId`의 재기록은 같은 작품·온체인 ID일 때만 허용한다.
-- outbox의 Artwork 전달 worker와 수신 API는 아직 없다. 따라서 `WORK_REGISTRATION_ENABLED=true`인데 Artwork에 반영할 projection이 없으면 제출 worker가 시작되지 않도록 서비스 기동을 계속 거부한다. outbox 테이블만 생겼다고 작품 등록을 켜면 안 된다.
+- outbox 전달 worker는 만기된 항목을 선점하고 Artwork 내부 API에 전송한다. 성공 응답 뒤에만 `delivered_at`을 기록한다. timeout 뒤에는 같은 `eventId`를 다시 보내며, 수신부의 `artwork_registration_inbox`가 중복 반영을 막는다. 외부 HTTP를 기다리는 동안 DB 트랜잭션을 열지 않는다.
+- 전환기 수신부는 아직 `artwork-service`가 아니라 기존 `app`에 있다. 수신부에는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`와 `AICC_SERVICE_INTERNAL_KEY`가 필요하다. Blockchain Service에는 `WORK_CONFIRMATION_RELAY_ENABLED=true`와 `ARTWORK_SERVICE_BASE_URL`을 실제 수신부의 내부 주소로 설정한다. 이 경로는 Gateway의 `/internal/**` 차단을 우회하는 사설 네트워크에서만 호출한다.
+- `WORK_REGISTRATION_ENABLED=true`는 outbox와 전달 worker가 함께 활성화됐을 때만 허용된다. 수신부 접근성·데이터 이관을 확인하지 않고 운영에서 켜지 않는다.
 - 기존 `app`의 가입·세션·게임 보상 호출은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때 내부 HTTP를 사용한다. 이 전환기 모드에서는 `app`의 `BLOCKCHAIN_ENABLED=false`, Blockchain Service의 `BLOCKCHAIN_ENABLED=true`가 필요하며 양쪽에 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정한다. 양쪽 플래그를 한 `app`에서 동시에 켜면 기동에 실패한다.
 - 원격 모드에서 응답 timeout 뒤 자동 재전송하지 않는다. 사용자가 같은 업무 요청을 다시 호출하면 동일 `claimId`/지갑 기준의 멱등 계약으로 처리한다.
-- 잔액 조회, 작품 등록 확정 결과 전달, 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 원격 보상 모드를 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
+- 잔액 조회, `app`의 작품 등록 요청을 Blockchain 내부 API로 전환하는 작업, 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 전달 경로만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
 
@@ -211,6 +213,42 @@ canonicalPayload = WORK_REGISTRATION|v1|{artworkId}|{styleId}|{contentHash}|
 ```
 
 같은 `artworkId`에 고정된 provenance 값이 달라지면 자동 갱신하지 않고 `409`로 중단한다.
+
+### 작품 등록 확정 전달 (Blockchain → Artwork)
+
+전환 기간에는 기존 `app`이 수신하고, Artwork Service 추출 시 수신 코드와 `artwork_registration_inbox`를 함께 이동한다.
+
+```http
+POST /internal/v1/artworks/registrations/confirmed
+X-Internal-Api-Key: ${AICC_SERVICE_INTERNAL_KEY}
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "eventId": "work-registration-confirmed:work:register:201",
+  "requestId": "work:register:201",
+  "artworkId": 201,
+  "workId": "42",
+  "confirmedAt": "2026-09-23T12:00:00Z"
+}
+```
+
+수신부는 `requestId`·`eventId`·`artworkId`의 일치 여부를 검사한다. 같은 이벤트를 재전달하면 기존 결과를 반환하고, 같은 이벤트 ID에 다른 온체인 ID나 확정 시각이 오면 409다. 작품 ID와 inbox 기록은 한 DB 트랜잭션에서 갱신한다. 요청은 실제 DB를 수정하므로 임의의 작품 ID로 시험하지 않는다.
+
+실제 확정 건이 생겼을 때 수동 확인할 위치:
+
+```sql
+-- Blockchain DB: 전달 성공 시 delivered_at이 채워진다.
+SELECT event_id, delivery_attempts, delivered_at
+FROM work_registration_confirmation_outbox
+WHERE request_id = 'work:register:201';
+
+-- Artwork DB: inbox와 작품의 온체인 ID가 같은 건을 가리킨다.
+SELECT event_id, artwork_id, work_id FROM artwork_registration_inbox
+WHERE request_id = 'work:register:201';
+SELECT id, onchain_work_id, onchain_confirmed_at FROM artworks WHERE id = 201;
+```
 
 ## 7. Request 상태 조회
 

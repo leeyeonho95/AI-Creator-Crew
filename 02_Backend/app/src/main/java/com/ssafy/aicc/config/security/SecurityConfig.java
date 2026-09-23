@@ -55,8 +55,9 @@ public class SecurityConfig {
 		http
 				.cors(Customizer.withDefaults())
 				.csrf(csrf -> csrf
-						.csrfTokenRepository(csrfTokenRepository)
-						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+					.csrfTokenRepository(csrfTokenRepository)
+					.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -74,6 +75,9 @@ public class SecurityConfig {
 						.requestMatchers("/dev/assets/**", "/dev/auth-test", "/dev/blockchain-test",
 								"/dev/play-test", "/dev/studio/**").permitAll()
 						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+						// The dedicated internal-key filter authenticates this exact route before MVC.
+						.requestMatchers(HttpMethod.POST,
+								"/internal/v1/artworks/registrations/confirmed").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()

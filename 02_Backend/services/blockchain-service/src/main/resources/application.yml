@@ -35,6 +35,16 @@ aicc:
       submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
       reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
+    work-confirmation:
+      relay-enabled: ${WORK_CONFIRMATION_RELAY_ENABLED:false}
+      artwork-base-url: ${ARTWORK_SERVICE_BASE_URL:http://artwork-service:8082}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${WORK_CONFIRMATION_CONNECT_TIMEOUT:2s}
+      read-timeout: ${WORK_CONFIRMATION_READ_TIMEOUT:10s}
+      fixed-delay: ${WORK_CONFIRMATION_RELAY_DELAY:10s}
+      lease-duration: ${WORK_CONFIRMATION_LEASE_DURATION:1m}
+      retry-delay: ${WORK_CONFIRMATION_RETRY_DELAY:1m}
+      batch-size: ${WORK_CONFIRMATION_BATCH_SIZE:20}
     listener:
       base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
       internal-api-key: ${INTERNAL_KEY:}
