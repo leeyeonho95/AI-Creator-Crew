@@ -459,6 +459,8 @@ Infra 담당자는 컨테이너 배포·프록시·Jenkins·운영 비밀값을 
 
 로컬 Gateway는 업무 Controller 이관 전까지 `host.docker.internal:18080`에서 실행 중인 기존 `app`으로 모든 외부 업무 API를 전달한다. `compose.msa.yml`의 다섯 서비스는 실행 골격으로 함께 뜨지만, Gateway가 아직 해당 서비스로 업무 요청을 보내지는 않는다. 따라서 app을 호스트의 18080 포트에서 별도로 실행해야 하며, 실행하지 않으면 Gateway의 업무 API는 502가 된다. `/internal/**`와 `/internal;...`은 폴백 대상에서 제외한다. 서비스의 Controller·인증·소유 DB 이관이 끝날 때 해당 upstream을 하나씩 실제 서비스 주소로 바꾸고, 마지막에 app 폴백을 제거한다. 이 설정은 로컬 전환 검증용이며 운영 배포 설정을 대신하지 않는다.
 
+작품 등록 확정 알림도 Gateway를 통과하지 않는다. 로컬 Compose의 Blockchain Service는 `ARTWORK_SERVICE_BASE_URL`을 기본적으로 `http://host.docker.internal:18080`으로 받아 기존 app의 내부 수신부를 직접 호출한다. 실제 체인 연동을 검증할 때만 app의 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, Blockchain Service의 `WORK_CONFIRMATION_RELAY_ENABLED=true`를 켜고 양쪽에 같은 `AICC_SERVICE_INTERNAL_KEY`를 넣는다. 두 플래그는 기본값이 false다. 이후 Artwork Service로 수신부와 inbox DB를 옮기면 `ARTWORK_SERVICE_BASE_URL`을 `http://artwork-service:8082`로 변경한다. app과 새 Artwork Service에서 수신부를 동시에 켜지 않는다.
+
 ## 11. 주요 위험과 대응
 
 | 위험 | 대응 |
