@@ -85,6 +85,8 @@ class IdentityServiceSecurityConfig {
 						.requestMatchers("/api/auth/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
 						.requestMatchers(HttpMethod.PATCH, "/api/users/me").authenticated()
+						// 지갑 연결만 여기서 한다. 같은 경로의 GET(토큰 내역)은 app 몫이라 막힌다
+						.requestMatchers(HttpMethod.PATCH, "/api/users/me/wallet").authenticated()
 						.anyRequest().denyAll());
 
 		return http.build();

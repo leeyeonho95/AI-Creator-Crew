@@ -18,14 +18,16 @@ modules/identity/                      Identity 서비스로 옮길 것 전부. 
   domain/        User, AuthIdentity, UserRole, UserStatus, AuthProvider
   application/   ExternalLoginService, IdentityProvisioningService(+Transaction),
                  NicknameService(+Transaction), CurrentUserQueryService, UserStatusService,
+                 TokenRefreshService, WalletLinkService,
                  ExternalAuthenticationProvider(port), ProfileImageUrlProvider(port),
+                 SignupRewardTrigger(port, 지갑 연결 뒤 가입 보상),
                  AuthenticatedExternalIdentity
   token/         JwtAuthTokenService, RefreshSessionStore(Redis), TokenSubject, TokenSubjectFactory,
                  AccessTokenSigning, AccessTokenKeyProperties(ES256 전환 설정)
   repository/    UserRepository, AuthIdentityRepository
   error/         IdentityErrorCode
   controller/    AuthController, CurrentUserController(/api/users/me), LocalAccountController,
-                 NicknameAvailabilityController
+                 NicknameAvailabilityController, WalletLinkController(PATCH /api/users/me/wallet)
   oauth/         OAuthLoginFlow(세 제공자 공통 begin/callback), OAuthLoginStateService
   ssafy/ google/ kakao/   제공자별 Controller, Properties, AuthenticationProvider
   web/           AuthCookieService, AuthCookieProperties, IdentityWebConfiguration(설정 바인딩)
@@ -35,7 +37,8 @@ app/.../identity/                      다른 도메인을 조립하는 HTTP 어
   controller/    UserController(프로필·설정·지갑·공개 프로필), MyProfileAliasController,
                  LocalAuthController(@Profile local)
   service/       MyProfileService, MySettingsService, MyWalletService, PublicProfileService,
-                 ProfileImageService(ProfileImageUrlProvider 구현), WalletLinkOrchestrationService
+                 ProfileImageService(ProfileImageUrlProvider 구현),
+                 LegacySignupRewardTrigger(outbox 를 끈 모드의 가입 보상), SignupRewardModeGuard
 app/.../config/security/               SecurityConfig(인가 규칙·조립)
 
 shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품. 빈이 아니라 각 서비스가 조립한다

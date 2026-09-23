@@ -3,7 +3,7 @@ package com.ssafy.aicc.identity.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.blockchain.application.AccruedRewardResult;
@@ -12,48 +12,42 @@ import com.ssafy.aicc.blockchain.application.AccruedRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.BlockchainSubmissionStateException;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
-import com.ssafy.aicc.identity.application.WalletLinkService;
-import com.ssafy.aicc.identity.outbox.IdentityOutboxProperties;
+import com.ssafy.aicc.identity.application.SignupRewardTrigger;
 
+/**
+ * outbox 를 켜지 않은 {@code app} 의 가입 보상. 전환 전 동작 그대로다.
+ *
+ * <ul>
+ *   <li>원격 모드 — Blockchain Service 를 한 번 부른다. 실패하면 로그만 남는다</li>
+ *   <li>로컬 모드 — app 의 Blockchain 모듈로 요청을 저장하고 제출한다</li>
+ * </ul>
+ *
+ * <p>원격 모드의 실패는 다시 보낼 수단이 없어 보상이 사라질 수 있다. outbox 를 켜면
+ * ({@code IDENTITY_OUTBOX_WALLET_LINKED_ENABLED=true}) 이 클래스 대신 outbox 가 전달을 보장한다.
+ */
 @Service
-public class WalletLinkOrchestrationService {
+@ConditionalOnProperty(
+		prefix = "aicc.identity.outbox", name = "wallet-linked-enabled", havingValue = "false", matchIfMissing = true)
+public class LegacySignupRewardTrigger implements SignupRewardTrigger {
 
-	private static final Logger log = LoggerFactory.getLogger(WalletLinkOrchestrationService.class);
+	private static final Logger log = LoggerFactory.getLogger(LegacySignupRewardTrigger.class);
 
-	private final WalletLinkService walletLinkService;
 	private final AccruedRewardService accruedRewardService;
 	private final ObjectProvider<AccruedRewardSubmissionService> submissionServiceProvider;
 	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
-	private final boolean walletLinkedOutbox;
 
-	public WalletLinkOrchestrationService(
-			WalletLinkService walletLinkService,
+	public LegacySignupRewardTrigger(
 			AccruedRewardService accruedRewardService,
 			ObjectProvider<AccruedRewardSubmissionService> submissionServiceProvider,
-			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
-			IdentityOutboxProperties outboxProperties,
-			@Value("${aicc.blockchain.enabled:false}") boolean localBlockchainEnabled
+			ObjectProvider<BlockchainRemoteClient> remoteClientProvider
 	) {
-		// 로컬 모드는 보상 요청을 app DB 에 저장하고, outbox 는 Blockchain Service 로 보낸다.
-		// 둘 다 켜면 같은 지갑의 보상 요청이 두 저장소에 생긴다.
-		if (outboxProperties.walletLinkedEnabled() && localBlockchainEnabled) {
-			throw new IllegalStateException(
-					"IDENTITY_OUTBOX_WALLET_LINKED_ENABLED and BLOCKCHAIN_ENABLED must not both be true");
-		}
-		this.walletLinkService = walletLinkService;
 		this.accruedRewardService = accruedRewardService;
 		this.submissionServiceProvider = submissionServiceProvider;
 		this.remoteClientProvider = remoteClientProvider;
-		this.walletLinkedOutbox = outboxProperties.walletLinkedEnabled();
 	}
 
-	public void link(Long userId, String rawWalletAddress) {
-		String walletAddress = walletLinkService.link(userId, rawWalletAddress);
-		if (walletLinkedOutbox) {
-			// 지갑 연결과 같은 트랜잭션에서 identity.wallet-linked.v1 이 기록됐다. relay 가 가입 보상 요청을
-			// 2xx 가 올 때까지 보낸다(msa-identity-service.md §6.3 B3). 여기서 직접 부르지 않는다.
-			return;
-		}
+	@Override
+	public void walletLinked(long userId, String walletAddress) {
 		BlockchainRemoteClient remoteClient = remoteClientProvider.getIfAvailable();
 		if (remoteClient != null) {
 			try {
