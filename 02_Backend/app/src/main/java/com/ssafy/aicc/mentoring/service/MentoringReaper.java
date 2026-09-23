@@ -9,7 +9,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.blockchain.client.ChainListenerClient;
 import com.ssafy.aicc.blockchain.client.MentoringRefundRequest;
@@ -45,25 +44,30 @@ public class MentoringReaper {
 
 	private static final Logger log = LoggerFactory.getLogger(MentoringReaper.class);
 
-	/** 한 번에 다 집으면 긴 트랜잭션이 된다. 남으면 다음 주기가 가져간다. */
+	/** 한 번에 다 집으면 외부 호출이 길어진다. 남으면 다음 주기가 가져간다. */
 	private static final Limit BATCH = Limit.of(50);
 
 	private final MentoringThreadRepository threadRepository;
 	private final ObjectProvider<ChainListenerClient> listenerProvider;
+	private final MentoringRefundTransaction refunds;
+	private final MentoringSettlementTransaction settlements;
 	private final Clock clock;
 
 	public MentoringReaper(
 			MentoringThreadRepository threadRepository,
 			ObjectProvider<ChainListenerClient> listenerProvider,
+			MentoringRefundTransaction refunds,
+			MentoringSettlementTransaction settlements,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
 		this.listenerProvider = listenerProvider;
+		this.refunds = refunds;
+		this.settlements = settlements;
 		this.clock = clock;
 	}
 
 	/** @return 이번에 민 건수 */
-	@Transactional
 	public int reap() {
 		ChainListenerClient listener = listenerProvider.getIfAvailable();
 		if (listener == null) {
@@ -86,10 +90,18 @@ public class MentoringReaper {
 				continue;
 			}
 			try {
+				if (!refunds.eligible(thread.getId(), thread.getEscrowRequestId())) continue;
 				String txHash = listener.refundMentoring(
 						new MentoringRefundRequest(thread.getEscrowRequestId().longValueExact())).txHash();
-				thread.expire(txHash);
-				done++;
+				if (txHash == null || txHash.isBlank()) {
+					log.warn("멘토링 {} 반환 해시가 비어 있어 기록하지 않습니다", thread.getId());
+					continue;
+				}
+				if (refunds.record(thread.getId(), thread.getEscrowRequestId(), txHash)) {
+					done++;
+				} else {
+					log.warn("멘토링 {} 반환 제출 뒤 상태가 바뀌어 해시를 기록하지 못했습니다", thread.getId());
+				}
 			} catch (RuntimeException exception) {
 				log.warn("멘토링 {} 반환 실패. 다음 주기에 다시 민다", thread.getId(), exception);
 			}
@@ -114,10 +126,18 @@ public class MentoringReaper {
 				continue;
 			}
 			try {
+				if (!settlements.eligible(thread.getId(), thread.getEscrowRequestId())) continue;
 				String txHash = listener.releaseMentoring(
 						new MentoringReleaseRequest(thread.getEscrowRequestId().longValueExact())).txHash();
-				thread.recordSettlement(txHash);
-				done++;
+				if (txHash == null || txHash.isBlank()) {
+					log.warn("멘토링 {} 지급 해시가 비어 있어 기록하지 않습니다", thread.getId());
+					continue;
+				}
+				if (settlements.record(thread.getId(), thread.getEscrowRequestId(), txHash)) {
+					done++;
+				} else {
+					log.warn("멘토링 {} 지급 제출 뒤 상태가 바뀌어 해시를 기록하지 못했습니다", thread.getId());
+				}
 			} catch (RuntimeException exception) {
 				log.warn("멘토링 {} 지급 재시도 실패", thread.getId(), exception);
 			}

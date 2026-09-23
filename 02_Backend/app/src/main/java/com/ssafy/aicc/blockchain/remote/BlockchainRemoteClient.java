@@ -2,6 +2,8 @@ package com.ssafy.aicc.blockchain.remote;
 
 import java.math.BigInteger;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.core.ParameterizedTypeReference;
@@ -13,10 +15,11 @@ import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.common.trace.TraceIdContext;
-import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 
 public class BlockchainRemoteClient {
 	private static final ParameterizedTypeReference<ApiResponse<RequestSnapshot>> RESPONSE_TYPE =
+			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<Map<String, String>>> REWARD_HASH_TYPE =
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<WorkRegistrationSnapshot>> WORK_STATUS_TYPE =
 			new ParameterizedTypeReference<>() {};
@@ -49,8 +52,8 @@ public class BlockchainRemoteClient {
 				new GameRequest(claimId, userId, walletAddress, amountTokens));
 	}
 
-	public RequestSnapshot registerWork(WorkRegistrationCommand command) {
-		return post("/internal/v1/work-registrations", command);
+	public RequestSnapshot registerWork(WorkRegistrationRequest request) {
+		return post("/internal/v1/work-registrations", request);
 	}
 
 	public RequestSnapshot releaseMentoring(long threadId, long escrowRequestId) {
@@ -63,6 +66,38 @@ public class BlockchainRemoteClient {
 				new MentoringRefundRequest(threadId, escrowRequestId));
 	}
 
+	public Optional<RequestSnapshot> request(String requestId) {
+		try {
+			ApiResponse<RequestSnapshot> response = client.get()
+					.uri("/internal/v1/requests/{requestId}", requestId)
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve().body(RESPONSE_TYPE);
+			return Optional.of(requireRequest(response));
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 404) return Optional.empty();
+			throw unavailable();
+		} catch (RestClientException exception) {
+			throw unavailable();
+		}
+	}
+
+	public Map<String, String> confirmedRewardHashes(List<String> requestIds) {
+		if (requestIds.isEmpty()) return Map.of();
+		try {
+			ApiResponse<Map<String, String>> response = client.post()
+					.uri("/internal/v1/requests/confirmed-tx-hashes:batch-get")
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.body(new RewardHashLookup(requestIds))
+					.retrieve().body(REWARD_HASH_TYPE);
+			if (response == null || response.data() == null) {
+				throw unavailable();
+			}
+			return response.data();
+		} catch (RestClientException exception) {
+			throw unavailable();
+		}
+	}
+
 	public Optional<WorkRegistrationSnapshot> workRegistration(long artworkId) {
 		if (artworkId <= 0) throw new IllegalArgumentException("artworkId must be positive");
 		try {
@@ -71,16 +106,17 @@ public class BlockchainRemoteClient {
 					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
 					.retrieve()
 					.body(WORK_STATUS_TYPE);
-			if (response == null || response.data() == null) {
-				throw new IllegalStateException("Blockchain Service returned an incomplete work status");
+			if (response == null || response.data() == null
+					|| response.data().requestId() == null || response.data().requestId().isBlank()
+					|| response.data().status() == null || response.data().status().isBlank()) {
+				throw unavailable();
 			}
 			return Optional.of(response.data());
 		} catch (RestClientResponseException exception) {
 			if (exception.getStatusCode().value() == 404) return Optional.empty();
-			if (exception.getStatusCode().is5xxServerError()) {
-				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
-			}
-			throw exception;
+			throw unavailable();
+		} catch (RestClientException exception) {
+			throw unavailable();
 		}
 	}
 
@@ -92,16 +128,13 @@ public class BlockchainRemoteClient {
 					.retrieve()
 					.body(TOKEN_BALANCE_TYPE);
 			if (response == null || response.data() == null) {
-				throw new IllegalStateException("Blockchain Service returned an incomplete token balance");
+				throw unavailable();
 			}
 			return response.data();
 		} catch (RestClientResponseException exception) {
-			if (exception.getStatusCode().is5xxServerError()) {
-				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
-			}
-			throw exception;
+			throw unavailable();
 		} catch (RestClientException exception) {
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+			throw unavailable();
 		}
 	}
 
@@ -116,24 +149,21 @@ public class BlockchainRemoteClient {
 					.retrieve()
 					.body(STUDIO_BURN_TYPE);
 			if (response == null || response.data() == null) {
-				throw new IllegalStateException("Blockchain Service returned an incomplete burn verification");
+				throw unavailable();
 			}
 			String status = response.data().status();
 			return switch (status == null ? "" : status) {
 				case "CONFIRMED" -> true;
 				case "PENDING" -> false;
-				default -> throw new IllegalStateException("Blockchain Service returned an unknown burn status");
+				default -> throw unavailable();
 			};
 		} catch (RestClientResponseException exception) {
 			if (exception.getStatusCode().value() == 400) {
 				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
 						"결제 영수증을 확인하지 못했습니다.");
 			}
-			if (exception.getStatusCode().is5xxServerError()) {
-				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-						"지금은 결제를 확인할 수 없습니다.");
-			}
-			throw exception;
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 결제를 확인할 수 없습니다.");
 		} catch (RestClientException exception) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 					"지금은 결제를 확인할 수 없습니다.");
@@ -161,6 +191,8 @@ public class BlockchainRemoteClient {
 				throw new BusinessException(CommonErrorCode.CONFLICT, "예치가 아직 확인되지 않았습니다.");
 			}
 			if (!"CONFIRMED".equals(snapshot.status()) || snapshot.requestId() == null
+					|| !snapshot.requestId().matches("^[0-9]{1,78}$")
+					|| new BigInteger(snapshot.requestId()).signum() <= 0
 					|| snapshot.styleId() == null || snapshot.price() == null || snapshot.price() <= 0) {
 				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 						"Blockchain Service returned an invalid mentoring escrow response");
@@ -171,11 +203,8 @@ public class BlockchainRemoteClient {
 				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
 						"예치 영수증을 확인하지 못했습니다.");
 			}
-			if (exception.getStatusCode().is5xxServerError()) {
-				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-						"지금은 예치를 확인할 수 없습니다.");
-			}
-			throw exception;
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 예치를 확인할 수 없습니다.");
 		} catch (RestClientException exception) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 					"지금은 예치를 확인할 수 없습니다.");
@@ -208,11 +237,8 @@ public class BlockchainRemoteClient {
 				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
 						"반환 영수증을 확인하지 못했습니다.");
 			}
-			if (exception.getStatusCode().is5xxServerError()) {
-				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-						"지금은 반환을 확인할 수 없습니다.");
-			}
-			throw exception;
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 반환을 확인할 수 없습니다.");
 		} catch (RestClientException exception) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 					"지금은 반환을 확인할 수 없습니다.");
@@ -233,15 +259,32 @@ public class BlockchainRemoteClient {
 				throw new BusinessException(CommonErrorCode.CONFLICT,
 						"같은 업무 식별자에 다른 요청 값이 전달되었습니다.");
 			}
-			if (exception.getStatusCode().is5xxServerError()) {
-				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
 			}
-			throw exception;
+			throw unavailable();
+		} catch (RestClientException exception) {
+			// A timeout can happen after the remote service persisted the deterministic request.
+			// The caller must not generate a different id or payload when it retries.
+			throw unavailable();
 		}
-		if (response == null || response.data() == null || response.data().status() == null) {
-			throw new IllegalStateException("Blockchain Service returned an incomplete response");
+		return requireRequest(response);
+	}
+
+	private static RequestSnapshot requireRequest(ApiResponse<RequestSnapshot> response) {
+		if (response == null || response.data() == null || response.data().requestId() == null
+				|| response.data().requestId().isBlank() || response.data().status() == null) {
+			throw unavailable();
 		}
-		return response.data();
+		switch (response.data().status()) {
+			case "REQUESTED", "SUBMITTING", "SUBMITTED", "CONFIRMING", "CONFIRMED",
+					"UNKNOWN", "REJECTED", "VOIDED" -> { return response.data(); }
+			default -> throw unavailable();
+		}
+	}
+
+	private static BusinessException unavailable() {
+		return new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
 	}
 
 	private record SignupRequest(long userId, String walletAddress) {
@@ -257,6 +300,9 @@ public class BlockchainRemoteClient {
 	}
 
 	private record MentoringRefundRequest(long threadId, long escrowRequestId) {
+	}
+
+	private record RewardHashLookup(List<String> requestIds) {
 	}
 
 	public record RequestSnapshot(

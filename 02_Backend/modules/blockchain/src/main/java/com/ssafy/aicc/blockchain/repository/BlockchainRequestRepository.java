@@ -53,6 +53,8 @@ public interface BlockchainRequestRepository extends JpaRepository<BlockchainReq
 
 	Optional<BlockchainRequest> findByRequestId(String requestId);
 
+	List<BlockchainRequest> findByRequestIdIn(Collection<String> requestIds);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT request FROM BlockchainRequest request WHERE request.requestId = :requestId")
 	Optional<BlockchainRequest> findByRequestIdForUpdate(@Param("requestId") String requestId);

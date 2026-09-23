@@ -97,6 +97,12 @@ public class SecurityConfig {
 						// The dedicated internal-key filter authenticates this exact route before MVC.
 						.requestMatchers(HttpMethod.POST,
 								"/internal/v1/artworks/registrations/confirmed").permitAll()
+						// The controller verifies X-Internal-Api-Key before reading sanction data.
+						.requestMatchers(HttpMethod.GET,
+								"/internal/v1/users/*/reward-eligibility").permitAll()
+						// The controller authenticates this transitional Evaluation read endpoint.
+						.requestMatchers(HttpMethod.GET,
+								"/internal/v1/users/*/evaluation-wallet-entries").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()

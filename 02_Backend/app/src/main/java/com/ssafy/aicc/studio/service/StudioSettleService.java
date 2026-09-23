@@ -2,19 +2,12 @@ package com.ssafy.aicc.studio.service;
 
 import java.time.Clock;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.ssafy.aicc.blockchain.application.SpentEventDecoder;
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
-import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
-import com.ssafy.aicc.blockchain.config.BlockchainProperties;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
@@ -36,7 +29,7 @@ import com.ssafy.aicc.studio.repository.StudioGenerateJobRepository;
  * {@code blockchain_requests} 에 행이 없다. 해시만 받고 닫아주면 아무 해시나 보내
  * 홀드를 공짜로 풀 수 있다 — 소각 없이 무한히 생성하는 길이 된다. 로컬 모드에서는
  * 영수증을 직접 읽고, 원격 모드에서는 Blockchain Service가 「누가·얼마를·무슨 사유로」를
- * 확인한다({@link SpentEventDecoder}).
+ * 확인한다.
  *
  * <p><b>여러 모듈을 조립하므로 app 에 둔다.</b> 잡은 studio, 영수증은 blockchain, 지갑 주소는
  * identity 에 있고 도메인 모듈끼리는 Gradle 의존이 막혀 있다.
@@ -46,15 +39,7 @@ public class StudioSettleService {
 
 	private final StudioGenerateJobRepository jobRepository;
 	private final CurrentUserQueryService currentUserQueryService;
-	private final SpentEventDecoder spentEventDecoder;
-	/**
-	 * <b>조건부 빈이다.</b> {@code BlockchainClientConfiguration} 이
-	 * {@code aicc.blockchain.enabled=true} 일 때만 만든다. 필수로 받으면 체인을 끈 환경의
-	 * 컨텍스트가 통째로 못 뜬다({@code TokenBalanceReader} 와 같은 이유).
-	 */
-	private final ObjectProvider<BlockchainProperties> propertiesProvider;
-	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
-	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final StudioBurnVerifier burnVerifier;
 	private final StudioSettleTransaction transaction;
 	private final TokenBalanceQueryService tokenBalanceQueryService;
 	private final Clock clock;
@@ -62,20 +47,14 @@ public class StudioSettleService {
 	public StudioSettleService(
 			StudioGenerateJobRepository jobRepository,
 			CurrentUserQueryService currentUserQueryService,
-			SpentEventDecoder spentEventDecoder,
-			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
-			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			StudioBurnVerifier burnVerifier,
 			StudioSettleTransaction transaction,
 			TokenBalanceQueryService tokenBalanceQueryService,
 			Clock clock
 	) {
 		this.jobRepository = jobRepository;
 		this.currentUserQueryService = currentUserQueryService;
-		this.spentEventDecoder = spentEventDecoder;
-		this.propertiesProvider = propertiesProvider;
-		this.chainRpcClientProvider = chainRpcClientProvider;
-		this.remoteClientProvider = remoteClientProvider;
+		this.burnVerifier = burnVerifier;
 		this.transaction = transaction;
 		this.tokenBalanceQueryService = tokenBalanceQueryService;
 		this.clock = clock;
@@ -118,7 +97,7 @@ public class StudioSettleService {
 		   상태라, 화면 계약(`SettleAckSchema`)도 그렇게 돼 있다. 장부는 안 닫는다 -
 		   확인 못 한 소각으로 홀드를 풀면 소각 없이 무한 생성하는 길이 열린다.
 		   못 닫은 홀드는 HOLD_TTL(30분) 이 지나면 스스로 풀린다 */
-		if (!verifyBurn(user.walletAddress(), txHash, job.getHoldAmount())) {
+		if (!burnVerifier.verify(user.walletAddress(), txHash, job.getHoldAmount())) {
 			return StudioSettleView.pending(balanceOf(userId));
 		}
 
@@ -142,44 +121,7 @@ public class StudioSettleService {
 		return available.isPresent() ? available.getAsLong() : null;
 	}
 
-	/**
-	 * 영수증이 「그 사람이 그 금액을 생성 사유로 태운 것」인지 확인한다.
-	 *
-	 * <p><b>못 읽으면 닫지 않는다.</b> 체인이 흔들릴 때 통과시키면 그 시간 동안 소각 없이
-	 * 홀드를 풀 수 있다. 홀드는 30분 뒤 어차피 만료되므로(`HOLD_TTL`) 여기서 막아도
-	 * 사용자가 영구히 잠기지는 않는다.
-	 */
-	private boolean verifyBurn(String walletAddress, String txHash, int holdAmount) {
-		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
-		if (remote != null) {
-			return remote.verifyStudioBurn(txHash, walletAddress, holdAmount);
-		}
-		BlockchainProperties properties = propertiesProvider.getIfAvailable();
-		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
-		if (properties == null || chainRpcClient == null) {
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-					"지금은 결제를 확인할 수 없습니다.");
-		}
-		String tokenAddress = properties.contracts().crewTokenAddress();
-		if (tokenAddress == null || tokenAddress.isBlank()) {
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-					"지금은 결제를 확인할 수 없습니다.");
-		}
-
-		Optional<RpcTransactionReceipt> receipt = chainRpcClient.getTransactionReceipt(txHash);
-		if (receipt.isEmpty()) {
-			// 아직 블록에 안 들어갔다. 부르는 쪽이 PENDING 으로 답한다
-			return false;
-		}
-		/* 영수증은 있는데 안 맞으면 **다시 불러도 안 맞는다.** 기다릴 일이 아니라
-		   틀린 해시를 보낸 것이므로 오류다 */
-		if (!spentEventDecoder.isStudioGenerateBurn(
-				receipt.get(), tokenAddress, walletAddress, holdAmount)) {
-			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "결제 영수증을 확인하지 못했습니다.");
-		}
-		return true;
-	}
-
+	/** 잘못된 생성 요청 번호는 존재 여부를 숨기기 위해 404로 처리한다. */
 	private static UUID parse(String jobId) {
 		try {
 			return UUID.fromString(jobId);

@@ -1,6 +1,8 @@
 package com.ssafy.aicc.blockchain.api;
 
 import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -202,6 +204,11 @@ class BlockchainInternalController {
 	@GetMapping("/requests/{requestId}")
 	ApiResponse<BlockchainRequestResponse> status(@PathVariable String requestId) {
 		return ApiResponse.of(requestQuery.find(requestId, false));
+	}
+
+	@PostMapping("/requests/confirmed-tx-hashes:batch-get")
+	ApiResponse<Map<String, String>> confirmedRewardHashes(@RequestBody RewardHashLookup body) {
+		return ApiResponse.of(requestQuery.confirmedRewardHashes(body == null ? null : body.requestIds()));
 	}
 
 	@PostMapping("/mentorings/releases")
@@ -413,5 +420,8 @@ class BlockchainInternalController {
 	}
 
 	record MentoringRefundRequest(long threadId, long escrowRequestId) {
+	}
+
+	record RewardHashLookup(List<String> requestIds) {
 	}
 }

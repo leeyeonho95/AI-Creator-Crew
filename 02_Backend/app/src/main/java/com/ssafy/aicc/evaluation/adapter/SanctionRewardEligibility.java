@@ -1,6 +1,7 @@
 package com.ssafy.aicc.evaluation.adapter;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
@@ -19,6 +20,8 @@ import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
  * 그 Entity 를 알지 못하기 때문이다.
  */
 @Component
+@ConditionalOnProperty(prefix = "aicc.sanction.remote", name = "enabled",
+		havingValue = "false", matchIfMissing = true)
 class SanctionRewardEligibility implements RewardEligibilityPort {
 
 	private final JdbcClient jdbcClient;

@@ -2,22 +2,10 @@ package com.ssafy.aicc.mentoring.service;
 
 import java.time.Clock;
 import java.math.BigInteger;
-import java.util.Optional;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
-import com.ssafy.aicc.blockchain.client.ChainListenerClient;
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
-import com.ssafy.aicc.blockchain.client.ListenerSubmissionResponse;
-import com.ssafy.aicc.blockchain.client.MentoringReleaseRequest;
-import com.ssafy.aicc.blockchain.config.BlockchainProperties;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.mentoring.domain.MentoringStatus;
@@ -32,7 +20,7 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
  * <pre>
  *   예치  request()   멘티가 서명      → 영수증을 서버가 확인 (MentoringAskService)
  *   거절  decline()   멘토가 서명      → 영수증을 서버가 확인 (여기)
- *   지급  release()   릴레이어가 서명   → 서버가 직접 부른다 (여기)
+ *   지급  release()   릴레이어가 서명   → 지급 전달 구현이 처리한다
  *   반환  refund()    누구나           → 만료 배치가 Blockchain Service에 의도를 보낸다
  * </pre>
  *
@@ -43,37 +31,23 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 @Service
 public class MentoringThreadService {
 
-	private static final Logger log = LoggerFactory.getLogger(MentoringThreadService.class);
-
 	private final MentoringThreadRepository threadRepository;
-	private final MentoringRequestedEventDecoder decoder;
-	private final ObjectProvider<BlockchainProperties> propertiesProvider;
-	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
-	private final ObjectProvider<ChainListenerClient> listenerClientProvider;
-	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final MentoringReceiptVerifier receiptVerifier;
+	private final MentoringReleaseDispatcher releaseDispatcher;
 	private final MentoringDeclineTransaction declineTransaction;
-	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public MentoringThreadService(
 			MentoringThreadRepository threadRepository,
-			MentoringRequestedEventDecoder decoder,
-			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
-			ObjectProvider<ChainListenerClient> listenerClientProvider,
-			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			MentoringReceiptVerifier receiptVerifier,
+			MentoringReleaseDispatcher releaseDispatcher,
 			MentoringDeclineTransaction declineTransaction,
-			ApplicationEventPublisher events,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
-		this.decoder = decoder;
-		this.propertiesProvider = propertiesProvider;
-		this.chainRpcClientProvider = chainRpcClientProvider;
-		this.listenerClientProvider = listenerClientProvider;
-		this.remoteClientProvider = remoteClientProvider;
+		this.receiptVerifier = receiptVerifier;
+		this.releaseDispatcher = releaseDispatcher;
 		this.declineTransaction = declineTransaction;
-		this.events = events;
 		this.clock = clock;
 	}
 
@@ -106,9 +80,7 @@ public class MentoringThreadService {
 					"반환 영수증을 확인하지 못했습니다.");
 		}
 
-		if (!verifyDecline(requestId, txHash)) {
-			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "반환 영수증을 확인하지 못했습니다.");
-		}
+		receiptVerifier.verifyDecline(requestId, txHash);
 		return declineTransaction.decline(userId, threadId, requestId, txHash);
 	}
 
@@ -130,7 +102,8 @@ public class MentoringThreadService {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "답변할 수 있는 요청이 아닙니다.");
 		}
 		requireBeforeExpiry(thread);
-		thread.answer(text, clock.instant(), release(thread));
+		thread.answer(text, clock.instant(),
+				releaseDispatcher.release(thread.getId(), thread.getEscrowRequestId()));
 		return thread;
 	}
 
@@ -163,63 +136,6 @@ public class MentoringThreadService {
 	}
 
 	// ── 체인 ────────────────────────────────────────────────
-
-	/**
-	 * 릴레이어에게 지급을 시킨다.
-	 *
-	 * @return 트랜잭션 해시. 실패하면 null 이고, 그건 「돈이 아직 안 넘어갔다」는 표시다
-	 */
-	private String release(MentoringThread thread) {
-		if (remoteClientProvider.getIfAvailable() != null) {
-			if (thread.getEscrowRequestId() == null) {
-				log.warn("멘토링 {} 지급 의도를 보낼 예치 번호가 없습니다", thread.getId());
-			} else {
-				events.publishEvent(new MentoringAnsweredEvent(
-						thread.getId(), thread.getEscrowRequestId()));
-			}
-			return null;
-		}
-		ChainListenerClient listener = listenerClientProvider.getIfAvailable();
-		if (listener == null || thread.getEscrowRequestId() == null) {
-			log.warn("멘토링 {} 지급을 건너뛴다 — 리스너 없음 또는 예치 번호 없음", thread.getId());
-			return null;
-		}
-		try {
-			ListenerSubmissionResponse response = listener.releaseMentoring(
-					new MentoringReleaseRequest(thread.getEscrowRequestId().longValueExact()));
-			return response.txHash();
-		} catch (RuntimeException exception) {
-			/* 답변은 남기고 돈만 나중에 민다. 여기서 던지면 멘토가 쓴 글이 통째로 날아가고
-			   같은 일을 다시 시키게 된다 - 그게 더 나쁘다 */
-			log.error("멘토링 {} 지급 실패. 답변은 남긴다", thread.getId(), exception);
-			return null;
-		}
-	}
-
-	private boolean verifyDecline(BigInteger requestId, String txHash) {
-		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
-		if (remote != null) {
-			remote.verifyMentoringDecline(txHash, requestId.toString());
-			return true;
-		}
-		BlockchainProperties properties = propertiesProvider.getIfAvailable();
-		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
-		if (properties == null || chainRpcClient == null
-				|| properties.contracts().mentoringEscrowAddress() == null
-				|| properties.contracts().mentoringEscrowAddress().isBlank()) {
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
-					"지금은 반환을 확인할 수 없습니다.");
-		}
-		Optional<com.ssafy.aicc.blockchain.client.RpcTransactionReceipt> receipt =
-				chainRpcClient.getTransactionReceipt(txHash);
-		if (receipt.isEmpty()) {
-			throw new BusinessException(CommonErrorCode.CONFLICT, "반환이 아직 확인되지 않았습니다.");
-		}
-		return decoder.isDeclined(
-				receipt.get(),
-				properties.contracts().mentoringEscrowAddress(),
-				requestId);
-	}
 
 	// ── 거들기 ──────────────────────────────────────────────
 
