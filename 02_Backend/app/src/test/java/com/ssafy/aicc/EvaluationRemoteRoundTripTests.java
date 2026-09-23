@@ -19,7 +19,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.artwork.remote.EvaluationRemoteTestAccess;
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup;
-import com.ssafy.aicc.artwork.service.MyArtworkQuery;
 import com.ssafy.aicc.artwork.service.PromptUnlockLookup;
 import com.ssafy.aicc.common.error.BusinessException;
 
@@ -48,13 +47,9 @@ class EvaluationRemoteRoundTripTests {
 	private ArtworkRatingLookup localRatings;
 
 	@Autowired
-	private MyArtworkQuery localMyArtworks;
-
-	@Autowired
 	private PromptUnlockLookup localUnlocks;
 
 	private ArtworkRatingLookup remoteRatings;
-	private MyArtworkQuery remoteMyArtworks;
 	private PromptUnlockLookup remoteUnlocks;
 
 	private long creatorId;
@@ -66,7 +61,6 @@ class EvaluationRemoteRoundTripTests {
 	void seed() {
 		EvaluationRemoteTestAccess remote = client("http://127.0.0.1:" + port, KEY);
 		remoteRatings = remote.ratings();
-		remoteMyArtworks = remote.myArtworks();
 		remoteUnlocks = remote.unlocks();
 
 		String suffix = UUID.randomUUID().toString().substring(0, 6);
@@ -130,15 +124,19 @@ class EvaluationRemoteRoundTripTests {
 				.isEqualTo(localRatings.findRankEligible(null, List.of("a&b=c#d", "노을 %20"), null, 5));
 	}
 
+	/** 내 작품 목록에 붙이는 번호별 숫자. 순위를 물은 번호만 순위가 오고, 경기 0회는 빠진다. 500개 넘게 물어도 나눠 보낸다 */
 	@Test
-	void submittedArtworksMatchTheLocalQueryForEveryFilter() {
-		assertThat(remoteMyArtworks.findSubmitted(creatorId, null, MyArtworkQuery.Filter.ALL, 0, 10).rows()).hasSize(4);
-		for (MyArtworkQuery.Filter filter : MyArtworkQuery.Filter.values()) {
-			assertThat(remoteMyArtworks.findSubmitted(creatorId, null, filter, 0, 10)).as(filter.name())
-					.isEqualTo(localMyArtworks.findSubmitted(creatorId, null, filter, 0, 10));
-			assertThat(remoteMyArtworks.findSubmitted(creatorId, styleId, filter, 1, 2)).as(filter + " page")
-					.isEqualTo(localMyArtworks.findSubmitted(creatorId, styleId, filter, 1, 2));
-		}
+	void standingsMatchTheLocalLookup() {
+		List<Long> ranked = List.of(artworks.get(0), artworks.get(3));
+		assertThat(remoteRatings.findStandings(artworks, ranked))
+				.isEqualTo(localRatings.findStandings(artworks, ranked))
+				.containsOnlyKeys(artworks.get(0), artworks.get(1), artworks.get(3));
+		assertThat(remoteRatings.findStandings(artworks, ranked).get(artworks.get(0)).styleRank()).isNotNull();
+		assertThat(remoteRatings.findStandings(artworks, List.of()).get(artworks.get(0)).styleRank()).isNull();
+
+		List<Long> many = new ArrayList<>(artworks);
+		java.util.stream.LongStream.rangeClosed(1, 600).forEach(offset -> many.add(Long.MAX_VALUE - offset));
+		assertThat(remoteRatings.findStandings(many, List.of())).isEqualTo(localRatings.findStandings(artworks, List.of()));
 	}
 
 	@Test
@@ -181,8 +179,7 @@ class EvaluationRemoteRoundTripTests {
 							com.ssafy.aicc.common.error.CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
 			assertThatThrownBy(() -> ratings.findRankEligible(null, List.of(), null, 5))
 					.isInstanceOf(BusinessException.class);
-			assertThatThrownBy(() -> broken.myArtworks()
-					.findSubmitted(creatorId, null, MyArtworkQuery.Filter.ALL, 0, 5))
+			assertThatThrownBy(() -> ratings.findStandings(artworks, List.of()))
 					.isInstanceOf(BusinessException.class);
 			assertThat(broken.unlocks().unlocked(buyerId, artworks.get(0))).isFalse();
 		}

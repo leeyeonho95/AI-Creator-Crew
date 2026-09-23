@@ -1,6 +1,8 @@
 package com.ssafy.aicc.artwork.service;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -33,11 +35,31 @@ public interface ArtworkRatingLookup {
 	RatedPage findRankEligible(Long styleTagId, List<String> hashtagCodes, String cursor, int limit);
 
 	/**
+	 * 번호별 Rating·경기 수. 내 작품 목록이 자기 표로 만든 목록에 붙인다. 경기를 한 번도 치르지 않은 작품은 결과에 없다
+	 * (경기 0회 — 측정 중).
+	 *
+	 * @param rankIds 화풍 안 순위까지 알아야 하는 번호(화면에 나갈 한 페이지)
+	 */
+	Map<Long, Standing> findStandings(Collection<Long> artworkIds, Collection<Long> rankIds);
+
+	/**
 	 * @param rating    경기 10회 미만이면 null
 	 * @param winRate   경기 10회 미만이면 null. 소수점 넷째 자리까지
 	 * @param styleRank 대표 스타일 안에서의 순위. 경기 20회 미만이면 null
 	 */
 	record RatingSummary(Integer rating, long matchCount, Double winRate, Integer styleRank) {
+	}
+
+	/**
+	 * @param rating       경기 10회 미만이면 null
+	 * @param styleRank    순위를 묻지 않았거나 순위 자격 전이면 null
+	 * @param rankEligible 「순위권」 필터에 들어가는 경기 수인가
+	 * @param measuring    아직 점수를 공개하지 않는 경기 수인가(「측정 중」 필터)
+	 */
+	record Standing(Integer rating, long matchCount, Integer styleRank, boolean rankEligible, boolean measuring) {
+
+		/** 경기를 한 번도 치르지 않은 작품 */
+		public static final Standing NONE = new Standing(null, 0, null, false, true);
 	}
 
 	/** @param artworkIds Rating 내림차순. 호출자가 이 순서를 유지해야 한다 */

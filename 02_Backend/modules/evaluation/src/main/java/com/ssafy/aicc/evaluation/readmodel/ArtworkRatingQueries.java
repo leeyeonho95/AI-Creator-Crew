@@ -1,9 +1,13 @@
 package com.ssafy.aicc.evaluation.readmodel;
 
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -13,8 +17,8 @@ import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
- * 작품 화면(Artwork)이 붙이는 Evaluation 값 — 작품 Rating 요약, 갤러리 {@code sort=rating} 페이지, 창작자의 출품작 목록
- * (MSA 4단계). 작품 정보는 Evaluation 후보 읽기 모델({@code candidate_artworks}, V43)에서 읽는다 — artwork 표를 JOIN
+ * 작품 화면(Artwork)이 붙이는 Evaluation 값 — 작품 Rating 요약, 갤러리 {@code sort=rating} 페이지, 내 작품 목록에 붙일
+ * 번호별 Rating·경기 수(MSA 4단계). 작품 정보는 Evaluation 후보 읽기 모델({@code candidate_artworks}, V43)에서 읽는다 — artwork 표를 JOIN
  * 하지 않는다. 같은 app 안의 Artwork 는 이 클래스를 바로 부르고, 떨어진 artwork-service 는 내부 API 로 부른다.
  *
  * <p>공개 기준과 cursor 형식은 {@code RatingDisclosure}·{@code RankingCursor} 를 그대로 쓴다. 갤러리·내 작품·랭킹의
@@ -72,15 +76,6 @@ public class ArtworkRatingQueries {
 			 AND a.deleted = false
 			 AND a.primary_style_id IS NOT NULL
 			WHERE r.comparison_count >= :minMatches
-			""";
-
-	private static final String SUBMITTED_FROM = """
-			FROM candidate_artworks artwork
-			LEFT JOIN artwork_ratings rating ON rating.artwork_id = artwork.artwork_id
-			WHERE artwork.creator_id = :creatorId
-			  AND artwork.status = 'ACTIVE'
-			  AND artwork.deleted = false
-			  AND artwork.primary_style_id IS NOT NULL
 			""";
 
 	private final JdbcClient jdbc;
@@ -152,47 +147,35 @@ public class ArtworkRatingQueries {
 		return new RatedPage(ids, nextCursor, hasNext, total);
 	}
 
-	/** 창작자의 공개 출품작(숨김 포함). 최근 것이 위다 */
-	public SubmittedPage submitted(long creatorId, Long styleId, SubmittedFilter filter, int offset, int limit) {
-		String conditions = conditions(styleId, filter);
-		long total = submittedStatement("SELECT COUNT(*) " + SUBMITTED_FROM + conditions, creatorId, styleId)
-				.query(Long.class).single();
-		List<SubmittedRow> rows = submittedStatement("""
-				SELECT artwork.artwork_id AS id,
-				       artwork.title,
-				       COALESCE(artwork.thumb_object_key, artwork.image_object_key) AS image_object_key,
-				       artwork.width AS image_width,
-				       artwork.height AS image_height,
-				       artwork.primary_style_id AS style_id,
-				       rating.rating_milli,
-				       COALESCE(rating.comparison_count, 0) AS match_count,
-				       artwork.hidden,
-				       artwork.created_at
-				""" + SUBMITTED_FROM + conditions + """
-				ORDER BY artwork.created_at DESC, artwork.artwork_id DESC
-				LIMIT :limit OFFSET :offset
-				""", creatorId, styleId)
-				.param("limit", limit)
-				.param("offset", offset)
+	/**
+	 * 번호별 Rating·경기 수·화풍 안 순위(MSA 4단계 🔴 수정). 창작자의 내 작품 목록은 Artwork 가 자기 표로 만들고(제목·숨김·
+	 * 화풍이 곧바로 보여야 한다) 숫자만 여기서 붙인다. 경기를 한 번도 치르지 않은 작품은 결과에 없다.
+	 *
+	 * @param rankIds 화풍 안 순위까지 계산할 번호(보통 화면에 나갈 한 페이지). 순위는 번호마다 질의가 하나라 목록 전체에
+	 *                걸지 않는다
+	 */
+	public Map<Long, Standing> standings(Collection<Long> artworkIds, Collection<Long> rankIds) {
+		Map<Long, Standing> standings = new LinkedHashMap<>();
+		if (artworkIds.isEmpty()) {
+			return standings;
+		}
+		Set<Long> ranked = new HashSet<>(rankIds);
+		jdbc.sql("SELECT artwork_id, rating_milli, comparison_count FROM artwork_ratings WHERE artwork_id IN (:ids)")
+				.param("ids", artworkIds)
 				.query((rs, rowNum) -> {
-					long artworkId = rs.getLong("id");
-					long matchCount = rs.getLong("match_count");
-					long ratingMilli = rs.getObject("rating_milli") == null ? 0L : rs.getLong("rating_milli");
-					return new SubmittedRow(
+					long artworkId = rs.getLong("artwork_id");
+					long matchCount = rs.getLong("comparison_count");
+					standings.put(artworkId, new Standing(
 							artworkId,
-							rs.getString("title"),
-							rs.getString("image_object_key"),
-							rs.getInt("image_width"),
-							rs.getInt("image_height"),
-							rs.getLong("style_id"),
-							RatingDisclosure.publicPoints(ratingMilli, matchCount),
+							RatingDisclosure.publicPoints(rs.getLong("rating_milli"), matchCount),
 							matchCount,
-							styleRank(artworkId, matchCount),
-							rs.getBoolean("hidden"),
-							rs.getObject("created_at", OffsetDateTime.class));
+							ranked.contains(artworkId) ? styleRank(artworkId, matchCount) : null,
+							RatingDisclosure.rankEligible(matchCount),
+							matchCount < RatingDisclosure.VISIBLE_FROM));
+					return artworkId;
 				})
 				.list();
-		return new SubmittedPage(rows, total);
+		return standings;
 	}
 
 	private Integer styleRank(long artworkId, long matchCount) {
@@ -244,27 +227,6 @@ public class ArtworkRatingQueries {
 		return statement;
 	}
 
-	private static String conditions(Long styleId, SubmittedFilter filter) {
-		StringBuilder sql = new StringBuilder();
-		if (styleId != null) {
-			sql.append(" AND artwork.primary_style_id = :styleId\n");
-		}
-		switch (filter) {
-			case ALL -> { }
-			case RANKED -> sql.append(" AND artwork.hidden = false AND rating.comparison_count >= ")
-					.append(RatingDisclosure.RANK_ELIGIBLE_FROM).append('\n');
-			case MEASURING -> sql.append(" AND COALESCE(rating.comparison_count, 0) < ")
-					.append(RatingDisclosure.VISIBLE_FROM).append('\n');
-			case HIDDEN -> sql.append(" AND artwork.hidden = true\n");
-		}
-		return sql.toString();
-	}
-
-	private JdbcClient.StatementSpec submittedStatement(String sql, long creatorId, Long styleId) {
-		JdbcClient.StatementSpec statement = jdbc.sql(sql).param("creatorId", creatorId);
-		return styleId == null ? statement : statement.param("styleId", styleId);
-	}
-
 	private record RatedRow(long artworkId, long ratingMilli) {
 	}
 
@@ -280,17 +242,13 @@ public class ArtworkRatingQueries {
 	public record RatedPage(List<Long> artworkIds, String nextCursor, boolean hasNext, long total) {
 	}
 
-	public enum SubmittedFilter {
-		ALL,
-		RANKED,
-		MEASURING,
-		HIDDEN
-	}
-
-	public record SubmittedRow(long artworkId, String title, String imageObjectKey, int width, int height, long styleId,
-			Integer rating, long matchCount, Integer styleRank, boolean hidden, OffsetDateTime createdAt) {
-	}
-
-	public record SubmittedPage(List<SubmittedRow> rows, long total) {
+	/**
+	 * @param rating      경기 10회 미만이면 null
+	 * @param styleRank   순위를 묻지 않았거나 경기 20회 미만이면 null
+	 * @param rankEligible 순위·「순위권」 필터에 들어갈 경기 수인가
+	 * @param measuring   아직 점수를 공개하지 않는 경기 수인가(「측정 중」 필터)
+	 */
+	public record Standing(long artworkId, Integer rating, long matchCount, Integer styleRank,
+			boolean rankEligible, boolean measuring) {
 	}
 }

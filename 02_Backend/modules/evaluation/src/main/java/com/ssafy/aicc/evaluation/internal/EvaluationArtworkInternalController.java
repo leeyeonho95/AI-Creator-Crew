@@ -9,6 +9,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,11 +21,10 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries;
 import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.RatedPage;
 import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.RatingSummary;
-import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.SubmittedFilter;
-import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.SubmittedPage;
+import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.Standing;
 
 /**
- * artwork-service 가 작품 화면에 붙이는 Evaluation 값(Rating 요약·Rating 순 페이지·창작자 출품작 목록) — 결정 #18 의
+ * artwork-service 가 작품 화면에 붙이는 Evaluation 값(Rating 요약·Rating 순 페이지·번호별 Rating·경기 수) — 결정 #18 의
  * 계약. 3b 에는 app 이 답했고, 4단계부터 이 모듈이 답한다(app·evaluation-service 모두). 응답 JSON 모양은 그대로다.
  *
  * <p>키는 여기서 본다(필터·원본 URI 접두사로 막지 않는다). 키가 비면 모든 요청을 거절하되 기동은 막지 않는다.
@@ -35,6 +36,9 @@ class EvaluationArtworkInternalController {
 
 	/** 한 페이지 상한. 갤러리·내 작품 화면이 쓰는 크기보다 넉넉하다 */
 	static final int MAX_LIMIT = 100;
+
+	/** 번호별 조회 한 번 상한. 부른 쪽이 나눠 보낸다 */
+	static final int MAX_STANDINGS = 500;
 
 	private final ArtworkRatingQueries ratings;
 	private final byte[] expectedKey;
@@ -74,21 +78,27 @@ class EvaluationArtworkInternalController {
 		return ApiResponse.of(ratings.rankEligible(styleTagId, hashtags == null ? List.of() : hashtags, cursor, limit));
 	}
 
-	@GetMapping("/internal/v1/evaluation/creators/{creatorId}/submitted-artworks")
-	ApiResponse<SubmittedPage> submitted(
-			@PathVariable("creatorId") long creatorId,
+	/**
+	 * 번호별 Rating·경기 수·화풍 안 순위. 내 작품 목록(Artwork)이 자기 표로 만든 목록에 숫자를 붙인다. 경기를 치르지 않은
+	 * 작품은 {@code items} 에 없다.
+	 */
+	@PostMapping("/internal/v1/evaluation/artworks/standings:batch-get")
+	ApiResponse<StandingList> standings(
 			@RequestHeader(value = "X-Internal-Api-Key", required = false) String key,
-			@RequestParam(name = "styleId", required = false) Long styleId,
-			@RequestParam(name = "filter") SubmittedFilter filter,
-			@RequestParam(name = "offset") int offset,
-			@RequestParam(name = "limit") int limit
+			@RequestBody(required = false) StandingsRequest request
 	) {
 		requireKey(key);
-		requireLimit(limit);
-		if (offset < 0) {
-			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "offset must not be negative");
+		if (request == null || request.artworkIds() == null || request.artworkIds().size() > MAX_STANDINGS
+				|| request.artworkIds().stream().anyMatch(id -> id == null || id <= 0)) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "artworkIds must be 1.." + MAX_STANDINGS + " ids");
 		}
-		return ApiResponse.of(ratings.submitted(creatorId, styleId, filter, offset, limit));
+		List<Long> rankIds = request.rankIds() == null ? List.of()
+				: request.rankIds().stream().filter(id -> id != null && request.artworkIds().contains(id)).toList();
+		if (rankIds.size() > MAX_LIMIT) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "rankIds must not exceed " + MAX_LIMIT);
+		}
+		return ApiResponse.of(new StandingList(
+				List.copyOf(ratings.standings(new java.util.LinkedHashSet<>(request.artworkIds()), rankIds).values())));
 	}
 
 	private void requireKey(String key) {
@@ -102,6 +112,12 @@ class EvaluationArtworkInternalController {
 		if (limit < 1 || limit > MAX_LIMIT) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "limit must be 1.." + MAX_LIMIT);
 		}
+	}
+
+	record StandingsRequest(List<Long> artworkIds, List<Long> rankIds) {
+	}
+
+	record StandingList(List<Standing> items) {
 	}
 
 	/** @param hasAnyMatch 대표 스타일 변경 금지(D19) 판정용. summary 가 있어도 경기 0회면 false */

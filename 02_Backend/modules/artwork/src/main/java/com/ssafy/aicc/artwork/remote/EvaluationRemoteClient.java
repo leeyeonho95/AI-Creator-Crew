@@ -10,13 +10,15 @@ import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup.RatedPage;
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup.RatingSummary;
-import com.ssafy.aicc.artwork.service.MyArtworkQuery;
+import com.ssafy.aicc.artwork.service.ArtworkRatingLookup.Standing;
 
 /**
  * Evaluation 내부 API 클라이언트(MSA 3b). 전환기에는 app 이, 4단계부터는 evaluation-service 가 답한다.
  * 실패는 {@code RestClientException}·{@code JacksonException} 그대로 올려 부른 쪽 어댑터가 화면별로 판단한다.
  */
 class EvaluationRemoteClient {
+
+	static final int STANDINGS_BATCH = 500;
 
 	private final RestClient client;
 	/** 열람권은 app(구매 확인과 함께)이 답한다. 4단계부터 Rating 과 주소가 다를 수 있다 */
@@ -55,18 +57,27 @@ class EvaluationRemoteClient {
 		return objectMapper.treeToValue(data, RatedPage.class);
 	}
 
-	MyArtworkQuery.Page submitted(long creatorId, Long styleId, MyArtworkQuery.Filter filter, int offset, int limit) {
-		JsonNode data = get(builder -> {
-			UriBuilder uri = builder.path("/internal/v1/evaluation/creators/{creatorId}/submitted-artworks")
-					.queryParam("filter", filter.name())
-					.queryParam("offset", offset)
-					.queryParam("limit", limit);
-			if (styleId != null) {
-				uri.queryParam("styleId", styleId);
+	/** 한 번에 {@value #STANDINGS_BATCH} 개씩 나눠 묻는다(Evaluation 내부 API 상한) */
+	java.util.Map<Long, Standing> standings(java.util.Collection<Long> artworkIds, java.util.Collection<Long> rankIds) {
+		java.util.Map<Long, Standing> standings = new java.util.LinkedHashMap<>();
+		List<Long> ids = List.copyOf(artworkIds);
+		for (int from = 0; from < ids.size(); from += STANDINGS_BATCH) {
+			List<Long> batch = ids.subList(from, Math.min(ids.size(), from + STANDINGS_BATCH));
+			List<Long> rank = rankIds.stream().filter(batch::contains).toList();
+			JsonNode body = client.post()
+					.uri("/internal/v1/evaluation/artworks/standings:batch-get")
+					.body(java.util.Map.of("artworkIds", batch, "rankIds", rank))
+					.retrieve()
+					.body(JsonNode.class);
+			JsonNode items = body == null ? null : body.path("data").get("items");
+			if (items == null || !items.isArray()) {
+				throw new IllegalStateException("evaluation internal API returned no standings");
 			}
-			return uri.build(creatorId);
-		});
-		return objectMapper.treeToValue(data, MyArtworkQuery.Page.class);
+			for (JsonNode item : items) {
+				standings.put(item.path("artworkId").asLong(), objectMapper.treeToValue(item, Standing.class));
+			}
+		}
+		return standings;
 	}
 
 	boolean unlocked(long viewerId, long artworkId) {

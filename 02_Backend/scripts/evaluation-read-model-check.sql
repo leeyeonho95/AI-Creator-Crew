@@ -15,10 +15,12 @@ SELECT '공개(또는 공개됐던) 작품인데 후보 읽기 모델에 없음'
   FROM source s
  WHERE NOT EXISTS (SELECT 1 FROM evaluation.candidate_artworks c WHERE c.artwork_id = s.id)
 UNION ALL
-SELECT '상태·숨김·대표 화풍·제목·창작자가 다름', count(*)
+-- 비공개에서 비공개로의 변화(철회된 작품의 제목 변경 등)는 이벤트가 나가지 않는다(V37). 어느 한쪽이 공개일 때만 본다
+SELECT '상태·숨김·대표 화풍·제목·창작자가 다름(공개 작품)', count(*)
   FROM source s
   JOIN evaluation.candidate_artworks c ON c.artwork_id = s.id
- WHERE (c.status, c.hidden, c.primary_style_id, c.title, c.creator_id)
+ WHERE (s.status = 'ACTIVE' OR c.status = 'ACTIVE')
+   AND (c.status, c.hidden, c.primary_style_id, c.title, c.creator_id)
        IS DISTINCT FROM (s.status, s.hidden, s.primary_style_id, s.title, s.creator_id)
 UNION ALL
 SELECT '읽기 모델에는 살아 있는데 원본에서 지워진 작품', count(*)

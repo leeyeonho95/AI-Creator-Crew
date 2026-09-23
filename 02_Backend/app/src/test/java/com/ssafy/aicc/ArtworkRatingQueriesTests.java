@@ -14,13 +14,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import com.ssafy.aicc.artwork.service.MyArtworkService;
+import com.ssafy.aicc.artwork.web.dto.MyArtworkListResponse;
+import com.ssafy.aicc.artwork.web.dto.MyArtworkResponse;
 import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries;
-import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.SubmittedFilter;
-import com.ssafy.aicc.evaluation.readmodel.ArtworkRatingQueries.SubmittedRow;
 
 /**
  * 작품 화면에 붙는 Evaluation 값(Rating 요약·Rating 순 페이지·내 출품작)을 읽기 모델로 계산해도 규칙이 그대로인가
  * (MSA 4단계). 3b 까지는 artwork 표를 JOIN 하던 쿼리였다. 기대값은 공개 규칙(RTG-02·04)에서 직접 적는다.
+ *
+ * <p>내 출품작은 Artwork 가 자기 표로 목록을 만들고 Evaluation 에 번호별 숫자만 묻는다(4단계 🔴 수정) — 숨김·제목을
+ * 바꾼 직후 목록이 곧바로 따라와야 한다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -31,6 +35,9 @@ class ArtworkRatingQueriesTests {
 
 	@Autowired
 	private ArtworkRatingQueries queries;
+
+	@Autowired
+	private MyArtworkService myArtworks;
 
 	private long creatorId;
 	private long styleId;
@@ -104,26 +111,58 @@ class ArtworkRatingQueriesTests {
 		assertThat(queries.rankEligible(null, List.of(code, code + "-없음"), null, 100).artworkIds()).isEmpty();
 	}
 
-	/** 내 출품작: 필터별 집합과 최신순 */
+	/** 내 출품작: 필터별 집합과 최신순, 숫자는 번호별로 붙는다 */
 	@Test
 	void listsSubmittedWorksPerFilter() {
-		assertThat(ids(SubmittedFilter.ALL, null))
-				.containsExactly(otherStyle, hiddenRanked, measuring, rankedLower, ranked);
-		assertThat(ids(SubmittedFilter.RANKED, null)).containsExactly(otherStyle, rankedLower, ranked);
-		assertThat(ids(SubmittedFilter.MEASURING, null)).containsExactly(measuring);
-		assertThat(ids(SubmittedFilter.HIDDEN, null)).containsExactly(hiddenRanked);
-		assertThat(ids(SubmittedFilter.ALL, otherStyleId)).containsExactly(otherStyle);
+		assertThat(ids("all", null)).containsExactly(otherStyle, hiddenRanked, measuring, rankedLower, ranked);
+		assertThat(ids("ranked", null)).containsExactly(otherStyle, rankedLower, ranked);
+		assertThat(ids("measuring", null)).containsExactly(measuring);
+		assertThat(ids("hidden", null)).containsExactly(hiddenRanked);
+		assertThat(ids("all", otherStyleId)).containsExactly(otherStyle);
 
-		SubmittedRow first = queries.submitted(creatorId, null, SubmittedFilter.ALL, 0, 10).rows().stream()
-				.filter(row -> row.artworkId() == ranked).findFirst().orElseThrow();
+		MyArtworkResponse first = list("all", null, 1, 10).items().stream()
+				.filter(item -> item.workId().equals(Long.toString(ranked))).findFirst().orElseThrow();
 		assertThat(first.rating()).isEqualTo(1600);
+		assertThat(first.matchCount()).isEqualTo(25);
 		assertThat(first.styleRank()).isEqualTo(aboveInStyle(1_600_000) + 1);
-		assertThat(queries.submitted(creatorId, null, SubmittedFilter.ALL, 1, 2).total()).isEqualTo(5);
-		assertThat(queries.submitted(creatorId, null, SubmittedFilter.ALL, 1, 2).rows()).hasSize(2);
+		MyArtworkResponse unrated = list("all", null, 1, 10).items().stream()
+				.filter(item -> item.workId().equals(Long.toString(measuring))).findFirst().orElseThrow();
+		assertThat(unrated.rating()).isNull();
+		assertThat(unrated.styleRank()).isNull();
+		assertThat(list("all", null, 2, 2).total()).isEqualTo(5);
+		assertThat(list("all", null, 2, 2).items()).extracting(MyArtworkResponse::workId)
+				.containsExactly(Long.toString(measuring), Long.toString(rankedLower));
 	}
 
-	private List<Long> ids(SubmittedFilter filter, Long style) {
-		return queries.submitted(creatorId, style, filter, 0, 50).rows().stream().map(SubmittedRow::artworkId).toList();
+	/**
+	 * 숨김·제목을 바꾸면 목록이 곧바로 따라온다. Evaluation 읽기 모델(relay 로 비동기 반영)을 거치지 않는다 — 읽기 모델을
+	 * 옛 값으로 남겨 두고 확인한다.
+	 */
+	@Test
+	void reflectsHidingAndRenamingImmediately() {
+		jdbc.sql("ALTER TABLE artworks DISABLE TRIGGER USER").update();
+		try {
+			jdbc.sql("UPDATE artworks SET hidden = true, hidden_at = now(), title = '바뀐 제목' WHERE id = :id").param("id", ranked).update();
+		} finally {
+			jdbc.sql("ALTER TABLE artworks ENABLE TRIGGER USER").update();
+		}
+		assertThat(jdbc.sql("SELECT hidden FROM evaluation.candidate_artworks WHERE artwork_id = :id")
+				.param("id", ranked).query(Boolean.class).single()).isFalse();
+
+		assertThat(ids("hidden", null)).containsExactly(hiddenRanked, ranked);
+		assertThat(ids("ranked", null)).containsExactly(otherStyle, rankedLower);
+		MyArtworkResponse renamed = list("all", null, 1, 10).items().stream()
+				.filter(item -> item.workId().equals(Long.toString(ranked))).findFirst().orElseThrow();
+		assertThat(renamed.isHidden()).isTrue();
+		assertThat(renamed.title()).isEqualTo("바뀐 제목");
+	}
+
+	private MyArtworkListResponse list(String filter, Long style, int page, int size) {
+		return myArtworks.getWorks(creatorId, "submitted", page, size, filter, style);
+	}
+
+	private List<Long> ids(String filter, Long style) {
+		return list(filter, style, 1, 50).items().stream().map(item -> Long.parseLong(item.workId())).toList();
 	}
 
 	/** 다른 테스트가 남긴 작품이 있어도 기대값이 맞게, 같은 화풍의 공개 20경기 이상 중 더 높은 작품을 센다 */

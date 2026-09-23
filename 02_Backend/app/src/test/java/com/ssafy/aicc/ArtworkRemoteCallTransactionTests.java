@@ -29,7 +29,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup;
-import com.ssafy.aicc.artwork.service.MyArtworkQuery;
 
 /**
  * 작품 상세·Rating 순 목록·내 출품작이 Rating·출품작 포트를 부르는 동안 DB 트랜잭션을 열고 있지 않다(3b 마일스톤 🔴).
@@ -51,9 +50,6 @@ class ArtworkRemoteCallTransactionTests {
 	@MockitoBean
 	private ArtworkRatingLookup ratings;
 
-	@MockitoBean
-	private MyArtworkQuery myArtworks;
-
 	private long creatorId;
 	private long artworkId;
 
@@ -68,9 +64,9 @@ class ArtworkRemoteCallTransactionTests {
 			TRANSACTION_OPEN.add(TransactionSynchronizationManager.isActualTransactionActive());
 			return new ArtworkRatingLookup.RatedPage(List.of(), null, false, 0);
 		});
-		when(myArtworks.findSubmitted(anyLong(), any(), any(), anyInt(), anyInt())).thenAnswer(call -> {
+		when(ratings.findStandings(any(), any())).thenAnswer(call -> {
 			TRANSACTION_OPEN.add(TransactionSynchronizationManager.isActualTransactionActive());
-			return new MyArtworkQuery.Page(List.of(), 0);
+			return java.util.Map.of();
 		});
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
 		creatorId = jdbc.sql("INSERT INTO users (nickname) VALUES (:n) RETURNING id").param("n", "tx" + suffix)

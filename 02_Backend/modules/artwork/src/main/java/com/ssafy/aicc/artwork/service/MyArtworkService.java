@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -45,6 +46,7 @@ public class MyArtworkService {
 	private static final int MAX_SIZE = 50;
 
 	private final MyArtworkQuery myArtworkQuery;
+	private final ArtworkRatingLookup ratingLookup;
 	private final ArtworkImageUrlResolver imageUrlResolver;
 	private final ArtworkRepository artworkRepository;
 	private final ArtworkTagRepository artworkTagRepository;
@@ -54,6 +56,7 @@ public class MyArtworkService {
 
 	public MyArtworkService(
 			MyArtworkQuery myArtworkQuery,
+			ArtworkRatingLookup ratingLookup,
 			ArtworkImageUrlResolver imageUrlResolver,
 			ArtworkRepository artworkRepository,
 			ArtworkTagRepository artworkTagRepository,
@@ -62,6 +65,7 @@ public class MyArtworkService {
 			Clock clock
 	) {
 		this.myArtworkQuery = myArtworkQuery;
+		this.ratingLookup = ratingLookup;
 		this.imageUrlResolver = imageUrlResolver;
 		this.artworkRepository = artworkRepository;
 		this.artworkTagRepository = artworkTagRepository;
@@ -113,31 +117,53 @@ public class MyArtworkService {
 					"filter는 all, ranked, measuring, review, hidden만 지원합니다.");
 		};
 
-		MyArtworkQuery.Page first = myArtworkQuery.findSubmitted(
-				creatorId, styleId, queryFilter, Math.multiplyExact(requestedPage - 1, pageSize), pageSize);
-		int lastPage = Math.max(DEFAULT_PAGE, (int) Math.ceil((double) first.total() / pageSize));
-		int actualPage = Math.min(requestedPage, lastPage);
-		MyArtworkQuery.Page result = actualPage == requestedPage
-				? first
-				: myArtworkQuery.findSubmitted(
-						creatorId, styleId, queryFilter, Math.multiplyExact(actualPage - 1, pageSize), pageSize);
-
-		List<MyArtworkResponse> items = result.rows().stream()
-				.map(row -> new MyArtworkResponse(
-						String.valueOf(row.artworkId()),
-						row.title(),
-						imageUrlResolver.resolve(row.imageObjectKey()),
-						row.width(),
-						row.height(),
-						String.valueOf(row.styleId()),
-						"approved",
-						row.rating(),
-						Math.toIntExact(row.matchCount()),
-						row.styleRank(),
-						row.hidden(),
-						row.createdAt()))
+		// 목록·제목·숨김·화풍은 Artwork 표에서 곧바로 읽고, 숫자만 Evaluation 에 번호로 묻는다(MSA 4단계 🔴 수정)
+		List<MyArtworkQuery.Row> rows = myArtworkQuery.findSubmitted(creatorId, styleId);
+		Map<Long, ArtworkRatingLookup.Standing> counts = queryFilter == MyArtworkQuery.Filter.RANKED
+				|| queryFilter == MyArtworkQuery.Filter.MEASURING
+				? ratingLookup.findStandings(rows.stream().map(MyArtworkQuery.Row::artworkId).toList(), List.of())
+				: Map.of();
+		List<MyArtworkQuery.Row> filtered = rows.stream()
+				.filter(row -> switch (queryFilter) {
+					case ALL -> true;
+					case RANKED -> !row.hidden() && standing(counts, row).rankEligible();
+					case MEASURING -> standing(counts, row).measuring();
+					case HIDDEN -> row.hidden();
+				})
 				.toList();
-		return new MyArtworkListResponse(items, result.total(), actualPage, pageSize);
+		long total = filtered.size();
+		int lastPage = Math.max(DEFAULT_PAGE, (int) Math.ceil((double) total / pageSize));
+		int actualPage = Math.min(requestedPage, lastPage);
+		int from = Math.min(filtered.size(), Math.multiplyExact(actualPage - 1, pageSize));
+		List<MyArtworkQuery.Row> pageRows = filtered.subList(from, Math.min(filtered.size(), from + pageSize));
+		List<Long> pageIds = pageRows.stream().map(MyArtworkQuery.Row::artworkId).toList();
+		Map<Long, ArtworkRatingLookup.Standing> standings = pageIds.isEmpty()
+				? Map.of() : ratingLookup.findStandings(pageIds, pageIds);
+
+		List<MyArtworkResponse> items = pageRows.stream()
+				.map(row -> {
+					ArtworkRatingLookup.Standing standing = standing(standings, row);
+					return new MyArtworkResponse(
+							String.valueOf(row.artworkId()),
+							row.title(),
+							imageUrlResolver.resolve(row.imageObjectKey()),
+							row.width(),
+							row.height(),
+							String.valueOf(row.styleId()),
+							"approved",
+							standing.rating(),
+							Math.toIntExact(standing.matchCount()),
+							standing.styleRank(),
+							row.hidden(),
+							row.createdAt());
+				})
+				.toList();
+		return new MyArtworkListResponse(items, total, actualPage, pageSize);
+	}
+
+	private static ArtworkRatingLookup.Standing standing(
+			Map<Long, ArtworkRatingLookup.Standing> standings, MyArtworkQuery.Row row) {
+		return standings.getOrDefault(row.artworkId(), ArtworkRatingLookup.Standing.NONE);
 	}
 
 	/**

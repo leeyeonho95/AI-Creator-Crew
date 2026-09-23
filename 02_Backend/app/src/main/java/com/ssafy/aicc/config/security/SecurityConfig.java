@@ -78,7 +78,7 @@ public class SecurityConfig {
 					.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
 					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed", "/internal/v1/users/*/status",
 							"/internal/v1/identity-events", "/internal/v1/artworks/summaries:batch-get",
-							"/internal/v1/artworks/generated"))
+							"/internal/v1/artworks/generated", "/internal/v1/evaluation/artworks/standings:batch-get"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -117,10 +117,9 @@ public class SecurityConfig {
 						// artwork-service 가 읽어 가는 Evaluation 값·열람권(MSA 3b). 컨트롤러가 키를 본다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/evaluation/artworks/*/rating",
 								"/internal/v1/evaluation/artworks/rank-eligible",
-								"/internal/v1/evaluation/creators/*/submitted-artworks",
 								"/internal/v1/prompt-unlocks/*/buyers/*").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artworks/summaries:batch-get",
-								"/internal/v1/artworks/generated").permitAll()
+								"/internal/v1/artworks/generated", "/internal/v1/evaluation/artworks/standings:batch-get").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()

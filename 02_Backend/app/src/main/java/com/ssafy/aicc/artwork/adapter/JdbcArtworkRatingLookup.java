@@ -1,6 +1,9 @@
 package com.ssafy.aicc.artwork.adapter;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -37,5 +40,14 @@ class JdbcArtworkRatingLookup implements ArtworkRatingLookup {
 	public RatedPage findRankEligible(Long styleTagId, List<String> hashtagCodes, String cursor, int limit) {
 		ArtworkRatingQueries.RatedPage page = ratings.rankEligible(styleTagId, hashtagCodes, cursor, limit);
 		return new RatedPage(page.artworkIds(), page.nextCursor(), page.hasNext(), page.total());
+	}
+
+	@Override
+	public Map<Long, Standing> findStandings(Collection<Long> artworkIds, Collection<Long> rankIds) {
+		Map<Long, Standing> standings = new LinkedHashMap<>();
+		ratings.standings(artworkIds, rankIds).forEach((id, standing) -> standings.put(id, new Standing(
+				standing.rating(), standing.matchCount(), standing.styleRank(), standing.rankEligible(),
+				standing.measuring())));
+		return standings;
 	}
 }

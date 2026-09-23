@@ -3,6 +3,12 @@
 spring:
   application:
     name: evaluation-service
+  task:
+    scheduling:
+      pool:
+        # relay·재전송·리퍼·AI worker 가 한 스레드를 나눠 쓰면 원격을 기다리는 작업 하나가 나머지를 밀어낸다
+        # (4단계 검증: 보상 재전송의 10초 대기 동안 작품 이벤트 relay 가 멈춤). 작업마다 한 스레드가 돌 만큼 둔다
+        size: ${SCHEDULING_POOL_SIZE:4}
   web:
     locale: ko_KR
   lifecycle:

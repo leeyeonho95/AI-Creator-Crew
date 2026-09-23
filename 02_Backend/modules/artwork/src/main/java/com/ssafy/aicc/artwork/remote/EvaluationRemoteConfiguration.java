@@ -18,7 +18,6 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup;
-import com.ssafy.aicc.artwork.service.MyArtworkQuery;
 import com.ssafy.aicc.artwork.service.PromptUnlockLookup;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
@@ -130,16 +129,15 @@ public class EvaluationRemoteConfiguration {
 					throw unavailable(unavailable, objectMapper);
 				}
 			}
-		};
-	}
 
-	@Bean
-	MyArtworkQuery remoteMyArtworkQuery(EvaluationRemoteClient client, ObjectMapper objectMapper) {
-		return (creatorId, styleId, filter, offset, limit) -> {
-			try {
-				return client.submitted(creatorId, styleId, filter, offset, limit);
-			} catch (RuntimeException unavailable) {
-				throw unavailable(unavailable, objectMapper);
+			@Override
+			public java.util.Map<Long, Standing> findStandings(
+					java.util.Collection<Long> artworkIds, java.util.Collection<Long> rankIds) {
+				try {
+					return client.standings(artworkIds, rankIds);
+				} catch (RuntimeException unavailable) {
+					throw unavailable(unavailable, objectMapper);
+				}
 			}
 		};
 	}
