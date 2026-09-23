@@ -32,7 +32,8 @@ import com.ssafy.aicc.evaluation.application.StyleCatalog;
  *
  * <p><b>요청 스레드는 Artwork 를 기다리지 않는다</b>(4단계 마일스톤 🔴). 부르는 쪽(랭킹·월간·시즌)이 읽기 트랜잭션 안에서
  * 묻기 때문에, 여기서 HTTP 를 기다리면 Artwork 가 응답 없이 멈춘 동안 DB 커넥션이 모두 묶여 이미 받은 pair 의 pick 까지
- * 막혔다. 그래서 새로 받기는 전용 스레드 하나가 하고(동시에 하나만), 요청은 들고 있는 목록을 곧바로 쓴다. 실패하면
+ * 막혔다. 그래서 새로 받기는 전용 스레드 하나가 주기마다(그리고 만료된 목록을 요청이 만났을 때) 하고(동시에 하나만),
+ * 요청은 들고 있는 목록을 곧바로 쓴다. 실패하면
  * {@link #RETRY_AFTER_FAILURE} 동안 다시 부르지 않는다. 기동할 때 한 번 받아 두고(최대 read-timeout), 그때 못 받았으면
  * 받을 때까지 503 이다(Artwork 가 멈춘 채 재시작한 경우).
  */
@@ -50,7 +51,7 @@ public class RemoteStyleCatalog implements StyleCatalog {
 	private final RestClient client;
 	private final Duration refresh;
 	private final Clock clock;
-	private final java.util.concurrent.ExecutorService refresher = java.util.concurrent.Executors.newSingleThreadExecutor(
+	private final java.util.concurrent.ScheduledExecutorService refresher = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
 			runnable -> {
 				Thread thread = new Thread(runnable, "style-catalog-refresh");
 				thread.setDaemon(true);
@@ -98,6 +99,9 @@ public class RemoteStyleCatalog implements StyleCatalog {
 	/** 기동할 때 한 번 받아 둔다. 요청이 오기 전에 목록이 있게 */
 	@org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
 	void warmUp() {
+		// 요청이 없어도 주기마다 새로 받는다. Artwork 가 늦게 떠서 기동 때 못 받았어도 첫 요청 전에 채워진다(5·6단계 마일스톤 🟡)
+		refresher.scheduleWithFixedDelay(this::refreshSoon, refresh.toMillis(), refresh.toMillis(),
+				java.util.concurrent.TimeUnit.MILLISECONDS);
 		java.util.concurrent.Future<?> first = refreshSoon();
 		if (first == null) {
 			return;
