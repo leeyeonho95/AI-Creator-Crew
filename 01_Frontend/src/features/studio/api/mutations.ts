@@ -17,10 +17,18 @@ import {
 import { meQueryKey } from '@/features/account/model/session'
 
 /** 오늘 만든 것. 생성이 끝날 때마다 새로고침한다 */
-export function useCreations() {
+/**
+ * 오늘 만든 그림들.
+ *
+ * @param enabled 끄면 안 부른다. 등록 확인 화면이 **파일로 온 길**에서는 이 목록이
+ *   필요 없어서 끈다 — 키가 같으므로 캐시는 갈리지 않고, 앞 화면이 이미 받아 뒀으면
+ *   켜는 순간 그 값을 그대로 쓴다.
+ */
+export function useCreations(enabled = true) {
   return useQuery({
     queryKey: ['studio', 'creations'],
     queryFn: () => request('/studio/creations', StudioCreationListSchema),
+    enabled,
   })
 }
 

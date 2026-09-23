@@ -420,6 +420,62 @@ describe('SC-14 분류 확인', () => {
     expect(screen.getByLabelText('모델')).toHaveValue('sdxl-base')
   })
 
+  /* **분석이 끝나기 전에 등록 화면에 온 경우.**
+   *
+   * 생성된 작품은 `ANALYSIS_PENDING` 으로 만들어지고 분석이 끝나야 `ACTIVE` 가 된다.
+   * 그 사이 `GET /api/works/{id}` 는 **404** 다. 그런데 화면은 그림이 나오자마자
+   * 「올리기」를 눌러 여기로 온다 — 2026-09-23 실측으로 그 틈이 26초였다.
+   *
+   * 전에는 그동안 그림 자리가 비고 모델·프롬프트도 빈 채로 떴다. 보관함 줄에 같은
+   * 값이 다 있으므로 그걸로 그린다. */
+  it('분석이 안 끝나 상세가 404 여도 그림과 프롬프트가 나온다', async () => {
+    server.use(
+      http.get(`${API_BASE}/works/2001`, () =>
+        HttpResponse.json({ code: 'RESOURCE_NOT_FOUND', message: '' }, { status: 404 }),
+      ),
+      http.get(`${API_BASE}/studio/creations`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              workId: '2001',
+              mediumUrl: 'https://example.test/pending.png',
+              width: 1024,
+              height: 1024,
+              prompt: 'a duck on a lake',
+              modelName: 'sdxl-lightning-4',
+              createdAt: new Date().toISOString(),
+              submitted: false,
+            },
+          ],
+        }),
+      ),
+      http.get(`${API_BASE}/studio/works/2001/classification`, () =>
+        HttpResponse.json({
+          data: {
+            // 분석 전이라 대표 화풍을 아직 모른다. 그래도 화면은 떠야 한다
+            primary: null,
+            candidates: [],
+            secondary: [],
+            tags: [],
+            safety: { verdict: 'pass', reason: null },
+            styleChangeLeft: 1,
+          },
+        }),
+      ),
+    )
+
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=2001' })
+
+    expect(await screen.findByLabelText('프롬프트', {}, { timeout: 4000 })).toHaveValue(
+      'a duck on a lake',
+    )
+    expect(screen.getByLabelText('모델')).toHaveValue('sdxl-lightning-4')
+    const shown = screen.getAllByRole('img', { hidden: true })
+    expect(shown.some((el) => el.getAttribute('src') === 'https://example.test/pending.png')).toBe(
+      true,
+    )
+  })
+
   it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
     await screen.findByText('대표 스타일', {}, { timeout: 4000 })
