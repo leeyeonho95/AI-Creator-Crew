@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import com.ssafy.aicc.identity.service.MyWalletQuery;
 
 /**
- * 토큰 내역을 네 출처에서 모은다.
+ * 토큰 내역을 여섯 출처에서 모은다.
  *
  * <p>새 표를 만들지 않는 대신 이미 남아 있는 기록을 합친다. 금액이 전부 상수이거나
  * 컬럼에 있어서 가능하다.
@@ -22,14 +22,23 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  *   <li><b>GAME</b> — 안목 게임 보상. 청구가 붙은 판이고 금액은 {@code earned_tokens} 다.
  *       난이도별 2·5·9 T 를 오프체인에서 합산한 값이라 <b>여기서 다시 계산하지 않는다</b>
  *   <li><b>STUDIO_GENERATE</b> — 생성 소비. 성공한 잡의 {@code hold_amount} 다
+ *   <li><b>MENTORING_PAY</b> — 멘토링 예치. 요청자 쪽이고 {@code mentoring_threads.price} 만큼 음수다
+ *   <li><b>MENTORING_EARN</b> — 멘토링 수입. 멘토 쪽이고 답변이 끝난 건만 센다
  * </ul>
  *
- * <p><b>{@code MENTORING_PAY}·{@code MENTORING_EARN} 이 2026-09-23 에 붙었다.</b> 「기능 자체가
- * 없어 행이 생기지 않는다」고 적혀 있었는데 그 사이에 멘토링이 생겼다. 화면에는 필터 칩이
- * 진작 있어서, 눌러도 영영 0건인 칩이 둘 떠 있었다.
+ * <p><b>멘토링 두 줄은 나중에 붙였다.</b> 전에는 「기능 자체가 없어 행이 생기지 않는다」고
+ * 적혀 있었는데 멘토링이 구현되면서 틀린 말이 됐다. 30 T 를 실제로 보내고 답변까지 받은
+ * 사람의 내역에 그 줄이 없었다(2026-09-23 피드백) — 잔액은 131 에서 101 로 줄었는데
+ * 목록은 그대로였다. {@code PROMPT_BUY}·{@code PROMPT_SELL} 도 같은 날 붙었다 — 구매가 서버를
+ * 거치지 않아 기록할 표가 없었는데, {@code prompt_unlocks}(V27)와 구매 보고 경로를
+ * 만들면서 생겼다.
  *
- * <p>{@code PROMPT_BUY}·{@code PROMPT_SELL} 도 2026-09-23 에 붙었다. 구매가 서버를 안 거쳐서
- * 기록할 표가 없었는데, {@code prompt_unlocks}(V27)와 구매 보고 경로를 만들면서 생겼다.
+ * <h2>반환된 예치</h2>
+ *
+ * <p><b>{@code DECLINED}·{@code EXPIRED} 는 아예 안 싣는다.</b> 거절되거나 72시간이 지나면
+ * 토큰이 돌아오므로, 「쓴 것 −30」만 남기면 목록 합계가 잔액과 어긋난다. 반환 줄을 따로
+ * 넣는 방법도 있지만 사유를 하나 더 만들어야 하고 화면 enum 도 같이 늘어난다 —
+ * <b>잔액과 맞는 것이 먼저다.</b> 「예치했다 돌려받은 기록」이 필요해지면 그때 넣는다.
  *
  * <h2>거래 해시</h2>
  *
@@ -42,6 +51,8 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  *       {@code reference_id} 에 {@code reward_claim_id} 를 문자열로 넣어 둔다
  *       ({@code SessionRewardPayload}·{@code DefaultGameRewardService})
  *   <li>생성 — 소각은 사용자가 직접 부르므로 {@code settle_tx_hash} 컬럼에 있다(V21)
+ *   <li>멘토링 — 예치는 {@code escrow_tx_hash}, 지급은 {@code settle_tx_hash} 다(V22).
+ *       둘 다 컬럼에 있어 조인이 필요 없다
  * </ul>
  *
  * <p>아직 안 실렸으면 {@code null} 이고, 그때는 화면이 「체인 기록 없음」이라고
@@ -57,7 +68,7 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	private static final int PAIR_REWARD = 2;
 
 	/**
-	 * 세 출처를 UNION 으로 한 줄씩 편다.
+	 * 여섯 출처를 UNION 으로 한 줄씩 편다.
 	 *
 	 * <p>{@code id} 는 출처를 접두어로 붙인다. 표가 달라 숫자 id 가 겹치기 때문이다 —
 	 * 화면이 이것을 목록 key 로 쓴다.
@@ -127,32 +138,6 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			       AND game.reward_claim_id IS NOT NULL
 			       AND game.earned_tokens > 0
 
-			    UNION ALL
-
-			    -- **멘토링 요청 — 내가 낸 것.** 예치 시점의 단가로 굳어 있다(V22 주석).
-			    -- 거절·만료는 돌려받으므로 안 적는다. 잔액과 맞추는 쪽을 택했다
-			    SELECT 'mentoring-pay-' || t.id,
-			           'MENTORING_PAY',
-			           -CAST(t.price AS bigint),
-			           t.asked_at,
-			           t.escrow_tx_hash
-			      FROM mentoring_threads t
-			     WHERE t.asker_id = :userId
-			       AND t.status <> 'DECLINED'
-			       AND t.status <> 'EXPIRED'
-
-			    UNION ALL
-
-			    -- **멘토링 답변 — 내가 받은 것.** 컨트랙트가 `release()` 로 넘길 때 확정되므로
-			    -- 답변이 올라간 것만 센다. 예치만 걸린 것은 아직 내 돈이 아니다
-			    SELECT 'mentoring-earn-' || t.id,
-			           'MENTORING_EARN',
-			           CAST(t.price AS bigint),
-			           t.answered_at,
-			           t.settle_tx_hash
-			      FROM mentoring_threads t
-			     WHERE t.mentor_id = :userId
-			       AND t.status = 'ANSWERED'
 
 			    UNION ALL
 
@@ -188,6 +173,37 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			      FROM studio_generate_jobs job
 			     WHERE job.user_id = :userId
 			       AND job.status = 'SUCCEEDED'
+
+			    UNION ALL
+
+			    -- 멘토링 예치(요청자). 돌려받은 건은 빼므로 여기 남은 것은 실제로 나간 돈이다.
+			    -- asked_at 은 NOT NULL 이다(V22).
+			    SELECT 'mentoring-pay-' || thread.id,
+			           'MENTORING_PAY',
+			           -CAST(thread.price AS bigint),
+			           thread.asked_at,
+			           thread.escrow_tx_hash
+			      FROM mentoring_threads thread
+			     WHERE thread.asker_id = :userId
+			       AND thread.status NOT IN ('DECLINED', 'EXPIRED')
+
+			    UNION ALL
+
+			    -- 멘토링 수입(멘토). **답변이 끝난 것만 센다** - 컨트랙트가 release() 로
+			    -- 실제로 넘길 때 확정되기 때문이다. 예치만 걸린 건을 수입으로 적으면
+			    -- 거절·만료됐을 때 받지도 않은 토큰이 내역에 남는다.
+			    --
+			    -- answered_at 에 COALESCE 를 건다. 상태와 시각을 함께 강제하는 제약이 없어서
+			    -- ANSWERED 인데 시각이 비어 있으면 정렬 키가 null 이 되고, 읽는 쪽이
+			    -- toInstant() 에서 터진다.
+			    SELECT 'mentoring-earn-' || thread.id,
+			           'MENTORING_EARN',
+			           CAST(thread.price AS bigint),
+			           COALESCE(thread.answered_at, thread.asked_at),
+			           thread.settle_tx_hash
+			      FROM mentoring_threads thread
+			     WHERE thread.mentor_id = :userId
+			       AND thread.status = 'ANSWERED'
 			)
 			""";
 

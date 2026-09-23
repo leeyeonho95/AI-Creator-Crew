@@ -78,6 +78,9 @@ class MyWalletApiTests {
 				.param("wallet", wallet).update();
 		jdbc.sql("DELETE FROM blockchain_requests WHERE reference_id = :wallet")
 				.param("wallet", wallet).update();
+		// 멘토링이 두 사용자를 FK 로 가리킨다. 안 지우면 아래 users 삭제가 막힌다.
+		jdbc.sql("DELETE FROM mentoring_threads WHERE asker_id IN (:a, :b) OR mentor_id IN (:a, :b)")
+				.param("a", userId).param("b", otherUserId).update();
 		jdbc.sql("DELETE FROM users WHERE id IN (:a, :b)")
 				.param("a", userId).param("b", otherUserId).update();
 	}
@@ -121,6 +124,87 @@ class MyWalletApiTests {
 				.andExpect(jsonPath("$.data.items[?(@.reason=='SIGNUP')].amount").value(Matchers.contains(40)))
 				.andExpect(jsonPath("$.data.items[?(@.reason=='VOTE_SESSION')].amount").value(Matchers.contains(10)))
 				.andExpect(jsonPath("$.data.items[?(@.reason=='STUDIO_GENERATE')].amount").value(Matchers.contains(-3)));
+	}
+
+	/*
+	 * ── 멘토링 ────────────────────────────────────────────────
+	 *
+	 * 2026-09-23 피드백. 30 T 를 실제로 보내고 답변까지 받았는데(잔액 131 → 101, 체인
+	 * 거래 정상) 내역에 그 줄이 없었다. UNION 에 출처가 넷뿐이었고 멘토링이 아예 빠져
+	 * 있었다. 화면(`LedgerReasonSchema`·`WalletPage`)은 진작 준비돼 있어서 필터 칩까지
+	 * 떠 있었는데 눌러도 영원히 0건이었다.
+	 */
+
+	/** 요청자에게는 <b>쓴 것</b>으로 남는다. 예치 영수증도 같이 간다. */
+	@Test
+	void showsTheEscrowOnTheAskersLedger() throws Exception {
+		String txHash = mentoring(userId, otherUserId, 30, "ANSWERED");
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items.length()").value(1))
+				.andExpect(jsonPath("$.data.items[0].reason").value("MENTORING_PAY"))
+				.andExpect(jsonPath("$.data.items[0].amount").value(-30))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(txHash))
+				// 쓴 것은 양수로 준다. 화면이 「쓴 것 30」으로 읽는다.
+				.andExpect(jsonPath("$.data.spent").value(30));
+	}
+
+	/** 멘토에게는 <b>받은 것</b>으로 남는다. 지급 영수증은 {@code settle_tx_hash} 다. */
+	@Test
+	void showsThePayoutOnTheMentorsLedger() throws Exception {
+		mentoring(otherUserId, userId, 30, "ANSWERED");
+		String settleHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
+		jdbc.sql("UPDATE mentoring_threads SET settle_tx_hash = :txHash WHERE mentor_id = :id")
+				.param("txHash", settleHash).param("id", userId).update();
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].reason").value("MENTORING_EARN"))
+				.andExpect(jsonPath("$.data.items[0].amount").value(30))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(settleHash))
+				.andExpect(jsonPath("$.data.earned").value(30));
+	}
+
+	/**
+	 * <b>답변 전에는 멘토의 수입이 아니다.</b>
+	 *
+	 * <p>컨트랙트가 {@code release()} 로 실제로 넘길 때 확정된다. 예치만 걸린 건을 수입으로
+	 * 적으면 거절·만료됐을 때 받지도 않은 토큰이 내역에 남는다.
+	 */
+	@Test
+	void leavesOutMentoringIncomeUntilItIsAnswered() throws Exception {
+		mentoring(otherUserId, userId, 30, "ACCEPTED");
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(jsonPath("$.data.items").isEmpty())
+				.andExpect(jsonPath("$.data.earned").value(0));
+	}
+
+	/**
+	 * <b>돌려받은 예치는 안 싣는다.</b> 이것이 이 변경에서 정한 규칙이다.
+	 *
+	 * <p>거절되거나 72시간이 지나면 토큰이 돌아온다. 「쓴 것 −30」만 남기면 목록 합계가
+	 * 잔액과 어긋난다 — 잔액과 맞는 것이 먼저다.
+	 */
+	@Test
+	void leavesOutEscrowThatCameBack() throws Exception {
+		mentoring(userId, otherUserId, 30, "DECLINED");
+		mentoring(userId, otherUserId, 20, "EXPIRED");
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(jsonPath("$.data.items").isEmpty())
+				.andExpect(jsonPath("$.data.spent").value(0));
+	}
+
+	/** 아직 답을 기다리는 건은 <b>나간 상태</b>다. 토큰이 에스크로에 잡혀 있다. */
+	@Test
+	void countsEscrowThatIsStillWaiting() throws Exception {
+		mentoring(userId, otherUserId, 30, "PENDING");
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(jsonPath("$.data.items[0].reason").value("MENTORING_PAY"))
+				.andExpect(jsonPath("$.data.spent").value(30));
 	}
 
 	/** 확정되지 않은 보상은 넣지 않는다. 받지도 않은 토큰이 내역에 뜨면 안 된다. */
@@ -320,6 +404,34 @@ class MyWalletApiTests {
 	 * <p>순서는 {@link #signupReward()} 와 같다 — 확정에는 시도가 있어야 하고
 	 * 시도는 요청을 FK 로 가리키므로 한 번에 넣을 수 없다.
 	 */
+	/**
+	 * 멘토링 한 건. 예치 영수증을 돌려준다.
+	 *
+	 * <p>{@code ck_mentoring_answer_paired} 가 {@code answer_text} 와 {@code answered_at} 의
+	 * 짝을 강제한다 — 한쪽만 채우면 INSERT 가 튕긴다. {@code ck_mentoring_not_self} 도 있어
+	 * 요청자와 멘토가 달라야 한다.
+	 */
+	private String mentoring(long askerId, long mentorId, int price, String status) {
+		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
+		boolean answered = "ANSWERED".equals(status);
+		jdbc.sql("INSERT INTO mentoring_threads (asker_id, mentor_id, style_tag_id, question,"
+						+ " price, status, expires_at, answer_text, answered_at, escrow_tx_hash)"
+						+ " VALUES (:asker, :mentor,"
+						+ " (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1),"
+						+ " '어떻게 고치면 좋을까요', :price, CAST(:status AS varchar),"
+						+ " CURRENT_TIMESTAMP + INTERVAL '72 hours',"
+						+ " CASE WHEN :answered THEN '이렇게 해보세요' ELSE NULL END,"
+						+ " CASE WHEN :answered THEN CURRENT_TIMESTAMP ELSE NULL END, :txHash)")
+				.param("asker", askerId)
+				.param("mentor", mentorId)
+				.param("price", price)
+				.param("status", status)
+				.param("answered", answered)
+				.param("txHash", txHash)
+				.update();
+		return txHash;
+	}
+
 	private String confirmedRewardRequest(String requestType, String referenceId) {
 		long id = jdbc.sql("INSERT INTO blockchain_requests (request_id, request_type, reference_type,"
 						+ " reference_id, canonical_payload, payload_hash, status) VALUES (:rid,"

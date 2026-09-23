@@ -168,9 +168,14 @@ export default function UploadReviewPage() {
     setTagDraft('')
   }
 
-  /** 파일 경로에서 서버가 `@NotBlank` 로 막는 것들. 보내기 전에 여기서 센다 */
+  /* 보내기 전에 비어 있는 칸을 센다.
+   *
+   * 파일 경로는 서버가 `@NotBlank` 로 막는 것들이고, 스튜디오 경로는 **제목만** 센다 —
+   * 모델·프롬프트는 서버에 이미 있어서 비워 보내도 생성 때 값이 남지만, 제목을 비우면
+   * 프롬프트가 그대로 갤러리 라벨이 된다. 서버는 여전히 관대하다(빈 제목이면 안 덮는다).
+   * 여기서 한 번 더 묻는 것은 **그 결과가 사용자 눈에 띄는 자리에 걸리기 때문**이다. */
   const missing = fromStudio
-    ? []
+    ? [title.trim() ? null : '제목'].filter((x): x is string => x !== null)
     : [
         title.trim() ? null : '제목',
         promptValue.trim() ? null : '프롬프트',
@@ -188,9 +193,11 @@ export default function UploadReviewPage() {
        `failed` 로 이미 보여주는데, 그쪽은 거절된 프라미스를 하나 더 만들어서
        아무도 안 받는다(Unhandled Rejection). 올라간 뒤 할 일은 옵션으로 준다 */
     if (fromStudio && workId) {
+      if (missing.length > 0) return
       submitStudio.mutate(
         {
           workId,
+          title: title.trim() || null,
           ...(styleId ? { styleId } : {}),
           tags: list,
           description: desc.trim() || null,
@@ -256,22 +263,28 @@ export default function UploadReviewPage() {
           </div>
 
           <div className="space-y-5">
-            {!fromStudio && (
-              <Field label="제목">
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))}
-                  maxLength={TITLE_MAX}
-                  placeholder="이 작품을 뭐라고 부를까요"
-                  aria-label="제목"
-                  className="w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
-                />
-                {/* 설명·프롬프트 칸과 같은 자리에 같은 모양으로 센다 */}
-                <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
-                  {title.length} / {TITLE_MAX}
-                </p>
-              </Field>
-            )}
+            {/* **두 경로 모두 제목을 받는다.**
+
+                전에는 `!fromStudio` 로 스튜디오 경로에서 이 칸을 통째로 숨겼다. 그래서
+                생성한 작품의 제목이 **생성 프롬프트 그대로**였다 — 갤러리 카드에
+                "A photograph of a duck on a lake." 가 벽 라벨처럼 걸렸다.
+
+                제목은 어느 길로 들어왔든 같은 자리에 걸리는 값이다. 두 경로가 같은 것을
+                물어야 한다 */}
+            <Field label="제목">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))}
+                maxLength={TITLE_MAX}
+                placeholder="이 작품을 뭐라고 부를까요"
+                aria-label="제목"
+                className="w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
+              />
+              {/* 설명·프롬프트 칸과 같은 자리에 같은 모양으로 센다 */}
+              <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
+                {title.length} / {TITLE_MAX}
+              </p>
+            </Field>
 
             {/* **고르는 자리가 아니다.** 규칙은 물음표 안에 접어 둔다 */}
             <Field

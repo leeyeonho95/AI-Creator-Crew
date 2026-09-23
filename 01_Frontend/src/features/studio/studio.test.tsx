@@ -352,10 +352,15 @@ describe('SC-14 분류 확인', () => {
   })
 
   it('경계면 사람이 본다고 알려주되 올리는 건 막지 않는다', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1007' })
     expect(
       await screen.findByText('사람이 한 번 더 봅니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
+
+    /* 제목은 두 경로 모두 필수다. **경계 판정이 막는 것과 제목이 비어서 잠기는 것은
+       다른 일**이라, 제목을 채운 뒤에 버튼이 열리는지 본다 */
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
     expect(screen.getByRole('button', { name: '출품하기' })).toBeEnabled()
   })
 
@@ -745,6 +750,16 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
 
   /* **적은 것이 실제로 나가야 한다.** 전에는 workId 만 보내서 스타일도
      태그도 설명도 버려지고 있었다 — 화면만 있고 배선이 없었다 */
+  /** 제목이 비어 있으면 잠근다. 무엇이 비었는지도 말한다 */
+  it('스튜디오에서 올려도 제목이 없으면 출품할 수 없다', async () => {
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    expect(screen.getByLabelText('제목')).toHaveValue('')
+    expect(screen.getByRole('button', { name: '출품하기' })).toBeDisabled()
+    expect(screen.getByText(/제목을\(를\) 채우면 올릴 수 있습니다/)).toBeInTheDocument()
+  })
+
   it('출품하면 적은 것을 같이 보내고, 내 작품으로 보낸다', async () => {
     const user = userEvent.setup()
     let sent: Record<string, unknown> | null = null
@@ -772,10 +787,14 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     await user.type(promptBox, '젖은 골목')
     await user.clear(modelBox)
     await user.type(modelBox, 'SDXL 1.0')
+    /* **제목도 여기서 받는다.** 전에는 스튜디오 경로에만 이 칸이 없어서 작품 제목이
+       생성 프롬프트 그대로였다 — 갤러리 카드에 영어 프롬프트가 걸렸다 */
+    await user.type(screen.getByLabelText('제목'), '비 온 뒤')
     await user.click(screen.getByRole('button', { name: '출품하기' }))
 
     await waitFor(() => expect(sent).not.toBeNull())
     expect(sent).toMatchObject({
+      title: '비 온 뒤',
       prompt: '젖은 골목',
       model: 'SDXL 1.0',
       promptVisibility: 'public',

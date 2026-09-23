@@ -282,6 +282,8 @@ export function useSubmitNewWork() {
  *    보내든 서버가 갈라 담아야 해서 여기서는 평평하게 보낸다. */
 export interface SubmitInput {
   workId: string
+  /** 올리는 사람이 붙인 이름. 안 보내면 서버가 생성 때 값(프롬프트)을 그대로 둔다 */
+  title?: string | null
   styleId?: string
   tags?: string[]
   description?: string | null
