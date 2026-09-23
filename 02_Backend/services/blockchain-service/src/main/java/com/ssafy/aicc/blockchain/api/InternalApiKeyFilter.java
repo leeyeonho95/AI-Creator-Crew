@@ -42,7 +42,9 @@ class InternalApiKeyFilter extends OncePerRequestFilter {
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return !request.getRequestURI().startsWith("/internal/");
+		String path = request.getServletPath();
+		return "/actuator/health".equals(path) || path.startsWith("/actuator/health/")
+				|| "/actuator/info".equals(path);
 	}
 
 	@Override
@@ -51,12 +53,20 @@ class InternalApiKeyFilter extends OncePerRequestFilter {
 			HttpServletResponse response,
 			FilterChain filterChain
 	) throws ServletException, IOException {
-		String suppliedKey = request.getHeader(API_KEY_HEADER);
-		if (suppliedKey != null && MessageDigest.isEqual(
-				expectedKey, suppliedKey.getBytes(StandardCharsets.UTF_8))) {
+		if (hasValidKey(request)) {
 			filterChain.doFilter(request, response);
 			return;
 		}
+		reject(response);
+	}
+
+	boolean hasValidKey(HttpServletRequest request) {
+		String suppliedKey = request.getHeader(API_KEY_HEADER);
+		return suppliedKey != null && MessageDigest.isEqual(
+				expectedKey, suppliedKey.getBytes(StandardCharsets.UTF_8));
+	}
+
+	void reject(HttpServletResponse response) throws IOException {
 		response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 		response.setContentType("application/json");
 		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
