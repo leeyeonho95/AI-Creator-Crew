@@ -255,6 +255,15 @@ aicc:
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
   identity:
+    preferences:
+      # 내 정보 화면의 계정 칸(설정·사진·닉네임)을 쓰는 방식(결정 #32). 끄면(app 단독) Identity 모듈을 바로 부르고,
+      # 켜면(MSA 스택) identity-service 내부 API 로 보낸다 — app 이 identity.users 에 쓰지 않는다
+      remote:
+        enabled: ${IDENTITY_PREFERENCES_REMOTE_ENABLED:false}
+        base-url: ${IDENTITY_SERVICE_BASE_URL:}
+        internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+        connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+        read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:5s}
     # 지갑 연결은 늘 가입 보상 이벤트를 outbox 에 기록한다(features/identity/msa-identity-service.md §6.3 B3).
     # relay-enabled 는 한 실행 파일에서만 켠다. 전환기에는 identity-service 가 켜고 app 은 끈다.
     outbox:

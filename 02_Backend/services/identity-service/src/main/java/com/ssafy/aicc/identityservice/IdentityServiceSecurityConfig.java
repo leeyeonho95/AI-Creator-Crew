@@ -69,7 +69,8 @@ class IdentityServiceSecurityConfig {
 						.csrfTokenRepository(CsrfCookieRepositories.create(csrfProperties))
 						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
 						// 내부 API 는 쿠키 인증이 아니다. 키는 컨트롤러가 본다
-						.ignoringRequestMatchers("/internal/v1/users/*/status"))
+						.ignoringRequestMatchers("/internal/v1/users/*/status", "/internal/v1/users/*/preferences",
+								"/internal/v1/users/*/profile-image"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -92,6 +93,11 @@ class IdentityServiceSecurityConfig {
 						// 내부 API(§6.1). Gateway 가 /internal/** 을 막고, 키는 컨트롤러 메서드 안에서 본다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/status").permitAll()
+						// 계정 설정·사진 명령(결정 #32)
+						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/preferences").permitAll()
+						.requestMatchers(HttpMethod.PATCH, "/internal/v1/users/*/preferences").permitAll()
+						.requestMatchers(HttpMethod.PUT, "/internal/v1/users/*/profile-image").permitAll()
+						.requestMatchers("/internal/**").denyAll()
 						.anyRequest().denyAll());
 
 		return http.build();

@@ -85,6 +85,7 @@ SANCTION_INTERNAL_ENABLED=true            # evaluation-service 가 묻는 제재
 BLOCKCHAIN_REMOTE_ENABLED=true            # 체인은 blockchain-service 로
 ACCOUNT_STATUS_REMOTE_ENABLED=true        # 정지·해제를 identity-service 로 보낸다(결정 #30)
 ACCOUNT_STATUS_RELAY_ENABLED=true         # 보내기는 app 한 대에서만 켠다. 나머지 app 은 false
+IDENTITY_PREFERENCES_REMOTE_ENABLED=true  # 내 정보 화면의 설정·사진·닉네임을 identity-service 로 쓴다(결정 #32)
 IDENTITY_SERVICE_BASE_URL=http://identity-service:8081
 WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록 확정을 app 이 받는다(체인 연동 시)
 ```
@@ -116,6 +117,7 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록
 |---|---|
 | artwork·evaluation·studio → identity | `GET /internal/v1/users/{id}` |
 | app(관리자) → identity | `POST /internal/v1/users/{id}/status` |
+| app(내 정보) → identity | `GET·PATCH /internal/v1/users/{id}/preferences`, `PUT /internal/v1/users/{id}/profile-image` |
 | identity → app·artwork·evaluation | `POST /internal/v1/identity-events` |
 | artwork → evaluation | `POST /internal/v1/artwork-events`, `GET /internal/v1/evaluation/artworks/{id}/rating`, `…/rank-eligible`, `POST …/standings:batch-get` |
 | artwork → app | `GET /internal/v1/prompt-unlocks/{artworkId}/buyers/{viewerId}` |

@@ -8,7 +8,7 @@
   제공 API, Infra 인계 문서). app 을 걷어내는 나머지는 사람의 결정이 필요해 "막힘·보류" 에 적었다
 - 마지막 커밋: `git log -1`. 푸시는 3단계·4단계 ③ 까지(`5f217a3`) — 전체 테스트 뒤 4·5·6단계를 푸시한다
 - 다음 할 일: 전체 테스트 → 푸시 → 5·6단계 마일스톤(스택) → 최종 보고
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false ACCOUNT_STATUS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 BLOCKCHAIN_REMOTE_ENABLED=true` 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false ACCOUNT_STATUS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true` 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
 - 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
 - 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
 
@@ -72,6 +72,8 @@
 | 2026-09-24 | 6 ② 공용 DB 계정 물러남 제거 | `07ec13a` | 결정 #31. 서비스 기동 테스트 12건 |
 | 2026-09-24 | 6 ③ Studio 토큰 내역 제공 | `64deef9` | studio-service 기동 테스트(키 없이 401) |
 | 2026-09-24 | 6 ④ Infra 인계 문서 | `8f2be5d` | 문서 |
+| 2026-09-24 | 6단계 커밋 검증 | `652e571..f230dac` | **진행 가능.** 🟠 relay 가 경로 없음 404 를 없는 사용자로 닫음, 기록·보내기 스위치가 하나 → `113b997`. 🟡 상태 칸 지연 서술·토큰 내역 남은 원천·호스트 app 플래그(→ 정정), app 의 `identity.users` 설정 쓰기는 주인이 정해져 있어 옮길 수 있음(→ 6 ⑤) |
+| 2026-09-24 | 6 ⑤ 내 정보 계정 칸 쓰기를 Identity 로 | (이 커밋) | 결정 #32. 원격 왕복 3건(읽기·쓰기·사진 지우기, 닉네임 중복 409 전달, 키 없는 내부 호출·경로 변형 거절) + 로컬 51건 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
