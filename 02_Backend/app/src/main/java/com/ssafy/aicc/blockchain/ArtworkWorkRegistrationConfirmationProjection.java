@@ -3,6 +3,7 @@ package com.ssafy.aicc.blockchain;
 import java.math.BigInteger;
 import java.time.OffsetDateTime;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.artwork.domain.Artwork;
@@ -11,6 +12,7 @@ import com.ssafy.aicc.blockchain.application.BlockchainSubmissionStateException;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationConfirmationProjection;
 
 @Component
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class ArtworkWorkRegistrationConfirmationProjection
 		implements WorkRegistrationConfirmationProjection {
 

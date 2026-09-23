@@ -11,9 +11,9 @@
 - 가입·세션·게임 보상 POST는 기존 멱등 요청을 저장하고, 상태가 `REQUESTED`이면 listener 제출을 시도한 뒤 현재 저장 상태를 반환한다. 실제 토큰 전송을 유발할 수 있으므로 임의 데이터로 호출하지 않는다.
 - `GET /internal/v1/requests/{requestId}`는 저장된 요청과 마지막 전송 시도를 읽는다. 조회는 재전송하지 않는다.
 - `POST /internal/v1/requests/confirmed-tx-hashes:batch-get`는 토큰 내역 화면용 읽기 전용 배치 조회다. 체인에 제출하지 않는다.
-- 작품 등록 POST의 요청 저장 코드는 연결됐다. 별도 서비스의 영수증 확정은 Blockchain DB의 `work_registration_confirmation_outbox`에 같은 트랜잭션으로 기록한다. 같은 `requestId`의 재기록은 같은 작품·온체인 ID일 때만 허용한다.
+- 작품 등록 POST의 요청 저장 코드는 연결됐다. 별도 서비스의 영수증 확정은 Blockchain DB의 `work_registration_confirmation_outbox`에 같은 트랜잭션으로 기록한다. 같은 `requestId`의 재기록은 작품·온체인 ID·확정 시각이 모두 같을 때만 허용한다.
 - outbox 전달 worker는 만기된 항목을 선점하고 Artwork 내부 API에 전송한다. 성공 응답 뒤에만 `delivered_at`을 기록한다. timeout 뒤에는 같은 `eventId`를 다시 보내며, 수신부의 `artwork_registration_inbox`가 중복 반영을 막는다. 외부 HTTP를 기다리는 동안 DB 트랜잭션을 열지 않는다.
-- 전환기 수신부는 아직 `artwork-service`가 아니라 기존 `app`에 있다. 수신부에는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`와 `AICC_SERVICE_INTERNAL_KEY`가 필요하다. Blockchain Service에는 `WORK_CONFIRMATION_RELAY_ENABLED=true`와 `ARTWORK_SERVICE_BASE_URL`을 실제 수신부의 내부 주소로 설정한다. 이 경로는 Gateway의 `/internal/**` 차단을 우회하는 사설 네트워크에서만 호출한다.
+- 전환기 수신부는 아직 `artwork-service`가 아니라 기존 `app`에 있다. 수신부에는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`와 `AICC_SERVICE_INTERNAL_KEY`가 필요하다. Blockchain Service에는 `WORK_CONFIRMATION_RELAY_ENABLED=true`와 `ARTWORK_SERVICE_BASE_URL`을 실제 수신부의 내부 주소로 설정한다. 로컬 MSA Compose의 기본 대상은 호스트 18080 포트의 app이며, 이 경로는 Gateway의 `/internal/**` 차단을 우회하는 사설 네트워크에서만 호출한다.
 - `WORK_REGISTRATION_ENABLED=true`는 outbox와 전달 worker가 함께 활성화됐을 때만 허용된다. 수신부 접근성·데이터 이관을 확인하지 않고 운영에서 켜지 않는다.
 - 기존 `app`의 가입·세션·게임 보상 호출은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때 내부 HTTP를 사용한다. 이 전환기 모드에서는 `app`의 `BLOCKCHAIN_ENABLED=false`, Blockchain Service의 `BLOCKCHAIN_ENABLED=true`가 필요하며 양쪽에 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정한다. 양쪽 플래그를 한 `app`에서 동시에 켜면 기동에 실패한다.
 - 원격 모드에서 응답 timeout 뒤 자동 재전송하지 않는다. 사용자가 같은 업무 요청을 다시 호출하면 동일 `claimId`/지갑 기준의 멱등 계약으로 처리한다.

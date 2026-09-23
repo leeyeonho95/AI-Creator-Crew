@@ -3,9 +3,11 @@ package com.ssafy.aicc.blockchain;
 import java.util.List;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class WorkRegistrationReconciliationRepository {
 
 	private final JdbcClient jdbcClient;
@@ -30,23 +32,6 @@ public class WorkRegistrationReconciliationRepository {
 				        AND request.reference_id = CAST(artwork.id AS varchar)
 				  )
 				ORDER BY artwork.id
-				LIMIT :limit
-				""")
-				.param("afterArtworkId", afterArtworkId)
-				.param("limit", limit)
-				.query(Long.class)
-				.list();
-	}
-
-	public List<Long> findRemoteCandidateArtworkIds(long afterArtworkId, int limit) {
-		return jdbcClient.sql("""
-				SELECT id
-				FROM artworks
-				WHERE id > :afterArtworkId
-				  AND status = 'ACTIVE'
-				  AND hidden = false
-				  AND onchain_work_id IS NULL
-				ORDER BY id
 				LIMIT :limit
 				""")
 				.param("afterArtworkId", afterArtworkId)

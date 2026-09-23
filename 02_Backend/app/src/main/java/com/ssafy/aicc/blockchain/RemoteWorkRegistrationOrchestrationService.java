@@ -33,7 +33,7 @@ class RemoteWorkRegistrationOrchestrationService {
 		if (!transaction.isEligible(artworkId)) return Optional.empty();
 		if (blockchain.workRegistration(artworkId).isPresent()) return Optional.empty();
 		PreparedArtworkProvenance provenance = provenanceService.prepare(artworkId);
-		Optional<WorkRegistrationRequest> command = transaction.prepareRemoteRequest(provenance);
+		Optional<WorkRegistrationRequest> command = transaction.prepareRequestSnapshot(provenance);
 		// The Artwork transaction has committed before the cross-service HTTP call.
 		return command.map(blockchain::registerWork);
 	}

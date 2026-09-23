@@ -3,6 +3,7 @@ package com.ssafy.aicc.blockchain.outbox;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -41,20 +42,23 @@ public class JdbcWorkRegistrationConfirmationOutbox implements WorkRegistrationC
 		if (inserted == 1) return;
 
 		StoredConfirmation existing = jdbc.sql("""
-				SELECT artwork_id, work_id
+				SELECT artwork_id, work_id, confirmed_at
 				FROM work_registration_confirmation_outbox
 				WHERE request_id = :requestId
 				""")
 				.param("requestId", requestId)
 				.query((row, index) -> new StoredConfirmation(
-						row.getLong("artwork_id"), row.getBigDecimal("work_id").toBigIntegerExact()))
+						row.getLong("artwork_id"), row.getBigDecimal("work_id").toBigIntegerExact(),
+						row.getObject("confirmed_at", OffsetDateTime.class)))
 				.single();
-		if (existing.artworkId() != artworkId || !existing.workId().equals(workId)) {
+		if (existing.artworkId() != artworkId || !existing.workId().equals(workId)
+				|| !existing.confirmedAt().toInstant()
+						.equals(confirmedAt.truncatedTo(ChronoUnit.MICROS).toInstant())) {
 			throw new BlockchainSubmissionStateException(
 					"work registration confirmation conflicts with an existing outbox event");
 		}
 	}
 
-	private record StoredConfirmation(long artworkId, BigInteger workId) {
+	private record StoredConfirmation(long artworkId, BigInteger workId, OffsetDateTime confirmedAt) {
 	}
 }
