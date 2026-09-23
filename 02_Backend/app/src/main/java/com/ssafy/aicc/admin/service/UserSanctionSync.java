@@ -20,10 +20,9 @@ import com.ssafy.aicc.identity.application.UserStatusService;
  * <p><b>REVIEW·REWARD_BLOCKED 는 계정을 건드리지 않는다.</b> 보상만 멈추는 단계이고
  * 로그인까지 막으면 단계를 나눈 의미가 없다. 그쪽은 {@code SanctionRewardEligibility} 가 본다.
  *
- * <p><b>로그인 중인 사람은 아직 막지 못한다.</b> Access Token 이 status 를 클레임으로 들고 있어
- * 만료까지 통과하고, Refresh 회전도 옛 토큰의 클레임으로 새 토큰을 만들어 DB 상태를 다시 보지
- * 않는다. 갱신을 계속하는 한 로그인이 유지된다. Refresh 회전의 상태 재확인과 세션 폐기는
- * {@code features/identity/msa-identity-service.md} §5.5 에서 고친다.
+ * <p><b>로그인 중인 사람은 다음 토큰 갱신에서 끊긴다.</b> {@code TokenRefreshService} 가 갱신할 때마다
+ * DB 의 계정 상태를 다시 보고, 정지됐으면 그 세션을 폐기한다. 이미 발급된 Access Token 은 status 를
+ * 클레임으로 들고 있어 만료까지(최대 15분) 통과한다 — {@code features/identity/msa-identity-service.md} §5.5.
  */
 @Component
 class UserSanctionSync {

@@ -73,4 +73,4 @@ Spring Boot 플러그인이 없어 `-parameters`로 컴파일되지 않는다. �
 - 제공자 간 동일 사용자 연결 정책(별도 요구사항).
 - 최초 관리자 부여 방식(D02-1).
 - Identity Service 분리. 범위·데이터·인증 전환 순서는 [msa-identity-service.md](msa-identity-service.md).
-- 계정 정지가 로그인 중인 사용자에게 반영되지 않는다. Refresh 회전이 DB 상태를 다시 읽지 않고 제재가 세션을 지우지 않기 때문이다. 수정 계획은 위 문서 §5.5.
+- ~~계정 정지가 로그인 중인 사용자에게 반영되지 않는다.~~ 해결(2026-09-23). `TokenRefreshService`가 갱신마다 DB 상태를 보고 정지된 사용자의 세션을 폐기한다. 이미 발급된 Access Token은 만료까지(최대 15분) 유효하다. 위 문서 §5.5.

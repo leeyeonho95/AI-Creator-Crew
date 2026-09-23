@@ -70,9 +70,40 @@ public class JwtAuthTokenService {
 		return pair;
 	}
 
+	/**
+	 * Refresh Token 을 검증만 하고 주인의 사용자 번호를 돌려준다. 세션을 회전하지 않는다.
+	 *
+	 * <p>회전 전에 DB 의 현재 계정 상태를 확인하려는 쪽이 쓴다({@code TokenRefreshService}).
+	 */
+	public long refreshTokenOwner(String refreshToken) {
+		return subject(decode(refreshToken, REFRESH)).userId();
+	}
+
+	/**
+	 * 토큰 안의 클레임으로 새 토큰을 만든다. DB 상태를 보지 않는다.
+	 *
+	 * <p>요청 처리에는 {@link #rotate(String, TokenSubject)} 를 쓴다. 이 메서드만 쓰면 정지된 사용자가
+	 * 옛 클레임(ACTIVE)으로 갱신을 계속할 수 있다.
+	 */
 	public IssuedTokenPair rotate(String refreshToken) {
 		Jwt jwt = decode(refreshToken, REFRESH);
-		TokenSubject subject = subject(jwt);
+		return rotate(jwt, subject(jwt));
+	}
+
+	/**
+	 * DB 에서 다시 읽은 현재 사용자로 새 토큰을 만든다. 역할·상태가 바뀌었으면 새 토큰에 반영된다.
+	 *
+	 * @param current 이 Refresh Token 주인의 현재 상태. 주인이 아니면 거절한다
+	 */
+	public IssuedTokenPair rotate(String refreshToken, TokenSubject current) {
+		Jwt jwt = decode(refreshToken, REFRESH);
+		if (!subject(jwt).userId().equals(current.userId())) {
+			throw new InvalidAuthTokenException("Refresh token owner mismatch");
+		}
+		return rotate(jwt, current);
+	}
+
+	private IssuedTokenPair rotate(Jwt jwt, TokenSubject subject) {
 		requireActive(subject);
 		String sessionId = requiredClaim(jwt, SESSION_ID);
 		String currentTokenId = jwt.getId();

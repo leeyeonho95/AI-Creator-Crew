@@ -194,10 +194,13 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 
 ### 5.5 계정 정지 즉시 반영 (기존 결함 수정)
 
-- Refresh 회전 때 DB의 `users.status`를 다시 읽는다. `ACTIVE`가 아니면 회전을 거절하고 세션을 폐기한다.
-- 계정 정지는 Identity의 명령으로 한다(§6.1). Identity가 상태를 바꾸고 그 사용자의 Refresh 세션을 모두 폐기한다. 관리자 기능은 `users`에 직접 쓰지 않는다.
+**구현됨 (커밋 5a).**
+
+- `TokenRefreshService`가 Refresh 회전 때마다 DB의 사용자를 다시 읽는다. 정지·탈퇴했거나 사라진 사용자면 그 세션을 폐기하고 401로 거절한다.
+- 새 토큰은 옛 클레임이 아니라 **DB의 현재 역할·상태**로 만든다. 권한을 바꾸면 다음 갱신부터 반영된다.
+- 계정 정지는 Identity의 `UserStatusService`로 한다(커밋 3). 관리자 기능은 `users`에 직접 쓰지 않는다. Identity가 분리되면 §6.1의 내부 API가 이 자리를 대신한다.
 - **남는 위험:** 이미 발급된 Access Token은 만료까지 최대 15분 유효하다. 요청마다 Identity를 부르지 않는다는 원칙과 맞바꾼 것이다. 더 짧아야 한다면 Access TTL을 줄인다.
-- 사용자별 세션 일괄 폐기를 위해 Redis에 `userId → sessionId` 색인이 필요한지 커밋 5에서 확인한다. 지금 키는 `sessionId` 기준이다.
+- **사용자별 세션 일괄 폐기는 두지 않았다.** 정지된 사용자는 다음 갱신(최대 15분 뒤)에 끊기고 그때 세션도 지워진다. 정지 순간 세션을 모두 지워도 이미 나간 Access Token이 만료까지 유효해서 끊기는 시점이 앞당겨지지 않는다. 이득 없이 Redis에 `userId → sessionId` 색인과 만료 관리를 더하게 된다.
 
 ## 6. 서비스 간 계약
 
@@ -279,7 +282,8 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 4a | 웹 계층(OAuth·인증 컨트롤러, 인증 Cookie, `/api/users/me`)을 `modules/identity`로 이동. `app`은 그대로 동작 | `app`의 인증 관련 테스트 통과 |
 | 4b | identity-service가 공유 DB·Redis로 기동하고 §3.1 경로 응답 | identity-service 기동, §3.1 경로 응답이 `app`과 같다 |
 | 4c | `avatars/` 전용 저장소 어댑터로 `ProfileImageUrlProvider` 구현 | identity-service의 `/api/users/me`에 사진 주소 |
-| 5 | ES256 발급·두 형식 검증(§5.2), Refresh DB 상태 재확인, 계정 정지 명령과 세션 폐기 | 정지 직후 갱신 거절, 기존 로그인 유지 |
+| 5a | Refresh DB 상태 재확인과 세션 폐기(§5.5) | 정지 뒤 갱신 거절, 정상 사용자 갱신 유지 |
+| 5b | ES256 발급·두 형식 검증(§5.2) | 기존 로그인 유지, 새 토큰 ES256 |
 | 6 | 내부 API(§6.1), 이벤트 outbox·relay(§6.2), 가입 보상을 `wallet-linked`로 이전, 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거 |
 | 7 | Gateway `app` upstream·라우트, compose, `Dockerfile.service` | 로컬 스택에서 §7 라우트 확인 |
 
@@ -293,6 +297,7 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 4a | 완료 (2026-09-23) | 32개 파일을 패키지 이름 그대로 옮겼다. `UserController`는 `/me` 두 경로만 `CurrentUserController`로 떼어 냈다. 사진 주소는 `ProfileImageUrlProvider` 포트로, 전환기 구현은 `app`의 `ProfileImageService`다. 옮긴 뒤 `@RequestParam` 이름 누락으로 요청 시 500이 나는 문제를 테스트로 잡아 17곳에 이름을 적었다. ID/PW 가입·로그인은 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
 | 4b | 완료 (2026-09-23) | identity-service가 `modules/identity`로 기동한다. Flyway 없음, `ddl-auto=validate`. 보안 설정은 §3.1 경로만 열고 나머지는 막는다. CORS는 Gateway 몫이라 두지 않았다. 사진 주소는 4c 전까지 비어 있었다(4c에서 해소). 임시 Postgres(`app` migration 30개 적용)·Redis로 실제 기동해 가입·조회·닉네임 수정·로그인·갱신·CSRF 거절·로그아웃, OAuth 시작 302, 맡지 않은 경로 차단, Redis 키 형식이 `app`과 같음을 확인했다 |
 | 4c | 완료 (2026-09-23) | `AvatarUrlProvider`가 `users.profile_image` 키를 `app`과 같은 방식(MinIO public 주소, path-style, 10분)으로 서명한다. **`avatars/` 접두사만 서명**하고 다른 키는 사진 없음으로 답한다. 사진 올리기·지우기는 `app`에 남으므로 서명기만 두고 S3 클라이언트는 두지 않았다. 4b의 임시 구현을 지웠다. 임시 MinIO에 사진을 올려 서명 주소로 내려받은 파일이 원본과 같음, `avatars/` 밖 키는 null, 서명 없는 직접 접근은 403임을 확인했다 |
+| 5a | 완료 (2026-09-23) | `TokenRefreshService`가 갱신마다 DB 상태를 본다. 기존 `rotate(String)`은 테스트 호환을 위해 남기고 DB 상태를 받는 `rotate(String, TokenSubject)`를 추가했다. DB에 없는 사용자로 갱신하던 `AuthHttpIntegrationTests` 한 건을 실제 사용자로 바꿨다(이번 수정이 막는 바로 그 경우였다). 정지 뒤 갱신 거절·세션 폐기(정지를 풀어도 옛 토큰 재사용 불가)·역할 변경 반영·삭제 사용자 거절·정상 갱신을 임시 통합 테스트로 확인하고 지웠다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때

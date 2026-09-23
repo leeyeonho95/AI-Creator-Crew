@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.identity.application.TokenRefreshService;
 import com.ssafy.aicc.identity.web.AuthCookieService;
 import com.ssafy.aicc.identity.dto.TokenRefreshResponse;
 import com.ssafy.aicc.identity.token.InvalidAuthTokenException;
@@ -21,10 +22,16 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AuthController {
 
 	private final JwtAuthTokenService tokenService;
+	private final TokenRefreshService tokenRefreshService;
 	private final AuthCookieService cookieService;
 
-	public AuthController(JwtAuthTokenService tokenService, AuthCookieService cookieService) {
+	public AuthController(
+			JwtAuthTokenService tokenService,
+			TokenRefreshService tokenRefreshService,
+			AuthCookieService cookieService
+	) {
 		this.tokenService = tokenService;
+		this.tokenRefreshService = tokenRefreshService;
 		this.cookieService = cookieService;
 	}
 
@@ -32,7 +39,7 @@ public class AuthController {
 	public ApiResponse<TokenRefreshResponse> refresh(HttpServletRequest request, HttpServletResponse response) {
 		String refreshToken = cookieService.refreshToken(request)
 				.orElseThrow(() -> new InvalidAuthTokenException("Refresh token is required"));
-		IssuedTokenPair tokens = tokenService.rotate(refreshToken);
+		IssuedTokenPair tokens = tokenRefreshService.refresh(refreshToken);
 		cookieService.write(response, tokens);
 		return ApiResponse.of(new TokenRefreshResponse(tokens.accessExpiresAt()));
 	}
