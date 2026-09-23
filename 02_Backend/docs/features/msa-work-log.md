@@ -28,11 +28,14 @@
 ## 1단계로 넘긴 것
 - 원격 모드 동작 확인: 투표·게임 보상, 작품 등록(요청→확정 outbox→Artwork 수신), 멘토링 지급·반환. 0단계에서는 가입 보상만 끝까지 확인했다
 - 기존 `blockchain_requests`·`blockchain_transaction_attempts` 를 app DB 에서 Blockchain DB 로 옮기는 이관 스크립트(작성·로컬 검증까지, 실행 안 함). **`scripts/blockchain-export.psql`·`blockchain-import.psql` 이 이미 있다(`5701e62`).** 새로 쓰기 전에 이것을 로컬에서 검증하고 빠진 것(시퀀스 재설정, 건수 대조, 롤백 절차 등)만 채운다
-- 이슈 3번: Blockchain 장애 시 투표 완료가 503. `RemoteBlockchainRewardAdapter`·`RemoteBlockchainGameRewardAdapter`·`PlayFinishService` 에 catch 가 없다
+- ~~이슈 3번~~ → 1단계 ② 에서 해결: 장애 시 `REWARD_STATUS_UNKNOWN` 으로 완료, V31 `reward_dispatched_at` + `RemoteRewardDispatchReconciler` 재전송. 게임은 전에 로그만 남기고 보상이 사라졌다
 - 이슈 11번: 멘토링 지급 REJECTED/VOIDED 가 reconciler 에 영원히 남아 warn 만 반복
 - ~~이슈 6번 잔여~~ → 1단계 ① 에서 해결: 지갑 연결은 항상 outbox 에 기록, 트리거 포트·구현 삭제
 - `JdbcMyWalletQuery` 의 로컬 모드 SQL 이 아직 app DB 의 `blockchain_requests`·`blockchain_transaction_attempts` 를 읽는다. app 로컬 체인 모드는 `20e5a7b` 에서 없어졌으니 원격 전용으로 정리
 - ~~`SignupRewardModeCheck` 주석~~ → 1단계 ① 에서 클래스째 삭제
+- 🟡 (① 검증) relay 가 아무 데도 없으면 가입 보상 이벤트가 PENDING 으로만 쌓이고 알림이 없다. 배포 구성에서 identity-service relay 를 반드시 켠다 — 6단계 운영 정리 때 오래된 PENDING 경고 로그를 검토
+- ⚪ (① 검증) `BlockchainRemoteClient.signup()` 이 이제 호출자가 없다 → ④ 에서 제거
+- ⚪ (① 검증, 범위 밖) `06_Infra/docker-compose.yml` 이 `BLOCKCHAIN_ENABLED=true` 를 넘겨 이 브랜치의 app 은 그 구성으로 뜨지 않는다(`BlockchainModeGuard`). 배포는 범위 밖이라 기록만 한다
 - ⚪ gateway `/actuator/health` 는 nginx 고정 200 이라 upstream 이 죽어도 healthy 다
 - 🟠 테스트 부족: blockchain-service `GET /internal/v1/prompt-unlocks/{id}/access`·`promptHasAccess` 오류 변환 테스트 없음, `MyWalletApiTests` 에 `PROMPT_BUY`·`PROMPT_SELL`·원격 모드 사례 없음 (이슈 7번)
 
@@ -50,5 +53,5 @@
 - Docker Desktop: `C:\Users\sdh53\AppData\Local\Programs\DockerDesktop\resources\bin` 이 Git Bash PATH 에 없다. 직접 붙인다
 - 워크트리 없이 메인 체크아웃에서 작업한다 (결정 #1)
 - 호스트 app 은 **실행한 디렉터리의 `.env`** 를 읽는다(`application-local.yml` 의 `optional:file:.env`). 어디서 띄웠는지에 따라 설정이 달라지니 비교할 때 적어 둔다
-- 스택 점검 절차: `infra/.env.example` 을 저장소 밖에 복사해 로컬 전용 값(체인 RPC·listener 는 `http://127.0.0.1:1`)을 채우고 `--env-file` 로 `compose.yml` → 호스트 app(18080, `BLOCKCHAIN_REMOTE_ENABLED=true`, `IDENTITY_OUTBOX_WALLET_LINKED_ENABLED=true`, `IDENTITY_OUTBOX_RELAY_ENABLED=false`, `LOCAL_AUTH_KEY`) → `compose.msa.yml` 순서로 띄운다. CSRF 쿠키는 `AICC_XSRF_TOKEN`, 헤더는 `X-XSRF-TOKEN`
+- 스택 점검 절차: `infra/.env.example` 을 저장소 밖에 복사해 로컬 전용 값(체인 RPC·listener 는 `http://127.0.0.1:1`)을 채우고 `--env-file` 로 `compose.yml` → 호스트 app(18080, `BLOCKCHAIN_REMOTE_ENABLED=true`, `IDENTITY_OUTBOX_RELAY_ENABLED=false`, `LOCAL_AUTH_KEY`) → `compose.msa.yml` 순서로 띄운다. CSRF 쿠키는 `AICC_XSRF_TOKEN`, 헤더는 `X-XSRF-TOKEN`
 - 호스트 app 의 `/actuator/health` 는 RabbitMQ 가 없어 503 이다. 업무 API 는 응답한다

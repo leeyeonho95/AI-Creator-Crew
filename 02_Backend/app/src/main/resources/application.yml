@@ -133,6 +133,11 @@ aicc:
       internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+    # 투표·게임 보상 청구 중 Blockchain Service 에 못 넘긴 것을 같은 claimId 로 다시 보낸다(원격 모드에서만).
+    reward-dispatch:
+      grace: ${REWARD_DISPATCH_GRACE:2m}
+      reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
       reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
