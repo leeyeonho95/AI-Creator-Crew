@@ -1,6 +1,6 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각·멘토링 예치/거절 영수증 조회 내부 API 구현
+- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각·멘토링 예치/거절 영수증 조회 및 멘토링 지급 의도 저장 API 구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
@@ -21,7 +21,7 @@
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
 - Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
-- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 앱은 검증 뒤 별도 DB 트랜잭션에서 지갑 또는 요청 상태·예치 번호를 다시 확인한다. 지급·기한 반환은 아직 기존 `app`의 직접 listener 호출에 묶여 있다.
+- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 앱은 검증 뒤 별도 DB 트랜잭션에서 지갑 또는 요청 상태·예치 번호를 다시 확인한다. 지급 의도를 저장하는 내부 API는 추가됐지만 앱 호출 전환·listener 제출·영수증 확인은 아직 연결되지 않았다. 기존 `app`의 직접 지급/기한 반환 호출은 그대로다.
 - 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
@@ -333,7 +333,21 @@ GET /internal/v1/receipts/{txHash}/mentoring-decline?requestId={requestId}
 - 영수증은 있지만 이벤트·컨트랙트·예치 번호가 다르면 `400`, RPC 장애나 컨트랙트 주소 미설정은 `503`이다. 조회는 체인과 DB를 변경하지 않는다.
 - 앱은 검증 뒤 해당 요청 행을 잠그고 `PENDING` 상태와 예치 번호를 재확인한 다음 `DECLINED`로 바꾼다. 그 사이 다른 처리가 끝났다면 거절하지 않는다.
 
-## 12. timeout과 재시도
+## 12. 멘토링 지급 의도 저장 (제출 미연결)
+
+```http
+POST /internal/v1/mentorings/releases
+Content-Type: application/json
+
+{"threadId": 42, "escrowRequestId": 7}
+```
+
+- 답변이 앱 DB에 확정된 뒤 앱만 호출해야 한다. Blockchain Service는 앱 DB를 조회하지 않으므로 답변 여부를 독자적으로 판정할 수 없다. 내부 키를 가진 호출자를 신뢰하는 전환기 계약이다.
+- `requestId=mentoring:release:{escrowRequestId}`, `referenceType=MENTORING_ESCROW`, `referenceId={escrowRequestId}`로 `blockchain_requests`에 `REQUESTED`를 기록한다. canonical payload는 `MENTORING_RELEASE|v1|{escrowRequestId}|{threadId}`다. 같은 예치 번호와 스레드는 재호출해도 한 건이고, 다른 스레드면 `409`다.
+- `escrowRequestId`는 현재 Node listener의 JavaScript 정수 계약 때문에 1부터 `9007199254740991`까지만 허용한다. 범위를 벗어나면 `400`이다.
+- **현재 이 API는 listener를 호출하지 않으며 토큰을 지급하지 않는다.** 저장한 `REQUESTED`를 제출·확정하는 worker와 앱의 답변 후 호출 연결은 후속 커밋 범위다. 준비 전에는 운영에서 이 endpoint를 사용하지 않는다.
+
+## 13. timeout과 재시도
 
 - Client 권장 connect timeout: `2s`
 - Client 권장 read timeout: `10s`
@@ -343,7 +357,7 @@ GET /internal/v1/receipts/{txHash}/mentoring-decline?requestId={requestId}
 - 상태가 없을 때만 동일 payload로 POST를 재시도한다.
 - `UNKNOWN`은 listener가 requestId 조회·멱등 계약을 제공하기 전까지 자동 재제출하지 않는다.
 
-## 13. 구현 순서
+## 14. 구현 순서
 
 1. Blockchain Service에 내부 인증 filter와 DTO 추가
 2. 가입·세션 보상 Controller를 기존 application service에 연결
@@ -355,7 +369,7 @@ GET /internal/v1/receipts/{txHash}/mentoring-decline?requestId={requestId}
 
 Controller가 구현되기 전에는 이 문서의 endpoint가 존재한다고 간주하지 않는다.
 
-## 14. 관련 문서
+## 15. 관련 문서
 
 - [MSA 전환 설계](msa-migration-design.md)
 - [Blockchain Client 설계](blockchain-client-design.md)

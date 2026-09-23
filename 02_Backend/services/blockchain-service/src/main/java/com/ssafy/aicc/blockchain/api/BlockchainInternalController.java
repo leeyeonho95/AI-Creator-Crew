@@ -28,6 +28,9 @@ import com.ssafy.aicc.blockchain.application.SessionRewardService;
 import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.SpentEventDecoder;
 import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
+import com.ssafy.aicc.blockchain.application.MentoringReleaseCommand;
+import com.ssafy.aicc.blockchain.application.MentoringReleaseResult;
+import com.ssafy.aicc.blockchain.application.MentoringReleaseService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
@@ -61,6 +64,7 @@ class BlockchainInternalController {
 	private final BlockchainProperties blockchainProperties;
 	private final SpentEventDecoder spentEventDecoder;
 	private final MentoringRequestedEventDecoder mentoringEventDecoder;
+	private final MentoringReleaseService mentoringReleases;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -76,7 +80,8 @@ class BlockchainInternalController {
 			ChainRpcClient chainRpc,
 			BlockchainProperties blockchainProperties,
 			SpentEventDecoder spentEventDecoder,
-			MentoringRequestedEventDecoder mentoringEventDecoder
+			MentoringRequestedEventDecoder mentoringEventDecoder,
+			MentoringReleaseService mentoringReleases
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -92,6 +97,7 @@ class BlockchainInternalController {
 		this.blockchainProperties = blockchainProperties;
 		this.spentEventDecoder = spentEventDecoder;
 		this.mentoringEventDecoder = mentoringEventDecoder;
+		this.mentoringReleases = mentoringReleases;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -183,6 +189,22 @@ class BlockchainInternalController {
 	@GetMapping("/requests/{requestId}")
 	ApiResponse<BlockchainRequestResponse> status(@PathVariable String requestId) {
 		return ApiResponse.of(requestQuery.find(requestId, false));
+	}
+
+	@PostMapping("/mentorings/releases")
+	ResponseEntity<ApiResponse<BlockchainRequestResponse>> mentoringRelease(
+			@RequestBody MentoringReleaseRequest body
+	) {
+		try {
+			MentoringReleaseResult result = mentoringReleases.request(
+					new MentoringReleaseCommand(body.threadId(), body.escrowRequestId()));
+			// Persistence only: a later worker will submit REQUESTED intents to the listener.
+			return response(result.requestId(), result.created());
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
+		} catch (BlockchainIdempotencyConflictException exception) {
+			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
+		}
 	}
 
 	@GetMapping("/work-registrations/{artworkId}")
@@ -349,5 +371,8 @@ class BlockchainInternalController {
 			long artworkId, int styleId, String contentHash, String metadataHash,
 			String origin, String creatorAddress, String metadataUri
 	) {
+	}
+
+	record MentoringReleaseRequest(long threadId, long escrowRequestId) {
 	}
 }
