@@ -178,6 +178,15 @@ aicc:
     test:
       claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
       claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
+  sanction:
+    internal:
+      enabled: ${SANCTION_INTERNAL_ENABLED:false}
+    remote:
+      enabled: ${SANCTION_REMOTE_ENABLED:false}
+      base-url: ${IDENTITY_SERVICE_BASE_URL:http://identity-service:8081}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:3s}
   evaluation:
     play:
       session-ttl: ${PLAY_SESSION_TTL:PT6H}

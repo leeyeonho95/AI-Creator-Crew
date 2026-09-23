@@ -72,7 +72,9 @@
 - 위 토큰 내역·제재·관리자 결합은 새 `dev` 변경으로 드러났다. Blockchain Service 자체의 코드·빌드 설정 변경은 없고 현재 `app`과 `blockchain-service`의 Java 컴파일은 통과했지만, 독립 DB에서의 동작을 검증한 것은 아니다.
 - dev 병합 당시 `JdbcMyWalletQuery`의 `MENTORING_EARN`은 `ANSWERED`만으로 수입을 표시했다. 원격 멘토링 지급은 답변 후 비동기 확정되므로 지급 해시가 기록된 건만 수입으로 표시하도록 후속 수정했다. 예치·반환 내역도 제출 상태와 체인 확정 상태를 구분해야 한다.
 - 후속 구현에서 원격 Blockchain 모드의 가입 보상 상태와 투표·게임 보상 해시는 Blockchain Service 내부 조회로 전환하고, 멘토링 수입은 지급 해시가 있을 때만 표시한다. 로컬 모드의 기존 SQL은 전환기 호환을 위해 유지한다. 이는 Blockchain 표 직접 조회 한 곳을 끊은 것이며, 토큰 내역의 Evaluation·Studio·Mentoring 테이블 UNION까지 분리한 것은 아니다.
+- Evaluation의 보상 차단 조회도 전환기 내부 API로 분리한다. 기본 설정에서는 기존 JDBC 조회를 유지하고, `SANCTION_INTERNAL_ENABLED=true`인 제공자 인스턴스에서 `GET /internal/v1/users/{userId}/reward-eligibility`를 활성화한다. `SANCTION_REMOTE_ENABLED=true`인 호출자 인스턴스는 `IDENTITY_SERVICE_BASE_URL`로 이 API를 조회한다. 두 인스턴스는 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정해야 한다. 응답의 `data.rewardBlocked`는 필수 boolean이며, 연결·응답 오류나 필드 누락은 보상 가능으로 간주하지 않고 503으로 처리한다. 연결/읽기 timeout 기본값은 각각 2초/3초다.
 - `user_sanctions`의 최종 소유 서비스와 관리자 API의 실행 위치는 아직 결정하지 않았다. 기존 `app` 테이블과 Controller를 그대로 어느 서비스에 복사할지 임의로 정하지 않는다.
+- 위 제재 API는 현재 `app`의 `user_sanctions`를 읽는 과도기 계약이다. `AdminUserService`의 제재 기록·계정 정지 단일 DB 트랜잭션, `users` FK, 독립 서비스의 제재 데이터 소유권은 아직 분리하지 않았다. 최종 소유 서비스가 정해지면 API 제공자를 그 서비스로 옮기고 URL 설정을 갱신해야 한다. 조회 장애 시 보상 요청은 제출하지 않지만, 완료된 투표 세션의 자동 재시도·사후 정산은 별도 설계가 필요하다.
 
 ## 4. 목표 서비스 경계
 
