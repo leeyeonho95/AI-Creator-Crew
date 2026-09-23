@@ -14,8 +14,8 @@ import com.ssafy.aicc.evaluation.application.RewardPort;
  */
 @Component
 @ConditionalOnProperty(
-		prefix = "aicc.blockchain",
-		name = {"enabled", "remote.enabled"},
+		prefix = "aicc.blockchain.remote",
+		name = "enabled",
 		havingValue = "false",
 		matchIfMissing = true
 )

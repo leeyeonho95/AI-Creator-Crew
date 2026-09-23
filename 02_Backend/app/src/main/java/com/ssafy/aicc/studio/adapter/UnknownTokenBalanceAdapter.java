@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import com.ssafy.aicc.studio.application.TokenBalancePort;
 
 /**
- * 로컬 체인과 원격 Blockchain Service가 모두 꺼져 있을 때의 {@link TokenBalancePort}.
+ * 원격 Blockchain Service 연결을 끈 개발 환경의 {@link TokenBalancePort}.
  * 늘 "모른다"를 돌려준다.
  *
  * <p>0을 돌려주지 않는다. 0이면 잔액 검사가 전부 실패로 갈려 <b>로컬에서 화면을 붙일 수
@@ -16,8 +16,8 @@ import com.ssafy.aicc.studio.application.TokenBalancePort;
  */
 @Component
 @ConditionalOnProperty(
-		prefix = "aicc.blockchain",
-		name = {"enabled", "remote.enabled"},
+		prefix = "aicc.blockchain.remote",
+		name = "enabled",
 		havingValue = "false",
 		matchIfMissing = true
 )

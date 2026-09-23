@@ -17,15 +17,15 @@
 - 수신부의 400(이벤트 형식 오류)·409(기존 등록과 충돌)는 같은 payload를 재전송해도 성공할 수 없으므로 `failed_at`·`failure_status`를 기록하고 자동 재시도를 멈춘다. 네트워크 오류·5xx·그 밖의 HTTP 오류는 기존 지연 재시도를 유지한다. 운영자는 `SELECT event_id, request_id, failure_status, failed_at FROM work_registration_confirmation_outbox WHERE failed_at IS NOT NULL`로 실패를 확인하고, 원인을 수정한 뒤 해당 행의 `failed_at`·`failure_status`를 `NULL`로 되돌려 재전달할 수 있다. 원인 확인 없이 되돌리면 같은 실패가 반복된다.
 - 수신부 Java 코드는 `modules/artwork`에 있지만 전환기 실행 주체와 `artwork_registration_inbox` migration은 아직 기존 `app`이다. 수신부에는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`와 `AICC_SERVICE_INTERNAL_KEY`가 필요하다. Blockchain Service에는 `WORK_CONFIRMATION_RELAY_ENABLED=true`와 `ARTWORK_SERVICE_BASE_URL`을 실제 수신부의 내부 주소로 설정한다. 로컬 MSA Compose의 기본 대상은 호스트 18080 포트의 app이며, 이 경로는 Gateway의 `/internal/**` 차단을 우회하는 사설 네트워크에서만 호출한다.
 - `WORK_REGISTRATION_ENABLED=true`는 outbox와 전달 worker가 함께 활성화됐을 때만 허용된다. 수신부 접근성·데이터 이관을 확인하지 않고 운영에서 켜지 않는다.
-- 기존 `app`의 가입·세션·게임 보상 호출은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때 내부 HTTP를 사용한다. 이 전환기 모드에서는 `app`의 `BLOCKCHAIN_ENABLED=false`, Blockchain Service의 `BLOCKCHAIN_ENABLED=true`가 필요하며 양쪽에 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정한다. 양쪽 플래그를 한 `app`에서 동시에 켜면 기동에 실패한다.
+- `app`의 가입·세션·게임 보상 호출은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때만 내부 HTTP를 사용한다. `app`의 로컬 Blockchain 실행 경로는 제거했다. 기존 `BLOCKCHAIN_ENABLED=true`를 `app`에 설정하면 기동에 실패한다. Blockchain Service는 별도 프로세스에서 `BLOCKCHAIN_ENABLED=true`와 같은 `AICC_SERVICE_INTERNAL_KEY`로 실행한다. 원격 연결을 끈 개발 환경에서는 보상은 미연결, 잔액은 미확인으로 처리한다.
 - 원격 모드에서 응답 timeout 뒤 자동 재전송하지 않는다. 사용자가 같은 업무 요청을 다시 호출하면 동일 `claimId`/지갑 기준의 멱등 계약으로 처리한다.
 - `app`에서 `BLOCKCHAIN_REMOTE_ENABLED=true`와 `WORK_REGISTRATION_ENABLED=true`이면 작품 분석 완료 이벤트와 재검사 worker가 Blockchain 내부 API로 등록 요청을 보낸다. 대상 작품·AI 분석·대표 화풍·지갑을 Artwork DB 트랜잭션에서 확인해 불변 snapshot을 만든 뒤 HTTP를 호출한다. provenance 화면의 상태도 Blockchain Service에서 조회한다.
 - 이 전환 모드는 두 DB를 한 트랜잭션으로 묶지 않는다. 자격 확인 직후 작품이 변경될 경쟁 가능성은 남아 있으므로 작품의 확정된 입력 값을 변경하지 않는 정책이 필요하다. 장애 뒤에는 같은 `artworkId`로만 재요청한다. 재검사 worker는 자체 작품 테이블만 순회하며 원격 상태가 이미 있으면 다시 등록하지 않는다.
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
 - Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
-- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 로컬 모드의 기존 직접 호출은 남아 있다.
-- 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
+- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 앱의 로컬 직접 호출은 제거했다.
+- `app`의 Blockchain 모듈 코드 의존성은 제거했다. 기존 DB의 Flyway 이력은 보존하며 운영 데이터 이관과 Infra 배포 설정 전환은 아직 별도 작업이다. 기존 `06_Infra` 모놀리스 Compose는 `BLOCKCHAIN_ENABLED=true`를 넘기므로 그대로 사용하면 `app`이 기동하지 않는다. 이를 Blockchain Service + 원격 app 설정으로 바꾸기 전에는 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
 

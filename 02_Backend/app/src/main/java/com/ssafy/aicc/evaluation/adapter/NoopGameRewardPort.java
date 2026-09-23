@@ -9,7 +9,7 @@ import com.ssafy.aicc.evaluation.game.GameRewardPort;
 /**
  * 블록체인을 끄고 띄울 때 쓰는 no-op. 투표의 {@code NoopRewardPort} 와 같은 자리, 같은 조건이다.
  *
- * <p><b>{@link BlockchainGameRewardAdapter} 와 배타적이어야 한다.</b> 둘 다 {@code @Component}
+ * <p><b>{@link RemoteBlockchainGameRewardAdapter} 와 배타적이어야 한다.</b> 둘 다 {@code @Component}
  * 인데 조건이 없으면 {@code GameRewardPort} 빈이 둘이 되어 기동이 깨진다. 조건을 지우려거든
  * 저쪽 조건도 함께 본다.
  *
@@ -19,8 +19,8 @@ import com.ssafy.aicc.evaluation.game.GameRewardPort;
  */
 @Component
 @ConditionalOnProperty(
-		prefix = "aicc.blockchain",
-		name = {"enabled", "remote.enabled"},
+		prefix = "aicc.blockchain.remote",
+		name = "enabled",
 		havingValue = "false",
 		matchIfMissing = true
 )

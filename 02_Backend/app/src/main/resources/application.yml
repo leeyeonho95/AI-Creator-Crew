@@ -127,31 +127,14 @@ aicc:
     # 시간이 붙는다(BE-QUEUE-CONTRACT.md §2).
     queue-timeout: ${COACH_QUEUE_TIMEOUT:30s}
   blockchain:
-    enabled: ${BLOCKCHAIN_ENABLED:false}
     remote:
       enabled: ${BLOCKCHAIN_REMOTE_ENABLED:false}
       base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
-    chain-id: ${CHAIN_ID:31221}
-    confirmations: ${CHAIN_CONFIRMATIONS:3}
-    # 서명 키 사고(2026-09-17~22)로 거절된 보상을 다시 보내는 일회성 스위치.
-    # 켜고 기동하면 한 번 돌고, 끝나면 이 변수를 지운다.
-    # 자세한 것은 docs/features/vote-reward-connection-fix.md §6.6
-    backfill:
-      accrued-enabled: ${BACKFILL_ACCRUED_ENABLED:false}
-      # 세션 보상은 주소당 하루 100 CREW 한도가 있어 여러 날 돌려야 한다.
-      # 켜 둔 채로 하루 한 번 backend 를 다시 올리면 그날 예산만큼만 나간다.
-      session-enabled: ${BACKFILL_SESSION_ENABLED:false}
-    contracts:
-      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
-      work-registry-address: ${CONTRACT_WORK_ADDRESS:}
-      mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
-      submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}
-      submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
       reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
     mentoring-release:
@@ -162,19 +145,6 @@ aicc:
       enabled: ${MENTORING_REFUND_ENABLED:false}
       reconciliation-delay: ${MENTORING_REFUND_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${MENTORING_REFUND_RECONCILIATION_BATCH_SIZE:20}
-    listener:
-      base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
-      internal-api-key: ${INTERNAL_KEY:}
-      connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
-      read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
-    rpc:
-      url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
-      connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
-      read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
-    polling:
-      enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
-      fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
-      batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
     test:
       claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
       claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
@@ -234,7 +204,6 @@ aicc:
   identity:
     # 지갑 연결 가입 보상을 outbox 로 전달한다(features/identity/msa-identity-service.md §6.3 B3).
     # wallet-linked-enabled 는 지갑 연결을 처리하는 모든 실행 파일에 같은 값을, relay-enabled 는 한 곳에서만 켠다.
-    # BLOCKCHAIN_ENABLED(로컬 모드)와 wallet-linked-enabled 를 함께 켜면 기동하지 않는다.
     outbox:
       wallet-linked-enabled: ${IDENTITY_OUTBOX_WALLET_LINKED_ENABLED:false}
       relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}

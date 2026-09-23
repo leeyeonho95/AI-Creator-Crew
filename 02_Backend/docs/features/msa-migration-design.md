@@ -372,6 +372,8 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 
 ### 단계 1 — Blockchain Service 추출
 
+현재 코드 상태(2026-09-23): `app`의 `:modules:blockchain` 빌드 의존성과 로컬 listener/RPC·보상·작품 등록·멘토링 어댑터를 제거했다. 이 절 아래의 로컬 모드 설명은 전환 과정의 기록이며 현재 실행 계약이 아니다. `app`은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때만 Blockchain Service에 접속한다. `false`인 개발 환경에서는 보상 미연결·잔액 미확인·등록 상태 없음으로 응답하고 실제 체인 요청은 하지 않는다. 기존 `BLOCKCHAIN_ENABLED=true`를 `app`에 주면 기동을 중단한다. 실제 서비스의 `BLOCKCHAIN_ENABLED`는 별도 설정이다. 이전 app DB의 Blockchain Flyway 이력은 적용된 DB와의 호환을 위해 남기며, 전용 DB 이관·운영 설정 변경은 별도 작업이다.
+
 - 가장 독립적인 `modules/blockchain`과 관련 worker/client를 먼저 옮긴다.
 - Evaluation과 Identity의 직접 Java 호출을 내부 HTTP client로 바꾼다.
 - Blockchain migration과 계정을 분리한다.

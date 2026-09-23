@@ -1,21 +1,17 @@
 package com.ssafy.aicc.identity.service;
 
-import java.math.BigInteger;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.blockchain.client.ChainRpcClient;
-import com.ssafy.aicc.blockchain.config.BlockchainProperties;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 /**
  * 화면에 보여 줄 토큰 잔액.
  *
- * <p><b>실패해도 화면은 떠야 한다.</b> {@code ChainTokenBalanceAdapter} 는 같은 실패를 503 으로
+ * <p><b>실패해도 화면은 떠야 한다.</b> {@code RemoteTokenBalanceAdapter} 는 같은 실패를 503 으로
  * 올린다 — 그쪽은 생성 비용을 막는 유료 게이트라 「모른다」로 뭉개면 장애 동안 무제한 생성이
  * 열리기 때문이고, 옳다. 여기는 표시용이다. 체인이 흔들린다고 내 프로필과 토큰 내역이
  * 통째로 오류가 되면 안 된다.
@@ -28,25 +24,9 @@ public class TokenBalanceReader {
 
 	private static final Logger log = LoggerFactory.getLogger(TokenBalanceReader.class);
 
-	/** CrewToken 은 18 decimals 다(`CrewToken.sol`). */
-	private static final BigInteger ONE_TOKEN = BigInteger.TEN.pow(18);
-
-	/**
-	 * 로컬 RPC 빈 둘은 조건부다. {@code BlockchainClientConfiguration} 이
-	 * {@code @ConditionalOnProperty(aicc.blockchain.enabled=true)} 라, 체인을 끈 환경에서는
-	 * {@code BlockchainProperties} 조차 없다. 필수로 받으면 그 환경의 컨텍스트가 통째로 못 뜬다.
-	 */
-	private final ObjectProvider<BlockchainProperties> propertiesProvider;
-	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
 	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
 
-	public TokenBalanceReader(
-			ObjectProvider<BlockchainProperties> propertiesProvider,
-			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
-			ObjectProvider<BlockchainRemoteClient> remoteClientProvider
-	) {
-		this.propertiesProvider = propertiesProvider;
-		this.chainRpcClientProvider = chainRpcClientProvider;
+	public TokenBalanceReader(ObjectProvider<BlockchainRemoteClient> remoteClientProvider) {
 		this.remoteClientProvider = remoteClientProvider;
 	}
 
@@ -71,22 +51,6 @@ public class TokenBalanceReader {
 				return null;
 			}
 		}
-		BlockchainProperties properties = propertiesProvider.getIfAvailable();
-		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
-		if (properties == null || chainRpcClient == null) {
-			return null;
-		}
-		String tokenAddress = properties.contracts().crewTokenAddress();
-		if (tokenAddress == null || tokenAddress.isBlank()) {
-			return null;
-		}
-		try {
-			BigInteger raw = chainRpcClient.tokenBalanceOf(tokenAddress, user.walletAddress());
-			// 사람이 세는 단위로 내린다. 버림이므로 0.9 T 는 0 이다.
-			return raw.divide(ONE_TOKEN).longValueExact();
-		} catch (RuntimeException exception) {
-			log.warn("토큰 잔액 조회 실패 — 모른다로 표시합니다 userId={}", user.userId(), exception);
-			return null;
-		}
+		return null;
 	}
 }

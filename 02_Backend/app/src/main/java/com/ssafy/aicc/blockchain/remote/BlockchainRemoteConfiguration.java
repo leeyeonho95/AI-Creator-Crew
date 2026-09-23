@@ -3,7 +3,6 @@ package com.ssafy.aicc.blockchain.remote;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -17,14 +16,7 @@ import org.springframework.web.client.RestClient;
 class BlockchainRemoteConfiguration {
 
 	@Bean
-	BlockchainRemoteClient blockchainRemoteClient(
-			BlockchainRemoteProperties properties,
-			@Value("${aicc.blockchain.enabled:false}") boolean localEnabled
-	) {
-		if (localEnabled) {
-			throw new IllegalStateException(
-					"BLOCKCHAIN_ENABLED and BLOCKCHAIN_REMOTE_ENABLED must not both be true");
-		}
+	BlockchainRemoteClient blockchainRemoteClient(BlockchainRemoteProperties properties) {
 		if (properties.baseUrl() == null
 				|| !("http".equalsIgnoreCase(properties.baseUrl().getScheme())
 						|| "https".equalsIgnoreCase(properties.baseUrl().getScheme()))) {
