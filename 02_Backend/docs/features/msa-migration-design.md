@@ -60,7 +60,18 @@
 | Studio → Artwork | 생성 성공 시 Artwork Repository로 직접 INSERT | Artwork 내부 생성 API 호출 |
 | Studio → Identity/Blockchain | 사용자 조회와 RPC Client를 직접 사용 | Wallet/Token 내부 API 호출 |
 | Identity → Blockchain | 지갑 연결 직후 가입 보상 service를 직접 호출 | 지갑 연결 이벤트 또는 Blockchain command 사용 |
+| Identity 토큰 내역 → Blockchain | `JdbcMyWalletQuery`가 `blockchain_requests`·`blockchain_transaction_attempts`를 JOIN해 가입·투표·게임 보상 해시를 읽음 | Blockchain 소유 거래 결과를 내부 조회 API 또는 멱등 이벤트로 전달해 Identity 읽기 모델에서 내역을 조립. Blockchain DB 분리 전에 직접 JOIN 제거 |
+| Identity 토큰 내역 → Evaluation/Studio/Mentoring | 한 SQL이 `play_sessions`·`game_sessions`·`studio_generate_jobs`·`mentoring_threads`를 UNION | 각 소유 서비스의 확정된 거래 내역을 수집하는 읽기 모델 또는 명시적 집계 API를 설계. 새 DB 권한으로 교차 조회를 유지하지 않음 |
+| Evaluation 보상 자격 → 제재 | `PlayFinishService`의 `RewardEligibilityPort` 구현이 `user_sanctions`를 직접 조회 | 제재 소유자를 확정하고 변경 이벤트를 Evaluation의 보상 차단 읽기 모델에 반영하거나, 지급 전 최신 판정이 필요하면 timeout·장애 정책을 둔 내부 조회 사용 |
+| 관리자 제재 → Identity | `AdminUserService`가 `user_sanctions` 저장과 `users.status` 변경을 한 DB transaction에서 처리 | 제재 판정의 소유권을 정하고 Identity 계정 정지는 멱등 command/이벤트로 전달. 두 DB의 원자적 갱신을 전제하지 않음 |
+| 관리자 대시보드·화풍 관리 | 관리자 SQL이 `users`·`artworks`·`votes`·`artwork_ratings`·`ai_analysis_jobs`·`studio_generate_jobs`를 함께 조회하고 `TagRepository`를 직접 갱신 | 읽기는 서비스별 집계/읽기 모델로, 화풍 활성화 쓰기는 Artwork 소유 API로 분리. 관리자 API 실행 위치와 Gateway route를 먼저 결정 |
 | Security | Cookie/JWT 검증과 CORS/CSRF가 `app` 한 곳에 있음 | Gateway 정책 + 각 서비스의 동일한 JWT/CSRF 검증 |
+
+### 2026-09-23 dev 병합으로 추가 확인된 경계
+
+- 위 토큰 내역·제재·관리자 결합은 새 `dev` 변경으로 드러났다. Blockchain Service 자체의 코드·빌드 설정 변경은 없고 현재 `app`과 `blockchain-service`의 Java 컴파일은 통과했지만, 독립 DB에서의 동작을 검증한 것은 아니다.
+- `JdbcMyWalletQuery`의 `MENTORING_EARN`은 현재 `ANSWERED`만으로 수입을 표시한다. 원격 멘토링 지급은 답변 후 비동기 확정되므로 `settle_tx_hash` 또는 Blockchain `CONFIRMED`를 확인하기 전에는 지급 완료 내역으로 표시하지 않아야 한다. 예치·반환 내역도 제출 상태와 체인 확정 상태를 구분한다.
+- `user_sanctions`의 최종 소유 서비스와 관리자 API의 실행 위치는 아직 결정하지 않았다. 기존 `app` 테이블과 Controller를 그대로 어느 서비스에 복사할지 임의로 정하지 않는다.
 
 ## 4. 목표 서비스 경계
 
@@ -83,6 +94,8 @@
 - `identity.user-created.v1`
 - `identity.profile-changed.v1`
 - `identity.wallet-linked.v1`
+
+토큰 내역은 가입·투표·게임 보상, Studio 소각, 멘토링 예치·지급·반환을 한 화면에 모으므로 단일 서비스의 SQL JOIN으로 만들 수 없다. Identity가 외부 API를 유지하더라도 각 거래의 소유 서비스가 확정 이벤트/조회 계약을 제공해야 한다. 최종 표시용 읽기 모델의 위치와 갱신 지연 허용 범위는 구현 전에 확정한다.
 
 주의점:
 
@@ -128,6 +141,7 @@
 - Evaluation Redis session과 pair
 - 시즌 Snapshot과 향후 안목 게임
 - 보상 지급 의도를 Blockchain Service에 전달
+- 제재에 따른 보상 차단 판정을 `RewardEligibilityPort`로 받되 다른 서비스의 `user_sanctions` 테이블을 직접 읽지 않음
 
 소유 데이터:
 
@@ -152,6 +166,7 @@
 - 가입·세션 보상, 작품 등록, 향후 시즌/체크포인트 봉인 요청
 - 요청 멱등성, 제출 시도, receipt polling과 최종 상태
 - 온체인 잔액 조회를 위한 내부 API
+- Identity 토큰 내역에 필요한 가입·세션·게임 보상 확정 상태와 거래 해시의 소유자
 
 소유 데이터:
 
@@ -196,6 +211,8 @@ Spring 서비스 사이의 상세 HTTP 계약은 [Blockchain Service 내부 API 
 
 생성 성공 처리에서 Studio DB와 Artwork DB를 하나의 트랜잭션으로 묶지 않는다. Studio Job을 `RESULT_RECEIVED`로 보존하고, 고정된 idempotency key로 Artwork 등록을 재시도한 뒤 `SUCCEEDED`로 전이한다.
 
+2026-09-23 변경된 Studio 작품 출품에는 사용자가 수정한 `title`도 포함된다. 생성물 등록/출품을 Artwork 내부 command로 옮길 때 제목·대표 화풍·설명·태그·공개 범위의 현재 의미와 멱등 규칙을 함께 보존한다.
+
 ## 5. 요청 경로와 인증
 
 ```text
@@ -221,6 +238,7 @@ Gateway routing 예시:
 | `/api/works/{workId}/rating` | Evaluation. 더 넓은 `/api/works/**`보다 우선 |
 | `/api/play/**`, `/api/rankings/**`, `/api/seasons/**`, `/api/games/**` | Evaluation |
 | `/api/studio/**` | Studio |
+| `/api/admin/**` (`/api/admin/ai/**` 제외) | 소유 서비스 결정 전. 관리자 API의 인증·집계 경계를 확정한 뒤 route 지정 |
 
 현재 모놀리스의 `/api/system/status`는 공용 DB 연결을 확인하는 endpoint라 database-per-service 목표와 맞지 않는다. 각 서비스의 `/actuator/health`로 대체하고, 외부에 집계 상태가 필요하면 Gateway 전용 상태 API를 별도 설계한다.
 
@@ -273,6 +291,8 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 | Evaluation | `evaluation` | Vote·Rating·Ranking |
 | Blockchain | `blockchain` | 온체인 요청·시도 |
 | Studio | `studio` | 생성 모델·Job |
+
+`user_sanctions`는 현재 `app`의 V25 migration에 있고 `users`를 FK로 참조한다. DB 분리 전 소유 서비스와 이관 방식을 결정하며, 서비스 간 FK는 제거한다. 관리자 대시보드용 숫자는 각 서비스의 소유 데이터에서 산출한다.
 
 - 서비스 간 FK를 만들지 않는다. 외부 aggregate ID만 값으로 저장한다.
 - 다른 서비스의 표시용 데이터는 read model에 복제하고 원본 서비스 이벤트로 갱신한다.
@@ -352,6 +372,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - Evaluation과 Identity의 직접 Java 호출을 내부 HTTP client로 바꾼다.
 - Blockchain migration과 계정을 분리한다.
 - 기존 request ID와 canonical payload 멱등 계약을 유지한다.
+- `JdbcMyWalletQuery`의 Blockchain 테이블 직접 조회를 내부 조회/확정 이벤트 기반으로 전환한다. 보상 해시와 상태가 DB 분리 후에도 유지되는지 검산한다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 
@@ -360,6 +381,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - OAuth, Cookie/JWT, refresh Redis와 사용자 API를 이동한다.
 - 비대칭 JWT 검증 또는 JWK 배포를 적용한다.
 - 사용자 공개 프로필·지갑 연결 이벤트를 발행한다.
+- 토큰 내역의 교차 DB UNION을 소유 서비스별 계약과 읽기 모델로 전환한다. 제재 기록의 소유권, 계정 정지 command, 관리자 API 위치를 확정한다.
 - 지갑 연결 후 가입 보상은 `identity.wallet-linked.v1` 소비 또는 명시적 command로 전환한다.
 
 완료 조건: 다른 서비스가 Identity Repository를 import하거나 `users`를 JOIN하지 않는다.
@@ -369,6 +391,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 작품·Tag·MinIO·AI 분석 Worker와 migration을 이동한다.
 - creator 공개 프로필 read model을 도입해 `users` JOIN을 제거한다.
 - 작품 상태 이벤트와 내부 summary/generated-artwork API를 제공한다.
+- 관리자 화풍 활성화는 Artwork 소유 쓰기로 옮기고 Studio 출품의 제목 입력 계약을 보존한다.
 
 완료 조건: 작품 업로드부터 AI 분석·공개까지 독립 서비스에서 끝나고 다른 schema를 쓰지 않는다.
 
@@ -378,6 +401,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 후보 조회·창작자 랭킹의 교차 JOIN을 read model 기반 쿼리로 바꾼다.
 - Controller, Redis, Vote/Rating migration을 이동한다.
 - 보상은 Blockchain Service 내부 API로 요청한다.
+- 제재로 차단된 사용자의 보상은 원격 판정/읽기 모델에서도 기존과 같게 보류하고, 판정 지연·장애 시 지급 정책을 명시한다.
 
 완료 조건: 투표와 Rating transaction이 Evaluation DB 안에서만 끝나며 Artwork 장애가 이미 발급된 pair의 투표 저장을 막지 않는다.
 
@@ -392,6 +416,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 ### 단계 6 — 모놀리스 제거와 운영 전환
 
 - `app`의 route가 모두 새 서비스로 이동했는지 확인한다.
+- 관리자 목록·대시보드의 교차 SQL을 제거하고 합의된 관리자 API route와 제재 상태 전파를 검증한다.
 - Gateway route를 서비스별로 전환하고 rollback route를 준비한다.
 - 기존 공용 DB 계정과 교차 schema 권한을 제거한다.
 - `app`과 중복된 configuration/adapter/migration을 제거한다.
@@ -425,6 +450,9 @@ Infra 담당자는 컨테이너 배포·프록시·Jenkins·운영 비밀값을 
 | 이벤트 유실·중복 | transactional outbox + event ID 멱등 소비 |
 | 생성 성공 후 Artwork 등록 실패 | Studio 중간 상태 + 같은 idempotency key 재시도 |
 | 보상 요청 timeout 뒤 중복 지급 | 기존 requestId/canonical payload 계약 유지, 상태 조회 후 판단 |
+| 제재 전파 지연 중 보상 지급 | 판정 소유자·최신성 요구·장애 시 지급 보류 여부를 먼저 정하고 Evaluation에서 검증 |
+| 비동기 멘토링 지급을 완료 수입으로 표시 | 답변 상태와 체인 지급 확정을 분리해 거래 내역 읽기 모델에 반영 |
+| 관리자 기능의 교차 DB 조회·쓰기 | 소유 서비스별 집계/command로 나누고 서비스 간 FK와 공용 transaction 제거 |
 | migration 순서 충돌 | 서비스별 Flyway history와 baseline/이관 검산 절차 |
 | 전환 중 API 계약 변화 | Gateway의 외부 경로 유지, 기존 API 명세를 contract 기준으로 사용 |
 | `shared`가 새 모놀리스가 됨 | 기술 공통 코드만 허용하고 업무 DTO/Entity 공유 금지 |
