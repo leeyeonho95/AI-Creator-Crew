@@ -1,9 +1,17 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 설계 확정, Controller 미구현
+- 상태: 가입·세션 보상/요청 조회 Controller 구현, 작품 등록은 확인 projection 대기, 잔액 조회 미구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
+
+## 2026-09-23 구현 상태
+
+- `blockchain-service`는 `BLOCKCHAIN_ENABLED=true`일 때 내부 API를 연다. 이때 `AICC_SERVICE_INTERNAL_KEY`가 비어 있으면 기동에 실패한다.
+- 가입·세션 보상 POST는 기존 멱등 요청을 저장하고, 상태가 `REQUESTED`이면 listener 제출을 시도한 뒤 현재 저장 상태를 반환한다. 실제 토큰 전송을 유발할 수 있으므로 임의 데이터로 호출하지 않는다.
+- `GET /internal/v1/requests/{requestId}`는 저장된 요청과 마지막 전송 시도를 읽는다. 조회는 재전송하지 않는다.
+- 작품 등록 POST의 요청 저장 코드는 연결됐지만, 별도 서비스에서 Artwork에 확정 결과를 반영하는 projection이 아직 없다. `WORK_REGISTRATION_ENABLED=true`인데 projection이 없으면 제출 worker가 시작되지 않도록 서비스 기동을 거부한다.
+- 잔액 조회와 기존 모놀리스 호출부 교체는 아직 구현하지 않았다.
 
 ## 1. 목적과 경계
 
@@ -23,7 +31,7 @@ http://blockchain-service:8084/internal/v1/**
 
 - 외부 Nginx/Gateway는 `/internal/**`를 `404`로 차단한다.
 - 서비스 간 호출은 Docker network 또는 private network에서 직접 수행한다.
-- 운영에서는 mTLS 또는 서비스별 자격 증명으로 교체할 수 있다. 전환기에는 `X-Internal-Api-Key`를 사용한다.
+- 운영에서는 mTLS 또는 서비스별 자격 증명으로 교체할 수 있다. 전환기에는 `X-Internal-Api-Key`를 사용한다. 값은 listener의 `INTERNAL_KEY`와 분리된 `AICC_SERVICE_INTERNAL_KEY`다.
 
 ```http
 X-Internal-Api-Key: ${AICC_SERVICE_INTERNAL_KEY}

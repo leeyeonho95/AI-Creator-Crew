@@ -1,0 +1,145 @@
+package com.ssafy.aicc.blockchain.api;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.aicc.blockchain.application.AccruedRewardResult;
+import com.ssafy.aicc.blockchain.application.AccruedRewardService;
+import com.ssafy.aicc.blockchain.application.AccruedRewardSubmissionService;
+import com.ssafy.aicc.blockchain.application.BlockchainIdempotencyConflictException;
+import com.ssafy.aicc.blockchain.application.BlockchainSubmissionStateException;
+import com.ssafy.aicc.blockchain.application.SessionRewardResult;
+import com.ssafy.aicc.blockchain.application.SessionRewardService;
+import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationSubmissionService;
+import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
+import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
+
+@RestController
+@RequestMapping("/internal/v1")
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
+class BlockchainInternalController {
+	private final AccruedRewardService accruedRewards;
+	private final AccruedRewardSubmissionService accruedSubmissions;
+	private final SessionRewardService sessionRewards;
+	private final SessionRewardSubmissionService sessionSubmissions;
+	private final WorkRegistrationService workRegistrations;
+	private final ObjectProvider<WorkRegistrationSubmissionService> workSubmissions;
+	private final BlockchainRequestQuery requestQuery;
+
+	BlockchainInternalController(
+			AccruedRewardService accruedRewards,
+			AccruedRewardSubmissionService accruedSubmissions,
+			SessionRewardService sessionRewards,
+			SessionRewardSubmissionService sessionSubmissions,
+			WorkRegistrationService workRegistrations,
+			ObjectProvider<WorkRegistrationSubmissionService> workSubmissions,
+			BlockchainRequestQuery requestQuery
+	) {
+		this.accruedRewards = accruedRewards;
+		this.accruedSubmissions = accruedSubmissions;
+		this.sessionRewards = sessionRewards;
+		this.sessionSubmissions = sessionSubmissions;
+		this.workRegistrations = workRegistrations;
+		this.workSubmissions = workSubmissions;
+		this.requestQuery = requestQuery;
+	}
+
+	@PostMapping("/rewards/signup")
+	ResponseEntity<ApiResponse<BlockchainRequestResponse>> signup(@RequestBody SignupRewardRequest body) {
+		try {
+			AccruedRewardResult result = accruedRewards.requestSignupReward(body.userId(), body.walletAddress());
+			if (result.status() == BlockchainRequestStatus.REQUESTED) {
+				try {
+					accruedSubmissions.submit(result.requestId());
+				} catch (BlockchainSubmissionStateException concurrentSubmission) {
+					// Another caller owns submission; report its current persisted state.
+				}
+			}
+			return response(result.requestId(), result.created());
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
+		} catch (BlockchainIdempotencyConflictException exception) {
+			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
+		}
+	}
+
+	@PostMapping("/rewards/sessions")
+	ResponseEntity<ApiResponse<BlockchainRequestResponse>> session(@RequestBody SessionRewardRequest body) {
+		if (body.userId() == null || body.userId() <= 0) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "userId must be greater than zero");
+		}
+		try {
+			SessionRewardResult result = sessionRewards.request(
+					body.claimId(), body.walletAddress(), body.completedPairs());
+			if (result.status() == BlockchainRequestStatus.REQUESTED) {
+				try {
+					sessionSubmissions.submit(result.requestId());
+				} catch (BlockchainSubmissionStateException concurrentSubmission) {
+					// The status query below reflects the request being handled elsewhere.
+				}
+			}
+			return response(result.requestId(), result.created());
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
+		} catch (BlockchainIdempotencyConflictException exception) {
+			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
+		}
+	}
+
+	@PostMapping("/work-registrations")
+	ResponseEntity<ApiResponse<BlockchainRequestResponse>> workRegistration(
+			@RequestBody WorkRegistrationRequest body
+	) {
+		if (workSubmissions.getIfAvailable() == null) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"작품 온체인 등록이 활성화되지 않았습니다.");
+		}
+		try {
+			WorkRegistrationResult result = workRegistrations.request(new WorkRegistrationCommand(
+					body.artworkId(), body.styleId(), body.contentHash(), body.metadataHash(),
+					body.origin(), body.creatorAddress(), body.metadataUri()));
+			// The existing WorkRegistrationSubmissionWorker submits this request asynchronously.
+			return response(result.requestId(), result.created());
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
+		} catch (BlockchainIdempotencyConflictException exception) {
+			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
+		}
+	}
+
+	@GetMapping("/requests/{requestId}")
+	ApiResponse<BlockchainRequestResponse> status(@PathVariable String requestId) {
+		return ApiResponse.of(requestQuery.find(requestId, false));
+	}
+
+	private ResponseEntity<ApiResponse<BlockchainRequestResponse>> response(String requestId, boolean created) {
+		return ResponseEntity.status(created ? HttpStatus.ACCEPTED : HttpStatus.OK)
+				.body(ApiResponse.of(requestQuery.find(requestId, created)));
+	}
+
+	record SignupRewardRequest(Long userId, String walletAddress) {
+	}
+
+	record SessionRewardRequest(long claimId, Long userId, String walletAddress, int completedPairs) {
+	}
+
+	record WorkRegistrationRequest(
+			long artworkId, int styleId, String contentHash, String metadataHash,
+			String origin, String creatorAddress, String metadataUri
+	) {
+	}
+}
