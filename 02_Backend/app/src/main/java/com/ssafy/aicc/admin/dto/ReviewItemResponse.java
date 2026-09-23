@@ -50,7 +50,7 @@ public record ReviewItemResponse(
 				mediumUrl,
 				row.width(),
 				row.height(),
-				new Creator(handleOf(row.creatorId()), row.creatorNickname()),
+				new Creator(row.creatorHandle(), row.creatorNickname()),
 				row.styleId() == null ? null : String.valueOf(row.styleId()),
 				// artworks.origin 은 GENERATED·UPLOADED 이고 화면은 STUDIO·UPLOAD 로 부른다.
 				// 같은 뜻인데 이름이 다르다 - 여기서 옮긴다.
@@ -62,15 +62,6 @@ public record ReviewItemResponse(
 				row.decisionApproved() == null ? null : new Decision(
 						row.decisionApproved(), row.decisionReason(),
 						row.decisionNote() == null ? "" : row.decisionNote(), row.decidedAt()));
-	}
-
-	/**
-	 * {@code users} 에 handle 컬럼이 없어 {@code "u" + userId} 로 만든다.
-	 * {@code MyProfileService.handleOf} 와 <b>같은 규칙</b>이어야 한다 — 관리자 화면에서 본 handle 로
-	 * 공개 프로필을 열 수 있어야 하기 때문이다.
-	 */
-	private static String handleOf(long userId) {
-		return "u" + userId;
 	}
 
 	private static BigDecimal score(BigDecimal value) {
