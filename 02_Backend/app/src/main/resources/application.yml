@@ -125,6 +125,12 @@ aicc:
     queue-timeout: ${COACH_QUEUE_TIMEOUT:30s}
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}
+    remote:
+      enabled: ${BLOCKCHAIN_REMOTE_ENABLED:false}
+      base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
     chain-id: ${CHAIN_ID:31221}
     confirmations: ${CHAIN_CONFIRMATIONS:3}
     # 서명 키 사고(2026-09-17~22)로 거절된 보상을 다시 보내는 일회성 스위치.

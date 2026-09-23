@@ -1,6 +1,6 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션 보상/요청 조회 Controller 구현, 작품 등록은 확인 projection 대기, 잔액 조회 미구현
+- 상태: 가입·세션·게임 보상/요청 조회 Controller 구현, 작품 등록은 확인 projection 대기, 잔액 조회 미구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
@@ -8,10 +8,12 @@
 ## 2026-09-23 구현 상태
 
 - `blockchain-service`는 `BLOCKCHAIN_ENABLED=true`일 때 내부 API를 연다. 이때 `AICC_SERVICE_INTERNAL_KEY`가 비어 있으면 기동에 실패한다.
-- 가입·세션 보상 POST는 기존 멱등 요청을 저장하고, 상태가 `REQUESTED`이면 listener 제출을 시도한 뒤 현재 저장 상태를 반환한다. 실제 토큰 전송을 유발할 수 있으므로 임의 데이터로 호출하지 않는다.
+- 가입·세션·게임 보상 POST는 기존 멱등 요청을 저장하고, 상태가 `REQUESTED`이면 listener 제출을 시도한 뒤 현재 저장 상태를 반환한다. 실제 토큰 전송을 유발할 수 있으므로 임의 데이터로 호출하지 않는다.
 - `GET /internal/v1/requests/{requestId}`는 저장된 요청과 마지막 전송 시도를 읽는다. 조회는 재전송하지 않는다.
 - 작품 등록 POST의 요청 저장 코드는 연결됐지만, 별도 서비스에서 Artwork에 확정 결과를 반영하는 projection이 아직 없다. `WORK_REGISTRATION_ENABLED=true`인데 projection이 없으면 제출 worker가 시작되지 않도록 서비스 기동을 거부한다.
-- 잔액 조회와 기존 모놀리스 호출부 교체는 아직 구현하지 않았다.
+- 기존 `app`의 가입·세션·게임 보상 호출은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때 내부 HTTP를 사용한다. 이 전환기 모드에서는 `app`의 `BLOCKCHAIN_ENABLED=false`, Blockchain Service의 `BLOCKCHAIN_ENABLED=true`가 필요하며 양쪽에 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정한다. 양쪽 플래그를 한 `app`에서 동시에 켜면 기동에 실패한다.
+- 원격 모드에서 응답 timeout 뒤 자동 재전송하지 않는다. 사용자가 같은 업무 요청을 다시 호출하면 동일 `claimId`/지갑 기준의 멱등 계약으로 처리한다.
+- 잔액 조회, 작품 등록 확정 결과 전달, 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 원격 보상 모드를 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
 
@@ -157,6 +159,25 @@ canonicalPayload = SESSION_REWARD|v1|{claimId}|{normalizedWallet}|{completedPair
 ```
 
 `userId`는 추적 정보다. 같은 `claimId`에 지갑이나 완료 쌍 수가 다르면 `409 BLOCKCHAIN_IDEMPOTENCY_CONFLICT`다.
+
+### 게임 보상
+
+Evaluation Service가 게임 세트 완료를 커밋한 뒤 호출한다. 세션 보상과 별도 온체인 함수이며 토큰 금액을 그대로 넘긴다.
+
+```http
+POST /internal/v1/rewards/games
+```
+
+```json
+{
+  "claimId": 124,
+  "userId": 42,
+  "walletAddress": "0x1234567890abcdef1234567890abcdef12345678",
+  "amountTokens": 5
+}
+```
+
+`claimId > 0`, `userId > 0`, `amountTokens`는 `1..1000`이다. 같은 `claimId`에 주소나 금액이 달라지면 409다. 요청 ID는 `reward:game:{claimId}`이고 실제 보상 확정은 receipt polling이 처리한다.
 
 ## 6. 작품 등록
 

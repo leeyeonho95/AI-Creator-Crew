@@ -10,6 +10,7 @@ import com.ssafy.aicc.blockchain.application.AccruedRewardService;
 import com.ssafy.aicc.blockchain.application.AccruedRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.BlockchainSubmissionStateException;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.identity.application.WalletLinkService;
 
 @Service
@@ -20,19 +21,32 @@ public class WalletLinkOrchestrationService {
 	private final WalletLinkService walletLinkService;
 	private final AccruedRewardService accruedRewardService;
 	private final ObjectProvider<AccruedRewardSubmissionService> submissionServiceProvider;
+	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
 
 	public WalletLinkOrchestrationService(
 			WalletLinkService walletLinkService,
 			AccruedRewardService accruedRewardService,
-			ObjectProvider<AccruedRewardSubmissionService> submissionServiceProvider
+			ObjectProvider<AccruedRewardSubmissionService> submissionServiceProvider,
+			ObjectProvider<BlockchainRemoteClient> remoteClientProvider
 	) {
 		this.walletLinkService = walletLinkService;
 		this.accruedRewardService = accruedRewardService;
 		this.submissionServiceProvider = submissionServiceProvider;
+		this.remoteClientProvider = remoteClientProvider;
 	}
 
 	public void link(Long userId, String rawWalletAddress) {
 		String walletAddress = walletLinkService.link(userId, rawWalletAddress);
+		BlockchainRemoteClient remoteClient = remoteClientProvider.getIfAvailable();
+		if (remoteClient != null) {
+			try {
+				remoteClient.signup(userId, walletAddress);
+			} catch (RuntimeException exception) {
+				// The wallet link is committed; an ambiguous HTTP outcome must not trigger a second claim.
+				log.error("가입 보상 원격 요청 실패 userId={}", userId, exception);
+			}
+			return;
+		}
 		AccruedRewardSubmissionService submissionService = submissionServiceProvider.getIfAvailable();
 		if (submissionService == null) {
 			return;

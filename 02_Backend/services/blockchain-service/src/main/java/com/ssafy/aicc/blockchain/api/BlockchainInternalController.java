@@ -16,6 +16,9 @@ import com.ssafy.aicc.blockchain.application.AccruedRewardService;
 import com.ssafy.aicc.blockchain.application.AccruedRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.BlockchainIdempotencyConflictException;
 import com.ssafy.aicc.blockchain.application.BlockchainSubmissionStateException;
+import com.ssafy.aicc.blockchain.application.GameRewardResult;
+import com.ssafy.aicc.blockchain.application.GameRewardService;
+import com.ssafy.aicc.blockchain.application.GameRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.SessionRewardResult;
 import com.ssafy.aicc.blockchain.application.SessionRewardService;
 import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
@@ -36,6 +39,8 @@ class BlockchainInternalController {
 	private final AccruedRewardSubmissionService accruedSubmissions;
 	private final SessionRewardService sessionRewards;
 	private final SessionRewardSubmissionService sessionSubmissions;
+	private final GameRewardService gameRewards;
+	private final GameRewardSubmissionService gameSubmissions;
 	private final WorkRegistrationService workRegistrations;
 	private final ObjectProvider<WorkRegistrationSubmissionService> workSubmissions;
 	private final BlockchainRequestQuery requestQuery;
@@ -45,6 +50,8 @@ class BlockchainInternalController {
 			AccruedRewardSubmissionService accruedSubmissions,
 			SessionRewardService sessionRewards,
 			SessionRewardSubmissionService sessionSubmissions,
+			GameRewardService gameRewards,
+			GameRewardSubmissionService gameSubmissions,
 			WorkRegistrationService workRegistrations,
 			ObjectProvider<WorkRegistrationSubmissionService> workSubmissions,
 			BlockchainRequestQuery requestQuery
@@ -53,6 +60,8 @@ class BlockchainInternalController {
 		this.accruedSubmissions = accruedSubmissions;
 		this.sessionRewards = sessionRewards;
 		this.sessionSubmissions = sessionSubmissions;
+		this.gameRewards = gameRewards;
+		this.gameSubmissions = gameSubmissions;
 		this.workRegistrations = workRegistrations;
 		this.workSubmissions = workSubmissions;
 		this.requestQuery = requestQuery;
@@ -121,6 +130,29 @@ class BlockchainInternalController {
 		}
 	}
 
+	@PostMapping("/rewards/games")
+	ResponseEntity<ApiResponse<BlockchainRequestResponse>> game(@RequestBody GameRewardRequest body) {
+		if (body.userId() == null || body.userId() <= 0) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "userId must be greater than zero");
+		}
+		try {
+			GameRewardResult result = gameRewards.request(
+					body.claimId(), body.walletAddress(), body.amountTokens());
+			if (result.status() == BlockchainRequestStatus.REQUESTED) {
+				try {
+					gameSubmissions.submit(result.requestId());
+				} catch (BlockchainSubmissionStateException concurrentSubmission) {
+					// Another caller is submitting this same claim.
+				}
+			}
+			return response(result.requestId(), result.created());
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, exception.getMessage());
+		} catch (BlockchainIdempotencyConflictException exception) {
+			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
+		}
+	}
+
 	@GetMapping("/requests/{requestId}")
 	ApiResponse<BlockchainRequestResponse> status(@PathVariable String requestId) {
 		return ApiResponse.of(requestQuery.find(requestId, false));
@@ -135,6 +167,9 @@ class BlockchainInternalController {
 	}
 
 	record SessionRewardRequest(long claimId, Long userId, String walletAddress, int completedPairs) {
+	}
+
+	record GameRewardRequest(long claimId, Long userId, String walletAddress, int amountTokens) {
 	}
 
 	record WorkRegistrationRequest(
