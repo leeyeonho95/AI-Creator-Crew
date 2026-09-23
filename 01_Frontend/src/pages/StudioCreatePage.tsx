@@ -373,8 +373,13 @@ export default function StudioCreatePage() {
                 blockedReason={FAKE_GEN ? null : blocked}
                 onPublish={(workId) => {
                   /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
-                     거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
-                  navigate(`${PATH.UPLOAD}?work=${workId}`)
+                     거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품.
+
+                     **2단계로 바로 보낸다** (2026-09-23 피드백). 1단계는 「이 그림을
+                     올릴 건가요」를 한 번 더 묻는 확인 화면인데, 스튜디오에서 올리기를
+                     누른 사람에게는 이미 답한 질문이다. 제목·설명·프롬프트를 적는
+                     칸이 2단계에 있으므로 거기가 실제로 할 일이 있는 자리다 */
+                  navigate(`${PATH.UPLOAD_REVIEW}?work=${workId}`)
                 }}
               />
             )}

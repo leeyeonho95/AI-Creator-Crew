@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { Chip } from '@/shared/ui/Chip'
 import { EmptyState } from '@/shared/ui/EmptyState'
@@ -14,7 +14,6 @@ import {
   useWorkReport,
 } from '@/features/me/api/queries'
 import { RatingTrend } from '@/features/me/ui/RatingTrend'
-import { useSubmitWork } from '@/features/studio/api/mutations'
 import { useMyWorksFilter } from '@/features/me/model/useMyWorksFilter'
 import type { MyWorkFilter, MyWorkRow, WorkStatus } from '@/shared/api/schema'
 import { ExhibitBar, ExhibitHead } from '@/shared/ui/Exhibit'
@@ -53,11 +52,11 @@ const STATUS: Record<WorkStatus, { label: string; tone: string } | null> = {
 }
 
 export default function MyWorksPage() {
+  const navigate = useNavigate()
   const f = useMyWorksFilter()
   const works = useMyWorks({ tab: f.tab, page: f.page, filter: f.filter, styleId: f.styleId })
   const styles = useStyles()
   const hide = useToggleHidden()
-  const submit = useSubmitWork()
 
   const rows = works.data?.items ?? []
   const total = works.data?.total ?? 0
@@ -164,9 +163,14 @@ export default function MyWorksPage() {
                 work={w}
                 tab={f.tab}
                 styleName={nameOf(w.styleId)}
-                busy={hide.isPending || submit.isPending}
+                busy={hide.isPending}
                 onToggleHidden={() => hide.mutate({ workId: w.workId, isHidden: !w.isHidden })}
-                onSubmit={() => submit.mutate({ workId: w.workId })}
+                /* **바로 출품하지 않는다** (2026-09-23 피드백).
+                   전에는 여기서 `submit` 을 바로 불러서, 제목·설명·해시태그를 적을
+                   자리 없이 작품이 리그에 올라갔다 — 서버는 제목이 비면 프롬프트
+                   원문을 그대로 쓰므로, 내 작품 목록에 영어 프롬프트가 제목으로
+                   줄줄이 남았다. 스튜디오의 「올리기」와 같은 자리로 보낸다 */
+                onSubmit={() => navigate(`${PATH.UPLOAD_REVIEW}?work=${w.workId}`)}
               />
             ))}
           </ul>

@@ -35,7 +35,9 @@ import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
  * <p><b>멘토링 두 줄은 나중에 붙였다.</b> 전에는 「기능 자체가 없어 행이 생기지 않는다」고
  * 적혀 있었는데 멘토링이 구현되면서 틀린 말이 됐다. 30 T 를 실제로 보내고 답변까지 받은
  * 사람의 내역에 그 줄이 없었다(2026-09-23 피드백) — 잔액은 131 에서 101 로 줄었는데
- * 목록은 그대로였다. {@code PROMPT_*} 는 아직 그 말이 맞다.
+ * 목록은 그대로였다. {@code PROMPT_BUY}·{@code PROMPT_SELL} 도 같은 날 붙었다 — 구매가 서버를
+ * 거치지 않아 기록할 표가 없었는데, {@code prompt_unlocks}(V27)와 구매 보고 경로를
+ * 만들면서 생겼다.
  *
  * <h2>반환된 예치</h2>
  *
@@ -152,6 +154,30 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			     WHERE game.user_id = :userId
 			       AND game.reward_claim_id IS NOT NULL
 			       AND game.earned_tokens > 0
+
+
+			    UNION ALL
+
+			    -- **프롬프트 구매 — 내가 낸 것.** 구매는 체인으로 직행하므로 우리 표에
+			    -- 남은 것이 유일한 기록이다(`prompt_unlocks`, V27)
+			    SELECT 'prompt-buy-' || u.id,
+			           'PROMPT_BUY',
+			           -CAST(u.price AS bigint),
+			           u.created_at,
+			           u.tx_hash
+			      FROM prompt_unlocks u
+			     WHERE u.buyer_id = :userId
+
+			    UNION ALL
+
+			    -- **프롬프트 판매 — 내가 받은 것.** 전액이 창작자에게 바로 간다(수수료 없음)
+			    SELECT 'prompt-sell-' || u.id,
+			           'PROMPT_SELL',
+			           CAST(u.price AS bigint),
+			           u.created_at,
+			           u.tx_hash
+			      FROM prompt_unlocks u
+			     WHERE u.seller_id = :userId
 
 			    UNION ALL
 

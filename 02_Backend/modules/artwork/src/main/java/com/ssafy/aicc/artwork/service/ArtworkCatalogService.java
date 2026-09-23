@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.util.Base64;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,8 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 @Transactional(readOnly = true)
 public class ArtworkCatalogService {
 
+
+
 	private static final int MAX_SELECTED_HASHTAGS = 10;
 	private static final int SUGGESTION_LIMIT = 5;
 	private static final int DEFAULT_PAGE_SIZE = 20;
@@ -45,16 +48,20 @@ public class ArtworkCatalogService {
 	private final ArtworkDetailRepository artworkDetailRepository;
 	private final ArtworkImageUrlResolver artworkImageUrlResolver;
 	private final ArtworkRatingLookup artworkRatingLookup;
+	/** 산 사람에게는 본문을 내려준다. 붙어 있지 않으면 아무도 못 산 것으로 본다 */
+	private final ObjectProvider<PromptUnlockLookup> promptUnlockLookupProvider;
 
 	public ArtworkCatalogService(TagRepository tagRepository, ArtworkGalleryRepository artworkGalleryRepository,
 			ArtworkDetailRepository artworkDetailRepository,
 			ArtworkImageUrlResolver artworkImageUrlResolver,
-			ArtworkRatingLookup artworkRatingLookup) {
+			ArtworkRatingLookup artworkRatingLookup,
+			ObjectProvider<PromptUnlockLookup> promptUnlockLookupProvider) {
 		this.tagRepository = tagRepository;
 		this.artworkGalleryRepository = artworkGalleryRepository;
 		this.artworkDetailRepository = artworkDetailRepository;
 		this.artworkImageUrlResolver = artworkImageUrlResolver;
 		this.artworkRatingLookup = artworkRatingLookup;
+		this.promptUnlockLookupProvider = promptUnlockLookupProvider;
 	}
 
 	/** DB 문자열을 enum 으로. 모르는 값은 가장 닫힌 쪽으로 읽는다 — 실수로 새지 않게. */
@@ -102,7 +109,11 @@ public class ArtworkCatalogService {
 						row.promptPriceRaw())
 				: switch (row.promptVisibility() == null ? "PRIVATE" : row.promptVisibility()) {
 					case "PUBLIC" -> WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName());
-					case "FOR_SALE" -> WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
+					/* **산 사람에게는 본문을 준다.** 전에는 누구에게나 본문 없이 내려줘서,
+					   결제가 성공해도 돈만 나가고 프롬프트를 못 봤다(2026-09-23) */
+					case "FOR_SALE" -> unlocked(viewerId, row.id())
+							? WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName())
+							: WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
 					default -> WorkDetailResponse.PromptResponse.privatePrompt();
 				};
 		// 경기가 없으면 행이 없다. 그때는 경기 0회이고 점수·승률·순위가 없다.
@@ -269,4 +280,13 @@ public class ArtworkCatalogService {
 	}
 
 	private record GalleryCursor(OffsetDateTime createdAt, Long id) { }
+
+	/** 열람권을 샀나. 조회가 붙어 있지 않으면 <b>안 산 것으로 본다</b> */
+	private boolean unlocked(Long viewerId, long artworkId) {
+		if (viewerId == null) {
+			return false;
+		}
+		PromptUnlockLookup lookup = promptUnlockLookupProvider.getIfAvailable();
+		return lookup != null && lookup.unlocked(viewerId, artworkId);
+	}
 }

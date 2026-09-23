@@ -94,7 +94,9 @@ export default function StudioResultPage() {
                 <Button variant="ghost">작품 보기</Button>
               </Link>
             ) : (
-              <Link to={`${PATH.UPLOAD}?work=${item.workId}`}>
+              /* 확인 화면을 건너뛰고 적는 칸으로 바로 간다. 올리기를 누른 순간
+                 「올릴 건가요」는 이미 답한 질문이다 (2026-09-23 피드백) */
+              <Link to={`${PATH.UPLOAD_REVIEW}?work=${item.workId}`}>
                 <Button>올리기</Button>
               </Link>
             )}

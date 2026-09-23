@@ -29,7 +29,16 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 			       (SELECT count(*) FROM votes WHERE votes.voter_id = app_user.id) AS compared_pairs,
 			       (SELECT count(*) FROM artworks
 			         WHERE artworks.creator_id = app_user.id
-			           AND artworks.status = 'ACTIVE')                              AS works
+			           AND artworks.status = 'ACTIVE')                              AS works,
+			       -- **요청과 답변을 나눠 센다** (2026-09-23 피드백). 한 숫자로 합치면
+			       -- 「내가 물어본 것」인지 「내가 답해준 것」인지 화면이 말을 못 한다.
+			       -- 전에는 `mentoring_threads` 가 없다는 이유로 0 이 박혀 있었다(V22 이후 생겼다)
+			       (SELECT count(*) FROM mentoring_threads t
+			         WHERE t.asker_id = app_user.id)                                AS mentorings_asked,
+			       -- 답변은 **실제로 답한 것만** 센다. 받아만 두고 안 한 것은 실적이 아니다
+			       (SELECT count(*) FROM mentoring_threads t
+			         WHERE t.mentor_id = app_user.id
+			           AND t.status = 'ANSWERED')                                   AS mentorings_answered
 			  FROM users app_user
 			 WHERE app_user.id = :userId
 			""";
@@ -40,6 +49,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 	 */
 	private static final String RECENT_WORKS = """
 			SELECT artwork.id                AS artwork_id,
+			       artwork.title,
 			       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
 			       primary_style.tag_id      AS style_id
 			  FROM artworks artwork
@@ -134,6 +144,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 	 */
 	private static final String BEST_WORKS = """
 			SELECT artwork.id                AS artwork_id,
+			       artwork.title,
 			       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
 			       primary_style.tag_id      AS style_id,
 			       rating.rating_milli       AS rating_milli
@@ -183,6 +194,8 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 				.query((resultSet, rowNumber) -> new Activity(
 						resultSet.getLong("compared_pairs"),
 						resultSet.getLong("works"),
+						resultSet.getLong("mentorings_asked"),
+						resultSet.getLong("mentorings_answered"),
 						resultSet.getObject("joined_at", OffsetDateTime.class).toInstant()))
 				.optional()
 				// 인증을 통과했으므로 행이 있어야 한다. 없으면 그 사이에 지워진 것이고,
@@ -197,6 +210,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 				.param("limit", limit)
 				.query((resultSet, rowNumber) -> new RecentWork(
 						resultSet.getLong("artwork_id"),
+						resultSet.getString("title"),
 						resultSet.getString("object_key"),
 						String.valueOf(resultSet.getLong("style_id"))))
 				.list();
@@ -225,6 +239,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 				.param("limit", limit)
 				.query((resultSet, rowNumber) -> new BestWork(
 						resultSet.getLong("artwork_id"),
+						resultSet.getString("title"),
 						resultSet.getString("object_key"),
 						String.valueOf(resultSet.getLong("style_id")),
 						resultSet.getLong("rating_milli")))

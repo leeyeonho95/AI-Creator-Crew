@@ -149,10 +149,11 @@ class JdbcMentorQuery implements MentorQuery {
 	 * 걸렸다. 돈을 내기 전에 보는 증거라 적힌 대로여야 한다.
 	 */
 	private static final String TOP_WORKS_SQL = """
-			SELECT creator_id, artwork_id, object_key, style_id, rating_milli
+			SELECT creator_id, artwork_id, title, object_key, style_id, rating_milli
 			  FROM (
 			    SELECT artwork.creator_id                AS creator_id,
 			           artwork.id                        AS artwork_id,
+			           artwork.title                     AS title,
 			           COALESCE(artwork.image_thumb_object_key, artwork.image_object_key) AS object_key,
 			           primary_style.tag_id              AS style_id,
 			           COALESCE(rating.rating_milli, 0)  AS rating_milli,
@@ -260,6 +261,7 @@ class JdbcMentorQuery implements MentorQuery {
 				.query((resultSet, rowNumber) -> new Work(
 						resultSet.getLong("creator_id"),
 						resultSet.getLong("artwork_id"),
+						resultSet.getString("title"),
 						resultSet.getString("object_key"),
 						String.valueOf(resultSet.getLong("style_id")),
 						resultSet.getLong("rating_milli")))

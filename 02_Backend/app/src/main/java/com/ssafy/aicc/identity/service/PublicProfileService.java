@@ -75,6 +75,7 @@ public class PublicProfileService {
 		List<PublicProfileView.BestWork> best = profileQuery.bestWorks(userId, BEST_WORKS).stream()
 				.map(work -> new PublicProfileView.BestWork(
 						String.valueOf(work.artworkId()),
+						work.title(),
 						imageUrlResolver.resolve(work.objectKey()),
 						work.styleId(),
 						work.ratingMilli() / MILLI_PER_POINT))

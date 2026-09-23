@@ -2,6 +2,7 @@ package com.ssafy.aicc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * 커밋 7-5 — 갤러리에 Rating을 연동한 결과(artwork-integration.md 7절).
@@ -124,17 +126,22 @@ class GalleryRatingIntegrationTests {
 				.andExpect(jsonPath("$.data.styleRank").value(nullValue()));
 	}
 
-	/** 10~19회는 점수와 승률은 공개하되 순위는 없다. 랭킹에 오르지 않았기 때문이다(RTG-04). */
+	/**
+	 * <b>점수가 보이면 순위도 보인다.</b>
+	 *
+	 * <p>전에는 공개 기준이 10, 랭킹 기준이 20 이라 그 사이 열 판 동안 점수는 있는데
+	 * 순위만 「-」였다. 사용자는 「1,165 인데 왜 순위가 없냐」고 물었고 화면 어디에도
+	 * 답이 없었다. 2026-09-23 에 두 기준을 같은 수로 맞췄다 — 이 시험이 그 약속이다.
+	 */
 	@Test
-	void showsTheRatingButNoRankBetweenTenAndTwentyMatches() throws Exception {
-		long artworkId = artworkWith(1_350_000L, 10, 5);
+	void showsTheRankAsSoonAsTheRatingIsVisible() throws Exception {
+		long artworkId = artworkWith(1_350_000L, RatingDisclosure.VISIBLE_FROM, 0);
 
 		mockMvc.perform(get("/api/works/{id}", artworkId))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.matchCount").value(15))
+				.andExpect(jsonPath("$.data.matchCount").value(RatingDisclosure.VISIBLE_FROM))
 				.andExpect(jsonPath("$.data.rating").value(1350))
-				.andExpect(jsonPath("$.data.winRate").value(0.6667))
-				.andExpect(jsonPath("$.data.styleRank").value(nullValue()));
+				.andExpect(jsonPath("$.data.styleRank").value(notNullValue()));
 	}
 
 	/** `styleRank`는 대표 스타일 안에서만 센다. 다른 스타일의 고득점 작품은 순위를 밀지 않는다. */
@@ -169,7 +176,7 @@ class GalleryRatingIntegrationTests {
 	/** 측정 중 작품도 남의 `styleRank`를 밀어내지 않는다. 랭킹에 없는 작품이기 때문이다(RTG-04). */
 	@Test
 	void keepsMeasuringWorksOutOfStyleRank() throws Exception {
-		artworkWith(2_500_000L, 15, 0);
+		artworkWith(2_500_000L, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 		long mine = artworkWith(1_100_000L, 20, 0);
 
 		mockMvc.perform(get("/api/works/{id}", mine))
@@ -250,7 +257,7 @@ class GalleryRatingIntegrationTests {
 	@Test
 	void keepsMeasuringWorksOutOfTheRatingOrder() throws Exception {
 		long eligible = artworkWith(1_100_000L, 20, 0);
-		long measuring = artworkWith(1_900_000L, 12, 7);
+		long measuring = artworkWith(1_900_000L, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 
 		mockMvc.perform(get("/api/works")
 					.param("sort", "rating")

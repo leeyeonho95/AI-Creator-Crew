@@ -26,7 +26,7 @@ public record PublicProfileResponse(
 			String styleId, String tier, long score, Long rank, long total, Integer delta, long works) {
 	}
 
-	public record BestWork(String workId, String thumbUrl, String styleId, long rating) {
+	public record BestWork(String workId, String title, String thumbUrl, String styleId, long rating) {
 	}
 
 	public record Activity(long matches, long works, Instant joinedAt) {
@@ -51,7 +51,8 @@ public record PublicProfileResponse(
 						.toList(),
 				view.bestWorks().stream()
 						.map(work -> new BestWork(
-								work.workId(), work.thumbUrl(), work.styleId(), work.rating()))
+								work.workId(), work.title(), work.thumbUrl(), work.styleId(),
+								work.rating()))
 						.toList(),
 				new Activity(
 						view.activity().matches(),

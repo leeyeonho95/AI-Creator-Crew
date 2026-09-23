@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import { Button } from '@/shared/ui/Button'
+import {
+  PromptChainListing,
+  PROMPT_DEFAULT_PRICE,
+  PROMPT_MAX_PRICE,
+  PROMPT_MIN_PRICE,
+} from '@/features/me/ui/PromptChainListing'
 import { Chip } from '@/shared/ui/Chip'
 import { Field } from '@/shared/ui/Field'
 import { ApiError } from '@/shared/api/client'
@@ -60,7 +66,14 @@ export function WorkEditForm({ work, onDone }: { work: WorkDetail; onDone: () =>
 
   /* 판매로 올리면서 가격이 없으면 서버가 400 을 준다. 보내기 전에 여기서 막고
      무엇이 모자란지 말해준다 */
-  const needsPrice = visibility === 'for_sale' && !/^[0-9]+$/.test(price.trim())
+  /* **범위도 여기서 막는다.** 컨트랙트는 `price != 0` 만 보므로 1000 T 짜리
+     프롬프트도 통과한다 — 멘토링 답변(기본 30 T)보다 비싸면 이상하다 */
+  const priceNumber = Number(price.trim())
+  const needsPrice =
+    visibility === 'for_sale' &&
+    (!/^[0-9]+$/.test(price.trim()) ||
+      priceNumber < PROMPT_MIN_PRICE ||
+      priceNumber > PROMPT_MAX_PRICE)
 
   function save() {
     const patch: WorkPatchInput = { workId: work.workId }
@@ -124,7 +137,19 @@ export function WorkEditForm({ work, onDone }: { work: WorkDetail; onDone: () =>
       <Field label="프롬프트 공개 범위">
         <div className="flex flex-wrap gap-2">
           {VISIBILITY.map((v) => (
-            <Chip key={v.key} selected={visibility === v.key} onClick={() => setVisibility(v.key)}>
+            <Chip
+              key={v.key}
+              selected={visibility === v.key}
+              /* **판매를 고르면 기본값을 채운다.** 빈 칸으로 두면 서버가 400 을 주고,
+                 0 은 컨트랙트가 `InvalidPrice` 로 되돌린다. 둘 다 사용자가 아무것도
+                 잘못하지 않았는데 막히는 자리다 (2026-09-23) */
+              onClick={() => {
+                setVisibility(v.key)
+                if (v.key === 'for_sale' && price.trim() === '') {
+                  setPrice(String(PROMPT_DEFAULT_PRICE))
+                }
+              }}
+            >
               {v.label}
             </Chip>
           ))}
@@ -142,6 +167,15 @@ export function WorkEditForm({ work, onDone }: { work: WorkDetail; onDone: () =>
             />
             <span className="font-mono text-sm text-ink-2">T</span>
           </label>
+        )}
+
+        {/* **DB 에 적는 것만으로는 아무도 못 산다.** `PaidUnlock` 이 따로 들고 있고
+            기본값이 비어 있어서, 올리지 않으면 `purchase` 가 `NotListed` 로 되돌린다.
+            멘토 설정과 같은 구조다 (2026-09-23) */}
+        {visibility === 'for_sale' && !needsPrice && (
+          <div className="mt-2">
+            <PromptChainListing workId={work.workId} price={price.trim()} />
+          </div>
         )}
 
         {/* **이미 산 사람은 잃지 않는다.** PaidUnlock 은 온체인이라 서버가 구매를

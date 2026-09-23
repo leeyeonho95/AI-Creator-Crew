@@ -25,10 +25,11 @@ public record MyProfileResponse(
 			String styleId, String tier, long score, Long rank, long total, Integer delta, long works) {
 	}
 
-	public record Activity(long comparedPairs, long works, long mentorings, Instant joinedAt) {
+	public record Activity(long comparedPairs, long works, long mentoringsAsked,
+			long mentoringsAnswered, Instant joinedAt) {
 	}
 
-	public record RecentWork(String workId, String thumbUrl, String styleId) {
+	public record RecentWork(String workId, String title, String thumbUrl, String styleId) {
 	}
 
 	public static MyProfileResponse from(MyProfileView view) {
@@ -46,10 +47,11 @@ public record MyProfileResponse(
 				new Activity(
 						view.activity().comparedPairs(),
 						view.activity().works(),
-						view.activity().mentorings(),
+						view.activity().mentoringsAsked(),
+						view.activity().mentoringsAnswered(),
 						view.activity().joinedAt()),
 				view.recentWorks().stream()
-						.map(work -> new RecentWork(work.workId(), work.thumbUrl(), work.styleId()))
+						.map(work -> new RecentWork(work.workId(), work.title(), work.thumbUrl(), work.styleId()))
 						.toList());
 	}
 }

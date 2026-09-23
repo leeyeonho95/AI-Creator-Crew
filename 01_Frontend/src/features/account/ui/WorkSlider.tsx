@@ -16,6 +16,8 @@ import { to } from '@/shared/config/routes'
 
 export interface SlideWork {
   workId: string
+  /** 작품 제목. 「작품 407」 같은 번호는 아무 말도 안 한다 (2026-09-23 피드백) */
+  title: string
   thumbUrl: string
   styleId: string
   /** 있으면 벽 라벨에 같이 적는다. 멘토 대표작이 레이팅을 넘긴다 */
@@ -48,14 +50,16 @@ export function WorkSlider({
           <Frame size="wall" className="aspect-[3/2] w-full">
             <img
               src={w.thumbUrl}
-              alt={`작품 ${w.workId}`}
+              alt={w.title}
               className="size-full object-contain p-2 transition duration-300 group-hover:scale-[1.02]"
             />
           </Frame>
 
           {/* 벽 라벨. 액자 밖에 둬야 그림을 안 가린다 */}
           <div className="mt-2 flex items-baseline gap-3">
-            <span className="font-display text-base text-ink">작품 {w.workId}</span>
+            <span className="truncate font-display text-base text-ink" title={w.title}>
+              {w.title}
+            </span>
             <span className="text-sm text-ink-2">{styleName(w.styleId)}</span>
             {w.rating !== undefined && (
               <span className="ml-auto font-mono text-sm tabular-nums text-ink-2">

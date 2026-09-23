@@ -33,7 +33,7 @@ public record MentorProfileResponse(
 	public record Credential(String styleId, String tier, long works, long badges, long score) {
 	}
 
-	public record BestWork(String workId, String thumbUrl, String styleId, long rating) {
+	public record BestWork(String workId, String title, String thumbUrl, String styleId, long rating) {
 	}
 
 	public record AnswerPreview(
