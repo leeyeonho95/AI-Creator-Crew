@@ -263,7 +263,8 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | `JWT_SECRET_BASE64` | 없음(필수) | `app`과 같은 값. 비어 있으면 임의 키가 생겨 `app`이 토큰을 검증하지 못하므로 기본값을 두지 않았다 |
 | `SSAFY_*`, `GOOGLE_*`, `KAKAO_*` | `app`과 같음 | 클라이언트 ID가 비어 있으면 해당 로그인 시작이 500이다(기존 동작) |
 | `AUTH_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | `true` | 로컬 HTTP에서만 `false` |
-| 이후 추가 | | ES256 개인키와 `kid`(커밋 5), `AICC_SERVICE_INTERNAL_KEY`(커밋 6), MinIO(커밋 4c) |
+| `MINIO_PUBLIC_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` | 없음(필수) | 프로필 사진 서명용. `app`과 같은 값. 서명 URL 유효 시간은 `app`처럼 10분 고정 |
+| 이후 추가 | | ES256 개인키와 `kid`(커밋 5), `AICC_SERVICE_INTERNAL_KEY`(커밋 6) |
 - health: `/actuator/health`. 내부 포트 8081.
 
 ## 8. 커밋 계획
@@ -290,7 +291,8 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 2 | 완료 (2026-09-23) | `shared/common`의 보안 부품은 Security 의존성이 `compileOnly`다. 쓰는 서비스가 직접 선언한다. 빈 골격 서비스는 Security 없이 그대로 뜬다(health 200 확인) |
 | 3 | 완료 (2026-09-23) | 계정 상태 변경은 `UserStatusService`, 상태와 무관한 조회는 `CurrentUserQueryService.findUser`. Identity 밖에서 `identity.domain`·`identity.repository` import 0건. 두 호출처에 기존 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
 | 4a | 완료 (2026-09-23) | 32개 파일을 패키지 이름 그대로 옮겼다. `UserController`는 `/me` 두 경로만 `CurrentUserController`로 떼어 냈다. 사진 주소는 `ProfileImageUrlProvider` 포트로, 전환기 구현은 `app`의 `ProfileImageService`다. 옮긴 뒤 `@RequestParam` 이름 누락으로 요청 시 500이 나는 문제를 테스트로 잡아 17곳에 이름을 적었다. ID/PW 가입·로그인은 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
-| 4b | 완료 (2026-09-23) | identity-service가 `modules/identity`로 기동한다. Flyway 없음, `ddl-auto=validate`. 보안 설정은 §3.1 경로만 열고 나머지는 막는다. CORS는 Gateway 몫이라 두지 않았다. 사진 주소는 **4c 전까지 늘 비어 있다**(`UnavailableProfileImageUrlProvider`) — 그 전에는 Gateway를 identity-service로 돌리지 않는다. 임시 Postgres(`app` migration 30개 적용)·Redis로 실제 기동해 가입·조회·닉네임 수정·로그인·갱신·CSRF 거절·로그아웃, OAuth 시작 302, 맡지 않은 경로 차단, Redis 키 형식이 `app`과 같음을 확인했다 |
+| 4b | 완료 (2026-09-23) | identity-service가 `modules/identity`로 기동한다. Flyway 없음, `ddl-auto=validate`. 보안 설정은 §3.1 경로만 열고 나머지는 막는다. CORS는 Gateway 몫이라 두지 않았다. 사진 주소는 4c 전까지 비어 있었다(4c에서 해소). 임시 Postgres(`app` migration 30개 적용)·Redis로 실제 기동해 가입·조회·닉네임 수정·로그인·갱신·CSRF 거절·로그아웃, OAuth 시작 302, 맡지 않은 경로 차단, Redis 키 형식이 `app`과 같음을 확인했다 |
+| 4c | 완료 (2026-09-23) | `AvatarUrlProvider`가 `users.profile_image` 키를 `app`과 같은 방식(MinIO public 주소, path-style, 10분)으로 서명한다. **`avatars/` 접두사만 서명**하고 다른 키는 사진 없음으로 답한다. 사진 올리기·지우기는 `app`에 남으므로 서명기만 두고 S3 클라이언트는 두지 않았다. 4b의 임시 구현을 지웠다. 임시 MinIO에 사진을 올려 서명 주소로 내려받은 파일이 원본과 같음, `avatars/` 밖 키는 null, 서명 없는 직접 접근은 403임을 확인했다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때

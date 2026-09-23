@@ -33,6 +33,16 @@ spring:
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
 aicc:
+  storage:
+    # 프로필 사진(avatars/) 주소 서명용. app 과 같은 버킷·키 이름이다.
+    # public 은 브라우저가 여는 주소라 서명 URL 에 그대로 박혀 나간다 — 반드시 바깥에서 닿아야 한다.
+    # 기본값을 두지 않는다. localhost 로 떨어지면 기동은 되는데 사진만 전부 깨진다(app prod 설정과 같은 이유).
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+    # app 도 환경 변수 없이 코드 기본값 10분을 쓴다. 한쪽만 바꿀 수 있는 변수를 새로 만들지 않는다
+    get-url-ttl: 10m
   auth:
     ssafy:
       client-id: ${SSAFY_CLIENT_ID:}

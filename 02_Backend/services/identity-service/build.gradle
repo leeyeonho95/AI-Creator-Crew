@@ -12,6 +12,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	// 프로필 사진 주소 서명(S3Presigner)만 쓴다. 버전은 Artwork 모듈과 맞춘다.
+	implementation 'software.amazon.awssdk:s3:2.32.20'
 	// Flyway 는 넣지 않는다. 전환기에는 users·auth_identities 의 migration 정본이 app 이다
 	// (features/identity/msa-identity-service.md §4.1).
 	runtimeOnly 'org.postgresql:postgresql'
