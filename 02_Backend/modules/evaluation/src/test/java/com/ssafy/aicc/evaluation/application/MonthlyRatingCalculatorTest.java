@@ -16,6 +16,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.ssafy.aicc.evaluation.application.MonthlyRatingCalculator.RankedMonthlyArtwork;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 import com.ssafy.aicc.evaluation.rating.RatingState;
 
 class MonthlyRatingCalculatorTest {
@@ -58,26 +59,52 @@ class MonthlyRatingCalculatorTest {
 		assertThat(deltaAt21).isLessThan(deltaAt20);
 	}
 
+	/**
+	 * 경기 수가 모자란 작품은 순위에서 뺀다.
+	 *
+	 * <p><b>숫자를 여기에 적지 않는다.</b> 전에는 20 을 박아 두고 이름도
+	 * {@code dropsWorksBelowTwentyMatches} 였는데, 2026-09-23 에 기준이 10 으로 내려가면서
+	 * 이 시험만 옛 규칙을 붙들고 실패했다. 규칙의 정본은 {@link RatingDisclosure} 하나다 —
+	 * 여기서는 <b>그 값을 읽어서</b> 경계를 검사한다.
+	 */
 	@Test
-	void dropsWorksBelowTwentyMatches() {
+	void dropsWorksBelowTheRankingThreshold() {
+		int threshold = RatingDisclosure.RANK_ELIGIBLE_FROM;
 		List<MonthlyMatch> matches = new ArrayList<>();
-		for (int i = 0; i < 20; i++) {
+		for (int i = 0; i < threshold; i++) {
 			matches.add(new MonthlyMatch(1L, 2L, i % 2 == 0 ? 1L : 2L));
 		}
-		// 3번은 15경기만 치르고 전승한다 — 레이팅은 최상위지만 순위에 들면 안 된다
-		for (int i = 0; i < 15; i++) {
+		// 3번은 한 판 모자라게 치르고 전승한다 — 레이팅은 최상위지만 순위에 들면 안 된다
+		for (int i = 0; i < threshold - 1; i++) {
 			matches.add(new MonthlyMatch(2L, 3L, 3L));
 		}
 
 		Map<Long, RatingState> states = calculator.replay(matches);
 		List<RankedMonthlyArtwork> ranked = calculator.rank(states);
 
-		assertThat(states.get(3L).matchCount()).isEqualTo(15L);
+		assertThat(states.get(3L).matchCount()).isEqualTo(threshold - 1L);
 		assertThat(states.get(3L).ratingMilli())
 				.as("3번이 레이팅 1위여야 이 테스트가 의미 있다")
 				.isGreaterThan(states.get(1L).ratingMilli())
 				.isGreaterThan(states.get(2L).ratingMilli());
 		assertThat(ranked).extracting(RankedMonthlyArtwork::artworkId).doesNotContain(3L);
+	}
+
+	/** 반대쪽 경계. <b>딱 기준만큼</b> 치른 작품은 들어온다 — 한쪽만 재면 규칙이 한 칸 밀려도 모른다. */
+	@Test
+	void keepsWorksThatExactlyReachTheThreshold() {
+		int threshold = RatingDisclosure.RANK_ELIGIBLE_FROM;
+		List<MonthlyMatch> matches = new ArrayList<>();
+		for (int i = 0; i < threshold; i++) {
+			matches.add(new MonthlyMatch(1L, 2L, i % 2 == 0 ? 1L : 2L));
+		}
+
+		Map<Long, RatingState> states = calculator.replay(matches);
+
+		assertThat(states.get(1L).matchCount()).isEqualTo((long) threshold);
+		assertThat(calculator.rank(states))
+				.extracting(RankedMonthlyArtwork::artworkId)
+				.contains(1L, 2L);
 	}
 
 	@Test
