@@ -1,4 +1,4 @@
-import { useTokenBalance } from '../api/balance'
+import { useMyTokens } from '../api/balance'
 import { NO_VALUE } from '@/shared/lib/glyph'
 
 /* 네브바의 토큰 잔액.
@@ -16,15 +16,15 @@ import { NO_VALUE } from '@/shared/lib/glyph'
  *   정상          숫자
  */
 export function TokenBadge() {
-  const { data, isPending, isError } = useTokenBalance()
+  const { query, balance } = useMyTokens()
+  const { data, isPending, isError } = query
 
   if (isPending) return null
 
   // provider 가 'none' 이면 지갑이 안 붙은 것이다. 네브바 맨 끝의 연결 권유가 그 자리를 맡는다
   if (!isError && data?.provider === 'none') return null
 
-  const text =
-    isError || data?.balance == null ? `${NO_VALUE} T` : `${data.balance.toLocaleString()} T`
+  const text = isError || balance == null ? `${NO_VALUE} T` : `${balance.toLocaleString()} T`
 
   return (
     <span

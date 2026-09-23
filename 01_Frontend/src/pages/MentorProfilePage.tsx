@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { Hint } from '@/shared/ui/Hint'
 import { Button } from '@/shared/ui/Button'
 import { BackButton } from '@/shared/ui/BackButton'
 import { TierBadge } from '@/shared/ui/TierBadge'
@@ -77,6 +78,15 @@ export default function MentorProfilePage() {
   /** 단가를 정했는가. 0 은 「공짜」가 아니라 「아직 안 정함」이다 */
   const priced = m.price >= 1
 
+  /** 왜 못 누르는지. 누를 수 있으면 null 이고, 그때는 물음표에 예치 안내만 담긴다 */
+  const blockedReason = !priced
+    ? '이 멘토는 아직 단가를 정하지 않았습니다. 정해야 요청을 받을 수 있습니다'
+    : !m.walletAddress
+      ? '이 멘토는 아직 지갑을 연결하지 않았습니다. 예치할 곳이 없어 요청을 만들 수 없습니다'
+      : !m.acceptingToday
+        ? '오늘 받을 수 있는 수를 넘겼습니다. 내일 다시 열립니다'
+        : null
+
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <BackButton inline />
@@ -98,8 +108,20 @@ export default function MentorProfilePage() {
           <div className="space-y-2 border-t border-line pt-4">
             {/* **0 T 는 공짜가 아니라 「미정」이다.** 자격이 계산으로 열려서 단가를
                 한 번도 안 적은 멘토가 여기 선다 */}
-            <p className="font-mono text-2xl tabular-nums text-ink">
+            {/* **설명은 물음표 안에 접는다.** 예치 규칙과 못 누르는 이유를 회색 두
+                줄로 깔아 뒀었는데, 「유저 입장에서 이렇게까지 보일 필요는 없다」는
+                피드백을 받았다 (2026-09-23). 지우지는 않는다 — 처음 온 사람은
+                「요청 불가」만 보고 왜인지 모른다 */}
+            <p className="flex items-center gap-2 font-mono text-2xl tabular-nums text-ink">
               {priced ? `${m.price} T` : '단가 미정'}
+              {/* **위로 연다.** `below` 로 뒀더니 바로 아래 「멘토링 요청」 버튼을 덮었다 —
+                  설명을 읽으려다 요청을 누르게 된다. 위에는 배지 줄이라 가려도 괜찮다 */}
+              <Hint label="멘토링 요청 안내">
+                <span className="block">
+                  요청 시 예치됩니다. 거절되거나 72시간이 지나면 돌아옵니다
+                </span>
+                {blockedReason && <span className="mt-1.5 block text-mute">{blockedReason}</span>}
+              </Hint>
             </p>
             {/* **지갑이 없으면 예치할 곳이 없다.** 전에는 여기까지 열어 두고 질문을
                 다 쓴 뒤 요청을 누르는 순간에야 막았다 — 헛걸음이 한 화면 더 길다 */}
@@ -112,24 +134,6 @@ export default function MentorProfilePage() {
                     : '오늘 마감'}
               </Button>
             </Link>
-            <p className="text-xs text-ink-2">
-              요청 시 예치됩니다. 거절되거나 72시간이 지나면 돌아옵니다
-            </p>
-            {!priced ? (
-              <p className="text-xs text-mute">
-                이 멘토는 아직 단가를 정하지 않았습니다. 정해야 요청을 받을 수 있습니다
-              </p>
-            ) : !m.walletAddress ? (
-              <p className="text-xs text-mute">
-                이 멘토는 아직 지갑을 연결하지 않았습니다. 예치할 곳이 없어 요청을 만들 수 없습니다
-              </p>
-            ) : (
-              !m.acceptingToday && (
-                <p className="text-xs text-mute">
-                  오늘 받을 수 있는 수를 넘겼습니다. 내일 다시 열립니다
-                </p>
-              )
-            )}
           </div>
 
           <dl className="space-y-1.5 border-t border-line pt-4">

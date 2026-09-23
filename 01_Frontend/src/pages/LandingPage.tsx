@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
 import { useSession } from '@/features/account/model/session'
 import { DemoVote } from '@/features/vote/ui/DemoVote'
+import { ScrollCue } from '@/features/landing/ui/ScrollCue'
 import { Masthead } from '@/features/landing/ui/Masthead'
 import { WorkStrip } from '@/features/landing/ui/WorkStrip'
 
@@ -114,7 +115,13 @@ export default function LandingPage() {
     /* 문은 `main.tsx` 가 연다 — 랜딩만이 아니라 **어디로 들어와도** 한 번
        지나야 하기 때문이다. 지나고 나면 제호의 아치가 그 문이다 */
     <div>
-      <Masthead onMascotExit={finishMascotEntrance} />
+      {/* **마스코트가 나간 자리에 화살표를 세운다.** 제호가 한 화면을 꽉 채워서,
+          마스코트가 사라지고 나면 아래에 무엇이 더 있는지 알 방법이 없었다
+          (2026-09-23 피드백). 자리를 잡아야 하므로 제호를 `relative` 로 감싼다 */}
+      <div className="relative">
+        <Masthead onMascotExit={finishMascotEntrance} />
+        <ScrollCue show={mascotArrived} />
+      </div>
 
       <WorkStrip
         works={top.data?.items ?? []}

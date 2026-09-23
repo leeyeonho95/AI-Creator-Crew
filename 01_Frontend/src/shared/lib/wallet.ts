@@ -274,6 +274,22 @@ export function buildPurchaseTransaction(
 }
 
 const ESCROW_ABI = [
+  /** `mapping(address => mapping(uint8 => MentorConfig)) public configs` 의 자동 getter.
+   *  `MentoringEscrow.sol:77`. 서명 전에 `active` 를 보려고 둔다 */
+  {
+    type: 'function',
+    name: 'configs',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'mentor', type: 'address' },
+      { name: 'styleId', type: 'uint8' },
+    ],
+    outputs: [
+      { name: 'price', type: 'uint256' },
+      { name: 'dailyCap', type: 'uint16' },
+      { name: 'active', type: 'bool' },
+    ],
+  },
   {
     type: 'function',
     name: 'request',
@@ -378,6 +394,94 @@ export function buildMentoringDeclineTransaction(
       args: [BigInt(escrowRequestId)],
     }),
   }
+}
+
+/** 멘토가 이 화풍에 예치를 받겠다고 체인에 올려 뒀나.
+ *
+ *  **서명을 청하기 전에 본다.** `configs` 의 기본값이 `active = false` 라, 멘토가
+ *  한 번도 `setConfig` 를 안 했으면 `request` 가 `MentorInactive` 로 되돌린다.
+ *  그걸 모르고 서명을 받으면 사용자는 가스만 태우고 「트랜잭션 실패」만 본다 —
+ *  실제로 그랬다(2026-09-23). 읽기는 공짜이므로 먼저 확인한다. */
+export async function readMentorConfig(
+  rpcUrl: string,
+  escrowAddress: Address,
+  mentor: Address,
+  styleId: number,
+): Promise<{ price: number; dailyCap: number; active: boolean } | null> {
+  const res = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'eth_call',
+      params: [
+        {
+          to: escrowAddress,
+          data: encodeFunctionData({
+            abi: ESCROW_ABI,
+            functionName: 'configs',
+            args: [mentor, styleId],
+          }),
+        },
+        'latest',
+      ],
+    }),
+  })
+  const json = (await res.json()) as { result?: Hex; error?: unknown }
+  // 읽기가 실패하면 **막지 않는다.** RPC 장애로 멀쩡한 요청을 세우면 안 된다
+  if (!json.result) return null
+
+  const [price, dailyCap, active] = decodeFunctionResult({
+    abi: ESCROW_ABI,
+    functionName: 'configs',
+    data: json.result,
+  })
+  return { price: Number(formatUnits(price, CREW_DECIMALS)), dailyCap, active }
+}
+
+/** 영수증이 나올 때까지 폴링한다.
+ *
+ *  이 체인에는 블록 탐색기가 없어서 사용자가 스스로 확인할 방법이 없다.
+ *  화면이 대신 기다려줘야 한다.
+ *
+ *  **서버에 알리기 전에도 기다려야 한다.** 서버는 영수증을 못 찾으면 409 로
+ *  되돌리는데(`MentoringAskService.verifyEscrow`), 보내자마자 부르면 그게 거의
+ *  항상이다 — 멘토링 요청이 그래서 통째로 막혀 있었다. */
+export async function waitForReceipt(
+  rpcUrl: string,
+  hash: Hex,
+  opts: { timeoutMs?: number; intervalMs?: number; revertMessage?: string } = {},
+): Promise<void> {
+  const deadline = Date.now() + (opts.timeoutMs ?? 60_000)
+
+  while (Date.now() < deadline) {
+    const res = await fetch(rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'eth_getTransactionReceipt',
+        params: [hash],
+      }),
+    })
+    const json = (await res.json()) as { result?: { status?: Hex } | null }
+
+    if (json.result) {
+      // status 0x0 은 revert 다. 토큰은 안 나갔지만 하려던 일도 안 됐다
+      if (json.result.status === '0x0') {
+        throw new Error(opts.revertMessage ?? '체인에서 거부됐습니다')
+      }
+      return
+    }
+
+    await new Promise((r) => setTimeout(r, opts.intervalMs ?? 2_000))
+  }
+
+  /* 시간이 지나도 영수증이 없으면 **실패로 단정하지 않는다.** 늦게 실릴 수도
+     있어서, 다시 하라고 하면 이중 결제가 된다. 새로고침을 안내한다 */
+  throw new Error('처리가 길어지고 있습니다. 잠시 후 새로고침해 확인해주세요')
 }
 
 /** 이미 승인해 둔 금액을 읽는다.

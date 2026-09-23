@@ -996,6 +996,7 @@ export const handlers = [
         const kept = tab === 'archive'
         return {
           workId: w.workId,
+          title: d.title,
           thumbUrl: w.thumbUrl,
           width: w.width,
           height: w.height,

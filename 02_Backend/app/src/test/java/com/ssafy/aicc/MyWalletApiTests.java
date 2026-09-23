@@ -197,6 +197,49 @@ class MyWalletApiTests {
 				.andExpect(jsonPath("$.data.spent").value(0));
 	}
 
+	/**
+	 * 2026-09-23 피드백. 투표·게임·생성 줄에 {@code NULL} 을 박아 두어서, 지급에
+	 * <b>성공한 것까지 전부</b> 화면에 「체인 기록 없음」으로 떴다. 해시는 진작
+	 * {@code blockchain_requests} 에 있었고 조인만 안 했을 뿐이다.
+	 */
+	@Test
+	void voteEntryCarriesTheChainHash() throws Exception {
+		long sessionId = insertSession(5);
+		long claimId = jdbc.sql("SELECT reward_claim_id FROM play_sessions WHERE id = :id")
+				.param("id", sessionId).query(Long.class).single();
+		String txHash = confirmedRewardRequest("SESSION_REWARD", String.valueOf(claimId));
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].reason").value("VOTE_SESSION"))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(txHash));
+	}
+
+	/** 아직 안 실린 것은 {@code null} 이 맞다. 그때의 「체인 기록 없음」은 사실이다. */
+	@Test
+	void voteEntryHasNoHashUntilItLands() throws Exception {
+		insertSession(5);
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].reason").value("VOTE_SESSION"))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(org.hamcrest.Matchers.nullValue()));
+	}
+
+	/** 소각은 사용자가 직접 부르고 해시를 settle 로 보고한다(V21). 컬럼에 바로 있다. */
+	@Test
+	void studioEntryCarriesTheSettleHash() throws Exception {
+		studioJob(3);
+		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
+		jdbc.sql("UPDATE studio_generate_jobs SET settle_tx_hash = :txHash WHERE user_id = :userId")
+				.param("txHash", txHash).param("userId", userId).update();
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].reason").value("STUDIO_GENERATE"))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(txHash));
+	}
+
 	@Test
 	void requiresAuthentication() throws Exception {
 		mockMvc.perform(get(CANONICAL)).andExpect(status().isUnauthorized());
@@ -222,6 +265,35 @@ class MyWalletApiTests {
 						+ " 'ACCRUED_REWARD', 'WALLET', :wallet, '{}', :hash, 'REQUESTED') RETURNING id")
 				.param("rid", requestId)
 				.param("wallet", wallet)
+				.param("hash", "%064x".formatted(SEQUENCE.incrementAndGet()))
+				.query(Long.class).single();
+		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
+		long attemptId = jdbc.sql("INSERT INTO blockchain_transaction_attempts (blockchain_request_id,"
+						+ " attempt_no, status, chain_id, tx_hash, confirmed_at) VALUES (:requestId, 1,"
+						+ " 'CONFIRMED', 31221, :txHash, CURRENT_TIMESTAMP) RETURNING id")
+				.param("requestId", id).param("txHash", txHash)
+				.query(Long.class).single();
+		jdbc.sql("UPDATE blockchain_requests SET status = 'CONFIRMED', final_attempt_id = :attemptId,"
+						+ " completed_at = CURRENT_TIMESTAMP WHERE id = :id")
+				.param("attemptId", attemptId).param("id", id).update();
+		return txHash;
+	}
+
+	/**
+	 * 확정된 보상 요청 한 건. {@code reference_id} 가 <b>청구 번호</b>인 것이 조립의 열쇠다
+	 * ({@code SessionRewardPayload} 가 {@code String.valueOf(claimId)} 로 넣는다).
+	 *
+	 * <p>순서는 {@link #signupReward()} 와 같다 — 확정에는 시도가 있어야 하고
+	 * 시도는 요청을 FK 로 가리키므로 한 번에 넣을 수 없다.
+	 */
+	private String confirmedRewardRequest(String requestType, String referenceId) {
+		long id = jdbc.sql("INSERT INTO blockchain_requests (request_id, request_type, reference_type,"
+						+ " reference_id, canonical_payload, payload_hash, status) VALUES (:rid,"
+						+ " CAST(:type AS varchar), 'REWARD_CLAIM', :ref, '{}', :hash, 'REQUESTED')"
+						+ " RETURNING id")
+				.param("rid", "req-" + SEQUENCE.incrementAndGet())
+				.param("type", requestType)
+				.param("ref", referenceId)
 				.param("hash", "%064x".formatted(SEQUENCE.incrementAndGet()))
 				.query(Long.class).single();
 		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());

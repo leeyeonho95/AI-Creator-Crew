@@ -146,8 +146,21 @@ export function RankGrid({ items }: { items: RankGridItem[] }) {
 
                     {/* 미리보기. 지면을 눌러 어둡게 하고 그 위에 한 점만 남긴다.
                         마우스를 막아야 한다 — 안 막으면 덮이는 순간 썸네일에서
-                        벗어난 것이 되어 닫히고, 닫히면 다시 열려 깜빡인다 */}
-                    <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] hidden items-center justify-center bg-bg/85 p-8 group-hover/peek:flex">
+                        벗어난 것이 되어 닫히고, 닫히면 다시 열려 깜빡인다.
+
+                        ── 왜 바로 안 켜는가 (2026-09-23 피드백) ──────────────
+
+                        `hidden → flex` 로 두었더니 **지나가기만 해도 켜졌다.**
+                        목록을 죽 훑으면 줄마다 지면 전체가 어두워졌다 밝아졌다
+                        해서 화면이 점멸했다.
+
+                        **켜는 데만 뜸을 들인다.** 180ms 머물러야 열리니 스쳐
+                        지나가는 동안은 아무것도 안 열린다. 끄는 건 120ms 로
+                        짧게 — 떠날 때까지 굼뜨면 답답하다.
+
+                        `hidden` 대신 `opacity` 를 쓴다. `display` 는 사이값이
+                        없어서 아무리 delay 를 줘도 결국 탁 켜진다. */}
+                    <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] flex items-center justify-center bg-bg/85 p-8 opacity-0 transition-opacity delay-0 duration-120 group-hover/peek:opacity-100 group-hover/peek:delay-[180ms] group-hover/peek:duration-200">
                       <img
                         src={r.thumbUrl}
                         alt=""

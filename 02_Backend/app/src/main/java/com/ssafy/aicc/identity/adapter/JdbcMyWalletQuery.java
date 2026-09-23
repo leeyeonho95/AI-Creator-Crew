@@ -25,6 +25,22 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  * </ul>
  *
  * <p>{@code MENTORING_*}·{@code PROMPT_*} 는 기능 자체가 없어 행이 생기지 않는다.
+ *
+ * <h2>거래 해시</h2>
+ *
+ * <p><b>네 출처 모두 해시를 가져온다.</b> 전에는 가입 보상만 조인하고 나머지 셋에는
+ * {@code NULL} 을 박아 두어서, 화면이 <b>지급에 성공한 것까지 전부</b> 「체인 기록 없음」
+ * 으로 그렸다(2026-09-23 피드백). 해시는 진작 있었고 안 가져왔을 뿐이다.
+ *
+ * <ul>
+ *   <li>투표·게임 — {@code blockchain_requests} 를 청구 번호로 찾는다. 보상 요청이
+ *       {@code reference_id} 에 {@code reward_claim_id} 를 문자열로 넣어 둔다
+ *       ({@code SessionRewardPayload}·{@code DefaultGameRewardService})
+ *   <li>생성 — 소각은 사용자가 직접 부르므로 {@code settle_tx_hash} 컬럼에 있다(V21)
+ * </ul>
+ *
+ * <p>아직 안 실렸으면 {@code null} 이고, 그때는 화면이 「체인 기록 없음」이라고
+ * 적는 것이 <b>맞다</b> — 이제 그 말이 사실이다.
  */
 @Component
 class JdbcMyWalletQuery implements MyWalletQuery {
@@ -73,7 +89,13 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'VOTE_SESSION',
 			           CAST(session.completed_pairs AS bigint) * :pairReward,
 			           COALESCE(session.finished_at, session.created_at),
-			           NULL
+			           (SELECT attempt.tx_hash
+			              FROM blockchain_requests req
+			              JOIN blockchain_transaction_attempts attempt
+			                ON attempt.id = req.final_attempt_id
+			             WHERE req.request_type = 'SESSION_REWARD'
+			               AND req.reference_type = 'REWARD_CLAIM'
+			               AND req.reference_id = CAST(session.reward_claim_id AS varchar))
 			      FROM play_sessions session
 			     WHERE session.user_id = :userId
 			       AND session.reward_claim_id IS NOT NULL
@@ -88,7 +110,13 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'GAME',
 			           CAST(game.earned_tokens AS bigint),
 			           game.finished_at,
-			           NULL
+			           (SELECT attempt.tx_hash
+			              FROM blockchain_requests req
+			              JOIN blockchain_transaction_attempts attempt
+			                ON attempt.id = req.final_attempt_id
+			             WHERE req.request_type = 'GAME_REWARD'
+			               AND req.reference_type = 'REWARD_CLAIM'
+			               AND req.reference_id = CAST(game.reward_claim_id AS varchar))
 			      FROM game_sessions game
 			     WHERE game.user_id = :userId
 			       AND game.reward_claim_id IS NOT NULL
@@ -100,7 +128,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'STUDIO_GENERATE',
 			           -CAST(job.hold_amount AS bigint),
 			           COALESCE(job.completed_at, job.created_at),
-			           NULL
+			           -- 소각은 사용자가 직접 부르고 해시를 settle 로 보고한다(V21)
+			           job.settle_tx_hash
 			      FROM studio_generate_jobs job
 			     WHERE job.user_id = :userId
 			       AND job.status = 'SUCCEEDED'

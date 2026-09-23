@@ -36,6 +36,7 @@ class JdbcMyArtworkQuery implements MyArtworkQuery {
 				.single();
 		List<Row> rows = statement("""
 				SELECT artwork.id,
+				       artwork.title,
 				       COALESCE(artwork.image_thumb_object_key, artwork.image_object_key)
 				           AS image_object_key,
 				       artwork.image_width,
@@ -57,6 +58,7 @@ class JdbcMyArtworkQuery implements MyArtworkQuery {
 					long ratingMilli = rs.getObject("rating_milli") == null ? 0L : rs.getLong("rating_milli");
 					return new Row(
 							artworkId,
+							rs.getString("title"),
 							rs.getString("image_object_key"),
 							rs.getInt("image_width"),
 							rs.getInt("image_height"),

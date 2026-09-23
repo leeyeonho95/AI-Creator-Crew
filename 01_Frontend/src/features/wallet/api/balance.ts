@@ -29,3 +29,33 @@ export function useTokenBalance() {
     retry: false,
   })
 }
+
+/** 화면이 쓰는 토큰 세 값. **표시는 `balance`, 판단은 `available`.**
+ *
+ *  사이트 안에서 토큰 숫자가 서로 달라 보이던 이유가 둘이었다(2026-09-23).
+ *
+ *  **① 출처가 셋이었다.** 네브바·계정 메뉴는 `/api/tokens/balance`, 내 프로필은
+ *  `/api/users/me/profile` 의 `tokenBalance`, 스튜디오는 또 `/api/tokens/balance`
+ *  를 따로 불렀다. 값은 결국 같은 체인 `balanceOf` 인데 캐시가 따로 놀아서
+ *  화면마다 다른 시점의 숫자가 남았다. 이제 전부 이 훅 하나를 본다.
+ *
+ *  **② 어떤 곳은 `balance`, 어떤 곳은 `available` 을 그렸다.** 둘은 홀드만큼
+ *  다르다. 네브바에 131 T 가 떠 있는데 멘토링이 「30 T 모자랍니다」라고 한 것이
+ *  그 증상이다. 그래서 **보여주는 숫자는 `balance` 하나로 통일**했다 —
+ *  메타마스크·체인·토큰 내역과 같은 수여야 사람이 대조할 수 있다.
+ *
+ *  `available` 은 **막을지 말지를 정할 때만** 쓴다. 그때는 홀드 때문이라고
+ *  화면이 말해줘야 한다. 숫자가 다른 데는 이유가 있고, 그 이유를 감추면
+ *  「왜 못 쓰냐」가 된다. */
+export function useMyTokens() {
+  const query = useTokenBalance()
+  return {
+    query,
+    /** 체인 잔액. **화면에 적는 숫자는 늘 이것이다.** 모르면 null */
+    balance: query.data?.balance ?? null,
+    /** 생성 중이라 잡혀 있는 몫. 0 이면 balance 와 available 이 같다 */
+    held: query.data?.held ?? 0,
+    /** 지금 실제로 쓸 수 있는 몫(`balance - held`). **판단에만 쓴다** */
+    available: query.data?.available ?? null,
+  }
+}

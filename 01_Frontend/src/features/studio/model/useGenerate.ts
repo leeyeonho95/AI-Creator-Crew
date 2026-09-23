@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api/client'
 import { balanceQueryKey } from '@/features/wallet/api/balance'
+import { CHAIN_RPC_URL } from '@/shared/config/chain'
+import { waitForReceipt } from '@/shared/lib/wallet'
 import {
   useWallet,
   TokenAddressMissingError,
@@ -47,6 +49,10 @@ const PHASE_LABEL: Record<Phase, string> = {
 }
 
 /** 2초 간격, 120초 상한. BE 협의 2-12 */
+/** 확정을 다시 묻는 횟수·간격. 블록이 10초라 세 번이면 30초를 덮는다 */
+const SETTLE_TRIES = 4
+const SETTLE_INTERVAL_MS = 5_000
+
 const POLL_MS = 2000
 const POLL_MAX_MS = 120_000
 
@@ -56,6 +62,9 @@ export interface GenerateState {
   progress: number
   etaSec: number | null
   error: string | null
+  /** 그림은 나왔는데 서버 장부에 결제가 안 붙었다. **`error` 와 다르다** —
+   *  생성은 성공했으므로 `result` 도 같이 있다 */
+  settleWarning: string | null
   result: Extract<GenerateJob, { status: 'done' }> | null
   wallet: Wallet
   /** 소각할 금액을 받지 않는다. **서버가 홀드한 금액(`holdAmount`)을 그대로 태운다** —
@@ -73,6 +82,8 @@ export function useGenerate(): GenerateState {
   const [etaSec, setEtaSec] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Extract<GenerateJob, { status: 'done' }> | null>(null)
+  /** 그림은 나왔는데 **서버 장부에 결제가 안 붙은** 경우. 결과는 살리고 이것만 덧붙인다 */
+  const [settleWarning, setSettleWarning] = useState<string | null>(null)
 
   const alive = useRef(true)
 
@@ -144,6 +155,7 @@ export function useGenerate(): GenerateState {
 
         // 5. 소각. 이미지는 이미 나왔고 여기서 실제로 차감된다(6-3-1 의 4a).
         //    금액은 서버가 홀드한 값을 그대로 쓴다 — 화면이 계산하지 않는다
+        setSettleWarning(null)
         setPhase('paying')
         const txHash = await wallet.spend(ack.holdAmount)
 
@@ -168,9 +180,39 @@ export function useGenerate(): GenerateState {
          * `StudioGenerateJob` HOLD_TTL) */
         setPhase('settling')
         try {
-          await settleGenerate(ack.jobId, txHash)
-        } catch {
-          // 의도적으로 삼킨다. 위 주석 참조
+          /* **영수증부터 기다린다.** 서버는 영수증이 없으면 `status: 'PENDING'`
+             으로 답하는데(`StudioSettleService`), 소각하자마자 부르면 그게 거의
+             항상이다. 그런데 화면은 그 값을 **읽지도 않고** 끝냈다 —
+             「그림은 나왔는데 토큰이 안 빠져나갔다(체인 기록 없음)」의 정체다.
+             장부에 안 붙은 홀드는 30분 뒤 리퍼가 풀어버린다(HOLD_TTL) */
+          await waitForReceipt(CHAIN_RPC_URL, txHash, {
+            revertMessage: '결제가 체인에서 거부됐습니다',
+          })
+
+          /* **CONFIRMED 를 볼 때까지 다시 묻는다.** 우리 노드에 영수증이 보여도
+             서버 쪽 노드가 조금 늦을 수 있다. 같은 해시로 다시 묻는 것이라
+             두 번 태우지 않는다 */
+          let settled = false
+          for (let attempt = 0; attempt < SETTLE_TRIES; attempt++) {
+            const ackSettle = await settleGenerate(ack.jobId, txHash)
+            if (ackSettle.status === 'CONFIRMED') {
+              settled = true
+              break
+            }
+            await new Promise((r) => setTimeout(r, SETTLE_INTERVAL_MS))
+          }
+          if (!settled) {
+            setSettleWarning('결제 확정이 늦어지고 있습니다. 잠시 후 잔액을 확인해주세요')
+          }
+        } catch (e) {
+          /* ⚠ **여기서 실패해도 「생성 실패」가 아니다.** 토큰은 이미 체인에서
+             태워졌고 그림도 나와 있다. 예전에는 이 예외가 바깥 catch 로 떨어져
+             `setResult(done)` 에 닿지 못했다 — 화면은 「만들지 못했습니다」라는데
+             돈은 진짜로 나간 뒤였다. 결과를 먼저 살린다.
+
+             다만 **조용히 넘기지는 않는다.** 장부가 안 맞는 것을 사용자가
+             알아야 문의라도 할 수 있다 */
+          setSettleWarning(e instanceof Error ? e.message : '결제 확정을 확인하지 못했습니다')
         }
 
         setResult(done)
@@ -191,6 +233,7 @@ export function useGenerate(): GenerateState {
 
   return {
     phase,
+    settleWarning,
     label: PHASE_LABEL[phase],
     progress,
     etaSec,
