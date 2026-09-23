@@ -25,6 +25,8 @@ import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationStatus;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationStatusService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationSubmissionService;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.common.api.ApiResponse;
@@ -42,6 +44,7 @@ class BlockchainInternalController {
 	private final GameRewardService gameRewards;
 	private final GameRewardSubmissionService gameSubmissions;
 	private final WorkRegistrationService workRegistrations;
+	private final WorkRegistrationStatusService workRegistrationStatuses;
 	private final ObjectProvider<WorkRegistrationSubmissionService> workSubmissions;
 	private final BlockchainRequestQuery requestQuery;
 
@@ -53,6 +56,7 @@ class BlockchainInternalController {
 			GameRewardService gameRewards,
 			GameRewardSubmissionService gameSubmissions,
 			WorkRegistrationService workRegistrations,
+			WorkRegistrationStatusService workRegistrationStatuses,
 			ObjectProvider<WorkRegistrationSubmissionService> workSubmissions,
 			BlockchainRequestQuery requestQuery
 	) {
@@ -63,6 +67,7 @@ class BlockchainInternalController {
 		this.gameRewards = gameRewards;
 		this.gameSubmissions = gameSubmissions;
 		this.workRegistrations = workRegistrations;
+		this.workRegistrationStatuses = workRegistrationStatuses;
 		this.workSubmissions = workSubmissions;
 		this.requestQuery = requestQuery;
 	}
@@ -156,6 +161,12 @@ class BlockchainInternalController {
 	@GetMapping("/requests/{requestId}")
 	ApiResponse<BlockchainRequestResponse> status(@PathVariable String requestId) {
 		return ApiResponse.of(requestQuery.find(requestId, false));
+	}
+
+	@GetMapping("/work-registrations/{artworkId}")
+	ApiResponse<WorkRegistrationStatus> workRegistrationStatus(@PathVariable long artworkId) {
+		return ApiResponse.of(workRegistrationStatuses.find(artworkId)
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND)));
 	}
 
 	private ResponseEntity<ApiResponse<BlockchainRequestResponse>> response(String requestId, boolean created) {

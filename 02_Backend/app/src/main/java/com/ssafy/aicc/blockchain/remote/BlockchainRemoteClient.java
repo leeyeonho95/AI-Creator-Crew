@@ -1,6 +1,7 @@
 package com.ssafy.aicc.blockchain.remote;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestClient;
@@ -10,9 +11,12 @@ import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.common.trace.TraceIdContext;
+import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 
 public class BlockchainRemoteClient {
 	private static final ParameterizedTypeReference<ApiResponse<RequestSnapshot>> RESPONSE_TYPE =
+			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<WorkRegistrationSnapshot>> WORK_STATUS_TYPE =
 			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
@@ -35,6 +39,31 @@ public class BlockchainRemoteClient {
 				new GameRequest(claimId, userId, walletAddress, amountTokens));
 	}
 
+	public RequestSnapshot registerWork(WorkRegistrationCommand command) {
+		return post("/internal/v1/work-registrations", command);
+	}
+
+	public Optional<WorkRegistrationSnapshot> workRegistration(long artworkId) {
+		if (artworkId <= 0) throw new IllegalArgumentException("artworkId must be positive");
+		try {
+			ApiResponse<WorkRegistrationSnapshot> response = client.get()
+					.uri("/internal/v1/work-registrations/{artworkId}", artworkId)
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(WORK_STATUS_TYPE);
+			if (response == null || response.data() == null) {
+				throw new IllegalStateException("Blockchain Service returned an incomplete work status");
+			}
+			return Optional.of(response.data());
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 404) return Optional.empty();
+			if (exception.getStatusCode().is5xxServerError()) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+			}
+			throw exception;
+		}
+	}
+
 	private RequestSnapshot post(String path, Object body) {
 		ApiResponse<RequestSnapshot> response;
 		try {
@@ -47,7 +76,7 @@ public class BlockchainRemoteClient {
 		} catch (RestClientResponseException exception) {
 			if (exception.getStatusCode().value() == 409) {
 				throw new BusinessException(CommonErrorCode.CONFLICT,
-						"같은 보상 식별자에 다른 요청 값이 전달되었습니다.");
+						"같은 업무 식별자에 다른 요청 값이 전달되었습니다.");
 			}
 			if (exception.getStatusCode().is5xxServerError()) {
 				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
@@ -81,6 +110,19 @@ public class BlockchainRemoteClient {
 			Long blockNumber,
 			int confirmationCount,
 			OffsetDateTime completedAt
+	) {
+	}
+
+	public record WorkRegistrationSnapshot(
+			String requestId,
+			String status,
+			String contentHash,
+			String metadataHash,
+			String metadataUri,
+			String txHash,
+			String contractAddress,
+			Long blockNumber,
+			int confirmationCount
 	) {
 	}
 }

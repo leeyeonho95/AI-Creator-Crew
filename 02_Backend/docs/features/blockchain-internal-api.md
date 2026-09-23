@@ -16,7 +16,9 @@
 - `WORK_REGISTRATION_ENABLED=true`는 outbox와 전달 worker가 함께 활성화됐을 때만 허용된다. 수신부 접근성·데이터 이관을 확인하지 않고 운영에서 켜지 않는다.
 - 기존 `app`의 가입·세션·게임 보상 호출은 `BLOCKCHAIN_REMOTE_ENABLED=true`일 때 내부 HTTP를 사용한다. 이 전환기 모드에서는 `app`의 `BLOCKCHAIN_ENABLED=false`, Blockchain Service의 `BLOCKCHAIN_ENABLED=true`가 필요하며 양쪽에 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정한다. 양쪽 플래그를 한 `app`에서 동시에 켜면 기동에 실패한다.
 - 원격 모드에서 응답 timeout 뒤 자동 재전송하지 않는다. 사용자가 같은 업무 요청을 다시 호출하면 동일 `claimId`/지갑 기준의 멱등 계약으로 처리한다.
-- 잔액 조회, `app`의 작품 등록 요청을 Blockchain 내부 API로 전환하는 작업, 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 전달 경로만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
+- `app`에서 `BLOCKCHAIN_REMOTE_ENABLED=true`와 `WORK_REGISTRATION_ENABLED=true`이면 작품 분석 완료 이벤트와 재검사 worker가 Blockchain 내부 API로 등록 요청을 보낸다. 대상 작품·AI 분석·대표 화풍·지갑을 Artwork DB 트랜잭션에서 확인해 불변 snapshot을 만든 뒤 HTTP를 호출한다. provenance 화면의 상태도 Blockchain Service에서 조회한다.
+- 이 전환 모드는 두 DB를 한 트랜잭션으로 묶지 않는다. 자격 확인 직후 작품이 변경될 경쟁 가능성은 남아 있으므로 작품의 확정된 입력 값을 변경하지 않는 정책이 필요하다. 장애 뒤에는 같은 `artworkId`로만 재요청한다. 재검사 worker는 자체 작품 테이블만 순회하며 원격 상태가 이미 있으면 다시 등록하지 않는다.
+- 잔액 조회, 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
 
@@ -213,6 +215,14 @@ canonicalPayload = WORK_REGISTRATION|v1|{artworkId}|{styleId}|{contentHash}|
 ```
 
 같은 `artworkId`에 고정된 provenance 값이 달라지면 자동 갱신하지 않고 `409`로 중단한다.
+
+### 작품 등록 상태 조회
+
+```http
+GET /internal/v1/work-registrations/{artworkId}
+```
+
+요청이 없으면 404다. 있으면 `WorkRegistrationStatus`의 `requestId`, `status`, `contentHash`, `metadataHash`, `metadataUri`, `txHash`, `contractAddress`, `blockNumber`, `confirmationCount`를 `{data: ...}`로 반환한다. `app`의 `GET /api/works/{workId}/provenance`는 원격 모드에서 이 값을 사용한다.
 
 ### 작품 등록 확정 전달 (Blockchain → Artwork)
 

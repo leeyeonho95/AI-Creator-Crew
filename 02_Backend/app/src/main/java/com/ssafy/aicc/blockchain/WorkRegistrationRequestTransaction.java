@@ -59,6 +59,16 @@ public class WorkRegistrationRequestTransaction {
 
 	@Transactional
 	public Optional<WorkRegistrationResult> createRequest(PreparedArtworkProvenance provenance) {
+		return command(provenance).map(registrations::request);
+	}
+
+	@Transactional
+	public Optional<WorkRegistrationCommand> prepareRemoteCommand(PreparedArtworkProvenance provenance) {
+		// Return an immutable snapshot; the caller sends it after this transaction commits.
+		return command(provenance);
+	}
+
+	private Optional<WorkRegistrationCommand> command(PreparedArtworkProvenance provenance) {
 		Artwork artwork = artworks.findByIdForUpdate(provenance.artworkId()).orElse(null);
 		Optional<RegistrationCandidate> found = candidate(artwork);
 		if (found.isEmpty()) return Optional.empty();
@@ -69,10 +79,10 @@ public class WorkRegistrationRequestTransaction {
 				|| !provenance.contentHash().equals(artwork.getImageKeccak256Hash())) {
 			throw new IllegalStateException("artwork changed while preparing work registration");
 		}
-		return Optional.of(registrations.request(new WorkRegistrationCommand(
+		return Optional.of(new WorkRegistrationCommand(
 				artwork.getId(), candidate.styleId(), provenance.contentHash(),
 				provenance.metadataHash(), provenance.origin().name(), candidate.walletAddress(),
-				provenance.metadataUri())));
+				provenance.metadataUri()));
 	}
 
 	private Optional<RegistrationCandidate> candidate(Artwork artwork) {

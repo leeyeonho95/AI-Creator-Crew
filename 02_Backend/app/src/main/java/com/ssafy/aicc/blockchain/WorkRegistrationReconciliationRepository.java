@@ -38,6 +38,23 @@ public class WorkRegistrationReconciliationRepository {
 				.list();
 	}
 
+	public List<Long> findRemoteCandidateArtworkIds(long afterArtworkId, int limit) {
+		return jdbcClient.sql("""
+				SELECT id
+				FROM artworks
+				WHERE id > :afterArtworkId
+				  AND status = 'ACTIVE'
+				  AND hidden = false
+				  AND onchain_work_id IS NULL
+				ORDER BY id
+				LIMIT :limit
+				""")
+				.param("afterArtworkId", afterArtworkId)
+				.param("limit", limit)
+				.query(Long.class)
+				.list();
+	}
+
 	public List<ConfirmedProjectionCandidate> findMissingConfirmedProjections(long afterRequestId, int limit) {
 		return jdbcClient.sql("""
 				SELECT request.id, request.request_id
