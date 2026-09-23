@@ -3,6 +3,8 @@ name: aicc-msa-local
 services:
   gateway:
     image: nginx:1.29-alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${GATEWAY_HOST_PORT:-8080}:8080"
     volumes:

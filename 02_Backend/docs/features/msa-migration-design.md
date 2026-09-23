@@ -457,6 +457,8 @@ Infra 담당자는 컨테이너 배포·프록시·Jenkins·운영 비밀값을 
 
 이 기반만으로는 업무 Controller가 새 서비스에서 동작하지 않는다. 2026-09-23부터 Blockchain Service의 도메인 모듈 및 전용 migration을 연결하는 첫 코드 단위를 시작했다. 기존 모놀리스의 Blockchain 호출과 데이터는 아직 분리되지 않았으므로 두 실행 파일을 같은 운영 DB에 동시에 연결하거나 둘 다 worker를 켜면 안 된다.
 
+로컬 Gateway는 업무 Controller 이관 전까지 `host.docker.internal:18080`에서 실행 중인 기존 `app`으로 모든 외부 업무 API를 전달한다. `compose.msa.yml`의 다섯 서비스는 실행 골격으로 함께 뜨지만, Gateway가 아직 해당 서비스로 업무 요청을 보내지는 않는다. 따라서 app을 호스트의 18080 포트에서 별도로 실행해야 하며, 실행하지 않으면 Gateway의 업무 API는 502가 된다. `/internal/**`와 `/internal;...`은 폴백 대상에서 제외한다. 서비스의 Controller·인증·소유 DB 이관이 끝날 때 해당 upstream을 하나씩 실제 서비스 주소로 바꾸고, 마지막에 app 폴백을 제거한다. 이 설정은 로컬 전환 검증용이며 운영 배포 설정을 대신하지 않는다.
+
 ## 11. 주요 위험과 대응
 
 | 위험 | 대응 |
