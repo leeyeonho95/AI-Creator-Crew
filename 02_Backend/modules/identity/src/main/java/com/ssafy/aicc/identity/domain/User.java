@@ -158,6 +158,40 @@ public class User {
 		this.updatedAt = now;
 	}
 
+	/**
+	 * 어뷰징 제재로 계정을 정지한다(SC-31).
+	 *
+	 * <p><b>ACTIVE 만 정지한다.</b> 탈퇴한 계정을 정지로 바꾸면 떠난 사람을 다시 끌어오는 셈이고,
+	 * 이미 정지면 시각만 흔들 이유가 없다.
+	 */
+	public void suspend(Instant now) {
+		if (now == null) {
+			throw new IllegalArgumentException("now must not be null");
+		}
+		if (this.status != UserStatus.ACTIVE) {
+			return;
+		}
+		this.status = UserStatus.SUSPENDED;
+		this.updatedAt = now;
+	}
+
+	/**
+	 * 정지를 푼다.
+	 *
+	 * <p><b>SUSPENDED 만 되돌린다.</b> 탈퇴(WITHDRAWN)를 ACTIVE 로 바꾸면 관리자가 떠난 계정을
+	 * 되살리게 된다 - 제재 해제는 정지를 푸는 일이지 가입 상태를 만드는 일이 아니다.
+	 */
+	public void restoreActive(Instant now) {
+		if (now == null) {
+			throw new IllegalArgumentException("now must not be null");
+		}
+		if (this.status != UserStatus.SUSPENDED) {
+			return;
+		}
+		this.status = UserStatus.ACTIVE;
+		this.updatedAt = now;
+	}
+
 	public void linkWallet(String walletAddress, Instant now) {
 		if (now == null) {
 			throw new IllegalArgumentException("now must not be null");

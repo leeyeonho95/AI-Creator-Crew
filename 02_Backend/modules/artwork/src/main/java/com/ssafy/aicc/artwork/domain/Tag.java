@@ -110,6 +110,22 @@ public class Tag {
 		this.active = true;
 	}
 
+	/**
+	 * 관리자가 화풍을 켜고 끈다(ADM-06).
+	 *
+	 * <p><b>STYLE 만 바꾼다.</b> 해시태그와 AI 분류 어휘는 각자 다른 경로가 관리한다 -
+	 * {@code deactivateTaxonomy} 가 그 자리다.
+	 *
+	 * <p><b>삭제는 만들지 않는다.</b> 화풍을 지우면 그 화풍에 쌓인 레이팅과 시즌 기록이 갈 곳이
+	 * 없다. 비활성은 새 작품이 그 화풍을 고르지 못하게 할 뿐 지난 기록을 건드리지 않는다.
+	 */
+	public void changeStyleActive(boolean active) {
+		if (category != TagCategory.STYLE) {
+			throw new IllegalStateException("only STYLE can be toggled by admin: " + code);
+		}
+		this.active = active;
+	}
+
 	public void deactivateTaxonomy() {
 		if (category == TagCategory.HASHTAG) {
 			throw new IllegalStateException("HASHTAG cannot be deactivated by AI vocabulary");

@@ -28,6 +28,7 @@ public interface RewardPort {
 		public static final String REWARD_FAILED = "REWARD_FAILED";
 		public static final String REWARD_STATUS_UNKNOWN = "REWARD_STATUS_UNKNOWN";
 		public static final String DAILY_REWARD_CAP_EXCEEDED = "DAILY_REWARD_CAP_EXCEEDED";
+		public static final String REWARD_SANCTIONED = "REWARD_SANCTIONED";
 
 		/** Token 연동 전 기본값. */
 		public static RewardOutcome notConnected() {
@@ -48,6 +49,16 @@ public interface RewardPort {
 
 		public static RewardOutcome unknown() {
 			return new RewardOutcome(0L, 0L, REWARD_STATUS_UNKNOWN);
+		}
+
+		/**
+		 * 제재로 지급을 보류한다(QLT-05).
+		 *
+		 * <p>화면은 모르는 사유를 「이번에는 토큰이 지급되지 않았습니다」로 떨어뜨린다. 어뷰징
+		 * 판정을 당사자에게 자세히 알려 주면 기준을 맞춰 피해 가므로 그 편이 낫다.
+		 */
+		public static RewardOutcome sanctioned() {
+			return new RewardOutcome(0L, 0L, REWARD_SANCTIONED);
 		}
 
 		public static RewardOutcome dailyCapExceeded() {
