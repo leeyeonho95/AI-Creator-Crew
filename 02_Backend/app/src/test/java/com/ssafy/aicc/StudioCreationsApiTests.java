@@ -171,6 +171,45 @@ class StudioCreationsApiTests {
 	}
 
 	/**
+	 * <b>분석이 아직 안 끝난 그림도 나온다.</b> 이 시험이 이 변경의 핵심이다.
+	 *
+	 * <p>생성된 작품은 {@code ANALYSIS_PENDING} 으로 만들어지고 AI 분석이 끝나야
+	 * {@code ACTIVE} 가 된다. 그 사이가 수십 초인데, 화면은 그림이 나오자마자
+	 * 「올리기」를 눌러 {@code /upload?work=N} 으로 가서 이 목록에서 그 작품을 찾는다.
+	 *
+	 * <p>전에는 {@code ACTIVE} 만 봐서 방금 만든 그림이 목록에서 빠졌고, 화면이
+	 * 「스튜디오에서 넘어온 그림을 찾지 못했습니다」를 띄우며 <b>파일 올리기로 떨어뜨렸다.</b>
+	 * 2026-09-23 작품 589 가 실제로 그렇게 막혔다 — 생성 10:27:53, 조회 10:28:04,
+	 * {@code ACTIVE} 10:28:19.
+	 */
+	@Test
+	void includesArtworksWhoseAnalysisHasNotFinished() throws Exception {
+		succeeded(userId, "분석 중", true, Instant.now());
+		jdbc.sql("UPDATE artworks SET status = 'ANALYSIS_PENDING' WHERE creator_id = :id")
+				.param("id", userId).update();
+
+		mockMvc.perform(list(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.length()").value(1))
+				.andExpect(jsonPath("$.data[0].prompt").value("분석 중"));
+	}
+
+	/**
+	 * 유해 판정으로 내려간 것은 그대로 뺀다.
+	 *
+	 * <p>분석 전을 열어 준다고 <b>분석 결과가 나쁜 것까지</b> 열어 주는 것은 아니다.
+	 */
+	@Test
+	void stillLeavesOutArtworksThatFailedModeration() throws Exception {
+		succeeded(userId, "반려", true, Instant.now());
+		jdbc.sql("UPDATE artworks SET status = 'REJECTED' WHERE creator_id = :id")
+				.param("id", userId).update();
+
+		mockMvc.perform(list(userId))
+				.andExpect(jsonPath("$.data").isEmpty());
+	}
+
+	/**
 	 * <b>오늘(KST) 만든 것만</b> 나온다. 화면이 「오늘 만든 것」으로 쓰고 명세도 같은 말을 한다.
 	 *
 	 * <p>경계는 서비스와 같은 KST 자정이다. UTC 로 재면 한국 시각 오전 9시 이전에 만든 것이

@@ -10,6 +10,7 @@ import { UploadFlow } from '@/features/studio/ui/UploadFlow'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import {
   useClassification,
+  useCreations,
   useDraftClassification,
   useSubmitNewWork,
   useSubmitWork,
@@ -75,6 +76,13 @@ export default function UploadReviewPage() {
   const styles = useStyles()
   const work = useWorkDetail(workId ?? undefined)
   const cls = useClassification(workId)
+  /* **작품 상세만 믿으면 안 된다.** `GET /api/works/{id}` 는 분석이 끝나야 열린다 —
+     생성 직후의 작품은 `ANALYSIS_PENDING` 이라 404 고, 그 사이가 수십 초다.
+     그동안 그림도 프롬프트도 못 그렸다.
+
+     보관함 줄(`StudioCreation`)에 같은 값이 다 있고 **앞 화면이 이미 받아 둔 것**이라
+     추가 요청도 없다. 분석이 끝나면 상세가 열리고 그쪽 값이 이긴다 — 정본은 상세다 */
+  const made = useCreations(workId !== null)
   // 파일로 올리는 길도 분류를 받아야 한다 — 대표 스타일을 화면에 적으려면
   const draftCls = useDraftClassification(workId === null ? (draft?.file ?? null) : null)
   const submitStudio = useSubmitWork()
@@ -101,8 +109,10 @@ export default function UploadReviewPage() {
   /* 주인은 공개 범위와 무관하게 자기 프롬프트를 받는다(`PromptResponse.forOwner`).
      판매 중이어도 온다 — 자기가 얼마에 걸어 뒀는지와 함께 본다 */
   const mine = work.data?.prompt
-  const modelValue = model ?? (fromStudio ? (mine?.model ?? '') : '')
-  const promptValue = prompt ?? (fromStudio ? (mine?.text ?? '') : '')
+  /** 보관함에 있는 같은 작품. 상세가 아직 안 열렸을 때 이걸로 그린다 */
+  const item = made.data?.find((c) => c.workId === workId)
+  const modelValue = model ?? (fromStudio ? (mine?.model ?? item?.modelName ?? '') : '')
+  const promptValue = prompt ?? (fromStudio ? (mine?.text ?? item?.prompt ?? '') : '')
 
   if (!fromStudio && !draft) {
     return (
@@ -118,7 +128,9 @@ export default function UploadReviewPage() {
     )
   }
 
-  if (fromStudio && (cls.isPending || work.isPending)) return <Skeleton />
+  /* 보관함도 기다린다. 안 기다리면 상세가 404 인 동안 그림 자리가 한 번 비었다가
+     채워져서, 사용자가 「그림이 안 올라갔다」로 읽는다 */
+  if (fromStudio && (cls.isPending || work.isPending || made.isPending)) return <Skeleton />
   if (fromStudio && (cls.isError || !cls.data)) {
     return <EmptyState title="분류 결과를 가져오지 못했습니다" />
   }
@@ -237,9 +249,9 @@ export default function UploadReviewPage() {
               판단하려면 내려쓰는 동안에도 그림이 보여야 한다 */}
           <div className="lg:sticky lg:top-6 lg:self-start">
             <Preview
-              src={fromStudio ? work.data?.mediumUrl : draft?.previewUrl}
-              width={fromStudio ? work.data?.width : draft?.width}
-              height={fromStudio ? work.data?.height : draft?.height}
+              src={fromStudio ? (work.data?.mediumUrl ?? item?.mediumUrl) : draft?.previewUrl}
+              width={fromStudio ? (work.data?.width ?? item?.width) : draft?.width}
+              height={fromStudio ? (work.data?.height ?? item?.height) : draft?.height}
             />
           </div>
 

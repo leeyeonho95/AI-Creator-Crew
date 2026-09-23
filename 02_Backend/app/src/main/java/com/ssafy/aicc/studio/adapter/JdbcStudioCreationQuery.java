@@ -28,6 +28,21 @@ class JdbcStudioCreationQuery implements StudioCreationQuery {
 	 *
 	 * <p>{@code status = 'SUCCEEDED'} 만 본다. 실패·만료 잡에는 보여 줄 그림이 없다.
 	 * 철회된 작품({@code WITHDRAWN})도 뺀다 — 목록에서 눌렀을 때 열리지 않는다.
+	 *
+	 * <p><b>{@code ANALYSIS_PENDING} 도 넣는다.</b> 전에는 {@code ACTIVE} 만 봤는데,
+	 * 생성 직후의 작품은 {@code ANALYSIS_PENDING} 으로 만들어지고 AI 분석이 끝나야
+	 * {@code ACTIVE} 가 된다. 그 사이가 <b>수십 초</b>다 —
+	 * 2026-09-23 실측: 작품 생성 10:27:53 → 분석 시작 10:28:17 → {@code ACTIVE} 10:28:19.
+	 *
+	 * <p>그런데 화면은 그림이 나오자마자 「올리기」를 눌러 {@code /upload?work=N} 으로
+	 * 간다. 그 15초 뒤에 부른 이 질의가 방금 만든 그림을 빼고 돌려주는 바람에
+	 * <b>「스튜디오에서 넘어온 그림을 찾지 못했습니다」</b>가 떴다. 실제로 그렇게 막혔다
+	 * (작품 589, 조회 10:28:04).
+	 *
+	 * <p><b>분석을 기다리게 하지 않는다</b>는 것이 이 흐름의 결정이다 —
+	 * {@code StudioSubmitController} 도 {@code StudioWorkClassificationController} 도
+	 * 분석 전에 부를 수 있게 돼 있는데 목록만 아니었다. 유해 판정으로 내려간 것
+	 * ({@code REJECTED}·{@code REVIEW_NEEDED})은 그대로 뺀다.
 	 */
 	private static final String SQL = """
 			SELECT job.artwork_id    AS artwork_id,
@@ -44,7 +59,7 @@ class JdbcStudioCreationQuery implements StudioCreationQuery {
 			 WHERE job.user_id = :userId
 			   AND job.created_at >= :from
 			   AND job.status = 'SUCCEEDED'
-			   AND artwork.status = 'ACTIVE'
+			   AND artwork.status IN ('ACTIVE', 'ANALYSIS_PENDING')
 			 ORDER BY job.created_at DESC
 			 LIMIT :limit
 			""";
