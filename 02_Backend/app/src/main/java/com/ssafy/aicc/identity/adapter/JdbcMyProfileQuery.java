@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 import com.ssafy.aicc.identity.service.MyProfileQuery;
+import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 
 /**
  * 프로필 화면이 쓰는 세 질의.
@@ -131,11 +132,8 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 
 	/** 사람 자체의 값. 활동 중인 계정만 본다 - 정지·탈퇴한 사람의 프로필을 내보내지 않는다. */
 	private static final String CARD = """
-			SELECT handle, nickname, profile_image, public_profile,
-			       is_mentor, ms.price AS mentor_price, created_at
+			SELECT handle, nickname, profile_image, public_profile, is_mentor, created_at
 			  FROM users
-			  -- 멘토 가격은 Mentoring 소유 표에 있다(V35)
-			  LEFT JOIN mentor_settings ms ON ms.user_id = users.id
 			 WHERE users.id = :userId
 			   AND status = 'ACTIVE'
 			""";
@@ -185,8 +183,12 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 
 	private final JdbcClient jdbcClient;
 
-	JdbcMyProfileQuery(JdbcClient jdbcClient) {
+	/** 멘토 가격은 Mentoring 소유다(V35). 표를 직접 읽지 않는다 */
+	private final MentorSettingsStore mentorSettings;
+
+	JdbcMyProfileQuery(JdbcClient jdbcClient, MentorSettingsStore mentorSettings) {
 		this.jdbcClient = jdbcClient;
+		this.mentorSettings = mentorSettings;
 	}
 
 	@Override
@@ -220,6 +222,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 
 	@Override
 	public Card card(long userId) {
+		Integer mentorPrice = mentorSettings.find(userId).price();
 		return jdbcClient.sql(CARD)
 				.param("userId", userId)
 				.query((resultSet, rowNumber) -> new Card(
@@ -228,7 +231,7 @@ class JdbcMyProfileQuery implements MyProfileQuery {
 						resultSet.getString("profile_image"),
 						resultSet.getBoolean("public_profile"),
 						resultSet.getBoolean("is_mentor"),
-						resultSet.getObject("mentor_price", Integer.class),
+						mentorPrice,
 						resultSet.getObject("created_at", OffsetDateTime.class).toInstant()))
 				.optional()
 				.orElse(null);

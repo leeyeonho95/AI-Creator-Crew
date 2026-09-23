@@ -11,30 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.identity.outbox.IdentityOutbox;
 import com.ssafy.aicc.identity.service.MySettingsQuery;
+import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 
 @Component
 class JdbcMySettingsQuery implements MySettingsQuery {
 
 	private static final String SELECT = """
-			SELECT nickname, handle, profile_image, public_profile, rank_visible, prompt_default,
-			       /* 멘토 칸을 보여줄지. **is_mentor 가 아니다** - 그 칸을 켜주는 코드가
-			          없어서 늘 false 였다. 자격은 계산으로 나오고 끄는 것만 저장한다
-			          (mentor_settings.opted_out, V35). 규칙은 창작자 랭킹과 같다.
-			          is_mentor 는 수동 부여로 남긴다 - 자격이 없어도 켜 둔 경우를 존중한다 */
-			       (COALESCE(ms.opted_out, false) = false AND (users.is_mentor = true OR EXISTS (
-			          SELECT 1
-			            FROM artwork_ratings r
-			            JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
-			            JOIN artwork_tags st ON st.artwork_id = a.id AND st.primary_style = true
-			           WHERE a.creator_id = users.id AND r.comparison_count >= 20
-			           GROUP BY st.tag_id
-			          HAVING count(*) >= 3))) AS is_mentor,
-			       ms.price AS mentor_price, ms.daily_limit AS mentor_daily_limit,
+			SELECT nickname, handle, profile_image, public_profile, rank_visible, prompt_default, is_mentor,
 			       notify_mentoring_request, notify_mentoring_answer,
 			       notify_tier_change, notify_weekly_digest
 			  FROM users
-			  -- 멘토 설정은 Mentoring 소유 표에 있다(V35). 행이 없으면 기본값이다
-			  LEFT JOIN mentor_settings ms ON ms.user_id = users.id
 			 WHERE users.id = :userId
 			""";
 
@@ -52,13 +38,22 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 
 	private final IdentityOutbox outbox;
 
-	JdbcMySettingsQuery(JdbcClient jdbcClient, IdentityOutbox outbox) {
+	/** 멘토 설정은 Mentoring 소유다(V35). 표를 직접 읽거나 쓰지 않는다 */
+	private final MentorSettingsStore mentorSettings;
+
+	JdbcMySettingsQuery(JdbcClient jdbcClient, IdentityOutbox outbox, MentorSettingsStore mentorSettings) {
 		this.jdbcClient = jdbcClient;
 		this.outbox = outbox;
+		this.mentorSettings = mentorSettings;
 	}
 
+	/**
+	 * 멘토 칸을 보여줄지는 <b>is_mentor 가 아니다</b> — 그 칸을 켜주는 코드가 없어서 늘 false 였다. 자격은 작품
+	 * 성적으로 나오고 끄는 것만 저장한다. is_mentor 는 수동 부여로 남긴다 — 자격이 없어도 켜 둔 경우를 존중한다.
+	 */
 	@Override
 	public Settings find(long userId) {
+		MentorSettingsStore.Settings mentor = mentorSettings.find(userId);
 		return jdbcClient.sql(SELECT)
 				.param("userId", userId)
 				.query((rs, rowNumber) -> new Settings(
@@ -68,9 +63,9 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 						rs.getBoolean("public_profile"),
 						rs.getBoolean("rank_visible"),
 						rs.getString("prompt_default"),
-						rs.getBoolean("is_mentor"),
-						rs.getObject("mentor_price", Integer.class),
-						rs.getObject("mentor_daily_limit", Integer.class),
+						!mentor.optedOut() && (rs.getBoolean("is_mentor") || mentorSettings.qualifiedByRecord(userId)),
+						mentor.price(),
+						mentor.dailyLimit(),
 						rs.getBoolean("notify_mentoring_request"),
 						rs.getBoolean("notify_mentoring_answer"),
 						rs.getBoolean("notify_tier_change"),
@@ -93,7 +88,7 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 		if (patch.isEmpty()) {
 			return;
 		}
-		updateMentorSettings(userId, patch);
+		mentorSettings.update(userId, patch.mentorPrice(), patch.mentorDailyLimit(), patch.mentorOptedOut());
 		Map<String, Object> values = new LinkedHashMap<>();
 		put(values, "publicProfile", patch.publicProfile());
 		put(values, "rankVisible", patch.rankVisible());
@@ -143,29 +138,6 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 		if (updated == 1) {
 			outbox.appendProfileChanged(userId);
 		}
-	}
-
-	/**
-	 * 멘토 칸은 Mentoring 소유 표에 쓴다(V35). 보낸 칸만 바꾸는 규칙은 users 쪽과 같다 — 행이 없으면 만든다.
-	 */
-	private void updateMentorSettings(long userId, Patch patch) {
-		if (patch.mentorPrice() == null && patch.mentorDailyLimit() == null && patch.mentorOptedOut() == null) {
-			return;
-		}
-		jdbcClient.sql("""
-				INSERT INTO mentor_settings (user_id, price, daily_limit, opted_out)
-				VALUES (:userId, :price, :dailyLimit, COALESCE(:optedOut, false))
-				ON CONFLICT (user_id) DO UPDATE SET
-				    price = COALESCE(:price, mentor_settings.price),
-				    daily_limit = COALESCE(:dailyLimit, mentor_settings.daily_limit),
-				    opted_out = COALESCE(:optedOut, mentor_settings.opted_out),
-				    updated_at = CURRENT_TIMESTAMP
-				""")
-				.param("userId", userId)
-				.param("price", patch.mentorPrice())
-				.param("dailyLimit", patch.mentorDailyLimit())
-				.param("optedOut", patch.mentorOptedOut())
-				.update();
 	}
 
 	private static void put(Map<String, Object> values, String key, Object value) {

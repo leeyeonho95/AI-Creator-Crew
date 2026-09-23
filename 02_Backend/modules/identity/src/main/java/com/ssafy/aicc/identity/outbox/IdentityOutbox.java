@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
@@ -26,10 +27,19 @@ public class IdentityOutbox {
 
 	private final JdbcClient jdbc;
 	private final ObjectMapper objectMapper;
+	private final ObjectProvider<LocalProfileEventSink> localSink;
+	private final IdentityOutboxProperties properties;
 
-	IdentityOutbox(JdbcClient jdbc, ObjectMapper objectMapper) {
+	IdentityOutbox(
+			JdbcClient jdbc,
+			ObjectMapper objectMapper,
+			ObjectProvider<LocalProfileEventSink> localSink,
+			IdentityOutboxProperties properties
+	) {
 		this.jdbc = jdbc;
 		this.objectMapper = objectMapper;
+		this.localSink = localSink;
+		this.properties = properties;
 	}
 
 	/**
@@ -76,6 +86,12 @@ public class IdentityOutbox {
 		appendProfileSnapshot(PROFILE_CHANGED, "identity:profile-changed:" + userId + ":" + version, userId);
 	}
 
+	/**
+	 * 같은 프로세스에 읽기 모델이 있으면({@link LocalProfileEventSink}) 같은 트랜잭션에서 바로 반영한다. 이때
+	 * 프로필 relay 가 꺼져 있으면 받을 곳이 그 읽기 모델뿐이므로 outbox 행을 DELIVERED 로 닫는다 — 안 그러면
+	 * app 단독 배포에서 PENDING 이 끝없이 쌓인다. relay 가 켜져 있으면 행을 그대로 두고 relay 도 보낸다(받는
+	 * 쪽이 eventId 로 거른다).
+	 */
 	private void appendProfileSnapshot(String eventType, String eventId, long userId) {
 		ProfileSnapshot snapshot = jdbc.sql("""
 				SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, profile_version, created_at
@@ -87,6 +103,7 @@ public class IdentityOutbox {
 						row.getString("profile_image"), row.getString("status"), row.getBoolean("is_mentor"),
 						row.getString("wallet_address"), row.getLong("profile_version"), row.getObject("created_at", OffsetDateTime.class).toInstant()))
 				.single();
+		String payload = objectMapper.writeValueAsString(snapshot);
 		jdbc.sql("""
 				INSERT INTO identity_outbox
 				    (event_id, event_type, schema_version, aggregate_id, trace_id, payload, occurred_at, next_attempt_at)
@@ -97,9 +114,19 @@ public class IdentityOutbox {
 				.param("eventType", eventType)
 				.param("aggregateId", Long.toString(userId))
 				.param("traceId", TraceIdContext.currentOrCreate())
-				.param("payload", objectMapper.writeValueAsString(snapshot))
+				.param("payload", payload)
 				.param("occurredAt", OffsetDateTime.now(ZoneOffset.UTC))
 				.update();
+		LocalProfileEventSink sink = localSink.getIfAvailable();
+		if (sink != null && sink.accept(eventId, eventType, payload) && !properties.profileRelayEnabled()) {
+			jdbc.sql("""
+					UPDATE identity_outbox
+					SET status = 'DELIVERED', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL
+					WHERE event_id = :eventId AND status = 'PENDING'
+					""")
+					.param("eventId", eventId)
+					.update();
+		}
 	}
 
 	/** 여러 종류를 한 번에. 프로필 이벤트 전달이 쓴다 */

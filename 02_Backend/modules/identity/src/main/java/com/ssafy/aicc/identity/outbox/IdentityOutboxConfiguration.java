@@ -40,14 +40,7 @@ public class IdentityOutboxConfiguration {
 			if (properties.internalApiKey() == null || properties.internalApiKey().isBlank()) {
 				throw new IllegalStateException("AICC_SERVICE_INTERNAL_KEY is required for the identity profile relay");
 			}
-			RelayConfiguration.requirePositive(properties.connectTimeout(), "BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT");
-			RelayConfiguration.requirePositive(properties.readTimeout(), "BLOCKCHAIN_SERVICE_READ_TIMEOUT");
-			RelayConfiguration.requirePositive(properties.leaseDuration(), "IDENTITY_OUTBOX_LEASE_DURATION");
-			RelayConfiguration.requirePositive(properties.retryBaseDelay(), "IDENTITY_OUTBOX_RETRY_BASE_DELAY");
-			RelayConfiguration.requirePositive(properties.retryMaxDelay(), "IDENTITY_OUTBOX_RETRY_MAX_DELAY");
-			if (properties.batchSize() <= 0) {
-				throw new IllegalStateException("IDENTITY_OUTBOX_BATCH_SIZE must be positive");
-			}
+			RelayConfiguration.validateTiming(properties);
 			HttpClient httpClient = HttpClient.newBuilder()
 					.connectTimeout(properties.connectTimeout())
 					.build();
@@ -96,6 +89,11 @@ public class IdentityOutboxConfiguration {
 			if (properties.internalApiKey() == null || properties.internalApiKey().isBlank()) {
 				throw new IllegalStateException("AICC_SERVICE_INTERNAL_KEY is required for the identity outbox relay");
 			}
+			validateTiming(properties);
+		}
+
+		/** 두 relay 가 같이 쓰는 시간·묶음 설정 검사. 잘못 두면 같은 항목을 두 worker 가 동시에 보낸다 */
+		static void validateTiming(IdentityOutboxProperties properties) {
 			requirePositive(properties.connectTimeout(), "BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT");
 			requirePositive(properties.readTimeout(), "BLOCKCHAIN_SERVICE_READ_TIMEOUT");
 			requirePositive(properties.fixedDelay(), "IDENTITY_OUTBOX_RELAY_DELAY");

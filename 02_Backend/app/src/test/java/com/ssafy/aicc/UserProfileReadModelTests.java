@@ -133,11 +133,21 @@ class UserProfileReadModelTests {
 		jdbc.sql("DELETE FROM users WHERE id = :id").param("id", userId).update();
 	}
 
-	/** 닉네임을 바꾸면 이벤트가 실제 HTTP 로 나가고, 그 본문을 받은 쪽이 읽기 모델을 고친다 */
+	/**
+	 * 닉네임을 바꾸면 같은 app 안의 읽기 모델이 곧바로 바뀌고, relay 가 켜져 있으면 같은 이벤트가 실제 HTTP 로도
+	 * 나간다. 그 본문을 받은 쪽은 이미 반영한 eventId 라 다시 바꾸지 않는다.
+	 */
 	@Test
 	void carriesANicknameChangeIntoTheReadModel() throws Exception {
 		String nickname = "새닉" + UUID.randomUUID().toString().substring(0, 4);
 		rename(nickname);
+
+		// 트리거가 아니라 로컬 반영으로 들어왔는지 inbox 로 확인한다
+		assertThat(readModelNickname()).isEqualTo(nickname);
+		assertThat(jdbc.sql("SELECT count(*) FROM identity_event_inbox WHERE event_id LIKE :p")
+				.param("p", "identity:profile-changed:" + userId + ":%").query(Long.class).single()).isOne();
+		// relay 가 켜져 있으면 다른 소비자를 위해 행을 닫지 않는다
+		assertThat(outboxStatus()).isEqualTo("PENDING");
 
 		ProfileEventRelayTestAccess.deliverPending(context);
 
@@ -147,18 +157,18 @@ class UserProfileReadModelTests {
 		assertThat(envelope).contains("\"eventType\":\"identity.profile-changed.v1\"").contains("\"schemaVersion\":1");
 		assertThat(outboxStatus()).isEqualTo("DELIVERED");
 
-		receive(envelope).andExpect(status().isOk()).andExpect(jsonPath("$.data.applied").value(true));
-		assertThat(readModelNickname()).isEqualTo(nickname);
-
-		// 같은 이벤트를 또 보내도 한 번만 반영한다
 		receive(envelope).andExpect(status().isOk()).andExpect(jsonPath("$.data.applied").value(false));
+		assertThat(readModelNickname()).isEqualTo(nickname);
 	}
 
 	/** 늦게 도착한 옛 버전은 새 값을 덮지 않는다 */
 	@Test
 	void ignoresAnOlderSnapshotThatArrivesLate() throws Exception {
-		receive(envelope("identity:profile-changed:" + userId + ":5", 5, "새값")).andExpect(status().isOk());
-		receive(envelope("identity:profile-changed:" + userId + ":3", 3, "옛값")).andExpect(status().isOk());
+		receive(envelope("identity:profile-changed:" + userId + ":5", 5, "새값"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.data.applied").value(true));
+		// 받기는 하지만(200, 보내는 쪽은 DELIVERED) 반영하지 않았다고 알린다
+		receive(envelope("identity:profile-changed:" + userId + ":3", 3, "옛값"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.data.applied").value(false));
 
 		assertThat(readModelNickname()).isEqualTo("새값");
 	}
@@ -175,6 +185,17 @@ class UserProfileReadModelTests {
 				.andExpect(status().isBadRequest());
 		receive(envelope("x:1", 1, "모르는종류").replace("identity.profile-changed.v1", "identity.deleted.v1"))
 				.andExpect(status().isBadRequest());
+		// 열 크기를 넘는 값은 DB 오류(500)가 아니라 400 이다 — 500 이면 보내는 쪽이 끝없이 다시 보낸다
+		receive(envelope("identity:profile-changed:" + userId + ":2", 2, "긴".repeat(51)))
+				.andExpect(status().isBadRequest());
+		receive(envelope("identity:profile-changed:" + userId + ":2", 2, "핸들김")
+				.replace("\"handle\":\"h" + userId + "\"", "\"handle\":\"" + "h".repeat(21) + "\""))
+				.andExpect(status().isBadRequest());
+		// 키가 없으면 본문이 깨져 있어도 401 이다. 본문은 키를 본 뒤에 해석한다
+		mockMvc.perform(post("/internal/v1/identity-events")
+						.contentType(MediaType.APPLICATION_JSON).content("{not json"))
+				.andExpect(status().isUnauthorized());
+		receive("{not json").andExpect(status().isBadRequest());
 		// 거절된 이벤트는 읽기 모델을 바꾸지 않는다(테스트 DB 는 users 를 비춰 둔 값 그대로)
 		assertThat(readModelNickname()).isEqualTo(seedNickname);
 	}

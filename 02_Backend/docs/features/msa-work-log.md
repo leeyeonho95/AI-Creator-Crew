@@ -4,9 +4,9 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 진행 중: 2a 마일스톤 검증 대기(검증 에이전트) / 2b단계 회원 명부 직접 읽기 제거 — 커밋 단위 ①사용자 읽기 모델(V33)·이벤트 전달 ②Identity 밖 `users` JOIN 12파일을 읽기 모델로 ③멘토 설정 소유(D21) — `mentor_*` 를 Mentoring 표로 ④Identity 전용 schema·계정 → 마일스톤
-- 마지막 커밋: 2b ④ Identity 전용 schema·계정 (`git log -1`)
-- 다음 할 일: 2b 마일스톤(스택: 닉네임 변경이 gateway 뒤 갤러리·랭킹에 몇 초 뒤 반영, 멘토 설정 저장·조회, identity-service 를 전용 계정으로 띄워 public 접근 거절 확인) → 푸시 → 3a
+- 진행 중: 2b 마일스톤 검증(검증 에이전트) / 2b② 검증 🔴 2건 수정 커밋 / 3a 작품 이벤트·내부 API 착수(`V37__create_artwork_outbox.sql`·`ArtworkEvents` 초안은 커밋 전)
+- 마지막 커밋: 2b② 검증 🔴 수정 (`git log -1`)
+- 다음 할 일: 2b 마일스톤 결과 반영 → 푸시 → 3a ① `artwork.*` 이벤트(상태 변경과 같은 트랜잭션, 받는 쪽은 4단계 Evaluation 후보 읽기 모델) ② 요약(단건·배치)·생성물 등록 내부 API
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -25,6 +25,14 @@
 | 2026-09-23 | 1 ⑤ 테스트 보강 | `391a410` | 진행 가능 (변이 2개 잡음) |
 | 2026-09-23 | 1 ⑥ 이관 스크립트 로컬 검증 | `d53fd13` | 진행 가능 (독립 재현 일치) |
 | 2026-09-23 | 1 ⑦ 원격 모드 스택 검증 | `a86be38` | 가짜 체인으로 가입·투표 보상, 작품 등록(→확정 outbox→app 수신부→`onchain_work_id`), 멘토링 지급(→지급 해시) 모두 CONFIRMED. 토큰 내역에 해시·잔액. blockchain-service 중단 중 투표 완료 200 `REWARD_STATUS_UNKNOWN` → 복구 19초 뒤 재전송 CONFIRMED. compose 에 멘토링 제출 스위치가 빠져 있던 것을 찾아 고침 |
+| 2026-09-23 | 1 마일스톤 | `4014813..fe6a0d3` | 진행 가능. 이슈 3·11·6 잔여분 해결 확인, 원격 모드 4흐름 CONFIRMED, 장애 중 투표 완료 200 → 복구 뒤 재전송 |
+| 2026-09-23 | 2a ① Identity 내부 API·이벤트 | `9322dc4` | 진행 가능. 🟡 4건 중 3건은 2b ① 에서 해결(낙관적 잠금 충돌, outbox 색인, 문서) |
+| 2026-09-23 | 2a ② identity-service 설정·로케일 | `a9ea1b1` | 진행 가능 |
+| 2026-09-23 | 2a 마일스톤 | `9322dc4..b55a61c` | 진행 가능. 내부 API 변형 42종, 이벤트, SSAFY 302, 로케일, 경로 89/89 |
+| 2026-09-23 | 2b ① 사용자 읽기 모델·프로필 이벤트 | `ed62f16`, `6d088c3` | 진행 가능. 사진·JPA 동시 변경 20회×2 실패 0, 뒤섞은 84회 전달에도 읽기 모델 = `users`, 수신부 경로 변형 모두 401·403 |
+| 2026-09-23 | 2b ② 읽기 모델 JOIN·멘토 설정 | `87e2fd2` | **🔴 2건** — ⓐ app 단독(운영 모양)에서 새 가입자가 `user_profiles` 에 안 들어가 관리자 목록·작품·대화에서 빠지고 제재 404 ⓑ Identity 어댑터가 Mentoring 소유 `mentor_settings` 를 SQL 로 직접 읽고 씀 → 아래 수정 커밋 |
+| 2026-09-23 | 2b ② 🔴 수정 | (이 커밋) | ⓐ `LocalProfileEventSink` 로 같은 트랜잭션 반영, relay 꺼짐이면 outbox DELIVERED ⓑ `MentorSettingsStore` 포트. 트리거 없이 도는 `UserProfileLocalProjectionTests` 2건 추가. 🟡 수신부 길이 검사·키 먼저 확인·옛 버전 `applied:false`·프로필 relay 설정 검사도 반영. 설정 화면 멘토 자격 20경기 → `RANK_ELIGIBLE_FROM`(10)으로 멘토 찾기와 맞춤 |
+| 2026-09-23 | 2b ③ Identity schema·FK 끊기 | `143c28a` | 마일스톤에서 함께 검증 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
