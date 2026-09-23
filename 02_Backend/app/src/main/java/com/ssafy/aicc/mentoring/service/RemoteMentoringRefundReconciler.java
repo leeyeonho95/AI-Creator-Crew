@@ -19,7 +19,7 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 @Component
 @ConditionalOnProperty(prefix = "aicc.blockchain", name = {"remote.enabled", "mentoring-refund.enabled"},
 		havingValue = "true")
-class RemoteMentoringRefundReconciler {
+public class RemoteMentoringRefundReconciler {
 	private static final Logger log = LoggerFactory.getLogger(RemoteMentoringRefundReconciler.class);
 	private final MentoringThreadRepository threads;
 	private final BlockchainRemoteClient blockchain;
@@ -63,8 +63,11 @@ class RemoteMentoringRefundReconciler {
 						throw new IllegalStateException("confirmed mentoring refund has no txHash");
 					}
 					refunds.record(thread.getId(), thread.getEscrowRequestId(), result.txHash());
-				} else if ("UNKNOWN".equals(result.status()) || "REJECTED".equals(result.status())
-						|| "VOIDED".equals(result.status())) {
+				} else if ("REJECTED".equals(result.status()) || "VOIDED".equals(result.status())) {
+					refunds.recordFailure(thread.getId(), thread.getEscrowRequestId(), result.status());
+					log.error("MENTORING_REFUND_FAILED 멘토링 기한 반환이 체인에서 끝났다. threadId={}, requestId={}, status={}",
+							thread.getId(), result.requestId(), result.status());
+				} else if ("UNKNOWN".equals(result.status())) {
 					log.warn("멘토링 반환 확인 필요. threadId={}, requestId={}, status={}",
 							thread.getId(), result.requestId(), result.status());
 				}

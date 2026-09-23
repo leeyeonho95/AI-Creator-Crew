@@ -34,6 +34,15 @@ class MentoringRefundTransaction {
 		return true;
 	}
 
+	/** 기한 반환이 체인에서 되돌릴 수 없게 끝났다 */
+	@Transactional
+	boolean recordFailure(long threadId, BigInteger escrowRequestId, String failureStatus) {
+		MentoringThread thread = threads.lockById(threadId).orElse(null);
+		if (!matches(thread, escrowRequestId)) return false;
+		thread.recordChainFailure(failureStatus, clock.instant());
+		return true;
+	}
+
 	private boolean matches(MentoringThread thread, BigInteger escrowRequestId) {
 		return thread != null && escrowRequestId.equals(thread.getEscrowRequestId())
 				&& (thread.getStatus() == MentoringStatus.PENDING

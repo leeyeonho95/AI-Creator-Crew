@@ -3,6 +3,7 @@ package com.ssafy.aicc;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -36,6 +37,8 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
+import com.ssafy.aicc.mentoring.service.RemoteMentoringRefundReconciler;
+import com.ssafy.aicc.mentoring.service.RemoteMentoringReleaseReconciler;
 
 /**
  * 멘토링(SC-20 ~ SC-22).
@@ -61,7 +64,8 @@ import com.ssafy.aicc.identity.token.TokenSubject;
 		"aicc.blockchain.mentoring-release.enabled=true",
 		// 재전송 스캔이 테스트 중에 목을 부르지 않게 한다. 답변 직후 전달만 본다
 		"aicc.blockchain.mentoring-release.reconciliation-delay=1h",
-		"aicc.blockchain.mentoring-refund.enabled=false"
+		"aicc.blockchain.mentoring-refund.enabled=true",
+		"aicc.blockchain.mentoring-refund.reconciliation-delay=1h"
 })
 @AutoConfigureMockMvc
 class MentoringApiTests {
@@ -82,6 +86,12 @@ class MentoringApiTests {
 
 	@MockitoBean
 	private BlockchainRemoteClient blockchain;
+
+	@Autowired
+	private RemoteMentoringReleaseReconciler releaseReconciler;
+
+	@Autowired
+	private RemoteMentoringRefundReconciler refundReconciler;
 
 	private long askerId;
 	private long mentorId;
@@ -278,7 +288,85 @@ class MentoringApiTests {
 				.andExpect(status().isBadRequest());
 	}
 
+	// ── 체인에서 끝난 지급·반환 (이슈 11) ─────────────────────
+
+	/**
+	 * <b>지급이 체인에서 거절되면 적고 더 조르지 않는다.</b> 전에는 매 분 다시 조회하며 warn 만 남겨
+	 * 운영자가 알 길이 로그뿐이었다. 상태(답변됨)는 그대로다 — 멘토링 업무 규칙은 바꾸지 않는다.
+	 */
+	@Test
+	void recordsAReleaseTheChainRejectedAndStopsRetrying() throws Exception {
+		long threadId = escrowedThread();
+		answer(threadId);
+		when(blockchain.releaseMentoring(anyLong(), anyLong())).thenReturn(snapshot("REJECTED"));
+
+		// 커서 방식이라 두 번째 순회는 커서만 처음으로 돌린다. 세 번 돌려야 같은 스레드를 다시 본다
+		releaseReconciler.reconcile();
+		releaseReconciler.reconcile();
+		releaseReconciler.reconcile();
+
+		org.assertj.core.api.Assertions.assertThat(chainFailure(threadId)).isEqualTo("REJECTED");
+		org.assertj.core.api.Assertions.assertThat(threadStatus(threadId)).isEqualTo("ANSWERED");
+		// 답변 직후 1번 + 첫 재검사 1번. 한 바퀴 돈 뒤에는 더 부르지 않는다
+		verify(blockchain, times(2)).releaseMentoring(threadId, ESCROW_REQUEST_ID);
+	}
+
+	/** 결과를 모르는 동안은 계속 확인한다. 풀릴 수 있다 */
+	@Test
+	void keepsCheckingAnUnknownRelease() throws Exception {
+		long threadId = escrowedThread();
+		answer(threadId);
+		when(blockchain.releaseMentoring(anyLong(), anyLong())).thenReturn(snapshot("UNKNOWN"));
+
+		// 커서 방식이라 두 번째 순회는 커서만 처음으로 돌린다. 세 번 돌려야 같은 스레드를 다시 본다
+		releaseReconciler.reconcile();
+		releaseReconciler.reconcile();
+		releaseReconciler.reconcile();
+
+		org.assertj.core.api.Assertions.assertThat(chainFailure(threadId)).isNull();
+		verify(blockchain, times(3)).releaseMentoring(threadId, ESCROW_REQUEST_ID);
+	}
+
+	@Test
+	void recordsARefundTheChainVoidedAndStopsRetrying() throws Exception {
+		long threadId = escrowedThread();
+		jdbc.sql("UPDATE mentoring_threads SET expires_at = now() - interval '1 minute' WHERE id = :id")
+				.param("id", threadId).update();
+		when(blockchain.refundMentoring(anyLong(), anyLong())).thenReturn(snapshot("VOIDED"));
+
+		refundReconciler.reconcile();
+		refundReconciler.reconcile();
+		refundReconciler.reconcile();
+
+		org.assertj.core.api.Assertions.assertThat(chainFailure(threadId)).isEqualTo("VOIDED");
+		org.assertj.core.api.Assertions.assertThat(threadStatus(threadId)).isEqualTo("PENDING");
+		verify(blockchain, times(1)).refundMentoring(threadId, ESCROW_REQUEST_ID);
+	}
+
 	// ── 거들기 ──────────────────────────────────────────────
+
+	private void answer(long threadId) throws Exception {
+		mockMvc.perform(post("/api/mentorings/" + threadId + "/answer")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"text\":\"번짐은 종이가 마르기 전에 잡습니다\"}")
+						.with(authentication(actor(mentorId))).with(csrf()))
+				.andExpect(status().isOk());
+	}
+
+	private String chainFailure(long threadId) {
+		return jdbc.sql("SELECT chain_failure_status FROM mentoring_threads WHERE id = :id")
+				.param("id", threadId).query(String.class).optional().orElse(null);
+	}
+
+	private String threadStatus(long threadId) {
+		return jdbc.sql("SELECT status FROM mentoring_threads WHERE id = :id")
+				.param("id", threadId).query(String.class).single();
+	}
+
+	private static BlockchainRemoteClient.RequestSnapshot snapshot(String status) {
+		return new BlockchainRemoteClient.RequestSnapshot("mentoring:x", "MENTORING_RELEASE", "MENTORING_THREAD",
+				"1", status, false, null, "E", null, 0, null);
+	}
 
 	private MockHttpServletRequestBuilder ask(String txHash) {
 		return post("/api/mentorings")

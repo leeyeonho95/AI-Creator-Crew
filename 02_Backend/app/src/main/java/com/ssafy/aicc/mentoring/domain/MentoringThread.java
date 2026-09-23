@@ -99,6 +99,13 @@ public class MentoringThread {
 	@Column(name = "settle_tx_hash", length = 66)
 	private String settleTxHash;
 
+	/** 지급·기한 반환이 체인에서 {@code REJECTED}·{@code VOIDED} 로 끝났다. 재검사에서 뺀다(V32) */
+	@Column(name = "chain_failure_status", length = 16)
+	private String chainFailureStatus;
+
+	@Column(name = "chain_failed_at")
+	private Instant chainFailedAt;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
@@ -186,6 +193,19 @@ public class MentoringThread {
 	 */
 	public void recordSettlement(String txHash) {
 		this.settleTxHash = txHash;
+	}
+
+	/**
+	 * 지급·기한 반환이 체인에서 되돌릴 수 없게 끝났다. 상태는 그대로 두고 표시만 한다 — 업무 규칙(답변됨·
+	 * 만료 대기)은 바꾸지 않는다. 운영자가 원인을 고친 뒤 표시를 지우면 reconciler 가 다시 확인한다.
+	 */
+	public void recordChainFailure(String failureStatus, Instant now) {
+		this.chainFailureStatus = failureStatus;
+		this.chainFailedAt = now;
+	}
+
+	public String getChainFailureStatus() {
+		return chainFailureStatus;
 	}
 
 	/** 요청자가 남기는 평가. 답변이 있어야 한다. */

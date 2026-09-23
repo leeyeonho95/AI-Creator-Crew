@@ -29,7 +29,7 @@
 - 원격 모드 동작 확인: 투표·게임 보상, 작품 등록(요청→확정 outbox→Artwork 수신), 멘토링 지급·반환. 0단계에서는 가입 보상만 끝까지 확인했다
 - 기존 `blockchain_requests`·`blockchain_transaction_attempts` 를 app DB 에서 Blockchain DB 로 옮기는 이관 스크립트(작성·로컬 검증까지, 실행 안 함). **`scripts/blockchain-export.psql`·`blockchain-import.psql` 이 이미 있다(`5701e62`).** 새로 쓰기 전에 이것을 로컬에서 검증하고 빠진 것(시퀀스 재설정, 건수 대조, 롤백 절차 등)만 채운다
 - ~~이슈 3번~~ → 1단계 ② 에서 해결: 장애 시 `REWARD_STATUS_UNKNOWN` 으로 완료, V31 `reward_dispatched_at` + `RemoteRewardDispatchReconciler` 재전송. 게임은 전에 로그만 남기고 보상이 사라졌다
-- 이슈 11번: 멘토링 지급 REJECTED/VOIDED 가 reconciler 에 영원히 남아 warn 만 반복
+- ~~이슈 11번~~ → 1단계 ③ 에서 해결: V32 `chain_failure_status`·`chain_failed_at`, 재검사 제외, 운영 로그 코드
 - ~~이슈 6번 잔여~~ → 1단계 ① 에서 해결: 지갑 연결은 항상 outbox 에 기록, 트리거 포트·구현 삭제
 - `JdbcMyWalletQuery` 의 로컬 모드 SQL 이 아직 app DB 의 `blockchain_requests`·`blockchain_transaction_attempts` 를 읽는다. app 로컬 체인 모드는 `20e5a7b` 에서 없어졌으니 원격 전용으로 정리
 - ~~`SignupRewardModeCheck` 주석~~ → 1단계 ① 에서 클래스째 삭제

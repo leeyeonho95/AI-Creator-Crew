@@ -1,6 +1,7 @@
 package com.ssafy.aicc.mentoring.service;
 
 import java.math.BigInteger;
+import java.time.Instant;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -38,6 +39,18 @@ public class MentoringSettlementTransaction {
 			return thread.getSettleTxHash().equalsIgnoreCase(txHash);
 		}
 		thread.recordSettlement(txHash);
+		return true;
+	}
+
+	/** 지급이 체인에서 되돌릴 수 없게 끝났다. 아직 답변됨·미지급인 그 스레드에만 적는다 */
+	@Transactional
+	public boolean recordFailure(long threadId, BigInteger escrowRequestId, String failureStatus, Instant now) {
+		MentoringThread thread = threads.lockById(threadId).orElse(null);
+		if (thread == null || thread.getStatus() != MentoringStatus.ANSWERED
+				|| !escrowRequestId.equals(thread.getEscrowRequestId()) || thread.getSettleTxHash() != null) {
+			return false;
+		}
+		thread.recordChainFailure(failureStatus, now);
 		return true;
 	}
 }

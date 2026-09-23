@@ -24,7 +24,7 @@
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
 - Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
-- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 앱의 로컬 직접 호출은 제거했다.
+- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 앱의 로컬 직접 호출은 제거했다. 지급·반환이 `REJECTED`·`VOIDED`로 끝나면 `mentoring_threads.chain_failure_status`·`chain_failed_at`(V32)에 적고 재검사에서 뺀다(`MENTORING_RELEASE_FAILED`·`MENTORING_REFUND_FAILED` 로그). 스레드 상태는 바꾸지 않는다. 원인을 고친 뒤 두 열을 `NULL`로 되돌리면 다시 확인한다. `UNKNOWN`은 계속 재검사한다.
 - `app`의 Blockchain 모듈 코드 의존성은 제거했다. 기존 DB의 Flyway 이력은 보존하며 운영 데이터 이관과 Infra 배포 설정 전환은 아직 별도 작업이다. 기존 `06_Infra` 모놀리스 Compose는 `BLOCKCHAIN_ENABLED=true`를 넘기므로 그대로 사용하면 `app`이 기동하지 않는다. 이를 Blockchain Service + 원격 app 설정으로 바꾸기 전에는 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계

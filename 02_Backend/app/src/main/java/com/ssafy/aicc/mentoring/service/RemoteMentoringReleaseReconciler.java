@@ -1,5 +1,6 @@
 package com.ssafy.aicc.mentoring.service;
 
+import java.time.Clock;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -18,12 +19,13 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 @Component
 @ConditionalOnProperty(prefix = "aicc.blockchain", name = {"remote.enabled", "mentoring-release.enabled"},
 		havingValue = "true")
-class RemoteMentoringReleaseReconciler {
+public class RemoteMentoringReleaseReconciler {
 	private static final Logger log = LoggerFactory.getLogger(RemoteMentoringReleaseReconciler.class);
 
 	private final MentoringThreadRepository threads;
 	private final BlockchainRemoteClient blockchain;
 	private final MentoringSettlementTransaction settlements;
+	private final Clock clock;
 	private final int batchSize;
 	private long cursor;
 
@@ -31,12 +33,14 @@ class RemoteMentoringReleaseReconciler {
 			MentoringThreadRepository threads,
 			BlockchainRemoteClient blockchain,
 			MentoringSettlementTransaction settlements,
+			Clock clock,
 			@Value("${aicc.blockchain.mentoring-release.reconciliation-batch-size:20}") int batchSize
 	) {
 		if (batchSize <= 0) throw new IllegalArgumentException("mentoring release batch size must be positive");
 		this.threads = threads;
 		this.blockchain = blockchain;
 		this.settlements = settlements;
+		this.clock = clock;
 		this.batchSize = batchSize;
 	}
 
@@ -58,8 +62,13 @@ class RemoteMentoringReleaseReconciler {
 						throw new IllegalStateException("confirmed mentoring release has no txHash");
 					}
 					settlements.record(thread.getId(), thread.getEscrowRequestId(), result.txHash());
-				} else if ("UNKNOWN".equals(result.status()) || "REJECTED".equals(result.status())
-						|| "VOIDED".equals(result.status())) {
+				} else if ("REJECTED".equals(result.status()) || "VOIDED".equals(result.status())) {
+					// 다시 보내도 같은 답이다. 적고 재검사에서 뺀다(V32). 운영자가 원인을 본다
+					settlements.recordFailure(thread.getId(), thread.getEscrowRequestId(), result.status(),
+							clock.instant());
+					log.error("MENTORING_RELEASE_FAILED 멘토링 지급이 체인에서 끝났다. threadId={}, requestId={}, status={}",
+							thread.getId(), result.requestId(), result.status());
+				} else if ("UNKNOWN".equals(result.status())) {
 					log.warn("멘토링 지급 확인 필요. threadId={}, requestId={}, status={}",
 							thread.getId(), result.requestId(), result.status());
 				}

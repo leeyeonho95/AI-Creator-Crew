@@ -51,7 +51,7 @@ public interface MentoringThreadRepository extends JpaRepository<MentoringThread
 			+ " WHERE t.id > :afterId"
 			+ " AND t.status IN (com.ssafy.aicc.mentoring.domain.MentoringStatus.PENDING,"
 			+ " com.ssafy.aicc.mentoring.domain.MentoringStatus.ACCEPTED)"
-			+ " AND t.expiresAt < :now AND t.escrowRequestId IS NOT NULL"
+			+ " AND t.expiresAt < :now AND t.escrowRequestId IS NOT NULL AND t.chainFailedAt IS NULL"
 			+ " ORDER BY t.id")
 	List<MentoringThread> findRefundCandidatesAfterId(
 			@Param("afterId") long afterId, @Param("now") Instant now, Limit limit);
@@ -66,13 +66,14 @@ public interface MentoringThreadRepository extends JpaRepository<MentoringThread
 			+ " WHERE t.status = com.ssafy.aicc.mentoring.domain.MentoringStatus.ANSWERED"
 			+ " AND t.settleTxHash IS NULL"
 			+ " AND t.escrowRequestId IS NOT NULL"
+			+ " AND t.chainFailedAt IS NULL"
 			+ " ORDER BY t.answeredAt")
 	List<MentoringThread> findAnsweredWithoutSettlement(Limit limit);
 
 	@Query("SELECT t FROM MentoringThread t"
 			+ " WHERE t.id > :afterId"
 			+ " AND t.status = com.ssafy.aicc.mentoring.domain.MentoringStatus.ANSWERED"
-			+ " AND t.settleTxHash IS NULL AND t.escrowRequestId IS NOT NULL"
+			+ " AND t.settleTxHash IS NULL AND t.escrowRequestId IS NOT NULL AND t.chainFailedAt IS NULL"
 			+ " ORDER BY t.id")
 	List<MentoringThread> findAnsweredWithoutSettlementAfterId(@Param("afterId") long afterId, Limit limit);
 
