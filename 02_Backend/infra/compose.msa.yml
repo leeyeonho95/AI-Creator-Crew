@@ -78,6 +78,7 @@ services:
       IDENTITY_PROFILE_RELAY_ENABLED: ${IDENTITY_PROFILE_RELAY_ENABLED:-true}
       IDENTITY_PROFILE_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:-http://host.docker.internal:18080}
       IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL:-http://artwork-service:8082}
+      IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL:-http://evaluation-service:8083}
       BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
     ports:
@@ -120,8 +121,12 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
       MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
-      # Rating·내 출품작·열람권. 전환기에는 호스트 app 이 답한다(4단계부터 evaluation-service)
-      EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      # Rating·내 출품작은 evaluation-service, 판매 프롬프트 열람권은 호스트 app 이 답한다(4단계)
+      EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_BASE_URL:-http://evaluation-service:8083}
+      PROMPT_UNLOCK_SERVICE_BASE_URL: ${PROMPT_UNLOCK_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      # 작품 이벤트 relay 는 여기서 돌리고 evaluation-service 로 보낸다. 호스트 app 은 ARTWORK_OUTBOX_RELAY_ENABLED=false
+      ARTWORK_OUTBOX_RELAY_ENABLED: ${ARTWORK_OUTBOX_RELAY_ENABLED:-true}
+      ARTWORK_EVENT_CONSUMER_BASE_URL: ${ARTWORK_EVENT_CONSUMER_BASE_URL:-http://evaluation-service:8083}
       # AI 분석 worker·어휘 동기화는 여기서 돌린다. 호스트 app 은 AI_ANALYSIS_WORKER_ENABLED=false 로 띄운다
       # AI 분석은 ../.env 가 아니라 infra env(--env-file)의 AI_ANALYSIS_ENABLED 로 켠다 — environment 가 env_file 을 덮는다.
       # 켜면 ML 내부 키가 반드시 있어야 한다(없으면 기동 실패)
@@ -140,6 +145,39 @@ services:
       args:
         SERVICE_NAME: evaluation-service
         SERVICE_PORT: 8083
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # JWT·쿠키 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·Redis·MinIO 를 쓴다. DB 는 evaluation schema 만 본다(app V42·V43)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+      # evaluation schema 만 쓰는 전용 계정(scripts/evaluation-db-account.psql). 없으면 app 계정으로 붙는다
+      EVALUATION_DB_USERNAME: ${EVALUATION_DB_USERNAME:-${DB_USERNAME}}
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD:-${DB_PASSWORD}}
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # 화풍 목록은 artwork-service, 보상은 blockchain-service, 제재 판정은 호스트 app(Admin)에 묻는다
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      ADMIN_SERVICE_BASE_URL: ${ADMIN_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      # 보상 재전송 worker 는 여기서 돌린다. 호스트 app 은 REWARD_DISPATCH_ENABLED=false
+      REWARD_DISPATCH_ENABLED: ${REWARD_DISPATCH_ENABLED:-true}
     ports:
       - "127.0.0.1:${EVALUATION_HOST_PORT:-8083}:8083"
     restart: unless-stopped

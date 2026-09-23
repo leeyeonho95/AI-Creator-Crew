@@ -156,6 +156,8 @@ aicc:
       read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
     # 투표·게임 보상 청구 중 Blockchain Service 에 못 넘긴 것을 같은 claimId 로 다시 보낸다(원격 모드에서만).
     reward-dispatch:
+      # 재전송 worker 를 이 실행 파일에서 돌릴지. MSA 스택은 evaluation-service 가 돌리고 호스트 app 은 끈다
+      enabled: ${REWARD_DISPATCH_ENABLED:true}
       grace: ${REWARD_DISPATCH_GRACE:2m}
       reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}

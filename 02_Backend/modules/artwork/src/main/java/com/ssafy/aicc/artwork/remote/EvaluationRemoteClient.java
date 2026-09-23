@@ -19,10 +19,13 @@ import com.ssafy.aicc.artwork.service.MyArtworkQuery;
 class EvaluationRemoteClient {
 
 	private final RestClient client;
+	/** 열람권은 app(구매 확인과 함께)이 답한다. 4단계부터 Rating 과 주소가 다를 수 있다 */
+	private final RestClient unlockClient;
 	private final ObjectMapper objectMapper;
 
-	EvaluationRemoteClient(RestClient client, ObjectMapper objectMapper) {
+	EvaluationRemoteClient(RestClient client, RestClient unlockClient, ObjectMapper objectMapper) {
 		this.client = client;
+		this.unlockClient = unlockClient;
 		this.objectMapper = objectMapper;
 	}
 
@@ -67,7 +70,7 @@ class EvaluationRemoteClient {
 	}
 
 	boolean unlocked(long viewerId, long artworkId) {
-		JsonNode data = get(builder -> builder.path("/internal/v1/prompt-unlocks/{artworkId}/buyers/{viewerId}")
+		JsonNode data = get(unlockClient, builder -> builder.path("/internal/v1/prompt-unlocks/{artworkId}/buyers/{viewerId}")
 				.build(artworkId, viewerId));
 		return data.path("unlocked").asBoolean(false);
 	}
@@ -85,7 +88,11 @@ class EvaluationRemoteClient {
 	}
 
 	private JsonNode get(java.util.function.Function<UriBuilder, java.net.URI> uri) {
-		JsonNode body = client.get().uri(uri).retrieve().body(JsonNode.class);
+		return get(client, uri);
+	}
+
+	private JsonNode get(RestClient target, java.util.function.Function<UriBuilder, java.net.URI> uri) {
+		JsonNode body = target.get().uri(uri).retrieve().body(JsonNode.class);
 		JsonNode data = body == null ? null : body.get("data");
 		if (data == null || data.isNull()) {
 			throw new IllegalStateException("evaluation internal API returned no data");

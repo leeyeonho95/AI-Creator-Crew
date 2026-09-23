@@ -68,9 +68,9 @@ aicc:
     identity-inbox:
       enabled: true
     # 작품 이벤트 relay(MSA 4단계). 받는 쪽은 evaluation-service 의 /internal/v1/artwork-events 다.
-    # evaluation-service 가 스택에 붙기 전까지는 끄고 호스트 app 이 같은 프로세스로 전달한다
+    # 한 실행 파일에서만 켠다 — MSA 스택은 여기서 켜고 호스트 app 은 ARTWORK_OUTBOX_RELAY_ENABLED=false
     outbox:
-      relay-enabled: ${ARTWORK_OUTBOX_RELAY_ENABLED:false}
+      relay-enabled: ${ARTWORK_OUTBOX_RELAY_ENABLED:true}
       consumer-base-url: ${ARTWORK_EVENT_CONSUMER_BASE_URL:${EVALUATION_SERVICE_BASE_URL}}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY}
       fixed-delay: ${ARTWORK_OUTBOX_RELAY_DELAY:2s}
@@ -78,6 +78,8 @@ aicc:
     evaluation-remote:
       enabled: true
       base-url: ${EVALUATION_SERVICE_BASE_URL}
+      # 판매 프롬프트 열람권은 구매 확인과 함께 app 에 남아 있다(4단계). 비우면 위 주소를 쓴다
+      prompt-unlock-base-url: ${PROMPT_UNLOCK_SERVICE_BASE_URL:${EVALUATION_SERVICE_BASE_URL}}
       connect-timeout: ${EVALUATION_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${EVALUATION_SERVICE_READ_TIMEOUT:5s}
   security:

@@ -4,10 +4,10 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 진행 중: 3b artwork-service 추출 — ① artwork schema·창작자 읽기 모델(V38) ② 프로필 이벤트 수신처별 전달(V39) ③ Rating·열람권 원격 포트 ④ artwork-service 실행·gateway (+V40 트리거 잠금 순서) → 검증 → 3a·3b 합동 마일스톤(스택)
-- 마지막 커밋: 3b ④ (`git log -1`). 2b 까지 푸시함(`93ce0ed`)
-- 다음 할 일: 3b 커밋 검증 → 마일스톤(스택: gateway 뒤 업로드→AI(가짜 ML)→공개가 artwork-service 에서, 닉네임 변경이 창작자 읽기 모델까지, artwork 전용 계정으로 public 접근 거절, 경로 대조) → 3c 관리자 화풍·스튜디오 출품·작품 등록의 Artwork 내부 직접 쓰기 정리
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false` 로 띄운다
+- 진행 중: 4단계 Evaluation 추출 — ① evaluation schema(V42) ② 작품 이벤트 relay·Evaluation 읽기 모델(V43), 조회를 읽기 모델로 ③ 컨트롤러·설정·자기 표 어댑터 모듈 이동, 보상·제재 클라이언트 ④ Rating 조회를 읽기 모델로, evaluation-service 실행·스택 연결 → 커밋 검증 → 4단계 마일스톤
+- 마지막 커밋: 4 ④ evaluation-service 실행 (`git log -1`). 3단계와 4단계 ③ 까지 푸시함(`5f217a3`)
+- 다음 할 일: 4단계 마일스톤(스택: gateway 뒤 투표 시작→pick→finish 가 evaluation-service 에서, artwork-service 를 멈춰도 발급된 pair 의 pick 저장, 작품 공개가 relay 로 후보에, 닉네임 변경이 세 수신처로, 가짜 체인 보상, 전용 계정) → 5단계 Studio
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true` 로 띄운다
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -49,7 +49,13 @@
 | 2026-09-24 | 3b 검증 🔴·🟠 수정 | (이 커밋) | app 수신부가 모든 로컬 읽기 모델에 한 트랜잭션으로 반영, V41 트리거 순서, 닫기 쿼리, `scripts/creator-profiles-resync.sql`. 관련 29건 |
 | 2026-09-24 | 3c·수정 검증 | `c8fbeaa..f185728` | **진행 가능.** 옮긴 로직 한 줄씩 같음, 수신부 한쪽 실패 시 둘 다 롤백, V41 제거 변이를 테스트가 잡음, 닫기 쿼리 225ms → 0.21ms, 재동기화 멱등. 🟠 경계 검사가 static import·전체 이름을 놓침 → `ea1bd2f` 에서 정규식으로 |
 | 2026-09-24 | 3a·3b 마일스톤 | `93ce0ed..c8fbeaa` | **🔴 2건** — artwork-service 가 읽기 전용 트랜잭션 안에서 Evaluation 원격을 기다려 커넥션 풀이 마름(4초 지연 재현), 원격 4xx 를 503 으로 바꿔 잘못된 cursor 응답이 400 → 503 → 아래 수정. 통과: 업로드→가짜 ML→allow/review/block, 어휘 동기화, `aicc_artwork` SQL 1,783건 모두 artwork schema·권한 거절 0, 이벤트 트랜잭션당 1건, 창작자 두 수신처·장애 뒤 재전송, Rating·열람권 27개 경로 옛 app 과 같음, route_check 90/90·artwork 14개 상태 차이 0, 내부 API 441건 우회 0, 가짜 체인 회귀 4흐름 CONFIRMED. 🟠 관리자 검수 승인이 app 에서 Artwork 서비스를 부름(결정 #20 에 적음), 🟡 compose ML 키·일지 해시·#18 서술(정정), ⚪ seed 마지막 SELECT 순서(정정)·gateway 대문자 `/INTERNAL`(서비스가 401·403) |
-| 2026-09-24 | 3b 마일스톤 🔴 수정 | (이 커밋) | 원격 호출 서비스의 클래스 트랜잭션 제거 + 트랜잭션 없음 회귀 테스트, 원격 4xx 그대로 전달 + 왕복 테스트 |
+| 2026-09-24 | 3b 마일스톤 🔴 수정 | `3ce9f32` | 원격 호출 서비스의 클래스 트랜잭션 제거 + 트랜잭션 없음 회귀 테스트, 원격 4xx 그대로 전달 + 왕복 테스트 |
+| 2026-09-24 | 3b 수정 검증 | `533f1b3..3ce9f32` | **진행 가능.** 4초 지연 원격에 동시 15건: 수정 전 `idle in transaction` 4·500 5건 → 수정 후 모두 200·`idle` 만. 새 테스트 둘 다 수정 전 코드에서 실패. 🟠 모든 4xx 를 넘기면 계약 어긋남(404)이 묻힘 → `4b3580c` 에서 허용 목록 |
+| 2026-09-24 | 3단계 전체 테스트·푸시 | `5f217a3` | 754건 통과(app 576, evaluation 123, blockchain 18, identity 18, artwork 8, artwork-service 5, blockchain-service 6). 4단계 ③ 까지 함께 푸시 |
+| 2026-09-24 | 4 ① evaluation schema | `42f7432` | 평가 관련 175건 |
+| 2026-09-24 | 4 ② 작품 이벤트 relay·읽기 모델 | `ea1bd2f`, `533f1b3` | relay 같은 프로세스·HTTP 5건, 평가 관련 163건(철회 픽스처 하나는 실제 경로 ACTIVE→WITHDRAWN 으로) |
+| 2026-09-24 | 4 ③ 모듈 이동·보상/제재 클라이언트 | `5f217a3` | 164건, 모듈 `-parameters` 빠짐(이름 없는 인자 500)을 테스트가 잡아 고침 |
+| 2026-09-24 | 4 ④ Rating 조회 읽기 모델·evaluation-service | `e400105`, (이 커밋) | Rating 조회 기대값 테스트 3건, evaluation-service 단독 기동 5건, artwork-service 5건, 왕복 6건 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

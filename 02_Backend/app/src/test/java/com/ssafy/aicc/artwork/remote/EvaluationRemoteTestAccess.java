@@ -23,7 +23,7 @@ public final class EvaluationRemoteTestAccess {
 	}
 
 	public static EvaluationRemoteTestAccess connect(String baseUrl, String key, ObjectMapper objectMapper) {
-		return new EvaluationRemoteTestAccess(CONFIGURATION.evaluationRemoteClient(URI.create(baseUrl), key,
+		return new EvaluationRemoteTestAccess(CONFIGURATION.evaluationRemoteClient(URI.create(baseUrl), URI.create(baseUrl), key,
 				Duration.ofSeconds(2), Duration.ofSeconds(5), objectMapper), objectMapper);
 	}
 

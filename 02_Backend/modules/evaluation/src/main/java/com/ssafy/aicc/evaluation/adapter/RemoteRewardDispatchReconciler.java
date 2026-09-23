@@ -31,6 +31,9 @@ import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
  */
 @Component
 @ConditionalOnProperty(prefix = "aicc.blockchain.remote", name = "enabled", havingValue = "true")
+// 재전송 worker 는 한 실행 파일에서만 돌린다. MSA 스택은 evaluation-service 가 돌리고 호스트 app 은 끈다(4단계)
+@ConditionalOnProperty(prefix = "aicc.blockchain.reward-dispatch", name = "enabled", havingValue = "true",
+		matchIfMissing = true)
 public class RemoteRewardDispatchReconciler {
 	private static final Logger log = LoggerFactory.getLogger(RemoteRewardDispatchReconciler.class);
 

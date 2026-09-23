@@ -92,6 +92,7 @@ aicc:
       profile-consumers:
         app: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
         artwork: ${IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL:http://artwork-service:8082}
+        evaluation: ${IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL:http://evaluation-service:8083}
       blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}

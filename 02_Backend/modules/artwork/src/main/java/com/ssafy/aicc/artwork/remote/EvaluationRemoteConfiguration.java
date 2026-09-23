@@ -69,6 +69,8 @@ public class EvaluationRemoteConfiguration {
 	@Bean
 	EvaluationRemoteClient evaluationRemoteClient(
 			@Value("${aicc.artwork.evaluation-remote.base-url}") URI baseUrl,
+			@Value("${aicc.artwork.evaluation-remote.prompt-unlock-base-url:${aicc.artwork.evaluation-remote.base-url}}")
+			URI unlockBaseUrl,
 			@Value("${aicc.artwork.internal-api.key:}") String key,
 			@Value("${aicc.artwork.evaluation-remote.connect-timeout:2s}") Duration connectTimeout,
 			@Value("${aicc.artwork.evaluation-remote.read-timeout:5s}") Duration readTimeout,
@@ -81,14 +83,19 @@ public class EvaluationRemoteConfiguration {
 		if (key == null || key.isBlank()) {
 			throw new IllegalStateException("AICC_SERVICE_INTERNAL_KEY is required for the evaluation remote client");
 		}
+		if (unlockBaseUrl == null || !("http".equalsIgnoreCase(unlockBaseUrl.getScheme())
+				|| "https".equalsIgnoreCase(unlockBaseUrl.getScheme()))) {
+			throw new IllegalStateException("PROMPT_UNLOCK_SERVICE_BASE_URL must be an HTTP(S) URL");
+		}
 		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(connectTimeout).build());
 		factory.setReadTimeout(readTimeout);
-		return new EvaluationRemoteClient(RestClient.builder()
-				.baseUrl(baseUrl.toString())
-				.defaultHeader("X-Internal-Api-Key", key)
-				.requestFactory(factory)
-				.build(), objectMapper);
+		return new EvaluationRemoteClient(
+				RestClient.builder().baseUrl(baseUrl.toString()).defaultHeader("X-Internal-Api-Key", key)
+						.requestFactory(factory).build(),
+				RestClient.builder().baseUrl(unlockBaseUrl.toString()).defaultHeader("X-Internal-Api-Key", key)
+						.requestFactory(factory).build(),
+				objectMapper);
 	}
 
 	@Bean
