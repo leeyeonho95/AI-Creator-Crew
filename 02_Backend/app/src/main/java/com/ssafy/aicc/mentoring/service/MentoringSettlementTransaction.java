@@ -18,6 +18,14 @@ public class MentoringSettlementTransaction {
 		this.threads = threads;
 	}
 
+	@Transactional
+	public boolean eligible(long threadId, BigInteger escrowRequestId) {
+		MentoringThread thread = threads.lockById(threadId).orElse(null);
+		return thread != null && thread.getStatus() == MentoringStatus.ANSWERED
+				&& escrowRequestId.equals(thread.getEscrowRequestId())
+				&& thread.getSettleTxHash() == null;
+	}
+
 	// AFTER_COMMIT listener must write in a new transaction, not reuse the completed answer transaction.
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public boolean record(long threadId, BigInteger escrowRequestId, String txHash) {

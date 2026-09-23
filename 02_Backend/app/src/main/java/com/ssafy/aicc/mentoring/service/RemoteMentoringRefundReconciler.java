@@ -23,7 +23,7 @@ class RemoteMentoringRefundReconciler {
 	private static final Logger log = LoggerFactory.getLogger(RemoteMentoringRefundReconciler.class);
 	private final MentoringThreadRepository threads;
 	private final BlockchainRemoteClient blockchain;
-	private final RemoteMentoringRefundTransaction refunds;
+	private final MentoringRefundTransaction refunds;
 	private final Clock clock;
 	private final int batchSize;
 	private long cursor;
@@ -31,7 +31,7 @@ class RemoteMentoringRefundReconciler {
 	RemoteMentoringRefundReconciler(
 			MentoringThreadRepository threads,
 			BlockchainRemoteClient blockchain,
-			RemoteMentoringRefundTransaction refunds,
+			MentoringRefundTransaction refunds,
 			Clock clock,
 			@Value("${aicc.blockchain.mentoring-refund.reconciliation-batch-size:20}") int batchSize
 	) {

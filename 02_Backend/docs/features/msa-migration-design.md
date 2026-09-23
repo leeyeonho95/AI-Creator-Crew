@@ -381,7 +381,8 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - Studio 생성 소각 영수증 검증은 `StudioBurnVerifier` 경계로 분리한다. 원격 모드는 Blockchain Service의 영수증 API로만 검증하고, 로컬 모드는 기존 RPC·이벤트 검증을 유지한다. 이는 Studio 업무 서비스의 직접 Blockchain 의존을 한 곳 줄인 것이며 `app`의 Blockchain 모듈 의존성 제거 완료를 뜻하지 않는다.
 - Mentoring의 예치·거절 영수증 검증도 `MentoringReceiptVerifier`로 분리한다. 원격 모드는 Blockchain Service 내부 영수증 API를 사용하고, 로컬 모드는 기존 RPC·이벤트 검증을 유지한다. 답변 후 지급·만료 반환과 재시도는 이번 경계에 포함하지 않는다.
 - Mentoring 답변 후 지급 전달은 `MentoringReleaseDispatcher` 경계로 분리한다. 원격 모드는 커밋 후 이벤트와 재검사 경로를 사용하고, 로컬 모드는 listener 호출과 실패 시 reaper 재시도를 유지한다. 만료 반환은 이미 로컬 reaper/원격 reconciler로 갈려 있지만 최종 DB 경계 검증이 남았다.
-- 후속으로 로컬 Mentoring 지급도 답변 DB 커밋 뒤 이벤트에서 listener를 호출하도록 바꾼다. 영수증 해시는 별도 트랜잭션에 기록하고 실패한 답변은 기존 reaper가 다시 찾는다. 따라서 로컬 모드에서도 답변 직후 응답에는 지급 해시가 없을 수 있다. 로컬 reaper의 반환·지급 재시도는 아직 외부 호출을 DB 트랜잭션 안에서 수행하므로 별도 후속 작업이다.
+- 후속으로 로컬 Mentoring 지급도 답변 DB 커밋 뒤 이벤트에서 listener를 호출하도록 바꾼다. 영수증 해시는 별도 트랜잭션에 기록하고 실패한 답변은 기존 reaper가 다시 찾는다. 따라서 로컬 모드에서도 답변 직후 응답에는 지급 해시가 없을 수 있다.
+- 로컬 reaper의 만료 반환·미지급 답변 재시도는 후보 조회와 짧은 상태 확인 후 DB 트랜잭션 밖에서 listener를 호출하고, 지급/반환 해시를 각자 별도 트랜잭션으로 기록한다. 호출 timeout 뒤 제출 여부가 불명확하거나 여러 인스턴스가 같은 후보를 집는 경우에는 온체인 중복 거절에 의존하며, 정확히 한 번 제출·해시 복구가 보장되는 것은 아니다. 독립 DB 전환 시 Blockchain Service의 멱등 요청/상태 조회를 정본으로 사용해야 한다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 

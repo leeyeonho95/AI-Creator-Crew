@@ -11,11 +11,11 @@ import com.ssafy.aicc.mentoring.domain.MentoringThread;
 import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 
 @Component
-class RemoteMentoringRefundTransaction {
+class MentoringRefundTransaction {
 	private final MentoringThreadRepository threads;
 	private final Clock clock;
 
-	RemoteMentoringRefundTransaction(MentoringThreadRepository threads, Clock clock) {
+	MentoringRefundTransaction(MentoringThreadRepository threads, Clock clock) {
 		this.threads = threads;
 		this.clock = clock;
 	}
