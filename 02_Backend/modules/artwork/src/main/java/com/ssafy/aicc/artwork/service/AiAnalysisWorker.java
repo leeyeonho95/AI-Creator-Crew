@@ -19,6 +19,8 @@ import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 
 @Component
 @ConditionalOnProperty(prefix = "aicc.ai", name = "enabled", havingValue = "true")
+// 분석 잡을 집는 worker 는 한 실행 파일에서만 돌린다. 3b 부터 artwork-service 가 돌리고 app 은 끈다(클라이언트는 남는다 — Studio 분류)
+@ConditionalOnProperty(prefix = "aicc.ai.worker", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class AiAnalysisWorker {
 	private static final Logger log = LoggerFactory.getLogger(AiAnalysisWorker.class);
 	private static final Duration LEASE = Duration.ofMinutes(2);

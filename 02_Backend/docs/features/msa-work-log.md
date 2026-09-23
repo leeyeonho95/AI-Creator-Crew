@@ -4,9 +4,10 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 진행 중: 3a Artwork 이벤트·내부 API — ① 작품 이벤트(V37 커밋 시점 트리거) ② 요약 단건·배치·생성물 등록 내부 API → 검증 → 3a 마일스톤
-- 마지막 커밋: 3a ② (`git log -1`). 2b 까지 푸시함(`93ce0ed`)
-- 다음 할 일: 3a 커밋 검증 → 3a 마일스톤(스택: 작품 공개·숨김이 outbox 에 한 건씩, 내부 API 키·경로 변형) → 3b artwork-service 가 업로드~AI~공개를 자기 schema 로
+- 진행 중: 3b artwork-service 추출 — ① artwork schema·창작자 읽기 모델(V38) ② 프로필 이벤트 수신처별 전달(V39) ③ Rating·열람권 원격 포트 ④ artwork-service 실행·gateway (+V40 트리거 잠금 순서) → 검증 → 3a·3b 합동 마일스톤(스택)
+- 마지막 커밋: 3b ④ (`git log -1`). 2b 까지 푸시함(`93ce0ed`)
+- 다음 할 일: 3b 커밋 검증 → 마일스톤(스택: gateway 뒤 업로드→AI(가짜 ML)→공개가 artwork-service 에서, 닉네임 변경이 창작자 읽기 모델까지, artwork 전용 계정으로 public 접근 거절, 경로 대조) → 3c 관리자 화풍·스튜디오 출품·작품 등록의 Artwork 내부 직접 쓰기 정리
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false` 로 띄운다
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -36,7 +37,13 @@
 | 2026-09-23 | 2b 마일스톤 | `b55a61c..8b66771` | **진행 가능.** Identity 밖 `users`·`auth_identities`·`identity_outbox` SQL·Repository import 0. gateway 로 바꾼 닉네임이 약 10초 뒤 갤러리·상세·랭킹·멘토 목록에 반영, app 중단 중 변경은 재시작 뒤 5번째 시도에 DELIVERED. `aicc_identity` 전용 계정은 public 표 조회·표 생성·DELETE 가 모두 거절되고 그 계정으로 가입·로그인·내부 API 42건 정상. 경로 89/89, 가입·투표 보상 CONFIRMED. 🟠 app 단독에서 새 사용자 행 부재(= 2b② 🔴 ⓐ, 수정 커밋에서 해결), 🟡 Identity 문서 옛 문장·⚪ yml 주석 → 정정 |
 | 2026-09-23 | 2b 전체 테스트 | `93ce0ed` | 716건 통과 (app 543, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 6), `verifyServiceBoundaries` 통과 → 작업 브랜치 푸시 |
 | 2026-09-23 | 3a ① 작품 이벤트 | `cfe9db2` | 관련 테스트 7건(공개 전 무음, 공개 스냅샷, 한 트랜잭션 한 건, JPA 경로, 프롬프트·해시태그, 철회·삭제, 동시 변경 번호) |
-| 2026-09-23 | 3a ② 작품 내부 API | (이 커밋) | 관련 테스트: 내부 API 5건, Studio 12개 클래스, `modules:artwork` |
+| 2026-09-23 | 3a ② 작품 내부 API | `91d7937` | 관련 테스트: 내부 API 5건, Studio 12개 클래스, `modules:artwork` |
+| 2026-09-23 | 3a 검증 | `93ce0ed..91d7937` | **진행 가능.** 업무 흐름 8종이 트랜잭션당 이벤트 한 건, 시간대 4종 거짓 변경 0, 비공개·판매 프롬프트 유출 없음, 내부 API 경로 변형 우회 없음(실제 Tomcat). 🟠 태그 트리거 과잉 계산·반대 순서 교착 → V40(`d9157ab`)에서 수정. 🟡 대량 변경 비용, 커밋되는 흐름 테스트 부족, 결정 #14 서술 보완(반영) |
+| 2026-09-23 | 3b ① artwork schema·창작자 읽기 모델 | `b3e14d9` | 관련 61건 + migration 검사, 전체 729건 통과 |
+| 2026-09-23 | 3b ② 프로필 이벤트 수신처별 전달 | `ca9a53c` | 관련 34건(두 수신처 전달·한쪽 장애 재시도·영구 거절 FAILED) |
+| 2026-09-23 | 3a 후속 V40 트리거 잠금 순서 | `d9157ab` | 반대 순서 트랜잭션 16건 교착 0, 화풍 이름 변경 무음 |
+| 2026-09-23 | 3b ③ Rating·열람권 원격 포트 | `c2e1ff7` | 실제 app 을 띄운 왕복 비교 5건(원격 = 로컬, 장애 시 화면별 물러섬) |
+| 2026-09-23 | 3b ④ artwork-service 실행 | (이 커밋) | artwork-service 단독 기동 테스트 5건(갤러리·상세·쿠키 인증·경로 거절·창작자 이벤트·내부 요약) |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

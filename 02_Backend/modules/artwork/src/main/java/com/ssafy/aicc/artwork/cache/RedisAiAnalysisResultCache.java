@@ -1,4 +1,4 @@
-package com.ssafy.aicc.artwork.adapter;
+package com.ssafy.aicc.artwork.cache;
 
 import java.time.Duration;
 import java.util.Optional;

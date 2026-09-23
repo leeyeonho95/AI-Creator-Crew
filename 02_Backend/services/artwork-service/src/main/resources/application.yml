@@ -1,8 +1,96 @@
+# 환경 변수 이름은 app 과 같다. 같은 .env 로 두 실행 파일을 띄울 수 있어야 전환기에 되돌릴 수 있다.
+# 비밀값(DB·Redis·MinIO·JWT·내부 키)에는 기본값을 두지 않는다 — 없으면 기동 단계에서 멈춘다.
 spring:
   application:
     name: artwork-service
+  web:
+    locale: ko_KR
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  datasource:
+    # 전환기에는 app 과 같은 DB 를 쓰되 artwork schema 만 본다(app V38). 계정은 artwork schema 만 쓸 수 있는
+    # 전용 계정(scripts/artwork-db-account.psql)을 쓰고, 아직 없으면 app 계정으로 떨어진다.
+    url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?currentSchema=artwork"
+    username: ${ARTWORK_DB_USERNAME:${DB_USERNAME}}
+    password: ${ARTWORK_DB_PASSWORD:${DB_PASSWORD}}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  data:
+    redis:
+      # AI 분석 결과 캐시를 app(Studio 분류)과 공유한다
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+
+aicc:
+  storage:
+    # internal 은 이 서비스가, public 은 브라우저가 쓴다. 기본값을 두지 않는다 — localhost 로 떨어지면 기동은 되는데
+    # 업로드·조회가 전부 실패한다(app prod 설정과 같은 이유).
+    internal-endpoint: ${MINIO_INTERNAL_ENDPOINT}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+    get-url-ttl: 10m
+  ai:
+    enabled: ${AI_ANALYSIS_ENABLED:false}
+    base-url: ${ML_BASE_URL:http://ml:8000}
+    internal-key: ${ML_INTERNAL_KEY:${INTERNAL_KEY:}}
+    connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
+    read-timeout: ${ML_READ_TIMEOUT:30s}
+    allow-mock-results: false
+    result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
+    # 분석 잡 worker·어휘 동기화는 이 서비스가 돌린다. app 은 AI_ANALYSIS_WORKER_ENABLED=false 로 끈다
+    worker:
+      enabled: ${AI_ANALYSIS_WORKER_ENABLED:true}
+    vocabulary:
+      sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
+      sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
+      initial-delay: ${AI_VOCABULARY_INITIAL_DELAY:1m}
+  artwork:
+    # 요약·생성물 등록 내부 API(3a). 이 서비스가 정본이라 켠다. app 은 ARTWORK_INTERNAL_API_ENABLED=false 로 끈다
+    internal-api:
+      enabled: ${ARTWORK_INTERNAL_API_ENABLED:true}
+      key: ${AICC_SERVICE_INTERNAL_KEY}
+    # Identity 프로필 이벤트 수신부 → 창작자 읽기 모델(V38)
+    identity-inbox:
+      enabled: true
+    # Rating·내 출품작·열람권을 읽는 곳. 전환기에는 app, 4단계부터 evaluation-service
+    evaluation-remote:
+      enabled: true
+      base-url: ${EVALUATION_SERVICE_BASE_URL}
+      connect-timeout: ${EVALUATION_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${EVALUATION_SERVICE_READ_TIMEOUT:5s}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      # 전환기 HS256 Access Token 을 받는 동안 필요하다. 발급은 Identity 만 한다
+      secret-base64: ${JWT_SECRET_BASE64:}
+      access:
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
 
 server:
   port: ${SERVER_PORT:8082}

@@ -88,6 +88,10 @@ aicc:
       # 한 실행 파일에서만 켠다 — MSA 스택은 identity-service, identity-service 없이 app 만 띄우면 app 에서 자기 자신으로.
       profile-relay-enabled: ${IDENTITY_PROFILE_RELAY_ENABLED:false}
       profile-consumer-base-url: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
+      # 받는 곳마다 따로 보내고 따로 재시도한다(V39). 이름은 전달 상태 표에 남으니 바꾸지 않는다
+      profile-consumers:
+        app: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
+        artwork: ${IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL:http://artwork-service:8082}
       blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}

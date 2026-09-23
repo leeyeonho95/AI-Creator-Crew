@@ -110,6 +110,10 @@ aicc:
     # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
     # 다른 그림에 잘못 붙지 않는다.
     result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
+    # 분석 잡 worker·어휘 동기화 예약 작업. 한 실행 파일에서만 켠다 — MSA 스택에서는 artwork-service 가 돌리고
+    # 여기서 끈다(분석 클라이언트는 Studio 분류가 계속 쓴다). app 단독 배포는 기본값 그대로 켠다.
+    worker:
+      enabled: ${AI_ANALYSIS_WORKER_ENABLED:true}
     vocabulary:
       sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
       sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}

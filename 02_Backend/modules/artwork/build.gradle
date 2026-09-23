@@ -7,6 +7,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	// AI 분석 결과 캐시(RedisAiAnalysisResultCache). Studio 분류와 분석 worker 가 같은 Redis 키를 본다
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.security:spring-security-core'
 	implementation 'software.amazon.awssdk:s3:2.32.20'
 	implementation 'software.amazon.awssdk:url-connection-client:2.32.20'

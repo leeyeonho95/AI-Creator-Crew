@@ -73,9 +73,11 @@ services:
       MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
       # 지갑 연결 가입 보상은 outbox로만 보낸다. relay는 이 서비스에서만 켜고 app에서는 끈다.
       IDENTITY_OUTBOX_RELAY_ENABLED: ${IDENTITY_OUTBOX_RELAY_ENABLED:-true}
-      # 사용자 읽기 모델로 보내는 relay. 받는 쪽은 아직 호스트 18080 의 app 이다(Artwork·Evaluation 등이 거기 있다)
+      # 사용자 읽기 모델로 보내는 relay. 받는 쪽은 둘이다 — 호스트 18080 의 app(user_profiles)과
+      # artwork-service(창작자 읽기 모델). 수신처마다 따로 보내고 따로 재시도한다(V39)
       IDENTITY_PROFILE_RELAY_ENABLED: ${IDENTITY_PROFILE_RELAY_ENABLED:-true}
       IDENTITY_PROFILE_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:-http://host.docker.internal:18080}
+      IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL:-http://artwork-service:8082}
       BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
     ports:
@@ -90,6 +92,39 @@ services:
       args:
         SERVICE_NAME: artwork-service
         SERVICE_PORT: 8082
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # JWT·쿠키·ML 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·Redis·MinIO 를 쓴다. DB 는 artwork schema 만 본다(app V38)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+      # artwork schema 만 쓰는 전용 계정(scripts/artwork-db-account.psql). 없으면 app 계정으로 붙는다
+      ARTWORK_DB_USERNAME: ${ARTWORK_DB_USERNAME:-${DB_USERNAME}}
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD:-${DB_PASSWORD}}
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      # internal 은 컨테이너에서 닿는 주소, public 은 브라우저가 여는 주소다
+      MINIO_INTERNAL_ENDPOINT: http://host.docker.internal:${MINIO_API_PORT:-9000}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # Rating·내 출품작·열람권. 전환기에는 호스트 app 이 답한다(4단계부터 evaluation-service)
+      EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      # AI 분석 worker·어휘 동기화는 여기서 돌린다. 호스트 app 은 AI_ANALYSIS_WORKER_ENABLED=false 로 띄운다
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      ML_BASE_URL: ${ARTWORK_ML_BASE_URL:-http://host.docker.internal:8000}
     ports:
       - "127.0.0.1:${ARTWORK_HOST_PORT:-8082}:8082"
     restart: unless-stopped
