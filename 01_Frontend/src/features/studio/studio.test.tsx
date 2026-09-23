@@ -359,6 +359,67 @@ describe('SC-14 분류 확인', () => {
     expect(screen.getByRole('button', { name: '출품하기' })).toBeEnabled()
   })
 
+  /* **모델·프롬프트가 미리 채워져야 한다.**
+   *
+   * 전에는 두 칸이 빈 채로 떴다. 스튜디오에서 만든 그림은 프롬프트와 모델이 이미
+   * 서버에 있는데(`artwork_generation_metadata`) 화면이 안 읽었다. 사용자는 자기가 쓴
+   * 것을 확인할 수도 고칠 수도 없었고, 그대로 등록하면 서버에 null 이 가서
+   * 「모델·프롬프트가 반영이 안 된다」로 보였다.
+   *
+   * 값의 출처는 `GET /api/works/:id` 의 `prompt` 다 — **주인은 공개 범위와 무관하게
+   * 본문을 받는다**(`ArtworkCatalogService.forOwner`). */
+  it('스튜디오에서 온 그림은 모델·프롬프트가 미리 채워져 있다', async () => {
+    server.use(
+      http.get(`${API_BASE}/works/2000`, () =>
+        HttpResponse.json({
+          data: {
+            workId: '2000',
+            title: '내 그림',
+            mediumUrl: 'https://example.test/m.png',
+            originalUrl: null,
+            width: 1024,
+            height: 1024,
+            creator: { userId: '1', nickname: '나', profileImage: null, isMentor: false },
+            styleId: '1',
+            styleName: '사실적',
+            subStyleIds: [],
+            hashtags: [],
+            description: null,
+            rating: null,
+            matchCount: 0,
+            winRate: null,
+            styleRank: null,
+            // **private 인데 본문이 온다.** 주인이라서다
+            prompt: { visibility: 'private', text: 'a sleeping cat', model: 'sdxl-base' },
+            status: 'approved',
+            isHidden: true,
+            isMine: true,
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      ),
+      http.get(`${API_BASE}/studio/works/2000/classification`, () =>
+        HttpResponse.json({
+          data: {
+            primary: { styleId: '1', confidence: 0.92 },
+            candidates: [],
+            secondary: [],
+            tags: [],
+            safety: { verdict: 'pass', reason: null },
+            styleChangeLeft: 1,
+          },
+        }),
+      ),
+    )
+
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=2000' })
+
+    expect(await screen.findByLabelText('프롬프트', {}, { timeout: 4000 })).toHaveValue(
+      'a sleeping cat',
+    )
+    expect(screen.getByLabelText('모델')).toHaveValue('sdxl-base')
+  })
+
   it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
     await screen.findByText('대표 스타일', {}, { timeout: 4000 })
@@ -643,8 +704,18 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     })
     await screen.findByText('대표 스타일', {}, { timeout: 4000 })
 
-    await user.type(screen.getByPlaceholderText('이 그림을 만든 프롬프트'), '젖은 골목')
-    await user.type(screen.getByPlaceholderText('FLUX.1 dev'), 'SDXL 1.0')
+    /* **두 칸은 이미 채워져 있다.** 스튜디오에서 만든 그림의 프롬프트·모델을 서버가
+       주고 화면이 미리 넣는다. 고치려면 지우고 쓴다 — 예전에는 빈 칸에서 시작했고
+       이 시험도 그 시절 동작을 적고 있었다 */
+    const promptBox = screen.getByLabelText('프롬프트')
+    const modelBox = screen.getByLabelText('모델')
+    expect(promptBox).not.toHaveValue('')
+    expect(modelBox).not.toHaveValue('')
+
+    await user.clear(promptBox)
+    await user.type(promptBox, '젖은 골목')
+    await user.clear(modelBox)
+    await user.type(modelBox, 'SDXL 1.0')
     await user.click(screen.getByRole('button', { name: '출품하기' }))
 
     await waitFor(() => expect(sent).not.toBeNull())
