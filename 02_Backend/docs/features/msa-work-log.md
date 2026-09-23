@@ -43,7 +43,8 @@
 | 2026-09-23 | 3b ② 프로필 이벤트 수신처별 전달 | `ca9a53c` | 관련 34건(두 수신처 전달·한쪽 장애 재시도·영구 거절 FAILED) |
 | 2026-09-23 | 3a 후속 V40 트리거 잠금 순서 | `d9157ab` | 반대 순서 트랜잭션 16건 교착 0, 화풍 이름 변경 무음 |
 | 2026-09-23 | 3b ③ Rating·열람권 원격 포트 | `c2e1ff7` | 실제 app 을 띄운 왕복 비교 5건(원격 = 로컬, 장애 시 화면별 물러섬) |
-| 2026-09-23 | 3b ④ artwork-service 실행 | (이 커밋) | artwork-service 단독 기동 테스트 5건(갤러리·상세·쿠키 인증·경로 거절·창작자 이벤트·내부 요약) |
+| 2026-09-23 | 3b ④ artwork-service 실행 | `aa8421f` | artwork-service 단독 기동 테스트 5건(갤러리·상세·쿠키 인증·경로 거절·창작자 이벤트·내부 요약) |
+| 2026-09-24 | 3c Artwork 밖 직접 쓰기 정리 | (이 커밋) | 관련 109건(Studio 12개 클래스·분류·출처·등록·경계 검사). `StudioCreationsApiTests.ordersNewestFirst` 가 자정 직후(00:00:01)에 한 번 실패 — 테스트 스스로 적어 둔 날짜 경계 간헐 실패이고 재실행 통과, 이번 변경과 무관 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

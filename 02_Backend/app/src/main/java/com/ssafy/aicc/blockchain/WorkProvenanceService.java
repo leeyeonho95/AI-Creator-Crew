@@ -2,21 +2,21 @@ package com.ssafy.aicc.blockchain;
 
 import org.springframework.stereotype.Service;
 
-import com.ssafy.aicc.artwork.domain.Artwork;
-import com.ssafy.aicc.artwork.domain.ArtworkStatus;
-import com.ssafy.aicc.artwork.repository.ArtworkRepository;
+import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts;
+import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts.Facts;
 import com.ssafy.aicc.blockchain.WorkRegistrationStatusReader.RegistrationView;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
+/** 작품 출처 화면. 작품 쪽 사실은 Artwork 가 준 요약({@link ArtworkRegistrationFacts})만 읽는다(MSA 3c) */
 @Service
 public class WorkProvenanceService {
 
-	private final ArtworkRepository artworks;
+	private final ArtworkRegistrationFacts artworks;
 	private final WorkRegistrationStatusReader registrations;
 
 	public WorkProvenanceService(
-			ArtworkRepository artworks,
+			ArtworkRegistrationFacts artworks,
 			WorkRegistrationStatusReader registrations
 	) {
 		this.artworks = artworks;
@@ -24,14 +24,14 @@ public class WorkProvenanceService {
 	}
 
 	public WorkProvenanceResponse get(long artworkId) {
-		Artwork artwork = artworks.findById(artworkId)
-				.filter(found -> found.getStatus() == ArtworkStatus.ACTIVE && !found.isHidden())
+		Facts artwork = artworks.find(artworkId)
+				.filter(Facts::publiclyVisible)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 		RegistrationView registration = registrations.find(artworkId).orElse(null);
-		String contentHash = artwork.getImageKeccak256Hash() == null
-				? null : "0x" + artwork.getImageKeccak256Hash();
+		String contentHash = artwork.imageKeccak256Hash() == null
+				? null : "0x" + artwork.imageKeccak256Hash();
 		return new WorkProvenanceResponse(
-				Long.toString(artworkId), artwork.getOrigin().name().toLowerCase(), contentHash,
+				Long.toString(artworkId), artwork.origin().name().toLowerCase(), contentHash,
 				registration == null ? null : "0x" + registration.metadataHash(),
 				registration == null ? null : registration.metadataUri(),
 				registration == null ? null : registration.requestId(),
@@ -40,8 +40,8 @@ public class WorkProvenanceService {
 				registration == null ? null : registration.contractAddress(),
 				registration == null ? null : registration.blockNumber(),
 				registration == null ? 0 : registration.confirmationCount(),
-				artwork.getOnchainWorkId() == null ? null : artwork.getOnchainWorkId().toString(),
-				artwork.getOnchainConfirmedAt());
+				artwork.onchainWorkId() == null ? null : artwork.onchainWorkId().toString(),
+				artwork.onchainConfirmedAt());
 	}
 
 }

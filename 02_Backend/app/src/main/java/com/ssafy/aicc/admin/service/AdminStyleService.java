@@ -7,9 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.admin.dto.AdminStyleStatResponse;
 import com.ssafy.aicc.admin.dto.AdminStylesResponse;
-import com.ssafy.aicc.artwork.domain.Tag;
-import com.ssafy.aicc.artwork.domain.TagCategory;
-import com.ssafy.aicc.artwork.repository.TagRepository;
+import com.ssafy.aicc.artwork.service.StyleActivationService;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -27,11 +25,12 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 public class AdminStyleService {
 
 	private final AdminStyleQuery styleQuery;
-	private final TagRepository tags;
+	/** 태그는 Artwork 소유다. 표·엔티티를 직접 만지지 않고 Artwork 서비스를 부른다(MSA 3c) */
+	private final StyleActivationService styles;
 
-	public AdminStyleService(AdminStyleQuery styleQuery, TagRepository tags) {
+	public AdminStyleService(AdminStyleQuery styleQuery, StyleActivationService styles) {
 		this.styleQuery = styleQuery;
-		this.tags = tags;
+		this.styles = styles;
 	}
 
 	@Transactional(readOnly = true)
@@ -50,17 +49,7 @@ public class AdminStyleService {
 	 */
 	@Transactional
 	public AdminStyleStatResponse setActive(long styleId, boolean active) {
-		Tag style = tags.findById(styleId)
-				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-		// 해시태그나 AI 어휘 id 를 넣어도 이 경로에서는 「그런 화풍이 없다」가 맞다.
-		// Tag 의 가드에만 맡기면 IllegalStateException 이 그대로 올라가 500 이 된다.
-		if (style.getCategory() != TagCategory.STYLE) {
-			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-		}
-		style.changeStyleActive(active);
-		// saveAndFlush 여야 한다. 아래는 JPA 가 아니라 raw SQL 이고, Hibernate 는 JPQL 앞에서만
-		// 자동 flush 한다 - 그냥 save 하면 방금 바꾼 값을 이 조회가 못 본다.
-		tags.saveAndFlush(style);
+		styles.setActive(styleId, active);
 
 		return styleQuery.findOne(styleId)
 				.map(AdminStyleStatResponse::from)

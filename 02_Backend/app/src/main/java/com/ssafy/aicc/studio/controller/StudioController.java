@@ -21,7 +21,7 @@ import com.ssafy.aicc.artwork.web.dto.WorkAnalysisResponse;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
-import com.ssafy.aicc.studio.service.StudioClassifyService;
+import com.ssafy.aicc.artwork.service.DraftClassificationService;
 import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
 import com.ssafy.aicc.studio.application.StudioCreationQueryService;
 import com.ssafy.aicc.studio.application.StudioCreationView;
@@ -58,14 +58,14 @@ public class StudioController {
 	private final StudioGenerateService generateService;
 	private final StudioJobQueryService jobQueryService;
 	private final StudioSettleService settleService;
-	private final ObjectProvider<StudioClassifyService> classifyService;
+	private final ObjectProvider<DraftClassificationService> classifyService;
 
 	public StudioController(
 			StudioModelQueryService modelQueryService,
 			StudioGenerateService generateService,
 			StudioJobQueryService jobQueryService,
 			StudioCreationQueryService creationQueryService,
-			ObjectProvider<StudioClassifyService> classifyService,
+			ObjectProvider<DraftClassificationService> classifyService,
 			StudioSettleService settleService
 	) {
 		this.creationQueryService = creationQueryService;
@@ -95,7 +95,7 @@ public class StudioController {
 			@AuthenticationPrincipal AuthenticatedPrincipal principal,
 			@RequestPart("file") MultipartFile file
 	) {
-		StudioClassifyService service = classifyService.getIfAvailable();
+		DraftClassificationService service = classifyService.getIfAvailable();
 		if (service == null) throw new BusinessException(ArtworkErrorCode.AI_ANALYSIS_UNAVAILABLE);
 		if (file.isEmpty()) throw new BusinessException(ArtworkErrorCode.INVALID_IMAGE);
 		byte[] bytes;

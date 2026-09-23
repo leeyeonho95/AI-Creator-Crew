@@ -1,4 +1,4 @@
-package com.ssafy.aicc.studio.service;
+package com.ssafy.aicc.artwork.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -20,7 +20,6 @@ import com.ssafy.aicc.artwork.domain.Tag;
 import com.ssafy.aicc.artwork.domain.TagCategory;
 import com.ssafy.aicc.artwork.error.ArtworkErrorCode;
 import com.ssafy.aicc.artwork.repository.TagRepository;
-import com.ssafy.aicc.artwork.service.AiAnalysisResultCache;
 import com.ssafy.aicc.artwork.storage.ArtworkImageInspector;
 import com.ssafy.aicc.artwork.web.dto.WorkAnalysisResponse;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -32,6 +31,9 @@ import com.ssafy.aicc.common.error.BusinessException;
  * 프롬프트를 쓰는 동안 화면에 「이 그림은 이 화풍으로 보인다」를 적어 주기 위한 읽기 전용
  * 경로다. 실제 화풍은 출품 뒤 워커가 다시 정해 덮어쓴다.
  *
+ * <p><b>Artwork 소유다</b>(MSA 3c). AI 분석 클라이언트·태그 사전·분석 캐시가 모두 Artwork 것이라 스튜디오 화면(app
+ * Studio)은 이 서비스만 부른다. 5단계에서 Studio 를 떼어내면 같은 일을 Artwork 내부 API 로 부른다.
+ *
  * <p>응답을 {@link WorkAnalysisResponse.Classification} 으로 돌려주는 이유는 화면이 이미
  * 그 모양을 읽고 있기 때문이다(프론트 `ClassificationSchema`). 등록 화면과 확인 화면이 같은
  * 스키마를 쓰면 한쪽만 바뀌는 일이 없다.
@@ -41,9 +43,9 @@ import com.ssafy.aicc.common.error.BusinessException;
  */
 @Service
 @ConditionalOnProperty(prefix = "aicc.ai", name = "enabled", havingValue = "true")
-public class StudioClassifyService {
+public class DraftClassificationService {
 
-	private static final Logger log = LoggerFactory.getLogger(StudioClassifyService.class);
+	private static final Logger log = LoggerFactory.getLogger(DraftClassificationService.class);
 
 	/** 화면 스키마의 「한 번 바꿀 수 있다」. {@code ArtworkAnalysisService} 와 같은 값이어야 한다. */
 	private static final int STYLE_CHANGE_LIMIT = 1;
@@ -53,7 +55,7 @@ public class StudioClassifyService {
 	private final TagRepository tags;
 	private final AiAnalysisResultCache cache;
 
-	public StudioClassifyService(AiAnalysisClient client, ArtworkImageInspector inspector,
+	public DraftClassificationService(AiAnalysisClient client, ArtworkImageInspector inspector,
 			TagRepository tags, AiAnalysisResultCache cache) {
 		this.client = client;
 		this.inspector = inspector;

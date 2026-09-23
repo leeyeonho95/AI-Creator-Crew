@@ -8,48 +8,36 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.admin.domain.ArtworkReviewDecision;
 import com.ssafy.aicc.admin.repository.ArtworkReviewDecisionRepository;
-import com.ssafy.aicc.artwork.domain.AiAnalysisJob;
-import com.ssafy.aicc.artwork.domain.AiAnalysisJobStatus;
-import com.ssafy.aicc.artwork.domain.AiComponentStatus;
-import com.ssafy.aicc.artwork.domain.Artwork;
-import com.ssafy.aicc.artwork.domain.ArtworkStatus;
-import com.ssafy.aicc.artwork.domain.ArtworkTag;
-import com.ssafy.aicc.artwork.domain.ModerationDecision;
-import com.ssafy.aicc.artwork.domain.TagCategory;
-import com.ssafy.aicc.artwork.domain.TagSource;
-import com.ssafy.aicc.artwork.repository.AiAnalysisJobRepository;
-import com.ssafy.aicc.artwork.repository.ArtworkRepository;
-import com.ssafy.aicc.artwork.repository.ArtworkTagRepository;
+import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts;
+import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts.Facts;
 import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
 import com.ssafy.aicc.blockchain.remote.WorkRegistrationRequest;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 
+/**
+ * 온체인 작품 등록 요청을 만들지 판정한다. 작품 쪽 사실은 Artwork 가 준 요약({@link ArtworkRegistrationFacts})만
+ * 읽고(MSA 3c), 관리자 승인(Admin)·지갑(Identity)과 여기서 합친다.
+ */
 @Component
 public class WorkRegistrationRequestTransaction {
-	private final ArtworkRepository artworks;
-	private final AiAnalysisJobRepository analysisJobs;
-	private final ArtworkTagRepository artworkTags;
+	private final ArtworkRegistrationFacts artworks;
 	private final CurrentUserQueryService users;
 	private final ArtworkReviewDecisionRepository reviewDecisions;
 
 	public WorkRegistrationRequestTransaction(
-			ArtworkRepository artworks,
-			AiAnalysisJobRepository analysisJobs,
-			ArtworkTagRepository artworkTags,
+			ArtworkRegistrationFacts artworks,
 			CurrentUserQueryService users,
 			ArtworkReviewDecisionRepository reviewDecisions
 	) {
 		this.artworks = artworks;
-		this.analysisJobs = analysisJobs;
-		this.artworkTags = artworkTags;
 		this.users = users;
 		this.reviewDecisions = reviewDecisions;
 	}
 
 	@Transactional(readOnly = true)
 	public boolean isEligible(long artworkId) {
-		return candidate(artworks.findById(artworkId).orElse(null)).isPresent();
+		return candidate(artworks.find(artworkId).orElse(null)).isPresent();
 	}
 
 	@Transactional
@@ -59,46 +47,37 @@ public class WorkRegistrationRequestTransaction {
 	}
 
 	private Optional<WorkRegistrationRequest> request(PreparedArtworkProvenance provenance) {
-		Artwork artwork = artworks.findByIdForUpdate(provenance.artworkId()).orElse(null);
+		Facts artwork = artworks.lockAndFind(provenance.artworkId()).orElse(null);
 		Optional<RegistrationCandidate> found = candidate(artwork);
 		if (found.isEmpty()) return Optional.empty();
 		RegistrationCandidate candidate = found.get();
 		if (artwork == null
-				|| artwork.getCreatorId() != provenance.creatorId()
-				|| artwork.getOrigin() != provenance.origin()
-				|| !provenance.contentHash().equals(artwork.getImageKeccak256Hash())) {
+				|| artwork.creatorId() == null || artwork.creatorId() != provenance.creatorId()
+				|| artwork.origin() != provenance.origin()
+				|| !provenance.contentHash().equals(artwork.imageKeccak256Hash())) {
 			throw new IllegalStateException("artwork changed while preparing work registration");
 		}
 		return Optional.of(new WorkRegistrationRequest(
-				artwork.getId(), candidate.styleId(), provenance.contentHash(),
+				artwork.artworkId(), candidate.styleId(), provenance.contentHash(),
 				provenance.metadataHash(), provenance.origin().name(), candidate.walletAddress(),
 				provenance.metadataUri()));
 	}
 
-	private Optional<RegistrationCandidate> candidate(Artwork artwork) {
-		if (artwork == null || artwork.getStatus() != ArtworkStatus.ACTIVE || artwork.isHidden()
-				|| artwork.getOnchainWorkId() != null) {
+	private Optional<RegistrationCandidate> candidate(Facts artwork) {
+		if (artwork == null || !artwork.publiclyVisible() || artwork.onchainWorkId() != null) {
 			return Optional.empty();
 		}
-		AiAnalysisJob job = analysisJobs.findTopByArtworkIdOrderByRevisionDesc(artwork.getId()).orElse(null);
-		if (job == null || job.getStatus() != AiAnalysisJobStatus.SUCCEEDED
-				|| job.getTaggingStatus() != AiComponentStatus.ok
-				|| !Boolean.FALSE.equals(job.getMockResult())
-				|| !moderationCleared(artwork, job)) {
+		if (!artwork.analysisUsable() || !moderationCleared(artwork)) {
 			return Optional.empty();
 		}
-		List<ArtworkTag> primaryStyles = artworkTags.findAllByIdArtworkId(artwork.getId()).stream()
-				.filter(ArtworkTag::isPrimaryStyle)
-				.filter(link -> link.getSource() == TagSource.AI)
-				.filter(link -> link.getTag().getCategory() == TagCategory.STYLE)
-				.toList();
+		List<Long> primaryStyles = artwork.aiPrimaryStyleIds();
 		if (primaryStyles.size() != 1) return Optional.empty();
-		long styleId = primaryStyles.get(0).getTag().getId();
+		long styleId = primaryStyles.get(0);
 		if (styleId > 255) {
 			throw new IllegalStateException("AI primary style id exceeds WorkRegistry uint8 range");
 		}
 		// 창작자의 계정 상태는 보지 않는다. 지갑만 본다.
-		String walletAddress = users.findUser(artwork.getCreatorId())
+		String walletAddress = users.findUser(artwork.creatorId())
 				.map(CurrentUserResult::walletAddress)
 				.orElse(null);
 		if (walletAddress == null || walletAddress.isBlank()) {
@@ -123,12 +102,11 @@ public class WorkRegistrationRequestTransaction {
 	 * <p>{@code ai-analysis-integration-design.md} 18.1 이 「관리자 수동 검토가 구현되면 등록 조건을
 	 * 후속 설계한다」고 남겨 둔 자리다({@code work-registry-design.md} 18.1).
 	 */
-	private boolean moderationCleared(Artwork artwork, AiAnalysisJob job) {
-		if (job.getModerationStatus() == AiComponentStatus.ok
-				&& job.getModerationDecision() == ModerationDecision.allow) {
+	private boolean moderationCleared(Facts artwork) {
+		if (artwork.moderationAllowedByModel()) {
 			return true;
 		}
-		return reviewDecisions.findById(artwork.getId())
+		return reviewDecisions.findById(artwork.artworkId())
 				.filter(ArtworkReviewDecision::isApproved)
 				.isPresent();
 	}
