@@ -5,8 +5,8 @@
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
 - 진행 중: 1단계 Blockchain 마무리 — 커밋 단위 ①가입 보상 경로 정리 ②투표·게임 완료 장애 분리(이슈 3) ③멘토링 지급 실패 종결(이슈 11) ④app 의 Blockchain 표 직접 읽기 정리 ⑤테스트 보강 ⑥이관 스크립트 로컬 검증 ⑦원격 모드 동작 확인(스택) → 마일스톤
-- 마지막 커밋: ① 가입 보상 경로를 outbox 하나로 (`git log -1`)
-- 다음 할 일: ② 이슈 3
+- 마지막 커밋: ⑦ 원격 모드 스택 검증 + compose 멘토링 스위치 (`git log -1`)
+- 다음 할 일: 1단계 마일스톤 검증 → 전체 테스트 → 푸시 → 2a단계
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
@@ -18,6 +18,13 @@
 | 2026-09-23 | 0 병합 결함 | `285ceea` 열람권 확인 트랜잭션 제거 + 문서 정정 | 회귀 테스트가 변이(`@Transactional` 복원)를 잡는 것까지 실행 확인 |
 | 2026-09-23 | 0 스택 점검 | (코드 변경 없음) | 이슈 5번: gateway 경유 89/89 = 직접 응답, 502 0. 이슈 6번: blockchain-service 중단→복구 뒤 outbox DELIVERED, 요청 1건 |
 | 2026-09-23 | 0 마일스톤 검증 | `2d6acba..90b536d` | **진행 가능.** 검증 에이전트가 새 DB·새 지갑으로 독립 재현: 컨테이너 7개 healthy, 89/89 상태·본문·`Location` 일치, `/internal` 변형 10여 종 nginx 404, outbox 재시도 10→20→40초 뒤 DELIVERED·요청 1건, 강제 재전달에도 1건(소비 쪽 멱등). 🟡 3·⚪ 2 (아래) |
+| 2026-09-23 | 1 ① 가입 보상 outbox 단일화 | `4014813` | 진행 가능 |
+| 2026-09-23 | 1 ② 투표·게임 보상 재전송(이슈 3) | `dc2818c` | 진행 가능 |
+| 2026-09-23 | 1 ③ 멘토링 체인 실패 종결(이슈 11) | `7d186b8` | 진행 가능 |
+| 2026-09-23 | 1 ④ app 의 Blockchain 표 SQL 제거 | `fc77bf9` | 진행 가능 |
+| 2026-09-23 | 1 ⑤ 테스트 보강 | `391a410` | 진행 가능 (변이 2개 잡음) |
+| 2026-09-23 | 1 ⑥ 이관 스크립트 로컬 검증 | `d53fd13` | 진행 가능 (독립 재현 일치) |
+| 2026-09-23 | 1 ⑦ 원격 모드 스택 검증 | `a86be38` | 가짜 체인으로 가입·투표 보상, 작품 등록(→확정 outbox→app 수신부→`onchain_work_id`), 멘토링 지급(→지급 해시) 모두 CONFIRMED. 토큰 내역에 해시·잔액. blockchain-service 중단 중 투표 완료 200 `REWARD_STATUS_UNKNOWN` → 복구 19초 뒤 재전송 CONFIRMED. compose 에 멘토링 제출 스위치가 빠져 있던 것을 찾아 고침 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
@@ -26,7 +33,7 @@
 | (없음) | | |
 
 ## 1단계로 넘긴 것
-- 원격 모드 동작 확인: 투표·게임 보상, 작품 등록(요청→확정 outbox→Artwork 수신), 멘토링 지급·반환. 0단계에서는 가입 보상만 끝까지 확인했다
+- ~~원격 모드 동작 확인~~ → ⑦ 에서 가짜 체인으로 가입·투표 보상, 작품 등록, 멘토링 지급을 끝까지 확인(아래 「원격 모드 스택 검증」). 멘토링 반환·게임 보상은 스택에서 따로 태우지 않았다(통합 테스트가 본다)
 - ~~이관 스크립트~~ → ⑥ 에서 기존 `scripts/blockchain-*.psql` 을 로컬 검증(합성 6건, `cmp` 일치, 재실행 차단, 시퀀스·자기 참조 보존, 내부 API 조회). 결과는 `docs/database/blockchain-db-cutover.md` 「로컬 검증」, 표본은 `scripts/msa-verify/blockchain-cutover-seed.sql`
 - ~~이슈 3번~~ → 1단계 ② 에서 해결: 장애 시 `REWARD_STATUS_UNKNOWN` 으로 완료, V31 `reward_dispatched_at` + `RemoteRewardDispatchReconciler` 재전송. 게임은 전에 로그만 남기고 보상이 사라졌다
 - ~~이슈 11번~~ → 1단계 ③ 에서 해결: V32 `chain_failure_status`·`chain_failed_at`, 재검사 제외, 운영 로그 코드
@@ -38,6 +45,7 @@
 - ⚪ (① 검증, 범위 밖) `06_Infra/docker-compose.yml` 이 `BLOCKCHAIN_ENABLED=true` 를 넘겨 이 브랜치의 app 은 그 구성으로 뜨지 않는다(`BlockchainModeGuard`). 배포는 범위 밖이라 기록만 한다
 - 🟡 (② 검증) 보상 재전송 worker 는 지속 5xx·잘못된 응답 본문에 시도 상한·백오프가 없다. 1분 50건으로 묶여 부하는 작다. 6단계 운영 정리 때 상한·FAILED 상태를 검토
 - 🟡 (② 검증) 원격 모드가 꺼진 동안(Noop) 제재 보류는 기록되지 않는다. 나중에 원격 모드를 켜면 그 기간 청구는 V31 백필로 이미 "보냄"이라 영향 없음 — 단, V31 적용 뒤 원격 모드를 끈 채 쌓인 청구는 켤 때 그 시점 제재 기준으로 판단된다
+- ~~🟡 (⑤⑥ 검증) 이관 선행 조건: 보상 미연결 기간 청구 누락, dev 소급 미완료~~ → ⑦ 커밋에서 이관 절차 선행 조건 4·5 로 추가
 - 🟡 (③ 검증) 멘토링 지급·반환 실패 표시를 지워도 Blockchain Service 의 요청이 REJECTED·VOIDED 면 다시 표시된다. 끝난 요청을 되살리는 경로가 없어 실제 복구 절차는 6단계 운영 정리에서 정한다(문서에 명시, 표시 해제 뒤 CONFIRMED 면 기록되는 테스트 추가)
 - ⚪ gateway `/actuator/health` 는 nginx 고정 200 이라 upstream 이 죽어도 healthy 다
 - ~~🟠 테스트 부족: 열람권 내부 API·`promptHasAccess` 오류 변환~~ → ⑤ `BlockchainPromptAccessHttpTests` 4, `BlockchainRemoteClientTest` 9, 경로 우회 목록에 열람권 추가. ~~🟠 (② 검증) 제재 중 완료가 `withheld` 를 부르는지~~ → ⑤ `PlayFinishApiTests` 1. ~~`MyWalletApiTests` 원격 모드·프롬프트 줄~~ → ④ 에서 원격 모드로 전환, 게임·프롬프트 사례 추가 (이슈 7번)
@@ -45,6 +53,15 @@
 ## 2a단계로 넘긴 것
 - 🟡 identity-service 설정이 기존 app 과 다르다. `infra/.env.example` 에 OAuth 키(`SSAFY_*`·`GOOGLE_*`·`KAKAO_*`)가 없고, `compose.msa.yml` 이 `*_REDIRECT_URI`·`*_LOGIN_SUCCESS_URI`·`*_LOGIN_FAILURE_URI`·`JWT_ISSUER`·`JWT_AUDIENCE`·토큰 TTL·쿠키 이름을 넘기지 않는다. 그래서 gateway 뒤에서 소셜 로그인 3종(`GET /api/auth/{ssafy,google,kakao}/login`)이 500 이다. 호스트 app 은 `application-local.yml` 의 `optional:file:.env` 로 **실행 디렉터리의** `.env` 를 읽어 값을 받으므로, `02_Backend` 에서 띄우면 302 가 난다
 - ⚪ 검증 메시지 언어가 로케일을 따른다: `Accept-Language` 가 없으면 호스트 app 은 한국어, 컨테이너 identity-service 는 영어. 컨테이너에 기본 로케일을 주거나 기본 메시지 로케일을 고정한다
+
+## 원격 모드 스택 검증 (가짜 체인)
+- `scripts/msa-verify/e2e/fake_chain.py <포트>` — listener(`POST /ops/*`)와 JSON-RPC(`POST /`)를 흉내 낸다. 제출마다 txHash 를 만들고, 영수증에 경로별 컨트랙트 주소와 `WorkRegistered`·`Released`·`Refunded` 로그를 붙인다. 환경변수 `CONTRACT_TOKEN_ADDRESS`·`CONTRACT_WORK_ADDRESS`·`CONTRACT_ESCROW_ADDRESS` 가 compose 와 같아야 한다. **Java HTTP 클라이언트는 chunked 로 보낸다** — 가짜 서버가 이를 읽어야 한다(처음에 못 읽어 전부 실패했다)
+- `scripts/msa-verify/e2e/seed.sql` — 창작자·요청자, 투표 후보 작품 4, 등록 대상 작품 1(AI 분석 성공·검수 통과·AI 대표 화풍·keccak 해시), 답변된 멘토링 스레드 1
+- `scripts/msa-verify/e2e/flows.py` — gateway 로 로컬 로그인 후 `link <지갑>`·`vote <styleId>`·`wallet`·`provenance <작품>`
+- 순서: `compose.yml` → 가짜 체인(호스트 18545) → app(18080, `BLOCKCHAIN_REMOTE_ENABLED`·`WORK_REGISTRATION_ENABLED`·`WORK_CONFIRMATION_RECEIVER_ENABLED`·`MENTORING_RELEASE_ENABLED`=true, reconciler 지연 15s) → seed → `compose.msa.yml up --build` (env: listener·RPC 를 `http://host.docker.internal:18545`, `CHAIN_RECEIPT_POLL_ENABLED`·`WORK_REGISTRATION_ENABLED`·`WORK_CONFIRMATION_RELAY_ENABLED`·`MENTORING_RELEASE_ENABLED`=true, `ARTWORK_SERVICE_BASE_URL=http://host.docker.internal:18080`)
+- Git Bash 에서 `docker exec ... psql` 경로 인자가 바뀌지 않게 `MSYS_NO_PATHCONV=1` 을 붙인다. 단 `--env-file` 경로는 `cygpath -w` 로 넘긴다
+- 문서 편집 주의: Python 으로 파일을 쓸 때 `newline=''` 로 원래 줄바꿈을 지킨다. CRLF 파일에 `
+` 기준 치환을 하면 조용히 안 바뀐다(이 일지가 한 번 그랬다)
 
 ## 검증 스크립트
 - `scripts/msa-verify/route_check.py <폴더>` — gateway 로 로컬 로그인한 뒤 app `/v3/api-docs` 의 `/api/**` 전부를 gateway 와 소유 서비스(nginx 규칙대로 identity-service 또는 app)에 보내 상태 코드를 비교한다. 마지막에 로그아웃·CSRF 없는 쓰기를 확인한다. 소유 서비스가 identity 인 경로는 identity-service 직접 응답과만 비교하므로, **기존 app 과 같은지는 따로 봐야 한다**(위 OAuth 차이가 이렇게 가려졌다)
