@@ -22,7 +22,7 @@ import jakarta.persistence.Table;
  * <p>다른 모듈 Entity와 연관을 걸지 않고 ID만 갖는다. FK는 DB가 지킨다.
  */
 @Entity
-@Table(name = "studio_generate_jobs")
+@Table(name = "studio_generate_jobs", schema = "studio")
 public class StudioGenerateJob {
 
 	@Id

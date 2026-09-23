@@ -90,6 +90,23 @@ class DatabaseMigrationTests {
 		assertThat(foreignKeys).isZero();
 	}
 
+	/** V44: Studio 표와 잡 id 시퀀스가 studio schema 에 있고, 다른 schema 에서 거기로 걸린 FK 가 없다 */
+	@Test
+	void keepsStudioTablesInTheirOwnSchema() {
+		java.util.List<String> misplaced = jdbcClient.sql("""
+				SELECT c.relname FROM pg_class c
+				WHERE c.relname IN ('studio_models', 'studio_generate_jobs', 'studio_generate_jobs_id_seq')
+				  AND c.relnamespace <> 'studio'::regnamespace
+				""").query(String.class).list();
+		assertThat(misplaced).isEmpty();
+		Integer foreignKeys = jdbcClient.sql("""
+				SELECT count(*) FROM pg_constraint c JOIN pg_class target ON target.oid = c.confrelid
+				WHERE c.contype = 'f' AND target.relnamespace = 'studio'::regnamespace
+				  AND c.connamespace <> 'studio'::regnamespace
+				""").query(Integer.class).single();
+		assertThat(foreignKeys).isZero();
+	}
+
 	@Test
 	void createsUserWithDatabaseDefaults() {
 		Long userId = createUser("aicc-user");

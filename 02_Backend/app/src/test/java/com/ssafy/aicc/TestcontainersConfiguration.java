@@ -139,11 +139,11 @@ class TestcontainersConfiguration {
 	 * 부르려면 설정 클래스를 먼저 인스턴스화해야 하고, 그때 static 블록이 돈다.
 	 */
 	/**
-	 * app 과 같이 Identity·Artwork·Evaluation schema 를 경로에 둔다(application-local·prod 의 currentSchema, V36·V38·V42).
+	 * app 과 같이 Identity·Artwork·Evaluation·Studio schema 를 경로에 둔다(application-local·prod 의 currentSchema, V36·V38·V42·V44).
 	 */
 	static String jdbcUrl() {
 		String url = POSTGRES.getJdbcUrl();
-		return url + (url.contains("?") ? "&" : "?") + "currentSchema=public,identity,artwork,evaluation";
+		return url + (url.contains("?") ? "&" : "?") + "currentSchema=public,identity,artwork,evaluation,studio";
 	}
 
 	@Bean

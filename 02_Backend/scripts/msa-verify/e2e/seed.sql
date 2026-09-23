@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 -- 작품 표는 artwork(V38), 투표·Rating 표는 evaluation(V42) schema 에 있다. app 과 같은 검색 경로로 이름만 쓴다
-SET LOCAL search_path = public, identity, artwork, evaluation;
+SET LOCAL search_path = public, identity, artwork, evaluation, studio;
 -- 창작자(지갑 있음)·요청자
 -- Identity 표는 identity schema 에 있다(V36). SQL 로 넣은 사용자는 이벤트가 없으니 읽기 모델에도 직접 넣는다
 INSERT INTO identity.users (nickname, wallet_address) VALUES ('e2e-creator', '0xc0000000000000000000000000000000000000c1');
