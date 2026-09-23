@@ -2,15 +2,19 @@
 \set ON_ERROR_STOP on
 BEGIN;
 -- 창작자(지갑 있음)·요청자
-INSERT INTO users (nickname, wallet_address) VALUES ('e2e-creator', '0xc0000000000000000000000000000000000000c1');
-INSERT INTO users (nickname, wallet_address) VALUES ('e2e-asker', '0xa0000000000000000000000000000000000000a1');
+-- Identity 표는 identity schema 에 있다(V36). SQL 로 넣은 사용자는 이벤트가 없으니 읽기 모델에도 직접 넣는다
+INSERT INTO identity.users (nickname, wallet_address) VALUES ('e2e-creator', '0xc0000000000000000000000000000000000000c1');
+INSERT INTO identity.users (nickname, wallet_address) VALUES ('e2e-asker', '0xa0000000000000000000000000000000000000a1');
+INSERT INTO user_profiles (user_id, nickname, handle, profile_image, status, is_mentor, wallet_address, version, created_at)
+SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, profile_version, created_at
+  FROM identity.users WHERE nickname IN ('e2e-creator', 'e2e-asker');
 
 -- 투표 후보: 창작자의 ACTIVE 작품 4개, 첫 STYLE 태그
 INSERT INTO artworks (creator_id, title, status, origin, hidden, image_object_key, image_content_type,
         image_size_bytes, image_width, image_height, image_sha256_hash, upload_expires_at, upload_completed_at)
 SELECT u.id, 'e2e vote ' || g, 'ACTIVE', 'UPLOADED', false, 'works/e2e/vote-' || g || '.png', 'image/png',
        2048, 1024, 1024, repeat(to_hex(g), 64 / length(to_hex(g))), now() + interval '15 minutes', now()
-  FROM users u, generate_series(1, 4) g WHERE u.nickname = 'e2e-creator';
+  FROM identity.users u, generate_series(1, 4) g WHERE u.nickname = 'e2e-creator';
 INSERT INTO artwork_tags (artwork_id, tag_id, primary_style, source)
 SELECT a.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1), true, 'USER'
   FROM artworks a WHERE a.title LIKE 'e2e vote %';
@@ -23,7 +27,7 @@ INSERT INTO artworks (creator_id, title, status, origin, hidden, image_object_ke
         upload_expires_at, upload_completed_at)
 SELECT u.id, 'e2e register', 'ACTIVE', 'UPLOADED', false, 'works/e2e/register.png', 'image/png',
        2048, 1024, 1024, repeat('ab', 32), repeat('cd', 32), now() + interval '15 minutes', now()
-  FROM users u WHERE u.nickname = 'e2e-creator';
+  FROM identity.users u WHERE u.nickname = 'e2e-creator';
 INSERT INTO artwork_tags (artwork_id, tag_id, primary_style, source)
 SELECT a.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1), true, 'AI'
   FROM artworks a WHERE a.title = 'e2e register';
@@ -38,6 +42,6 @@ INSERT INTO mentoring_threads (asker_id, mentor_id, style_tag_id, question, pric
 SELECT asker.id, mentor.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1), 'e2e 질문', 30,
        'ANSWERED', now() - interval '1 hour', now() + interval '71 hours', now(), 'e2e 답변', 5,
        '0x' || repeat('e', 64)
-  FROM users asker, users mentor WHERE asker.nickname = 'e2e-asker' AND mentor.nickname = 'e2e-creator';
+  FROM identity.users asker, identity.users mentor WHERE asker.nickname = 'e2e-asker' AND mentor.nickname = 'e2e-creator';
 COMMIT;
 SELECT id, title FROM artworks WHERE title LIKE 'e2e%' ORDER BY id;
