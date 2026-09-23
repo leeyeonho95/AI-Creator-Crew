@@ -16,8 +16,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.ErrorCode;
-import com.ssafy.aicc.config.security.AuthCookieProperties;
-import com.ssafy.aicc.config.security.AuthCookieService;
+import com.ssafy.aicc.identity.web.AuthCookieProperties;
+import com.ssafy.aicc.identity.web.AuthCookieService;
 import com.ssafy.aicc.identity.application.AuthenticatedExternalIdentity;
 import com.ssafy.aicc.identity.application.ExternalLoginResult;
 import com.ssafy.aicc.identity.application.ExternalLoginService;

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.storage.ArtworkImageInspector;
+import com.ssafy.aicc.identity.application.ProfileImageUrlProvider;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
 
 /**
@@ -25,7 +26,7 @@ import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
  * 주소를 저장하면 그 시간이 지난 뒤 사진이 통째로 깨진다.
  */
 @Service
-public class ProfileImageService {
+public class ProfileImageService implements ProfileImageUrlProvider {
 
 	/** 화면과 같은 값이어야 한다. 서버가 더 빡빡하면 화면에서 통과한 것이 여기서 막힌다. */
 	static final long MAX_BYTES = 2L * 1024 * 1024;

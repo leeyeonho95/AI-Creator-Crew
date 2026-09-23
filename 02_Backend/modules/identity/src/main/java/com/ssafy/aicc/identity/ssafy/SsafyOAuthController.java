@@ -43,8 +43,8 @@ public class SsafyOAuthController {
 	@Operation(summary = "SSAFY 로그인 시작")
 	@GetMapping("/login")
 	public ResponseEntity<Void> login(
-			@RequestParam(required = false) String nickname,
-			@RequestParam(defaultValue = "false") boolean rememberMe,
+			@RequestParam(name = "nickname", required = false) String nickname,
+			@RequestParam(name = "rememberMe", defaultValue = "false") boolean rememberMe,
 			HttpServletResponse response
 	) {
 		requireConfigured();
@@ -62,9 +62,9 @@ public class SsafyOAuthController {
 	@Operation(summary = "SSAFY 로그인 callback", hidden = true)
 	@GetMapping("/callback")
 	public ResponseEntity<Void> callback(
-			@RequestParam(required = false) String code,
-			@RequestParam(required = false) String state,
-			@RequestParam(required = false) String error,
+			@RequestParam(name = "code", required = false) String code,
+			@RequestParam(name = "state", required = false) String state,
+			@RequestParam(name = "error", required = false) String error,
 			@RequestParam(name = "error_description", required = false) String errorDescription,
 			@CookieValue(name = STATE_COOKIE, required = false) String cookieState,
 			HttpServletResponse response

@@ -1,4 +1,4 @@
-package com.ssafy.aicc.config.security;
+package com.ssafy.aicc.identity.web;
 
 import java.time.Clock;
 import java.time.Duration;

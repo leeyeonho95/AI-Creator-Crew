@@ -28,20 +28,17 @@ import com.ssafy.aicc.common.security.RestAuthenticationEntryPoint;
 import com.ssafy.aicc.common.security.SecurityErrorResponseWriter;
 import com.ssafy.aicc.common.security.SpaCsrfTokenRequestHandler;
 import com.ssafy.aicc.common.trace.TraceIdFilter;
-import com.ssafy.aicc.identity.google.GoogleOAuthProperties;
-import com.ssafy.aicc.identity.kakao.KakaoOAuthProperties;
-import com.ssafy.aicc.identity.ssafy.SsafyOAuthProperties;
 import com.ssafy.aicc.identity.token.TokenSubjectFactory;
+import com.ssafy.aicc.identity.web.AuthCookieProperties;
 
+// OAuth 제공자 설정은 Identity 모듈의 IdentityWebConfiguration 이 연다. 인증 Cookie 설정은
+// 여기서도 연다 — 필터가 Cookie 이름을 쓰고, 같은 설정을 두 곳에서 열어도 빈은 하나만 생긴다.
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({
 		CorsProperties.class,
 		CsrfProperties.class,
 		AuthCookieProperties.class,
-		LocalAuthProperties.class,
-		SsafyOAuthProperties.class,
-		GoogleOAuthProperties.class,
-		KakaoOAuthProperties.class
+		LocalAuthProperties.class
 })
 public class SecurityConfig {
 

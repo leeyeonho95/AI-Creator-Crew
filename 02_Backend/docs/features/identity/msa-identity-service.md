@@ -265,7 +265,9 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 1 | 이 문서, [결정 기록](../../decisions.md) | — |
 | 2 | 공통 검증기를 `shared/common`에 추가, `app`이 사용. 동작 변경 없음(HS256만) | `app` 컴파일, 기존 인증 동작 |
 | 3 | `UserRepository` 직접 사용 2곳을 Identity application 서비스로 교체 | `modules/*`·`app` 밖에서 Identity Repository import 0건 |
-| 4 | 웹 계층(OAuth·인증 컨트롤러)을 `modules/identity`로 옮기고 identity-service에 연결. 공유 DB·Redis·`avatars/` 저장소 어댑터 | identity-service 기동, §3.1 경로 응답이 `app`과 같다 |
+| 4a | 웹 계층(OAuth·인증 컨트롤러, 인증 Cookie, `/api/users/me`)을 `modules/identity`로 이동. `app`은 그대로 동작 | `app`의 인증 관련 테스트 통과 |
+| 4b | identity-service가 공유 DB·Redis로 기동하고 §3.1 경로 응답 | identity-service 기동, §3.1 경로 응답이 `app`과 같다 |
+| 4c | `avatars/` 전용 저장소 어댑터로 `ProfileImageUrlProvider` 구현 | identity-service의 `/api/users/me`에 사진 주소 |
 | 5 | ES256 발급·두 형식 검증(§5.2), Refresh DB 상태 재확인, 계정 정지 명령과 세션 폐기 | 정지 직후 갱신 거절, 기존 로그인 유지 |
 | 6 | 내부 API(§6.1), 이벤트 outbox·relay(§6.2), 가입 보상을 `wallet-linked`로 이전, 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거 |
 | 7 | Gateway `app` upstream·라우트, compose, `Dockerfile.service` | 로컬 스택에서 §7 라우트 확인 |
@@ -277,6 +279,7 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 1 | 완료 (2026-09-23) | |
 | 2 | 완료 (2026-09-23) | `shared/common`의 보안 부품은 Security 의존성이 `compileOnly`다. 쓰는 서비스가 직접 선언한다. 빈 골격 서비스는 Security 없이 그대로 뜬다(health 200 확인) |
 | 3 | 완료 (2026-09-23) | 계정 상태 변경은 `UserStatusService`, 상태와 무관한 조회는 `CurrentUserQueryService.findUser`. Identity 밖에서 `identity.domain`·`identity.repository` import 0건. 두 호출처에 기존 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
+| 4a | 완료 (2026-09-23) | 32개 파일을 패키지 이름 그대로 옮겼다. `UserController`는 `/me` 두 경로만 `CurrentUserController`로 떼어 냈다. 사진 주소는 `ProfileImageUrlProvider` 포트로, 전환기 구현은 `app`의 `ProfileImageService`다. 옮긴 뒤 `@RequestParam` 이름 누락으로 요청 시 500이 나는 문제를 테스트로 잡아 17곳에 이름을 적었다. ID/PW 가입·로그인은 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때
@@ -284,7 +287,7 @@ Flyway가 실패하고 통합 테스트도 모두 깨진다. dev의 V25는 dev �
 Blockchain 전환 흐름 쪽 번호를 바꿔야 한다. 이 브랜치에서는 고치지 않는다. 커밋 2의 통합 테스트는
 해당 파일을 임시로 다른 번호로 옮겨 실행하고 되돌렸다.
 
-`modules/identity`는 지금 웹 의존성이 없다. 커밋 4에서 OAuth·인증 컨트롤러가 들어오며 Spring Web 의존성이 생긴다. 전환기에 `app`과 identity-service가 같은 컨트롤러를 쓰게 하려는 선택이고, `app`에서 Identity를 걷어낼 때 identity-service로 옮긴다.
+커밋 4a로 `modules/identity`에 OAuth·인증 컨트롤러가 들어왔다. 전환기에 `app`과 identity-service가 같은 컨트롤러를 쓰게 하려는 선택이고, `app`에서 Identity를 걷어낼 때 identity-service로 옮긴다. 패키지 이름을 그대로 두었으므로 `identity.controller`·`identity.dto` 패키지가 전환기 동안 `app`과 모듈 양쪽에 걸쳐 있다.
 
 ## 9. 위험과 대응
 

@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
-import com.ssafy.aicc.config.security.AuthCookieService;
+import com.ssafy.aicc.identity.web.AuthCookieService;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 import com.ssafy.aicc.identity.application.ExternalLoginResult;
@@ -17,7 +17,7 @@ import com.ssafy.aicc.identity.dto.AuthResultResponse;
 import com.ssafy.aicc.identity.dto.HandleAvailabilityResponse;
 import com.ssafy.aicc.identity.dto.LoginRequest;
 import com.ssafy.aicc.identity.dto.SignupRequest;
-import com.ssafy.aicc.identity.service.ProfileImageService;
+import com.ssafy.aicc.identity.application.ProfileImageUrlProvider;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,23 +42,23 @@ public class LocalAccountController {
 	private final LocalAccountService accountService;
 	private final CurrentUserQueryService currentUserQueryService;
 	private final AuthCookieService cookieService;
-	private final ProfileImageService profileImageService;
+	private final ProfileImageUrlProvider profileImages;
 
 	public LocalAccountController(
 			LocalAccountService accountService,
 			CurrentUserQueryService currentUserQueryService,
 			AuthCookieService cookieService,
-			ProfileImageService profileImageService
+			ProfileImageUrlProvider profileImages
 	) {
 		this.accountService = accountService;
 		this.currentUserQueryService = currentUserQueryService;
 		this.cookieService = cookieService;
-		this.profileImageService = profileImageService;
+		this.profileImages = profileImages;
 	}
 
 	@Operation(summary = "아이디 사용 가능 여부 확인")
 	@GetMapping("/check-id")
-	public ApiResponse<HandleAvailabilityResponse> checkId(@RequestParam String value) {
+	public ApiResponse<HandleAvailabilityResponse> checkId(@RequestParam(name = "value") String value) {
 		return ApiResponse.of(HandleAvailabilityResponse.of(accountService.isHandleAvailable(value)));
 	}
 
@@ -101,7 +101,7 @@ public class LocalAccountController {
 		CurrentUserResult me = currentUserQueryService.findActiveUser(result.identity().userId());
 		// 이 응답이 세션 캐시에 그대로 들어간다. 사진을 빼면 로그인 직후 네브바 아바타가 빈다
 		return AuthResultResponse.of(
-				me, profileImageService.urlOf(me.userId()), result.identity().newlyCreated());
+				me, profileImages.urlOf(me.userId()), result.identity().newlyCreated());
 	}
 
 	private ApiResponse<AuthResultResponse> respond(ExternalLoginResult result, HttpServletResponse response) {

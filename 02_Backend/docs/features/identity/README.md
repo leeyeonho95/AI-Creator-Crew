@@ -14,20 +14,27 @@ S15P21A302-175에서 구현이 끝난 기능이다. 상세 계약은 이미 [전
 ## 구조
 
 ```text
-modules/identity/                      웹 의존성 없음
+modules/identity/                      Identity 서비스로 옮길 것 전부. 전환기에는 app 도 같이 쓴다
   domain/        User, AuthIdentity, UserRole, UserStatus, AuthProvider
   application/   ExternalLoginService, IdentityProvisioningService(+Transaction),
-                 NicknameService(+Transaction), CurrentUserQueryService,
-                 ExternalAuthenticationProvider(port), AuthenticatedExternalIdentity
-  token/         JwtAuthTokenService, RefreshSessionStore(Redis), TokenSubject
+                 NicknameService(+Transaction), CurrentUserQueryService, UserStatusService,
+                 ExternalAuthenticationProvider(port), ProfileImageUrlProvider(port),
+                 AuthenticatedExternalIdentity
+  token/         JwtAuthTokenService, RefreshSessionStore(Redis), TokenSubject, TokenSubjectFactory
   repository/    UserRepository, AuthIdentityRepository
   error/         IdentityErrorCode
-
-app/.../identity/                      HTTP 어댑터
-  controller/    AuthController, UserController, NicknameAvailabilityController, LocalAuthController
+  controller/    AuthController, CurrentUserController(/api/users/me), LocalAccountController,
+                 NicknameAvailabilityController
   oauth/         OAuthLoginFlow(세 제공자 공통 begin/callback), OAuthLoginStateService
   ssafy/ google/ kakao/   제공자별 Controller, Properties, AuthenticationProvider
-app/.../config/security/               SecurityConfig(인가 규칙·조립), AuthCookieService
+  web/           AuthCookieService, AuthCookieProperties, IdentityWebConfiguration(설정 바인딩)
+
+app/.../identity/                      다른 도메인을 조립하는 HTTP 어댑터 (전환 설계 §3.2)
+  controller/    UserController(프로필·설정·지갑·공개 프로필), MyProfileAliasController,
+                 LocalAuthController(@Profile local)
+  service/       MyProfileService, MySettingsService, MyWalletService, PublicProfileService,
+                 ProfileImageService(ProfileImageUrlProvider 구현), WalletLinkOrchestrationService
+app/.../config/security/               SecurityConfig(인가 규칙·조립)
 
 shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품. 빈이 아니라 각 서비스가 조립한다
   AccessTokenVerifier, AccessTokenCookieAuthenticationFilter, AccessTokenPrincipalFactory,
@@ -36,6 +43,10 @@ shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품.
 
 Access Token 검증은 한 경로다. 요청 필터와 `JwtAuthTokenService.parseAccessToken`이 모두
 `AccessTokenVerifier` + `TokenSubjectFactory`를 탄다.
+
+`modules/identity`의 컨트롤러는 `@RequestParam(name = ...)`처럼 **이름을 반드시 적는다.** 이 모듈은
+Spring Boot 플러그인이 없어 `-parameters`로 컴파일되지 않는다. 이름을 빼면 컴파일은 되고
+요청 시 500이 난다. Artwork 모듈도 같은 규칙을 쓴다.
 
 다른 기능이 따르는 패턴이 여기서 정해졌다.
 

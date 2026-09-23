@@ -1,4 +1,4 @@
-package com.ssafy.aicc.identity.google;
+package com.ssafy.aicc.identity.kakao;
 
 import java.net.URI;
 
@@ -18,21 +18,21 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 
-@Tag(name = "Google Authentication", description = "Google OpenID Connect 로그인 API")
+@Tag(name = "Kakao Authentication", description = "Kakao OAuth 2.0 로그인 API")
 @RestController
-@RequestMapping("/api/auth/google")
-public class GoogleOAuthController {
+@RequestMapping("/api/auth/kakao")
+public class KakaoOAuthController {
 
-	private static final String STATE_COOKIE = "AICC_GOOGLE_OAUTH_STATE";
-	private static final String COOKIE_PATH = "/api/auth/google";
+	private static final String STATE_COOKIE = "AICC_KAKAO_OAUTH_STATE";
+	private static final String COOKIE_PATH = "/api/auth/kakao";
 
-	private final GoogleOAuthProperties properties;
-	private final GoogleAuthenticationProvider authenticationProvider;
+	private final KakaoOAuthProperties properties;
+	private final KakaoAuthenticationProvider authenticationProvider;
 	private final OAuthLoginFlow loginFlow;
 
-	public GoogleOAuthController(
-			GoogleOAuthProperties properties,
-			GoogleAuthenticationProvider authenticationProvider,
+	public KakaoOAuthController(
+			KakaoOAuthProperties properties,
+			KakaoAuthenticationProvider authenticationProvider,
 			OAuthLoginFlow loginFlow
 	) {
 		this.properties = properties;
@@ -40,46 +40,45 @@ public class GoogleOAuthController {
 		this.loginFlow = loginFlow;
 	}
 
-	@Operation(summary = "Google 로그인 시작")
+	@Operation(summary = "Kakao 로그인 시작")
 	@GetMapping("/login")
 	public ResponseEntity<Void> login(
-			@RequestParam(required = false) String nickname,
-			@RequestParam(defaultValue = "false") boolean rememberMe,
+			@RequestParam(name = "nickname", required = false) String nickname,
+			@RequestParam(name = "rememberMe", defaultValue = "false") boolean rememberMe,
 			HttpServletResponse response
 	) {
 		requireConfigured();
 		String state = loginFlow.begin(
-				AuthProvider.GOOGLE, nickname, rememberMe, STATE_COOKIE, COOKIE_PATH, response);
+				AuthProvider.KAKAO, nickname, rememberMe, STATE_COOKIE, COOKIE_PATH, response);
 		URI location = UriComponentsBuilder.fromUriString(properties.authorizationUri())
 				.queryParam("client_id", properties.clientId())
 				.queryParam("redirect_uri", properties.redirectUri())
 				.queryParam("response_type", "code")
-				.queryParam("scope", "openid profile email")
 				.queryParam("state", state)
 				.build().encode().toUri();
 		return ResponseEntity.status(302).location(location).build();
 	}
 
-	@Operation(summary = "Google 로그인 callback", hidden = true)
+	@Operation(summary = "Kakao 로그인 callback", hidden = true)
 	@GetMapping("/callback")
 	public ResponseEntity<Void> callback(
-			@RequestParam(required = false) String code,
-			@RequestParam(required = false) String state,
-			@RequestParam(required = false) String error,
+			@RequestParam(name = "code", required = false) String code,
+			@RequestParam(name = "state", required = false) String state,
+			@RequestParam(name = "error", required = false) String error,
 			@RequestParam(name = "error_description", required = false) String errorDescription,
 			@CookieValue(name = STATE_COOKIE, required = false) String cookieState,
 			HttpServletResponse response
 	) {
 		return loginFlow.callback(
-				AuthProvider.GOOGLE, code, state, error, errorDescription, cookieState,
+				AuthProvider.KAKAO, code, state, error, errorDescription, cookieState,
 				STATE_COOKIE, COOKIE_PATH, properties.loginSuccessUri(), properties.loginFailureUri(),
-				IdentityErrorCode.GOOGLE_AUTHENTICATION_FAILED,
-				value -> authenticationProvider.authenticate(new GoogleAuthorizationCode(value)), response);
+				IdentityErrorCode.KAKAO_AUTHENTICATION_FAILED,
+				value -> authenticationProvider.authenticate(new KakaoAuthorizationCode(value)), response);
 	}
 
 	private void requireConfigured() {
 		if (!properties.configured()) {
-			throw new IllegalStateException("Google OAuth credentials are not configured");
+			throw new IllegalStateException("Kakao OAuth credentials are not configured");
 		}
 	}
 }

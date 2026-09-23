@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
-import com.ssafy.aicc.config.security.AuthCookieService;
+import com.ssafy.aicc.identity.web.AuthCookieService;
 import com.ssafy.aicc.identity.dto.TokenRefreshResponse;
 import com.ssafy.aicc.identity.token.InvalidAuthTokenException;
 import com.ssafy.aicc.identity.token.IssuedTokenPair;

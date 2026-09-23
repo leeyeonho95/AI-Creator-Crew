@@ -25,7 +25,7 @@ public class NicknameAvailabilityController {
 
 	@Operation(summary = "닉네임 사용 가능 여부 확인")
 	@GetMapping("/check-nickname")
-	public ApiResponse<NicknameAvailabilityResponse> checkNickname(@RequestParam String value) {
+	public ApiResponse<NicknameAvailabilityResponse> checkNickname(@RequestParam(name = "value") String value) {
 		return ApiResponse.of(NicknameAvailabilityResponse.of(nicknameService.isAvailable(value)));
 	}
 }

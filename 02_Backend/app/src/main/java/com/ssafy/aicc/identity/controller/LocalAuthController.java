@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
-import com.ssafy.aicc.config.security.AuthCookieService;
+import com.ssafy.aicc.identity.web.AuthCookieService;
 import com.ssafy.aicc.identity.application.ExternalLoginResult;
 import com.ssafy.aicc.identity.dto.LocalLoginRequest;
 import com.ssafy.aicc.identity.dto.LoginResponse;
