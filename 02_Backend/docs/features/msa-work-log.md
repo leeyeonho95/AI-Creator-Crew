@@ -44,7 +44,9 @@
 | 2026-09-23 | 3a 후속 V40 트리거 잠금 순서 | `d9157ab` | 반대 순서 트랜잭션 16건 교착 0, 화풍 이름 변경 무음 |
 | 2026-09-23 | 3b ③ Rating·열람권 원격 포트 | `c2e1ff7` | 실제 app 을 띄운 왕복 비교 5건(원격 = 로컬, 장애 시 화면별 물러섬) |
 | 2026-09-23 | 3b ④ artwork-service 실행 | `aa8421f` | artwork-service 단독 기동 테스트 5건(갤러리·상세·쿠키 인증·경로 거절·창작자 이벤트·내부 요약) |
-| 2026-09-24 | 3c Artwork 밖 직접 쓰기 정리 | (이 커밋) | 관련 109건(Studio 12개 클래스·분류·출처·등록·경계 검사). `StudioCreationsApiTests.ordersNewestFirst` 가 자정 직후(00:00:01)에 한 번 실패 — 테스트 스스로 적어 둔 날짜 경계 간헐 실패이고 재실행 통과, 이번 변경과 무관 |
+| 2026-09-24 | 3c Artwork 밖 직접 쓰기 정리 | `f62083a` | 관련 109건(Studio 12개 클래스·분류·출처·등록·경계 검사). `StudioCreationsApiTests.ordersNewestFirst` 가 자정 직후(00:00:01)에 한 번 실패 — 테스트 스스로 적어 둔 날짜 경계 간헐 실패이고 재실행 통과, 이번 변경과 무관 |
+| 2026-09-24 | 3b ①②·V40 검증 | `91d7937..d9157ab` | **🔴 1건** — identity-service 분리 구성에서 app 수신부가 `user_profiles` 만 채워 `creator_profiles` 가 멈춤(검증 시점엔 artwork-service 수신부 전) → 아래 수정. 🟠 V40 트리거 이름순 실행으로 즉시 모드에서 이벤트 누락 → V41, 🟠 outbox 닫기가 이력 전체 집계 → 열린 행 기준. 🟡 결정 #14·#16·#17 서술(정정), V40 대량 변경 비용 서술(V41 머리말에 정정). 확인됨: V38 이 실데이터 DB 에 적용·시퀀스 유지, 이름 중복 없음, 수신부 경로 변형 11종 거절, 동시 worker 중복 전달 0, V39 이전 PENDING 행 전달, 임시 표 누수 없음, 반대 순서 교착 V37 6/6 → V40 0/6 |
+| 2026-09-24 | 3b 검증 🔴·🟠 수정 | (이 커밋) | app 수신부가 모든 로컬 읽기 모델에 한 트랜잭션으로 반영, V41 트리거 순서, 닫기 쿼리, `scripts/creator-profiles-resync.sql`. 관련 29건 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

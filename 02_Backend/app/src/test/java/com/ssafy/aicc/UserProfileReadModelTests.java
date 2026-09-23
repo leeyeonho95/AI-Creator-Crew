@@ -130,6 +130,8 @@ class UserProfileReadModelTests {
 		jdbc.sql("DELETE FROM identity_outbox WHERE aggregate_id = :id").param("id", Long.toString(userId)).update();
 		jdbc.sql("DELETE FROM identity_event_inbox WHERE event_id LIKE :p").param("p", "identity:%:" + userId + "%").update();
 		jdbc.sql("DELETE FROM user_profiles WHERE user_id = :id").param("id", userId).update();
+		jdbc.sql("DELETE FROM artwork.creator_event_inbox WHERE event_id LIKE :p").param("p", "identity:%:" + userId + "%")
+				.update();
 		jdbc.sql("DELETE FROM users WHERE id = :id").param("id", userId).update();
 	}
 
@@ -171,6 +173,9 @@ class UserProfileReadModelTests {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.data.applied").value(false));
 
 		assertThat(readModelNickname()).isEqualTo("새값");
+		// identity-service 가 따로 떠 있어도 이 app 안의 창작자 읽기 모델(Artwork)도 같이 따라온다(3b 검증 🔴)
+		assertThat(jdbc.sql("SELECT nickname FROM artwork.creator_profiles WHERE user_id = :id")
+				.param("id", userId).query(String.class).single()).isEqualTo("새값");
 	}
 
 	@Test

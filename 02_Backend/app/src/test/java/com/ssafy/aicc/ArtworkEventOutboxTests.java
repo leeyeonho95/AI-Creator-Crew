@@ -265,6 +265,21 @@ class ArtworkEventOutboxTests {
 		}
 	}
 
+	/**
+	 * 지연 트리거를 즉시 모드로 돌려도 이벤트가 빠지지 않는다(V41). 같은 시점의 트리거는 이름순으로 돌아, 처리(flush)가
+	 * 적기(mark)보다 앞이면 번호가 적히기 전에 처리해 버렸다(3b 검증).
+	 */
+	@Test
+	void keepsEventsWhenConstraintsRunImmediately() {
+		setStatus("ACTIVE");
+		tx.executeWithoutResult(status -> {
+			jdbc.sql("SET CONSTRAINTS ALL IMMEDIATE").update();
+			jdbc.sql("UPDATE artworks SET title = '즉시' WHERE id = :id").param("id", artworkId).update();
+		});
+		assertThat(events()).extracting(Event::type).containsExactly("artwork.activated.v1", "artwork.updated.v1");
+		assertThat(events().getLast().payload().get("title").asString()).isEqualTo("즉시");
+	}
+
 	/** 스냅샷에 안 들어가는 태그(화풍 이름)를 고치면 트리거가 작품을 다시 보지 않는다 */
 	@Test
 	void ignoresRenamesOfTagsOutsideTheSnapshot() {

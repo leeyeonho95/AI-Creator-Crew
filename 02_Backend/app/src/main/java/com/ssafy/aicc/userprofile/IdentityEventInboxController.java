@@ -2,10 +2,13 @@ package com.ssafy.aicc.userprofile;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -16,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.common.identity.LocalIdentityEventSink;
 import com.ssafy.aicc.userprofile.UserProfileProjection.ProfileSnapshot;
 
 /**
@@ -33,15 +37,22 @@ class IdentityEventInboxController {
 	private static final Logger log = LoggerFactory.getLogger(IdentityEventInboxController.class);
 
 	private final UserProfileProjection projection;
+	/** 이 app 안의 다른 사용자 읽기 모델(Artwork 의 창작자 읽기 모델 등). 같은 트랜잭션에서 같이 반영한다 */
+	private final ObjectProvider<LocalIdentityEventSink> otherReadModels;
+	private final TransactionTemplate transaction;
 	private final ObjectMapper objectMapper;
 	private final byte[] expectedKey;
 
 	IdentityEventInboxController(
 			UserProfileProjection projection,
+			ObjectProvider<LocalIdentityEventSink> otherReadModels,
+			TransactionTemplate transaction,
 			ObjectMapper objectMapper,
 			@Value("${AICC_SERVICE_INTERNAL_KEY:}") String key
 	) {
 		this.projection = projection;
+		this.otherReadModels = otherReadModels;
+		this.transaction = transaction;
 		this.objectMapper = objectMapper;
 		this.expectedKey = key == null || key.isBlank() ? null : key.getBytes(StandardCharsets.UTF_8);
 		if (expectedKey == null) {
@@ -68,7 +79,23 @@ class IdentityEventInboxController {
 				|| !envelope.payload().userId().equals(envelope.aggregateId())) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "invalid identity event");
 		}
-		boolean applied = projection.apply(envelope.eventId(), envelope.eventType(), envelope.payload());
+		// identity-service 가 따로 떠 있어도 이 app 안의 읽기 모델은 모두 따라와야 한다. 작품을 이 app 이 답하는 구성
+		// (artwork-service 없이 Identity 만 떼어낸 경우)에서 창작자 읽기 모델이 멈추면 새 사용자의 작품이 갤러리에서
+		// 빠진다(3b 검증 🔴). 한 트랜잭션이라 하나만 반영되는 일은 없다
+		String payload = objectMapper.writeValueAsString(envelope.payload());
+		boolean applied = Boolean.TRUE.equals(transaction.execute(status -> {
+			boolean changed = projection.apply(envelope.eventId(), envelope.eventType(), envelope.payload());
+			List<LocalIdentityEventSink> others = otherReadModels.orderedStream()
+					.filter(sink -> !(sink instanceof UserProfileProjection))
+					.toList();
+			for (LocalIdentityEventSink sink : others) {
+				if (!sink.accept(envelope.eventId(), envelope.eventType(), payload)) {
+					log.warn("읽기 모델이 Identity 이벤트를 거절했다 eventId={}, sink={}", envelope.eventId(),
+							sink.getClass().getSimpleName());
+				}
+			}
+			return changed;
+		}));
 		return ApiResponse.of(new Receipt(envelope.eventId(), applied));
 	}
 

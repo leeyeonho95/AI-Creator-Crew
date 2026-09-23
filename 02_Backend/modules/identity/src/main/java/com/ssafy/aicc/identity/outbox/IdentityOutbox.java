@@ -242,12 +242,15 @@ public class IdentityOutbox {
 				    next_attempt_at = NULL,
 				    last_error = CASE WHEN done.failed > 0 THEN done.errors ELSE NULL END
 				FROM (
+				    -- 아직 열린(PENDING) 프로필 이벤트에서 출발한다. 끝난 전달 이력 전체를 매 주기 훑지 않는다(3b 검증)
 				    SELECT d.outbox_id,
 				           count(*) FILTER (WHERE d.status = 'FAILED') AS failed,
 				           left(string_agg(d.consumer || ': ' || d.last_error, '; ') FILTER (WHERE d.status = 'FAILED'),
 				                500) AS errors
-				    FROM identity_profile_deliveries d
-				    WHERE d.consumer IN (:consumers) AND d.status IN ('DELIVERED', 'FAILED')
+				    FROM identity_outbox pending
+				    JOIN identity_profile_deliveries d ON d.outbox_id = pending.id
+				    WHERE pending.status = 'PENDING' AND pending.event_type IN (:eventTypes)
+				      AND d.consumer IN (:consumers) AND d.status IN ('DELIVERED', 'FAILED')
 				    GROUP BY d.outbox_id
 				    HAVING count(*) = :consumerCount
 				) done
