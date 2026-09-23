@@ -1,8 +1,87 @@
+# 환경 변수 이름은 app 과 같다. 같은 .env 로 두 실행 파일을 띄울 수 있어야 전환기에 되돌릴 수 있다.
+# 비밀값(DB·Redis·JWT)에는 기본값을 두지 않는다 — 없으면 기동 단계에서 멈춘다.
 spring:
   application:
     name: identity-service
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  datasource:
+    # 전환기에는 app 과 같은 DB 를 쓴다(§4.1). 계정은 users·auth_identities 만 쓸 수 있는
+    # 전용 계정을 쓰고(§4.2), 아직 없으면 app 계정으로 떨어진다.
+    url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}"
+    username: ${IDENTITY_DB_USERNAME:${DB_USERNAME}}
+    password: ${IDENTITY_DB_PASSWORD:${DB_PASSWORD}}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  data:
+    redis:
+      # Refresh 세션·OAuth state 키를 app 과 공유한다. Gateway 를 app 으로 되돌려도 로그인이 유지된다
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+
+aicc:
+  auth:
+    ssafy:
+      client-id: ${SSAFY_CLIENT_ID:}
+      client-secret: ${SSAFY_CLIENT_SECRET:}
+      redirect-uri: ${SSAFY_REDIRECT_URI:http://localhost:8080/api/auth/ssafy/callback}
+      login-success-uri: ${SSAFY_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${SSAFY_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://project.ssafy.com/oauth/sso-check
+      token-uri: https://project.ssafy.com/ssafy/oauth2/token
+      user-info-uri: https://project.ssafy.com/ssafy/resources/userInfo
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/auth/google/callback}
+      login-success-uri: ${GOOGLE_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${GOOGLE_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+      token-uri: https://oauth2.googleapis.com/token
+      user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:8080/api/auth/kakao/callback}
+      login-success-uri: ${KAKAO_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${KAKAO_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://kauth.kakao.com/oauth/authorize
+      token-uri: https://kauth.kakao.com/oauth/token
+      user-info-uri: https://kapi.kakao.com/v2/user/me
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
+      remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
+      # 기본값을 두지 않는다. 비어 있으면 JwtConfiguration 이 prod 가 아닐 때 임의 키를 만드는데,
+      # 그 키로 발급한 토큰은 app 이 검증하지 못한다. 같은 키를 app 과 나눠 가진다(§5.3 전환기 예외).
+      secret-base64: ${JWT_SECRET_BASE64}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
+      refresh-name: ${AUTH_REFRESH_COOKIE_NAME:AICC_REFRESH_TOKEN}
+      access-path: /
+      refresh-path: /api/auth
+      secure: ${AUTH_COOKIE_SECURE:true}
+      same-site: Lax
 
 server:
   port: ${SERVER_PORT:8081}
@@ -18,6 +97,7 @@ management:
     health:
       probes:
         enabled: true
+      show-details: never
 
 logging:
   pattern:

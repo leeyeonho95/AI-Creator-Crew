@@ -253,7 +253,17 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | `= /api/users/me` (GET·PATCH) | identity-service |
 | 그 밖의 `/api/users/**`, `/api/me/**` | `app` |
 
-- identity-service 필수 환경 변수: DB 접속(§4.2 계정), Redis, `JWT_SECRET_BASE64`(Refresh), ES256 개인키와 `kid`, OAuth 제공자 3종 설정, Cookie·CSRF 설정, `AICC_SERVICE_INTERNAL_KEY`, MinIO(`avatars/` 서명용).
+- identity-service 환경 변수는 `app`과 **같은 이름**을 쓴다. 같은 `.env`로 두 실행 파일을 띄울 수 있어야 되돌릴 수 있다.
+
+| 변수 | 기본값 | 비고 |
+| --- | --- | --- |
+| `DB_HOST`, `DB_NAME` | 없음(필수) | `DB_PORT`는 5432 |
+| `IDENTITY_DB_USERNAME`, `IDENTITY_DB_PASSWORD` | `DB_USERNAME`, `DB_PASSWORD` | §4.2 전용 계정. 없으면 `app` 계정으로 떨어진다 |
+| `REDIS_HOST`, `REDIS_PASSWORD` | 없음(필수) | `REDIS_PORT`는 6379 |
+| `JWT_SECRET_BASE64` | 없음(필수) | `app`과 같은 값. 비어 있으면 임의 키가 생겨 `app`이 토큰을 검증하지 못하므로 기본값을 두지 않았다 |
+| `SSAFY_*`, `GOOGLE_*`, `KAKAO_*` | `app`과 같음 | 클라이언트 ID가 비어 있으면 해당 로그인 시작이 500이다(기존 동작) |
+| `AUTH_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` | `true` | 로컬 HTTP에서만 `false` |
+| 이후 추가 | | ES256 개인키와 `kid`(커밋 5), `AICC_SERVICE_INTERNAL_KEY`(커밋 6), MinIO(커밋 4c) |
 - health: `/actuator/health`. 내부 포트 8081.
 
 ## 8. 커밋 계획
@@ -280,6 +290,7 @@ Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 �
 | 2 | 완료 (2026-09-23) | `shared/common`의 보안 부품은 Security 의존성이 `compileOnly`다. 쓰는 서비스가 직접 선언한다. 빈 골격 서비스는 Security 없이 그대로 뜬다(health 200 확인) |
 | 3 | 완료 (2026-09-23) | 계정 상태 변경은 `UserStatusService`, 상태와 무관한 조회는 `CurrentUserQueryService.findUser`. Identity 밖에서 `identity.domain`·`identity.repository` import 0건. 두 호출처에 기존 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
 | 4a | 완료 (2026-09-23) | 32개 파일을 패키지 이름 그대로 옮겼다. `UserController`는 `/me` 두 경로만 `CurrentUserController`로 떼어 냈다. 사진 주소는 `ProfileImageUrlProvider` 포트로, 전환기 구현은 `app`의 `ProfileImageService`다. 옮긴 뒤 `@RequestParam` 이름 누락으로 요청 시 500이 나는 문제를 테스트로 잡아 17곳에 이름을 적었다. ID/PW 가입·로그인은 테스트가 없어 임시 통합 테스트로 확인하고 지웠다 |
+| 4b | 완료 (2026-09-23) | identity-service가 `modules/identity`로 기동한다. Flyway 없음, `ddl-auto=validate`. 보안 설정은 §3.1 경로만 열고 나머지는 막는다. CORS는 Gateway 몫이라 두지 않았다. 사진 주소는 **4c 전까지 늘 비어 있다**(`UnavailableProfileImageUrlProvider`) — 그 전에는 Gateway를 identity-service로 돌리지 않는다. 임시 Postgres(`app` migration 30개 적용)·Redis로 실제 기동해 가입·조회·닉네임 수정·로그인·갱신·CSRF 거절·로그아웃, OAuth 시작 302, 맡지 않은 경로 차단, Redis 키 형식이 `app`과 같음을 확인했다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때

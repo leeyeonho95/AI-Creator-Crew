@@ -6,5 +6,13 @@ description = 'AICC Identity Service'
 
 dependencies {
 	implementation project(':shared:common')
+	implementation project(':modules:identity')
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	// Flyway 는 넣지 않는다. 전환기에는 users·auth_identities 의 migration 정본이 app 이다
+	// (features/identity/msa-identity-service.md §4.1).
+	runtimeOnly 'org.postgresql:postgresql'
 }
