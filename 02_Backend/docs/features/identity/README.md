@@ -38,7 +38,8 @@ app/.../identity/                      다른 도메인을 조립하는 HTTP 어
                  LocalAuthController(@Profile local)
   service/       MyProfileService, MySettingsService, MyWalletService, PublicProfileService,
                  ProfileImageService(ProfileImageUrlProvider 구현),
-                 LegacySignupRewardTrigger(outbox 를 끈 모드의 가입 보상), SignupRewardModeGuard
+                 LegacySignupRewardTrigger(로컬 Blockchain 모드),
+                 RemoteSignupRewardTrigger(outbox 없이 원격 직접 호출), SignupRewardModeGuard
 app/.../config/security/               SecurityConfig(인가 규칙·조립)
 
 shared/common/.../common/security/     서비스가 같이 쓰는 인증 부품. 빈이 아니라 각 서비스가 조립한다
