@@ -138,7 +138,9 @@ GRANT SELECT, INSERT, UPDATE ON users, auth_identities, identity_outbox TO aicc_
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO aicc_identity;
 ```
 
-`app` 계정은 전환기 동안 기존 권한을 유지한다. 상위 설계 완료 기준의 "각 DB 계정은 자신의 schema만 쓴다"는 §4.4의 분리 시점에 충족한다.
+**(MSA 2b단계)** 표를 `identity` schema 로 옮겼다(app V36). 전용 계정은 `scripts/identity-db-account.psql` 로 만든다 — `identity` schema 표만 SELECT·INSERT·UPDATE 하고 `public` 은 못 본다. identity-service 는 `currentSchema=identity` 로 붙는다. 다른 도메인 표에서 `users` 로 걸린 FK 는 V36 이 끊었다(서비스 간 FK 없음).
+
+`app` 계정은 전환기 동안 기존 권한을 유지한다(`currentSchema=public,identity`). 상위 설계 완료 기준의 "각 DB 계정은 자신의 schema만 쓴다"는 §4.4의 분리 시점에 충족한다.
 
 ### 4.3 Redis와 객체 저장소
 

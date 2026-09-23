@@ -1,0 +1,24 @@
+\set ON_ERROR_STOP on
+-- identity-service 전용 DB 계정(MSA 2b단계, Identity 문서 §4.2, 상위 설계 §7).
+--
+-- app V36 이 users·auth_identities·identity_outbox 를 identity schema 로 옮긴 뒤, 그 schema 의 소유자(app 의
+-- Flyway 계정)로 실행한다. 비밀번호는 명령줄이 아니라 psql 변수로 넘긴다:
+--   psql 'service=aicc_app_owner' -v identity_password="$IDENTITY_DB_PASSWORD" -f identity-db-account.psql
+-- identity-service 에 IDENTITY_DB_USERNAME=aicc_identity, IDENTITY_DB_PASSWORD 를 준다.
+--
+-- 이 계정은 identity schema 의 표만 읽고 쓴다. public(작품·평가·읽기 모델 등)은 볼 수 없다. 사용자 행은 지우지
+-- 않으므로 DELETE 는 주지 않는다. app 계정은 전환기 동안 두 schema 를 모두 쓴다(Identity 모듈을 함께 싣는다).
+SELECT format('CREATE ROLE aicc_identity LOGIN PASSWORD %L', :'identity_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_identity') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO aicc_identity', current_database()) \gexec
+
+GRANT USAGE ON SCHEMA identity TO aicc_identity;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA identity TO aicc_identity;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA identity TO aicc_identity;
+-- 앞으로 이 소유자가 identity schema 에 만드는 표·시퀀스에도 같은 권한을 준다
+ALTER DEFAULT PRIVILEGES IN SCHEMA identity GRANT SELECT, INSERT, UPDATE ON TABLES TO aicc_identity;
+ALTER DEFAULT PRIVILEGES IN SCHEMA identity GRANT USAGE, SELECT ON SEQUENCES TO aicc_identity;
+-- public 의 표는 주지 않는다. PUBLIC 에 준 권한이 있으면 그 표는 이 계정도 읽을 수 있으니 점검한다
+SELECT table_name AS "PUBLIC 에 열린 public 표 (없어야 한다)"
+FROM information_schema.role_table_grants
+WHERE grantee = 'PUBLIC' AND table_schema = 'public';

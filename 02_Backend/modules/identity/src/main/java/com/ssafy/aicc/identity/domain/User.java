@@ -13,7 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", schema = "identity")
 public class User {
 
 	private static final int MIN_NICKNAME_LENGTH = 2;

@@ -53,6 +53,9 @@ services:
       DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+      # identity schema 만 쓰는 전용 계정(scripts/identity-db-account.psql). 없으면 app 계정으로 붙는다
+      IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-${DB_USERNAME}}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-${DB_PASSWORD}}
       REDIS_HOST: host.docker.internal
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}

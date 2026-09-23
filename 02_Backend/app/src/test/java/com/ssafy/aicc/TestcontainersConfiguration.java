@@ -110,7 +110,7 @@ class TestcontainersConfiguration {
 		// 셋을 동시에 올린다. 순차로 올리면 기동 시간이 그대로 더해진다.
 		Startables.deepStart(POSTGRES, REDIS, RABBITMQ).join();
 
-		System.setProperty("spring.datasource.url", POSTGRES.getJdbcUrl());
+		System.setProperty("spring.datasource.url", jdbcUrl());
 		System.setProperty("spring.datasource.username", POSTGRES.getUsername());
 		System.setProperty("spring.datasource.password", POSTGRES.getPassword());
 		System.setProperty("spring.datasource.driver-class-name", POSTGRES.getDriverClassName());
@@ -138,10 +138,18 @@ class TestcontainersConfiguration {
 	 * (BeanFactoryInitializer)가 싱글턴 생성 **이전에** 꺼내 간다. 그 과정에서 이 메서드를
 	 * 부르려면 설정 클래스를 먼저 인스턴스화해야 하고, 그때 static 블록이 돈다.
 	 */
+	/**
+	 * app 과 같이 Identity schema 를 경로에 둔다(application-local·prod 의 currentSchema, V36).
+	 */
+	static String jdbcUrl() {
+		String url = POSTGRES.getJdbcUrl();
+		return url + (url.contains("?") ? "&" : "?") + "currentSchema=public,identity";
+	}
+
 	@Bean
 	DynamicPropertyRegistrar testcontainerProperties() {
 		return registry -> {
-			registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+			registry.add("spring.datasource.url", TestcontainersConfiguration::jdbcUrl);
 			registry.add("spring.datasource.username", POSTGRES::getUsername);
 			registry.add("spring.datasource.password", POSTGRES::getPassword);
 			registry.add("spring.datasource.driver-class-name", POSTGRES::getDriverClassName);
