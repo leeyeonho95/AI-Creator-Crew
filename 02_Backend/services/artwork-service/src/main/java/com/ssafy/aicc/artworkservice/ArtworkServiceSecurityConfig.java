@@ -26,7 +26,8 @@ import com.ssafy.aicc.common.security.SpaCsrfTokenRequestHandler;
  *
  * <p>이 서비스가 맡은 경로만 연다 — Gateway 가 잘못 보내도 여기서 처리되지 않는다. 규칙은 app 의 같은 경로와
  * 같다: 갤러리·상세·다운로드·화풍·태그 조회는 공개, 업로드·분석 조회·내 작품은 로그인, AI 어휘 동기화는 관리자.
- * 작품의 프롬프트 열람권·출처·리포트는 아직 app 몫이라 Gateway 가 app 으로 보낸다.
+ * 작품의 프롬프트 열람권·출처·리포트는 아직 app 몫이라 Gateway 가 app 으로 보낸다. 스튜디오 화면의 분류·출품 경로는
+ * 작품을 다루는 일이라 여기서 답한다(결정 #28).
  *
  * <p>CORS 는 설정하지 않는다. 상위 설계 §5 대로 Gateway 가 단일 Origin 과 CORS 를 맡는다.
  */
@@ -99,6 +100,9 @@ class ArtworkServiceSecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/works", "/api/works/*/upload-url",
 								"/api/works/*/upload-complete", "/api/works/*/analysis/retry").authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/works/*/analysis").authenticated()
+						// 스튜디오 화면의 작품 경로 셋(결정 #28). Gateway 가 이 셋만 여기로 보낸다
+						.requestMatchers(HttpMethod.POST, "/api/studio/classify", "/api/studio/works/*/submit").authenticated()
+						.requestMatchers(HttpMethod.GET, "/api/studio/works/*/classification").authenticated()
 						.anyRequest().denyAll());
 
 		return http.build();

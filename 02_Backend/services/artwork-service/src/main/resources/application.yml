@@ -11,6 +11,11 @@ spring:
         size: ${SCHEDULING_POOL_SIZE:4}
   web:
     locale: ko_KR
+  servlet:
+    multipart:
+      # 스튜디오 출품 전 분류(POST /api/studio/classify)가 그림 파일을 받는다. 기본 1MB 면 거의 모든 그림이 막힌다(app 과 같은 값)
+      max-file-size: 12MB
+      max-request-size: 16MB
   lifecycle:
     timeout-per-shutdown-phase: 30s
   datasource:

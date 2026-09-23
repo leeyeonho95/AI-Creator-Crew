@@ -25,8 +25,13 @@ import tools.jackson.databind.ObjectMapper;
  * <p><b>실패해도 requeue 하지 않는다.</b> 같은 메시지가 영원히 돌며 GPU를 먹는다. 워커도 같은
  * 판단을 하고 있다. 대신 잡은 리퍼가 데드라인에 내리므로 홀드가 새지 않는다.
  * (`spring.rabbitmq.listener.simple.default-requeue-rejected=false`)
+ *
+ * <p><b>한 프로세스만 켠다</b>(`aicc.studio.result-listener.enabled`, MSA 5단계). app 과 studio-service 가 같이 켜면
+ * 결과 메시지를 나눠 가져가 두 곳에서 등록이 돈다. MSA 스택에서는 app 쪽을 끈다.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+		prefix = "aicc.studio.result-listener", name = "enabled", havingValue = "true", matchIfMissing = true)
 class StudioResultListener {
 
 	private static final Logger log = LoggerFactory.getLogger(StudioResultListener.class);

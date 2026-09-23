@@ -108,6 +108,9 @@ aicc:
       result-queue: ${GPU_RESULT_QUEUE:gpu_result_queue}
       # 왕복 프로브의 응답 대기. 생성(8.6초)이 아니라 살아 있는지 보는 용도라 짧다.
       probe-timeout: ${GPU_PROBE_TIMEOUT:5s}
+    result-listener:
+      # 결과 큐 소비자. studio-service 와 같이 켜면 결과 메시지를 나눠 가져가므로 한 곳만 켠다(MSA 스택에서는 끈다)
+      enabled: ${STUDIO_RESULT_LISTENER_ENABLED:true}
     reaper:
       # 데드라인을 넘긴 잡의 홀드를 푼다. 없으면 토큰이 영원히 잡힌 채로 남는다.
       enabled: ${STUDIO_REAPER_ENABLED:true}

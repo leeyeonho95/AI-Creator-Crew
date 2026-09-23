@@ -241,6 +241,42 @@ services:
       args:
         SERVICE_NAME: studio-service
         SERVICE_PORT: 8085
+    # JWT·쿠키 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·RabbitMQ·MinIO 를 쓴다. DB 는 studio schema 만 본다(app V44·V45)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+      # studio schema 만 쓰는 전용 계정(scripts/studio-db-account.psql). 없으면 app 계정으로 붙는다
+      STUDIO_DB_USERNAME: ${STUDIO_DB_USERNAME:-${DB_USERNAME}}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:-${DB_PASSWORD}}
+      # GPU 큐. 호스트의 RabbitMQ(app 과 같은 브로커)를 본다
+      RABBITMQ_HOST: ${STUDIO_RABBITMQ_HOST:-host.docker.internal}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # 작품 등록·작품 상태는 artwork-service, 지갑은 identity-service, 잔액·소각 영수증은 blockchain-service 에 묻는다
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      # 결과 소비·리퍼·등록 재시도는 여기서 돌린다. 호스트 app 은 STUDIO_RESULT_LISTENER_ENABLED=false,
+      # STUDIO_REAPER_ENABLED=false, STUDIO_RESULT_RETRY_ENABLED=false 로 띄운다
+      STUDIO_RESULT_LISTENER_ENABLED: ${STUDIO_RESULT_LISTENER_ENABLED:-true}
+      STUDIO_REAPER_ENABLED: ${STUDIO_REAPER_ENABLED:-true}
+      STUDIO_RESULT_RETRY_ENABLED: ${STUDIO_RESULT_RETRY_ENABLED:-true}
     ports:
       - "127.0.0.1:${STUDIO_HOST_PORT:-8085}:8085"
     restart: unless-stopped

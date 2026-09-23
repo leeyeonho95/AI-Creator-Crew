@@ -16,6 +16,7 @@ APP = "http://localhost:18080"
 IDENTITY = "http://localhost:8081"
 ARTWORK = "http://localhost:8082"
 EVALUATION = "http://localhost:8083"
+STUDIO = "http://localhost:8085"
 here = sys.argv[1]  # local-auth.env(LOCAL_AUTH_KEY=...) 가 있는 저장소 밖 폴더
 local_key = open(f"{here}/local-auth.env").read().strip().split("=", 1)[1]
 
@@ -63,6 +64,11 @@ def owner(method, path):
         return "app", APP
     if path == "/api/works" or path.startswith("/api/works/") or path == "/api/styles"             or path.startswith("/api/tags/") or path.startswith("/api/admin/ai/"):
         return "artwork", ARTWORK
+    # 5단계: 스튜디오의 분류·출품 경로 셋은 artwork-service, 나머지 스튜디오·코칭·토큰 잔액은 studio-service(결정 #28)
+    if path == "/api/studio/classify" or re.fullmatch(r"/api/studio/works/[^/]+/(classification|submit)/?", path):
+        return "artwork", ARTWORK
+    if path.startswith("/api/studio/") or path.startswith("/api/coach/") or path == "/api/tokens/balance":
+        return "studio", STUDIO
     # 4단계: 투표·랭킹·시즌·게임은 evaluation-service
     if any(path == p or path.startswith(p + "/") for p in ("/api/play", "/api/rankings", "/api/seasons", "/api/game")):
         return "evaluation", EVALUATION
@@ -90,14 +96,14 @@ for method, path in routes:
     name, base = owner(method, path)
     g = call(GATEWAY, method, concrete)
     d = call(base, method, concrete)
-    legacy = call(APP, method, concrete)[0] if name in ("artwork", "evaluation") else d[0]
+    legacy = call(APP, method, concrete)[0] if name in ("artwork", "evaluation", "studio") else d[0]
     rows.append((method, path, name, g[0], d[0], g[1][:90], legacy))
 
 bad = [r for r in rows if r[3] != r[4] or r[3] in (502, 503, 504) or str(r[3]).startswith("ERR")]
 print(f"\n검사 {len(rows)}개, gateway≠직접 또는 502/연결오류 {len(bad)}개")
 for r in bad:
     print("  ", r)
-moved = [r for r in rows if r[2] in ("artwork", "evaluation") and r[4] != r[6]]
+moved = [r for r in rows if r[2] in ("artwork", "evaluation", "studio") and r[4] != r[6]]
 print(f"artwork·evaluation 경로 {sum(1 for r in rows if r[2] in ('artwork', 'evaluation'))}개 중 옛 app 과 상태가 다른 것 {len(moved)}개")
 for r in moved:
     print("   ", r[0], r[1], r[2], r[4], "app", r[6], r[5][:60])
