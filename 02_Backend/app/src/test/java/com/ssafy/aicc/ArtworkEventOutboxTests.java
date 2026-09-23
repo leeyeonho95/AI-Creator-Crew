@@ -221,6 +221,83 @@ class ArtworkEventOutboxTests {
 		assertThat(events().getLast().payload().get("title").asString()).isEqualTo(lastTitle);
 	}
 
+	/**
+	 * 두 트랜잭션이 두 작품을 반대 순서로 바꿔도 교착이 없다(V40). 커밋 때 작품 번호 순으로 상태 행을 잠근다.
+	 * V37 처럼 바꾼 순서대로 잠그면 16건 중 7건이 deadlock 으로 실패했다(3a 검증).
+	 */
+	@Test
+	void locksInArtworkOrderSoOppositeWritersDoNotDeadlock() throws Exception {
+		setStatus("ACTIVE");
+		long other = jdbc.sql("""
+				INSERT INTO artworks (
+				    creator_id, title, status, origin, hidden, image_object_key, image_content_type, image_size_bytes,
+				    image_width, image_height, image_sha256_hash, upload_expires_at, upload_completed_at)
+				SELECT creator_id, '다른 작품', 'ACTIVE', origin, false, image_object_key || '-2', image_content_type,
+				       image_size_bytes, image_width, image_height, lpad('ff', 64, '0'), upload_expires_at, upload_completed_at
+				  FROM artworks WHERE id = :id
+				RETURNING id
+				""").param("id", artworkId).query(Long.class).single();
+		List<Long> hashtags = new ArrayList<>();
+		for (int i = 0; i < 16; i++) {
+			hashtags.add(jdbc.sql("INSERT INTO tags (category, code, display_name) VALUES ('HASHTAG', :c, :c) RETURNING id")
+					.param("c", "lock-" + UUID.randomUUID().toString().substring(0, 8)).query(Long.class).single());
+		}
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			for (int round = 0; round < 8; round++) {
+				java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);
+				long first = hashtags.get(round * 2);
+				long second = hashtags.get(round * 2 + 1);
+				Future<?> forward = pool.submit(() -> tagBoth(barrier, first, artworkId, other));
+				Future<?> backward = pool.submit(() -> tagBoth(barrier, second, other, artworkId));
+				forward.get();
+				backward.get();
+			}
+			// 트랜잭션마다 한 건: 공개 1 + 태그 16
+			assertThat(events()).hasSize(17);
+		} finally {
+			pool.shutdown();
+			jdbc.sql("DELETE FROM artworks WHERE id = :id").param("id", other).update();
+			jdbc.sql("DELETE FROM artwork_outbox WHERE aggregate_id = :id").param("id", Long.toString(other)).update();
+			jdbc.sql("DELETE FROM artwork_event_state WHERE artwork_id = :id").param("id", other).update();
+			jdbc.sql("DELETE FROM artwork_tags WHERE tag_id IN (:ids)").param("ids", hashtags).update();
+			jdbc.sql("DELETE FROM tags WHERE id IN (:ids)").param("ids", hashtags).update();
+		}
+	}
+
+	/** 스냅샷에 안 들어가는 태그(화풍 이름)를 고치면 트리거가 작품을 다시 보지 않는다 */
+	@Test
+	void ignoresRenamesOfTagsOutsideTheSnapshot() {
+		setStatus("ACTIVE");
+		String original = jdbc.sql("SELECT display_name FROM tags WHERE id = :id").param("id", styleA)
+				.query(String.class).single();
+		try {
+			jdbc.sql("UPDATE tags SET display_name = :d WHERE id = :id").param("d", original + "*").param("id", styleA)
+					.update();
+		} finally {
+			jdbc.sql("UPDATE tags SET display_name = :d WHERE id = :id").param("d", original).param("id", styleA)
+					.update();
+		}
+		assertThat(events()).hasSize(1);
+	}
+
+	private void tagBoth(java.util.concurrent.CyclicBarrier barrier, long tagId, long firstArtwork, long secondArtwork) {
+		tx.executeWithoutResult(status -> {
+			insertTag(firstArtwork, tagId);
+			try {
+				barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+			} catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+			insertTag(secondArtwork, tagId);
+		});
+	}
+
+	private void insertTag(long artwork, long tagId) {
+		jdbc.sql("INSERT INTO artwork_tags (artwork_id, tag_id, primary_style, source) VALUES (:a, :t, false, 'USER')")
+				.param("a", artwork).param("t", tagId).update();
+	}
+
 	// ── 거들기 ──────────────────────────────────────────────
 
 	private void setStatus(String status) {

@@ -67,7 +67,8 @@ class DatabaseMigrationTests {
 				SELECT p.proname || ':' || array_to_string(p.proconfig, ',') FROM pg_proc p
 				WHERE p.proname LIKE 'artwork_event_%' ORDER BY p.proname
 				""").query(String.class).list();
-		assertThat(functions).hasSize(4)
+		// snapshot·sync(V37), remember·mark·mark_tag·flush(V40)
+		assertThat(functions).hasSize(6)
 				.allSatisfy(function -> assertThat(function).endsWith(":search_path=artwork, pg_catalog"));
 	}
 

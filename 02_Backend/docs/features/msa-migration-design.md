@@ -130,6 +130,7 @@
 - `artwork.visibility-changed.v1`
 - `artwork.primary-style-changed.v1`
 - `artwork.withdrawn.v1`
+- `artwork.updated.v1` (제목·이미지·해시태그·공개 프롬프트처럼 위 넷에 안 드는 변화. payload 는 모두 스냅샷 전체라 받는 쪽은 종류와 무관하게 버전으로 판정한다 — 3a 결정 기록 #14)
 
 내부 API 예시:
 
