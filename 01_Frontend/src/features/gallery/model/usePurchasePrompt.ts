@@ -8,6 +8,7 @@ import {
   findProvider,
   isUserRejectedError,
   readAllowance,
+  waitForReceipt,
 } from '@/shared/lib/wallet'
 import { useWallet } from '@/features/wallet/model/useWallet'
 
@@ -109,7 +110,11 @@ export function usePurchasePrompt(): PurchasePromptResult {
         /* **확정을 기다린다.** 블록이 10초라 바로 재조회하면 서버가 아직
            hasAccess=false 를 본다 — "돈은 나갔는데 프롬프트가 안 보인다" 가 된다 */
         setPhase('confirming')
-        await waitForReceipt(hash)
+        await waitForReceipt(CHAIN_RPC_URL, hash, {
+          timeoutMs: CONFIRM_TIMEOUT_MS,
+          intervalMs: POLL_INTERVAL_MS,
+          revertMessage: '구매가 체인에서 거부됐습니다',
+        })
 
         // 서버가 체인을 다시 보게 한다. 이제 본문이 딸려온다
         await qc.invalidateQueries({ queryKey: ['work', workId] })
@@ -123,40 +128,6 @@ export function usePurchasePrompt(): PurchasePromptResult {
   )
 
   return { phase, error, txHash, purchase, reset }
-}
-
-/** 영수증이 나올 때까지 폴링한다.
- *
- *  이 체인에는 블록 탐색기가 없어서 사용자가 스스로 확인할 방법이 없다.
- *  화면이 대신 기다려줘야 한다. */
-async function waitForReceipt(hash: Hex): Promise<void> {
-  const deadline = Date.now() + CONFIRM_TIMEOUT_MS
-
-  while (Date.now() < deadline) {
-    const res = await fetch(CHAIN_RPC_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'eth_getTransactionReceipt',
-        params: [hash],
-      }),
-    })
-    const json = (await res.json()) as { result?: { status?: Hex } | null }
-
-    if (json.result) {
-      // status 0x0 은 revert 다. 토큰은 안 나갔지만 구매도 안 됐다
-      if (json.result.status === '0x0') throw new Error('구매가 체인에서 거부됐습니다')
-      return
-    }
-
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS))
-  }
-
-  /* 시간이 지나도 영수증이 없으면 **실패로 단정하지 않는다.** 늦게 실릴 수도
-     있어서, 다시 사라고 하면 이중 결제가 된다. 새로고침을 안내한다 */
-  throw new Error('처리가 길어지고 있습니다. 잠시 후 새로고침해 확인해주세요')
 }
 
 function messageOf(e: unknown): string {

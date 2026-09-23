@@ -711,6 +711,9 @@ export type WorkStatus = z.infer<typeof WorkStatusSchema>
 /** GET /api/me/works?tab=submitted|archive — SC-15 */
 export const MyWorkRowSchema = z.object({
   workId: z.string(),
+  /** 작품 제목. **화풍만 보여주고 있었다** — 「사실적」이 열 줄 이어지면 어느 그림인지
+   *  알 수가 없다 (2026-09-23 피드백). 갤러리·순위표는 진작 제목을 쓰고 있었다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),

@@ -7,6 +7,7 @@ import { PATH, to } from '@/shared/config/routes'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import { finishPlay, settlePicks, useStartPlay } from '@/features/vote/api/queries'
 import { useStyles } from '@/features/gallery/api/queries'
+import { useMyTokens } from '@/features/wallet/api/balance'
 import type { PlayResult } from '@/shared/api/schema'
 
 /* SC-08 투표 결과.
@@ -45,6 +46,7 @@ export default function PlayDonePage() {
   const navigate = useNavigate()
   const { session, result, lastSession, exhausted, finish, start } = usePlayStore()
   const styles = useStyles()
+  const tokens = useMyTokens()
   const startPlay = useStartPlay()
 
   const [error, setError] = useState(false)
@@ -129,7 +131,13 @@ export default function PlayDonePage() {
         ) : (
           <p className="mt-3 text-sm text-ink-2">
             <b className="font-mono text-ink">+{result.tokensEarned} T</b>
-            <span className="text-mute"> · 잔액 {result.tokenBalance.toLocaleString()} T</span>
+            {/* **잔액은 서버가 준 스냅숏을 쓰지 않는다.** `result.tokenBalance` 는
+                정산 시점의 값인데, 투표 보상은 청구만 나고 체인에는 나중에 실린다.
+                그래서 그 수는 네브바와 자주 어긋났다 — 같은 화면 안에서 두 숫자가
+                다르면 어느 쪽도 못 믿는다. 사이트 전체가 보는 값 하나만 적는다 */}
+            {tokens.balance !== null && (
+              <span className="text-mute"> · 잔액 {tokens.balance.toLocaleString()} T</span>
+            )}
           </p>
         )}
 

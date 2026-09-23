@@ -312,3 +312,15 @@ a:not(.no-press):active,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 랜딩 아래쪽 화살표. 마스코트가 내려간 방향으로 천천히 오르내린다.
+   **크게 움직이면 안 된다** — 눈에 걸리라고 두는 것이지 재촉이 아니다 */
+@keyframes scroll-cue {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(0.3rem);
+  }
+}
