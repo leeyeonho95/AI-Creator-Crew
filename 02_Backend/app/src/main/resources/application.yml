@@ -198,6 +198,16 @@ aicc:
       internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${ADMIN_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${ADMIN_SERVICE_READ_TIMEOUT:3s}
+    account-status:
+      # 정지·해제를 Identity 로 보내는 방식(결정 #30). 끄면(app 단독) 같은 트랜잭션에서 Identity 모듈을 부르고,
+      # 켜면(MSA 스택) outbox 에 남겨 identity-service 내부 API 로 보낸다. 켠 프로세스 하나에서만 relay 가 돈다
+      remote:
+        enabled: ${ACCOUNT_STATUS_REMOTE_ENABLED:false}
+        identity-base-url: ${IDENTITY_SERVICE_BASE_URL:}
+        internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+        connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+        read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:5s}
+        fixed-delay: ${ACCOUNT_STATUS_RELAY_DELAY:5s}
   evaluation:
     wallet-entries:
       internal:

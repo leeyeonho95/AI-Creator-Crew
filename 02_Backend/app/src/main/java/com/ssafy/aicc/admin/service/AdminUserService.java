@@ -79,7 +79,7 @@ public class AdminUserService {
 				UserSanction.of(userId, request.status(), request.note(), adminId));
 		// 정지는 계정 상태까지 바꿔야 실제로 막힌다. JWT 검증과 보상 어댑터가 둘 다
 		// users.status 를 보기 때문이다. 해제는 정지를 푸는 것이지 탈퇴를 되살리지 않는다.
-		accounts.apply(userId, request.status(), Instant.now());
+		accounts.apply(userId, request.status(), request.note(), Instant.now());
 
 		// saveAndFlush 여야 한다. 아래는 JPA 가 아니라 raw SQL 이고, Hibernate 는 JPQL 앞에서만
 		// 자동 flush 한다 - 그냥 save 하면 방금 넣은 판정을 이 조회가 못 본다.

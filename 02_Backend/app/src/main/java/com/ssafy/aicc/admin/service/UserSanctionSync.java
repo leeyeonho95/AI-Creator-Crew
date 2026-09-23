@@ -2,8 +2,10 @@ package com.ssafy.aicc.admin.service;
 
 import java.time.Instant;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.aicc.admin.account.AccountStatusOutbox;
 import com.ssafy.aicc.admin.domain.UserSanctionStatus;
 import com.ssafy.aicc.identity.application.UserStatusService;
 
@@ -14,8 +16,13 @@ import com.ssafy.aicc.identity.application.UserStatusService;
  * {@code users.status} 는 서비스가 실제로 막는 자리다. 정지를 기록만 하면 그 사람은 계속
  * 로그인하고 투표한다 - {@code CurrentUserQueryService} 와 보상 어댑터가 {@code users.status} 를 본다.
  *
- * <p><b>계정 상태는 Identity 가 바꾼다.</b> 여기서 {@code users} 에 직접 쓰지 않고
- * {@link UserStatusService} 를 부른다. Identity 가 서비스로 분리되면 이 자리가 내부 API 호출이 된다.
+ * <p><b>계정 상태는 Identity 가 바꾼다.</b> 두 방식이 있다(결정 #30).
+ * <ul>
+ * <li>원격({@code aicc.sanction.account-status.remote.enabled=true}, MSA 스택): 같은 트랜잭션에서 의도를
+ * {@link AccountStatusOutbox} 에 남기고 relay 가 커밋 뒤 Identity 내부 API 로 보낸다. app 은 {@code identity.users} 에
+ * 쓰지 않는다. 전달까지 몇 초 걸리므로 응답의 상태 칸은 옛 값일 수 있다.
+ * <li>같은 프로세스(기본, app 단독): {@link UserStatusService} 를 같은 트랜잭션에서 부른다.
+ * </ul>
  *
  * <p><b>REVIEW·REWARD_BLOCKED 는 계정을 건드리지 않는다.</b> 보상만 멈추는 단계이고
  * 로그인까지 막으면 단계를 나눈 의미가 없다. 그쪽은 {@code SanctionRewardEligibility} 가 본다.
@@ -28,15 +35,33 @@ import com.ssafy.aicc.identity.application.UserStatusService;
 class UserSanctionSync {
 
 	private final UserStatusService userStatus;
+	private final AccountStatusOutbox outbox;
+	private final boolean remote;
 
-	UserSanctionSync(UserStatusService userStatus) {
+	UserSanctionSync(
+			UserStatusService userStatus,
+			AccountStatusOutbox outbox,
+			@Value("${aicc.sanction.account-status.remote.enabled:false}") boolean remote
+	) {
 		this.userStatus = userStatus;
+		this.outbox = outbox;
+		this.remote = remote;
 	}
 
-	void apply(long userId, UserSanctionStatus status, Instant now) {
-		if (status == UserSanctionStatus.SUSPENDED) {
+	void apply(long userId, UserSanctionStatus status, String note, Instant now) {
+		String target = switch (status) {
+			case SUSPENDED -> "SUSPENDED";
+			case NORMAL -> "ACTIVE";
+			default -> null;
+		};
+		if (target == null) {
+			return;
+		}
+		if (remote) {
+			outbox.append(userId, target, note, now);
+		} else if (status == UserSanctionStatus.SUSPENDED) {
 			userStatus.suspend(userId, now);
-		} else if (status == UserSanctionStatus.NORMAL) {
+		} else {
 			userStatus.restoreActive(userId, now);
 		}
 	}
