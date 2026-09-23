@@ -36,8 +36,10 @@ import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage.StoredObject;
  * "Studio 생성물을 작품으로 등록하는 내부 command"). 전환기에는 app 의 Studio 어댑터가 같은 프로세스에서
  * 부르고, 5단계부터는 {@code POST /internal/v1/artworks/generated} 로 부른다.
  *
- * <p><b>멱등이다.</b> 같은 창작자가 같은 바이트를 다시 보내면(재시도, 같은 모델·프롬프트·seed) 새 행을 만들지 않고
- * 있던 작품 번호를 돌려준다({@code uk_artworks_creator_image_hash}).
+ * <p><b>멱등이다.</b> 멱등 키는 객체 키다 — Studio 잡마다 고정되고 {@code uk_artworks_image_object_key} 가 지킨다(MSA
+ * 5단계). 같은 키로 다시 부르면(등록 재시도) 객체를 다시 내려받지 않고 처음 만든 작품 번호를 처음과 같은 답으로 준다.
+ * 키가 달라도 같은 창작자가 같은 바이트를 보내면(같은 모델·프롬프트·seed) 새 행을 만들지 않고 있던 작품 번호를
+ * {@code reused=true} 로 준다({@code uk_artworks_creator_image_hash}).
  *
  * <p><b>객체를 한 번 내려받는다.</b> `ck_artworks_upload_state` 가 ACTIVE에
  * {@code image_sha256_hash} 를 요구하는데 워커 결과에는 해시가 없기 때문이다. 이 읽기가
@@ -81,6 +83,14 @@ public class GeneratedArtworkRegistration {
 
 	@Transactional
 	public Registered register(Command command) {
+		Optional<Artwork> registered = artworkRepository.findByImageObjectKey(command.objectKey());
+		if (registered.isPresent()) {
+			if (!registered.get().getCreatorId().equals(command.creatorId())) {
+				// 남의 작품 키다. 잡의 키는 서버가 정하므로 정상 흐름에서는 생기지 않는다
+				throw new GeneratedImageUnavailableException(command.objectKey(), null);
+			}
+			return new Registered(registered.get().getId(), false);
+		}
 		StoredObject stored = read(command.objectKey());
 		byte[] bytes = stored.bytes();
 		if (bytes.length == 0) {

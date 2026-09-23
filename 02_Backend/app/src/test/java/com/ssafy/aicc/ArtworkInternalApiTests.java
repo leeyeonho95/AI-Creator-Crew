@@ -3,6 +3,8 @@ package com.ssafy.aicc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -147,8 +149,9 @@ class ArtworkInternalApiTests {
 	}
 
 	/**
-	 * 생성물은 미출품(숨김) 작품으로 들어가고 AI 분석이 줄 선다. 같은 바이트를 다시 보내면 같은 번호를
-	 * reused=true 로 준다. CSRF 토큰 없이 부른다(서비스 간 호출).
+	 * 생성물은 미출품(숨김) 작품으로 들어가고 AI 분석이 줄 선다. 같은 객체 키로 다시 부르면(Studio 의 등록 재시도,
+	 * MSA 5단계) 객체를 다시 읽지 않고 처음과 같은 답을 준다. 키가 달라도 같은 바이트면 같은 번호를 reused=true 로
+	 * 준다. CSRF 토큰 없이 부른다(서비스 간 호출).
 	 */
 	@Test
 	void registersAGeneratedArtworkIdempotently() throws Exception {
@@ -177,9 +180,21 @@ class ArtworkInternalApiTests {
 		registerGenerated("works/generated/a.png")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.artworkId").value(generatedId))
+				.andExpect(jsonPath("$.data.reused").value(false));
+		verify(objectStorage, times(1)).read(eq("works/generated/a.png"), anyLong());
+
+		stubGeneratedImage("works/generated/a-again.png");
+		registerGenerated("works/generated/a-again.png")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.artworkId").value(generatedId))
 				.andExpect(jsonPath("$.data.reused").value(true));
 		assertThat(jdbc.sql("SELECT count(*) FROM ai_analysis_jobs WHERE artwork_id = :id").param("id", generatedId)
 				.query(Long.class).single()).isOne();
+
+		// 남의 작품 키로는 등록되지 않는다
+		postGenerated(generated("works/generated/a.png").replace("\"creatorId\":" + creatorId,
+				"\"creatorId\":" + (creatorId + 1_000_000)))
+				.andExpect(status().isConflict());
 	}
 
 	@Test
