@@ -188,6 +188,9 @@ aicc:
       connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:3s}
   evaluation:
+    wallet-entries:
+      internal:
+        enabled: ${EVALUATION_WALLET_ENTRIES_INTERNAL_ENABLED:false}
     play:
       session-ttl: ${PLAY_SESSION_TTL:PT6H}
       completed-ttl: ${PLAY_COMPLETED_TTL:PT10M}

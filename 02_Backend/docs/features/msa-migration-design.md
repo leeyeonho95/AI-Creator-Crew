@@ -75,6 +75,7 @@
 - Evaluation의 보상 차단 조회도 전환기 내부 API로 분리한다. 기본 설정에서는 기존 JDBC 조회를 유지하고, `SANCTION_INTERNAL_ENABLED=true`인 제공자 인스턴스에서 `GET /internal/v1/users/{userId}/reward-eligibility`를 활성화한다. `SANCTION_REMOTE_ENABLED=true`인 호출자 인스턴스는 `IDENTITY_SERVICE_BASE_URL`로 이 API를 조회한다. 두 인스턴스는 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정해야 한다. 응답의 `data.rewardBlocked`는 필수 boolean이며, 연결·응답 오류나 필드 누락은 보상 가능으로 간주하지 않고 503으로 처리한다. 연결/읽기 timeout 기본값은 각각 2초/3초다.
 - `user_sanctions`의 최종 소유 서비스와 관리자 API의 실행 위치는 아직 결정하지 않았다. 기존 `app` 테이블과 Controller를 그대로 어느 서비스에 복사할지 임의로 정하지 않는다.
 - 위 제재 API는 현재 `app`의 `user_sanctions`를 읽는 과도기 계약이다. `AdminUserService`의 제재 기록·계정 정지 단일 DB 트랜잭션, `users` FK, 독립 서비스의 제재 데이터 소유권은 아직 분리하지 않았다. 최종 소유 서비스가 정해지면 API 제공자를 그 서비스로 옮기고 URL 설정을 갱신해야 한다. 조회 장애 시 보상 요청은 제출하지 않지만, 완료된 투표 세션의 자동 재시도·사후 정산은 별도 설계가 필요하다.
+- Identity 토큰 내역의 Evaluation 테이블 조회를 끊기 위한 제공자 계약을 `app`에 추가했다. `EVALUATION_WALLET_ENTRIES_INTERNAL_ENABLED=true`에서만 `GET /internal/v1/users/{userId}/evaluation-wallet-entries`가 열리며 `X-Internal-Api-Key`로 인증한다. `reason`은 생략하거나 `VOTE_SESSION`·`GAME`, `page`는 1 이상, `size`는 1~100이다. 응답 `data`는 `entries[{id,reason,amount,at,requestId}]`, 필터와 무관한 `earned`, 필터에 맞는 `total`, `page`, `size`로 구성한다. 투표액은 완료 쌍 수 × 2, 게임액은 기록된 `earned_tokens`를 사용하며, 둘 다 보상 청구 ID가 있는 행만 포함한다. 이 API는 체인 확정이나 해시를 판단하지 않는다. **현재 `JdbcMyWalletQuery`는 아직 이 API를 사용하지 않으므로 독립 DB에서 토큰 내역이 동작한다는 뜻이 아니다.** 다음 전환 단위에서 Identity가 여러 제공자의 페이지를 시간순으로 병합하고 전체 합계·필터·중복 없는 페이지 경계를 보존해야 한다.
 
 ## 4. 목표 서비스 경계
 

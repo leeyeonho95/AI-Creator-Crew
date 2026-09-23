@@ -81,6 +81,9 @@ public class SecurityConfig {
 						// The controller verifies X-Internal-Api-Key before reading sanction data.
 						.requestMatchers(HttpMethod.GET,
 								"/internal/v1/users/*/reward-eligibility").permitAll()
+						// The controller authenticates this transitional Evaluation read endpoint.
+						.requestMatchers(HttpMethod.GET,
+								"/internal/v1/users/*/evaluation-wallet-entries").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()
