@@ -53,9 +53,9 @@ services:
       DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
-      # identity schema 만 쓰는 전용 계정(scripts/identity-db-account.psql). 없으면 app 계정으로 붙는다
-      IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-${DB_USERNAME}}
-      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-${DB_PASSWORD}}
+      # identity schema 만 쓰는 전용 계정(scripts/identity-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:?Set IDENTITY_DB_USERNAME in infra/.env (scripts/identity-db-account.psql)}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in infra/.env (scripts/identity-db-account.psql)}
       REDIS_HOST: host.docker.internal
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
@@ -106,9 +106,9 @@ services:
       DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
-      # artwork schema 만 쓰는 전용 계정(scripts/artwork-db-account.psql). 없으면 app 계정으로 붙는다
-      ARTWORK_DB_USERNAME: ${ARTWORK_DB_USERNAME:-${DB_USERNAME}}
-      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD:-${DB_PASSWORD}}
+      # artwork schema 만 쓰는 전용 계정(scripts/artwork-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      ARTWORK_DB_USERNAME: ${ARTWORK_DB_USERNAME:?Set ARTWORK_DB_USERNAME in infra/.env (scripts/artwork-db-account.psql)}
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD:?Set ARTWORK_DB_PASSWORD in infra/.env (scripts/artwork-db-account.psql)}
       REDIS_HOST: host.docker.internal
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
@@ -158,9 +158,9 @@ services:
       DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
-      # evaluation schema 만 쓰는 전용 계정(scripts/evaluation-db-account.psql). 없으면 app 계정으로 붙는다
-      EVALUATION_DB_USERNAME: ${EVALUATION_DB_USERNAME:-${DB_USERNAME}}
-      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD:-${DB_PASSWORD}}
+      # evaluation schema 만 쓰는 전용 계정(scripts/evaluation-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      EVALUATION_DB_USERNAME: ${EVALUATION_DB_USERNAME:?Set EVALUATION_DB_USERNAME in infra/.env (scripts/evaluation-db-account.psql)}
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD:?Set EVALUATION_DB_PASSWORD in infra/.env (scripts/evaluation-db-account.psql)}
       REDIS_HOST: host.docker.internal
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
@@ -252,9 +252,9 @@ services:
       DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in infra/.env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
-      # studio schema 만 쓰는 전용 계정(scripts/studio-db-account.psql). 없으면 app 계정으로 붙는다
-      STUDIO_DB_USERNAME: ${STUDIO_DB_USERNAME:-${DB_USERNAME}}
-      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:-${DB_PASSWORD}}
+      # studio schema 만 쓰는 전용 계정(scripts/studio-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      STUDIO_DB_USERNAME: ${STUDIO_DB_USERNAME:?Set STUDIO_DB_USERNAME in infra/.env (scripts/studio-db-account.psql)}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:?Set STUDIO_DB_PASSWORD in infra/.env (scripts/studio-db-account.psql)}
       # GPU 큐. 호스트의 RabbitMQ(app 과 같은 브로커)를 본다
       RABBITMQ_HOST: ${STUDIO_RABBITMQ_HOST:-host.docker.internal}
       RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}

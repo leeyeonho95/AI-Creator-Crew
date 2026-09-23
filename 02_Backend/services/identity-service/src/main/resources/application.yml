@@ -11,11 +11,11 @@ spring:
     timeout-per-shutdown-phase: 30s
   datasource:
     # 전환기에는 app 과 같은 DB 를 쓴다(§4.1). 계정은 identity schema(users·auth_identities·identity_outbox)만 쓸 수 있는
-    # 전용 계정을 쓰고(§4.2), 아직 없으면 app 계정으로 떨어진다.
+    # 전용 계정을 쓰고(§4.2), 공용 app 계정으로 떨어지지 않는다 — 없으면 기동하지 않는다(6단계, 결정 #31).
     # Identity 표는 identity schema 에 있다(app V36). 이 서비스는 그 schema 만 본다
     url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?currentSchema=identity"
-    username: ${IDENTITY_DB_USERNAME:${DB_USERNAME}}
-    password: ${IDENTITY_DB_PASSWORD:${DB_PASSWORD}}
+    username: ${IDENTITY_DB_USERNAME}
+    password: ${IDENTITY_DB_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
       minimum-idle: ${DB_POOL_MIN_IDLE:2}

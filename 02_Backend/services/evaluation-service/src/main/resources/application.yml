@@ -15,10 +15,10 @@ spring:
     timeout-per-shutdown-phase: 30s
   datasource:
     # 전환기에는 app 과 같은 DB 를 쓰되 evaluation schema 만 본다(app V42·V43). 계정은 evaluation schema 만 쓸 수
-    # 있는 전용 계정(scripts/evaluation-db-account.psql)을 쓰고, 아직 없으면 app 계정으로 떨어진다.
+    # 있는 전용 계정(scripts/evaluation-db-account.psql)을 쓰고, 공용 app 계정으로 떨어지지 않는다 — 없으면 기동하지 않는다(6단계, 결정 #31).
     url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?currentSchema=evaluation"
-    username: ${EVALUATION_DB_USERNAME:${DB_USERNAME}}
-    password: ${EVALUATION_DB_PASSWORD:${DB_PASSWORD}}
+    username: ${EVALUATION_DB_USERNAME}
+    password: ${EVALUATION_DB_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
       minimum-idle: ${DB_POOL_MIN_IDLE:2}
