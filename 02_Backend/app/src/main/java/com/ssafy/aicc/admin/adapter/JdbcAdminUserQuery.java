@@ -120,6 +120,22 @@ class JdbcAdminUserQuery implements AdminUserQuery {
 	}
 
 	/**
+	 * 제재가 걸린 사람들. 상태가 붙은 순서가 아니라 최근 판정 순으로 준다 - 방금 처리한 것이
+	 * 위에 와야 대시보드에서 무엇이 바뀌었는지 보인다.
+	 */
+	@Override
+	public List<Row> findSanctioned(int limit) {
+		String sql = SELECT + FROM + """
+				WHERE true
+				AND sanction.status IS NOT NULL
+				AND sanction.status <> 'NORMAL'
+				ORDER BY sanction.decided_at DESC, account.id DESC
+				LIMIT :limit
+				""";
+		return jdbcClient.sql(sql).param("limit", limit).query(MAPPER).list();
+	}
+
+	/**
 	 * 한 명. 방금 제재한 유저를 돌려줄 때 쓴다.
 	 *
 	 * <p>목록에서 골라내지 않는 이유는 검색어·필터 조건 밖으로 밀려날 수 있어서다 -

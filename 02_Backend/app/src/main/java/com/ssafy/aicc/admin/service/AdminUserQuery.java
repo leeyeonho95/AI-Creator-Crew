@@ -24,6 +24,18 @@ public interface AdminUserQuery {
 
 	List<Row> find(String keyword, Filter filter, int limit);
 
+	/**
+	 * 제재가 걸린 사람들. 대시보드의 「어뷰징 의심」이 쓴다.
+	 *
+	 * <p><b>제재가 없는 사람은 넣지 않는다.</b> 화면의 {@code AbuseSuspect.status} 가
+	 * REVIEW·REWARD_BLOCKED·SUSPENDED 셋뿐이라 「아직 정상인데 의심스러운 사람」을 표현할 칸이
+	 * 없다. 통과율이 낮다는 이유로 REVIEW 를 붙여 내보내면 걸지도 않은 제재를 건 것처럼 보인다.
+	 *
+	 * <p>그래서 자동 판정기(QLT-05·06)가 생기기 전까지 이 목록은 <b>관리자가 직접 건 제재</b>만
+	 * 보여 준다. 의심스러운 사람을 찾는 일은 유저 관리 화면의 통과율·소요 시간이 맡는다.
+	 */
+	List<Row> findSanctioned(int limit);
+
 	/** 한 명. 방금 제재한 유저를 돌려줄 때 쓴다. */
 	Optional<Row> findOne(long userId);
 
