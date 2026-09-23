@@ -3,17 +3,9 @@ package com.ssafy.aicc.mentoring.service;
 import java.time.Clock;
 import java.math.BigInteger;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.blockchain.client.ChainListenerClient;
-import com.ssafy.aicc.blockchain.client.ListenerSubmissionResponse;
-import com.ssafy.aicc.blockchain.client.MentoringReleaseRequest;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.mentoring.domain.MentoringStatus;
@@ -28,7 +20,7 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
  * <pre>
  *   예치  request()   멘티가 서명      → 영수증을 서버가 확인 (MentoringAskService)
  *   거절  decline()   멘토가 서명      → 영수증을 서버가 확인 (여기)
- *   지급  release()   릴레이어가 서명   → 서버가 직접 부른다 (여기)
+ *   지급  release()   릴레이어가 서명   → 지급 전달 구현이 처리한다
  *   반환  refund()    누구나           → 만료 배치가 Blockchain Service에 의도를 보낸다
  * </pre>
  *
@@ -39,31 +31,23 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 @Service
 public class MentoringThreadService {
 
-	private static final Logger log = LoggerFactory.getLogger(MentoringThreadService.class);
-
 	private final MentoringThreadRepository threadRepository;
 	private final MentoringReceiptVerifier receiptVerifier;
-	private final ObjectProvider<ChainListenerClient> listenerClientProvider;
-	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final MentoringReleaseDispatcher releaseDispatcher;
 	private final MentoringDeclineTransaction declineTransaction;
-	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public MentoringThreadService(
 			MentoringThreadRepository threadRepository,
 			MentoringReceiptVerifier receiptVerifier,
-			ObjectProvider<ChainListenerClient> listenerClientProvider,
-			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			MentoringReleaseDispatcher releaseDispatcher,
 			MentoringDeclineTransaction declineTransaction,
-			ApplicationEventPublisher events,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
 		this.receiptVerifier = receiptVerifier;
-		this.listenerClientProvider = listenerClientProvider;
-		this.remoteClientProvider = remoteClientProvider;
+		this.releaseDispatcher = releaseDispatcher;
 		this.declineTransaction = declineTransaction;
-		this.events = events;
 		this.clock = clock;
 	}
 
@@ -118,7 +102,8 @@ public class MentoringThreadService {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "답변할 수 있는 요청이 아닙니다.");
 		}
 		requireBeforeExpiry(thread);
-		thread.answer(text, clock.instant(), release(thread));
+		thread.answer(text, clock.instant(),
+				releaseDispatcher.release(thread.getId(), thread.getEscrowRequestId()));
 		return thread;
 	}
 
@@ -151,38 +136,6 @@ public class MentoringThreadService {
 	}
 
 	// ── 체인 ────────────────────────────────────────────────
-
-	/**
-	 * 릴레이어에게 지급을 시킨다.
-	 *
-	 * @return 트랜잭션 해시. 실패하면 null 이고, 그건 「돈이 아직 안 넘어갔다」는 표시다
-	 */
-	private String release(MentoringThread thread) {
-		if (remoteClientProvider.getIfAvailable() != null) {
-			if (thread.getEscrowRequestId() == null) {
-				log.warn("멘토링 {} 지급 의도를 보낼 예치 번호가 없습니다", thread.getId());
-			} else {
-				events.publishEvent(new MentoringAnsweredEvent(
-						thread.getId(), thread.getEscrowRequestId()));
-			}
-			return null;
-		}
-		ChainListenerClient listener = listenerClientProvider.getIfAvailable();
-		if (listener == null || thread.getEscrowRequestId() == null) {
-			log.warn("멘토링 {} 지급을 건너뛴다 — 리스너 없음 또는 예치 번호 없음", thread.getId());
-			return null;
-		}
-		try {
-			ListenerSubmissionResponse response = listener.releaseMentoring(
-					new MentoringReleaseRequest(thread.getEscrowRequestId().longValueExact()));
-			return response.txHash();
-		} catch (RuntimeException exception) {
-			/* 답변은 남기고 돈만 나중에 민다. 여기서 던지면 멘토가 쓴 글이 통째로 날아가고
-			   같은 일을 다시 시키게 된다 - 그게 더 나쁘다 */
-			log.error("멘토링 {} 지급 실패. 답변은 남긴다", thread.getId(), exception);
-			return null;
-		}
-	}
 
 	// ── 거들기 ──────────────────────────────────────────────
 

@@ -380,6 +380,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - 원격 모드에서는 가입 보상 상태를 기존 request 조회로, 표시 페이지의 투표·게임 보상 해시를 `POST /internal/v1/requests/confirmed-tx-hashes:batch-get`로 읽는다. 나머지 토큰 내역의 교차 DB 조회는 Identity 전환 단계에서 계속 제거한다.
 - Studio 생성 소각 영수증 검증은 `StudioBurnVerifier` 경계로 분리한다. 원격 모드는 Blockchain Service의 영수증 API로만 검증하고, 로컬 모드는 기존 RPC·이벤트 검증을 유지한다. 이는 Studio 업무 서비스의 직접 Blockchain 의존을 한 곳 줄인 것이며 `app`의 Blockchain 모듈 의존성 제거 완료를 뜻하지 않는다.
 - Mentoring의 예치·거절 영수증 검증도 `MentoringReceiptVerifier`로 분리한다. 원격 모드는 Blockchain Service 내부 영수증 API를 사용하고, 로컬 모드는 기존 RPC·이벤트 검증을 유지한다. 답변 후 지급·만료 반환과 재시도는 이번 경계에 포함하지 않는다.
+- Mentoring 답변 후 지급 전달은 `MentoringReleaseDispatcher` 경계로 분리한다. 원격 모드는 기존 커밋 후 이벤트와 재검사 경로를 그대로 사용하고, 로컬 모드는 기존 listener 호출과 실패 시 reaper 재시도를 유지한다. 로컬 listener 호출은 아직 답변 DB 트랜잭션 중에 실행되므로, 완전 분리 시에는 커밋 후 의도 전달과 안전한 재검사를 추가해야 한다. 만료 반환은 이미 로컬 reaper/원격 reconciler로 갈려 있지만 이 역시 최종 DB 경계 검증이 남았다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 
