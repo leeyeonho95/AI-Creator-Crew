@@ -58,6 +58,8 @@ public class WalletLinkService {
 		// 같은 트랜잭션이다. 지갑 연결이 롤백되면 이벤트도 사라지고, 커밋되면 이벤트가 반드시 남는다.
 		// 최초 연결에서만 기록한다 — 같은 지갑 재연결은 위에서 이미 돌아갔다.
 		outbox.appendWalletLinked(userId, walletAddress, linkedAt);
+		// 지갑도 사용자 읽기 모델이 따라오는 값이다(멘토링 등). 연결로 버전이 올랐으니 새 스냅샷을 남긴다
+		outbox.appendProfileChanged(userId);
 		return walletAddress;
 	}
 

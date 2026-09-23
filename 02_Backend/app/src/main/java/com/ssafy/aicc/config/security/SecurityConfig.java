@@ -76,7 +76,8 @@ public class SecurityConfig {
 				.csrf(csrf -> csrf
 					.csrfTokenRepository(CsrfCookieRepositories.create(csrfProperties))
 					.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed", "/internal/v1/users/*/status"))
+					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed", "/internal/v1/users/*/status",
+							"/internal/v1/identity-events"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -107,6 +108,8 @@ public class SecurityConfig {
 						// 핸들러가 없어 404 다(identity-service 가 정본).
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/status").permitAll()
+						// Identity 이벤트 수신부(사용자 읽기 모델). 컨트롤러가 키를 본다
+						.requestMatchers(HttpMethod.POST, "/internal/v1/identity-events").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()

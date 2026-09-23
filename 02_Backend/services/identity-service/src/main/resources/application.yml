@@ -83,6 +83,10 @@ aicc:
     # 지갑 연결 가입 보상 outbox(§6.3 B3). 전환기에는 relay 를 이 서비스에서 켠다(§4.1). 변수 이름은 app 과 같다.
     outbox:
       relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      # user-created·profile-changed 를 사용자 읽기 모델(app 의 /internal/v1/identity-events)로 보낸다.
+      # 한 실행 파일에서만 켠다 — MSA 스택은 identity-service, identity-service 없이 app 만 띄우면 app 에서 자기 자신으로.
+      profile-relay-enabled: ${IDENTITY_PROFILE_RELAY_ENABLED:false}
+      profile-consumer-base-url: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
       blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}

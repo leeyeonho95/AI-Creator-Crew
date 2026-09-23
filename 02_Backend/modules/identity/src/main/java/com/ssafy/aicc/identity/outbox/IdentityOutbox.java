@@ -76,14 +76,14 @@ public class IdentityOutbox {
 
 	private void appendProfileSnapshot(String eventType, String eventId, long userId) {
 		ProfileSnapshot snapshot = jdbc.sql("""
-				SELECT id, nickname, handle, profile_image, status, is_mentor, version, created_at
+				SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, version, created_at
 				FROM users WHERE id = :id
 				""")
 				.param("id", userId)
 				.query((row, index) -> new ProfileSnapshot(
 						Long.toString(row.getLong("id")), row.getString("nickname"), row.getString("handle"),
 						row.getString("profile_image"), row.getString("status"), row.getBoolean("is_mentor"),
-						row.getLong("version"), row.getObject("created_at", OffsetDateTime.class).toInstant()))
+						row.getString("wallet_address"), row.getLong("version"), row.getObject("created_at", OffsetDateTime.class).toInstant()))
 				.single();
 		jdbc.sql("""
 				INSERT INTO identity_outbox
@@ -98,6 +98,29 @@ public class IdentityOutbox {
 				.param("payload", objectMapper.writeValueAsString(snapshot))
 				.param("occurredAt", OffsetDateTime.now(ZoneOffset.UTC))
 				.update();
+	}
+
+	/** 여러 종류를 한 번에. 프로필 이벤트 전달이 쓴다 */
+	List<PendingEnvelope> dueEnvelopes(OffsetDateTime now, List<String> eventTypes, int batchSize) {
+		return jdbc.sql("""
+				SELECT id, event_id, event_type, schema_version, aggregate_id, trace_id, payload, occurred_at,
+				       delivery_attempts
+				FROM identity_outbox
+				WHERE status = 'PENDING'
+				  AND event_type IN (:eventTypes)
+				  AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
+				ORDER BY id
+				LIMIT :batchSize
+				""")
+				.param("eventTypes", eventTypes)
+				.param("now", now)
+				.param("batchSize", batchSize)
+				.query((row, index) -> new PendingEnvelope(
+						row.getLong("id"), row.getString("event_id"), row.getString("event_type"),
+						row.getInt("schema_version"), row.getString("aggregate_id"), row.getString("trace_id"),
+						row.getString("payload"), row.getObject("occurred_at", OffsetDateTime.class),
+						row.getInt("delivery_attempts")))
+				.list();
 	}
 
 	List<PendingEvent> due(OffsetDateTime now, String eventType, int batchSize) {
@@ -188,11 +211,22 @@ public class IdentityOutbox {
 	}
 
 	/**
-	 * {@code user-created}·{@code profile-changed} 의 payload. §2.1 공개 필드 여섯 개와 버전이다.
-	 * 멘토 설정(가격 등)은 D21 결정 전까지 넣지 않는다. {@code isMentor} 는 {@code users.is_mentor} 원값이다.
+	 * {@code user-created}·{@code profile-changed} 의 payload. §2.1 공개 필드 여섯 개와 지갑, 버전이다.
+	 * 멘토 설정(가격 등)은 Mentoring 소유라 넣지 않는다. {@code isMentor} 는 {@code users.is_mentor} 원값이다.
+	 * 지갑은 온체인에 공개된 값이고, 멘토링처럼 받는 쪽이 지갑을 보여야 하는 읽기 모델이 쓴다.
 	 */
 	record ProfileSnapshot(
 			String userId, String nickname, String handle, String profileImageKey, String status,
-			boolean isMentor, long version, Instant createdAt) {
+			boolean isMentor, String walletAddress, long version, Instant createdAt) {
+	}
+
+	/** 전달용 한 줄. {@code features/msa-migration-design.md} §6 envelope 의 필드를 모두 담는다 */
+	record PendingEnvelope(
+			long id, String eventId, String eventType, int schemaVersion, String aggregateId, String traceId,
+			String payload, OffsetDateTime occurredAt, int deliveryAttempts) {
+
+		PendingEvent asPendingEvent() {
+			return new PendingEvent(id, eventId, traceId, payload, deliveryAttempts);
+		}
 	}
 }

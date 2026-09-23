@@ -215,6 +215,10 @@ aicc:
     # relay-enabled 는 한 실행 파일에서만 켠다. 전환기에는 identity-service 가 켜고 app 은 끈다.
     outbox:
       relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      # user-created·profile-changed 를 사용자 읽기 모델(app 의 /internal/v1/identity-events)로 보낸다.
+      # 한 실행 파일에서만 켠다 — MSA 스택은 identity-service, identity-service 없이 app 만 띄우면 app 에서 자기 자신으로.
+      profile-relay-enabled: ${IDENTITY_PROFILE_RELAY_ENABLED:false}
+      profile-consumer-base-url: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
       blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}

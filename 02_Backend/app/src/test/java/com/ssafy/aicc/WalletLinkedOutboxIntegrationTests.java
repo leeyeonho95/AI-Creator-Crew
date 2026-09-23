@@ -142,7 +142,9 @@ class WalletLinkedOutboxIntegrationTests {
 	}
 
 	private Map<String, Object> row(long userId) {
-		return jdbc.queryForMap("SELECT * FROM identity_outbox WHERE aggregate_id = ?", Long.toString(userId));
+		// 지갑 연결은 profile-changed 도 남긴다(사용자 읽기 모델용). 여기서는 가입 보상 이벤트만 본다
+		return jdbc.queryForMap("SELECT * FROM identity_outbox WHERE aggregate_id = ? AND event_type = ?",
+				Long.toString(userId), "identity.wallet-linked.v1");
 	}
 
 	private void makeDue(long userId) {
@@ -172,9 +174,9 @@ class WalletLinkedOutboxIntegrationTests {
 		assertThat(RECEIVED.get(0).get("key")).isEqualTo("test-internal-key");
 		assertThat(RECEIVED.get(0).get("trace")).isNotBlank();
 
-		// 같은 지갑 재연결은 이벤트를 다시 쓰지 않는다
+		// 같은 지갑 재연결은 이벤트를 다시 쓰지 않는다 (가입 보상 1 + 읽기 모델용 profile-changed 1 그대로)
 		linkWallet(users.findById(userId).orElseThrow(), "0xabcdef0000000000000000000000000000000001");
-		assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_outbox", Long.class)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_outbox", Long.class)).isEqualTo(2);
 		WalletLinkedRelayTestAccess.deliverPending(context);
 		assertThat(RECEIVED).hasSize(1);
 	}

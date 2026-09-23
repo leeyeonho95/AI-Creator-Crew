@@ -15,6 +15,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 전환기에는 identity-service 에서 켠다({@code features/identity/msa-identity-service.md} §4.1).
  * 아무 데서도 켜지 않으면 이벤트는 PENDING 으로 남았다가 relay 를 켜는 순간 나간다.
  *
+ * <p>{@code profileRelayEnabled} — {@code user-created}·{@code profile-changed} 를 사용자 읽기 모델
+ * ({@code profileConsumerBaseUrl} 의 {@code POST /internal/v1/identity-events}) 으로 보낸다. 가입 보상 relay 와
+ * 따로 켠다. 전환기의 받는 쪽은 {@code app} 이다.
+ *
  * @param blockchainBaseUrl Blockchain Service 내부 주소. 가입 보상 수신부가 거기 있다
  * @param leaseDuration     전달 중인 항목을 다른 worker 가 다시 집지 않는 시간. 연결+응답 timeout 보다 길어야 한다
  * @param retryBaseDelay    첫 재시도 간격. 실패할 때마다 두 배로 늘어 {@code retryMaxDelay} 에서 멈춘다
@@ -23,6 +27,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record IdentityOutboxProperties(
 		boolean relayEnabled,
 		URI blockchainBaseUrl,
+		boolean profileRelayEnabled,
+		URI profileConsumerBaseUrl,
 		String internalApiKey,
 		Duration connectTimeout,
 		Duration readTimeout,

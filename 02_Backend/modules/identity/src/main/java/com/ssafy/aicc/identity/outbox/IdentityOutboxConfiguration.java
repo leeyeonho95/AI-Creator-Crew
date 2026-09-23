@@ -20,6 +20,48 @@ import tools.jackson.databind.ObjectMapper;
 @EnableConfigurationProperties(IdentityOutboxProperties.class)
 public class IdentityOutboxConfiguration {
 
+	/** 사용자 읽기 모델로 보내는 relay. 가입 보상 relay 와 따로 켠다 */
+	@Configuration(proxyBeanMethods = false)
+	@EnableScheduling
+	@ConditionalOnProperty(prefix = "aicc.identity.outbox", name = "profile-relay-enabled", havingValue = "true")
+	static class ProfileRelayConfiguration {
+
+		@Bean
+		ProfileEventRelay profileEventRelay(
+				IdentityOutbox outbox,
+				IdentityOutboxProperties properties,
+				ObjectMapper objectMapper
+		) {
+			if (properties.profileConsumerBaseUrl() == null
+					|| !("http".equalsIgnoreCase(properties.profileConsumerBaseUrl().getScheme())
+							|| "https".equalsIgnoreCase(properties.profileConsumerBaseUrl().getScheme()))) {
+				throw new IllegalStateException("IDENTITY_PROFILE_CONSUMER_BASE_URL must be an HTTP(S) URL");
+			}
+			if (properties.internalApiKey() == null || properties.internalApiKey().isBlank()) {
+				throw new IllegalStateException("AICC_SERVICE_INTERNAL_KEY is required for the identity profile relay");
+			}
+			RelayConfiguration.requirePositive(properties.connectTimeout(), "BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT");
+			RelayConfiguration.requirePositive(properties.readTimeout(), "BLOCKCHAIN_SERVICE_READ_TIMEOUT");
+			RelayConfiguration.requirePositive(properties.leaseDuration(), "IDENTITY_OUTBOX_LEASE_DURATION");
+			RelayConfiguration.requirePositive(properties.retryBaseDelay(), "IDENTITY_OUTBOX_RETRY_BASE_DELAY");
+			RelayConfiguration.requirePositive(properties.retryMaxDelay(), "IDENTITY_OUTBOX_RETRY_MAX_DELAY");
+			if (properties.batchSize() <= 0) {
+				throw new IllegalStateException("IDENTITY_OUTBOX_BATCH_SIZE must be positive");
+			}
+			HttpClient httpClient = HttpClient.newBuilder()
+					.connectTimeout(properties.connectTimeout())
+					.build();
+			JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+			factory.setReadTimeout(properties.readTimeout());
+			RestClient restClient = RestClient.builder()
+					.baseUrl(properties.profileConsumerBaseUrl().toString())
+					.defaultHeader("X-Internal-Api-Key", properties.internalApiKey())
+					.requestFactory(factory)
+					.build();
+			return new ProfileEventRelay(outbox, restClient, objectMapper, properties);
+		}
+	}
+
 	@Configuration(proxyBeanMethods = false)
 	@EnableScheduling
 	@ConditionalOnProperty(prefix = "aicc.identity.outbox", name = "relay-enabled", havingValue = "true")
@@ -71,7 +113,7 @@ public class IdentityOutboxConfiguration {
 			}
 		}
 
-		private static void requirePositive(Duration value, String name) {
+		static void requirePositive(Duration value, String name) {
 			if (value == null || value.isZero() || value.isNegative()) {
 				throw new IllegalStateException(name + " must be positive");
 			}
