@@ -1,7 +1,9 @@
 package com.ssafy.aicc;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,18 +21,23 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 
 import com.ssafy.aicc.identity.domain.User;
-import com.ssafy.aicc.identity.outbox.IdentityOutboxProperties;
 import com.ssafy.aicc.identity.outbox.WalletLinkedRelayTestAccess;
 import com.ssafy.aicc.identity.repository.UserRepository;
-import com.ssafy.aicc.identity.service.WalletLinkOrchestrationService;
+import com.ssafy.aicc.identity.token.JwtAuthTokenService;
+import com.ssafy.aicc.identity.token.TokenSubject;
 import com.sun.net.httpserver.HttpServer;
+
+import jakarta.servlet.http.Cookie;
 
 /**
  * 지갑 연결 가입 보상의 outbox 전달(features/identity/msa-identity-service.md §6.3 B3).
@@ -40,6 +47,7 @@ import com.sun.net.httpserver.HttpServer;
  * 다시 보낸다.
  */
 @Import(TestcontainersConfiguration.class)
+@AutoConfigureMockMvc
 @SpringBootTest(properties = {
 		"aicc.identity.outbox.wallet-linked-enabled=true",
 		"aicc.identity.outbox.relay-enabled=true",
@@ -91,7 +99,10 @@ class WalletLinkedOutboxIntegrationTests {
 	}
 
 	@Autowired
-	private WalletLinkOrchestrationService walletLinks;
+	private MockMvc mockMvc;
+
+	@Autowired
+	private JwtAuthTokenService tokens;
 
 	@Autowired
 	private ApplicationContext context;
@@ -112,8 +123,23 @@ class WalletLinkedOutboxIntegrationTests {
 
 	private long linkNewUser(String nickname, String wallet) {
 		User user = users.saveAndFlush(User.create(nickname, Instant.now()));
-		walletLinks.link(user.getId(), wallet);
+		linkWallet(user, wallet);
 		return user.getId();
+	}
+
+	/** 실제 API 로 연결한다. 지갑 연결 컨트롤러가 identity 모듈로 옮겨진 뒤에도 같은 경로여야 한다 */
+	private void linkWallet(User user, String wallet) {
+		String accessToken = tokens.issue(
+				new TokenSubject(user.getId(), user.getRole(), user.getStatus()), false).accessToken();
+		try {
+			mockMvc.perform(patch("/api/users/me/wallet").with(csrf())
+						.cookie(new Cookie("AICC_ACCESS_TOKEN", accessToken))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"walletAddress\":\"" + wallet + "\"}"))
+					.andExpect(status().isNoContent());
+		} catch (Exception exception) {
+			throw new IllegalStateException(exception);
+		}
 	}
 
 	private Map<String, Object> row(long userId) {
@@ -148,7 +174,7 @@ class WalletLinkedOutboxIntegrationTests {
 		assertThat(RECEIVED.get(0).get("trace")).isNotBlank();
 
 		// 같은 지갑 재연결은 이벤트를 다시 쓰지 않는다
-		walletLinks.link(userId, "0xabcdef0000000000000000000000000000000001");
+		linkWallet(users.findById(userId).orElseThrow(), "0xabcdef0000000000000000000000000000000001");
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_outbox", Long.class)).isEqualTo(1);
 		WalletLinkedRelayTestAccess.deliverPending(context);
 		assertThat(RECEIVED).hasSize(1);
@@ -197,13 +223,5 @@ class WalletLinkedOutboxIntegrationTests {
 		assertThat(WalletLinkedRelayTestAccess.backoff(context, 2)).isEqualTo(Duration.ofSeconds(2));
 		assertThat(WalletLinkedRelayTestAccess.backoff(context, 3)).isEqualTo(Duration.ofSeconds(4));
 		assertThat(WalletLinkedRelayTestAccess.backoff(context, 10)).isEqualTo(Duration.ofSeconds(4));
-	}
-
-	@Test
-	void outboxAndLocalBlockchainModeCannotBothBeOn() {
-		IdentityOutboxProperties outboxOn = new IdentityOutboxProperties(
-				true, false, null, null, null, null, null, null, null, null, 0);
-		assertThatThrownBy(() -> new WalletLinkOrchestrationService(null, null, null, null, outboxOn, true))
-				.isInstanceOf(IllegalStateException.class);
 	}
 }

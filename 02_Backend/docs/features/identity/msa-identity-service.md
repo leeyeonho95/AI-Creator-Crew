@@ -96,7 +96,7 @@ Identity 경로 중 상당수가 여러 도메인을 조립하는 화면용 API�
 
 | 경로 | 남기는 이유 | 옮기는 조건 |
 | --- | --- | --- |
-| `PATCH /api/users/me/wallet` | 가입 보상 연결을 Blockchain 전환 흐름이 고치는 중이다 | `identity.wallet-linked.v1` 이벤트로 보상을 옮길 때(§8 커밋 6) 함께 옮긴다 |
+| ~~`PATCH /api/users/me/wallet`~~ | **옮김(커밋 6b).** `WalletLinkController`(identity 모듈). identity-service는 outbox 모드로만 처리한다 | — |
 | `GET/PATCH /api/users/me/settings`, `/api/me/settings`, `POST/DELETE /me/profile-image` | 멘토 자격 계산이 Rating 테이블을 읽는다 | 멘토 자격이 이벤트나 조회 API로 제공될 때(D21) |
 | `GET /api/users/me/profile`, `/api/me/profile`, `GET /api/users/{userId}` | 작품·투표·Rating 조립 | Artwork·Evaluation 서비스가 조회 API를 제공할 때 |
 | `GET /api/users/me/wallet`, `/api/me/wallet` | 토큰 내역. Blockchain 전환 흐름 담당 | 그쪽 결정을 따른다 |
@@ -294,9 +294,12 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | --- | --- |
 | `/api/auth/**` (단 `/api/auth/local/**` 제외) | identity-service |
 | `= /api/users/me` (GET·PATCH) | identity-service |
+| `= /api/users/me/wallet` **PATCH만** | identity-service. 같은 경로의 GET(토큰 내역)은 `app`이라 메서드로 나눈다 |
 | `/api/users/me/works`, `/api/users/me/works/**` | `app`(Artwork 소유, 아직 이전 전) |
 | 그 밖의 `/api/users/**`, `/api/me/**` | `app` |
 | `/internal/**` | 차단(404) |
+
+- **지갑 연결을 identity-service로 보내는 조건:** `app`이 원격 블록체인 모드(`BLOCKCHAIN_REMOTE_ENABLED=true`)일 때만이다. identity-service는 가입 보상을 outbox로 Blockchain Service에 보내는데, `app`이 로컬 모드면 보상 요청이 `app` DB에 저장되는 경로와 갈려 같은 지갑의 요청이 두 곳에 생긴다. `app` 안에서는 `SignupRewardModeGuard`가 이 조합을 막지만, 실행 파일이 나뉘면 서로의 설정을 볼 수 없어 배포 설정으로 지킨다.
 
 - identity-service 환경 변수는 `app`과 **같은 이름**을 쓴다. 같은 `.env`로 두 실행 파일을 띄울 수 있어야 되돌릴 수 있다.
 
@@ -352,7 +355,8 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | 4c | 완료 (2026-09-23) | `AvatarUrlProvider`가 `users.profile_image` 키를 `app`과 같은 방식(MinIO public 주소, path-style, 10분)으로 서명한다. **`avatars/` 접두사만 서명**하고 다른 키는 사진 없음으로 답한다. 사진 올리기·지우기는 `app`에 남으므로 서명기만 두고 S3 클라이언트는 두지 않았다. 4b의 임시 구현을 지웠다. 임시 MinIO에 사진을 올려 서명 주소로 내려받은 파일이 원본과 같음, `avatars/` 밖 키는 null, 서명 없는 직접 접근은 403임을 확인했다 |
 | 5a | 완료 (2026-09-23) | `TokenRefreshService`가 갱신마다 DB 상태를 본다. 기존 `rotate(String)`은 테스트 호환을 위해 남기고 DB 상태를 받는 `rotate(String, TokenSubject)`를 추가했다. DB에 없는 사용자로 갱신하던 `AuthHttpIntegrationTests` 한 건을 실제 사용자로 바꿨다(이번 수정이 막는 바로 그 경우였다). 정지 뒤 갱신 거절·세션 폐기(정지를 풀어도 옛 토큰 재사용 불가)·역할 변경 반영·삭제 사용자 거절·정상 갱신을 임시 통합 테스트로 확인했고, 사용자 요청으로 `RefreshStatusIntegrationTests`로 정식 추가했다 |
 | 5b | 완료 (2026-09-23) | ES256 발급·검증을 설정 플래그로 넣었다. 기본값은 HS256이라 동작 변경이 없다. `JwtAuthTokenService`의 기존 5인자 생성자는 테스트 호환을 위해 남겼다. 전환 3단계·키 교체·모르는 키 거절·Refresh 자리의 ES256 거절·모순 설정의 기동 중단을 임시 단위 테스트로 확인하고 지웠다. `openssl`로 만든 실제 키로 identity-service를 띄워 발급 헤더(`ES256`, `kid`)와 Refresh의 HS256 유지, 1단계에서 ES256 수용, 3단계에서 HS256 거절(401)·ES256 수용(200)을 확인했다. 검증 테스트는 사용자 요청으로 `AccessTokenEs256TransitionTest`로 정식 추가했다 |
-| 6a | 완료 (2026-09-23) | `identity_outbox`(V30)에 지갑 최초 연결과 같은 트랜잭션으로 `identity.wallet-linked.v1`을 쓰고, `WalletLinkedRelay`가 `/rewards/signup`으로 보낸다. 2xx는 DELIVERED, 400·404·409·422는 FAILED + `IDENTITY_OUTBOX_FAILED` 로그, 나머지(연결 실패·timeout·5xx·401·403·429)는 두 배씩 늘리는 간격으로 재시도한다. 두 플래그 모두 기본 꺼짐이라 동작 변경이 없다. 로컬 블록체인 모드와 outbox를 함께 켜면 기동하지 않는다. 테스트 안에 가짜 Blockchain Service(HTTP 서버)를 띄워 기록·전달·재연결 중복 없음·500 재시도·409 중단·간격 계산·동시 활성화 차단을 임시 테스트로 확인하고 지웠다. `app`·identity 전체 테스트 524개 통과 |
+| 6a | 완료 (2026-09-23) | `identity_outbox`(V30)에 지갑 최초 연결과 같은 트랜잭션으로 `identity.wallet-linked.v1`을 쓰고, `WalletLinkedRelay`가 `/rewards/signup`으로 보낸다. 2xx는 DELIVERED, 400·404·409·422는 FAILED + `IDENTITY_OUTBOX_FAILED` 로그, 나머지(연결 실패·timeout·5xx·401·403·429)는 두 배씩 늘리는 간격으로 재시도한다. 두 플래그 모두 기본 꺼짐이라 동작 변경이 없다. 로컬 블록체인 모드와 outbox를 함께 켜면 기동하지 않는다. 테스트 안에 가짜 Blockchain Service(HTTP 서버)를 띄워 기록·전달·재연결 중복 없음·500 재시도·409 중단·간격 계산·동시 활성화 차단을 임시 테스트로 확인하고 지웠다. `app`·identity 전체 테스트 524개 통과. 검증 테스트는 사용자 요청으로 `WalletLinkedOutboxIntegrationTests`로 정식 추가했다 |
+| 6b | 완료 (2026-09-23) | `PATCH /api/users/me/wallet`을 identity 모듈의 `WalletLinkController`로 옮겼다. 연결 뒤 가입 보상은 `SignupRewardTrigger` 포트로 나눴다 — outbox 모드는 아무것도 하지 않고(`OutboxSignupRewardTrigger`), 그 밖은 `app`의 기존 동작(`WalletLinkOrchestrationService` → `LegacySignupRewardTrigger`로 이름만 바꿈)이다. 컨트롤러가 한 곳에만 있어 같은 경로가 두 번 매핑되지 않는다. identity-service는 outbox 모드만 지원해 기본값이 켜짐이고, 끄면 기동하지 않는다. 로컬 모드와 outbox 동시 활성화 차단은 `SignupRewardModeGuard`로 옮겼다. `WalletLinkedOutboxIntegrationTests`가 실제 API로 연결하도록 바꿨다. 기본 모드의 연결·검증 오류·인증·CSRF를 임시 테스트로 확인하고 지웠다. 전체 테스트 527개 통과. identity-service를 띄워 지갑 연결 204·outbox 기록·토큰 내역 GET 차단(403)·outbox를 끄면 기동 실패를 확인했다 |
 
 **기준 커밋의 migration 중복:** `app`에 V25가 두 개 있다 — `V25__create_user_sanctions.sql`(dev)과
 `V25__create_artwork_registration_inbox.sql`(Blockchain 전환 흐름). 이 상태로는 `app`이 기동할 때

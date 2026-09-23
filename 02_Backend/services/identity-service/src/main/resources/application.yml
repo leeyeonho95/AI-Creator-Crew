@@ -73,8 +73,9 @@ aicc:
       user-info-uri: https://kapi.kakao.com/v2/user/me
   identity:
     # 지갑 연결 가입 보상 outbox(§6.3 B3). 전환기에는 relay 를 이 서비스에서 켠다(§4.1). 변수 이름은 app 과 같다.
+    # 이 서비스는 outbox 로만 보상을 요청하므로 기본값이 true 다. false 면 기동하지 않는다(SignupRewardModeCheck).
     outbox:
-      wallet-linked-enabled: ${IDENTITY_OUTBOX_WALLET_LINKED_ENABLED:false}
+      wallet-linked-enabled: ${IDENTITY_OUTBOX_WALLET_LINKED_ENABLED:true}
       relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
       blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
       internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
