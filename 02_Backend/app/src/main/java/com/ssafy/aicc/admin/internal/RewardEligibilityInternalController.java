@@ -1,4 +1,4 @@
-package com.ssafy.aicc.identity.internal;
+package com.ssafy.aicc.admin.internal;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -15,7 +15,7 @@ import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
-/** 전환기에는 app이 제공한다. 제재 데이터 이관 시 확정된 소유 서비스로 함께 옮긴다. */
+/** 제재 데이터는 Admin 소유다. 전환기에는 기존 app이 이 내부 API를 제공한다. */
 @RestController
 @ConditionalOnProperty(prefix = "aicc.sanction.internal", name = "enabled", havingValue = "true")
 class RewardEligibilityInternalController {

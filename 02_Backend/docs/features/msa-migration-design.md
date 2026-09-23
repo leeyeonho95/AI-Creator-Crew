@@ -62,8 +62,8 @@
 | Identity → Blockchain | 지갑 연결 직후 가입 보상 service를 직접 호출 | 지갑 연결 이벤트 또는 Blockchain command 사용 |
 | Identity 토큰 내역 → Blockchain | `JdbcMyWalletQuery`가 `blockchain_requests`·`blockchain_transaction_attempts`를 JOIN해 가입·투표·게임 보상 해시를 읽음 | Blockchain 소유 거래 결과를 내부 조회 API 또는 멱등 이벤트로 전달해 Identity 읽기 모델에서 내역을 조립. Blockchain DB 분리 전에 직접 JOIN 제거 |
 | Identity 토큰 내역 → Evaluation/Studio/Mentoring | 한 SQL이 `play_sessions`·`game_sessions`·`studio_generate_jobs`·`mentoring_threads`를 UNION | 각 소유 서비스의 확정된 거래 내역을 수집하는 읽기 모델 또는 명시적 집계 API를 설계. 새 DB 권한으로 교차 조회를 유지하지 않음 |
-| Evaluation 보상 자격 → 제재 | `PlayFinishService`의 `RewardEligibilityPort` 구현이 `user_sanctions`를 직접 조회 | 제재 소유자를 확정하고 변경 이벤트를 Evaluation의 보상 차단 읽기 모델에 반영하거나, 지급 전 최신 판정이 필요하면 timeout·장애 정책을 둔 내부 조회 사용 |
-| 관리자 제재 → Identity | `AdminUserService`가 `user_sanctions` 저장과 `users.status` 변경을 한 DB transaction에서 처리 | 제재 판정의 소유권을 정하고 Identity 계정 정지는 멱등 command/이벤트로 전달. 두 DB의 원자적 갱신을 전제하지 않음 |
+| Evaluation 보상 자격 → 제재 | `PlayFinishService`의 `RewardEligibilityPort` 구현이 Admin 소유 `user_sanctions`를 직접 조회 | 변경 이벤트를 Evaluation의 보상 차단 읽기 모델에 반영하거나, 지급 전 최신 판정이 필요하면 timeout·장애 정책을 둔 Admin 내부 조회 사용 |
+| 관리자 제재 → Identity | `AdminUserService`가 Admin 소유 `user_sanctions` 저장과 `users.status` 변경을 한 DB transaction에서 처리 | Identity 계정 정지는 멱등 command/이벤트로 전달. 두 DB의 원자적 갱신을 전제하지 않음 |
 | 관리자 대시보드·화풍 관리 | 관리자 SQL이 `users`·`artworks`·`votes`·`artwork_ratings`·`ai_analysis_jobs`·`studio_generate_jobs`를 함께 조회하고 `TagRepository`를 직접 갱신 | 읽기는 서비스별 집계/읽기 모델로, 화풍 활성화 쓰기는 Artwork 소유 API로 분리. 관리자 API 실행 위치와 Gateway route를 먼저 결정 |
 | Security | Cookie/JWT 검증과 CORS/CSRF가 `app` 한 곳에 있음 | Gateway 정책 + 각 서비스의 동일한 JWT/CSRF 검증 |
 
@@ -72,9 +72,9 @@
 - 위 토큰 내역·제재·관리자 결합은 새 `dev` 변경으로 드러났다. Blockchain Service 자체의 코드·빌드 설정 변경은 없고 현재 `app`과 `blockchain-service`의 Java 컴파일은 통과했지만, 독립 DB에서의 동작을 검증한 것은 아니다.
 - dev 병합 당시 `JdbcMyWalletQuery`의 `MENTORING_EARN`은 `ANSWERED`만으로 수입을 표시했다. 원격 멘토링 지급은 답변 후 비동기 확정되므로 지급 해시가 기록된 건만 수입으로 표시하도록 후속 수정했다. 예치·반환 내역도 제출 상태와 체인 확정 상태를 구분해야 한다.
 - 후속 구현에서 원격 Blockchain 모드의 가입 보상 상태와 투표·게임 보상 해시는 Blockchain Service 내부 조회로 전환하고, 멘토링 수입은 지급 해시가 있을 때만 표시한다. 로컬 모드의 기존 SQL은 전환기 호환을 위해 유지한다. 이는 Blockchain 표 직접 조회 한 곳을 끊은 것이며, 토큰 내역의 Evaluation·Studio·Mentoring 테이블 UNION까지 분리한 것은 아니다.
-- Evaluation의 보상 차단 조회도 전환기 내부 API로 분리한다. 기본 설정에서는 기존 JDBC 조회를 유지하고, `SANCTION_INTERNAL_ENABLED=true`인 제공자 인스턴스에서 `GET /internal/v1/users/{userId}/reward-eligibility`를 활성화한다. `SANCTION_REMOTE_ENABLED=true`인 호출자 인스턴스는 `IDENTITY_SERVICE_BASE_URL`로 이 API를 조회한다. 두 인스턴스는 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정해야 한다. 응답의 `data.rewardBlocked`는 필수 boolean이며, 연결·응답 오류나 필드 누락은 보상 가능으로 간주하지 않고 503으로 처리한다. 연결/읽기 timeout 기본값은 각각 2초/3초다.
-- `user_sanctions`의 최종 소유 서비스와 관리자 API의 실행 위치는 아직 결정하지 않았다. 기존 `app` 테이블과 Controller를 그대로 어느 서비스에 복사할지 임의로 정하지 않는다.
-- 위 제재 API는 현재 `app`의 `user_sanctions`를 읽는 과도기 계약이다. `AdminUserService`의 제재 기록·계정 정지 단일 DB 트랜잭션, `users` FK, 독립 서비스의 제재 데이터 소유권은 아직 분리하지 않았다. 최종 소유 서비스가 정해지면 API 제공자를 그 서비스로 옮기고 URL 설정을 갱신해야 한다. 조회 장애 시 보상 요청은 제출하지 않지만, 완료된 투표 세션의 자동 재시도·사후 정산은 별도 설계가 필요하다.
+- Evaluation의 보상 차단 조회도 전환기 내부 API로 분리한다. 제재 기록은 Admin 소유이며 Identity Service로 옮기지 않는다. 기본 설정에서는 기존 JDBC 조회를 유지하고, `SANCTION_INTERNAL_ENABLED=true`인 기존 app에서 `GET /internal/v1/users/{userId}/reward-eligibility`를 활성화한다. `SANCTION_REMOTE_ENABLED=true`인 호출자 인스턴스는 명시적으로 설정한 `ADMIN_SERVICE_BASE_URL`로 이 API를 조회한다. 아직 Admin Service가 없으므로 이 URL은 제재 수신부가 실행 중인 app의 내부 주소여야 한다. 두 인스턴스는 같은 `AICC_SERVICE_INTERNAL_KEY`를 설정해야 한다. 응답의 `data.rewardBlocked`는 필수 boolean이며, 연결·응답 오류나 필드 누락은 보상 가능으로 간주하지 않고 503으로 처리한다. 연결/읽기 timeout 기본값은 각각 2초/3초다.
+- `user_sanctions`의 논리적 소유자는 Admin이다. 다만 별도 Admin Service의 생성 여부와 관리자 API의 최종 실행 위치는 아직 결정하지 않았다. 이 테이블과 Controller를 Identity Service로 복사하지 않는다.
+- 위 제재 API는 현재 `app`의 `user_sanctions`를 읽는 과도기 계약이다. `AdminUserService`의 제재 기록·계정 정지 단일 DB 트랜잭션과 `users` FK는 아직 분리하지 않았다. Admin 실행 위치가 정해지면 API 제공자를 옮기고 URL 설정을 갱신해야 한다. 조회 장애 시 보상 요청은 제출하지 않지만, 완료된 투표 세션의 자동 재시도·사후 정산은 별도 설계가 필요하다.
 - Identity 토큰 내역의 Evaluation 테이블 조회를 끊기 위한 제공자 계약을 `app`에 추가했다. `EVALUATION_WALLET_ENTRIES_INTERNAL_ENABLED=true`에서만 `GET /internal/v1/users/{userId}/evaluation-wallet-entries`가 열리며 `X-Internal-Api-Key`로 인증한다. `reason`은 생략하거나 `VOTE_SESSION`·`GAME`, `page`는 1 이상, `size`는 1~100이다. 응답 `data`는 `entries[{id,reason,amount,at,requestId}]`, 필터와 무관한 `earned`, 필터에 맞는 `total`, `page`, `size`로 구성한다. 투표액은 완료 쌍 수 × 2, 게임액은 기록된 `earned_tokens`를 사용하며, 둘 다 보상 청구 ID가 있는 행만 포함한다. 이 API는 체인 확정이나 해시를 판단하지 않는다. **현재 `JdbcMyWalletQuery`는 아직 이 API를 사용하지 않으므로 독립 DB에서 토큰 내역이 동작한다는 뜻이 아니다.** 다음 전환 단위에서 Identity가 여러 제공자의 페이지를 시간순으로 병합하고 전체 합계·필터·중복 없는 페이지 경계를 보존해야 한다.
 
 ## 4. 목표 서비스 경계
@@ -296,7 +296,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 | Blockchain | `blockchain` | 온체인 요청·시도 |
 | Studio | `studio` | 생성 모델·Job |
 
-`user_sanctions`는 현재 `app`의 V25 migration에 있고 `users`를 FK로 참조한다. DB 분리 전 소유 서비스와 이관 방식을 결정하며, 서비스 간 FK는 제거한다. 관리자 대시보드용 숫자는 각 서비스의 소유 데이터에서 산출한다.
+`user_sanctions`는 Admin 소유 데이터지만 현재 `app`의 V25 migration에 있고 `users`를 FK로 참조한다. DB 분리 전에 Admin 실행 위치와 이관 방식을 결정하고 서비스 간 FK를 제거한다. 관리자 대시보드용 숫자는 각 서비스의 소유 데이터에서 산출한다.
 
 - 서비스 간 FK를 만들지 않는다. 외부 aggregate ID만 값으로 저장한다.
 - 다른 서비스의 표시용 데이터는 read model에 복제하고 원본 서비스 이벤트로 갱신한다.
@@ -398,7 +398,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - OAuth, Cookie/JWT, refresh Redis와 사용자 API를 이동한다.
 - 비대칭 JWT 검증 또는 JWK 배포를 적용한다.
 - 사용자 공개 프로필·지갑 연결 이벤트를 발행한다.
-- 토큰 내역의 교차 DB UNION을 소유 서비스별 계약과 읽기 모델로 전환한다. 제재 기록의 소유권, 계정 정지 command, 관리자 API 위치를 확정한다.
+- 토큰 내역의 교차 DB UNION을 소유 서비스별 계약과 읽기 모델로 전환한다. Admin의 제재 기록에서 Identity 계정 상태를 변경하는 command와 관리자 API 위치를 확정한다.
 - 지갑 연결 후 가입 보상은 `identity.wallet-linked.v1` 소비 또는 명시적 command로 전환한다.
 
 완료 조건: 다른 서비스가 Identity Repository를 import하거나 `users`를 JOIN하지 않는다.

@@ -1,4 +1,4 @@
-package com.ssafy.aicc.identity.remote;
+package com.ssafy.aicc.admin.remote;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,12 +19,12 @@ import com.ssafy.aicc.common.trace.TraceIdContext;
 
 @Component
 @ConditionalOnProperty(prefix = "aicc.sanction.remote", name = "enabled", havingValue = "true")
-public class IdentitySanctionClient {
+public class AdminSanctionClient {
 	private static final ParameterizedTypeReference<ApiResponse<EligibilityResponse>> RESPONSE_TYPE =
 			new ParameterizedTypeReference<>() {};
 	private final RestClient client;
 
-	IdentitySanctionClient(
+	AdminSanctionClient(
 			@Value("${aicc.sanction.remote.base-url}") URI baseUrl,
 			@Value("${aicc.sanction.remote.internal-key:}") String key,
 			@Value("${aicc.sanction.remote.connect-timeout:2s}") Duration connectTimeout,
@@ -35,7 +35,7 @@ public class IdentitySanctionClient {
 				|| key == null || key.isBlank()
 				|| connectTimeout == null || connectTimeout.isNegative() || connectTimeout.isZero()
 				|| readTimeout == null || readTimeout.isNegative() || readTimeout.isZero()) {
-			throw new IllegalStateException("Identity sanction lookup configuration is invalid");
+			throw new IllegalStateException("Admin sanction lookup configuration is invalid");
 		}
 		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(connectTimeout).build());
