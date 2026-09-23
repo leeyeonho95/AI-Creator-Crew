@@ -1272,8 +1272,11 @@ export const AdminStyleStatSchema = z.object({
   works: z.number(),
   matches: z.number(),
   avgRating: z.number(),
-  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다** */
-  accuracy: z.number(),
+  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다**
+   *
+   *  **null 은 「분석 결과가 없다」는 뜻이다.** 0 으로 내려받으면 화면이 0.85 미만을
+   *  빨갛게 칠해서, 아직 한 장도 분석하지 않은 화풍이 망가진 것처럼 보인다 */
+  accuracy: z.number().nullable(),
   appeals: z.number(),
   isActive: z.boolean(),
 })
