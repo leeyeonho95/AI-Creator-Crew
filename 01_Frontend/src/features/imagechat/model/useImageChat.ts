@@ -34,6 +34,12 @@ export interface Turn {
   prompt: string | null
   status: 'composing' | 'drawing' | 'done' | 'failed'
   image?: { workId: string; url: string }
+  /** 이 턴을 그리는 데 걸린 시간(ms)과 쓰인 시드. **로컬 확인 경로에서만 찬다.**
+   *
+   *  모델을 견줄 때 그림만 봐서는 「느리지만 낫다」인지 「빠르고 낫다」인지 못
+   *  가른다. 배포에서는 `undefined` 라 화면에 아무것도 안 뜬다
+   *  (`studio/model/useGenerate.ts` 의 `elapsedMs`) */
+  meter?: { ms: number; seed?: number }
   error?: string
   /** 되돌리기로 **접힌** 턴. 대화에서 빠지지만 지워지지는 않는다.
    *
@@ -86,7 +92,13 @@ export type ChatSettings = Omit<GenerateInput, 'prompt' | 'seed'>
 
 export function useImageChat(gen: GenerateState, settings: ChatSettings | null): ImageChat {
   const [turns, setTurns] = useState<Turn[]>([])
-  const [mode, setMode] = useState<Mode>('continue')
+  /* **기본은 「새로 그리기」다.**
+   *
+   * 「이어서 고치기」로 두면 첫 그림의 프롬프트가 그 대화 내내 따라다닌다.
+   * 처음 들어온 사람은 그걸 모르고 다음 주제를 적는데, 앞 그림의 문장이 녹아
+   * 있어서 엉뚱한 것이 섞여 나온다. 이어갈 생각이 있는 사람은 칩을 누르면 된다 —
+   * 모르고 당하는 쪽보다 알고 켜는 쪽이 낫다. */
+  const [mode, setMode] = useState<Mode>('fresh')
 
   /** 지금 그리는 중인 턴. 결과가 나오면 여기에 꽂는다.
    *
@@ -111,8 +123,16 @@ export function useImageChat(gen: GenerateState, settings: ChatSettings | null):
     taken.current = r
     setDrawingId(null)
     if (seed.current === undefined && typeof r.seed === 'number') seed.current = r.seed
-    patch(drawingId, { status: 'done', image: { workId: r.workId, url: r.mediumUrl } })
-  }, [gen.result, drawingId, patch])
+    patch(drawingId, {
+      status: 'done',
+      image: { workId: r.workId, url: r.mediumUrl },
+      ...(gen.elapsedMs == null
+        ? {}
+        : {
+            meter: { ms: gen.elapsedMs, ...(typeof r.seed === 'number' ? { seed: r.seed } : {}) },
+          }),
+    })
+  }, [gen.result, gen.elapsedMs, drawingId, patch])
 
   /* 실패도 그 턴에만 남긴다. **대화를 비우지 않는다** — 앞에서 쌓은 맥락이
      사라지면 처음부터 다시 적어야 한다 */

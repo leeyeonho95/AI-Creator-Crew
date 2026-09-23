@@ -117,9 +117,11 @@ export function ChatStage({ chat, blockedReason, onPublish }: ChatStageProps) {
         </div>
 
         <p className="mt-2 text-xs text-mute">
+          {/* **안내는 기본값 쪽에 붙인다.** 기본이 「새로 그리기」라서, 모르는 채로
+              있게 되는 것은 「이어서 고치기」가 있다는 사실이다 */}
           {chat.mode === 'continue'
-            ? '앞 그림을 이어서 고칩니다. 전혀 다른 그림을 원하면 「새로 그리기」를 누르세요'
-            : '앞 그림을 보지 않고 새로 그립니다'}
+            ? '앞 그림을 이어서 고칩니다'
+            : '앞 그림을 보지 않고 새로 그립니다. 방금 그림을 고치려면 「이어서 고치기」를 누르세요'}
         </p>
       </div>
     </div>
@@ -223,6 +225,19 @@ function TurnCard({
               className="block aspect-square w-full object-cover"
             />
           </div>
+
+          {/* 모델을 견주는 동안만 뜬다. 그림만 봐서는 「느리지만 낫다」인지
+              「빠르고 낫다」인지 못 가른다 (`useImageChat` 의 `meter`).
+              ⚠️ **`import.meta.env.DEV` 로 감싼다.** `meter` 조건만 두면 값이 안 차서
+                 화면에는 안 뜨지만 **그리는 코드와 「시드」 문자열이 배포 번들에 남는다.**
+                 빌드에서 `false` 로 치환돼야 통째로 빠진다 */}
+          {import.meta.env.DEV && turn.meter && (
+            <p className="mt-1.5 font-mono text-[0.6875rem] tabular-nums text-mute">
+              {(turn.meter.ms / 1000).toFixed(1)}초
+              {turn.meter.seed != null && turn.meter.seed >= 0 && ` · 시드 ${turn.meter.seed}`}
+            </p>
+          )}
+
           <div className="mt-2 flex flex-wrap gap-3.5">
             <button
               type="button"

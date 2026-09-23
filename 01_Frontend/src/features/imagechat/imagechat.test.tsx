@@ -114,11 +114,25 @@ describe('대화형 AI 스튜디오', () => {
     expect(sent[0]!.prompt).toBe('EN(노을 지는 골목)')
   })
 
+  it('starts on 새로 그리기 so nothing is carried by accident', async () => {
+    /* **기본이 「이어서 고치기」면 안 된다.** 처음 들어온 사람은 앞 그림의
+       프롬프트가 따라붙는 줄 모르고 다음 주제를 적는다. 이어갈 사람은 누르면 된다 */
+    const user = setup()
+    await say(user, '고양이')
+    await screen.findByAltText('고양이', {}, TIMEOUT)
+
+    await say(user, '강아지')
+    await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
+    expect(composed[1]!.prev).toBe('')
+    expect(sent[1]!.seed).toBeUndefined()
+  })
+
   it('carries the previous prompt into the next instruction', async () => {
     const user = setup()
     await say(user, '노을 지는 골목')
     await screen.findByAltText('노을 지는 골목', {}, TIMEOUT)
 
+    await user.click(screen.getByRole('button', { name: '이어서 고치기' }))
     await say(user, '좀 더 밝게')
     await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
 
@@ -132,6 +146,7 @@ describe('대화형 AI 스튜디오', () => {
     await say(user, '고양이')
     await screen.findByAltText('고양이', {}, TIMEOUT)
 
+    await user.click(screen.getByRole('button', { name: '이어서 고치기' }))
     await say(user, '좀 더 밝게')
     await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
 
