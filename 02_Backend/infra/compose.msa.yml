@@ -10,15 +10,15 @@ services:
       - ./nginx/proxy-common.inc:/etc/nginx/conf.d/proxy-common.inc:ro
     depends_on:
       identity-service:
-        condition: service_healthy
+        condition: service_started
       artwork-service:
-        condition: service_healthy
+        condition: service_started
       evaluation-service:
-        condition: service_healthy
+        condition: service_started
       blockchain-service:
-        condition: service_healthy
+        condition: service_started
       studio-service:
-        condition: service_healthy
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
       interval: 10s
@@ -36,7 +36,7 @@ services:
         SERVICE_NAME: identity-service
         SERVICE_PORT: 8081
     ports:
-      - "${IDENTITY_HOST_PORT:-8081}:8081"
+      - "127.0.0.1:${IDENTITY_HOST_PORT:-8081}:8081"
     restart: unless-stopped
 
   artwork-service:
@@ -48,7 +48,7 @@ services:
         SERVICE_NAME: artwork-service
         SERVICE_PORT: 8082
     ports:
-      - "${ARTWORK_HOST_PORT:-8082}:8082"
+      - "127.0.0.1:${ARTWORK_HOST_PORT:-8082}:8082"
     restart: unless-stopped
 
   evaluation-service:
@@ -60,7 +60,23 @@ services:
         SERVICE_NAME: evaluation-service
         SERVICE_PORT: 8083
     ports:
-      - "${EVALUATION_HOST_PORT:-8083}:8083"
+      - "127.0.0.1:${EVALUATION_HOST_PORT:-8083}:8083"
+    restart: unless-stopped
+
+  blockchain-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${BLOCKCHAIN_DB_NAME:-blockchain}
+      POSTGRES_USER: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      POSTGRES_PASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+    volumes:
+      - blockchain-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
 
   blockchain-service:
@@ -71,8 +87,25 @@ services:
       args:
         SERVICE_NAME: blockchain-service
         SERVICE_PORT: 8084
+    environment:
+      BLOCKCHAIN_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
+      BLOCKCHAIN_DB_USERNAME: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      BLOCKCHAIN_DB_PASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+      BLOCKCHAIN_ENABLED: "true"
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS:?Set CONTRACT_TOKEN_ADDRESS in infra/.env}
+      CHAIN_LISTENER_BASE_URL: ${CHAIN_LISTENER_BASE_URL:?Set CHAIN_LISTENER_BASE_URL in infra/.env}
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY in infra/.env}
+      CHAIN_RPC_URL: ${CHAIN_RPC_URL:?Set CHAIN_RPC_URL in infra/.env}
+      CHAIN_RECEIPT_POLL_ENABLED: ${CHAIN_RECEIPT_POLL_ENABLED:-false}
+      WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-false}
+      CONTRACT_WORK_ADDRESS: ${CONTRACT_WORK_ADDRESS:-}
+      CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
+    depends_on:
+      blockchain-postgres:
+        condition: service_healthy
     ports:
-      - "${BLOCKCHAIN_HOST_PORT:-8084}:8084"
+      - "127.0.0.1:${BLOCKCHAIN_HOST_PORT:-8084}:8084"
     restart: unless-stopped
 
   studio-service:
@@ -84,5 +117,8 @@ services:
         SERVICE_NAME: studio-service
         SERVICE_PORT: 8085
     ports:
-      - "${STUDIO_HOST_PORT:-8085}:8085"
+      - "127.0.0.1:${STUDIO_HOST_PORT:-8085}:8085"
     restart: unless-stopped
+
+volumes:
+  blockchain-postgres-data:
