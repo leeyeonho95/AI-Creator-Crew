@@ -45,7 +45,7 @@ public class StudioSubmitController {
 		// 본문 없이 눌러도 출품은 된다. **숨김을 푸는 것이 본질**이고 나머지는 부속이다.
 		return ApiResponse.of(service.submit(principal.userId(), workId,
 				request == null
-						? new StudioSubmitRequest(null, null, null, null, null, null, null)
+						? new StudioSubmitRequest(null, null, null, null, null, null, null, null)
 						: request));
 	}
 }

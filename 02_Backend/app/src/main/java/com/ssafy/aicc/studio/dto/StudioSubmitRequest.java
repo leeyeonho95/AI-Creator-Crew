@@ -17,6 +17,19 @@ import jakarta.validation.constraints.Size;
  * <b>출품의 본질은 숨김을 푸는 것</b>이고 나머지는 부속이다.
  */
 public record StudioSubmitRequest(
+		/*
+		 * 올리는 사람이 붙인 이름.
+		 *
+		 * **전에는 이 칸이 없었다.** 그래서 스튜디오로 만든 작품의 제목이 생성 프롬프트
+		 * 그대로였다 — 갤러리 카드에 "A photograph of a duck on a lake." 가 걸렸다.
+		 * 파일로 올리는 길(`POST /api/works`)은 처음부터 제목을 받고 있었다.
+		 *
+		 * 상한은 파일 경로와 **같은 150자**다. 화면은 15자로 끊지만 서버 한도를 화면에
+		 * 맞추지 않는다 — 옛 데이터가 이미 길다.
+		 */
+		@Schema(description = "작품 제목. 안 보내면 생성 때 값을 그대로 둔다", nullable = true)
+		@Size(max = 150) String title,
+
 		@Schema(description = "AI 가 정한 대표 화풍 id. 사용자는 못 고른다", example = "2")
 		String styleId,
 
