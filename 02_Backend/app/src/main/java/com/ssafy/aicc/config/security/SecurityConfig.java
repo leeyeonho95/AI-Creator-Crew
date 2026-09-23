@@ -113,6 +113,11 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/internal/v1/identity-events").permitAll()
 						// Artwork 내부 API(요약·생성물 등록, MSA 3a). 컨트롤러가 키를 본다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/artworks/*/summary").permitAll()
+						// artwork-service 가 읽어 가는 Evaluation 값·열람권(MSA 3b). 컨트롤러가 키를 본다
+						.requestMatchers(HttpMethod.GET, "/internal/v1/evaluation/artworks/*/rating",
+								"/internal/v1/evaluation/artworks/rank-eligible",
+								"/internal/v1/evaluation/creators/*/submitted-artworks",
+								"/internal/v1/prompt-unlocks/*/buyers/*").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artworks/summaries:batch-get",
 								"/internal/v1/artworks/generated").permitAll()
 						.requestMatchers("/internal/**").denyAll()
