@@ -10,6 +10,11 @@ public record ArtworkDetailRow(
 		Long creatorId,
 		String creatorNickname,
 		boolean creatorMentor,
+		/**
+		 * 창작자 사진의 <b>오브젝트 키</b>다. 주소가 아니다 — 비공개 버킷이라 주소에는
+		 * 서명이 붙고 서명은 만료된다. 푸는 일은 {@code ArtworkCatalogService} 가 한다.
+		 */
+		String creatorProfileImageKey,
 		String imageObjectKey,
 		int width,
 		int height,

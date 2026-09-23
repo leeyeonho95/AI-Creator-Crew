@@ -48,6 +48,7 @@ public interface ReviewQueueQuery {
 			int height,
 			long creatorId,
 			String creatorNickname,
+			String creatorHandle,
 			Long styleId,
 			String origin,
 			BigDecimal sexual,

@@ -23,6 +23,9 @@ class JdbcReviewQueueQuery implements ReviewQueueQuery {
 			       artwork.image_height,
 			       artwork.creator_id,
 			       creator.nickname,
+			       -- V17 이 백필했지만 null 인 행이 남아 있어도 화면이 비지 않게 한다.
+			       -- 규칙의 정본은 User.defaultHandle 이다 - 바꾸려면 양쪽을 같이 본다.
+			       COALESCE(creator.handle, 'u' || creator.id) AS creator_handle,
 			       COALESCE(primary_style.tag_id, artwork.declared_style_tag_id) AS style_id,
 			       artwork.origin,
 			       (latest_job.response_payload -> 'moderation' -> 'scores' ->> 'sexual')::numeric
@@ -79,6 +82,7 @@ class JdbcReviewQueueQuery implements ReviewQueueQuery {
 			rs.getInt("image_height"),
 			rs.getLong("creator_id"),
 			rs.getString("nickname"),
+			rs.getString("creator_handle"),
 			rs.getObject("style_id") == null ? null : rs.getLong("style_id"),
 			rs.getString("origin"),
 			rs.getBigDecimal("score_sexual"),

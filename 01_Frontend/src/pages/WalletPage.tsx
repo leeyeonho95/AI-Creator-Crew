@@ -79,7 +79,7 @@ export default function WalletPage() {
 
   return (
     <Shell>
-      <PageMast title="토큰 내역" lead="받은 것과 쓴 것이 전부 체인에 남습니다. 지울 수 없습니다" />
+      <PageMast title="토큰 내역" lead="주고받은 것이 전부 체인에 남습니다. 지울 수 없습니다" />
 
       <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-b border-line py-6">
         <div>
@@ -87,18 +87,24 @@ export default function WalletPage() {
           <p className="font-mono text-2xl tabular-nums text-ink">
             {/* 단위도 숫자와 같은 크기다. 작게 달면 숫자에 딸린 첨자처럼 보여
                 「0 T」가 한 덩어리로 안 읽혔다. 구분은 색으로 충분하다 */}
-            {/* **모를 때는 0 이라고 하지 않는다.** 지갑을 안 붙이면 서버가 null 을 준다 —
-                그때 0 을 찍으면 바로 옆 「받은 것 +1,574」와 부딪혀 토큰이 사라진 것으로 읽힌다 */}
+            {/* **모를 때는 0 이라고 하지 않는다.** 지갑을 안 붙이면 서버가 null 을 준다 */}
             {w.balance === null ? NO_VALUE : w.balance.toLocaleString()}{' '}
             <span className="text-ink-2">T</span>
           </p>
         </div>
-        <p className="font-mono text-xs tabular-nums text-ok">
-          받은 것 +{w.earned.toLocaleString()}
-        </p>
-        <p className="font-mono text-xs tabular-nums text-accent">
-          쓴 것 −{w.spent.toLocaleString()}
-        </p>
+
+        {/* **「받은 것 / 쓴 것」을 뺐다** (2026-09-23).
+         *
+         * 잔액과 **서로 다른 것을 세고 있었다.** 잔액은 체인 실측인데, 받은 것은
+         * 청구가 **발급된** 투표·게임의 합이다(`JdbcMyWalletQuery`: `reward_claim_id
+         * IS NOT NULL`). 지급이 실패해도 더해진다 — 쿼리 주석이 그렇게 적어 뒀다.
+         *
+         * 그래서 「받은 것 +170 · 쓴 것 −0」인데 잔액이 131 로 뜨는 일이 실제로
+         * 있었다. 나란히 놓인 세 숫자가 서로 안 맞으면 어느 것도 못 믿는다.
+         *
+         * 아래 목록은 그대로 둔다 — 「무엇을 언제 얼마」는 한 건씩 보는 것이라
+         * 합계처럼 어긋나 보이지 않는다. 합계를 되살리려면 BE 가 **확정된 것만**
+         * 세도록 먼저 고쳐야 한다. `w.earned`·`w.spent` 는 서버가 계속 준다 */}
       </div>
 
       {/* 지갑 상태는 잔액 바로 아래다. 「왜 안 되는지」를 여기서 먼저 만난다 */}

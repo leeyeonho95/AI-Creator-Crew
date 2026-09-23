@@ -693,6 +693,9 @@ export const handlers = [
       if (body.prompt) found.prompt = body.prompt
       if (body.model) found.modelName = body.model
     }
+    /* **제목은 여기 안 남긴다.** 보관함 계약(`StudioCreationSchema`)에 제목이 없다 —
+       그 목록은 프롬프트를 이름 대신 쓴다. 서버는 받아서 `artworks.title` 에 넣고,
+       그 값은 작품 상세·갤러리에서 보인다 */
     await delay(400)
     return HttpResponse.json({ workId: String(params['id']), submitted: true })
   }),
@@ -996,6 +999,7 @@ export const handlers = [
         const kept = tab === 'archive'
         return {
           workId: w.workId,
+          title: d.title,
           thumbUrl: w.thumbUrl,
           width: w.width,
           height: w.height,

@@ -95,8 +95,8 @@ public class StudioSubmitService {
 		}
 
 		Long styleTagId = styleTagId(request.styleId());
-		artwork.submitGenerated(styleTagId, blankToNull(request.description()),
-				OffsetDateTime.now(clock));
+		artwork.submitGenerated(blankToNull(request.title()), styleTagId,
+				blankToNull(request.description()), OffsetDateTime.now(clock));
 		applyHashtags(artwork, request.tags());
 		applyPromptDisclosure(artwork, request);
 

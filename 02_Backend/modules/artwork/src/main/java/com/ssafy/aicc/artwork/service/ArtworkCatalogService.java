@@ -69,13 +69,28 @@ public class ArtworkCatalogService {
 		}
 	}
 
+	/**
+	 * 창작자 사진의 화면용 주소. 안 올렸으면 null 이고, 그건 정상이다 — 화면이 닉네임
+	 * 첫 글자로 떨어진다.
+	 *
+	 * <p>프로필 사진도 작품과 <b>같은 비공개 버킷</b>이라 같은 해결기로 푼다
+	 * ({@code ProfileImageService} · {@code JdbcArtworkCreatorLookup} 과 같은 판단).
+	 */
+	private String creatorProfileImage(String objectKey) {
+		return objectKey == null || objectKey.isBlank() ? null : artworkImageUrlResolver.resolve(objectKey);
+	}
+
 	public WorkDetailResponse getWork(long artworkId, Long viewerId) {
 		/* 숨긴 작품은 창작자에게만 보인다. 남에게는 없는 것과 같아야 하므로 403 이 아니라
 		   404 다 — 「숨겨둔 작품이 있다」는 사실 자체를 흘리지 않는다 */
 		var row = artworkDetailRepository.findViewableById(artworkId, viewerId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		/* **사진 칸에 null 을 박아 두고 있었다.** 프로필에서 사진을 바꿔도 작품 상세의
+		   동그라미는 늘 비어 있어서, 사용자에게는 「바꾼 사진이 반영 안 된다」로 보였다.
+		   창작자 랭킹(`JdbcArtworkCreatorLookup`)은 진작 같은 열을 읽고 있다. */
 		var creator = new WorkDetailResponse.CreatorResponse(
-				String.valueOf(row.creatorId()), row.creatorNickname(), null, row.creatorMentor());
+				String.valueOf(row.creatorId()), row.creatorNickname(),
+				creatorProfileImage(row.creatorProfileImageKey()), row.creatorMentor());
 		boolean mine = viewerId != null && viewerId.equals(row.creatorId());
 		/* **주인은 공개 범위와 무관하게 자기 프롬프트를 본다.**
 		   공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다. 전에는

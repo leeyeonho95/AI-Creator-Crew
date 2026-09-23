@@ -352,10 +352,15 @@ describe('SC-14 분류 확인', () => {
   })
 
   it('경계면 사람이 본다고 알려주되 올리는 건 막지 않는다', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1007' })
     expect(
       await screen.findByText('사람이 한 번 더 봅니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
+
+    /* 제목은 두 경로 모두 필수다. **경계 판정이 막는 것과 제목이 비어서 잠기는 것은
+       다른 일**이라, 제목을 채운 뒤에 버튼이 열리는지 본다 */
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
     expect(screen.getByRole('button', { name: '출품하기' })).toBeEnabled()
   })
 
@@ -418,6 +423,62 @@ describe('SC-14 분류 확인', () => {
       'a sleeping cat',
     )
     expect(screen.getByLabelText('모델')).toHaveValue('sdxl-base')
+  })
+
+  /* **분석이 끝나기 전에 등록 화면에 온 경우.**
+   *
+   * 생성된 작품은 `ANALYSIS_PENDING` 으로 만들어지고 분석이 끝나야 `ACTIVE` 가 된다.
+   * 그 사이 `GET /api/works/{id}` 는 **404** 다. 그런데 화면은 그림이 나오자마자
+   * 「올리기」를 눌러 여기로 온다 — 2026-09-23 실측으로 그 틈이 26초였다.
+   *
+   * 전에는 그동안 그림 자리가 비고 모델·프롬프트도 빈 채로 떴다. 보관함 줄에 같은
+   * 값이 다 있으므로 그걸로 그린다. */
+  it('분석이 안 끝나 상세가 404 여도 그림과 프롬프트가 나온다', async () => {
+    server.use(
+      http.get(`${API_BASE}/works/2001`, () =>
+        HttpResponse.json({ code: 'RESOURCE_NOT_FOUND', message: '' }, { status: 404 }),
+      ),
+      http.get(`${API_BASE}/studio/creations`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              workId: '2001',
+              mediumUrl: 'https://example.test/pending.png',
+              width: 1024,
+              height: 1024,
+              prompt: 'a duck on a lake',
+              modelName: 'sdxl-lightning-4',
+              createdAt: new Date().toISOString(),
+              submitted: false,
+            },
+          ],
+        }),
+      ),
+      http.get(`${API_BASE}/studio/works/2001/classification`, () =>
+        HttpResponse.json({
+          data: {
+            // 분석 전이라 대표 화풍을 아직 모른다. 그래도 화면은 떠야 한다
+            primary: null,
+            candidates: [],
+            secondary: [],
+            tags: [],
+            safety: { verdict: 'pass', reason: null },
+            styleChangeLeft: 1,
+          },
+        }),
+      ),
+    )
+
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=2001' })
+
+    expect(await screen.findByLabelText('프롬프트', {}, { timeout: 4000 })).toHaveValue(
+      'a duck on a lake',
+    )
+    expect(screen.getByLabelText('모델')).toHaveValue('sdxl-lightning-4')
+    const shown = screen.getAllByRole('img', { hidden: true })
+    expect(shown.some((el) => el.getAttribute('src') === 'https://example.test/pending.png')).toBe(
+      true,
+    )
   })
 
   it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
@@ -689,6 +750,16 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
 
   /* **적은 것이 실제로 나가야 한다.** 전에는 workId 만 보내서 스타일도
      태그도 설명도 버려지고 있었다 — 화면만 있고 배선이 없었다 */
+  /** 제목이 비어 있으면 잠근다. 무엇이 비었는지도 말한다 */
+  it('스튜디오에서 올려도 제목이 없으면 출품할 수 없다', async () => {
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    expect(screen.getByLabelText('제목')).toHaveValue('')
+    expect(screen.getByRole('button', { name: '출품하기' })).toBeDisabled()
+    expect(screen.getByText(/제목을\(를\) 채우면 올릴 수 있습니다/)).toBeInTheDocument()
+  })
+
   it('출품하면 적은 것을 같이 보내고, 내 작품으로 보낸다', async () => {
     const user = userEvent.setup()
     let sent: Record<string, unknown> | null = null
@@ -716,10 +787,14 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     await user.type(promptBox, '젖은 골목')
     await user.clear(modelBox)
     await user.type(modelBox, 'SDXL 1.0')
+    /* **제목도 여기서 받는다.** 전에는 스튜디오 경로에만 이 칸이 없어서 작품 제목이
+       생성 프롬프트 그대로였다 — 갤러리 카드에 영어 프롬프트가 걸렸다 */
+    await user.type(screen.getByLabelText('제목'), '비 온 뒤')
     await user.click(screen.getByRole('button', { name: '출품하기' }))
 
     await waitFor(() => expect(sent).not.toBeNull())
     expect(sent).toMatchObject({
+      title: '비 온 뒤',
       prompt: '젖은 골목',
       model: 'SDXL 1.0',
       promptVisibility: 'public',

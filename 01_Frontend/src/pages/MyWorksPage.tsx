@@ -243,7 +243,24 @@ function Row({
 
   return (
     <li>
-      <div className="flex items-center gap-3 px-4 py-3">
+      {/* **칸 아무 데나 눌러도 상세로 간다** (2026-09-23 피드백). 전에는 사진만
+          눌렸다 — 순위표는 4위 아래 줄이 진작 이렇게 돼 있었다(`RankGrid`).
+
+          다만 순위표처럼 줄 전체를 `<Link>` 로 감쌀 수는 없다. 이 줄에는
+          「레이팅 추이」·「숨기기」 버튼이 있고, `<a>` 안에 `<button>` 을 넣는 것은
+          HTML 이 금지한다. 그래서 **투명한 링크를 맨 앞에 깔고**, 눌려야 하는
+          것들은 `relative` 만 준다.
+
+          ⚠ **`z-10` 을 주면 안 된다.** 쌓임 맥락이 생겨서, 그 안에 있는 확대
+            미리보기(`z-peek` 40)가 맥락 밖으로 못 나간다 — 지면을 덮어야 할
+            것이 버튼 밑에 깔려서 **그림이 비쳐 보였다**(2026-09-23). 위치만
+            잡아두면 형제들끼리는 DOM 순서대로 쌓이므로 그걸로 충분하다 */}
+      <div className="relative flex items-center gap-3 px-4 py-3">
+        <Link
+          to={to.work(work.workId)}
+          aria-label={`${work.title} 자세히 보기`}
+          className="absolute inset-0"
+        />
         {/* 올리면 **화면 가운데에 크게** 뜬다.
           목록을 훑다가 눈에 걸린 한 점을 그 자리에서 본다 — 상세로 들어갔다
           뒤로 나오는 왕복이 없다.
@@ -268,8 +285,20 @@ function Row({
 
           {/* 미리보기. 지면을 눌러 어둡게 하고 그 위에 한 점만 남긴다.
             마우스를 막으면 안 된다 — 덮인 채로 클릭이 안 먹으면 상세로
-            못 들어간다(`pointer-events-none`) */}
-          <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] hidden items-center justify-center bg-bg/85 p-8 group-hover:flex group-focus-visible:flex">
+            못 들어간다(`pointer-events-none`)
+
+            ── 왜 바로 안 켜는가 (2026-09-23 피드백) ──────────────────
+
+            `hidden → flex` 로 두면 **지나가기만 해도 켜진다.** 목록을 죽 훑을 때
+            줄마다 지면 전체가 어두워졌다 밝아졌다 해서 화면이 점멸한다.
+            순위표(`RankGrid`)를 같은 이유로 먼저 고쳤고, 여기도 같은 값으로 맞춘다.
+
+            **켜는 데만 뜸을 들인다.** 180ms 머물러야 열리니 스쳐 지나가는 동안은
+            아무것도 안 열린다. 끄는 건 120ms 로 짧게 — 떠날 때까지 굼뜨면 답답하다.
+
+            `hidden` 대신 `opacity` 를 쓴다. `display` 는 사이값이 없어서 아무리
+            delay 를 줘도 결국 탁 켜진다. */}
+          <span className="pointer-events-none fixed inset-0 z-[var(--z-peek)] flex items-center justify-center bg-bg/85 p-8 opacity-0 transition-opacity delay-0 duration-120 group-hover:opacity-100 group-hover:delay-[180ms] group-hover:duration-200 group-focus-visible:opacity-100 group-focus-visible:delay-0">
             <img
               src={work.thumbUrl}
               alt=""
@@ -280,7 +309,12 @@ function Row({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-ink">{styleName}</span>
+            {/* **제목이 먼저다.** 화풍만 적어 두었더니 「사실적」이 열 줄 이어져서
+                어느 그림인지 목록에서 알 수가 없었다. 칸이 좁으면 `truncate` 가 끊는다 */}
+            <span title={work.title} className="max-w-[18rem] truncate text-sm text-ink">
+              {work.title}
+            </span>
+            <span className="text-xs text-mute">{styleName}</span>
             {badge && (
               <span className={`rounded-sm px-1.5 py-0.5 text-xs ${badge.tone}`}>
                 {badge.label}
@@ -307,7 +341,7 @@ function Row({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="relative flex shrink-0 items-center gap-1">
           {/* 보관함에서 할 수 있는 일은 출품뿐이다. 이미 비공개라 숨길 것도,
             경기가 없으니 볼 성적도 없다 */}
           {kept ? (

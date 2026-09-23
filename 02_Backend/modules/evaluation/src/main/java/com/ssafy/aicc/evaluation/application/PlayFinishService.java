@@ -35,6 +35,7 @@ public class PlayFinishService {
 	private final ArtworkSummaryLookup summaryLookup;
 	private final ArtworkRatingRepository ratingRepository;
 	private final RewardPort rewardPort;
+	private final RewardEligibilityPort rewardEligibility;
 	private final Clock clock;
 
 	public PlayFinishService(
@@ -44,6 +45,7 @@ public class PlayFinishService {
 			ArtworkSummaryLookup summaryLookup,
 			ArtworkRatingRepository ratingRepository,
 			RewardPort rewardPort,
+			RewardEligibilityPort rewardEligibility,
 			Clock clock
 	) {
 		this.guard = guard;
@@ -52,6 +54,7 @@ public class PlayFinishService {
 		this.summaryLookup = summaryLookup;
 		this.ratingRepository = ratingRepository;
 		this.rewardPort = rewardPort;
+		this.rewardEligibility = rewardEligibility;
 		this.clock = clock;
 	}
 
@@ -71,8 +74,12 @@ public class PlayFinishService {
 		FinishedSession session = outcome.session();
 		// 최초 완료는 보상을 요청하고, 반복 완료는 같은 claimId의 저장 상태를 읽는다.
 		// RewardPort의 멱등성과 제출 잠금이 listener 중복 호출을 차단한다.
-		RewardOutcome reward = rewardPort.requestSessionReward(
-				session.rewardClaimId(), session.userId(), session.completedPairs());
+		// 제재는 앞으로를 막는 것이다. 이미 저장된 투표와 레이팅은 그대로 두고 지급만 멈춘다 -
+		// 온체인 청구를 아예 보내지 않으므로 claimId 는 쓰이지 않은 채 남는다.
+		RewardOutcome reward = rewardEligibility.isRewardBlocked(session.userId())
+				? RewardOutcome.sanctioned()
+				: rewardPort.requestSessionReward(
+						session.rewardClaimId(), session.userId(), session.completedPairs());
 		store.complete(sessionId);
 
 		return new PlayFinishResult(

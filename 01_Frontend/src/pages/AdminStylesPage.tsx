@@ -97,7 +97,8 @@ export default function AdminStylesPage() {
 
 function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
   const toggle = useSetStyleActive()
-  const low = row.accuracy < 0.85
+  /* 분석 결과가 없는 화풍은 경고하지 않는다. 모르는 것과 나쁜 것은 다르다 */
+  const low = row.accuracy !== null && row.accuracy < 0.85
 
   return (
     <tr className="border-b border-line-2/60">
@@ -112,7 +113,7 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
       <td
         className={`px-3 py-1.5 text-right font-mono tabular-nums ${low ? 'text-accent' : 'text-ink-2'}`}
       >
-        {Math.round(row.accuracy * 100)}%
+        {row.accuracy === null ? '-' : `${Math.round(row.accuracy * 100)}%`}
       </td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">{row.appeals}</td>
       <td className="px-3 py-1.5 text-right">

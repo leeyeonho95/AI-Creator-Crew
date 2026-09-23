@@ -726,6 +726,9 @@ export type WorkStatus = z.infer<typeof WorkStatusSchema>
 /** GET /api/me/works?tab=submitted|archive — SC-15 */
 export const MyWorkRowSchema = z.object({
   workId: z.string(),
+  /** 작품 제목. **화풍만 보여주고 있었다** — 「사실적」이 열 줄 이어지면 어느 그림인지
+   *  알 수가 없다 (2026-09-23 피드백). 갤러리·순위표는 진작 제목을 쓰고 있었다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -1292,8 +1295,11 @@ export const AdminStyleStatSchema = z.object({
   works: z.number(),
   matches: z.number(),
   avgRating: z.number(),
-  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다** */
-  accuracy: z.number(),
+  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다**
+   *
+   *  **null 은 「분석 결과가 없다」는 뜻이다.** 0 으로 내려받으면 화면이 0.85 미만을
+   *  빨갛게 칠해서, 아직 한 장도 분석하지 않은 화풍이 망가진 것처럼 보인다 */
+  accuracy: z.number().nullable(),
   appeals: z.number(),
   isActive: z.boolean(),
 })

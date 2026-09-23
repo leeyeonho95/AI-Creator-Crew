@@ -11,6 +11,7 @@ import { PromptBlock } from '@/features/gallery/ui/PromptBlock'
 import { TIER_TEXT } from '@/shared/ui/TierBadge'
 import { tierOf } from '@/shared/lib/rating'
 import { usePurchasePrompt } from '@/features/gallery/model/usePurchasePrompt'
+import { Avatar } from '@/features/account/ui/Avatar'
 import NotFoundPage from './NotFoundPage'
 import { NO_VALUE } from '@/shared/lib/glyph'
 
@@ -113,10 +114,14 @@ export default function WorkDetailPage() {
 
           <div className="flex items-center gap-3">
             {/* **아이디와 티어를 안 보여준다.** 서버 계약이 창작자에 `userId`·
-                `nickname`·`isMentor` 셋만 준다 — `handle` 과 `tier` 는 명시적으로
-                빠져 있다. 목에만 있던 값으로 화면을 채우고 있었다 */}
+                `nickname`·`profileImage`·`isMentor` 넷을 준다 — `handle` 과 `tier` 는
+                명시적으로 빠져 있다. 목에만 있던 값으로 화면을 채우고 있었다.
+
+                ⚠ **사진은 늘 빈 동그라미였다.** 여기에 `<span>` 만 두고 `profileImage` 를
+                  안 읽었다. 서버도 그 칸에 null 을 박고 있어서 양쪽이 같이 비어 있었고,
+                  프로필에서 사진을 바꿔도 작품 상세만 안 바뀌는 것으로 보였다 */}
             <Link to={to.publicProfile(w.creator.userId)} className="flex items-center gap-3">
-              <span className="size-9 shrink-0 rounded-full bg-sunken" />
+              <Avatar src={w.creator.profileImage} name={w.creator.nickname} size="sm" />
               <span className="text-ink">{w.creator.nickname}</span>
             </Link>
             {/* **버튼 둘이 눌러도 아무 일이 없었다.** `onClick` 이 없는 마크업만

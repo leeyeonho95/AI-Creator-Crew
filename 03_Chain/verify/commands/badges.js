@@ -81,6 +81,9 @@ async function run(opts, address) {
   // ── 1단계. 로그와 순위가 봉인된 그것인가 ────────────────────
   const rootOk = String(sealed.datasetRoot).toLowerCase() === String(computed.datasetRoot).toLowerCase();
   const rankOk = String(sealed.rankingHash).toLowerCase() === String(computed.rankingHash).toLowerCase();
+  // ★ 규칙이 정해지기 전에 봉인돼 값이 아예 없는 경우. 값이 다른 것과 다르다 —
+  //   배지를 못 내는 것은 같지만, 그 시즌은 조작된 적이 없다. (차민지님 지적 2026-09-16)
+  const rankUnset = !rankOk && /^0x0+$/i.test(String(sealed.rankingHash));
 
   console.log(`  경기 로그 머클루트`);
   console.log(`    온체인   ${short(sealed.datasetRoot)}`);
@@ -88,7 +91,20 @@ async function run(opts, address) {
 
   console.log(`  시즌 순위 해시   ← 배지의 직접 근거`);
   console.log(`    온체인   ${short(sealed.rankingHash)}`);
-  console.log(`    재계산   ${short(computed.rankingHash)}   ${rankOk ? "✅" : "❌"}\n`);
+  console.log(`    재계산   ${short(computed.rankingHash)}   ${rankOk ? "✅" : rankUnset ? "—" : "❌"}\n`);
+
+  if (rootOk && rankUnset) {
+    console.log(`${LINE}`);
+    console.log(` ⚠ 순위가 봉인되지 않은 시즌이다. 배지를 내지 않는다.`);
+    console.log(`
+    불일치가 아니다. 온체인 rankingHash 가 0x00…00 이라 맞춰볼 대상이 없다.
+    규칙이 정해지기 전에 봉인됐고 되돌릴 수 없다. 경기 로그는 맞았다.
+
+    배지는 봉인된 순위의 앞쪽 10% 다. 봉인된 순위가 없으면 낼 근거가 없다 —
+    지금 계산한 순위로 내면 그건 체인이 아니라 우리가 정한 것이 된다.`);
+    console.log(`${LINE}\n`);
+    process.exit(3);
+  }
 
   if (!rootOk || !rankOk) {
     console.log(`${LINE}`);

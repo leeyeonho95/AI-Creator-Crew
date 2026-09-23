@@ -21,6 +21,9 @@ public interface MyArtworkQuery {
 
 	record Row(
 			long artworkId,
+			/** 작품 제목. 목록이 「사실적」 같은 화풍만 보여주고 있어서 어느 그림인지
+			 *  구분이 안 됐다 (2026-09-23 피드백). 갤러리·순위표는 진작 제목을 쓴다 */
+			String title,
 			String imageObjectKey,
 			int width,
 			int height,

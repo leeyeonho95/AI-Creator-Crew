@@ -242,16 +242,22 @@ public class Artwork {
 	 * <b>올리기 전에 스스로 신고하는</b> 값이고, 이쪽은 이미 올라간 그림에 <b>AI 가 정한</b>
 	 * 화풍을 적는 것이다. 출발 상태도 의미도 다르다.
 	 *
+	 * @param title 올리는 사람이 붙인 이름. <b>안 보냈으면 안 바꾼다</b> — 생성 때
+	 *              프롬프트가 들어가 있고, 빈 값으로 덮으면 {@code NOT NULL} 을 어긴다
 	 * @param styleTagId AI 가 정한 대표 화풍. 화면이 그대로 돌려보낸다 — 사용자는 못 고른다
 	 * @param description 작품 설명. 안 썼으면 null
 	 */
-	public void submitGenerated(Long styleTagId, String description, OffsetDateTime at) {
+	public void submitGenerated(
+			String title, Long styleTagId, String description, OffsetDateTime at) {
 		if (origin != ArtworkOrigin.GENERATED) {
 			throw new IllegalStateException("only generated artwork can be submitted this way");
 		}
 		this.hidden = false;
 		// ck_artworks_hidden_at 이 둘의 짝을 강제한다. 푸는 쪽도 같이 비워야 한다.
 		this.hiddenAt = null;
+		if (title != null && !title.isBlank()) {
+			this.title = title;
+		}
 		if (styleTagId != null) {
 			this.declaredStyleTagId = styleTagId;
 		}

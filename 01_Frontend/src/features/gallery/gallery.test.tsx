@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
+import { API_BASE } from '@/shared/api/client'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import GalleryPage from '@/pages/GalleryPage'
 import WorkDetailPage from '@/pages/WorkDetailPage'
@@ -154,6 +156,45 @@ describe('SC-05 작품 상세', () => {
 
     expect(screen.queryByText(/^@creator\d+$/)).toBeNull()
     expect(container.textContent).not.toMatch(/@creator/)
+  })
+
+  /* **프로필에서 사진을 바꿔도 작품 상세만 안 바뀌던 문제.**
+
+     화면은 창작자 자리에 빈 동그라미(`<span>`)만 두고 `creator.profileImage` 를
+     아예 안 읽었고, 서버(`ArtworkCatalogService`)도 그 칸에 null 을 박고 있었다.
+     양쪽이 같이 비어 있어서 어느 한쪽만 고쳐서는 안 나온다. */
+  it('창작자 프로필 사진을 보여준다', async () => {
+    const w = workDetail('1005')!
+    server.use(
+      http.get(`${API_BASE}/works/1005`, () =>
+        HttpResponse.json({
+          data: { ...w, creator: { ...w.creator, profileImage: 'https://img.test/avatar.png' } },
+        }),
+      ),
+    )
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1005', path: '/works/:id' })
+
+    const name = await screen.findByText(w.creator.nickname, {}, { timeout: 4000 })
+    /* **역할로 찾지 않는다.** 아바타는 `alt=""` 라 접근성 역할이 `img` 가 아니라
+       `presentation` 이다 — 장식이라 일부러 그렇게 뒀다. 창작자 줄 안에서 찾는다 */
+    const row = name.closest('a')!
+    expect(row.querySelector('img')?.getAttribute('src')).toBe('https://img.test/avatar.png')
+  })
+
+  /** 안 올린 사람은 닉네임 첫 글자다. 빈 동그라미를 두면 사진이 안 뜬 것처럼 보인다 */
+  it('사진이 없으면 닉네임 첫 글자를 둔다', async () => {
+    const w = workDetail('1005')!
+    server.use(
+      http.get(`${API_BASE}/works/1005`, () =>
+        HttpResponse.json({ data: { ...w, creator: { ...w.creator, profileImage: null } } }),
+      ),
+    )
+    renderWithProviders(<WorkDetailPage />, { route: '/works/1005', path: '/works/:id' })
+
+    const name = await screen.findByText(w.creator.nickname, {}, { timeout: 4000 })
+    const row = name.closest('a')!
+    expect(row.querySelector('img')).toBeNull()
+    expect(row.firstElementChild?.textContent).toBe(w.creator.nickname.slice(0, 1))
   })
 
   it('경기 10회 미만이면 레이팅 대신 측정 중이다', async () => {
