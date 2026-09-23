@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup;
@@ -28,14 +29,40 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
  *
  * <p><b>실패하면 화면마다 다르게 물러선다.</b> 작품 상세의 Rating 요약은 빈 값으로 보여 주고(작품은 보여야 한다),
  * 프롬프트 열람권은 "안 샀다"로 본다(본문을 잘못 보여 주는 것보다 안전하다). Rating 순 목록·내 출품작 목록·대표 스타일
- * 변경 판정은 대신 줄 값이 없어 503 이다. HTTP 를 기다리는 동안 DB 트랜잭션을 열지 않는다 — 부르는 쪽 서비스가
- * 읽기 전용이거나 판정 뒤에 쓴다.
+ * 변경 판정은 대신 줄 값이 없어 503 이다. <b>입력이 틀려 원격이 4xx 로 답하면 그 오류를 그대로 돌려준다</b> — 옛 app 과
+ * 같은 응답이어야 하고(잘못된 cursor 는 400), 사용자 잘못을 장애로 적지 않는다(3b 마일스톤 🔴). 부르는 쪽 서비스는
+ * 원격을 기다리는 동안 DB 트랜잭션을 열지 않는다({@code ArtworkCatalogService}·{@code MyArtworkService}).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "aicc.artwork.evaluation-remote", name = "enabled", havingValue = "true")
 public class EvaluationRemoteConfiguration {
 
 	private static final Logger log = LoggerFactory.getLogger(EvaluationRemoteConfiguration.class);
+
+	/** 원격이 4xx(인증 오류 제외)로 답했으면 그 코드·메시지로, 아니면 null */
+	private static BusinessException clientError(RuntimeException cause, ObjectMapper objectMapper) {
+		if (!(cause instanceof RestClientResponseException response)) {
+			return null;
+		}
+		int status = response.getStatusCode().value();
+		if (status < 400 || status >= 500 || status == 401 || status == 403) {
+			return null;
+		}
+		CommonErrorCode code = status == 404 ? CommonErrorCode.RESOURCE_NOT_FOUND : CommonErrorCode.INVALID_REQUEST;
+		String message = null;
+		try {
+			tools.jackson.databind.JsonNode body = objectMapper.readTree(response.getResponseBodyAsString());
+			if (body != null && body.hasNonNull("code")) {
+				code = CommonErrorCode.valueOf(body.get("code").asString());
+			}
+			if (body != null && body.hasNonNull("message")) {
+				message = body.get("message").asString();
+			}
+		} catch (RuntimeException unreadable) {
+			// 모르는 모양이면 상태 코드로만 옮긴다
+		}
+		return message == null ? new BusinessException(code) : new BusinessException(code, message);
+	}
 
 	@Bean
 	EvaluationRemoteClient evaluationRemoteClient(
@@ -63,7 +90,7 @@ public class EvaluationRemoteConfiguration {
 	}
 
 	@Bean
-	ArtworkRatingLookup remoteArtworkRatingLookup(EvaluationRemoteClient client) {
+	ArtworkRatingLookup remoteArtworkRatingLookup(EvaluationRemoteClient client, ObjectMapper objectMapper) {
 		return new ArtworkRatingLookup() {
 
 			@Override
@@ -82,7 +109,7 @@ public class EvaluationRemoteConfiguration {
 				try {
 					return client.rating(artworkId).hasAnyMatch();
 				} catch (RuntimeException unavailable) {
-					throw unavailable(unavailable);
+					throw unavailable(unavailable, objectMapper);
 				}
 			}
 
@@ -91,19 +118,19 @@ public class EvaluationRemoteConfiguration {
 				try {
 					return client.rankEligible(styleTagId, hashtagCodes, cursor, limit);
 				} catch (RuntimeException unavailable) {
-					throw unavailable(unavailable);
+					throw unavailable(unavailable, objectMapper);
 				}
 			}
 		};
 	}
 
 	@Bean
-	MyArtworkQuery remoteMyArtworkQuery(EvaluationRemoteClient client) {
+	MyArtworkQuery remoteMyArtworkQuery(EvaluationRemoteClient client, ObjectMapper objectMapper) {
 		return (creatorId, styleId, filter, offset, limit) -> {
 			try {
 				return client.submitted(creatorId, styleId, filter, offset, limit);
 			} catch (RuntimeException unavailable) {
-				throw unavailable(unavailable);
+				throw unavailable(unavailable, objectMapper);
 			}
 		};
 	}
@@ -121,9 +148,13 @@ public class EvaluationRemoteConfiguration {
 		};
 	}
 
-	private static BusinessException unavailable(RuntimeException cause) {
+	private static BusinessException unavailable(RuntimeException cause, ObjectMapper objectMapper) {
 		if (cause instanceof BusinessException business) {
 			return business;
+		}
+		BusinessException clientError = clientError(cause, objectMapper);
+		if (clientError != null) {
+			return clientError;
 		}
 		log.warn("Evaluation 내부 API 를 부르지 못했다 reason={}", cause.getClass().getSimpleName());
 		return new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);

@@ -47,6 +47,9 @@
 | 2026-09-24 | 3c Artwork 밖 직접 쓰기 정리 | `f62083a` | 관련 109건(Studio 12개 클래스·분류·출처·등록·경계 검사). `StudioCreationsApiTests.ordersNewestFirst` 가 자정 직후(00:00:01)에 한 번 실패 — 테스트 스스로 적어 둔 날짜 경계 간헐 실패이고 재실행 통과, 이번 변경과 무관 |
 | 2026-09-24 | 3b ①②·V40 검증 | `91d7937..d9157ab` | **🔴 1건** — identity-service 분리 구성에서 app 수신부가 `user_profiles` 만 채워 `creator_profiles` 가 멈춤(검증 시점엔 artwork-service 수신부 전) → 아래 수정. 🟠 V40 트리거 이름순 실행으로 즉시 모드에서 이벤트 누락 → V41, 🟠 outbox 닫기가 이력 전체 집계 → 열린 행 기준. 🟡 결정 #14·#16·#17 서술(정정), V40 대량 변경 비용 서술(V41 머리말에 정정). 확인됨: V38 이 실데이터 DB 에 적용·시퀀스 유지, 이름 중복 없음, 수신부 경로 변형 11종 거절, 동시 worker 중복 전달 0, V39 이전 PENDING 행 전달, 임시 표 누수 없음, 반대 순서 교착 V37 6/6 → V40 0/6 |
 | 2026-09-24 | 3b 검증 🔴·🟠 수정 | (이 커밋) | app 수신부가 모든 로컬 읽기 모델에 한 트랜잭션으로 반영, V41 트리거 순서, 닫기 쿼리, `scripts/creator-profiles-resync.sql`. 관련 29건 |
+| 2026-09-24 | 3c·수정 검증 | `c8fbeaa..f185728` | **진행 가능.** 옮긴 로직 한 줄씩 같음, 수신부 한쪽 실패 시 둘 다 롤백, V41 제거 변이를 테스트가 잡음, 닫기 쿼리 225ms → 0.21ms, 재동기화 멱등. 🟠 경계 검사가 static import·전체 이름을 놓침 → `ea1bd2f` 에서 정규식으로 |
+| 2026-09-24 | 3a·3b 마일스톤 | `93ce0ed..c8fbeaa` | **🔴 2건** — artwork-service 가 읽기 전용 트랜잭션 안에서 Evaluation 원격을 기다려 커넥션 풀이 마름(4초 지연 재현), 원격 4xx 를 503 으로 바꿔 잘못된 cursor 응답이 400 → 503 → 아래 수정. 통과: 업로드→가짜 ML→allow/review/block, 어휘 동기화, `aicc_artwork` SQL 1,783건 모두 artwork schema·권한 거절 0, 이벤트 트랜잭션당 1건, 창작자 두 수신처·장애 뒤 재전송, Rating·열람권 27개 경로 옛 app 과 같음, route_check 90/90·artwork 14개 상태 차이 0, 내부 API 441건 우회 0, 가짜 체인 회귀 4흐름 CONFIRMED. 🟠 관리자 검수 승인이 app 에서 Artwork 서비스를 부름(결정 #20 에 적음), 🟡 compose ML 키·일지 해시·#18 서술(정정), ⚪ seed 마지막 SELECT 순서(정정)·gateway 대문자 `/INTERNAL`(서비스가 401·403) |
+| 2026-09-24 | 3b 마일스톤 🔴 수정 | (이 커밋) | 원격 호출 서비스의 클래스 트랜잭션 제거 + 트랜잭션 없음 회귀 테스트, 원격 4xx 그대로 전달 + 왕복 테스트 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

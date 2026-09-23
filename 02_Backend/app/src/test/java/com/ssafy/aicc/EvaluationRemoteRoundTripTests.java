@@ -148,6 +148,24 @@ class EvaluationRemoteRoundTripTests {
 		assertThat(remoteUnlocks.unlocked(creatorId, artworks.get(0))).isFalse();
 	}
 
+	/** 입력이 틀려 원격이 400 이면 그 오류를 그대로 준다 — 옛 app 과 같은 응답이다(3b 마일스톤 🔴) */
+	@Test
+	void passesClientErrorsThroughUnchanged() {
+		BusinessException local = catchBusiness(() -> localRatings.findRankEligible(null, List.of(), "abc", 5));
+		BusinessException remote = catchBusiness(() -> remoteRatings.findRankEligible(null, List.of(), "abc", 5));
+		assertThat(remote.errorCode()).isEqualTo(local.errorCode());
+		assertThat(remote.getMessage()).isEqualTo(local.getMessage());
+	}
+
+	private static BusinessException catchBusiness(Runnable call) {
+		try {
+			call.run();
+		} catch (BusinessException exception) {
+			return exception;
+		}
+		throw new AssertionError("BusinessException expected");
+	}
+
 	/** 답을 못 받으면: 요약은 빈 값, 열람권은 안 산 것, 목록·판정은 503 */
 	@Test
 	void fallsBackPerScreenWhenEvaluationIsUnreachable() {

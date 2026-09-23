@@ -32,8 +32,12 @@ import com.ssafy.aicc.artwork.repository.TagRepository;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
+/*
+ * 클래스 전체에 읽기 전용 트랜잭션을 걸지 않는다(3b 마일스톤 🔴). artwork-service 에서는 Rating·열람권·내 출품작을
+ * Evaluation 원격 호출로 채우는데, 트랜잭션 안에서 부르면 원격을 기다리는 내내 DB 커넥션을 쥐어 app 이 느려질 때
+ * 풀이 마른다. 조회 저장소는 JdbcClient 라 트랜잭션 없이 읽고, JPA 조회는 저장소 메서드가 제 트랜잭션을 연다.
+ */
 @Service
-@Transactional(readOnly = true)
 public class MyArtworkService {
 
 	private static final int DEFAULT_PAGE = 1;

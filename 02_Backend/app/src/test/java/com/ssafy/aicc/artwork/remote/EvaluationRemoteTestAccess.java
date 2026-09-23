@@ -15,22 +15,24 @@ public final class EvaluationRemoteTestAccess {
 	private static final EvaluationRemoteConfiguration CONFIGURATION = new EvaluationRemoteConfiguration();
 
 	private final EvaluationRemoteClient client;
+	private final ObjectMapper objectMapper;
 
-	private EvaluationRemoteTestAccess(EvaluationRemoteClient client) {
+	private EvaluationRemoteTestAccess(EvaluationRemoteClient client, ObjectMapper objectMapper) {
 		this.client = client;
+		this.objectMapper = objectMapper;
 	}
 
 	public static EvaluationRemoteTestAccess connect(String baseUrl, String key, ObjectMapper objectMapper) {
 		return new EvaluationRemoteTestAccess(CONFIGURATION.evaluationRemoteClient(URI.create(baseUrl), key,
-				Duration.ofSeconds(2), Duration.ofSeconds(5), objectMapper));
+				Duration.ofSeconds(2), Duration.ofSeconds(5), objectMapper), objectMapper);
 	}
 
 	public ArtworkRatingLookup ratings() {
-		return CONFIGURATION.remoteArtworkRatingLookup(client);
+		return CONFIGURATION.remoteArtworkRatingLookup(client, objectMapper);
 	}
 
 	public MyArtworkQuery myArtworks() {
-		return CONFIGURATION.remoteMyArtworkQuery(client);
+		return CONFIGURATION.remoteMyArtworkQuery(client, objectMapper);
 	}
 
 	public PromptUnlockLookup unlocks() {

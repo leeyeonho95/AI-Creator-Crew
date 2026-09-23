@@ -48,5 +48,5 @@ SELECT asker.id, mentor.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER 
        'ANSWERED', now() - interval '1 hour', now() + interval '71 hours', now(), 'e2e 답변', 5,
        '0x' || repeat('e', 64)
   FROM identity.users asker, identity.users mentor WHERE asker.nickname = 'e2e-asker' AND mentor.nickname = 'e2e-creator';
-COMMIT;
 SELECT id, title FROM artworks WHERE title LIKE 'e2e%' ORDER BY id;
+COMMIT;

@@ -123,8 +123,11 @@ services:
       # Rating·내 출품작·열람권. 전환기에는 호스트 app 이 답한다(4단계부터 evaluation-service)
       EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_BASE_URL:-http://host.docker.internal:18080}
       # AI 분석 worker·어휘 동기화는 여기서 돌린다. 호스트 app 은 AI_ANALYSIS_WORKER_ENABLED=false 로 띄운다
+      # AI 분석은 ../.env 가 아니라 infra env(--env-file)의 AI_ANALYSIS_ENABLED 로 켠다 — environment 가 env_file 을 덮는다.
+      # 켜면 ML 내부 키가 반드시 있어야 한다(없으면 기동 실패)
       AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
       ML_BASE_URL: ${ARTWORK_ML_BASE_URL:-http://host.docker.internal:8000}
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY:-}}
     ports:
       - "127.0.0.1:${ARTWORK_HOST_PORT:-8082}:8082"
     restart: unless-stopped
