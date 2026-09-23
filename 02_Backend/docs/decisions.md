@@ -170,7 +170,7 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 | D19 | 대표 스타일 변경을 첫 경기 후 금지 | BE(artwork) | 요청 |
 | D20 | Identity Service 전환기 DB 공유와 분리 시점 | BE·Infra | 공유 + 테이블 권한 제한, 분리는 JOIN read model 전환 뒤 제안. `features/identity/msa-identity-service.md` §4 |
 | D21 | 멘토 컬럼(`is_mentor`, `mentor_*`)의 서비스 소유권 | 기획·BE | Mentoring 소유, 자격 판정 입력은 Evaluation 이벤트 제안. MSA 설계 §10의 Mentoring 소유권과 함께 결정 |
-| D22 | 서비스 간 이벤트 전달 방식 | BE | 작품 등록 확정 전달의 outbox → HTTP relay → inbox를 공통으로 쓰자는 제안. Blockchain 전환 흐름과 합의 필요 |
+| D22 | 서비스 간 이벤트 전달 방식 | BE | 결정(2026-09-23): outbox → HTTP relay → inbox를 공통으로 쓴다. envelope는 JSON 계약만 공유하고 공통 record는 두 번째 사용처에서 만든다 |
 | D09 | ERC-20 또는 DB, 잔액 정본, 가스·지갑·토큰 단위 | 기획·Blockchain·BE | Token 전; 어느 Provider도 운영 기본값으로 확정하지 않음 |
 | D10 | Prompt/답변 가격·분배·환불·재열람 | 기획·BE | 학습 거래 전; 동일 작품 재구매 방지 제안 |
 | D11 | Batch 크기·주기, Leaf·Hash·Snapshot 직렬화, Chain·컨펌 | Blockchain·BE | 봉인 연동 전; 공동 테스트 벡터 필수 |
@@ -300,5 +300,13 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 - 이유: 전에는 옛 Refresh Token의 클레임으로 새 토큰을 만들어, 정지된 사용자도 갱신만 계속하면 기한 없이 로그인이 유지됐다.
 - 하지 않은 것: 사용자별 세션 일괄 폐기. 정지 순간 세션을 모두 지워도 이미 나간 Access Token이 만료까지 유효해 끊기는 시점이 앞당겨지지 않는다. 다음 갱신(최대 15분 뒤)에 끊기고 그때 세션도 지워진다.
 - 영향: 토큰은 있는데 DB에 사용자가 없으면 갱신이 거절된다.
+
+## 2026-09-23: 제재 기록은 Admin 소유, 가입 보상은 wallet-linked outbox로
+
+- 상태: 설계 결정 (Identity·Blockchain 두 전환 흐름 합의)
+- 결정: `user_sanctions`는 Admin 소유이고 전환기에는 `app`에 둔다. `/internal/v1/users/{id}`와 `/status`만 Identity 소유다. 계정 정지·복구는 Admin이 Identity의 상태 변경 계약을 부른다.
+- 결정: 지갑 연결 가입 보상은 Identity가 지갑 연결과 같은 트랜잭션으로 `identity.wallet-linked.v1`을 outbox에 쓰고, relay가 기존 멱등 `POST /internal/v1/rewards/signup`을 부른다. 2xx는 요청 저장 완료(체인 지급 확정과 다르다), 400·409는 재시도하지 않고 별도 오류 상태와 알림을 둔다.
+- 이유: 지금은 원격 호출 실패를 로그만 남겨, 요청이 닿지 않으면 가입 보상이 영구히 사라진다.
+- 상세: `features/identity/msa-identity-service.md` §6.3.
 
 상태 머신/ERD는 위 제안을 구체화한 초안이다. 미정 정책을 상수나 운영 기본값으로 고정하지 않는다. 블록체인 사용이 프로젝트 필수이므로 개발 순서상 후반에 배치하더라도 **최종 데모 완료선에는 실제 봉인과 검증을 포함**하도록 계획한다. 해당 완료선은 이번 설계의 제안이다.

@@ -236,7 +236,9 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | 경로 | 용도 | 응답·동작 |
 | --- | --- | --- |
 | `GET /internal/v1/users/{userId}` | 지갑·상태 조회. §2.1의 `CurrentUserQueryService` 호출 10곳을 대체 | `{userId, status, role, walletAddress, nickname, handle}` |
-| `POST /internal/v1/users/{userId}/status` | 관리자 계정 정지·복구 | 본문 `{status, reason}`. 상태 변경 + Refresh 세션 폐기. 같은 상태 재요청은 멱등 성공 |
+| `POST /internal/v1/users/{userId}/status` | 관리자 계정 정지·복구. 호출자는 Admin(전환기 `app`) | 본문 `{status, reason}`. 상태 변경. 같은 상태 재요청은 멱등 성공. 세션은 다음 갱신에서 끊긴다(§5.5) |
+
+`/internal/v1/users/` 아래의 다른 경로는 Identity 소유가 아니다(§6.3 B1). `reward-eligibility`는 Admin, `evaluation-wallet-entries`는 Evaluation 소유로 전환기 동안 `app`에 있다.
 
 **인증:** 전환기에는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`)를 쓴다. `/actuator/health`를 제외한 **모든 경로에 키를 요구하는 방식**으로 구현한다. 원본 URI 접두사(`getRequestURI().startsWith("/internal/")`)로 대상을 고르면 `/%69nternal/...`, `/internal;a=b/...` 같은 경로가 필터를 건너뛰고 컨트롤러에 닿는다. Blockchain 내부 필터에서 키 없이 보상 요청이 저장되는 것을 재현했고, Artwork 내부 필터도 같은 코드다(기준 커밋 `ffbd37c`). 두 필터를 복사하지 않는다.
 
@@ -267,19 +269,34 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 - 업무 변경과 outbox 기록을 한 트랜잭션에 쓴다. 소비자는 `eventId`로 중복을 거른다.
 - `eventId`에 aggregate 버전을 넣어 같은 변경의 재전달과 새 변경을 구분한다. 소비자는 aggregate 단위로 더 낮은 버전을 버린다.
 - 멘토 설정(`mentor_price` 등)은 D21 결정 전까지 payload에 넣지 않는다.
-- **전달 방식:** Blockchain 전환 흐름의 작품 등록 확정 전달과 같은 방식(outbox → HTTP relay → 수신부 inbox 중복 제거)을 따른다. 두 흐름이 다른 방식을 쓰지 않도록 커밋 6 전에 합의한다(D22).
-- **첫 소비자는 가입 보상이다.** 지금은 지갑 연결 직후 동기 HTTP로 보상을 요청하고, 실패하면 로그만 남겨 보상이 영구히 사라질 수 있다. `wallet-linked`를 outbox로 남기면 전달이 보장되고, 보상 요청 ID(`reward:accrued:<wallet>`)가 결정적이라 재전달해도 안전하다.
+- **전달 방식:** Blockchain 전환 흐름의 작품 등록 확정 전달과 같은 방식(outbox → HTTP relay → 수신부 inbox 중복 제거)을 따른다. 합의됨(§6.3 B2).
+- **envelope는 JSON 계약만 공유한다.** `shared/common`에 범용 Java record를 지금 만들지 않는다. Identity 이벤트에 필요한 타입을 먼저 만들고, 두 번째 서비스가 재사용할 때 공통화한다(§6.3 B2).
+- **첫 소비자는 가입 보상이다.** 지금은 지갑 연결 직후 동기 HTTP로 보상을 요청하고, 실패하면 로그만 남겨 보상이 영구히 사라질 수 있다. `wallet-linked`를 outbox로 남기면 전달이 보장되고, 보상 요청 ID(`reward:accrued:<wallet>`)가 결정적이라 재전달해도 안전하다. 수신부는 기존 `POST /internal/v1/rewards/signup`이다(§6.3 B3).
+- **소비자가 없는 이벤트는 아직 만들지 않는다.** `user-created`·`profile-changed`를 받을 read model은 Artwork·Evaluation 추출 단계에서 생긴다. 그때 함께 만든다. 커밋 6은 `wallet-linked`만 만든다.
+
+### 6.3 Blockchain 전환 흐름과의 합의 (2026-09-23)
+
+| # | 주제 | 합의 |
+| --- | --- | --- |
+| B1 | 제재 데이터 소유권 | `user_sanctions`는 **Admin 소유**, 전환기에는 `app`에 둔다. `reward-eligibility`는 Identity로 옮기지 않고 `app`의 Admin 경계로 정리한다(Blockchain 흐름 담당). `/internal/v1/users/{id}`와 `/status`는 Identity 소유. 계정 정지·복구는 Admin이 Identity의 상태 변경 계약을 부른다. `evaluation-wallet-entries`는 경로에 `users`가 있어도 Evaluation 소유 |
+| B2 | 이벤트 전달 | outbox → HTTP relay → 수신부 inbox 멱등 처리를 공통으로 쓴다. envelope는 필드·JSON 계약만 공유하고 `shared/common` 공통 record는 두 번째 사용처가 생길 때 만든다 |
+| B3 | 가입 보상 | `POST /internal/v1/rewards/signup` 멱등 계약 유지. 요청 ID는 정규화된 지갑 주소로 정해지고 재호출은 `200 created:false`. Identity는 지갑 연결과 outbox 기록을 같은 트랜잭션으로 한다. **2xx는 Blockchain Service가 요청을 저장했다는 뜻**이라 relay 전달 완료로 처리하되 체인 지급 확정과는 구분한다. **400·409는 무한 재시도하지 않고 별도 오류 상태와 알림**을 둔다. `WalletLinkOrchestrationService`는 Identity 흐름이 고치고 Blockchain 흐름은 건드리지 않는다 |
+| B4 | Gateway·compose | 커밋 7에서 Identity 흐름이 `msa.conf`·`compose.msa.yml`을 고친다. 이미 `legacy_app` 폴백이 있고 서비스 upstream도 임시로 `app`을 가리킨다. 실제로 옮긴 `/api/auth/**`(local 제외)와 `= /api/users/me`만 identity-service로 돌린다. `/api/users/**`, `/api/me/**`, `/api/users/me/works**`는 `app`에 남기고 `/internal/**` 차단은 유지한다. 그 전까지 Blockchain 흐름은 두 파일의 Identity 라우팅을 고치지 않는다 |
+| — | migration | 병합할 때 `app` Flyway 버전 중복을 확인한다. 새 번호는 병합 시점의 양쪽 파일 목록을 보고 정한다 |
+| — | 공유 파일 | Blockchain 흐름은 옛 보안 클래스 경로와 `UserRepository` 직접 import를 새로 추가하지 않는다 |
 
 ## 7. Gateway·배포
 
-- **`app` upstream이 필요하다.** 현재 `infra/nginx/msa.conf`에는 다섯 서비스 upstream만 있고 `/api/users/**`를 통째로 Identity로 보낸다. 이대로면 §3.2의 API가 모두 404가 된다. 옮긴 경로만 새 서비스로 보내고 나머지는 `app`으로 보내는 기본 경로를 추가해야 한다. Blockchain 전환 흐름과 같이 쓰는 파일이므로 합의 후 고친다.
+- **기본 경로는 `app`이다.** `infra/nginx/msa.conf`에 `legacy_app` 폴백이 있고 `identity_service` upstream도 전환기 동안 `app`을 가리킨다(Blockchain 흐름 `00b45fe`). 커밋 7은 `identity_service`를 identity-service로 바꾸고, 그 upstream으로 가는 경로를 아래로 좁힌다(§6.3 B4).
 - 라우트:
 
 | 외부 경로 | 대상 |
 | --- | --- |
 | `/api/auth/**` (단 `/api/auth/local/**` 제외) | identity-service |
 | `= /api/users/me` (GET·PATCH) | identity-service |
+| `/api/users/me/works`, `/api/users/me/works/**` | `app`(Artwork 소유, 아직 이전 전) |
 | 그 밖의 `/api/users/**`, `/api/me/**` | `app` |
+| `/internal/**` | 차단(404) |
 
 - identity-service 환경 변수는 `app`과 **같은 이름**을 쓴다. 같은 `.env`로 두 실행 파일을 띄울 수 있어야 되돌릴 수 있다.
 
@@ -313,7 +330,7 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 | 4c | `avatars/` 전용 저장소 어댑터로 `ProfileImageUrlProvider` 구현 | identity-service의 `/api/users/me`에 사진 주소 |
 | 5a | Refresh DB 상태 재확인과 세션 폐기(§5.5) | 정지 뒤 갱신 거절, 정상 사용자 갱신 유지 |
 | 5b | ES256 발급·두 형식 검증(§5.2) | 기존 로그인 유지, 새 토큰 ES256 |
-| 6 | 내부 API(§6.1), 이벤트 outbox·relay(§6.2), 가입 보상을 `wallet-linked`로 이전, 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거 |
+| 6 | 내부 API(§6.1), `wallet-linked` outbox·relay로 가입 보상 이전(400·409는 별도 오류 상태), 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거, 400·409에서 재시도 중단 |
 | 7 | Gateway `app` upstream·라우트, compose, `Dockerfile.service` | 로컬 스택에서 §7 라우트 확인 |
 
 ### 진행 현황
@@ -365,7 +382,7 @@ Blockchain 전환 흐름 쪽 번호를 바꿔야 한다. 이 브랜치에서는 
 | --- | --- | --- |
 | D20 | Identity 전환기 DB 공유와 분리 시점 | §4 — 공유 + 테이블 권한, 분리는 §4.4 조건 충족 뒤 |
 | D21 | 멘토 컬럼(`is_mentor`, `mentor_*`) 소유권 | Mentoring 소유, 자격 판정 입력은 Evaluation 이벤트. 상위 설계 §10의 Mentoring 소유권 결정과 같이 정한다 |
-| D22 | 서비스 간 이벤트 전달 방식 | Blockchain 전환 흐름의 outbox → HTTP relay → inbox를 공통으로 쓴다. Codex와 합의 |
+| D22 | 서비스 간 이벤트 전달 방식 | **결정(2026-09-23)**: outbox → HTTP relay → inbox를 공통으로 쓴다. envelope는 JSON 계약만 공유(§6.3 B2) |
 
 ## 12. 관련 문서
 
