@@ -240,7 +240,7 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 
 `/internal/v1/users/` 아래의 다른 경로는 Identity 소유가 아니다(§6.3 B1). `reward-eligibility`는 Admin, `evaluation-wallet-entries`는 Evaluation 소유로 전환기 동안 `app`에 있다.
 
-**인증:** 전환기에는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`)를 쓴다. `/actuator/health`를 제외한 **모든 경로에 키를 요구하는 방식**으로 구현한다. 원본 URI 접두사(`getRequestURI().startsWith("/internal/")`)로 대상을 고르면 `/%69nternal/...`, `/internal;a=b/...` 같은 경로가 필터를 건너뛰고 컨트롤러에 닿는다. Blockchain 내부 필터에서 키 없이 보상 요청이 저장되는 것을 재현했고, Artwork 내부 필터도 같은 코드다(기준 커밋 `ffbd37c`). 두 필터를 복사하지 않는다.
+**인증:** 전환기에는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`)를 쓴다. **라우팅이 끝난 뒤 컨트롤러 메서드 안에서** 키를 비교한다(`IdentityInternalController`, MSA 2a단계 구현). 원본 URI 접두사(`getRequestURI().startsWith("/internal/")`)로 대상을 고르면 `/%69nternal/...`, `/internal;a=b/...` 같은 경로가 필터를 건너뛰고 컨트롤러에 닿는다. Blockchain 내부 필터에서 키 없이 보상 요청이 저장되는 것을 재현했고, Artwork 내부 필터도 같은 코드다(기준 커밋 `ffbd37c`). 두 필터를 복사하지 않는다.
 
 여러 사용자를 한 번에 읽는 batch 조회는 소비자가 생길 때 추가한다.
 
@@ -262,17 +262,19 @@ grep -v '^-----' access-public.pem | tr -d '\n'
 
 | 이벤트 | 발생 | payload |
 | --- | --- | --- |
-| `identity.user-created.v1` | 최초 로그인·가입 | `userId`, `nickname`, `handle`, `createdAt` |
-| `identity.profile-changed.v1` | 닉네임·사진·상태·멘토 표시 변경 | `userId`, `nickname`, `handle`, `profileImageKey`, `status`, `isMentor`. §2.1의 공개 필드 여섯 개 |
+| `identity.user-created.v1` | 최초 로그인(OAuth)·ID/PW 가입 | 아래 스냅샷 |
+| `identity.profile-changed.v1` | 닉네임 변경, 상태가 실제로 바뀐 정지·복구, 사진 설정·삭제, 지갑 최초 연결 | 아래 스냅샷 |
+
+두 이벤트의 payload 는 같은 스냅샷이다: `userId`, `nickname`, `handle`, `profileImageKey`, `status`, `isMentor`(`users.is_mentor` 원값 — 이 값을 바꾸는 코드는 아직 없다), `walletAddress`, `version`, `createdAt`. `version` 은 `users.profile_version`(V34)이고 `profile-changed` 를 남길 때마다 1 오른다. JPA 의 `users.version` 은 쓰지 않는다 — raw SQL 로 바꾸는 사진까지 그 값을 올리면 JPA 변경과 낙관적 잠금이 부딪힌다(2a 검증에서 재현, MSA 2b단계에서 바꿈).
 | `identity.wallet-linked.v1` | 지갑 최초 연결 | `userId`, `walletAddress`, `linkedAt` |
 
 - 업무 변경과 outbox 기록을 한 트랜잭션에 쓴다. 소비자는 `eventId`로 중복을 거른다.
 - `eventId`에 aggregate 버전을 넣어 같은 변경의 재전달과 새 변경을 구분한다. 소비자는 aggregate 단위로 더 낮은 버전을 버린다.
-- 멘토 설정(`mentor_price` 등)은 D21 결정 전까지 payload에 넣지 않는다.
+- 멘토 설정(`mentor_price` 등)은 payload에 넣지 않는다(Mentoring 소유, 결정 기록).
 - **전달 방식:** Blockchain 전환 흐름의 작품 등록 확정 전달과 같은 방식(outbox → HTTP relay → 수신부 inbox 중복 제거)을 따른다. 합의됨(§6.3 B2).
 - **envelope는 JSON 계약만 공유한다.** `shared/common`에 범용 Java record를 지금 만들지 않는다. Identity 이벤트에 필요한 타입을 먼저 만들고, 두 번째 서비스가 재사용할 때 공통화한다(§6.3 B2).
 - **첫 소비자는 가입 보상이다.** 지금은 지갑 연결 직후 동기 HTTP로 보상을 요청하고, 실패하면 로그만 남겨 보상이 영구히 사라질 수 있다. `wallet-linked`를 outbox로 남기면 전달이 보장되고, 보상 요청 ID(`reward:accrued:<wallet>`)가 결정적이라 재전달해도 안전하다. 수신부는 기존 `POST /internal/v1/rewards/signup`이다(§6.3 B3).
-- **소비자가 없는 이벤트는 아직 만들지 않는다.** `user-created`·`profile-changed`를 받을 read model은 Artwork·Evaluation 추출 단계에서 생긴다. 그때 함께 만든다. 커밋 6은 `wallet-linked`만 만든다.
+- **받는 쪽:** `user-created`·`profile-changed` 는 MSA 2a단계부터 기록하고, 2b단계부터 `ProfileEventRelay` 가 `app` 의 사용자 읽기 모델(`user_profiles`, `POST /internal/v1/identity-events`)로 보낸다.
 
 ### 6.3 Blockchain 전환 흐름과의 합의 (2026-09-23)
 

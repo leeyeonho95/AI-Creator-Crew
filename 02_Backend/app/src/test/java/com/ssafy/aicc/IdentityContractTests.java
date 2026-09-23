@@ -26,8 +26,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ssafy.aicc.identity.application.UserStatusService;
+import com.ssafy.aicc.identity.domain.User;
+import com.ssafy.aicc.identity.repository.UserRepository;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.service.MySettingsQuery;
@@ -64,6 +67,12 @@ class IdentityContractTests {
 
 	@Autowired
 	private MySettingsQuery settings;
+
+	@Autowired
+	private UserRepository users;
+
+	@Autowired
+	private TransactionTemplate transactions;
 
 	private long userId;
 
@@ -158,7 +167,7 @@ class IdentityContractTests {
 		}
 	}
 
-	/** 닉네임 변경마다 버전이 오르고, 버전이 이벤트 id 에 들어간다 */
+	/** 닉네임 변경마다 프로필 버전(profile_version)이 오르고, 그 값이 이벤트 id 에 들어간다 */
 	@Test
 	void recordsProfileChangedWithTheVersionOnNicknameChange() throws Exception {
 		renameTo("새이름" + UUID.randomUUID().toString().substring(0, 3));
@@ -166,7 +175,7 @@ class IdentityContractTests {
 
 		List<String> ids = events("identity.profile-changed.v1");
 		assertThat(ids).hasSize(2);
-		long version = jdbc.sql("SELECT version FROM users WHERE id = :id").param("id", userId)
+		long version = jdbc.sql("SELECT profile_version FROM users WHERE id = :id").param("id", userId)
 				.query(Long.class).single();
 		assertThat(ids).contains("identity:profile-changed:" + userId + ":" + version);
 	}
@@ -179,6 +188,23 @@ class IdentityContractTests {
 		settings.clearProfileImage(userId);
 
 		assertThat(events("identity.profile-changed.v1")).hasSize(2);
+	}
+
+	/**
+	 * 사진(raw SQL)과 닉네임(JPA)을 한 트랜잭션에서 바꿔도 낙관적 잠금이 부딪히지 않는다. 사진 쪽이 JPA 의
+	 * {@code users.version} 을 올리던 때는 여기서 실패했다(2a 검증에서 재현). 이벤트는 두 번, 순서 번호는 1·2
+	 */
+	@Test
+	void photoAndNicknameChangesDoNotFightOverTheEntityVersion() {
+		transactions.executeWithoutResult(status -> {
+			User user = users.findById(userId).orElseThrow();
+			settings.setProfileImage(userId, "avatars/" + userId + "/b.png");
+			user.changeNickname("같이" + UUID.randomUUID().toString().substring(0, 4), Instant.now());
+			users.flush();
+		});
+
+		assertThat(events("identity.profile-changed.v1"))
+				.containsExactly("identity:profile-changed:" + userId + ":1");
 	}
 
 	@Test

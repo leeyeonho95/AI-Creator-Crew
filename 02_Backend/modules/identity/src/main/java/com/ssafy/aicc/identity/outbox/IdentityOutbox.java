@@ -64,26 +64,28 @@ public class IdentityOutbox {
 	/**
 	 * 공개 프로필(닉네임·handle·사진·상태·멘토 표시)이 바뀌었다. 변경을 flush 한 뒤 같은 트랜잭션에서 부른다.
 	 *
-	 * <p>{@code eventId} 에 {@code users.version} 을 넣는다 — 같은 변경의 재기록은 한 행으로 모이고,
-	 * 소비자는 더 낮은 버전을 버린다({@code features/identity/msa-identity-service.md} §6.2). 값이 그대로여서
-	 * 버전이 오르지 않았으면 앞의 이벤트와 같은 id 라 새로 쌓이지 않는다.
+	 * <p>부를 때마다 {@code users.profile_version} 을 1 올리고(V34) 그 값을 {@code eventId} 와 payload 버전으로
+	 * 쓴다 — 소비자는 더 낮은 버전을 버린다({@code features/identity/msa-identity-service.md} §6.2). JPA 의
+	 * {@code users.version} 은 쓰지 않는다: raw SQL 로 바꾸는 사진까지 그 값을 올리면 같은 사용자의 JPA 변경과
+	 * 낙관적 잠금이 부딪힌다. UPDATE 가 행을 잠그므로 같은 사용자의 동시 변경도 번호가 겹치지 않는다.
 	 */
 	public void appendProfileChanged(long userId) {
-		long version = jdbc.sql("SELECT version FROM users WHERE id = :id")
+		long version = jdbc.sql("UPDATE users SET profile_version = profile_version + 1 WHERE id = :id"
+						+ " RETURNING profile_version")
 				.param("id", userId).query(Long.class).single();
 		appendProfileSnapshot(PROFILE_CHANGED, "identity:profile-changed:" + userId + ":" + version, userId);
 	}
 
 	private void appendProfileSnapshot(String eventType, String eventId, long userId) {
 		ProfileSnapshot snapshot = jdbc.sql("""
-				SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, version, created_at
+				SELECT id, nickname, handle, profile_image, status, is_mentor, wallet_address, profile_version, created_at
 				FROM users WHERE id = :id
 				""")
 				.param("id", userId)
 				.query((row, index) -> new ProfileSnapshot(
 						Long.toString(row.getLong("id")), row.getString("nickname"), row.getString("handle"),
 						row.getString("profile_image"), row.getString("status"), row.getBoolean("is_mentor"),
-						row.getString("wallet_address"), row.getLong("version"), row.getObject("created_at", OffsetDateTime.class).toInstant()))
+						row.getString("wallet_address"), row.getLong("profile_version"), row.getObject("created_at", OffsetDateTime.class).toInstant()))
 				.single();
 		jdbc.sql("""
 				INSERT INTO identity_outbox

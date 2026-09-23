@@ -118,14 +118,14 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 	}
 
 	/**
-	 * 사진은 공개 프로필 필드다. {@code users.version} 을 올리고 {@code identity.profile-changed} 를 같은
-	 * 트랜잭션에 남긴다 — 다른 서비스의 사용자 읽기 모델이 이 이벤트로 사진을 따라온다
+	 * 사진은 공개 프로필 필드다. {@code identity.profile-changed} 를 같은 트랜잭션에 남긴다. JPA 의
+	 * {@code users.version} 은 건드리지 않는다(이벤트 순서는 {@code profile_version}, V34) — 다른 서비스의 사용자 읽기 모델이 이 이벤트로 사진을 따라온다
 	 * ({@code features/identity/msa-identity-service.md} §6.2).
 	 */
 	@Override
 	@Transactional
 	public void setProfileImage(long userId, String objectKey) {
-		int updated = jdbcClient.sql("UPDATE users SET profile_image = :objectKey, version = version + 1,"
+		int updated = jdbcClient.sql("UPDATE users SET profile_image = :objectKey,"
 						+ " updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
 				.param("objectKey", objectKey)
 				.param("userId", userId)
@@ -138,7 +138,7 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 	@Override
 	@Transactional
 	public void clearProfileImage(long userId) {
-		int updated = jdbcClient.sql("UPDATE users SET profile_image = NULL, version = version + 1,"
+		int updated = jdbcClient.sql("UPDATE users SET profile_image = NULL,"
 						+ " updated_at = CURRENT_TIMESTAMP WHERE id = :userId AND profile_image IS NOT NULL")
 				.param("userId", userId)
 				.update();
