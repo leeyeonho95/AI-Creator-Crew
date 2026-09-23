@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.remote;
+package com.ssafy.aicc.evaluation.adapter;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,15 +16,25 @@ import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.common.trace.TraceIdContext;
+import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
 
+/**
+ * 제재로 보상이 막혔는지 Admin 내부 API({@code GET /internal/v1/users/{userId}/reward-eligibility})로 묻는다. 제재 데이터는
+ * Admin 소유라 Evaluation 이 {@code user_sanctions} 를 읽지 않는다(상위 설계 §4.3). 전환기에는 app 이 답한다.
+ *
+ * <p><b>답을 못 받으면 보상하지 않는다</b> — 503 으로 올려 완료 화면이 「잠시 후 다시」를 보이고, 청구는 재전송 대기로
+ * 남는다. 모르는 채로 "제재 없음"으로 보면 막힌 사람이 보상을 받는다. (4단계에 app 에서 이 모듈로 옮김 — 판정은 그대로)
+ */
 @Component
 @ConditionalOnProperty(prefix = "aicc.sanction.remote", name = "enabled", havingValue = "true")
-public class AdminSanctionClient {
+class RemoteSanctionRewardEligibility implements RewardEligibilityPort {
+
 	private static final ParameterizedTypeReference<ApiResponse<EligibilityResponse>> RESPONSE_TYPE =
 			new ParameterizedTypeReference<>() {};
+
 	private final RestClient client;
 
-	AdminSanctionClient(
+	RemoteSanctionRewardEligibility(
 			@Value("${aicc.sanction.remote.base-url}") URI baseUrl,
 			@Value("${aicc.sanction.remote.internal-key:}") String key,
 			@Value("${aicc.sanction.remote.connect-timeout:2s}") Duration connectTimeout,
@@ -45,6 +55,7 @@ public class AdminSanctionClient {
 				.requestFactory(factory).build();
 	}
 
+	@Override
 	public boolean isRewardBlocked(long userId) {
 		if (userId <= 0) throw new IllegalArgumentException("userId must be positive");
 		try {

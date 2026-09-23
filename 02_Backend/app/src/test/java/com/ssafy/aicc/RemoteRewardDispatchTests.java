@@ -22,8 +22,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
+import com.ssafy.aicc.evaluation.reward.RewardRequestClient;
+import com.ssafy.aicc.evaluation.reward.RewardRequestClient.RewardRequest;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.adapter.RemoteRewardDispatchReconciler;
@@ -68,7 +68,7 @@ class RemoteRewardDispatchTests {
 	private RemoteRewardDispatchReconciler reconciler;
 
 	@MockitoBean
-	private BlockchainRemoteClient blockchain;
+	private RewardRequestClient blockchain;
 
 	@MockitoBean
 	private RewardEligibilityPort eligibility;
@@ -215,8 +215,7 @@ class RemoteRewardDispatchTests {
 				.param("c", claimId).query(Boolean.class).single();
 	}
 
-	private static RequestSnapshot snapshot(String status) {
-		return new RequestSnapshot("reward:x", "SESSION_REWARD", "REWARD_CLAIM", "1", status, true,
-				null, null, null, 0, null);
+	private static RewardRequest snapshot(String status) {
+		return new RewardRequest("reward:x", status, null);
 	}
 }

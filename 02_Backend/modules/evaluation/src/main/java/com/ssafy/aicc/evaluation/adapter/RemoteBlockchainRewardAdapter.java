@@ -5,13 +5,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
+import com.ssafy.aicc.evaluation.reward.RewardRequestClient;
+import com.ssafy.aicc.evaluation.reward.RewardRequestClient.RewardRequest;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.application.RewardPort;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
-import com.ssafy.aicc.identity.application.CurrentUserResult;
+import com.ssafy.aicc.evaluation.readmodel.MemberRewardRecipients;
 
 /**
  * 투표 세션 보상을 Blockchain Service 로 넘긴다.
@@ -25,12 +24,12 @@ import com.ssafy.aicc.identity.application.CurrentUserResult;
 class RemoteBlockchainRewardAdapter implements RewardPort {
 	private static final Logger log = LoggerFactory.getLogger(RemoteBlockchainRewardAdapter.class);
 
-	private final CurrentUserQueryService users;
-	private final BlockchainRemoteClient blockchain;
+	private final MemberRewardRecipients users;
+	private final RewardRequestClient blockchain;
 	private final RewardDispatchLedger ledger;
 
 	RemoteBlockchainRewardAdapter(
-			CurrentUserQueryService users, BlockchainRemoteClient blockchain, RewardDispatchLedger ledger) {
+			MemberRewardRecipients users, RewardRequestClient blockchain, RewardDispatchLedger ledger) {
 		this.users = users;
 		this.blockchain = blockchain;
 		this.ledger = ledger;
@@ -38,14 +37,15 @@ class RemoteBlockchainRewardAdapter implements RewardPort {
 
 	@Override
 	public RewardOutcome requestSessionReward(long claimId, long userId, int completedPairs) {
-		CurrentUserResult user = users.findActiveUser(userId);
-		if (user.walletAddress() == null) {
+		// 지갑·상태는 Evaluation 회원 읽기 모델에서 본다(MSA 4단계). 판정은 Identity findActiveUser 와 같다
+		String walletAddress = users.walletOfActiveMember(userId);
+		if (walletAddress == null) {
 			ledger.sessionDispatched(claimId);
 			return RewardOutcome.walletNotLinked();
 		}
-		RequestSnapshot request;
+		RewardRequest request;
 		try {
-			request = blockchain.session(claimId, userId, user.walletAddress(), completedPairs);
+			request = blockchain.session(claimId, userId, walletAddress, completedPairs);
 		} catch (BusinessException exception) {
 			if (exception.errorCode() == CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE) {
 				log.warn("세션 보상 요청을 넘기지 못했다. 재전송 대기 claimId={}", claimId);
