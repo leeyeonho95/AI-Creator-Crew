@@ -1,6 +1,6 @@
 # Blockchain Service 내부 API 계약
 
-- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달 및 잔액 조회 내부 API 구현
+- 상태: 가입·세션·게임 보상/요청 조회, 작품 등록·확정 전달, 잔액·Studio 소각 영수증 조회 내부 API 구현
 - 대상 서비스: `blockchain-service`
 - 호출자: Identity, Evaluation, Artwork, Studio Service
 - 기준일: 2026-09-21
@@ -20,7 +20,7 @@
 - 이 전환 모드는 두 DB를 한 트랜잭션으로 묶지 않는다. 자격 확인 직후 작품이 변경될 경쟁 가능성은 남아 있으므로 작품의 확정된 입력 값을 변경하지 않는 정책이 필요하다. 장애 뒤에는 같은 `artworkId`로만 재요청한다. 재검사 worker는 자체 작품 테이블만 순회하며 원격 상태가 이미 있으면 다시 등록하지 않는다.
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
-- Studio의 소각 영수증 검증은 아직 기존 `app`의 직접 RPC 호출에 묶여 있다. 원격 모드에서 정산까지 완료하려면 이 검증을 Blockchain Service로 분리하는 후속 작업이 필요하다.
+- Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
 - 모놀리스 Blockchain 모듈 제거와 운영 데이터 이관은 아직 구현하지 않았다. 따라서 이 연결만으로 전체 MSA 전환 완료로 취급하거나 곧바로 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
@@ -301,7 +301,18 @@ GET /internal/v1/wallets/{walletAddress}/token-balance
 - RPC 장애를 잔액 0으로 처리하지 않고 `503`으로 반환한다.
 - 컨트랙트 주소가 비어 있거나 RPC가 실패하면 `503`이다. 지갑 주소 형식이 잘못되면 `400`이다. 이 GET은 체인 상태를 변경하지 않는다.
 
-## 9. timeout과 재시도
+## 9. Studio 소각 영수증 검증
+
+```http
+GET /internal/v1/receipts/{txHash}/studio-burn?walletAddress={walletAddress}&amountTokens={amountTokens}
+```
+
+- `txHash`는 32바이트 16진수 해시, `walletAddress`는 20바이트 16진수 주소, `amountTokens`는 양의 정수다.
+- 영수증이 아직 없으면 `{ "data": { "status": "PENDING" } }`, 올바른 `CrewToken.spend()` 영수증이면 `CONFIRMED`다.
+- 영수증은 있지만 토큰 컨트랙트·지갑·금액·생성 사유가 맞지 않으면 `400`이다. RPC 장애·컨트랙트 주소 미설정은 `503`이다.
+- 읽기 전용이며 체인 트랜잭션을 발행하지 않는다. 정산 확정은 Studio DB에서만 수행한다.
+
+## 10. timeout과 재시도
 
 - Client 권장 connect timeout: `2s`
 - Client 권장 read timeout: `10s`
@@ -311,7 +322,7 @@ GET /internal/v1/wallets/{walletAddress}/token-balance
 - 상태가 없을 때만 동일 payload로 POST를 재시도한다.
 - `UNKNOWN`은 listener가 requestId 조회·멱등 계약을 제공하기 전까지 자동 재제출하지 않는다.
 
-## 10. 구현 순서
+## 11. 구현 순서
 
 1. Blockchain Service에 내부 인증 filter와 DTO 추가
 2. 가입·세션 보상 Controller를 기존 application service에 연결
@@ -323,7 +334,7 @@ GET /internal/v1/wallets/{walletAddress}/token-balance
 
 Controller가 구현되기 전에는 이 문서의 endpoint가 존재한다고 간주하지 않는다.
 
-## 11. 관련 문서
+## 12. 관련 문서
 
 - [MSA 전환 설계](msa-migration-design.md)
 - [Blockchain Client 설계](blockchain-client-design.md)

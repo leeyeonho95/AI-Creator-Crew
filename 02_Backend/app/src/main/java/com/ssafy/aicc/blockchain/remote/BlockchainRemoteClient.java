@@ -22,6 +22,8 @@ public class BlockchainRemoteClient {
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<TokenBalanceSnapshot>> TOKEN_BALANCE_TYPE =
 			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<StudioBurnSnapshot>> STUDIO_BURN_TYPE =
+			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
 
@@ -86,6 +88,41 @@ public class BlockchainRemoteClient {
 			throw exception;
 		} catch (RestClientException exception) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+		}
+	}
+
+	public boolean verifyStudioBurn(String txHash, String walletAddress, int amountTokens) {
+		try {
+			ApiResponse<StudioBurnSnapshot> response = client.get()
+					.uri(builder -> builder.path("/internal/v1/receipts/{txHash}/studio-burn")
+							.queryParam("walletAddress", walletAddress)
+							.queryParam("amountTokens", amountTokens)
+							.build(txHash))
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(STUDIO_BURN_TYPE);
+			if (response == null || response.data() == null) {
+				throw new IllegalStateException("Blockchain Service returned an incomplete burn verification");
+			}
+			String status = response.data().status();
+			return switch (status == null ? "" : status) {
+				case "CONFIRMED" -> true;
+				case "PENDING" -> false;
+				default -> throw new IllegalStateException("Blockchain Service returned an unknown burn status");
+			};
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+						"결제 영수증을 확인하지 못했습니다.");
+			}
+			if (exception.getStatusCode().is5xxServerError()) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"지금은 결제를 확인할 수 없습니다.");
+			}
+			throw exception;
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 결제를 확인할 수 없습니다.");
 		}
 	}
 
@@ -164,5 +201,8 @@ public class BlockchainRemoteClient {
 			}
 			return raw.divide(BigInteger.TEN.pow(decimals)).longValueExact();
 		}
+	}
+
+	private record StudioBurnSnapshot(String status) {
 	}
 }

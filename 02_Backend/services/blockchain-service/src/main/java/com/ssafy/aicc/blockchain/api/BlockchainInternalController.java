@@ -1,6 +1,7 @@
 package com.ssafy.aicc.blockchain.api;
 
 import java.math.BigInteger;
+import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.blockchain.application.AccruedRewardResult;
@@ -24,6 +26,7 @@ import com.ssafy.aicc.blockchain.application.GameRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.SessionRewardResult;
 import com.ssafy.aicc.blockchain.application.SessionRewardService;
 import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
+import com.ssafy.aicc.blockchain.application.SpentEventDecoder;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
@@ -32,6 +35,7 @@ import com.ssafy.aicc.blockchain.application.WorkRegistrationStatusService;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationSubmissionService;
 import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.ChainRpcException;
+import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
 import com.ssafy.aicc.blockchain.config.BlockchainProperties;
 import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.common.api.ApiResponse;
@@ -54,6 +58,7 @@ class BlockchainInternalController {
 	private final BlockchainRequestQuery requestQuery;
 	private final ChainRpcClient chainRpc;
 	private final BlockchainProperties blockchainProperties;
+	private final SpentEventDecoder spentEventDecoder;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -67,7 +72,8 @@ class BlockchainInternalController {
 			ObjectProvider<WorkRegistrationSubmissionService> workSubmissions,
 			BlockchainRequestQuery requestQuery,
 			ChainRpcClient chainRpc,
-			BlockchainProperties blockchainProperties
+			BlockchainProperties blockchainProperties,
+			SpentEventDecoder spentEventDecoder
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -81,6 +87,7 @@ class BlockchainInternalController {
 		this.requestQuery = requestQuery;
 		this.chainRpc = chainRpc;
 		this.blockchainProperties = blockchainProperties;
+		this.spentEventDecoder = spentEventDecoder;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -205,6 +212,41 @@ class BlockchainInternalController {
 	private record TokenBalanceResponse(
 			String walletAddress, String amountRaw, int decimals, String symbol, String blockNumber
 	) {
+	}
+
+	@GetMapping("/receipts/{txHash}/studio-burn")
+	ApiResponse<StudioBurnResponse> studioBurn(
+			@PathVariable String txHash,
+			@RequestParam String walletAddress,
+			@RequestParam int amountTokens
+	) {
+		if (txHash == null || !txHash.matches("^0x[0-9a-fA-F]{64}$")
+				|| walletAddress == null || !walletAddress.matches("^0x[0-9a-fA-F]{40}$")
+				|| amountTokens <= 0) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"Invalid studio burn verification request");
+		}
+		String tokenAddress = blockchainProperties.contracts().crewTokenAddress();
+		if (tokenAddress == null || tokenAddress.isBlank()) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"CrewToken 컨트랙트 주소가 설정되지 않았습니다.");
+		}
+		try {
+			Optional<RpcTransactionReceipt> receipt = chainRpc.getTransactionReceipt(txHash);
+			if (receipt.isEmpty()) return ApiResponse.of(new StudioBurnResponse("PENDING"));
+			if (!spentEventDecoder.isStudioGenerateBurn(
+					receipt.get(), tokenAddress, walletAddress, amountTokens)) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+						"결제 영수증을 확인하지 못했습니다.");
+			}
+			return ApiResponse.of(new StudioBurnResponse("CONFIRMED"));
+		} catch (ChainRpcException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 결제를 확인할 수 없습니다.");
+		}
+	}
+
+	private record StudioBurnResponse(String status) {
 	}
 
 	private ResponseEntity<ApiResponse<BlockchainRequestResponse>> response(String requestId, boolean created) {

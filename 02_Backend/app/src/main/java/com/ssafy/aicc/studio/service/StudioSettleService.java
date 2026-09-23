@@ -1,18 +1,20 @@
 package com.ssafy.aicc.studio.service;
 
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.aicc.blockchain.application.SpentEventDecoder;
 import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
 import com.ssafy.aicc.blockchain.config.BlockchainProperties;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
@@ -32,8 +34,9 @@ import com.ssafy.aicc.studio.repository.StudioGenerateJobRepository;
  *
  * <p><b>화면 말을 믿지 않는다.</b> 소각은 사용자의 지갑이 보낸 트랜잭션이라 우리 릴레이어의
  * {@code blockchain_requests} 에 행이 없다. 해시만 받고 닫아주면 아무 해시나 보내
- * 홀드를 공짜로 풀 수 있다 — 소각 없이 무한히 생성하는 길이 된다. 영수증을 직접 읽어
- * 「누가·얼마를·무슨 사유로」 셋을 다 맞춘다({@link SpentEventDecoder}).
+ * 홀드를 공짜로 풀 수 있다 — 소각 없이 무한히 생성하는 길이 된다. 로컬 모드에서는
+ * 영수증을 직접 읽고, 원격 모드에서는 Blockchain Service가 「누가·얼마를·무슨 사유로」를
+ * 확인한다({@link SpentEventDecoder}).
  *
  * <p><b>여러 모듈을 조립하므로 app 에 둔다.</b> 잡은 studio, 영수증은 blockchain, 지갑 주소는
  * identity 에 있고 도메인 모듈끼리는 Gradle 의존이 막혀 있다.
@@ -51,6 +54,8 @@ public class StudioSettleService {
 	 */
 	private final ObjectProvider<BlockchainProperties> propertiesProvider;
 	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
+	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final StudioSettleTransaction transaction;
 	private final TokenBalanceQueryService tokenBalanceQueryService;
 	private final Clock clock;
 
@@ -60,6 +65,8 @@ public class StudioSettleService {
 			SpentEventDecoder spentEventDecoder,
 			ObjectProvider<BlockchainProperties> propertiesProvider,
 			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
+			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			StudioSettleTransaction transaction,
 			TokenBalanceQueryService tokenBalanceQueryService,
 			Clock clock
 	) {
@@ -68,6 +75,8 @@ public class StudioSettleService {
 		this.spentEventDecoder = spentEventDecoder;
 		this.propertiesProvider = propertiesProvider;
 		this.chainRpcClientProvider = chainRpcClientProvider;
+		this.remoteClientProvider = remoteClientProvider;
+		this.transaction = transaction;
 		this.tokenBalanceQueryService = tokenBalanceQueryService;
 		this.clock = clock;
 	}
@@ -78,9 +87,9 @@ public class StudioSettleService {
 	 * @throws BusinessException 없거나 남의 잡이면 <b>똑같이 404</b> — 403 을 주면 그 jobId 가
 	 *         존재한다는 사실이 새어 나간다({@code StudioJobQueryService} 와 같은 규칙)
 	 */
-	@Transactional
 	public StudioSettleView settle(long userId, String jobId, String txHash) {
-		StudioGenerateJob job = jobRepository.findByRequestId(parse(jobId))
+		UUID requestId = parse(jobId);
+		StudioGenerateJob job = jobRepository.findByRequestId(requestId)
 				.filter(found -> found.getUserId() == userId)
 				.orElseThrow(() -> new BusinessException(
 						CommonErrorCode.RESOURCE_NOT_FOUND, "생성 요청을 찾을 수 없습니다."));
@@ -113,7 +122,13 @@ public class StudioSettleService {
 			return StudioSettleView.pending(balanceOf(userId));
 		}
 
-		job.settle(txHash, clock.instant());
+		try {
+			transaction.markSettled(requestId, userId, user.walletAddress(),
+					txHash.toLowerCase(Locale.ROOT), clock.instant());
+		} catch (DataIntegrityViolationException exception) {
+			throw new BusinessException(CommonErrorCode.CONFLICT,
+					"이미 다른 생성에 사용된 결제 영수증입니다.");
+		}
 		return confirmed(userId);
 	}
 
@@ -135,6 +150,10 @@ public class StudioSettleService {
 	 * 사용자가 영구히 잠기지는 않는다.
 	 */
 	private boolean verifyBurn(String walletAddress, String txHash, int holdAmount) {
+		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
+		if (remote != null) {
+			return remote.verifyStudioBurn(txHash, walletAddress, holdAmount);
+		}
 		BlockchainProperties properties = propertiesProvider.getIfAvailable();
 		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
 		if (properties == null || chainRpcClient == null) {
