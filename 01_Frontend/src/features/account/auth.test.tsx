@@ -35,7 +35,8 @@ describe('SC-02 회원가입', () => {
     })
 
     expect(result.grantedTokens).toBeNull()
-    expect(result.me.tokenBalance).toBeUndefined()
+    // 잔액은 세션 응답에 없다. `/api/tokens/balance` 로 따로 읽는다
+    expect(result.me).not.toHaveProperty('tokenBalance')
     expect(result.me.walletAddress).toBeNull()
     expect(result.isNewAccount).toBe(true)
   })

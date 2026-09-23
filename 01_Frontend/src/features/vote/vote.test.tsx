@@ -323,19 +323,23 @@ describe('SC-07 — 실제로 돌려보고 잡은 버그', () => {
     renderWithProviders(<PlayRunPage />)
     await screen.findAllByRole('button', { name: /작품 고르기/ }, { timeout: 4000 })
 
-    // **선반입이 끝나기 전에 누르기 시작하면 기계 속도 경주가 된다.**
-    // 큐가 5장일 때 6번을 누르면 보충이 제때 도착해야만 통과하는데,
-    // 그건 CI 부하에 따라 갈린다. 확인하려던 것은 「충분히 채워진 큐가
-    // 연타로 바닥나는가」이므로 채워진 뒤에 시작한다.
-    await waitFor(() => expect(usePlayStore.getState().queue.length).toBeGreaterThan(6))
+    /* **서버는 한 번에 3쌍까지만 준다**(`play.max-prefetch`). 그래서 손에 쥘 수
+       있는 최대가 3이다 — 전에는 목이 5쌍을 줘서 「큐가 6장을 넘는다」를 기다렸고,
+       그건 목에서만 참인 가정이었다. 목을 서버와 같은 3으로 맞추면서 같이 고쳤다.
 
-    // 30ms 간격 연타에 큐가 0 이 되어 선택이 통째로 사라지던 조건이다
+       ⚠ 상한이 3이라 **기계 속도(20~30ms) 연타는 구조적으로 못 따라간다.** 한 쌍을
+       고르면 왕복 한 번으로 한 쌍을 채우는데, 그 사이에 또 누르면 바닥난다.
+       사람은 한 쌍에 1초 넘게 쓰므로(실측 1.2~6.5초) 실제로는 안 비지만, 더 넉넉히
+       쥐려면 `PLAY_MAX_PREFETCH` 를 올려야 한다. 화면에서 할 수 있는 일이 아니다. */
+    await waitFor(() => expect(usePlayStore.getState().queue.length).toBeGreaterThanOrEqual(3))
+
+    // 사람 속도로 여섯 번. 큐가 비지 않고, 여섯 번이 다 들어가야 한다
     const seen: number[] = []
     for (let i = 0; i < 6; i++) {
       seen.push(usePlayStore.getState().queue.length)
       await act(async () => {
         fireEvent.keyDown(window, { key: 'ArrowLeft' })
-        await new Promise((r) => setTimeout(r, 30))
+        await new Promise((r) => setTimeout(r, 150))
       })
     }
 
@@ -463,7 +467,9 @@ describe('SC-07 자리 고정', () => {
 
       await act(async () => {
         fireEvent.keyDown(window, { key: 'ArrowLeft' })
-        await new Promise((r) => setTimeout(r, 20))
+        // 서버가 3쌍까지만 주므로 보충 왕복이 끝날 틈을 준다. 20ms 면 큐가
+        // 잠깐 비어 「가져오는 중」이 끼고, 그건 자리 문제가 아니라 대기 화면이다
+        await new Promise((r) => setTimeout(r, 150))
       })
     }
 

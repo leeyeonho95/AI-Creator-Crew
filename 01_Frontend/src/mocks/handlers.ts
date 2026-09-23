@@ -173,10 +173,14 @@ const MOCK_ME: Me | null = {
   handle: MY_HANDLE,
   nickname: '레인',
   role: 'USER',
-  tokenBalance: 0,
+  // tokenBalance 는 넣지 않는다. 실제 서버가 안 주는 값이라, 목에만 있으면
+  // 목에서는 되고 배포본에서는 안 되는 일이 생긴다 — 실제로 그랬다
   profileImage: null,
   walletAddress: null,
 }
+
+/** BE `play.max-prefetch` 와 같은 값. 한 요청에 이만큼까지만 준다 */
+const MAX_PREFETCH = 3
 
 function notFound() {
   return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작품입니다' }, { status: 404 })
@@ -396,7 +400,10 @@ export const handlers = [
     }
     const count = Number(new URL(request.url).searchParams.get('count') ?? 1)
     await delay(120)
-    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, 5)) })
+    /* **서버 상한과 같아야 한다.** BE 는 `play.max-prefetch: 3` 으로 자른다.
+       목만 5쌍을 주면 목에서는 큐가 넉넉하고 배포본에서는 안 넘쳐서, 화면이
+       목에서만 통과하는 가정을 갖게 된다 — 실제로 그래서 판이 일찍 꺼졌다 */
+    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, MAX_PREFETCH)) })
   }),
 
   http.post(url('/play/:sid/pick'), async ({ params, request }) => {
