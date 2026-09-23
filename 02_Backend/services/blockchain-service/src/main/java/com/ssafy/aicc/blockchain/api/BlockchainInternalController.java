@@ -27,6 +27,7 @@ import com.ssafy.aicc.blockchain.application.SessionRewardResult;
 import com.ssafy.aicc.blockchain.application.SessionRewardService;
 import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.SpentEventDecoder;
+import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationResult;
 import com.ssafy.aicc.blockchain.application.WorkRegistrationService;
@@ -59,6 +60,7 @@ class BlockchainInternalController {
 	private final ChainRpcClient chainRpc;
 	private final BlockchainProperties blockchainProperties;
 	private final SpentEventDecoder spentEventDecoder;
+	private final MentoringRequestedEventDecoder mentoringEventDecoder;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -73,7 +75,8 @@ class BlockchainInternalController {
 			BlockchainRequestQuery requestQuery,
 			ChainRpcClient chainRpc,
 			BlockchainProperties blockchainProperties,
-			SpentEventDecoder spentEventDecoder
+			SpentEventDecoder spentEventDecoder,
+			MentoringRequestedEventDecoder mentoringEventDecoder
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -88,6 +91,7 @@ class BlockchainInternalController {
 		this.chainRpc = chainRpc;
 		this.blockchainProperties = blockchainProperties;
 		this.spentEventDecoder = spentEventDecoder;
+		this.mentoringEventDecoder = mentoringEventDecoder;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -247,6 +251,47 @@ class BlockchainInternalController {
 	}
 
 	private record StudioBurnResponse(String status) {
+	}
+
+	@GetMapping("/receipts/{txHash}/mentoring-escrow")
+	ApiResponse<MentoringEscrowResponse> mentoringEscrow(
+			@PathVariable String txHash,
+			@RequestParam String menteeAddress,
+			@RequestParam String mentorAddress
+	) {
+		if (txHash == null || !txHash.matches("^0x[0-9a-fA-F]{64}$")
+				|| menteeAddress == null || !menteeAddress.matches("^0x[0-9a-fA-F]{40}$")
+				|| mentorAddress == null || !mentorAddress.matches("^0x[0-9a-fA-F]{40}$")) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+					"Invalid mentoring escrow verification request");
+		}
+		String escrowAddress = blockchainProperties.contracts().mentoringEscrowAddress();
+		if (escrowAddress == null || escrowAddress.isBlank()) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"MentoringEscrow 컨트랙트 주소가 설정되지 않았습니다.");
+		}
+		try {
+			Optional<RpcTransactionReceipt> receipt = chainRpc.getTransactionReceipt(txHash);
+			if (receipt.isEmpty()) return ApiResponse.of(MentoringEscrowResponse.pending());
+			MentoringRequestedEventDecoder.Escrowed event = mentoringEventDecoder.decode(
+					receipt.get(), escrowAddress, menteeAddress, mentorAddress)
+					.orElseThrow(() -> new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+							"예치 영수증을 확인하지 못했습니다."));
+			return ApiResponse.of(new MentoringEscrowResponse(
+					"CONFIRMED", event.requestId().toString(), event.styleId(), event.price(),
+					Long.toString(event.deadline())));
+		} catch (ChainRpcException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 예치를 확인할 수 없습니다.");
+		}
+	}
+
+	private record MentoringEscrowResponse(
+			String status, String requestId, Integer styleId, Integer price, String deadline
+	) {
+		static MentoringEscrowResponse pending() {
+			return new MentoringEscrowResponse("PENDING", null, null, null, null);
+		}
 	}
 
 	private ResponseEntity<ApiResponse<BlockchainRequestResponse>> response(String requestId, boolean created) {

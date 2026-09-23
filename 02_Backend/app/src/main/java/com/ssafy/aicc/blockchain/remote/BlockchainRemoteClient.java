@@ -24,6 +24,8 @@ public class BlockchainRemoteClient {
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<StudioBurnSnapshot>> STUDIO_BURN_TYPE =
 			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<MentoringEscrowSnapshot>> MENTORING_ESCROW_TYPE =
+			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
 
@@ -126,6 +128,48 @@ public class BlockchainRemoteClient {
 		}
 	}
 
+	public MentoringEscrowSnapshot verifyMentoringEscrow(
+			String txHash, String menteeAddress, String mentorAddress
+	) {
+		try {
+			ApiResponse<MentoringEscrowSnapshot> response = client.get()
+					.uri(builder -> builder.path("/internal/v1/receipts/{txHash}/mentoring-escrow")
+							.queryParam("menteeAddress", menteeAddress)
+							.queryParam("mentorAddress", mentorAddress)
+							.build(txHash))
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(MENTORING_ESCROW_TYPE);
+			if (response == null || response.data() == null) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"지금은 예치를 확인할 수 없습니다.");
+			}
+			MentoringEscrowSnapshot snapshot = response.data();
+			if ("PENDING".equals(snapshot.status())) {
+				throw new BusinessException(CommonErrorCode.CONFLICT, "예치가 아직 확인되지 않았습니다.");
+			}
+			if (!"CONFIRMED".equals(snapshot.status()) || snapshot.requestId() == null
+					|| snapshot.styleId() == null || snapshot.price() == null || snapshot.price() <= 0) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"Blockchain Service returned an invalid mentoring escrow response");
+			}
+			return snapshot;
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED,
+						"예치 영수증을 확인하지 못했습니다.");
+			}
+			if (exception.getStatusCode().is5xxServerError()) {
+				throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+						"지금은 예치를 확인할 수 없습니다.");
+			}
+			throw exception;
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 예치를 확인할 수 없습니다.");
+		}
+	}
+
 	private RequestSnapshot post(String path, Object body) {
 		ApiResponse<RequestSnapshot> response;
 		try {
@@ -204,5 +248,10 @@ public class BlockchainRemoteClient {
 	}
 
 	private record StudioBurnSnapshot(String status) {
+	}
+
+	public record MentoringEscrowSnapshot(
+			String status, String requestId, Integer styleId, Integer price, String deadline
+	) {
 	}
 }

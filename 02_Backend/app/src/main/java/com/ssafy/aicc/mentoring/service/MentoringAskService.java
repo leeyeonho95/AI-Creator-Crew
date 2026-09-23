@@ -2,16 +2,19 @@ package com.ssafy.aicc.mentoring.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.math.BigInteger;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
 import com.ssafy.aicc.blockchain.client.ChainRpcClient;
 import com.ssafy.aicc.blockchain.client.RpcTransactionReceipt;
 import com.ssafy.aicc.blockchain.config.BlockchainProperties;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
@@ -43,6 +46,8 @@ public class MentoringAskService {
 	private final MentoringRequestedEventDecoder decoder;
 	private final ObjectProvider<BlockchainProperties> propertiesProvider;
 	private final ObjectProvider<ChainRpcClient> chainRpcClientProvider;
+	private final ObjectProvider<BlockchainRemoteClient> remoteClientProvider;
+	private final MentoringAskTransaction transaction;
 	private final Clock clock;
 
 	public MentoringAskService(
@@ -51,6 +56,8 @@ public class MentoringAskService {
 			MentoringRequestedEventDecoder decoder,
 			ObjectProvider<BlockchainProperties> propertiesProvider,
 			ObjectProvider<ChainRpcClient> chainRpcClientProvider,
+			ObjectProvider<BlockchainRemoteClient> remoteClientProvider,
+			MentoringAskTransaction transaction,
 			Clock clock
 	) {
 		this.threadRepository = threadRepository;
@@ -58,20 +65,25 @@ public class MentoringAskService {
 		this.decoder = decoder;
 		this.propertiesProvider = propertiesProvider;
 		this.chainRpcClientProvider = chainRpcClientProvider;
+		this.remoteClientProvider = remoteClientProvider;
+		this.transaction = transaction;
 		this.clock = clock;
 	}
 
-	@Transactional
 	public MentoringThread ask(long askerId, long mentorId, Long artworkId, String question, String txHash) {
 		if (askerId == mentorId) {
 			// 컨트랙트도 SelfRequest 로 막는다. 여기서 먼저 걸러 RPC 를 낭비하지 않는다
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "자신에게는 요청할 수 없습니다.");
 		}
+		if (txHash == null || !txHash.matches("^0x[0-9a-fA-F]{64}$")) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "예치 거래 해시가 올바르지 않습니다.");
+		}
+		String canonicalTxHash = txHash.toLowerCase(Locale.ROOT);
 
 		/* 같은 영수증으로 두 요청을 세울 수 없다. 화면이 재시도하는 자리라 이미 선 것이
 		   있으면 그걸 그대로 돌려준다 - 두 번째를 오류로 만들면 이미 예치된 돈을 두고
 		   사용자가 실패 화면을 보게 된다 */
-		Optional<MentoringThread> already = threadRepository.findByEscrowTxHash(txHash);
+		Optional<MentoringThread> already = threadRepository.findByEscrowTxHash(canonicalTxHash);
 		if (already.isPresent()) {
 			MentoringThread thread = already.get();
 			if (!thread.isAsker(askerId)) {
@@ -85,21 +97,20 @@ public class MentoringAskService {
 		requireWallet(asker, "지갑이 연결돼 있지 않습니다.");
 		requireWallet(mentor, "멘토의 지갑이 연결돼 있지 않습니다.");
 
-		MentoringRequestedEventDecoder.Escrowed escrowed =
+		EscrowEvidence escrowed =
 				verifyEscrow(asker.walletAddress(), mentor.walletAddress(), txHash);
 
 		Instant now = clock.instant();
-		return threadRepository.save(MentoringThread.escrowed(
-				askerId,
-				mentorId,
-				// 화풍도 이벤트에서 읽는다. 화면이 보낸 값과 체인이 다르면 체인이 맞다
-				escrowed.styleId(),
-				artworkId,
-				question,
-				escrowed.price(),
-				now,
-				escrowed.requestId(),
-				txHash));
+		try {
+			return transaction.create(
+					askerId, mentorId, asker.walletAddress(), mentor.walletAddress(),
+					artworkId, question, canonicalTxHash,
+					escrowed.requestId(), escrowed.styleId(), escrowed.price(), now);
+		} catch (DataIntegrityViolationException exception) {
+			return threadRepository.findByEscrowRequestId(escrowed.requestId())
+					.filter(existing -> existing.isAsker(askerId))
+					.orElseThrow(() -> exception);
+		}
 	}
 
 	private static void requireWallet(CurrentUserResult user, String message) {
@@ -114,8 +125,15 @@ public class MentoringAskService {
 	 * <p>아직 블록에 안 들어갔으면 <b>409</b> 다. 정산과 달리 여기서는 「나중에」가 없다 —
 	 * 요청을 세우지 않으면 멘토에게 아무것도 안 보이므로, 화면이 같은 해시로 다시 부르게 한다.
 	 */
-	private MentoringRequestedEventDecoder.Escrowed verifyEscrow(
+	private EscrowEvidence verifyEscrow(
 			String askerWallet, String mentorWallet, String txHash) {
+		BlockchainRemoteClient remote = remoteClientProvider.getIfAvailable();
+		if (remote != null) {
+			BlockchainRemoteClient.MentoringEscrowSnapshot result =
+					remote.verifyMentoringEscrow(txHash, askerWallet, mentorWallet);
+			return new EscrowEvidence(new BigInteger(result.requestId()),
+					result.styleId(), result.price());
+		}
 		BlockchainProperties properties = propertiesProvider.getIfAvailable();
 		ChainRpcClient chainRpcClient = chainRpcClientProvider.getIfAvailable();
 		if (properties == null || chainRpcClient == null
@@ -129,12 +147,16 @@ public class MentoringAskService {
 		if (receipt.isEmpty()) {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "예치가 아직 확인되지 않았습니다.");
 		}
-		return decoder.decode(
+		MentoringRequestedEventDecoder.Escrowed result = decoder.decode(
 						receipt.get(),
 						properties.contracts().mentoringEscrowAddress(),
 						askerWallet,
 						mentorWallet)
 				.orElseThrow(() -> new BusinessException(
 						CommonErrorCode.VALIDATION_FAILED, "예치 영수증을 확인하지 못했습니다."));
+		return new EscrowEvidence(result.requestId(), result.styleId(), result.price());
+	}
+
+	private record EscrowEvidence(BigInteger requestId, int styleId, int price) {
 	}
 }

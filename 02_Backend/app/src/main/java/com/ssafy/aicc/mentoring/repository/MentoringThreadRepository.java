@@ -1,6 +1,7 @@
 package com.ssafy.aicc.mentoring.repository;
 
 import java.time.Instant;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +59,8 @@ public interface MentoringThreadRepository extends JpaRepository<MentoringThread
 	boolean existsByEscrowTxHash(String escrowTxHash);
 
 	Optional<MentoringThread> findByEscrowTxHash(String escrowTxHash);
+
+	Optional<MentoringThread> findByEscrowRequestId(BigInteger escrowRequestId);
 
 	long countByMentorIdAndStatus(long mentorId, MentoringStatus status);
 }
