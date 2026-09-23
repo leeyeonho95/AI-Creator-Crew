@@ -46,6 +46,7 @@ app/.../config/security/               SecurityConfig, JwtCookieAuthenticationFi
 | 결정 근거(D02) | [decisions.md](../../decisions.md) |
 | 개발 과정과 검증 | [verification/S15P21A302-175.md](../../verification/S15P21A302-175.md) |
 | 닉네임 정책 | [domain-policy.md](../../domain-policy.md) User/Auth 절 |
+| MSA 전환 (Identity Service 분리) | [msa-identity-service.md](msa-identity-service.md) |
 
 ## 후속
 
@@ -53,3 +54,5 @@ app/.../config/security/               SecurityConfig, JwtCookieAuthenticationFi
 - Google·Kakao 실계정 왕복 검증.
 - 제공자 간 동일 사용자 연결 정책(별도 요구사항).
 - 최초 관리자 부여 방식(D02-1).
+- Identity Service 분리. 범위·데이터·인증 전환 순서는 [msa-identity-service.md](msa-identity-service.md).
+- 계정 정지가 로그인 중인 사용자에게 반영되지 않는다. Refresh 회전이 DB 상태를 다시 읽지 않고 제재가 세션을 지우지 않기 때문이다. 수정 계획은 위 문서 §5.5.

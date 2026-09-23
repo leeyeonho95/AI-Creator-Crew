@@ -168,6 +168,9 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 | D17 | 시즌 개폐 주체·주기, 게임 출제에 CREATED Snapshot 허용 | 기획·BE | 스타일별 4주 스케줄러 + 관리자 수동 마감, 데모 기간 허용 제안 |
 | D18 | `play_sessions` 첫 pick 시점 영속 | BE | 승인 대기 |
 | D19 | 대표 스타일 변경을 첫 경기 후 금지 | BE(artwork) | 요청 |
+| D20 | Identity Service 전환기 DB 공유와 분리 시점 | BE·Infra | 공유 + 테이블 권한 제한, 분리는 JOIN read model 전환 뒤 제안. `features/identity/msa-identity-service.md` §4 |
+| D21 | 멘토 컬럼(`is_mentor`, `mentor_*`)의 서비스 소유권 | 기획·BE | Mentoring 소유, 자격 판정 입력은 Evaluation 이벤트 제안. MSA 설계 §10의 Mentoring 소유권과 함께 결정 |
+| D22 | 서비스 간 이벤트 전달 방식 | BE | 작품 등록 확정 전달의 outbox → HTTP relay → inbox를 공통으로 쓰자는 제안. Blockchain 전환 흐름과 합의 필요 |
 | D09 | ERC-20 또는 DB, 잔액 정본, 가스·지갑·토큰 단위 | 기획·Blockchain·BE | Token 전; 어느 Provider도 운영 기본값으로 확정하지 않음 |
 | D10 | Prompt/답변 가격·분배·환불·재열람 | 기획·BE | 학습 거래 전; 동일 작품 재구매 방지 제안 |
 | D11 | Batch 크기·주기, Leaf·Hash·Snapshot 직렬화, Chain·컨펌 | Blockchain·BE | 봉인 연동 전; 공동 테스트 벡터 필수 |
@@ -262,5 +265,32 @@ PostgreSQL/UTF8, UTC `timestamptz`, Flyway, JPA `ddl-auto=validate`, Docker Comp
 - 이유: 둘은 오프체인에서만 비슷하다. 체인에서는 `claimSessionReward`와 `claimGameReward`로 다른 함수이고, listener 경로도 `/ops/reward/session-claim`과 `/ops/reward/game`으로 갈린다. 세션은 단가를 컨트랙트가 정하고(쌍당 2 T) 게임은 난이도별 2·5·9 T를 오프체인에서 계산해 넘긴다.
 - 결정적인 근거: 한 서비스에 금액을 얹으면 `SESSION_REWARD`의 canonical payload 모양이 바뀐다. 이미 DB에 쌓인 요청의 payload hash가 전부 어긋난다.
 - 영향: 금액을 canonical payload(`GAME_REWARD|v1|claimId|주소|금액`)에 포함한다. 같은 세트를 다른 금액으로 재요청하면 멱등 통과가 아니라 충돌로 드러난다. `claimId`는 세션과 같은 `reward_claim_id_seq`를 쓴다 — 컨트랙트가 두 종류의 키 공간을 공유하기 때문이다.
+
+## 2026-09-23: Identity Service는 순수 Identity API부터 옮긴다
+
+- 상태: 사용자 결정
+- 결정: 로그인·토큰·`/api/users/me`·닉네임·ID/PW 계정만 identity-service로 옮긴다. 작품·투표·Rating을 조립하는 프로필·설정·공개 프로필과 토큰 내역은 데이터를 줄 서비스가 생길 때까지 `app`에 남긴다.
+- 이유: Artwork·Evaluation 서비스가 아직 빈 골격이라 조립에 필요한 조회 API가 없다. MSA 설계의 "전환 중에도 모놀리스를 실행한다" 원칙과 맞다.
+- 영향: Gateway에 `app` 기본 경로가 필요하다. 전환기 DB는 공유한다(D20). 상세는 `features/identity/msa-identity-service.md`.
+
+## 2026-09-23: `users` JOIN 제거는 소비 서비스 단계에서 한다
+
+- 상태: 사용자 결정
+- 결정: Identity 추출 단계는 read model이 구독할 이벤트와 조회 API를 제공한다. 11개 파일의 `users` JOIN 제거는 각 소비 서비스(Artwork·Evaluation·Mentoring·관리자·리포트)의 추출 단계에서 한다.
+- 이유: MSA 설계 §9의 단계 2 완료 조건과 단계 3 본문이 서로 다르게 적혀 있다. 이번에 모두 없애려면 아직 빈 골격인 서비스의 코드를 함께 고쳐야 한다.
+- 영향: 병합 뒤 MSA 설계 §9 단계 2 완료 조건의 수정을 제안한다(`msa-identity-service.md` §3.3).
+
+## 2026-09-23: Identity 웹 계층을 `modules/identity`로 옮긴다
+
+- 상태: 사용자 결정
+- 결정: OAuth·인증 컨트롤러와 제공자 어댑터를 `app`에서 `modules/identity`로 옮겨 전환기 동안 `app`과 identity-service가 함께 쓴다.
+- 영향: `modules/identity`에 Spring Web 의존성이 생긴다. `app`에서 Identity를 걷어낼 때 identity-service로 옮긴다.
+
+## 2026-09-23: Access Token은 ES256, Refresh Token은 Identity 전용 HS256
+
+- 상태: 설계 제안
+- 결정: 다른 서비스가 검증하는 Access Token만 ES256 공개키 검증으로 바꾼다. Identity만 읽는 Refresh Token은 기존 HS256 비밀키를 유지한다.
+- 이유: Refresh Token까지 바꾸면 로그인 유지(최대 14일) 사용자가 전부 로그아웃된다. Refresh Token은 Identity 밖으로 나가지 않으므로 대칭키 배포 문제가 없다.
+- 영향: 검증기가 먼저 두 형식을 받고, 그 뒤 발급 형식을 바꾸고, 15분 뒤 HS256 Access Token 수용을 끄는 순서를 지켜야 한다. 어기면 401 루프가 생긴다.
 
 상태 머신/ERD는 위 제안을 구체화한 초안이다. 미정 정책을 상수나 운영 기본값으로 고정하지 않는다. 블록체인 사용이 프로젝트 필수이므로 개발 순서상 후반에 배치하더라도 **최종 데모 완료선에는 실제 봉인과 검증을 포함**하도록 계획한다. 해당 완료선은 이번 설계의 제안이다.

@@ -1,0 +1,311 @@
+# Identity Service 전환 설계 (MSA 2단계)
+
+- 상태: 제안
+- 브랜치: `refactor/BE/msa-identity-service` → `refactor/BE/msa-structure`로 병합
+- 기준: `origin/refactor/BE/msa-structure` @ `ffbd37c`, 2026-09-23 코드
+- 상위 설계: [MSA 전환 설계](../msa-migration-design.md) §4.1 Identity, §9 단계 2
+
+## 0. 요약
+
+- **순수 Identity API만 먼저 옮긴다.** 로그인·토큰·`/api/users/me`·닉네임은 identity-service로 가고, 다른 도메인 데이터를 조립하는 프로필·설정·토큰 내역은 그 데이터를 줄 서비스가 생길 때까지 `app`에 남는다.
+- **DB는 전환기 동안 기존 DB를 같이 쓴다.** `users`를 JOIN하는 11개 파일과 `app`에 남는 API가 같은 테이블을 계속 읽고 쓰기 때문이다. 쓰기 범위는 전용 DB 계정의 테이블 권한으로 좁히고, 실제 분리는 read model이 생긴 뒤에 한다.
+- **Access Token은 ES256, Refresh Token은 Identity 전용 HS256으로 나눈다.** 다른 서비스는 공개키로 Access Token만 검증한다. Refresh Token은 Identity만 읽으므로 비밀키를 나눠 줄 필요가 없고, 서명 방식을 안 바꾸니 기존 로그인이 풀리지 않는다.
+- **`users` JOIN 제거는 이번 단계에서 하지 않는다.** 이번 단계는 read model이 구독할 이벤트와 조회 API를 제공하고, JOIN 제거는 각 소비 서비스의 추출 단계에서 한다.
+- **계정 정지가 로그인 중인 사용자에게 반영되지 않는 기존 문제를 함께 고친다.** Refresh 전담이 Identity로 모이는 이번 단계가 고칠 자리다.
+
+## 1. 이 문서의 위치
+
+MSA 설계 문서와 골격은 `refactor/BE/msa-structure`(Blockchain 전환 흐름)가 소유한다. 이 브랜치는 그 위에서 Identity 전환을 따로 진행하고 같은 브랜치로 병합한다.
+
+[문서 안내](../../README.md)의 규칙대로 다른 브랜치가 크게 고친 파일(`msa-migration-design.md`, `blockchain-internal-api.md`)은 병합 전에 고치지 않는다. 이 문서의 결정은 병합 뒤 상위 설계의 §4.1·§9·§10으로 옮긴다.
+
+## 2. 현재 결합
+
+2026-09-23 코드 기준이다. 경로는 모두 `02_Backend/` 기준이다.
+
+### 2.1 다른 도메인이 Identity를 쓰는 곳
+
+| 방식 | 위치 | 목적 | 전환 방향 |
+| --- | --- | --- | --- |
+| `CurrentUserQueryService` 호출 | 보상 어댑터 4(`evaluation/adapter/*RewardAdapter`), `mentoring/service/MentoringAsk*` 2, `studio/*TokenBalanceAdapter`·`StudioSettle*` 4 | 지갑 주소·상태 조회 | Identity 내부 조회 API(§6.1). 전환기에는 `app` 안의 Java 호출을 유지한다 |
+| `UserRepository` + `User` 직접 사용 | `admin/service/UserSanctionSync`, `blockchain/WorkRegistrationRequestTransaction` | 계정 정지 쓰기, 지갑 조회 | **이번 단계에서 제거한다**(§8 커밋 3). 상위 설계 2단계 완료 조건이다 |
+| SQL로 `users` JOIN | 아래 표 | 표시용 창작자·멘토 정보 | 소비 서비스의 read model(§6.2 이벤트). 각 서비스 추출 단계에서 한다 |
+
+`users`를 JOIN하는 파일과 읽는 컬럼:
+
+| 파일 | 읽는 컬럼 |
+| --- | --- |
+| `modules/artwork/.../ArtworkDetailRepository` | `nickname`, `is_mentor`, `profile_image`, `status` |
+| `modules/artwork/.../ArtworkGalleryRepository` | `nickname`, `status` |
+| `app/.../evaluation/adapter/JdbcArtworkCreatorLookup` | `id`, `nickname`, `is_mentor`, `profile_image` |
+| `app/.../evaluation/adapter/JdbcArtworkSummaryLookup` | `id`, `nickname`, `is_mentor` |
+| `app/.../evaluation/adapter/JdbcCreatorRankingSource` | `id`, `nickname`, `is_mentor`, `profile_image` |
+| `app/.../mentoring/adapter/JdbcMentorQuery` | 위 공개 필드 + `mentor_price`, `mentor_daily_limit`, `mentor_opted_out`, `wallet_address` |
+| `app/.../mentoring/adapter/JdbcMentoringQuery` | `id`, `nickname`, `handle`, `mentor_daily_limit` |
+| `app/.../report/adapter/JdbcWorkReportQuery` | `id`, `nickname`, `handle` |
+| `app/.../admin/adapter/JdbcAdminDashboardQuery`, `JdbcAdminUserQuery`, `JdbcReviewQueueQuery` | `id`, `nickname`, `handle`, `status` 등 |
+
+표시용 공개 필드는 `id`, `nickname`, `handle`, `profile_image`, `is_mentor`, `status` 여섯 개로 모인다. 멘토링만 멘토 설정과 지갑을 더 읽는다.
+
+### 2.2 Identity가 다른 도메인을 쓰는 곳
+
+Identity 경로 중 상당수가 여러 도메인을 조립하는 화면용 API다.
+
+| 경로 | 조립하는 데이터 | 근거 |
+| --- | --- | --- |
+| `GET /api/users/me/profile`, `/api/me/profile` | `artworks`, `votes`, `artwork_ratings`, `tags`, Evaluation `RatingTier`·`RatingDisclosure` | `JdbcMyProfileQuery`, `MyProfileService` |
+| `GET /api/users/{userId}` | Evaluation `RatingTier`, Artwork 이미지 URL | `PublicProfileService` |
+| `GET/PATCH /api/users/me/settings`, `/api/me/settings` | `users` 컬럼 + **멘토 자격 계산**(`artwork_ratings`·`artworks`·`artwork_tags`) | `JdbcMySettingsQuery` |
+| `POST/DELETE /api/users/me/profile-image` | Artwork 모듈의 `ArtworkObjectStorage`·`ArtworkImageInspector`. 응답이 설정 전체라 위 멘토 자격 계산도 탄다 | `ProfileImageService` |
+| `GET /api/users/me/wallet`, `/api/me/wallet` | Blockchain·투표·게임·멘토링·스튜디오 테이블 6개 | `JdbcMyWalletQuery`. **Blockchain 전환 흐름이 고치는 중이다** |
+| `GET /api/users/me` | 사진 주소를 Artwork 저장소로 서명 | `ProfileImageService.urlOf` |
+| `PATCH /api/users/me/wallet` | 지갑 연결 직후 가입 보상 요청 | `WalletLinkOrchestrationService`. **Blockchain 전환 흐름도 고친 파일이다** |
+
+### 2.3 `users`에 섞인 다른 도메인 데이터
+
+| 컬럼 | 추가 | 개념상 소유자 |
+| --- | --- | --- |
+| `nickname`, `handle`, `role`, `status`, `wallet_address`, `profile_image` | V1·V8·V16·V17 | Identity |
+| `public_profile`, `notify_*` | V16 | Identity(사용자 설정) |
+| `rank_visible` | V16 | 값은 사용자 설정, 쓰는 곳은 Evaluation 랭킹 |
+| `prompt_default` | V16 | 값은 사용자 설정, 쓰는 곳은 Artwork 업로드 |
+| `is_mentor`, `mentor_opted_out`, `mentor_price`, `mentor_daily_limit` | V5·V16·V23·V24 | Mentoring. 자격 판정의 입력은 Evaluation Rating. **소유권 미정(D21)** |
+
+### 2.4 인증
+
+- Access·Refresh Token이 **같은 HS256 비밀키**로 서명된다(`JwtConfiguration`, `JwtAuthTokenService`). 서비스가 나뉘면 모든 서비스가 이 비밀키를 가져야 한다.
+- Refresh Token도 JWT다. 서명 방식을 통째로 바꾸면 기존 Refresh Token이 모두 무효가 되어 로그인 유지(최대 14일) 사용자가 전부 로그아웃된다.
+- `shared/common`에 `AuthenticatedPrincipal`이 이미 있다. 다른 기능의 컨트롤러는 모두 이것만 받고(40곳), Identity 구현체 `TokenSubject`를 받는 곳은 `UserController`·`MyProfileAliasController` 두 파일(13곳)뿐이다. 공통 검증기를 `shared`로 빼기 쉽다.
+- **기존 결함:** Refresh 회전(`JwtAuthTokenService.rotate`)이 옛 Refresh Token 안의 `status` 클레임으로 새 토큰을 만들고 DB를 다시 읽지 않는다. 관리자 제재(`UserSanctionSync`)는 `users.status`만 바꾸고 Redis 세션을 지우지 않는다. 그래서 **정지된 사용자도 갱신만 계속하면 로그인이 유지된다.** 회전할 때마다 만료가 연장되므로 기한도 없다.
+
+## 3. 이번 단계의 범위
+
+### 3.1 identity-service로 옮기는 API
+
+| 경로 | 비고 |
+| --- | --- |
+| `GET /api/auth/{ssafy,google,kakao}/login`, `/callback` | 공개 경로가 같으므로 OAuth 제공자의 redirect URI를 바꾸지 않는다 |
+| `POST /api/auth/refresh`, `/logout` | Refresh 회전 시 DB 상태 재확인을 여기서 추가한다(§5.4) |
+| `GET /api/auth/check-nickname` | |
+| `GET /api/auth/check-id`, `POST /api/auth/signup`, `POST /api/auth/login` | ID/PW 계정(`LocalAccountController`) |
+| `GET /api/users/me`, `PATCH /api/users/me` | 사진 주소 서명을 위해 `avatars/` 접두사 전용 저장소 어댑터를 identity-service에 둔다(§4.3) |
+
+`@Profile("local")` 개발 로그인(`/api/auth/local/login`)과 `/dev/auth-test`는 `app`에 남긴다.
+
+### 3.2 `app`에 남기는 API
+
+| 경로 | 남기는 이유 | 옮기는 조건 |
+| --- | --- | --- |
+| `PATCH /api/users/me/wallet` | 가입 보상 연결을 Blockchain 전환 흐름이 고치는 중이다 | `identity.wallet-linked.v1` 이벤트로 보상을 옮길 때(§8 커밋 6) 함께 옮긴다 |
+| `GET/PATCH /api/users/me/settings`, `/api/me/settings`, `POST/DELETE /me/profile-image` | 멘토 자격 계산이 Rating 테이블을 읽는다 | 멘토 자격이 이벤트나 조회 API로 제공될 때(D21) |
+| `GET /api/users/me/profile`, `/api/me/profile`, `GET /api/users/{userId}` | 작품·투표·Rating 조립 | Artwork·Evaluation 서비스가 조회 API를 제공할 때 |
+| `GET /api/users/me/wallet`, `/api/me/wallet` | 토큰 내역. Blockchain 전환 흐름 담당 | 그쪽 결정을 따른다 |
+
+### 3.3 하지 않는 것
+
+- 다른 서비스 코드의 `users` JOIN 제거. 이벤트와 조회 API만 제공한다(§6).
+- Identity 전용 DB·schema로의 데이터 이관(§4.1).
+- 멘토 컬럼의 소유권 결정(D21).
+- 토큰 내역·잔액 조회. Blockchain 전환 흐름의 범위다.
+
+**상위 설계와 다른 점:** §9 단계 2의 완료 조건은 "다른 서비스가 `users`를 JOIN하지 않는다"인데, 단계 3 본문은 Artwork의 `users` JOIN 제거를 단계 3의 일로 적는다. 11개 파일의 JOIN을 이번에 없애려면 Artwork·Evaluation·Mentoring 코드를 함께 고쳐야 하고, 그 서비스들은 아직 빈 골격이다. 병합 뒤 단계 2 완료 조건을 다음처럼 고칠 것을 제안한다.
+
+> 다른 서비스가 Identity Repository·Entity를 import하지 않는다. `users` JOIN은 소비 서비스의 read model로 대체하며, 이 제거는 각 서비스 추출 단계의 완료 조건으로 둔다. 단계 2는 그 read model이 구독할 이벤트와 조회 API를 제공한다.
+
+## 4. 데이터
+
+### 4.1 전환기에는 기존 DB를 같이 쓴다
+
+identity-service는 `app`과 같은 PostgreSQL database의 `users`, `auth_identities`를 쓴다.
+
+- **이유:** 지금 DB를 나누면 `users`가 두 벌이 된다. `app`에 남는 설정·프로필 API가 `users`를 쓰고, 11개 파일이 `users`를 JOIN한다.
+- **Flyway:** identity-service는 migration을 실행하지 않는다(`spring.flyway.enabled=false`, `ddl-auto=validate`). `users`의 migration 정본은 분리 전까지 `app`이다. 두 실행 파일이 같은 테이블에 migration을 걸면 history가 충돌한다.
+- **동시 쓰기:** `users.version`과 `@Version`이 이미 있다. 두 프로세스가 같은 코드 경로로 같은 DB에 쓰므로 동시성 특성은 지금 모놀리스와 같다.
+- **Worker:** Identity에는 스케줄러·worker가 없어 Blockchain 전환의 "두 실행 파일이 worker를 함께 켜면 안 된다" 제약에 해당하지 않는다. 이벤트 outbox relay를 추가하면(§6.2) relay는 identity-service에서만 켠다.
+
+### 4.2 쓰기 권한은 DB 계정으로 제한한다
+
+identity-service 전용 계정을 만들고 자기 테이블에만 권한을 준다. 운영 적용은 Infra 담당이다.
+
+```sql
+CREATE ROLE aicc_identity LOGIN PASSWORD '...';
+GRANT CONNECT ON DATABASE aicc TO aicc_identity;
+GRANT USAGE ON SCHEMA public TO aicc_identity;
+GRANT SELECT, INSERT, UPDATE ON users, auth_identities TO aicc_identity;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO aicc_identity;
+-- 이벤트 outbox 를 추가하면(커밋 6) 그 테이블에도 같은 권한을 준다
+```
+
+`app` 계정은 전환기 동안 기존 권한을 유지한다. 상위 설계 완료 기준의 "각 DB 계정은 자신의 schema만 쓴다"는 §4.4의 분리 시점에 충족한다.
+
+### 4.3 Redis와 객체 저장소
+
+- **Redis:** 같은 인스턴스와 같은 키를 쓴다(`aicc:auth:refresh:*`, `auth:oauth:*`). Gateway를 `app`으로 되돌려도 로그인 세션과 진행 중인 OAuth state가 그대로 유효하다.
+- **프로필 사진:** 키는 `avatars/{userId}/{uuid}.{ext}`이고 Artwork 버킷에 있다. `avatars/` 접두사를 Identity 소유로 정하고, identity-service에 이 접두사만 다루는 저장소 어댑터(서명 URL·쓰기)를 둔다. 버킷은 전환기 동안 공유한다. `ArtworkObjectStorage`를 import하지 않는다.
+
+### 4.4 DB 분리 시점
+
+다음이 모두 끝나면 `users`, `auth_identities`를 Identity 전용 schema로 옮기고 `app` 계정의 권한을 회수한다.
+
+1. 11개 JOIN 파일이 read model로 바뀌었다.
+2. §3.2의 API가 모두 옮겨졌거나 조회 API로 조립한다.
+3. 멘토 컬럼의 소유권이 정해지고(D21) 옮겨졌다.
+
+## 5. 인증
+
+### 5.1 토큰 서명 분리
+
+| 토큰 | 서명 | 검증하는 곳 | 키 |
+| --- | --- | --- | --- |
+| Access(15분) | **ES256**, `kid` 헤더 | 모든 서비스(공통 검증기) | 개인키는 Identity, 공개키는 모든 서비스 |
+| Refresh(1일·14일) | **HS256 유지** | Identity만 | 기존 `JWT_SECRET_BASE64`. Identity 밖으로 나가지 않는다 |
+
+Refresh Token은 Identity만 읽으므로 대칭키라도 "비밀키를 여러 서비스에 배포"하는 문제가 생기지 않는다. 서명 방식을 바꾸지 않으니 기존 Refresh Token이 그대로 유효하다.
+
+### 5.2 전환 순서
+
+순서를 지키지 않으면 사용자가 401 루프에 빠진다. 검증기가 새 토큰을 모르는 상태에서 Identity가 먼저 ES256을 발급하면, 갱신해도 다시 거절되기 때문이다.
+
+1. **모든 검증기가 두 형식을 받는다.** 공통 검증기가 헤더의 `alg`로 HS256(기존)·ES256(신규) 디코더를 고른다. Identity는 아직 HS256을 발급한다.
+2. **Identity가 Access Token을 ES256으로 발급한다.** 남아 있던 HS256 Access Token은 최대 15분 안에 만료된다.
+3. **15분 뒤 검증기에서 HS256 Access Token 수용을 끈다.** 설정 플래그로 끄고, 다음 정리 커밋에서 코드를 지운다.
+
+사용자에게는 로그아웃이 보이지 않는다. 거절된 Access Token은 401이 되고, 프론트가 한 번 갱신한 뒤 재시도한다(`01_Frontend/src/shared/api/client.ts` 3번 규칙). 갱신은 HS256 Refresh Token으로 성공하고 새 ES256 Access Token을 받는다.
+
+### 5.3 공개키 배포
+
+- 공개키는 설정으로 배포한다. `kid`별 여러 키를 받을 수 있게 해서 키 교체 때 새 키와 옛 키를 함께 둔다.
+- 다른 서비스는 요청마다 Identity를 부르지 않는다(상위 설계 §4.1). 설정 배포를 택한 이유도 이것이다 — JWKS를 실시간으로 받으면 Identity 장애가 다른 서비스의 인증 장애로 번진다.
+- JWKS endpoint는 필요해지면 추가한다. 추가해도 서비스는 캐시한 키로 검증한다.
+- **전환기 예외:** 롤백 때 `app`이 다시 토큰을 발급해야 하므로, 단계 2를 닫을 때까지 `app`도 같은 개인키와 Refresh 비밀키를 가진다. 단계 2를 닫는 커밋에서 `app`의 발급 코드와 키를 함께 지운다.
+
+### 5.4 공통 검증기 (`shared/common`)
+
+상위 설계 §8이 `shared/common`에 허용한 "서비스 인증/JWT 검증의 기술 지원 코드"에 해당한다.
+
+| `shared/common`에 둔다 | Identity에 남긴다 |
+| --- | --- |
+| Cookie에서 Access Token 읽기, 서명·`iss`·`aud`·`exp`·`typ=access` 검증 | 토큰 발급, Refresh 회전·폐기, Redis 세션 |
+| `AuthenticatedPrincipal` 구현체(`userId`, 역할 문자열) | `UserRole`, `UserStatus` enum(업무 enum은 shared 금지) |
+| 역할 → `ROLE_*` 권한 변환 | OAuth 흐름, 사용자 조회 |
+| CSRF Double Submit 설정, 401·403 JSON 응답 | |
+
+`TokenSubject`를 받는 두 컨트롤러는 Identity 안에 있으므로 그대로 둔다.
+
+### 5.5 계정 정지 즉시 반영 (기존 결함 수정)
+
+- Refresh 회전 때 DB의 `users.status`를 다시 읽는다. `ACTIVE`가 아니면 회전을 거절하고 세션을 폐기한다.
+- 계정 정지는 Identity의 명령으로 한다(§6.1). Identity가 상태를 바꾸고 그 사용자의 Refresh 세션을 모두 폐기한다. 관리자 기능은 `users`에 직접 쓰지 않는다.
+- **남는 위험:** 이미 발급된 Access Token은 만료까지 최대 15분 유효하다. 요청마다 Identity를 부르지 않는다는 원칙과 맞바꾼 것이다. 더 짧아야 한다면 Access TTL을 줄인다.
+- 사용자별 세션 일괄 폐기를 위해 Redis에 `userId → sessionId` 색인이 필요한지 커밋 5에서 확인한다. 지금 키는 `sessionId` 기준이다.
+
+## 6. 서비스 간 계약
+
+### 6.1 내부 API
+
+`http://identity-service:8081/internal/v1/**`. Gateway가 `/internal/**`을 차단하므로 사설망에서만 호출한다.
+
+| 경로 | 용도 | 응답·동작 |
+| --- | --- | --- |
+| `GET /internal/v1/users/{userId}` | 지갑·상태 조회. §2.1의 `CurrentUserQueryService` 호출 10곳을 대체 | `{userId, status, role, walletAddress, nickname, handle}` |
+| `POST /internal/v1/users/{userId}/status` | 관리자 계정 정지·복구 | 본문 `{status, reason}`. 상태 변경 + Refresh 세션 폐기. 같은 상태 재요청은 멱등 성공 |
+
+**인증:** 전환기에는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`)를 쓴다. `/actuator/health`를 제외한 **모든 경로에 키를 요구하는 방식**으로 구현한다. 원본 URI 접두사(`getRequestURI().startsWith("/internal/")`)로 대상을 고르면 `/%69nternal/...`, `/internal;a=b/...` 같은 경로가 필터를 건너뛰고 컨트롤러에 닿는다. Blockchain 내부 필터에서 키 없이 보상 요청이 저장되는 것을 재현했고, Artwork 내부 필터도 같은 코드다(기준 커밋 `ffbd37c`). 두 필터를 복사하지 않는다.
+
+여러 사용자를 한 번에 읽는 batch 조회는 소비자가 생길 때 추가한다.
+
+### 6.2 이벤트
+
+상위 설계 §6의 envelope를 따른다.
+
+```json
+{
+  "eventId": "identity:profile-changed:42:7",
+  "eventType": "identity.profile-changed.v1",
+  "schemaVersion": 1,
+  "occurredAt": "2026-09-23T12:00:00Z",
+  "aggregateId": "42",
+  "traceId": "…",
+  "payload": { }
+}
+```
+
+| 이벤트 | 발생 | payload |
+| --- | --- | --- |
+| `identity.user-created.v1` | 최초 로그인·가입 | `userId`, `nickname`, `handle`, `createdAt` |
+| `identity.profile-changed.v1` | 닉네임·사진·상태·멘토 표시 변경 | `userId`, `nickname`, `handle`, `profileImageKey`, `status`, `isMentor`. §2.1의 공개 필드 여섯 개 |
+| `identity.wallet-linked.v1` | 지갑 최초 연결 | `userId`, `walletAddress`, `linkedAt` |
+
+- 업무 변경과 outbox 기록을 한 트랜잭션에 쓴다. 소비자는 `eventId`로 중복을 거른다.
+- `eventId`에 aggregate 버전을 넣어 같은 변경의 재전달과 새 변경을 구분한다. 소비자는 aggregate 단위로 더 낮은 버전을 버린다.
+- 멘토 설정(`mentor_price` 등)은 D21 결정 전까지 payload에 넣지 않는다.
+- **전달 방식:** Blockchain 전환 흐름의 작품 등록 확정 전달과 같은 방식(outbox → HTTP relay → 수신부 inbox 중복 제거)을 따른다. 두 흐름이 다른 방식을 쓰지 않도록 커밋 6 전에 합의한다(D22).
+- **첫 소비자는 가입 보상이다.** 지금은 지갑 연결 직후 동기 HTTP로 보상을 요청하고, 실패하면 로그만 남겨 보상이 영구히 사라질 수 있다. `wallet-linked`를 outbox로 남기면 전달이 보장되고, 보상 요청 ID(`reward:accrued:<wallet>`)가 결정적이라 재전달해도 안전하다.
+
+## 7. Gateway·배포
+
+- **`app` upstream이 필요하다.** 현재 `infra/nginx/msa.conf`에는 다섯 서비스 upstream만 있고 `/api/users/**`를 통째로 Identity로 보낸다. 이대로면 §3.2의 API가 모두 404가 된다. 옮긴 경로만 새 서비스로 보내고 나머지는 `app`으로 보내는 기본 경로를 추가해야 한다. Blockchain 전환 흐름과 같이 쓰는 파일이므로 합의 후 고친다.
+- 라우트:
+
+| 외부 경로 | 대상 |
+| --- | --- |
+| `/api/auth/**` (단 `/api/auth/local/**` 제외) | identity-service |
+| `= /api/users/me` (GET·PATCH) | identity-service |
+| 그 밖의 `/api/users/**`, `/api/me/**` | `app` |
+
+- identity-service 필수 환경 변수: DB 접속(§4.2 계정), Redis, `JWT_SECRET_BASE64`(Refresh), ES256 개인키와 `kid`, OAuth 제공자 3종 설정, Cookie·CSRF 설정, `AICC_SERVICE_INTERNAL_KEY`, MinIO(`avatars/` 서명용).
+- health: `/actuator/health`. 내부 포트 8081.
+
+## 8. 커밋 계획
+
+각 커밋은 컴파일로 검증하고 사용자가 커밋한다.
+
+| # | 내용 | 완료 확인 |
+| --- | --- | --- |
+| 1 | 이 문서, [결정 기록](../../decisions.md) | — |
+| 2 | 공통 검증기를 `shared/common`에 추가, `app`이 사용. 동작 변경 없음(HS256만) | `app` 컴파일, 기존 인증 동작 |
+| 3 | `UserRepository` 직접 사용 2곳을 Identity application 서비스로 교체 | `modules/*`·`app` 밖에서 Identity Repository import 0건 |
+| 4 | 웹 계층(OAuth·인증 컨트롤러)을 `modules/identity`로 옮기고 identity-service에 연결. 공유 DB·Redis·`avatars/` 저장소 어댑터 | identity-service 기동, §3.1 경로 응답이 `app`과 같다 |
+| 5 | ES256 발급·두 형식 검증(§5.2), Refresh DB 상태 재확인, 계정 정지 명령과 세션 폐기 | 정지 직후 갱신 거절, 기존 로그인 유지 |
+| 6 | 내부 API(§6.1), 이벤트 outbox·relay(§6.2), 가입 보상을 `wallet-linked`로 이전, 지갑 연결 API 이전 | 보상 요청 재전달·중복 제거 |
+| 7 | Gateway `app` upstream·라우트, compose, `Dockerfile.service` | 로컬 스택에서 §7 라우트 확인 |
+
+`modules/identity`는 지금 웹 의존성이 없다. 커밋 4에서 OAuth·인증 컨트롤러가 들어오며 Spring Web 의존성이 생긴다. 전환기에 `app`과 identity-service가 같은 컨트롤러를 쓰게 하려는 선택이고, `app`에서 Identity를 걷어낼 때 identity-service로 옮긴다.
+
+## 9. 위험과 대응
+
+| 위험 | 대응 |
+| --- | --- |
+| 전환 순서를 어겨 401 루프 | §5.2 순서. 검증기 배포를 먼저 확인한 뒤 발급 형식을 바꾼다 |
+| 두 실행 파일이 같은 테이블에 migration | identity-service는 Flyway를 끈다(§4.1) |
+| 롤백 시 세션 유실 | Redis 키·Refresh 비밀키·개인키를 전환기 동안 공유(§4.3, §5.3) |
+| `app`에 남은 API가 404 | Gateway 기본 경로를 `app`으로(§7) |
+| Blockchain 전환 흐름과 같은 파일 충돌 | 공유 파일 목록(아래)을 커밋 전에 확인하고, Codex 쪽 변경은 푸시된 커밋만 병합으로 받는다 |
+| 정지 후 Access Token 잔존 | 최대 15분 허용(§5.5) |
+| 내부 API 필터 우회 | 모든 경로에 키 요구(§6.1) |
+
+두 흐름이 같이 고치는 파일: `settings.gradle`, `Dockerfile.service`의 COPY 목록, `infra/compose.msa.yml`, `infra/nginx/msa.conf`, `app/src/main/resources/application.yml`, `SecurityConfig`, `WalletLinkOrchestrationService`, 상위 설계 §10.
+
+## 10. 이 브랜치의 완료 조건
+
+1. §3.1 경로를 identity-service가 처리하고, 경로·Cookie·응답 envelope·오류 형식이 `app`과 같다.
+2. Identity 밖 코드가 Identity Repository·Entity를 import하지 않는다.
+3. Access Token이 ES256이고 모든 서비스가 공통 검증기로 로컬 검증한다. `app`의 서명키 보유는 §5.3 예외로 문서에 남는다.
+4. §6의 내부 API와 이벤트 계약이 있고, `users` JOIN 11건이 소비 서비스별 후속 작업으로 기록되어 있다.
+5. 정지된 사용자는 다음 갱신에서 로그아웃된다.
+
+## 11. 미결
+
+| ID | 항목 | 제안 |
+| --- | --- | --- |
+| D20 | Identity 전환기 DB 공유와 분리 시점 | §4 — 공유 + 테이블 권한, 분리는 §4.4 조건 충족 뒤 |
+| D21 | 멘토 컬럼(`is_mentor`, `mentor_*`) 소유권 | Mentoring 소유, 자격 판정 입력은 Evaluation 이벤트. 상위 설계 §10의 Mentoring 소유권 결정과 같이 정한다 |
+| D22 | 서비스 간 이벤트 전달 방식 | Blockchain 전환 흐름의 outbox → HTTP relay → inbox를 공통으로 쓴다. Codex와 합의 |
+
+## 12. 관련 문서
+
+- [MSA 전환 설계](../msa-migration-design.md)
+- [Blockchain Service 내부 API 계약](../blockchain-internal-api.md)
+- [Identity 기능 안내](README.md)
+- [공통 API — Cookie·CSRF·CORS](../../common-api.md)
+- [설계 결정](../../decisions.md)
