@@ -11,6 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
+
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,11 +28,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.InvalidAuthTokenException;
 import com.ssafy.aicc.identity.token.IssuedTokenPair;
 import com.ssafy.aicc.identity.token.JwtAuthTokenService;
+import com.ssafy.aicc.identity.repository.UserRepository;
 import com.ssafy.aicc.identity.token.TokenSubject;
 
 import jakarta.servlet.http.Cookie;
@@ -47,6 +52,14 @@ class AuthHttpIntegrationTests {
 
 	@Autowired
 	private JwtAuthTokenService tokenService;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@AfterEach
+	void cleanDatabase() {
+		userRepository.deleteAll();
+	}
 
 	@Test
 	void authenticatesProtectedApiFromAccessTokenCookie() throws Exception {
@@ -69,7 +82,10 @@ class AuthHttpIntegrationTests {
 
 	@Test
 	void rotatesRefreshTokenAndWritesHttpOnlyCookies() throws Exception {
-		IssuedTokenPair tokens = tokenService.issue(activeUser(), true);
+		// 갱신은 DB 의 계정 상태를 다시 본다. 토큰만 있고 DB 에 없는 사용자는 갱신되지 않는다
+		User user = userRepository.saveAndFlush(User.create("회전검증", Instant.now()));
+		IssuedTokenPair tokens = tokenService.issue(
+				new TokenSubject(user.getId(), user.getRole(), user.getStatus()), true);
 
 		mockMvc.perform(post("/api/auth/refresh")
 					.with(csrf())

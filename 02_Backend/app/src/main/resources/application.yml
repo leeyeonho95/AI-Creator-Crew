@@ -231,6 +231,22 @@ aicc:
       authorization-uri: https://kauth.kakao.com/oauth/authorize
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
+  identity:
+    # 지갑 연결 가입 보상을 outbox 로 전달한다(features/identity/msa-identity-service.md §6.3 B3).
+    # wallet-linked-enabled 는 지갑 연결을 처리하는 모든 실행 파일에 같은 값을, relay-enabled 는 한 곳에서만 켠다.
+    # BLOCKCHAIN_ENABLED(로컬 모드)와 wallet-linked-enabled 를 함께 켜면 기동하지 않는다.
+    outbox:
+      wallet-linked-enabled: ${IDENTITY_OUTBOX_WALLET_LINKED_ENABLED:false}
+      relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+      fixed-delay: ${IDENTITY_OUTBOX_RELAY_DELAY:10s}
+      lease-duration: ${IDENTITY_OUTBOX_LEASE_DURATION:30s}
+      retry-base-delay: ${IDENTITY_OUTBOX_RETRY_BASE_DELAY:10s}
+      retry-max-delay: ${IDENTITY_OUTBOX_RETRY_MAX_DELAY:10m}
+      batch-size: ${IDENTITY_OUTBOX_BATCH_SIZE:20}
   security:
     jwt:
       issuer: ${JWT_ISSUER:aicc-backend}
@@ -239,3 +255,13 @@ aicc:
       refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
       remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
       secret-base64: ${JWT_SECRET_BASE64:}
+      # Access Token ES256 전환(features/identity/msa-identity-service.md §5.2). 비워 두면 기존 HS256 그대로다.
+      # 전환기에는 app 도 identity-service 와 같은 키를 가진다 — 되돌릴 때 app 이 다시 발급해야 한다(§5.3).
+      access:
+        signing-algorithm: ${JWT_ACCESS_SIGNING_ALGORITHM:HS256}
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        private-key: ${JWT_ACCESS_PRIVATE_KEY:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}

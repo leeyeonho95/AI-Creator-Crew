@@ -3,52 +3,41 @@ package com.ssafy.aicc.admin.service;
 import java.time.Instant;
 
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.admin.domain.UserSanctionStatus;
-import com.ssafy.aicc.identity.domain.User;
-import com.ssafy.aicc.identity.repository.UserRepository;
+import com.ssafy.aicc.identity.application.UserStatusService;
 
 /**
  * 제재 단계를 계정 상태에 반영한다(SC-31).
  *
  * <p><b>왜 두 곳에 쓰는가.</b> {@code user_sanctions} 는 운영자의 판단을 남기는 표이고,
  * {@code users.status} 는 서비스가 실제로 막는 자리다. 정지를 기록만 하면 그 사람은 계속
- * 로그인하고 투표한다 - {@code JwtAuthTokenService} 와 {@code BlockchainRewardAdapter} 가
- * 둘 다 {@code users.status} 를 본다.
+ * 로그인하고 투표한다 - {@code CurrentUserQueryService} 와 보상 어댑터가 {@code users.status} 를 본다.
+ *
+ * <p><b>계정 상태는 Identity 가 바꾼다.</b> 여기서 {@code users} 에 직접 쓰지 않고
+ * {@link UserStatusService} 를 부른다. Identity 가 서비스로 분리되면 이 자리가 내부 API 호출이 된다.
  *
  * <p><b>REVIEW·REWARD_BLOCKED 는 계정을 건드리지 않는다.</b> 보상만 멈추는 단계이고
  * 로그인까지 막으면 단계를 나눈 의미가 없다. 그쪽은 {@code SanctionRewardEligibility} 가 본다.
  *
- * <p><b>이미 발급된 토큰은 이 자리에서 못 막는다.</b> JWT 가 status 를 클레임으로 들고 있어
- * 만료까지는 통과한다. 즉시 끊으려면 폐기 목록이 필요한데 그건 인증 설계의 결정이라 여기서
- * 하지 않는다 - 다음 세션 갱신부터 막힌다.
+ * <p><b>로그인 중인 사람은 다음 토큰 갱신에서 끊긴다.</b> {@code TokenRefreshService} 가 갱신할 때마다
+ * DB 의 계정 상태를 다시 보고, 정지됐으면 그 세션을 폐기한다. 이미 발급된 Access Token 은 status 를
+ * 클레임으로 들고 있어 만료까지(최대 15분) 통과한다 — {@code features/identity/msa-identity-service.md} §5.5.
  */
 @Component
 class UserSanctionSync {
 
-	private final UserRepository users;
+	private final UserStatusService userStatus;
 
-	UserSanctionSync(UserRepository users) {
-		this.users = users;
+	UserSanctionSync(UserStatusService userStatus) {
+		this.userStatus = userStatus;
 	}
 
-	@Transactional
 	void apply(long userId, UserSanctionStatus status, Instant now) {
-		if (status != UserSanctionStatus.SUSPENDED && status != UserSanctionStatus.NORMAL) {
-			return;
-		}
-		User user = users.findById(userId).orElse(null);
-		if (user == null) {
-			return;
-		}
 		if (status == UserSanctionStatus.SUSPENDED) {
-			user.suspend(now);
-		} else {
-			user.restoreActive(now);
+			userStatus.suspend(userId, now);
+		} else if (status == UserSanctionStatus.NORMAL) {
+			userStatus.restoreActive(userId, now);
 		}
-		// saveAndFlush 여야 한다. 바로 뒤의 조회가 JPA 가 아니라 raw SQL 이고, Hibernate 는
-		// JPQL 앞에서만 자동 flush 한다 - 그냥 두면 방금 바꾼 상태를 그 조회가 못 본다.
-		users.saveAndFlush(user);
 	}
 }

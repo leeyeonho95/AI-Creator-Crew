@@ -14,48 +14,67 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 
+import com.ssafy.aicc.common.security.AccessTokenCookieAuthenticationFilter;
+import com.ssafy.aicc.common.security.AccessTokenVerifier;
+import com.ssafy.aicc.common.security.CsrfCookieRepositories;
+import com.ssafy.aicc.common.security.CsrfProperties;
+import com.ssafy.aicc.common.security.RestAccessDeniedHandler;
+import com.ssafy.aicc.common.security.RestAuthenticationEntryPoint;
+import com.ssafy.aicc.common.security.SecurityErrorResponseWriter;
+import com.ssafy.aicc.common.security.SpaCsrfTokenRequestHandler;
 import com.ssafy.aicc.common.trace.TraceIdFilter;
-import com.ssafy.aicc.identity.google.GoogleOAuthProperties;
-import com.ssafy.aicc.identity.kakao.KakaoOAuthProperties;
-import com.ssafy.aicc.identity.ssafy.SsafyOAuthProperties;
+import com.ssafy.aicc.identity.token.TokenSubjectFactory;
+import com.ssafy.aicc.identity.web.AuthCookieProperties;
 
+// OAuth 제공자 설정은 Identity 모듈의 IdentityWebConfiguration 이 연다. 인증 Cookie 설정은
+// 여기서도 연다 — 필터가 Cookie 이름을 쓰고, 같은 설정을 두 곳에서 열어도 빈은 하나만 생긴다.
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({
 		CorsProperties.class,
 		CsrfProperties.class,
 		AuthCookieProperties.class,
-		LocalAuthProperties.class,
-		SsafyOAuthProperties.class,
-		GoogleOAuthProperties.class,
-		KakaoOAuthProperties.class
+		LocalAuthProperties.class
 })
 public class SecurityConfig {
+
+	@Bean
+	SecurityErrorResponseWriter securityErrorResponseWriter(ObjectMapper objectMapper) {
+		return new SecurityErrorResponseWriter(objectMapper);
+	}
+
+	@Bean
+	RestAuthenticationEntryPoint restAuthenticationEntryPoint(SecurityErrorResponseWriter responseWriter) {
+		return new RestAuthenticationEntryPoint(responseWriter);
+	}
+
+	@Bean
+	RestAccessDeniedHandler restAccessDeniedHandler(SecurityErrorResponseWriter responseWriter) {
+		return new RestAccessDeniedHandler(responseWriter);
+	}
 
 	@Bean
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
-			JwtCookieAuthenticationFilter jwtCookieAuthenticationFilter,
+			AccessTokenVerifier accessTokenVerifier,
+			TokenSubjectFactory tokenSubjectFactory,
+			AuthCookieProperties authCookieProperties,
 			CsrfProperties csrfProperties
 	) throws Exception {
-		CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-		csrfTokenRepository.setCookieName(csrfProperties.cookieName());
-		csrfTokenRepository.setHeaderName("X-XSRF-TOKEN");
-		csrfTokenRepository.setCookieCustomizer(cookie -> cookie
-				.path(csrfProperties.cookiePath())
-				.secure(csrfProperties.secure())
-				.sameSite("Lax"));
+		// 빈이 아니라 여기서 만든다. Filter 빈은 서블릿 체인에도 자동 등록된다.
+		AccessTokenCookieAuthenticationFilter accessTokenFilter = new AccessTokenCookieAuthenticationFilter(
+				authCookieProperties.accessName(), accessTokenVerifier, tokenSubjectFactory);
 
 		http
 				.cors(Customizer.withDefaults())
 				.csrf(csrf -> csrf
-					.csrfTokenRepository(csrfTokenRepository)
+					.csrfTokenRepository(CsrfCookieRepositories.create(csrfProperties))
 					.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
 					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed"))
 				.sessionManagement(session -> session
@@ -67,7 +86,7 @@ public class SecurityConfig {
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(authenticationEntryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
-				.addFilterBefore(jwtCookieAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+				.addFilterBefore(accessTokenFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 						// 모두 @Profile("local") 컨트롤러다. 배포 스택은 prod 프로필로 뜨므로
@@ -138,7 +157,7 @@ public class SecurityConfig {
 		configuration.setAllowedHeaders(List.of(
 				HttpHeaders.ACCEPT,
 				HttpHeaders.CONTENT_TYPE,
-				"X-XSRF-TOKEN",
+				CsrfCookieRepositories.HEADER_NAME,
 				TraceIdFilter.TRACE_ID_HEADER
 		));
 		configuration.setExposedHeaders(List.of(
