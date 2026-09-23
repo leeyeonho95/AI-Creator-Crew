@@ -73,6 +73,9 @@ class UserProfileLocalProjectionTests {
 			jdbc.sql("DELETE FROM identity_outbox WHERE aggregate_id = :id").param("id", Long.toString(id)).update();
 			jdbc.sql("DELETE FROM user_profiles WHERE user_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM artwork.creator_profiles WHERE user_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM evaluation.member_profiles WHERE user_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM evaluation.member_event_inbox WHERE event_id LIKE :p")
+					.param("p", "identity:%:" + id + "%").update();
 			jdbc.sql("DELETE FROM artwork.creator_event_inbox WHERE event_id LIKE :p")
 					.param("p", "identity:%:" + id + "%").update();
 			jdbc.sql("DELETE FROM auth_identities WHERE user_id = :id").param("id", id).update();
@@ -93,8 +96,10 @@ class UserProfileLocalProjectionTests {
 				.query(Long.class).single();
 
 		assertThat(readModelNickname(userId)).isEqualTo(nickname);
-		// Artwork 의 창작자 읽기 모델(V38)도 같은 트랜잭션에서 받는다
+		// Artwork 의 창작자 읽기 모델(V38)·Evaluation 의 회원 읽기 모델(V43)도 같은 트랜잭션에서 받는다
 		assertThat(creatorNickname(userId)).isEqualTo(nickname);
+		assertThat(jdbc.sql("SELECT nickname FROM evaluation.member_profiles WHERE user_id = :id").param("id", userId)
+				.query(String.class).optional()).contains(nickname);
 		assertThat(outboxStatuses(userId)).containsOnly("DELIVERED");
 
 		mockMvc.perform(get("/api/admin/users").param("q", handle).with(authentication(admin())))

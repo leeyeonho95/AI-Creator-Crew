@@ -67,6 +67,13 @@ aicc:
     # Identity 프로필 이벤트 수신부 → 창작자 읽기 모델(V38)
     identity-inbox:
       enabled: true
+    # 작품 이벤트 relay(MSA 4단계). 받는 쪽은 evaluation-service 의 /internal/v1/artwork-events 다.
+    # evaluation-service 가 스택에 붙기 전까지는 끄고 호스트 app 이 같은 프로세스로 전달한다
+    outbox:
+      relay-enabled: ${ARTWORK_OUTBOX_RELAY_ENABLED:false}
+      consumer-base-url: ${ARTWORK_EVENT_CONSUMER_BASE_URL:${EVALUATION_SERVICE_BASE_URL}}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY}
+      fixed-delay: ${ARTWORK_OUTBOX_RELAY_DELAY:2s}
     # Rating·내 출품작·열람권을 읽는 곳. 전환기에는 app, 4단계부터 evaluation-service
     evaluation-remote:
       enabled: true

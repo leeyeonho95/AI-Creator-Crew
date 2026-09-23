@@ -18,10 +18,12 @@ import org.junit.jupiter.api.Test;
  */
 class ArtworkOwnershipBoundaryTests {
 
-	private static final List<String> FORBIDDEN = List.of(
-			"import com.ssafy.aicc.artwork.domain.",
-			"import com.ssafy.aicc.artwork.repository.",
-			"import com.ssafy.aicc.artwork.client.");
+	/**
+	 * import·static import·코드 속 전체 이름 어디에 나와도 잡는다(3c 검증 🟠 — 줄 머리 import 만 보면 우회된다).
+	 * 허용: service·generated(명령·조회), storage(프로필 사진 저장), web.dto·error(스튜디오 화면이 같은 응답 모양을 쓴다)
+	 */
+	private static final java.util.regex.Pattern FORBIDDEN = java.util.regex.Pattern.compile(
+			"com[.]ssafy[.]aicc[.]artwork[.](domain|repository|client|creator|outbox|cache|internal|remote)[.;]");
 
 	@Test
 	void appDoesNotReachIntoArtworkInternals() throws IOException {
@@ -30,7 +32,7 @@ class ArtworkOwnershipBoundaryTests {
 		try (Stream<Path> files = Files.walk(root)) {
 			violations = files.filter(path -> path.toString().endsWith(".java"))
 					.flatMap(path -> lines(path).stream()
-							.filter(line -> FORBIDDEN.stream().anyMatch(line::startsWith))
+							.filter(line -> !line.startsWith("package ") && FORBIDDEN.matcher(line).find())
 							.map(line -> root.relativize(path) + ": " + line))
 					.toList();
 		}

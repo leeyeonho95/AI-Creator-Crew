@@ -84,6 +84,13 @@ aicc:
     internal-api:
       enabled: ${ARTWORK_INTERNAL_API_ENABLED:true}
       key: ${AICC_SERVICE_INTERNAL_KEY:}
+    # 작품 이벤트 relay(MSA 4단계). app 단독 배포는 켜고 주소를 비워 같은 프로세스의 Evaluation 후보 읽기 모델로
+    # 보낸다. artwork-service 가 relay 를 돌리는 스택에서는 ARTWORK_OUTBOX_RELAY_ENABLED=false 로 끈다
+    outbox:
+      relay-enabled: ${ARTWORK_OUTBOX_RELAY_ENABLED:true}
+      consumer-base-url: ${ARTWORK_EVENT_CONSUMER_BASE_URL:}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      fixed-delay: ${ARTWORK_OUTBOX_RELAY_DELAY:2s}
   work-confirmation:
     receiver:
       enabled: ${WORK_CONFIRMATION_RECEIVER_ENABLED:false}
