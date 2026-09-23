@@ -67,7 +67,9 @@ class IdentityServiceSecurityConfig {
 		http
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(CsrfCookieRepositories.create(csrfProperties))
-						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+						// 내부 API 는 쿠키 인증이 아니다. 키는 컨트롤러가 본다
+						.ignoringRequestMatchers("/internal/v1/users/*/status"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -87,6 +89,9 @@ class IdentityServiceSecurityConfig {
 						.requestMatchers(HttpMethod.PATCH, "/api/users/me").authenticated()
 						// 지갑 연결만 여기서 한다. 같은 경로의 GET(토큰 내역)은 app 몫이라 막힌다
 						.requestMatchers(HttpMethod.PATCH, "/api/users/me/wallet").authenticated()
+						// 내부 API(§6.1). Gateway 가 /internal/** 을 막고, 키는 컨트롤러 메서드 안에서 본다
+						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*").permitAll()
+						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/status").permitAll()
 						.anyRequest().denyAll());
 
 		return http.build();

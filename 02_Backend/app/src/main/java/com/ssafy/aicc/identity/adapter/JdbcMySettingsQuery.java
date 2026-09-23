@@ -7,7 +7,9 @@ import java.util.Map;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.aicc.identity.outbox.IdentityOutbox;
 import com.ssafy.aicc.identity.service.MySettingsQuery;
 
 @Component
@@ -49,8 +51,11 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 
 	private final JdbcClient jdbcClient;
 
-	JdbcMySettingsQuery(JdbcClient jdbcClient) {
+	private final IdentityOutbox outbox;
+
+	JdbcMySettingsQuery(JdbcClient jdbcClient, IdentityOutbox outbox) {
 		this.jdbcClient = jdbcClient;
+		this.outbox = outbox;
 	}
 
 	@Override
@@ -112,19 +117,34 @@ class JdbcMySettingsQuery implements MySettingsQuery {
 		statement.param("userId", userId).update();
 	}
 
+	/**
+	 * 사진은 공개 프로필 필드다. {@code users.version} 을 올리고 {@code identity.profile-changed} 를 같은
+	 * 트랜잭션에 남긴다 — 다른 서비스의 사용자 읽기 모델이 이 이벤트로 사진을 따라온다
+	 * ({@code features/identity/msa-identity-service.md} §6.2).
+	 */
 	@Override
+	@Transactional
 	public void setProfileImage(long userId, String objectKey) {
-		jdbcClient.sql("UPDATE users SET profile_image = :objectKey, updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
+		int updated = jdbcClient.sql("UPDATE users SET profile_image = :objectKey, version = version + 1,"
+						+ " updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
 				.param("objectKey", objectKey)
 				.param("userId", userId)
 				.update();
+		if (updated == 1) {
+			outbox.appendProfileChanged(userId);
+		}
 	}
 
 	@Override
+	@Transactional
 	public void clearProfileImage(long userId) {
-		jdbcClient.sql("UPDATE users SET profile_image = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
+		int updated = jdbcClient.sql("UPDATE users SET profile_image = NULL, version = version + 1,"
+						+ " updated_at = CURRENT_TIMESTAMP WHERE id = :userId AND profile_image IS NOT NULL")
 				.param("userId", userId)
 				.update();
+		if (updated == 1) {
+			outbox.appendProfileChanged(userId);
+		}
 	}
 
 	private static void put(Map<String, Object> values, String key, Object value) {

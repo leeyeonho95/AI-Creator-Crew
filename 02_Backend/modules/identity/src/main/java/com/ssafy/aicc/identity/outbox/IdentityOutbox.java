@@ -21,6 +21,8 @@ import com.ssafy.aicc.common.trace.TraceIdContext;
 public class IdentityOutbox {
 
 	public static final String WALLET_LINKED = "identity.wallet-linked.v1";
+	public static final String USER_CREATED = "identity.user-created.v1";
+	public static final String PROFILE_CHANGED = "identity.profile-changed.v1";
 
 	private final JdbcClient jdbc;
 	private final ObjectMapper objectMapper;
@@ -48,6 +50,53 @@ public class IdentityOutbox {
 				.param("traceId", TraceIdContext.currentOrCreate())
 				.param("payload", payload)
 				.param("occurredAt", OffsetDateTime.ofInstant(linkedAt, ZoneOffset.UTC))
+				.update();
+	}
+
+	/**
+	 * 새 사용자. 최초 로그인·가입과 같은 트랜잭션에서, 사용자 행을 flush 한 뒤 부른다.
+	 * 한 사용자에 한 번이다({@code identity:user-created:<id>}).
+	 */
+	public void appendUserCreated(long userId) {
+		appendProfileSnapshot(USER_CREATED, "identity:user-created:" + userId, userId);
+	}
+
+	/**
+	 * 공개 프로필(닉네임·handle·사진·상태·멘토 표시)이 바뀌었다. 변경을 flush 한 뒤 같은 트랜잭션에서 부른다.
+	 *
+	 * <p>{@code eventId} 에 {@code users.version} 을 넣는다 — 같은 변경의 재기록은 한 행으로 모이고,
+	 * 소비자는 더 낮은 버전을 버린다({@code features/identity/msa-identity-service.md} §6.2). 값이 그대로여서
+	 * 버전이 오르지 않았으면 앞의 이벤트와 같은 id 라 새로 쌓이지 않는다.
+	 */
+	public void appendProfileChanged(long userId) {
+		long version = jdbc.sql("SELECT version FROM users WHERE id = :id")
+				.param("id", userId).query(Long.class).single();
+		appendProfileSnapshot(PROFILE_CHANGED, "identity:profile-changed:" + userId + ":" + version, userId);
+	}
+
+	private void appendProfileSnapshot(String eventType, String eventId, long userId) {
+		ProfileSnapshot snapshot = jdbc.sql("""
+				SELECT id, nickname, handle, profile_image, status, is_mentor, version, created_at
+				FROM users WHERE id = :id
+				""")
+				.param("id", userId)
+				.query((row, index) -> new ProfileSnapshot(
+						Long.toString(row.getLong("id")), row.getString("nickname"), row.getString("handle"),
+						row.getString("profile_image"), row.getString("status"), row.getBoolean("is_mentor"),
+						row.getLong("version"), row.getObject("created_at", OffsetDateTime.class).toInstant()))
+				.single();
+		jdbc.sql("""
+				INSERT INTO identity_outbox
+				    (event_id, event_type, schema_version, aggregate_id, trace_id, payload, occurred_at, next_attempt_at)
+				VALUES (:eventId, :eventType, 1, :aggregateId, :traceId, :payload, :occurredAt, :occurredAt)
+				ON CONFLICT (event_id) DO NOTHING
+				""")
+				.param("eventId", eventId)
+				.param("eventType", eventType)
+				.param("aggregateId", Long.toString(userId))
+				.param("traceId", TraceIdContext.currentOrCreate())
+				.param("payload", objectMapper.writeValueAsString(snapshot))
+				.param("occurredAt", OffsetDateTime.now(ZoneOffset.UTC))
 				.update();
 	}
 
@@ -136,5 +185,14 @@ public class IdentityOutbox {
 	}
 
 	record WalletLinkedPayload(long userId, String walletAddress, Instant linkedAt) {
+	}
+
+	/**
+	 * {@code user-created}·{@code profile-changed} 의 payload. §2.1 공개 필드 여섯 개와 버전이다.
+	 * 멘토 설정(가격 등)은 D21 결정 전까지 넣지 않는다. {@code isMentor} 는 {@code users.is_mentor} 원값이다.
+	 */
+	record ProfileSnapshot(
+			String userId, String nickname, String handle, String profileImageKey, String status,
+			boolean isMentor, long version, Instant createdAt) {
 	}
 }

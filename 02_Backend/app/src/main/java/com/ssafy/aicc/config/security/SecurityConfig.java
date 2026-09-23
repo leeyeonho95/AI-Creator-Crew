@@ -76,7 +76,7 @@ public class SecurityConfig {
 				.csrf(csrf -> csrf
 					.csrfTokenRepository(CsrfCookieRepositories.create(csrfProperties))
 					.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed"))
+					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed", "/internal/v1/users/*/status"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -103,6 +103,10 @@ public class SecurityConfig {
 						// The controller authenticates this transitional Evaluation read endpoint.
 						.requestMatchers(HttpMethod.GET,
 								"/internal/v1/users/*/evaluation-wallet-entries").permitAll()
+						// Identity 내부 API. 컨트롤러가 키를 보고, aicc.identity.internal-api.enabled 가 꺼진 app 에는
+						// 핸들러가 없어 404 다(identity-service 가 정본).
+						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*").permitAll()
+						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/status").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/auth/**").permitAll()

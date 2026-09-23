@@ -72,6 +72,10 @@ aicc:
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
   identity:
+    # 내부 API(/internal/v1/users/{id}, /status). 이 서비스가 정본이라 기본으로 켠다. app 은 끈다
+    internal-api:
+      enabled: ${IDENTITY_INTERNAL_API_ENABLED:true}
+      key: ${AICC_SERVICE_INTERNAL_KEY:}
     # 지갑 연결 가입 보상 outbox(§6.3 B3). 전환기에는 relay 를 이 서비스에서 켠다(§4.1). 변수 이름은 app 과 같다.
     outbox:
       relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}

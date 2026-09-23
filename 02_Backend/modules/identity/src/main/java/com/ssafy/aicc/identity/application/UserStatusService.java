@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.identity.domain.User;
+import com.ssafy.aicc.identity.domain.UserStatus;
+import com.ssafy.aicc.identity.outbox.IdentityOutbox;
 import com.ssafy.aicc.identity.repository.UserRepository;
 
 /**
@@ -23,9 +25,11 @@ import com.ssafy.aicc.identity.repository.UserRepository;
 public class UserStatusService {
 
 	private final UserRepository users;
+	private final IdentityOutbox outbox;
 
-	public UserStatusService(UserRepository users) {
+	public UserStatusService(UserRepository users, IdentityOutbox outbox) {
 		this.users = users;
+		this.outbox = outbox;
 	}
 
 	/** ACTIVE 만 정지한다 */
@@ -45,9 +49,14 @@ public class UserStatusService {
 		if (user == null) {
 			return;
 		}
+		UserStatus before = user.getStatus();
 		transition.accept(user);
 		// saveAndFlush 여야 한다. 호출한 쪽이 같은 트랜잭션에서 곧바로 raw SQL 로 상태를 다시 읽는데,
 		// Hibernate 는 JPQL 앞에서만 자동 flush 한다 - 그냥 두면 방금 바꾼 상태를 그 조회가 못 본다.
 		users.saveAndFlush(user);
+		// 상태가 실제로 바뀐 때만 알린다. 이미 그 상태면 조용히 넘기는 규칙과 같다
+		if (user.getStatus() != before) {
+			outbox.appendProfileChanged(user.getId());
+		}
 	}
 }
