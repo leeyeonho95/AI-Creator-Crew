@@ -5,9 +5,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 내가 만든 그림 목록(프론트 `useCreations`).
@@ -33,15 +33,18 @@ public class StudioCreationQueryService {
 	private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
 	private final StudioCreationQuery creationQuery;
+	private final GeneratedArtworkStatePort artworkStates;
 	private final GeneratedImageUrlPort imageUrlPort;
 	private final Clock clock;
 
 	public StudioCreationQueryService(
 			StudioCreationQuery creationQuery,
+			GeneratedArtworkStatePort artworkStates,
 			GeneratedImageUrlPort imageUrlPort,
 			Clock clock
 	) {
 		this.creationQuery = creationQuery;
+		this.artworkStates = artworkStates;
 		this.imageUrlPort = imageUrlPort;
 		this.clock = clock;
 	}
@@ -52,16 +55,28 @@ public class StudioCreationQueryService {
 	 * 전부 돌려주면 스튜디오 화면이 지난달 습작으로 가득 찬다.
 	 *
 	 * <p>없으면 빈 목록이다. 404 가 아니다 — 「아직 만든 것이 없다」는 정상 상태다.
+	 *
+	 * <p>작품이 철회됐거나 유해 판정으로 내려갔거나 지워졌으면 뺀다(목록에서 눌렀을 때 열리지 않는다). 분석 중인
+	 * 작품은 넣는다 — 화면은 그림이 나오자마자 「올리기」로 넘어가는데 분석은 수십 초 걸린다.
+	 *
+	 * <p><b>트랜잭션을 걸지 않는다.</b> 작품 상태를 원격으로 묻는 동안 DB 커넥션을 쥐지 않는다.
 	 */
-	@Transactional(readOnly = true)
 	public List<StudioCreationView> mine(long userId) {
 		Instant from = LocalDate.ofInstant(clock.instant(), ZONE).atStartOfDay(ZONE).toInstant();
-		return creationQuery.findMine(userId, from, MAX_ITEMS).stream()
-				.map(this::toView)
+		List<StudioCreationQuery.StudioCreationRow> rows = creationQuery.findMine(userId, from, MAX_ITEMS);
+		if (rows.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, GeneratedArtworkStatePort.ArtworkState> states = artworkStates.find(
+				rows.stream().map(StudioCreationQuery.StudioCreationRow::artworkId).distinct().toList());
+		return rows.stream()
+				.filter(row -> states.containsKey(row.artworkId()) && states.get(row.artworkId()).listed())
+				.map(row -> toView(row, states.get(row.artworkId())))
 				.toList();
 	}
 
-	private StudioCreationView toView(StudioCreationQuery.StudioCreationRow row) {
+	private StudioCreationView toView(
+			StudioCreationQuery.StudioCreationRow row, GeneratedArtworkStatePort.ArtworkState state) {
 		return new StudioCreationView(
 				String.valueOf(row.artworkId()),
 				imageUrlPort.mediumUrl(row.outputKey()),
@@ -71,6 +86,6 @@ public class StudioCreationQueryService {
 				row.prompt(),
 				row.modelName(),
 				row.createdAt(),
-				!row.hidden());
+				!state.hidden());
 	}
 }

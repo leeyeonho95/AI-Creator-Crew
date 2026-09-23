@@ -28,7 +28,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
+import com.ssafy.aicc.studio.adapter.StudioBlockchainClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.domain.UserRole;
@@ -78,7 +78,7 @@ class StudioSettleApiTests {
 	private JdbcClient jdbc;
 
 	@MockitoBean
-	private BlockchainRemoteClient blockchain;
+	private StudioBlockchainClient blockchain;
 
 	private long userId;
 	private String jobId;
@@ -93,8 +93,7 @@ class StudioSettleApiTests {
 		jobId = insertSucceededJob();
 		/* 정산 응답에 「쓸 수 있는 금액」이 실린다. 목이 null 을 주면 거기서 터지므로
 		   잔액도 같이 세워둔다 - 10 T 를 들고 있는 사람이다 */
-		when(blockchain.tokenBalance(anyString())).thenReturn(new BlockchainRemoteClient.TokenBalanceSnapshot(
-				WALLET, "10" + "0".repeat(18), 18, "CREW", "1"));
+		when(blockchain.tokenBalance(anyString())).thenReturn(10L);
 	}
 
 	@AfterEach

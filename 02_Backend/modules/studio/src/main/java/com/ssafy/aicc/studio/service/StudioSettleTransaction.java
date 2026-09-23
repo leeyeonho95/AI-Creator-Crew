@@ -8,23 +8,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
 import com.ssafy.aicc.studio.domain.StudioGenerateJob;
 import com.ssafy.aicc.studio.domain.StudioJobStatus;
 import com.ssafy.aicc.studio.repository.StudioGenerateJobRepository;
 
+/** 정산 장부를 닫는 짧은 트랜잭션. 원격(지갑·영수증) 확인은 부른 쪽이 이 밖에서 끝낸다 */
 @Component
 class StudioSettleTransaction {
 	private final StudioGenerateJobRepository jobs;
-	private final CurrentUserQueryService users;
 
-	StudioSettleTransaction(StudioGenerateJobRepository jobs, CurrentUserQueryService users) {
+	StudioSettleTransaction(StudioGenerateJobRepository jobs) {
 		this.jobs = jobs;
-		this.users = users;
 	}
 
 	@Transactional
-	void markSettled(UUID requestId, long userId, String verifiedWallet, String txHash, Instant now) {
+	void markSettled(UUID requestId, long userId, String txHash, Instant now) {
 		StudioGenerateJob job = jobs.lockByRequestId(requestId)
 				.filter(found -> found.getUserId() == userId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
@@ -36,8 +34,7 @@ class StudioSettleTransaction {
 			}
 			return;
 		}
-		if (job.getStatus() != StudioJobStatus.SUCCEEDED
-				|| !verifiedWallet.equalsIgnoreCase(users.findActiveUser(userId).walletAddress())) {
+		if (job.getStatus() != StudioJobStatus.SUCCEEDED) {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "정산할 수 있는 생성이 아닙니다.");
 		}
 		job.settle(txHash, now);

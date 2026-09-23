@@ -10,8 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
-import com.ssafy.aicc.identity.application.CurrentUserResult;
+import com.ssafy.aicc.studio.application.StudioWalletLookup;
 import com.ssafy.aicc.studio.application.TokenBalanceQueryService;
 import com.ssafy.aicc.studio.domain.StudioGenerateJob;
 import com.ssafy.aicc.studio.domain.StudioJobStatus;
@@ -31,14 +30,15 @@ import com.ssafy.aicc.studio.repository.StudioGenerateJobRepository;
  * 영수증을 직접 읽고, 원격 모드에서는 Blockchain Service가 「누가·얼마를·무슨 사유로」를
  * 확인한다.
  *
- * <p><b>여러 모듈을 조립하므로 app 에 둔다.</b> 잡은 studio, 영수증은 blockchain, 지갑 주소는
- * identity 에 있고 도메인 모듈끼리는 Gradle 의존이 막혀 있다.
+ * <p>잡은 Studio, 영수증은 Blockchain Service, 지갑 주소는 Identity 소유다. 앞의 둘은 {@link StudioBurnVerifier},
+ * 지갑은 {@link StudioWalletLookup} 포트로 묻는다(MSA 5단계). 원격을 기다리는 동안 트랜잭션을 열지 않는다 — 장부를
+ * 닫는 짧은 트랜잭션({@link StudioSettleTransaction})은 원격 확인이 다 끝난 뒤에 연다.
  */
 @Service
 public class StudioSettleService {
 
 	private final StudioGenerateJobRepository jobRepository;
-	private final CurrentUserQueryService currentUserQueryService;
+	private final StudioWalletLookup wallets;
 	private final StudioBurnVerifier burnVerifier;
 	private final StudioSettleTransaction transaction;
 	private final TokenBalanceQueryService tokenBalanceQueryService;
@@ -46,14 +46,14 @@ public class StudioSettleService {
 
 	public StudioSettleService(
 			StudioGenerateJobRepository jobRepository,
-			CurrentUserQueryService currentUserQueryService,
+			StudioWalletLookup wallets,
 			StudioBurnVerifier burnVerifier,
 			StudioSettleTransaction transaction,
 			TokenBalanceQueryService tokenBalanceQueryService,
 			Clock clock
 	) {
 		this.jobRepository = jobRepository;
-		this.currentUserQueryService = currentUserQueryService;
+		this.wallets = wallets;
 		this.burnVerifier = burnVerifier;
 		this.transaction = transaction;
 		this.tokenBalanceQueryService = tokenBalanceQueryService;
@@ -88,22 +88,25 @@ public class StudioSettleService {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "정산할 수 있는 생성이 아닙니다.");
 		}
 
-		CurrentUserResult user = currentUserQueryService.findActiveUser(userId);
-		if (user.walletAddress() == null || user.walletAddress().isBlank()) {
-			throw new BusinessException(CommonErrorCode.CONFLICT, "지갑이 연결돼 있지 않습니다.");
-		}
+		String wallet = wallets.activeWallet(userId)
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.CONFLICT, "지갑이 연결돼 있지 않습니다."));
 
 		/* **아직 블록에 안 들어갔으면 PENDING 이다.** 실패가 아니라 더 기다리면 되는
 		   상태라, 화면 계약(`SettleAckSchema`)도 그렇게 돼 있다. 장부는 안 닫는다 -
 		   확인 못 한 소각으로 홀드를 풀면 소각 없이 무한 생성하는 길이 열린다.
 		   못 닫은 홀드는 HOLD_TTL(30분) 이 지나면 스스로 풀린다 */
-		if (!burnVerifier.verify(user.walletAddress(), txHash, job.getHoldAmount())) {
+		if (!burnVerifier.verify(wallet, txHash, job.getHoldAmount())) {
 			return StudioSettleView.pending(balanceOf(userId));
 		}
 
+		/* 확인하는 사이에 지갑을 바꿨으면 닫지 않는다. 확인한 영수증은 옛 지갑의 소각이다. 전에는 장부를 잠근
+		   트랜잭션 안에서 다시 읽었는데, 지갑은 이제 원격(Identity)이라 트랜잭션 밖에서 다시 묻는다 */
+		if (!wallets.activeWallet(userId).map(wallet::equalsIgnoreCase).orElse(false)) {
+			throw new BusinessException(CommonErrorCode.CONFLICT, "정산할 수 있는 생성이 아닙니다.");
+		}
+
 		try {
-			transaction.markSettled(requestId, userId, user.walletAddress(),
-					txHash.toLowerCase(Locale.ROOT), clock.instant());
+			transaction.markSettled(requestId, userId, txHash.toLowerCase(Locale.ROOT), clock.instant());
 		} catch (DataIntegrityViolationException exception) {
 			throw new BusinessException(CommonErrorCode.CONFLICT,
 					"이미 다른 생성에 사용된 결제 영수증입니다.");

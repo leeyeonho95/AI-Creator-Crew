@@ -1,4 +1,4 @@
-package com.ssafy.aicc.studio.dto;
+package com.ssafy.aicc.artwork.studio;
 
 import java.util.List;
 

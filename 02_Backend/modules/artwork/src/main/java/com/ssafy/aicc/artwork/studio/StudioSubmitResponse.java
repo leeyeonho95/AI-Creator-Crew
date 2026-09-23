@@ -1,4 +1,4 @@
-package com.ssafy.aicc.studio.dto;
+package com.ssafy.aicc.artwork.studio;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
