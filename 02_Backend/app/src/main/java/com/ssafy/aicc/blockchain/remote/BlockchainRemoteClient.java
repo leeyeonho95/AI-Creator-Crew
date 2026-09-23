@@ -2,6 +2,8 @@ package com.ssafy.aicc.blockchain.remote;
 
 import java.math.BigInteger;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.core.ParameterizedTypeReference;
@@ -17,6 +19,8 @@ import com.ssafy.aicc.blockchain.application.WorkRegistrationCommand;
 
 public class BlockchainRemoteClient {
 	private static final ParameterizedTypeReference<ApiResponse<RequestSnapshot>> RESPONSE_TYPE =
+			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<Map<String, String>>> REWARD_HASH_TYPE =
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<WorkRegistrationSnapshot>> WORK_STATUS_TYPE =
 			new ParameterizedTypeReference<>() {};
@@ -61,6 +65,41 @@ public class BlockchainRemoteClient {
 	public RequestSnapshot refundMentoring(long threadId, long escrowRequestId) {
 		return post("/internal/v1/mentorings/refunds",
 				new MentoringRefundRequest(threadId, escrowRequestId));
+	}
+
+	public Optional<RequestSnapshot> request(String requestId) {
+		try {
+			ApiResponse<RequestSnapshot> response = client.get()
+					.uri("/internal/v1/requests/{requestId}", requestId)
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve().body(RESPONSE_TYPE);
+			if (response == null || response.data() == null) {
+				throw new IllegalStateException("Blockchain Service returned an incomplete request status");
+			}
+			return Optional.of(response.data());
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 404) return Optional.empty();
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+		}
+	}
+
+	public Map<String, String> confirmedRewardHashes(List<String> requestIds) {
+		if (requestIds.isEmpty()) return Map.of();
+		try {
+			ApiResponse<Map<String, String>> response = client.post()
+					.uri("/internal/v1/requests/confirmed-tx-hashes:batch-get")
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.body(new RewardHashLookup(requestIds))
+					.retrieve().body(REWARD_HASH_TYPE);
+			if (response == null || response.data() == null) {
+				throw new IllegalStateException("Blockchain Service returned incomplete reward hashes");
+			}
+			return response.data();
+		} catch (RestClientException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+		}
 	}
 
 	public Optional<WorkRegistrationSnapshot> workRegistration(long artworkId) {
@@ -257,6 +296,9 @@ public class BlockchainRemoteClient {
 	}
 
 	private record MentoringRefundRequest(long threadId, long escrowRequestId) {
+	}
+
+	private record RewardHashLookup(List<String> requestIds) {
 	}
 
 	public record RequestSnapshot(

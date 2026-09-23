@@ -70,7 +70,8 @@
 ### 2026-09-23 dev 병합으로 추가 확인된 경계
 
 - 위 토큰 내역·제재·관리자 결합은 새 `dev` 변경으로 드러났다. Blockchain Service 자체의 코드·빌드 설정 변경은 없고 현재 `app`과 `blockchain-service`의 Java 컴파일은 통과했지만, 독립 DB에서의 동작을 검증한 것은 아니다.
-- `JdbcMyWalletQuery`의 `MENTORING_EARN`은 현재 `ANSWERED`만으로 수입을 표시한다. 원격 멘토링 지급은 답변 후 비동기 확정되므로 `settle_tx_hash` 또는 Blockchain `CONFIRMED`를 확인하기 전에는 지급 완료 내역으로 표시하지 않아야 한다. 예치·반환 내역도 제출 상태와 체인 확정 상태를 구분한다.
+- dev 병합 당시 `JdbcMyWalletQuery`의 `MENTORING_EARN`은 `ANSWERED`만으로 수입을 표시했다. 원격 멘토링 지급은 답변 후 비동기 확정되므로 지급 해시가 기록된 건만 수입으로 표시하도록 후속 수정했다. 예치·반환 내역도 제출 상태와 체인 확정 상태를 구분해야 한다.
+- 후속 구현에서 원격 Blockchain 모드의 가입 보상 상태와 투표·게임 보상 해시는 Blockchain Service 내부 조회로 전환하고, 멘토링 수입은 지급 해시가 있을 때만 표시한다. 로컬 모드의 기존 SQL은 전환기 호환을 위해 유지한다. 이는 Blockchain 표 직접 조회 한 곳을 끊은 것이며, 토큰 내역의 Evaluation·Studio·Mentoring 테이블 UNION까지 분리한 것은 아니다.
 - `user_sanctions`의 최종 소유 서비스와 관리자 API의 실행 위치는 아직 결정하지 않았다. 기존 `app` 테이블과 Controller를 그대로 어느 서비스에 복사할지 임의로 정하지 않는다.
 
 ## 4. 목표 서비스 경계
@@ -373,6 +374,7 @@ Cookie를 쓰므로 Gateway만 인증하고 신뢰 헤더로 사용자 ID를 넘
 - Blockchain migration과 계정을 분리한다.
 - 기존 request ID와 canonical payload 멱등 계약을 유지한다.
 - `JdbcMyWalletQuery`의 Blockchain 테이블 직접 조회를 내부 조회/확정 이벤트 기반으로 전환한다. 보상 해시와 상태가 DB 분리 후에도 유지되는지 검산한다.
+- 원격 모드에서는 가입 보상 상태를 기존 request 조회로, 표시 페이지의 투표·게임 보상 해시를 `POST /internal/v1/requests/confirmed-tx-hashes:batch-get`로 읽는다. 나머지 토큰 내역의 교차 DB 조회는 Identity 전환 단계에서 계속 제거한다.
 
 완료 조건: 기존 app에서 Blockchain module 의존성을 제거해도 보상 요청이 동작한다.
 

@@ -1,15 +1,21 @@
 package com.ssafy.aicc.identity.adapter;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Optional;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.identity.service.MyWalletQuery;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
 
 /**
- * 토큰 내역을 여섯 출처에서 모은다.
+ * 토큰 내역을 여섯 출처에서 모은다. 원격 Blockchain 모드에서는 Blockchain 소유 표를
+ * SQL로 읽지 않고 가입 보상 상태와 표시 페이지의 보상 거래 해시를 내부 API에서 가져온다.
  *
  * <p>새 표를 만들지 않는 대신 이미 남아 있는 기록을 합친다. 금액이 전부 상수이거나
  * 컬럼에 있어서 가능하다.
@@ -23,7 +29,7 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  *       난이도별 2·5·9 T 를 오프체인에서 합산한 값이라 <b>여기서 다시 계산하지 않는다</b>
  *   <li><b>STUDIO_GENERATE</b> — 생성 소비. 성공한 잡의 {@code hold_amount} 다
  *   <li><b>MENTORING_PAY</b> — 멘토링 예치. 요청자 쪽이고 {@code mentoring_threads.price} 만큼 음수다
- *   <li><b>MENTORING_EARN</b> — 멘토링 수입. 멘토 쪽이고 답변이 끝난 건만 센다
+ *   <li><b>MENTORING_EARN</b> — 멘토링 수입. 답변 뒤 지급 해시가 기록된 건만 센다
  * </ul>
  *
  * <p><b>멘토링 두 줄은 나중에 붙였다.</b> 전에는 「기능 자체가 없어 행이 생기지 않는다」고
@@ -45,7 +51,8 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  * 으로 그렸다(2026-09-23 피드백). 해시는 진작 있었고 안 가져왔을 뿐이다.
  *
  * <ul>
- *   <li>투표·게임 — {@code blockchain_requests} 를 청구 번호로 찾는다. 보상 요청이
+ *   <li>투표·게임 — 로컬 모드는 {@code blockchain_requests}, 원격 모드는 Blockchain
+ *       Service의 확인된 보상 해시 배치 조회를 청구 번호로 찾는다. 보상 요청이
  *       {@code reference_id} 에 {@code reward_claim_id} 를 문자열로 넣어 둔다
  *       ({@code SessionRewardPayload}·{@code DefaultGameRewardService})
  *   <li>생성 — 소각은 사용자가 직접 부르므로 {@code settle_tx_hash} 컬럼에 있다(V21)
@@ -79,23 +86,43 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	 * 기준으로 맞췄다 — 둘이 다르면 「게임만 안 보인다」가 또 생긴다. 확정 기준으로 통일하는
 	 * 것은 세 출처를 함께 바꿔야 하는 별개 작업이다.
 	 */
-	private static final String ENTRIES = """
+	private static final String LOCAL_SIGNUP = """
+			SELECT 'signup-' || request.id AS entry_id, 'SIGNUP' AS reason,
+			       CAST(:signupReward AS bigint) AS amount,
+			       COALESCE(request.completed_at, request.created_at) AS at,
+			       (SELECT attempt.tx_hash FROM blockchain_transaction_attempts attempt
+			         WHERE attempt.id = request.final_attempt_id) AS tx_hash,
+			       request.request_id AS request_id
+			  FROM blockchain_requests request
+			 WHERE request.request_type = 'ACCRUED_REWARD' AND request.status = 'CONFIRMED'
+			   AND CAST(:walletAddress AS varchar) IS NOT NULL
+			   AND lower(request.reference_id) = lower(CAST(:walletAddress AS varchar))
+			""";
+	private static final String REMOTE_SIGNUP = """
+			SELECT 'signup-' || CAST(:walletAddress AS varchar) AS entry_id, 'SIGNUP' AS reason,
+			       CAST(:signupReward AS bigint) AS amount, CAST(:signupAt AS timestamptz) AS at,
+			       CAST(:signupTxHash AS varchar) AS tx_hash,
+			       CAST(:signupRequestId AS varchar) AS request_id
+			 WHERE CAST(:signupAt AS timestamptz) IS NOT NULL
+			""";
+	private static final String LOCAL_VOTE_HASH = """
+			(SELECT attempt.tx_hash FROM blockchain_requests req
+			 JOIN blockchain_transaction_attempts attempt ON attempt.id = req.final_attempt_id
+			 WHERE req.request_type = 'SESSION_REWARD'
+			   AND req.reference_type = 'REWARD_CLAIM'
+			   AND req.reference_id = CAST(session.reward_claim_id AS varchar))
+			""";
+	private static final String LOCAL_GAME_HASH = """
+			(SELECT attempt.tx_hash FROM blockchain_requests req
+			 JOIN blockchain_transaction_attempts attempt ON attempt.id = req.final_attempt_id
+			 WHERE req.request_type = 'GAME_REWARD'
+			   AND req.reference_type = 'REWARD_CLAIM'
+			   AND req.reference_id = CAST(game.reward_claim_id AS varchar))
+			""";
+
+	private static final String ENTRIES_TEMPLATE = """
 			WITH ledger AS (
-			    SELECT 'signup-' || request.id            AS entry_id,
-			           'SIGNUP'                           AS reason,
-			           CAST(:signupReward AS bigint)      AS amount,
-			           COALESCE(request.completed_at, request.created_at) AS at,
-			           (SELECT attempt.tx_hash
-			              FROM blockchain_transaction_attempts attempt
-			             WHERE attempt.id = request.final_attempt_id)     AS tx_hash
-			      FROM blockchain_requests request
-			     WHERE request.request_type = 'ACCRUED_REWARD'
-			       AND request.status = 'CONFIRMED'
-			       -- CAST 가 없으면 Postgres 가 파라미터 타입을 못 정한다.
-			       -- 비교 양쪽이 다 파라미터인 자리(IS NOT NULL)라 추론할 근거가 없어
-			       -- "could not determine data type of parameter" 로 질의가 통째로 실패한다.
-			       AND CAST(:walletAddress AS varchar) IS NOT NULL
-			       AND lower(request.reference_id) = lower(CAST(:walletAddress AS varchar))
+			    %s
 
 			    UNION ALL
 
@@ -103,13 +130,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'VOTE_SESSION',
 			           CAST(session.completed_pairs AS bigint) * :pairReward,
 			           COALESCE(session.finished_at, session.created_at),
-			           (SELECT attempt.tx_hash
-			              FROM blockchain_requests req
-			              JOIN blockchain_transaction_attempts attempt
-			                ON attempt.id = req.final_attempt_id
-			             WHERE req.request_type = 'SESSION_REWARD'
-			               AND req.reference_type = 'REWARD_CLAIM'
-			               AND req.reference_id = CAST(session.reward_claim_id AS varchar))
+			           %s,
+			           'reward:session:' || session.reward_claim_id
 			      FROM play_sessions session
 			     WHERE session.user_id = :userId
 			       AND session.reward_claim_id IS NOT NULL
@@ -124,13 +146,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'GAME',
 			           CAST(game.earned_tokens AS bigint),
 			           game.finished_at,
-			           (SELECT attempt.tx_hash
-			              FROM blockchain_requests req
-			              JOIN blockchain_transaction_attempts attempt
-			                ON attempt.id = req.final_attempt_id
-			             WHERE req.request_type = 'GAME_REWARD'
-			               AND req.reference_type = 'REWARD_CLAIM'
-			               AND req.reference_id = CAST(game.reward_claim_id AS varchar))
+			           %s,
+			           'reward:game:' || game.reward_claim_id
 			      FROM game_sessions game
 			     WHERE game.user_id = :userId
 			       AND game.reward_claim_id IS NOT NULL
@@ -143,7 +160,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           -CAST(job.hold_amount AS bigint),
 			           COALESCE(job.completed_at, job.created_at),
 			           -- 소각은 사용자가 직접 부르고 해시를 settle 로 보고한다(V21)
-			           job.settle_tx_hash
+			           job.settle_tx_hash,
+			           CAST(NULL AS varchar)
 			      FROM studio_generate_jobs job
 			     WHERE job.user_id = :userId
 			       AND job.status = 'SUCCEEDED'
@@ -156,16 +174,16 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'MENTORING_PAY',
 			           -CAST(thread.price AS bigint),
 			           thread.asked_at,
-			           thread.escrow_tx_hash
+			           thread.escrow_tx_hash,
+			           CAST(NULL AS varchar)
 			      FROM mentoring_threads thread
 			     WHERE thread.asker_id = :userId
 			       AND thread.status NOT IN ('DECLINED', 'EXPIRED')
 
 			    UNION ALL
 
-			    -- 멘토링 수입(멘토). **답변이 끝난 것만 센다** - 컨트랙트가 release() 로
-			    -- 실제로 넘길 때 확정되기 때문이다. 예치만 걸린 건을 수입으로 적으면
-			    -- 거절·만료됐을 때 받지도 않은 토큰이 내역에 남는다.
+			    -- 멘토링 수입(멘토). 답변 뒤 지급이 확정되어 해시가 기록된 것만 센다.
+			    -- 예치나 답변만으로 수입을 적으면 실제 체인 잔액과 어긋난다.
 			    --
 			    -- answered_at 에 COALESCE 를 건다. 상태와 시각을 함께 강제하는 제약이 없어서
 			    -- ANSWERED 인데 시각이 비어 있으면 정렬 키가 null 이 되고, 읽는 쪽이
@@ -174,38 +192,58 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'MENTORING_EARN',
 			           CAST(thread.price AS bigint),
 			           COALESCE(thread.answered_at, thread.asked_at),
-			           thread.settle_tx_hash
+			           thread.settle_tx_hash,
+			           CAST(NULL AS varchar)
 			      FROM mentoring_threads thread
 			     WHERE thread.mentor_id = :userId
 			       AND thread.status = 'ANSWERED'
+			       AND thread.settle_tx_hash IS NOT NULL
 			)
 			""";
+	private static final String LOCAL_ENTRIES = ENTRIES_TEMPLATE.formatted(
+			LOCAL_SIGNUP, LOCAL_VOTE_HASH, LOCAL_GAME_HASH);
+	private static final String REMOTE_ENTRIES = ENTRIES_TEMPLATE.formatted(
+			REMOTE_SIGNUP, "CAST(NULL AS varchar)", "CAST(NULL AS varchar)");
 
 	private final JdbcClient jdbcClient;
+	private final BlockchainRemoteClient blockchain;
+	private final String entries;
 
-	JdbcMyWalletQuery(JdbcClient jdbcClient) {
+	JdbcMyWalletQuery(JdbcClient jdbcClient, ObjectProvider<BlockchainRemoteClient> blockchainProvider) {
 		this.jdbcClient = jdbcClient;
+		this.blockchain = blockchainProvider.getIfAvailable();
+		this.entries = blockchain == null ? LOCAL_ENTRIES : REMOTE_ENTRIES;
 	}
 
 	@Override
 	public List<Entry> page(long userId, String walletAddress, String reason, int page, int size) {
-		String sql = ENTRIES + """
-				SELECT entry_id, reason, amount, at, tx_hash
+		Optional<RequestSnapshot> signup = signup(walletAddress);
+		String sql = entries + """
+				SELECT entry_id, reason, amount, at, tx_hash, request_id
 				  FROM ledger
 				 WHERE (CAST(:reason AS varchar) IS NULL OR reason = CAST(:reason AS varchar))
 				 ORDER BY at DESC, entry_id DESC
 				 LIMIT :size OFFSET :offset
 				""";
-		return bind(jdbcClient.sql(sql), userId, walletAddress, reason)
+		List<LedgerRow> rows = bind(jdbcClient.sql(sql), userId, walletAddress, reason, signup)
 				.param("size", size)
 				.param("offset", (long) (page - 1) * size)
-				.query((rs, rowNumber) -> new Entry(
-						rs.getString("entry_id"),
-						rs.getString("reason"),
-						rs.getLong("amount"),
-						rs.getObject("at", OffsetDateTime.class).toInstant(),
-						rs.getString("tx_hash")))
+				.query((rs, rowNumber) -> new LedgerRow(
+						new Entry(rs.getString("entry_id"), rs.getString("reason"),
+							rs.getLong("amount"), rs.getObject("at", OffsetDateTime.class).toInstant(),
+							rs.getString("tx_hash")), rs.getString("request_id")))
 				.list();
+		if (blockchain == null) return rows.stream().map(LedgerRow::entry).toList();
+		List<String> requestIds = rows.stream().map(LedgerRow::requestId)
+				.filter(id -> id != null && (id.startsWith("reward:session:")
+						|| id.startsWith("reward:game:"))).distinct().toList();
+		Map<String, String> hashes = blockchain.confirmedRewardHashes(requestIds);
+		return rows.stream().map(row -> {
+			Entry entry = row.entry();
+			String hash = row.requestId() == null ? entry.txHash()
+					: hashes.getOrDefault(row.requestId(), entry.txHash());
+			return new Entry(entry.id(), entry.reason(), entry.amount(), entry.at(), hash);
+		}).toList();
 	}
 
 	/**
@@ -215,26 +253,48 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	 */
 	@Override
 	public Totals totals(long userId, String walletAddress, String reason) {
-		String sql = ENTRIES + """
+		String sql = entries + """
 				SELECT COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0)  AS earned,
 				       COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0) AS spent,
 				       COUNT(*) FILTER (WHERE CAST(:reason AS varchar) IS NULL
 				                        OR reason = CAST(:reason AS varchar)) AS total
 				  FROM ledger
 				""";
-		return bind(jdbcClient.sql(sql), userId, walletAddress, reason)
+		return bind(jdbcClient.sql(sql), userId, walletAddress, reason, signup(walletAddress))
 				.query((rs, rowNumber) -> new Totals(
 						rs.getLong("earned"), rs.getLong("spent"), rs.getLong("total")))
 				.single();
 	}
 
 	private JdbcClient.StatementSpec bind(
-			JdbcClient.StatementSpec spec, long userId, String walletAddress, String reason) {
-		return spec
+			JdbcClient.StatementSpec spec, long userId, String walletAddress, String reason,
+			Optional<RequestSnapshot> signup) {
+		JdbcClient.StatementSpec bound = spec
 				.param("userId", userId)
 				.param("walletAddress", walletAddress)
 				.param("reason", reason)
 				.param("signupReward", SIGNUP_REWARD)
 				.param("pairReward", PAIR_REWARD);
+		if (blockchain == null) return bound;
+		return bound.param("signupAt", signup.map(RequestSnapshot::completedAt).orElse(null))
+				.param("signupTxHash", signup.map(RequestSnapshot::txHash).orElse(null))
+				.param("signupRequestId", signup.map(RequestSnapshot::requestId).orElse(null));
+	}
+
+	private Optional<RequestSnapshot> signup(String walletAddress) {
+		if (blockchain == null || walletAddress == null) return Optional.empty();
+		Optional<RequestSnapshot> result = blockchain.request(
+				"reward:accrued:" + walletAddress.toLowerCase(java.util.Locale.ROOT));
+		if (result.isEmpty() || !"CONFIRMED".equals(result.get().status())) return Optional.empty();
+		RequestSnapshot snapshot = result.get();
+		if (!"ACCRUED_REWARD".equals(snapshot.type())
+				|| !walletAddress.equalsIgnoreCase(snapshot.referenceId())
+				|| snapshot.completedAt() == null || snapshot.txHash() == null) {
+			throw new IllegalStateException("Blockchain Service returned an invalid signup reward");
+		}
+		return result;
+	}
+
+	private record LedgerRow(Entry entry, String requestId) {
 	}
 }
