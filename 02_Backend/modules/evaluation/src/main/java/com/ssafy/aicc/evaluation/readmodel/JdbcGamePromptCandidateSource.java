@@ -1,4 +1,4 @@
-package com.ssafy.aicc.evaluation.adapter;
+package com.ssafy.aicc.evaluation.readmodel;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,25 +24,20 @@ import com.ssafy.aicc.evaluation.game.GamePromptCandidateSource;
 public class JdbcGamePromptCandidateSource implements GamePromptCandidateSource {
 
 	private static final String SQL = """
-			SELECT a.id,
-			       primary_style.tag_id AS style_tag_id,
-			       g.prompt,
-			       t.display_name AS tag_name
-			FROM artworks a
-			JOIN artwork_tags primary_style
-			  ON primary_style.artwork_id = a.id
-			 AND primary_style.primary_style = true
-			JOIN artwork_generation_metadata g ON g.artwork_id = a.id
-			LEFT JOIN artwork_tags hashtag
-			  ON hashtag.artwork_id = a.id
-			 AND hashtag.primary_style = false
-			LEFT JOIN tags t ON t.id = hashtag.tag_id AND t.category = 'HASHTAG'
+			SELECT a.artwork_id AS id,
+			       a.primary_style_id AS style_tag_id,
+			       a.public_prompt AS prompt,
+			       hashtag.name AS tag_name
+			FROM candidate_artworks a
+			-- 해시태그 이름은 스냅샷이 이름순으로 싣는다(V37·V43). 공개 프롬프트도 PUBLIC 일 때만 실린다
+			LEFT JOIN LATERAL unnest(a.hashtags) AS hashtag(name) ON true
 			WHERE a.status = 'ACTIVE'
 			  AND a.hidden = false
+			  AND a.deleted = false
+			  AND a.primary_style_id IS NOT NULL
 			  AND a.creator_id <> :excludedCreatorId
-			  AND g.prompt_visibility = 'PUBLIC'
-			  AND btrim(COALESCE(g.prompt, '')) <> ''
-			ORDER BY a.id, t.display_name
+			  AND btrim(COALESCE(a.public_prompt, '')) <> ''
+			ORDER BY a.artwork_id, hashtag.name
 			""";
 
 	private final JdbcClient jdbcClient;

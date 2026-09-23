@@ -1,4 +1,4 @@
-package com.ssafy.aicc.evaluation.adapter;
+package com.ssafy.aicc.evaluation.readmodel;
 
 import java.util.List;
 
@@ -20,19 +20,18 @@ import com.ssafy.aicc.evaluation.game.GameRatingCandidateSource;
 public class JdbcGameRatingCandidateSource implements GameRatingCandidateSource {
 
 	private static final String SQL = """
-			SELECT a.id,
-			       primary_style.tag_id AS style_tag_id,
+			SELECT a.artwork_id AS id,
+			       a.primary_style_id AS style_tag_id,
 			       r.rating_milli
-			FROM artworks a
-			JOIN artwork_tags primary_style
-			  ON primary_style.artwork_id = a.id
-			 AND primary_style.primary_style = true
-			JOIN artwork_ratings r ON r.artwork_id = a.id
+			FROM candidate_artworks a
+			JOIN artwork_ratings r ON r.artwork_id = a.artwork_id
 			WHERE a.status = 'ACTIVE'
 			  AND a.hidden = false
+			  AND a.deleted = false
+			  AND a.primary_style_id IS NOT NULL
 			  AND a.creator_id <> :excludedCreatorId
 			  AND r.comparison_count > 0
-			ORDER BY a.id
+			ORDER BY a.artwork_id
 			""";
 
 	private final JdbcClient jdbcClient;

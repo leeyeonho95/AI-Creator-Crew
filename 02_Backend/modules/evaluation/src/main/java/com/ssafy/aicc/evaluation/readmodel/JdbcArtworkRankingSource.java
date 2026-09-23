@@ -1,4 +1,4 @@
-package com.ssafy.aicc.evaluation.adapter;
+package com.ssafy.aicc.evaluation.readmodel;
 
 import java.util.List;
 import java.util.Optional;
@@ -26,18 +26,16 @@ class JdbcArtworkRankingSource implements ArtworkRankingSource {
 	private static final String DISPLAYABLE = """
 			 AND a.status = 'ACTIVE'
 			 AND a.hidden = false
+			 AND a.deleted = false
 			""";
 
 	/** 자격: 경기 20회 이상, 공개 상태, 대표 스타일 일치(RTG-04). */
 	private static final String ELIGIBLE = """
 			FROM artwork_ratings r
-			JOIN artworks a
-			  ON a.id = r.artwork_id
+			JOIN candidate_artworks a
+			  ON a.artwork_id = r.artwork_id
 			""" + DISPLAYABLE + """
-			JOIN artwork_tags primary_style
-			  ON primary_style.artwork_id = a.id
-			 AND primary_style.primary_style = true
-			 AND primary_style.tag_id = :styleTagId
+			 AND a.primary_style_id = :styleTagId
 			WHERE r.comparison_count >= :minMatches
 			""";
 
@@ -82,13 +80,10 @@ class JdbcArtworkRankingSource implements ArtworkRankingSource {
 	private static final String PENDING_SQL = """
 			SELECT COUNT(*) AS works,
 			       COALESCE(SUM(:minMatches - COALESCE(r.comparison_count, 0)), 0) AS matches_needed
-			FROM artworks a
-			JOIN artwork_tags primary_style
-			  ON primary_style.artwork_id = a.id
-			 AND primary_style.primary_style = true
-			 AND primary_style.tag_id = :styleTagId
-			LEFT JOIN artwork_ratings r ON r.artwork_id = a.id
+			FROM candidate_artworks a
+			LEFT JOIN artwork_ratings r ON r.artwork_id = a.artwork_id
 			WHERE a.creator_id = :creatorId
+			  AND a.primary_style_id = :styleTagId
 			""" + DISPLAYABLE + """
 			  AND COALESCE(r.comparison_count, 0) < :minMatches
 			""";

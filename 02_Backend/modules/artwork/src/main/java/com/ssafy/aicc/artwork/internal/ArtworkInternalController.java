@@ -23,6 +23,8 @@ import com.ssafy.aicc.artwork.generated.GeneratedArtworkRegistration.Command;
 import com.ssafy.aicc.artwork.generated.GeneratedArtworkRegistration.Registered;
 import com.ssafy.aicc.artwork.generated.GeneratedImageUnavailableException;
 import com.ssafy.aicc.artwork.internal.ArtworkSummaryQuery.Summary;
+import com.ssafy.aicc.artwork.service.StyleDirectory;
+import com.ssafy.aicc.artwork.service.StyleDirectory.ActiveStyle;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
@@ -49,19 +51,29 @@ class ArtworkInternalController {
 
 	private final ArtworkSummaryQuery summaries;
 	private final GeneratedArtworkRegistration registration;
+	private final StyleDirectory styles;
 	private final byte[] expectedKey;
 
 	ArtworkInternalController(
 			ArtworkSummaryQuery summaries,
 			GeneratedArtworkRegistration registration,
+			StyleDirectory styles,
 			@Value("${aicc.artwork.internal-api.key:}") String key
 	) {
 		this.summaries = summaries;
 		this.registration = registration;
+		this.styles = styles;
 		this.expectedKey = key == null || key.isBlank() ? null : key.getBytes(StandardCharsets.UTF_8);
 		if (expectedKey == null) {
 			log.warn("AICC_SERVICE_INTERNAL_KEY 가 없어 Artwork 내부 API 가 모든 요청을 거절한다");
 		}
+	}
+
+	/** 활성 화풍 목록(4단계). 투표·랭킹이 쓴다. 순서는 {@code sort_order, id} */
+	@GetMapping("/styles")
+	ApiResponse<StyleList> activeStyles(@RequestHeader(value = "X-Internal-Api-Key", required = false) String key) {
+		requireKey(key);
+		return ApiResponse.of(new StyleList(styles.activeStyles()));
 	}
 
 	/** 없는 작품은 404 */
@@ -129,6 +141,9 @@ class ArtworkInternalController {
 	}
 
 	record SummaryList(List<Summary> items) {
+	}
+
+	record StyleList(List<ActiveStyle> items) {
 	}
 
 	/** 길이는 {@code artworks}·{@code artwork_generation_metadata} 열 크기다. 넘치면 DB 오류(500) 대신 400 */

@@ -1,4 +1,4 @@
-package com.ssafy.aicc.evaluation.adapter;
+package com.ssafy.aicc.evaluation.readmodel;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -8,7 +8,7 @@ import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
+import com.ssafy.aicc.evaluation.application.ImageUrlSigner;
 import com.ssafy.aicc.evaluation.application.ArtworkCreatorLookup;
 
 /**
@@ -25,22 +25,23 @@ import com.ssafy.aicc.evaluation.application.ArtworkCreatorLookup;
 class JdbcArtworkCreatorLookup implements ArtworkCreatorLookup {
 
 	private static final String SQL = """
-			SELECT a.id,
+			SELECT a.artwork_id AS id,
 			       a.creator_id,
 			       u.nickname,
 			       u.is_mentor,
 			       u.profile_image,
 			       (a.status = 'ACTIVE' AND a.hidden = false) AS displayable
-			  FROM artworks a
-			  JOIN user_profiles u ON u.user_id = a.creator_id
-			 WHERE a.id IN (:ids)
+			  FROM candidate_artworks a
+			  JOIN member_profiles u ON u.user_id = a.creator_id
+			 WHERE a.artwork_id IN (:ids)
+			   AND a.deleted = false
 			""";
 
 	private final JdbcClient jdbcClient;
 	/** 프로필 사진도 비공개 버킷이라 주소에 서명이 붙는다. 작품 썸네일과 같은 해결기를 쓴다 */
-	private final ArtworkImageUrlResolver imageUrlResolver;
+	private final ImageUrlSigner imageUrlResolver;
 
-	JdbcArtworkCreatorLookup(JdbcClient jdbcClient, ArtworkImageUrlResolver imageUrlResolver) {
+	JdbcArtworkCreatorLookup(JdbcClient jdbcClient, ImageUrlSigner imageUrlResolver) {
 		this.jdbcClient = jdbcClient;
 		this.imageUrlResolver = imageUrlResolver;
 	}

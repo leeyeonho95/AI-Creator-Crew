@@ -1,4 +1,4 @@
-package com.ssafy.aicc.evaluation.adapter;
+package com.ssafy.aicc.evaluation.readmodel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -6,7 +6,7 @@ import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
+import com.ssafy.aicc.evaluation.application.ImageUrlSigner;
 import com.ssafy.aicc.evaluation.application.CreatorRankingSource;
 import com.ssafy.aicc.evaluation.application.RankingCursor.Position;
 import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
@@ -52,13 +52,11 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			               ORDER BY r.rating_milli DESC, r.artwork_id ASC
 			           ) AS rating_rank
 			    FROM artwork_ratings r
-			    JOIN artworks a
-			      ON a.id = r.artwork_id
+			    JOIN candidate_artworks a
+			      ON a.artwork_id = r.artwork_id
 			     AND a.status = 'ACTIVE'
-			    JOIN artwork_tags primary_style
-			      ON primary_style.artwork_id = a.id
-			     AND primary_style.primary_style = true
-			     AND primary_style.tag_id = :styleTagId
+			     AND a.deleted = false
+			     AND a.primary_style_id = :styleTagId
 			    WHERE r.comparison_count >= :minMatches
 			),
 			scored AS (
@@ -107,7 +105,7 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 			       r.rank,
 			       r.total
 			FROM ranked r
-			JOIN user_profiles u ON u.user_id = r.creator_id
+			JOIN member_profiles u ON u.user_id = r.creator_id
 			LEFT JOIN top_public t ON t.creator_id = r.creator_id
 			WHERE (
 			        CAST(:cursorScore AS bigint) IS NULL
@@ -126,9 +124,9 @@ class JdbcCreatorRankingSource implements CreatorRankingSource {
 
 	private final JdbcClient jdbcClient;
 	/** 프로필 사진도 비공개 버킷이라 주소에 서명이 붙는다. 작품 썸네일과 같은 해결기를 쓴다 */
-	private final ArtworkImageUrlResolver imageUrlResolver;
+	private final ImageUrlSigner imageUrlResolver;
 
-	JdbcCreatorRankingSource(JdbcClient jdbcClient, ArtworkImageUrlResolver imageUrlResolver) {
+	JdbcCreatorRankingSource(JdbcClient jdbcClient, ImageUrlSigner imageUrlResolver) {
 		this.jdbcClient = jdbcClient;
 		this.imageUrlResolver = imageUrlResolver;
 	}

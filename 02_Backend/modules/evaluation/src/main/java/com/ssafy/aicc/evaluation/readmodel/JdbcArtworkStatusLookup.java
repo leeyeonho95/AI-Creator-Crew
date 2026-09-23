@@ -1,4 +1,4 @@
-package com.ssafy.aicc.evaluation.adapter;
+package com.ssafy.aicc.evaluation.readmodel;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -13,9 +13,10 @@ import com.ssafy.aicc.evaluation.application.ArtworkStatusLookup;
 class JdbcArtworkStatusLookup implements ArtworkStatusLookup {
 
 	private static final String SQL = """
-			SELECT 1 FROM artworks
-			WHERE id = :artworkId
+			SELECT 1 FROM candidate_artworks
+			WHERE artwork_id = :artworkId
 			  AND status IN ('ACTIVE', 'WITHDRAWN')
+			  AND deleted = false
 			""";
 
 	private final JdbcClient jdbcClient;
