@@ -103,7 +103,8 @@ class IdentityInternalController {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "userId must be positive");
 		}
 		return users.findUser(userId)
-				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+				// 경로 없음 404(RESOURCE_NOT_FOUND)와 구분되게 전용 코드로 답한다 — 부른 쪽이 "없는 사용자"로 확정해도 되는 경우다
+				.orElseThrow(() -> new BusinessException(com.ssafy.aicc.identity.error.IdentityErrorCode.USER_NOT_FOUND));
 	}
 
 	private void requireKey(String key) {

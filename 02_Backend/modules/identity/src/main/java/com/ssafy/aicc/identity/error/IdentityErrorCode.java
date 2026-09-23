@@ -7,6 +7,8 @@ import com.ssafy.aicc.common.error.ErrorCode;
 public enum IdentityErrorCode implements ErrorCode {
 
 	NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
+	// 내부 API 의 "그 사용자가 없다". 경로가 없어서 나는 404(RESOURCE_NOT_FOUND)와 부른 쪽이 구분하게 따로 둔다
+	USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
 	HANDLE_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
 	// 아이디가 틀렸는지 비밀번호가 틀렸는지 구분해 주지 않는다. 구분해 주면 가입 여부를 물어보는
 	// 도구가 된다.

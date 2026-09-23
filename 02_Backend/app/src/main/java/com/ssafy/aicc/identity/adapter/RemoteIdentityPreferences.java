@@ -32,7 +32,8 @@ import com.ssafy.aicc.identity.service.IdentityPreferences;
  * MSA 스택의 app 이 Identity 계정 칸을 내부 API 로 읽고 쓴다(결정 #32).
  *
  * <p>사용자 입력 오류만 그대로 넘긴다 — 400 {@code VALIDATION_FAILED}(닉네임 규칙·값), 409
- * {@code NICKNAME_ALREADY_EXISTS}, 404 {@code RESOURCE_NOT_FOUND}. 본문의 {@code code} 와 상태가 둘 다 맞아야 한다.
+ * {@code NICKNAME_ALREADY_EXISTS}, 403 {@code FORBIDDEN}(비활성 계정), 404 {@code USER_NOT_FOUND}(없는 사용자 → 화면에는
+ * {@code RESOURCE_NOT_FOUND}). 본문의 {@code code} 와 상태가 둘 다 맞아야 한다.
  * 그 밖(연결 실패·시간 초과·5xx·경로 없음 404·키 어긋남 401)은 503 이다. 쓰기는 "이 값으로" 라서 다시 보내도 같다.
  */
 @Component
@@ -130,7 +131,10 @@ class RemoteIdentityPreferences implements IdentityPreferences {
 		}
 		ErrorCode passed = switch (code == null ? "" : code) {
 			case "VALIDATION_FAILED" -> CommonErrorCode.VALIDATION_FAILED;
-			case "RESOURCE_NOT_FOUND" -> CommonErrorCode.RESOURCE_NOT_FOUND;
+			// 없는 사용자는 Identity 가 USER_NOT_FOUND 로 답한다. RESOURCE_NOT_FOUND 는 경로 없음(설정 어긋남)이라 503 이다
+			case "USER_NOT_FOUND" -> CommonErrorCode.RESOURCE_NOT_FOUND;
+			// 비활성 사용자의 닉네임 변경(NicknameUpdateTransaction). 같은 프로세스 때와 같은 403
+			case "FORBIDDEN" -> CommonErrorCode.FORBIDDEN;
 			case "NICKNAME_ALREADY_EXISTS" -> IdentityErrorCode.NICKNAME_ALREADY_EXISTS;
 			default -> null;
 		};

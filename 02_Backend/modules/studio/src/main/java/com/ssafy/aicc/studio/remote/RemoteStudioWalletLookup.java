@@ -50,7 +50,9 @@ class RemoteStudioWalletLookup implements StudioWalletLookup {
 			}
 			return response.data();
 		} catch (RestClientResponseException exception) {
-			if (exception.getStatusCode().value() == 404) {
+			// 없는 사용자는 Identity 가 전용 코드로 답한다. 경로 없음 404(설정 어긋남)는 503 이다
+			if (exception.getStatusCode().value() == 404
+					&& exception.getResponseBodyAsString().replace(" ", "").contains("\"code\":\"USER_NOT_FOUND\"")) {
 				// 토큰은 유효한데 사용자가 없다(탈퇴 뒤 삭제). 같은 app 에서처럼 인증 실패로 본다
 				throw new BusinessException(CommonErrorCode.UNAUTHENTICATED);
 			}

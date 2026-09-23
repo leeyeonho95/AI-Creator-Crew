@@ -106,7 +106,8 @@ class IdentityPreferencesInternalController {
 		if (userId <= 0) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "userId must be positive");
 		}
-		return preferences.find(userId).orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		return preferences.find(userId)
+				.orElseThrow(() -> new BusinessException(com.ssafy.aicc.identity.error.IdentityErrorCode.USER_NOT_FOUND));
 	}
 
 	private void requireKey(String key) {

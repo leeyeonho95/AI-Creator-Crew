@@ -156,12 +156,14 @@ class AccountStatusRemoteTests {
 		relay.deliverDue();
 		assertThat(RECEIVED).hasSize(1);
 
-		// 경로가 없어서 난 404(주소를 Gateway 로 잘못 줬거나 Identity 내부 API 가 꺼짐)는 "없는 사용자"가 아니다 — 계속 보낸다
+		// 경로가 없어서 난 404 는 "없는 사용자"가 아니다 — 계속 보낸다. Gateway(HTML)든 Spring(RESOURCE_NOT_FOUND)이든
 		RESPONSE.set(404);
-		ERROR_BODY.set("<html>404 Not Found</html>");
-		makeDue();
-		relay.deliverDue();
-		assertThat(outbox()).containsExactly("SUSPENDED:PENDING");
+		for (String notARoute : List.of("<html>404 Not Found</html>", "{\"code\":\"RESOURCE_NOT_FOUND\"}")) {
+			ERROR_BODY.set(notARoute);
+			makeDue();
+			relay.deliverDue();
+			assertThat(outbox()).as(notARoute).containsExactly("SUSPENDED:PENDING");
+		}
 
 		RESPONSE.set(409);
 		ERROR_BODY.set("{\"code\":\"CONFLICT\",\"message\":\"갈 수 없는 전이\"}");

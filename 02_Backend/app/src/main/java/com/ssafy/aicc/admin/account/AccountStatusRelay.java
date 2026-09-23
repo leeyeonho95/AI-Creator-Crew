@@ -107,13 +107,14 @@ public class AccountStatusRelay {
 
 	/**
 	 * Identity 컨트롤러가 "영구히 받지 않는다"고 답했는가. 상태 코드만 보지 않고 공통 오류 본문의 {@code code} 까지 본다 —
-	 * 주소를 Gateway 로 잘못 주거나 Identity 내부 API 가 꺼져 있을 때 나는 404(경로 없음)를 "없는 사용자"로 읽고 정지를
-	 * 영구히 버리면 안 된다(6단계 검증 🟠). 그런 404 는 설정을 고칠 때까지 계속 다시 보낸다.
+	 * 주소를 잘못 주거나 Identity 내부 API 가 꺼져 있을 때 나는 404(경로 없음. Spring 은 {@code RESOURCE_NOT_FOUND}, Gateway
+	 * 는 HTML)를 "없는 사용자"로 읽고 정지를 영구히 버리면 안 된다(6단계 검증 🟠). 없는 사용자는 Identity 가 전용 코드
+	 * {@code USER_NOT_FOUND} 로 답한다. 그 밖의 404 는 설정을 고칠 때까지 계속 다시 보낸다.
 	 */
 	private static boolean identityRejected(int status, String body) {
 		String expected = switch (status) {
 			case 400 -> "\"VALIDATION_FAILED\"";
-			case 404 -> "\"RESOURCE_NOT_FOUND\"";
+			case 404 -> "\"USER_NOT_FOUND\"";
 			case 409 -> "\"CONFLICT\"";
 			default -> null;
 		};
