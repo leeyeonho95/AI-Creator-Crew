@@ -5,7 +5,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.service.PromptUnlockLookup;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
@@ -57,9 +56,12 @@ public class PromptUnlockService implements PromptUnlockLookup {
 	 * <p>이미 있으면 그대로 둔다 — 새로고침·재시도로 여러 번 들어와도 행은 하나다
 	 * ({@code ux_prompt_unlocks_buyer_artwork}).
 	 *
+	 * <p><b>트랜잭션을 열지 않는다.</b> 확인은 Blockchain Service 원격 호출이라 연결·응답 대기가
+	 * 수 초 걸릴 수 있다. 그동안 DB 커넥션을 붙잡으면 느린 체인 하나가 app 전체의 커넥션 풀을
+	 * 말린다. 쓰기는 {@code ON CONFLICT DO NOTHING} 한 문장이라 트랜잭션이 지켜 줄 것이 없다.
+	 *
 	 * @param txHash 구매 영수증. 없어도 된다 — 확인은 {@code hasAccess} 가 한다
 	 */
-	@Transactional
 	public void record(long buyerId, long artworkId, String txHash) {
 		String wallet = walletOf(buyerId);
 		if (wallet == null) {

@@ -14,7 +14,7 @@ import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
 
 /**
- * 토큰 내역을 여섯 출처에서 모은다. 원격 Blockchain 모드에서는 Blockchain 소유 표를
+ * 토큰 내역을 여덟 출처에서 모은다. 원격 Blockchain 모드에서는 Blockchain 소유 표를
  * SQL로 읽지 않고 가입 보상 상태와 표시 페이지의 보상 거래 해시를 내부 API에서 가져온다.
  *
  * <p>새 표를 만들지 않는 대신 이미 남아 있는 기록을 합친다. 금액이 전부 상수이거나
@@ -29,7 +29,10 @@ import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
  *       난이도별 2·5·9 T 를 오프체인에서 합산한 값이라 <b>여기서 다시 계산하지 않는다</b>
  *   <li><b>STUDIO_GENERATE</b> — 생성 소비. 성공한 잡의 {@code hold_amount} 다
  *   <li><b>MENTORING_PAY</b> — 멘토링 예치. 요청자 쪽이고 {@code mentoring_threads.price} 만큼 음수다
- *   <li><b>MENTORING_EARN</b> — 멘토링 수입. 답변 뒤 지급 해시가 기록된 건만 센다
+ *   <li><b>MENTORING_EARN</b> — 멘토링 수입. 답변이 끝난 건을 센다. 지급 해시가 아직 없으면
+ *       {@code txHash} 는 null 이다(msa-assumed-decisions #4)
+ *   <li><b>PROMPT_BUY</b>·<b>PROMPT_SELL</b> — 프롬프트 열람권. {@code prompt_unlocks}(V27) 의
+ *       가격만큼 산 사람은 음수, 판 사람은 양수다
  * </ul>
  *
  * <p><b>멘토링 두 줄은 나중에 붙였다.</b> 전에는 「기능 자체가 없어 행이 생기지 않는다」고
@@ -75,7 +78,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	private static final int PAIR_REWARD = 2;
 
 	/**
-	 * 여섯 출처를 UNION 으로 한 줄씩 편다.
+	 * 여덟 출처를 UNION 으로 한 줄씩 편다. <b>갈래마다 열이 여섯 개</b>여야 한다 — 하나라도
+	 * {@code request_id} 를 빠뜨리면 조회 전체가 500 이 된다.
 	 *
 	 * <p>{@code id} 는 출처를 접두어로 붙인다. 표가 달라 숫자 id 가 겹치기 때문이다 —
 	 * 화면이 이것을 목록 key 로 쓴다.

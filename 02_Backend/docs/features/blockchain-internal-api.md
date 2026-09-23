@@ -327,6 +327,16 @@ GET /internal/v1/receipts/{txHash}/studio-burn?walletAddress={walletAddress}&amo
 - 영수증은 있지만 토큰 컨트랙트·지갑·금액·생성 사유가 맞지 않으면 `400`이다. RPC 장애·컨트랙트 주소 미설정은 `503`이다.
 - 읽기 전용이며 체인 트랜잭션을 발행하지 않는다. 정산 확정은 Studio DB에서만 수행한다.
 
+### 프롬프트 열람권 확인
+
+```http
+GET /internal/v1/prompt-unlocks/{artworkId}/access?buyerAddress={walletAddress}
+```
+
+- `PaidUnlock.hasAccess(artworkId, buyerAddress)`를 읽어 `{ "data": { "hasAccess": true|false } }`로 돌려준다.
+- `artworkId`는 양의 정수, `buyerAddress`는 20바이트 16진수 주소다. 형식이 틀리면 `400`, `CONTRACT_UNLOCK_ADDRESS` 미설정·RPC 장애는 `503`이다.
+- 읽기 전용이다. 호출하는 `app`(`PromptUnlockService.record`)은 이 응답을 기다리는 동안 DB 트랜잭션을 열지 않고, `true`일 때만 `prompt_unlocks`에 기록한다.
+
 ## 10. 멘토링 예치 영수증 검증
 
 ```http

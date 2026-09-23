@@ -43,6 +43,7 @@ MSA 설계 문서와 골격은 `refactor/BE/msa-structure`(Blockchain 전환 흐
 | `app/.../mentoring/adapter/JdbcMentorQuery` | 위 공개 필드 + `mentor_price`, `mentor_daily_limit`, `mentor_opted_out`, `wallet_address` |
 | `app/.../mentoring/adapter/JdbcMentoringQuery` | `id`, `nickname`, `handle`, `mentor_daily_limit` |
 | `app/.../report/adapter/JdbcWorkReportQuery` | `id`, `nickname`, `handle` |
+| `app/.../artwork/service/PromptUnlockService` (dev 병합으로 추가, JOIN 아닌 단건 조회) | `wallet_address` |
 | `app/.../admin/adapter/JdbcAdminDashboardQuery`, `JdbcAdminUserQuery`, `JdbcReviewQueueQuery` | `id`, `nickname`, `handle`, `status` 등 |
 
 표시용 공개 필드는 `id`, `nickname`, `handle`, `profile_image`, `is_mentor`, `status` 여섯 개로 모인다. 멘토링만 멘토 설정과 지갑을 더 읽는다.
