@@ -53,6 +53,9 @@ class TokenBalanceApiTests {
 	@Autowired
 	private JdbcClient jdbc;
 
+	/** 생성 한 장 값. 홀드가 이만큼 잡힌다. **숫자를 박지 않는다** — 단가는 바뀐다 */
+	private int basePrice;
+
 	@MockitoBean
 	private TokenBalancePort tokenBalancePort;
 
@@ -64,6 +67,8 @@ class TokenBalanceApiTests {
 
 	@BeforeEach
 	void seed() {
+		basePrice = jdbc.sql("SELECT price_token FROM studio_models WHERE id = 'sdxl-base'")
+				.query(Integer.class).single();
 		userId = jdbc.sql("INSERT INTO users (nickname) VALUES (:nickname) RETURNING id")
 				.param("nickname", "tb-" + java.util.UUID.randomUUID().toString().substring(0, 8))
 				.query(Long.class).single();
@@ -114,28 +119,33 @@ class TokenBalanceApiTests {
 	 */
 	@Test
 	void subtractsWhatGenerationIsHolding() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(12));
+		// 한 장은 만들 수 있어야 홀드가 생긴다. 단가가 바뀌어도 따라가게 기준을 단가로 둔다
+		long funded = basePrice + 9L;
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(funded));
 		generateOnce();
 
 		mockMvc.perform(get("/api/tokens/balance").with(authentication(actor())))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.balance").value(12))
-				.andExpect(jsonPath("$.data.held").value(3))
-				.andExpect(jsonPath("$.data.available").value(9));
+				.andExpect(jsonPath("$.data.balance").value(funded))
+				// 한 장 값이 곧 홀드다. 숫자를 박으면 단가를 올릴 때마다 깨진다
+				.andExpect(jsonPath("$.data.held").value(basePrice))
+				.andExpect(jsonPath("$.data.available").value(funded - basePrice));
 	}
 
 	/** 잔액을 몰라도 홀드는 센다. 「모른다 + 3 T 잡혀 있다」가 「모른다」보다 낫다. */
 	@Test
 	void countsHoldsEvenWhenTheBalanceIsUnknown() throws Exception {
 		// 홀드를 만들 때만 잔액을 알려주고, 조회 시점에는 다시 모르는 상태로 돌린다.
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(12));
+		// 한 장은 만들 수 있어야 홀드가 생긴다. 단가가 바뀌어도 따라가게 기준을 단가로 둔다
+		long funded = basePrice + 9L;
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(funded));
 		generateOnce();
 		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.empty());
 
 		mockMvc.perform(get("/api/tokens/balance").with(authentication(actor())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.balance").doesNotExist())
-				.andExpect(jsonPath("$.data.held").value(3))
+				.andExpect(jsonPath("$.data.held").value(basePrice))
 				.andExpect(jsonPath("$.data.available").doesNotExist());
 	}
 

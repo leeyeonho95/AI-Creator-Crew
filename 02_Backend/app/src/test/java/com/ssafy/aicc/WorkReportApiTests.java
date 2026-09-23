@@ -29,6 +29,7 @@ import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * 작품 성적 리포트(SC-14 · 문서 §6.7).
@@ -217,7 +218,7 @@ class WorkReportApiTests {
 		mockMvc.perform(get(url(freshWorkId)).with(authentication(actor(ownerId))))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.analyzed").value(false))
-				.andExpect(jsonPath("$.data.matchesNeeded").value(19))
+				.andExpect(jsonPath("$.data.matchesNeeded").value(RatingDisclosure.RANK_ELIGIBLE_FROM - 1))
 				// 10경기 미만은 레이팅 자체를 안 준다 (RatingDisclosure)
 				.andExpect(jsonPath("$.data.rating").value(Matchers.nullValue()))
 				.andExpect(jsonPath("$.data.weaknesses.length()").value(0))

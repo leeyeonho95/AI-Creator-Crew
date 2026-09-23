@@ -24,6 +24,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * `GET /api/rankings/me`(api.md 3.4, RTG-08). 내 최고 자격 작품의 순위와, 아직 20회를 못 채운
@@ -94,8 +95,8 @@ class MyRankingApiTests {
 	/** 자격 작품이 없으면 `best`가 없다. `pending`은 그래도 채워진다. */
 	@Test
 	void leavesBestEmptyWhenNoWorkIsEligibleYet() throws Exception {
-		// 12회 + 0회(행 없음) → 남은 경기 8 + 20 = 28
-		artworkWith(me, 1_800_000L, 12, 0);
+		// 한 판 모자란 것 + 아예 안 붙은 것 → 남은 경기 1 + 임계값
+		artworkWith(me, 1_800_000L, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 		EvaluationFixtures.insertActiveArtwork(jdbc, me, styleTagId);
 
 		mockMvc.perform(get("/api/rankings/me")
@@ -104,14 +105,14 @@ class MyRankingApiTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.best").value(nullValue()))
 				.andExpect(jsonPath("$.data.pending.works").value(2))
-				.andExpect(jsonPath("$.data.pending.matchesNeeded").value(28));
+				.andExpect(jsonPath("$.data.pending.matchesNeeded").value(1 + RatingDisclosure.RANK_ELIGIBLE_FROM));
 	}
 
 	/** 자격을 채운 작품은 `pending`에서 빠진다. 두 값이 같은 작품을 두 번 세지 않는다. */
 	@Test
 	void countsOnlyWorksStillShortOfTwentyMatches() throws Exception {
 		eligible(me, 1_400_000L);
-		artworkWith(me, 1_100_000L, 19, 0);
+		artworkWith(me, 1_100_000L, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 
 		mockMvc.perform(get("/api/rankings/me")
 					.with(authentication(actor(me)))
@@ -235,7 +236,10 @@ class MyRankingApiTests {
 				SELECT COUNT(*) FROM artwork_ratings r
 				JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE' AND a.hidden = false
 				JOIN artwork_tags t ON t.artwork_id = a.id AND t.primary_style = true AND t.tag_id = :style
-				WHERE r.comparison_count >= 20
-				""").param("style", styleTagId).query(Long.class).single();
+				WHERE r.comparison_count >= :minMatches
+				""")
+				.param("style", styleTagId)
+				.param("minMatches", RatingDisclosure.RANK_ELIGIBLE_FROM)
+				.query(Long.class).single();
 	}
 }

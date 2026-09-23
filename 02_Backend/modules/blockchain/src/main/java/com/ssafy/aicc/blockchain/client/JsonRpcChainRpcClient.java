@@ -30,6 +30,9 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	/** keccak256("balanceOf(address)") 앞 4바이트. */
 	private static final String BALANCE_OF_SELECTOR = "0x70a08231";
 
+	/** `PaidUnlock.hasAccess(uint256,address)`. 인자 둘을 32바이트씩 왼쪽 0 채움 */
+	private static final String HAS_ACCESS_SELECTOR = "0xced14198";
+
 	/** keccak256("today()") — CrewToken 의 KST 일자 번호. */
 	private static final String TODAY_SELECTOR = "0xb74e452b";
 
@@ -133,6 +136,23 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 		validateEnvelope(response == null ? null : response.jsonrpc(), response == null ? null : response.id());
 		throwIfRpcError(response.error());
 		return parseWord(response.result());
+	}
+
+	@Override
+	public boolean promptHasAccess(String unlockAddress, long workId, String buyerAddress) {
+		validateAddress(unlockAddress);
+		validateAddress(buyerAddress);
+		String data = HAS_ACCESS_SELECTOR
+				+ String.format("%064x", workId)
+				+ "0".repeat(24) + buyerAddress.substring(2).toLowerCase(Locale.ROOT);
+		RpcQuantityResponse response = execute(
+				new JsonRpcCallRequest(JSON_RPC_VERSION, REQUEST_ID, CALL,
+						List.of(new CallObject(unlockAddress, data), "latest")),
+				RpcQuantityResponse.class);
+		validateEnvelope(response == null ? null : response.jsonrpc(), response == null ? null : response.id());
+		throwIfRpcError(response.error());
+		// bool 은 32바이트 워드로 온다. 0 이 아니면 참이다
+		return parseWord(response.result()).signum() != 0;
 	}
 
 	@Override

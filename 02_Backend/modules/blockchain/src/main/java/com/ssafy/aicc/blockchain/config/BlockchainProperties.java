@@ -24,7 +24,10 @@ public record BlockchainProperties(
 	public record Contracts(
 			String crewTokenAddress,
 			String workRegistryAddress,
-			String mentoringEscrowAddress
+			String mentoringEscrowAddress,
+			/** `PaidUnlock`. 프롬프트 열람권을 산 사람인지 물어보는 데 쓴다.
+			 *  없으면 서버가 확인을 못 하므로 본문을 안 내려준다 */
+			String paidUnlockAddress
 	) {
 	}
 

@@ -62,7 +62,9 @@ def dimensions(aspect: str, resolution: int) -> dict:
 MODELS = {
     "sdxl-base": {
         "name": "SDXL 1.0",
-        "price_token": 3,
+        # 2026-09-23: 3 → 30. 토큰이 사라지는 곳이 생성 하나뿐인데 그게 너무 싸서
+        # 경제가 안 돌았다. DB(V26)·BE 시험과 같이 올린다 — 셋이 갈리면 models-diff 가 운다
+        "price_token": 30,
         "sort_order": 20,
         "repo": "stabilityai/stable-diffusion-xl-base-1.0",
         "loader": "plain",
@@ -74,7 +76,8 @@ MODELS = {
     },
     "sdxl-lightning-4": {
         "name": "빠른 생성 (4스텝)",
-        "price_token": 1,
+        # 2026-09-23: 1 → 10. 위와 같은 이유
+        "price_token": 10,
         "sort_order": 10,
         "repo": "ByteDance/SDXL-Lightning",
         "base": "stabilityai/stable-diffusion-xl-base-1.0",

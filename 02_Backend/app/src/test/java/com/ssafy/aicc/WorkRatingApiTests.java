@@ -14,6 +14,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * `GET /api/works/{workId}/rating`(api.md 3.1). 공개 endpoint이므로 인증 없이 확인한다.
@@ -102,18 +103,21 @@ class WorkRatingApiTests {
 				.andExpect(jsonPath("$.data.winRate").value(0.7))
 				.andExpect(jsonPath("$.data.tier").value("GOLD"))
 				.andExpect(jsonPath("$.data.measuring").value(false))
-				.andExpect(jsonPath("$.data.rankEligible").value(false));
+				// 공개 기준과 랭킹 기준이 같은 수다(2026-09-23). 점수가 열리면 자격도 열린다
+				.andExpect(jsonPath("$.data.rankEligible").value(true));
 	}
 
-	/** 19회는 아직 랭킹에 오르지 못한다. 경계 바로 아래다. */
+	/** 한 판 모자라면 아직 랭킹에 못 오른다. 경계 바로 아래다. */
 	@Test
-	void staysOutOfRankingBelowTwentyMatches() throws Exception {
-		long artworkId = artworkWith(1_500_000L, 12, 7);
+	void staysOutOfRankingOneMatchShort() throws Exception {
+		long artworkId = artworkWith(1_500_000L, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 
 		mockMvc.perform(get("/api/works/{id}/rating", artworkId))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.matchCount").value(19))
-				.andExpect(jsonPath("$.data.rating").value(1500))
+				.andExpect(jsonPath("$.data.matchCount").value(RatingDisclosure.RANK_ELIGIBLE_FROM - 1))
+				// **점수도 아직 안 준다.** 두 기준이 같은 수라 「측정 중」이면 순위도 없다
+				.andExpect(jsonPath("$.data.rating").value(org.hamcrest.Matchers.nullValue()))
+				.andExpect(jsonPath("$.data.measuring").value(true))
 				.andExpect(jsonPath("$.data.rankEligible").value(false));
 	}
 

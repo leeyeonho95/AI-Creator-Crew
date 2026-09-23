@@ -39,8 +39,13 @@ import com.ssafy.aicc.studio.application.TokenBalancePort;
 @SpringBootTest
 class StudioGenerateConcurrencyTests {
 
-	/** V11 시드의 sdxl-base 단가. */
-	private static final int PRICE = 3;
+	/**
+	 * `sdxl-base` 단가. <b>DB 에서 읽는다.</b>
+	 *
+	 * <p>3 을 박아 두었다가 2026-09-23 에 단가를 30 으로 올리면서 깨졌다. 이 시험이
+	 * 확인하려는 것은 「같은 잔액으로 두 번 못 쓴다」이지 단가가 아니다.
+	 */
+	private int price;
 
 	@Autowired
 	private StudioGenerateService generateService;
@@ -58,6 +63,8 @@ class StudioGenerateConcurrencyTests {
 
 	@BeforeEach
 	void seed() {
+		price = jdbc.sql("SELECT price_token FROM studio_models WHERE id = 'sdxl-base'")
+				.query(Integer.class).single();
 		userId = jdbc.sql("INSERT INTO users (nickname) VALUES (:nickname) RETURNING id")
 				.param("nickname", "cc-" + UUID.randomUUID().toString().substring(0, 8))
 				.query(Long.class).single();
@@ -72,7 +79,7 @@ class StudioGenerateConcurrencyTests {
 	/** 잔액 3 T, 단가 3 T. 두 탭에서 동시에 눌러도 한 건만 통과해야 한다. */
 	@Test
 	void doesNotLetTwoConcurrentRequestsSpendTheSameBalance() throws Exception {
-		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(PRICE));
+		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.of(price));
 
 		int attempts = 4;
 		CountDownLatch ready = new CountDownLatch(attempts);
@@ -111,7 +118,7 @@ class StudioGenerateConcurrencyTests {
 
 		assertThat(accepted.get()).isEqualTo(1);
 		assertThat(refused.get()).isEqualTo(attempts - 1);
-		assertThat(heldAmount()).isEqualTo(PRICE);
+		assertThat(heldAmount()).isEqualTo(price);
 	}
 
 	private long heldAmount() {

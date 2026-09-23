@@ -160,11 +160,25 @@ export default function WorkDetailPage() {
               작품에 어떻게 붙는지 못 보면서 고치게 된다 */}
           {w.isMine && editing && <WorkEditForm work={w} onDone={() => setEditing(false)} />}
 
+          {/* **스타일 딱지를 누르면 그 화풍 랭킹으로 간다** (2026-09-23 피드백).
+              순위는 화풍 안에서만 존재하므로, 「이 그림은 애니메이션풍에서 몇 등인가」가
+              바로 다음에 궁금해지는 것이다. 전에는 딱지가 글자였을 뿐이라 갈 데가 없었다 */}
           <Section label="스타일">
             <div className="flex flex-wrap gap-2">
-              <Chip selected>{styleName(w.styleId)}</Chip>
+              <Link
+                to={`${PATH.RANK}?style=${w.styleId}`}
+                aria-label={`${styleName(w.styleId)} 랭킹 보기`}
+              >
+                <Chip selected>{styleName(w.styleId)}</Chip>
+              </Link>
               {w.subStyleIds.map((s) => (
-                <Chip key={s}>{styleName(s)}</Chip>
+                <Link
+                  key={s}
+                  to={`${PATH.RANK}?style=${s}`}
+                  aria-label={`${styleName(s)} 랭킹 보기`}
+                >
+                  <Chip>{styleName(s)}</Chip>
+                </Link>
               ))}
             </div>
           </Section>
