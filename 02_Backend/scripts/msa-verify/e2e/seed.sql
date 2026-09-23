@@ -1,0 +1,43 @@
+-- 원격 모드 스택 검증용 합성 데이터 (로컬 전용).
+\set ON_ERROR_STOP on
+BEGIN;
+-- 창작자(지갑 있음)·요청자
+INSERT INTO users (nickname, wallet_address) VALUES ('e2e-creator', '0xc0000000000000000000000000000000000000c1');
+INSERT INTO users (nickname, wallet_address) VALUES ('e2e-asker', '0xa0000000000000000000000000000000000000a1');
+
+-- 투표 후보: 창작자의 ACTIVE 작품 4개, 첫 STYLE 태그
+INSERT INTO artworks (creator_id, title, status, origin, hidden, image_object_key, image_content_type,
+        image_size_bytes, image_width, image_height, image_sha256_hash, upload_expires_at, upload_completed_at)
+SELECT u.id, 'e2e vote ' || g, 'ACTIVE', 'UPLOADED', false, 'works/e2e/vote-' || g || '.png', 'image/png',
+       2048, 1024, 1024, repeat(to_hex(g), 64 / length(to_hex(g))), now() + interval '15 minutes', now()
+  FROM users u, generate_series(1, 4) g WHERE u.nickname = 'e2e-creator';
+INSERT INTO artwork_tags (artwork_id, tag_id, primary_style, source)
+SELECT a.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1), true, 'USER'
+  FROM artworks a WHERE a.title LIKE 'e2e vote %';
+INSERT INTO artwork_ratings (artwork_id, rating_milli, wins, losses, comparison_count, algorithm_version)
+SELECT a.id, 1500000, 0, 0, 0, 1 FROM artworks a WHERE a.title LIKE 'e2e vote %';
+
+-- 작품 등록 대상: AI 분석 성공·검수 통과·AI 대표 화풍 1개·이미지 keccak 해시 기록
+INSERT INTO artworks (creator_id, title, status, origin, hidden, image_object_key, image_content_type,
+        image_size_bytes, image_width, image_height, image_sha256_hash, image_keccak256_hash,
+        upload_expires_at, upload_completed_at)
+SELECT u.id, 'e2e register', 'ACTIVE', 'UPLOADED', false, 'works/e2e/register.png', 'image/png',
+       2048, 1024, 1024, repeat('ab', 32), repeat('cd', 32), now() + interval '15 minutes', now()
+  FROM users u WHERE u.nickname = 'e2e-creator';
+INSERT INTO artwork_tags (artwork_id, tag_id, primary_style, source)
+SELECT a.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1), true, 'AI'
+  FROM artworks a WHERE a.title = 'e2e register';
+INSERT INTO ai_analysis_jobs (artwork_id, revision, request_id, status, tagging_status, moderation_status,
+        moderation_decision, mock_result, response_payload, completed_at)
+SELECT a.id, 1, gen_random_uuid(), 'SUCCEEDED', 'ok', 'ok', 'allow', false, '{}'::jsonb, now()
+  FROM artworks a WHERE a.title = 'e2e register';
+
+-- 멘토링: 답변됨·예치 번호 있음·지급 해시 없음 → app reconciler 가 지급 의도를 보낸다
+INSERT INTO mentoring_threads (asker_id, mentor_id, style_tag_id, question, price, status, asked_at, expires_at,
+        answered_at, answer_text, escrow_request_id, escrow_tx_hash)
+SELECT asker.id, mentor.id, (SELECT id FROM tags WHERE category = 'STYLE' ORDER BY id LIMIT 1), 'e2e 질문', 30,
+       'ANSWERED', now() - interval '1 hour', now() + interval '71 hours', now(), 'e2e 답변', 5,
+       '0x' || repeat('e', 64)
+  FROM users asker, users mentor WHERE asker.nickname = 'e2e-asker' AND mentor.nickname = 'e2e-creator';
+COMMIT;
+SELECT id, title FROM artworks WHERE title LIKE 'e2e%' ORDER BY id;

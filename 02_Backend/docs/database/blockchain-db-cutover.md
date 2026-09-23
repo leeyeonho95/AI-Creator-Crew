@@ -7,7 +7,18 @@
 1. 기존 DB를 백업하고 복구 가능한지 확인한다. 모든 Blockchain 요청 생성·제출·영수증 polling과 이를 호출하는 `app` API를 멈춘다. 두 CSV를 별도 명령으로 내보내므로 이 기간에는 **새 요청과 attempt가 전혀 기록되면 안 된다**.
 2. 새 전용 DB에 `services/blockchain-service`의 Flyway V1~V5를 적용한다. `blockchain_requests`, `blockchain_transaction_attempts`, `work_registration_confirmation_outbox`가 모두 비어 있어야 한다. Blockchain Service의 제출 worker는 아직 켜지 않는다.
 3. Source와 Target이 서로 다른 DB/schema인지 확인한다. Target에 `users`, `artworks` 등 `app` 소유 테이블이 함께 있으면 분리된 DB라고 판정하지 않는다.
-4. `psql`과 PostgreSQL 접근 권한이 필요하다. 아래 `service=aicc_app_source`와 `service=aicc_blockchain_target`은 예시 libpq service 이름이다. 비밀번호는 저장소나 명령줄에 넣지 말고 제한된 권한의 `PGSERVICEFILE`·`PGPASSFILE` 등으로 공급한다.
+4. **보상 청구 누락 확인.** 블록체인을 끈 채(보상 미연결) 돌던 기간의 투표·게임 청구는 `blockchain_requests` 에 요청 행이 없다. `app` V31 이 이런 청구도 "보냄"으로 채우므로 이관·재전송 어느 쪽으로도 나가지 않는다. 이관 전에 아래 두 수를 센다. 0 이 아니면 그 보상을 줄지 사람이 정하고, 준다면 해당 행의 `reward_dispatched_at` 을 `NULL` 로 되돌려 원격 재전송 worker 가 같은 `claimId` 로 보내게 한다.
+
+   ```sql
+   SELECT count(*) FROM play_sessions p WHERE p.reward_claim_id IS NOT NULL AND NOT EXISTS (
+     SELECT 1 FROM blockchain_requests r WHERE r.request_type = 'SESSION_REWARD'
+        AND r.reference_type = 'REWARD_CLAIM' AND r.reference_id = p.reward_claim_id::text);
+   SELECT count(*) FROM game_sessions g WHERE g.reward_claim_id IS NOT NULL AND NOT EXISTS (
+     SELECT 1 FROM blockchain_requests r WHERE r.request_type = 'GAME_REWARD'
+        AND r.reference_type = 'REWARD_CLAIM' AND r.reference_id = g.reward_claim_id::text);
+   ```
+5. **dev 보상 소급이 끝났는지 확인.** 하루 한도로 거절된(`REJECTED`) 가입·세션 보상은 dev 모놀리스의 소급 러너(`BACKFILL_SESSION_ENABLED` 등, 여러 날 켜 둔다)로만 되살아난다. 이 브랜치는 그 러너를 지웠고 Blockchain Service 에는 부르는 곳이 없다. 소급 로그가 "대상이 없다"를 낸 뒤에 이관한다. 그 전에 옮기면 밀린 보상이 `REJECTED` 인 채로 넘어가 되살릴 길이 없다.
+6. `psql`과 PostgreSQL 접근 권한이 필요하다. 아래 `service=aicc_app_source`와 `service=aicc_blockchain_target`은 예시 libpq service 이름이다. 비밀번호는 저장소나 명령줄에 넣지 말고 제한된 권한의 `PGSERVICEFILE`·`PGPASSFILE` 등으로 공급한다.
 
 ## 내보내기와 가져오기
 
