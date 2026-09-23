@@ -362,6 +362,9 @@ export default function StudioCreatePage() {
                 /* **생성했다고 가이드를 끄지 않는다.** 만든 뒤 고쳐가는 게
                    가이드의 절반이라, 여기서 끄면 무엇을 지정했는지가 사라진다 */
                 onFinish={() => setCoachOn(false)}
+                /* 「이 그림으로 할게요」를 누르면 올리는 자리로 데려간다.
+                   대화 화면의 「작품으로 올리기」와 같은 곳이다 */
+                onPublish={(workId) => navigate(`${PATH.UPLOAD_REVIEW}?work=${workId}`)}
               />
             ) : (
               /* **캔버스가 있던 자리다.** 마지막 한 장 대신 대화가 쌓인다 —
