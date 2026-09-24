@@ -27,7 +27,12 @@ docker build -f Dockerfile.service --build-arg SERVICE_NAME=identity-service --b
 - **호스트 포트 충돌:** `06_Infra` 의 dev 백엔드가 호스트 `127.0.0.1:8081` 을 쓴다(`docker-compose.dev.yml`). 서비스 포트는 컨테이너
   네트워크 안에서만 쓰고 호스트에 열지 않는 편이 낫다. 열어야 하면 다른 호스트 포트로 옮긴다.
 - **health:** 모든 서비스가 `GET /actuator/health`(내부 포트)를 연다. 이미지에 `HEALTHCHECK` 가 들어 있다(시작 유예 40초).
-  Gateway 의 `/actuator/health` 는 nginx 가 고정 200 을 주므로 upstream 상태를 반영하지 않는다 — 서비스별로 따로 본다.
+  - **Gateway `/actuator/health`** 는 nginx 가 고정 200 을 준다. **Gateway(nginx) 프로세스가 살아 있다는 뜻뿐**이고 뒤 서비스·DB 는 보지 않는다(compose healthcheck 용).
+  - **Gateway `/actuator/health/ready/{identity,artwork,evaluation,studio,legacy-app}`** 는 그 서비스의 `/actuator/health/readiness` 를 전달한다.
+    readiness 그룹은 **애플리케이션 준비 상태(`readinessState`)와 DB 연결(`db`)** 을 본다(각 `application.yml` 의 `management.endpoint.health.group.readiness`).
+    200 `{"status":"UP"}` 은 준비됨, 서비스가 준 503(예: DB 끊김)은 그대로, 연결이 안 되거나 3초 안에 답이 없으면 Gateway 가 503 `{"status":"DOWN"}` 을 준다.
+    Redis·RabbitMQ·MinIO·Blockchain Service 같은 다른 의존성은 **보지 않는다** — 그 장애는 각 기능이 503 으로 알린다. 상세(`show-details`)는 싣지 않는다.
+  - 한 번에 확인: `scripts/msa-verify/gateway_ready.sh [gateway 주소]` (하나라도 준비 안 되면 종료 코드 1). blockchain-service 는 Gateway 뒤에 없어 내부 포트로 직접 본다.
 
 ## 2. DB 와 migration
 
@@ -102,11 +107,23 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=false  # 작품 등록 확정은 artwork-serv
 | `/api/auth/**`(단 `/api/auth/local/**` 는 app), `/api/users/me`, `PATCH /api/users/me/wallet` | identity-service |
 | `/api/works/{id}/rating` | evaluation-service |
 | `/api/users/me/works/{id}/report` | app |
-| `/api/works`, `/api/works/**`(프롬프트 구매 보고·출처 포함, 결정 #36), `/api/styles`, `/api/tags/**`, `/api/admin/ai/**`, `/api/users/me/works`, `/api/users/me/works/**` | artwork-service |
+| `/api/works`, `/api/works/**`(프롬프트 구매 보고·출처 포함, 결정 #36), `/api/styles`, `/api/tags/**`, `/api/admin/ai/**`, `/api/admin/works`, `/api/admin/works/**`(검수, 결정 #34), `/api/users/me/works`, `/api/users/me/works/**` | artwork-service |
 | `/api/studio/classify`(본문 상한 16MB), `/api/studio/works/{id}/classification`, `/api/studio/works/{id}/submit` | artwork-service |
 | `/api/studio/**`, `/api/coach/**`, `/api/tokens/balance` | studio-service |
-| `/api/play/**`, `/api/rankings/**`, `/api/seasons`, `/api/seasons/**`, `/api/game/**` | evaluation-service |
+| `/api/play/**`, `/api/rankings/**`, `/api/seasons`, `/api/seasons/**`, `/api/game/**`, `/api/admin/rewards`, `/api/admin/rewards/**`(보상 운영 재처리, 결정 #33) | evaluation-service |
+| `/actuator/health/ready/<서비스>` | 그 서비스의 readiness(3절 health) |
 | 그 밖(`/api/users/*` 공개 프로필, `/api/users/me/{profile,settings,wallet,profile-image}`, `/api/me/**`, `/api/mentors/**`, `/api/mentorings/**`, `/api/admin/**`, `/api/system/status`) | app |
+
+**`legacy_app` 에 남은 경로는 6단계 잔여 작업이다(완료 아님).** 관리자 조회(`/api/admin/users`·`dashboard`·`styles`)와 토큰 내역(`GET /api/users/me/wallet`)은
+app 이 답하지만 다른 서비스 표를 읽지 않고 조각 API 로 조립한다(결정 #37). 아래는 **아직 app 이 다른 서비스 표를 SQL 로 직접 읽거나 주인 서비스로 옮기지 않은** 경로다.
+
+| 경로 | 남은 일 |
+|---|---|
+| `/api/users/me/profile`, `/api/users/{id}`(공개 프로필) | identity·artwork·evaluation 표를 직접 읽는다 → 조각 조립으로 |
+| `/api/users/me/works/{id}/report` | artwork·evaluation 표를 직접 읽는다 → 조각 조립으로 |
+| `/api/users/me/settings` 의 멘토 자격 계산 | artwork·evaluation 표를 직접 읽는다 → Evaluation 조각으로 |
+| `/api/mentors/**`, `/api/mentorings/**` | 멘토링 소유(별도 서비스로 뺄지) 미정. 멘토 찾기가 artwork·evaluation 표를 읽는다 |
+| `/api/auth/local/**`, `/api/me/**` 별칭, `/api/system/status` | 프론트 배포에 맞춰 정리 |
 
 - CORS 는 서비스가 하지 않는다(Gateway 가 맡는다고 설계했다). 운영 nginx 에 단일 Origin CORS 를 둔다.
 - **되돌리기:** 서비스 하나를 되돌리려면 그 서비스의 `location` 을 app upstream 으로 바꾸고, 3절의 app 스위치 중 그 서비스 몫을 다시 켠 뒤

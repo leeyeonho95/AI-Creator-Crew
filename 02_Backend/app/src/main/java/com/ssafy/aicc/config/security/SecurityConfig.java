@@ -98,7 +98,7 @@ public class SecurityConfig {
 						// 서버에는 핸들러 자체가 없고 이 규칙에 걸릴 요청도 없다.
 						.requestMatchers("/dev/assets/**", "/dev/auth-test", "/dev/blockchain-test",
 								"/dev/play-test", "/dev/studio/**").permitAll()
-						.requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+						.requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 						// The dedicated internal-key filter authenticates this exact route before MVC.
 						.requestMatchers(HttpMethod.POST,
 								"/internal/v1/artworks/registrations/confirmed").permitAll()
