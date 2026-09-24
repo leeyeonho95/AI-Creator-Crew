@@ -88,6 +88,11 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  # app 의 Identity 이벤트 수신부가 이 프로세스의 다른 서비스 읽기 모델(creator_profiles·member_profiles)에도 쓸지.
+  # app 단독이면 켜 둔다. MSA 스택은 각 서비스가 직접 받으므로 끈다 — app 은 user_profiles 에만 쓴다(6단계 정책 1)
+  identity-events:
+    local-read-models:
+      enabled: ${IDENTITY_EVENTS_LOCAL_READ_MODELS_ENABLED:true}
   # 서버 측 조립(결정 #37, docs/features/msa-composition-api.md). 토큰 내역·관리자 조회의 조각을 주인 서비스에서 받는다.
   # remote 를 끄면(app 단독) 같은 모듈의 조회를 같은 프로세스에서 부르고, 켜면(MSA 스택) 각 서비스 내부 API 로 받는다.
   # internal 을 켜면 이 프로세스가 조각 API 를 연다(서비스들은 켠다, app 은 테스트에서만 켠다).

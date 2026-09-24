@@ -42,14 +42,21 @@ class IdentityEventInboxController {
 	private final TransactionTemplate transaction;
 	private final ObjectMapper objectMapper;
 	private final byte[] expectedKey;
+	/**
+	 * 이 app 안의 다른 서비스 읽기 모델(Artwork {@code creator_profiles}, Evaluation {@code member_profiles})에도 쓸지. app 단독이면
+	 * 켠다. MSA 스택에서는 각 서비스가 Identity 이벤트를 직접 받으므로 끈다 — app 은 자기 표({@code user_profiles})에만 쓴다(6단계 정책 1)
+	 */
+	private final boolean forwardToLocalReadModels;
 
 	IdentityEventInboxController(
 			UserProfileProjection projection,
 			ObjectProvider<LocalIdentityEventSink> otherReadModels,
 			TransactionTemplate transaction,
 			ObjectMapper objectMapper,
-			@Value("${AICC_SERVICE_INTERNAL_KEY:}") String key
+			@Value("${AICC_SERVICE_INTERNAL_KEY:}") String key,
+			@Value("${aicc.identity-events.local-read-models.enabled:true}") boolean forwardToLocalReadModels
 	) {
+		this.forwardToLocalReadModels = forwardToLocalReadModels;
 		this.projection = projection;
 		this.otherReadModels = otherReadModels;
 		this.transaction = transaction;
@@ -85,7 +92,7 @@ class IdentityEventInboxController {
 		String payload = objectMapper.writeValueAsString(envelope.payload());
 		boolean applied = Boolean.TRUE.equals(transaction.execute(status -> {
 			boolean changed = projection.apply(envelope.eventId(), envelope.eventType(), envelope.payload());
-			List<LocalIdentityEventSink> others = otherReadModels.orderedStream()
+			List<LocalIdentityEventSink> others = !forwardToLocalReadModels ? List.of() : otherReadModels.orderedStream()
 					.filter(sink -> !(sink instanceof UserProfileProjection))
 					.toList();
 			for (LocalIdentityEventSink sink : others) {
