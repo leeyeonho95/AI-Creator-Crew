@@ -62,6 +62,9 @@ class UserProfileReadModelTests {
 
 	private static final String KEY = "profile-test-key";
 	private static final AtomicInteger RESPONSE_STATUS = new AtomicInteger(200);
+	/** 오류일 때 돌려줄 본문. 공통 오류 모양의 code 로 영구 거절 여부를 가린다(PermanentRejections) */
+	private static final java.util.concurrent.atomic.AtomicReference<String> RESPONSE_BODY =
+			new java.util.concurrent.atomic.AtomicReference<>("{\"data\":{}}");
 	private static final List<Map<String, String>> RECEIVED = new CopyOnWriteArrayList<>();
 	private static final HttpServer SERVER = startServer();
 
@@ -75,7 +78,7 @@ class UserProfileReadModelTests {
 				}
 				RECEIVED.add(Map.of("body", body,
 						"key", String.valueOf(exchange.getRequestHeaders().getFirst("X-Internal-Api-Key"))));
-				byte[] response = "{\"data\":{}}".getBytes(StandardCharsets.UTF_8);
+				byte[] response = RESPONSE_BODY.get().getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().add("Content-Type", "application/json");
 				exchange.sendResponseHeaders(RESPONSE_STATUS.get(), response.length);
 				exchange.getResponseBody().write(response);
@@ -115,6 +118,7 @@ class UserProfileReadModelTests {
 	void seed() {
 		RECEIVED.clear();
 		RESPONSE_STATUS.set(200);
+		RESPONSE_BODY.set("{\"data\":{}}");
 		// 다른 테스트가 남긴 이벤트가 relay 에 섞이지 않게 한다
 		jdbc.sql("UPDATE identity_outbox SET status = 'DELIVERED', delivered_at = now(), next_attempt_at = NULL"
 				+ " WHERE status = 'PENDING'").update();
@@ -205,16 +209,18 @@ class UserProfileReadModelTests {
 		assertThat(readModelNickname()).isEqualTo(seedNickname);
 	}
 
-	/** 받는 쪽이 400 이면 다시 보내도 같다 — FAILED 로 멈춘다. 503 이면 다시 보낸다 */
+	/** 받는 쪽이 400 VALIDATION_FAILED 면 다시 보내도 같다 — FAILED 로 멈춘다. 503 이면 다시 보낸다 */
 	@Test
 	void stopsOnPermanentRejectionAndRetriesOnOutage() throws Exception {
 		rename("거절" + UUID.randomUUID().toString().substring(0, 4));
 		RESPONSE_STATUS.set(400);
+		RESPONSE_BODY.set("{\"code\":\"VALIDATION_FAILED\",\"message\":\"invalid identity event\"}");
 		ProfileEventRelayTestAccess.deliverPending(context);
 		assertThat(outboxStatus()).isEqualTo("FAILED");
 
 		rename("장애" + UUID.randomUUID().toString().substring(0, 4));
 		RESPONSE_STATUS.set(503);
+		RESPONSE_BODY.set("{\"data\":{}}");
 		ProfileEventRelayTestAccess.deliverPending(context);
 		// 재시도 상태는 수신처별로 적힌다(V39). outbox 행은 끝날 때까지 PENDING 이다
 		Map<String, Object> retrying = jdbc.sql("SELECT d.status, d.delivery_attempts, d.next_attempt_at > now() AS later"
