@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * 서버 측 조립(결정 #37)이 조각을 받는 네 서비스의 HTTP 클라이언트. MSA 스택의 app 에서만 켠다
+ * 서버 측 조립(결정 #37)이 조각을 받는 다섯 서비스(Identity·Artwork·Evaluation·Studio·Mentoring)의 HTTP 클라이언트. MSA 스택의 app 에서만 켠다
  * ({@code aicc.composition.remote.enabled}). 조각 호출은 짧은 시간 제한을 쓴다 — 한 조각이 느려도 화면 전체가 오래 기다리지 않게 한다.
  */
 @Component
@@ -22,12 +22,14 @@ public class CompositionRemoteClients {
 	private final RestClient artwork;
 	private final RestClient evaluation;
 	private final RestClient studio;
+	private final RestClient mentoring;
 
 	CompositionRemoteClients(
 			@Value("${aicc.composition.remote.identity-base-url:}") String identityBaseUrl,
 			@Value("${aicc.composition.remote.artwork-base-url:}") String artworkBaseUrl,
 			@Value("${aicc.composition.remote.evaluation-base-url:}") String evaluationBaseUrl,
 			@Value("${aicc.composition.remote.studio-base-url:}") String studioBaseUrl,
+			@Value("${aicc.composition.remote.mentoring-base-url:}") String mentoringBaseUrl,
 			@Value("${aicc.composition.remote.internal-key:}") String key,
 			@Value("${aicc.composition.remote.connect-timeout:1s}") Duration connectTimeout,
 			@Value("${aicc.composition.remote.read-timeout:3s}") Duration readTimeout
@@ -39,6 +41,7 @@ public class CompositionRemoteClients {
 		this.artwork = client("ARTWORK_SERVICE_BASE_URL", artworkBaseUrl, key, connectTimeout, readTimeout);
 		this.evaluation = client("EVALUATION_SERVICE_BASE_URL", evaluationBaseUrl, key, connectTimeout, readTimeout);
 		this.studio = client("STUDIO_SERVICE_BASE_URL", studioBaseUrl, key, connectTimeout, readTimeout);
+		this.mentoring = client("MENTORING_SERVICE_BASE_URL", mentoringBaseUrl, key, connectTimeout, readTimeout);
 	}
 
 	public RestClient identity() {
@@ -55,6 +58,10 @@ public class CompositionRemoteClients {
 
 	public RestClient studio() {
 		return studio;
+	}
+
+	public RestClient mentoring() {
+		return mentoring;
 	}
 
 	private static RestClient client(String name, String baseUrl, String key, Duration connectTimeout,

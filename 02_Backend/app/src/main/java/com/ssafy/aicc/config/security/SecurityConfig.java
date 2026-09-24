@@ -102,7 +102,8 @@ public class SecurityConfig {
 							"/internal/v1/users/*/preferences", "/internal/v1/users/*/profile-image",
 							"/internal/v1/users/*/sanctions", "/internal/v1/admin/creator-stats",
 							"/internal/v1/admin/voter-stats", "/internal/v1/admin/styles/*/active",
-							"/internal/v1/artworks/report-works:batch-get"))
+							"/internal/v1/artworks/report-works:batch-get", "/internal/v1/evaluation/mentor-details:batch-get",
+							"/internal/v1/users/*/mentor-settings"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -136,9 +137,14 @@ public class SecurityConfig {
 								"/internal/v1/users/*/artwork-profile", "/internal/v1/admin/users",
 								"/internal/v1/admin/users/*", "/internal/v1/admin/artwork-overview",
 								"/internal/v1/admin/artwork-style-stats", "/internal/v1/admin/evaluation-overview",
-								"/internal/v1/admin/evaluation-style-stats", "/internal/v1/admin/studio-overview").permitAll()
+								"/internal/v1/admin/evaluation-style-stats", "/internal/v1/admin/studio-overview",
+								// Mentoring·멘토 찾기 조각(6단계 정책 2)
+								"/internal/v1/users/*/mentoring-profile", "/internal/v1/users/*/mentoring-wallet-entries",
+								"/internal/v1/evaluation/mentor-candidates").permitAll()
+						.requestMatchers(HttpMethod.PATCH, "/internal/v1/users/*/mentor-settings").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/admin/creator-stats", "/internal/v1/admin/voter-stats",
-								"/internal/v1/admin/styles/*/active", "/internal/v1/artworks/report-works:batch-get").permitAll()
+								"/internal/v1/admin/styles/*/active", "/internal/v1/artworks/report-works:batch-get",
+								"/internal/v1/evaluation/mentor-details:batch-get").permitAll()
 						.requestMatchers(HttpMethod.GET, "/internal/v1/evaluation/artworks/*/report").permitAll()
 						// Identity 내부 API. 컨트롤러가 키를 보고, aicc.identity.internal-api.enabled 가 꺼진 app 에는
 						// 핸들러가 없어 404 다(identity-service 가 정본).

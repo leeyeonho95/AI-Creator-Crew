@@ -3,6 +3,8 @@ package com.ssafy.aicc.identity.profile;
 import java.util.List;
 import java.util.Optional;
 
+import com.ssafy.aicc.common.composition.MentorFragments.MentoringProfile;
+import com.ssafy.aicc.common.composition.MentorFragments.SettingsPatch;
 import com.ssafy.aicc.common.composition.ProfileFragments.ArtworkProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.EvaluationProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.ProfileCard;
@@ -24,4 +26,10 @@ public interface ProfileSources {
 
 	/** Artwork. @param picked 지금 공개인지 확인할 대표작 후보 번호 */
 	ArtworkProfile artwork(long userId, int recent, List<Long> picked);
+
+	/** Mentoring. 요청·답변 수와 저장된 멘토 설정(6단계 정책 2) */
+	MentoringProfile mentoring(long userId);
+
+	/** Mentoring. 보낸 칸만 바꾼다. 같은 값으로 다시 보내도 결과가 같다 */
+	MentoringProfile updateMentorSettings(long userId, SettingsPatch patch);
 }

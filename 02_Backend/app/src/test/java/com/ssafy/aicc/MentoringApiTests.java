@@ -31,7 +31,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
+import com.ssafy.aicc.mentoring.adapter.MentoringBlockchainClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.domain.UserRole;
@@ -85,7 +85,7 @@ class MentoringApiTests {
 	private JdbcClient jdbc;
 
 	@MockitoBean
-	private BlockchainRemoteClient blockchain;
+	private MentoringBlockchainClient blockchain;
 
 	@Autowired
 	private RemoteMentoringReleaseReconciler releaseReconciler;
@@ -323,7 +323,7 @@ class MentoringApiTests {
 		jdbc.sql("UPDATE mentoring_threads SET chain_failure_status = NULL, chain_failed_at = NULL WHERE id = :id")
 				.param("id", threadId).update();
 		String settleHash = "0x" + "55".repeat(32);
-		when(blockchain.releaseMentoring(anyLong(), anyLong())).thenReturn(new BlockchainRemoteClient.RequestSnapshot(
+		when(blockchain.releaseMentoring(anyLong(), anyLong())).thenReturn(new MentoringBlockchainClient.RequestSnapshot(
 				"mentoring:x", "MENTORING_RELEASE", "MENTORING_THREAD", "1", "CONFIRMED", false,
 				settleHash, null, 1L, 12, java.time.OffsetDateTime.now()));
 		// 커서가 방금 이 스레드에 멈춰 있다. 한 바퀴 돌려야 다시 본다
@@ -387,8 +387,8 @@ class MentoringApiTests {
 				.param("id", threadId).query(String.class).single();
 	}
 
-	private static BlockchainRemoteClient.RequestSnapshot snapshot(String status) {
-		return new BlockchainRemoteClient.RequestSnapshot("mentoring:x", "MENTORING_RELEASE", "MENTORING_THREAD",
+	private static MentoringBlockchainClient.RequestSnapshot snapshot(String status) {
+		return new MentoringBlockchainClient.RequestSnapshot("mentoring:x", "MENTORING_RELEASE", "MENTORING_THREAD",
 				"1", status, false, null, "E", null, 0, null);
 	}
 
@@ -410,7 +410,7 @@ class MentoringApiTests {
 	/** Blockchain Service 가 체인에서 읽어 준 예치. 금액·화풍은 화면이 아니라 여기서 온다 */
 	private void givenEscrow() {
 		when(blockchain.verifyMentoringEscrow(anyString(), anyString(), anyString()))
-				.thenReturn(new BlockchainRemoteClient.MentoringEscrowSnapshot(
+				.thenReturn(new MentoringBlockchainClient.MentoringEscrowSnapshot(
 						"CONFIRMED", Long.toString(ESCROW_REQUEST_ID), (int) styleTagId, PRICE, "1800000000"));
 	}
 

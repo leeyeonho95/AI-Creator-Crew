@@ -17,6 +17,7 @@ IDENTITY = "http://localhost:8081"
 ARTWORK = "http://localhost:8082"
 EVALUATION = "http://localhost:8083"
 STUDIO = "http://localhost:8085"
+MENTORING = "http://localhost:8086"
 here = sys.argv[1]  # local-auth.env(LOCAL_AUTH_KEY=...) 가 있는 저장소 밖 폴더
 local_key = open(f"{here}/local-auth.env").read().strip().split("=", 1)[1]
 
@@ -67,6 +68,9 @@ def owner(method, path):
         return "artwork", ARTWORK
     if path.startswith("/api/studio/") or path.startswith("/api/coach/") or path == "/api/tokens/balance":
         return "studio", STUDIO
+    # 6단계: 멘토 찾기·멘토링은 mentoring-service(정책 2)
+    if any(path == p or path.startswith(p + "/") for p in ("/api/mentors", "/api/mentorings")):
+        return "mentoring", MENTORING
     if path == "/api/admin/works" or path.startswith("/api/admin/works/"):
         return "artwork", ARTWORK
     if path == "/api/admin/rewards" or path.startswith("/api/admin/rewards/"):

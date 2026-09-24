@@ -28,11 +28,13 @@ COPY modules/artwork/build.gradle    modules/artwork/build.gradle
 COPY modules/evaluation/build.gradle modules/evaluation/build.gradle
 COPY modules/blockchain/build.gradle modules/blockchain/build.gradle
 COPY modules/studio/build.gradle     modules/studio/build.gradle
+COPY modules/mentoring/build.gradle  modules/mentoring/build.gradle
 COPY services/identity-service/build.gradle   services/identity-service/build.gradle
 COPY services/artwork-service/build.gradle    services/artwork-service/build.gradle
 COPY services/evaluation-service/build.gradle services/evaluation-service/build.gradle
 COPY services/blockchain-service/build.gradle services/blockchain-service/build.gradle
 COPY services/studio-service/build.gradle     services/studio-service/build.gradle
+COPY services/mentoring-service/build.gradle  services/mentoring-service/build.gradle
 
 RUN chmod +x gradlew \
     && ./gradlew :app:dependencies --no-daemon --console=plain > /dev/null

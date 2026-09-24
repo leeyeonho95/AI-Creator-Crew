@@ -11,7 +11,7 @@ set -u
 GATEWAY="${1:-http://localhost:8080}"
 failed=0
 printf '%-12s %s\n' gateway "$(curl -s -o /dev/null -w '%{http_code}' "$GATEWAY/actuator/health")"
-for service in identity artwork evaluation studio legacy-app; do
+for service in identity artwork evaluation studio mentoring legacy-app; do
   body=$(curl -s -w ' %{http_code}' --max-time 5 "$GATEWAY/actuator/health/ready/$service")
   code="${body##* }"
   printf '%-12s %s %s\n' "$service" "$code" "${body% *}"

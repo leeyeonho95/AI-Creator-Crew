@@ -26,7 +26,7 @@ import com.ssafy.aicc.studio.internal.StudioWalletEntriesQuery;
 
 /**
  * 토큰 내역 조각 출처(결정 #37 §2.1). Evaluation·Studio·Artwork 몫은 {@code aicc.composition.remote.enabled} 에 따라 같은 프로세스
- * 조회나 내부 API 를 쓴다. 멘토링은 app 소유라 늘 같은 프로세스, 가입 보상은 늘 Blockchain Service 다.
+ * 조회나 내부 API 를 쓴다. 멘토링도 같다(6단계 정책 2 — Mentoring 서비스 소유). 가입 보상은 늘 Blockchain Service 다.
  */
 @Configuration
 class WalletEntrySourceConfiguration {
@@ -38,7 +38,8 @@ class WalletEntrySourceConfiguration {
 			new ParameterizedTypeReference<>() {};
 
 	@Bean
-	WalletEntrySource mentoringWalletEntries(MentoringWalletEntriesQuery query) {
+	@ConditionalOnProperty(prefix = "aicc.composition.remote", name = "enabled", havingValue = "false", matchIfMissing = true)
+	WalletEntrySource localMentoringWalletEntries(MentoringWalletEntriesQuery query) {
 		return source(MentoringWalletEntriesQuery.REASONS, (userId, wallet, reason, limit) -> query.find(userId, reason, limit));
 	}
 
@@ -100,6 +101,12 @@ class WalletEntrySourceConfiguration {
 	@ConditionalOnProperty(prefix = "aicc.composition.remote", name = "enabled", havingValue = "true")
 	WalletEntrySource remoteArtworkWalletEntries(CompositionRemoteClients clients) {
 		return remote(clients.artwork(), "artwork-wallet-entries", ArtworkWalletEntriesQuery.REASONS);
+	}
+
+	@Bean
+	@ConditionalOnProperty(prefix = "aicc.composition.remote", name = "enabled", havingValue = "true")
+	WalletEntrySource remoteMentoringWalletEntries(CompositionRemoteClients clients) {
+		return remote(clients.mentoring(), "mentoring-wallet-entries", MentoringWalletEntriesQuery.REASONS);
 	}
 
 	private static WalletEntrySource remote(RestClient client, String path, Set<String> reasons) {

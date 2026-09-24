@@ -51,6 +51,7 @@ class ProfileCompositionDegradedTests {
 		registry.add("aicc.composition.remote.identity-base-url", () -> self);
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 		registry.add("aicc.composition.remote.studio-base-url", () -> self);
+		registry.add("aicc.composition.remote.mentoring-base-url", () -> self);
 	}
 
 	@Autowired

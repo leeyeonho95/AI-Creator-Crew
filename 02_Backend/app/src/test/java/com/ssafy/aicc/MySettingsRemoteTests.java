@@ -28,5 +28,6 @@ class MySettingsRemoteTests extends MySettingsApiTests {
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 		registry.add("aicc.composition.remote.evaluation-base-url", () -> self);
 		registry.add("aicc.composition.remote.studio-base-url", () -> self);
+		registry.add("aicc.composition.remote.mentoring-base-url", () -> self);
 	}
 }

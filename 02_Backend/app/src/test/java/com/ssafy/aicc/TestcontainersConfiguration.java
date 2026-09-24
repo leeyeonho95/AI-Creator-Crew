@@ -143,7 +143,7 @@ class TestcontainersConfiguration {
 	 */
 	static String jdbcUrl() {
 		String url = POSTGRES.getJdbcUrl();
-		return url + (url.contains("?") ? "&" : "?") + "currentSchema=public,identity,artwork,evaluation,studio";
+		return url + (url.contains("?") ? "&" : "?") + "currentSchema=public,identity,artwork,evaluation,studio,mentoring";
 	}
 
 	@Bean

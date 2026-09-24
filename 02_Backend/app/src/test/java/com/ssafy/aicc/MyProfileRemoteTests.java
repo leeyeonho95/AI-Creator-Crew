@@ -31,6 +31,7 @@ class MyProfileRemoteTests extends MyProfileApiTests {
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 		registry.add("aicc.composition.remote.evaluation-base-url", () -> self);
 		registry.add("aicc.composition.remote.studio-base-url", () -> self);
+		registry.add("aicc.composition.remote.mentoring-base-url", () -> self);
 		registry.add("aicc.identity.remote.base-url", () -> self);
 	}
 }

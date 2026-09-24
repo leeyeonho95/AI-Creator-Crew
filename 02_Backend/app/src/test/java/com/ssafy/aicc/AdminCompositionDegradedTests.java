@@ -26,7 +26,8 @@ import org.springframework.test.context.DynamicPropertySource;
 		"aicc.composition.remote.enabled=true",
 		"aicc.composition.remote.internal-key=admin-key",
 		"aicc.composition.remote.evaluation-base-url=http://127.0.0.1:1",
-		"aicc.composition.remote.studio-base-url=http://127.0.0.1:1"
+		"aicc.composition.remote.studio-base-url=http://127.0.0.1:1",
+		"aicc.composition.remote.mentoring-base-url=http://127.0.0.1:1"
 })
 @AutoConfigureMockMvc
 class AdminCompositionDegradedTests extends AdminCompositionTestSupport {

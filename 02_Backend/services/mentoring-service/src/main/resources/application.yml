@@ -1,0 +1,126 @@
+# 환경 변수 이름은 app 과 같다. 같은 .env 로 두 실행 파일을 띄울 수 있어야 전환기에 되돌릴 수 있다.
+# 비밀값(DB·MinIO·JWT·내부 키)에는 기본값을 두지 않는다 — 없으면 기동 단계에서 멈춘다.
+spring:
+  application:
+    name: mentoring-service
+  task:
+    scheduling:
+      pool:
+        # 지급·반환 재확인이 서로를 밀어내지 않게 둔다
+        size: ${SCHEDULING_POOL_SIZE:4}
+  web:
+    locale: ko_KR
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    # 전환기에는 app 과 같은 DB 를 쓰되 mentoring schema 만 본다(app V53). 계정은 mentoring schema 만 쓸 수 있는
+    # 전용 계정(scripts/mentoring-db-account.psql)을 쓰고, 공용 app 계정으로 떨어지지 않는다 — 없으면 기동하지 않는다.
+    url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?currentSchema=mentoring"
+    username: ${MENTORING_DB_USERNAME}
+    password: ${MENTORING_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 스키마를 만들거나 고치지 않는다(6단계 정책 5). 표는 별도 migration 단계가 만든다
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+aicc:
+  # 내 프로필·내 설정·토큰 내역의 Mentoring 조각(결정 #37, 6단계 정책 2) — app 이 조립한다
+  composition:
+    internal:
+      enabled: ${COMPOSITION_INTERNAL_ENABLED:true}
+  mentoring:
+    # Identity 이벤트(identity-service relay) 수신부 → 회원 읽기 모델(mentoring.member_profiles)
+    event-inbox:
+      enabled: true
+    # 계정 상태·지갑은 Identity, 성적·대표작은 Evaluation, 질문 작품 썸네일은 Artwork 내부 API 로 묻는다
+    remote:
+      enabled: true
+      identity-base-url: ${IDENTITY_SERVICE_BASE_URL}
+      evaluation-base-url: ${EVALUATION_SERVICE_BASE_URL}
+      artwork-base-url: ${ARTWORK_SERVICE_BASE_URL}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${MENTORING_REMOTE_CONNECT_TIMEOUT:1s}
+      read-timeout: ${MENTORING_REMOTE_READ_TIMEOUT:3s}
+  storage:
+    # 사진·작품 주소 서명용. app·artwork-service 와 같은 버킷·키·공개 주소다(브라우저가 연다)
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+    get-url-ttl: 10m
+  blockchain:
+    # 예치·반환 영수증 확인과 지급·반환 요청은 Blockchain Service 내부 API 다. 끄면 요청 생성·거절은 503 이다
+    remote:
+      enabled: ${BLOCKCHAIN_REMOTE_ENABLED:true}
+      base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+    # 답변 지급·거절 반환 재확인 worker. <b>한 실행 파일에서만 켠다</b> — MSA 스택은 mentoring-service 하나, app 은 끈다
+    # (MENTORING_RELEASE_ENABLED=false, MENTORING_REFUND_ENABLED=false). 같이 켜면 같은 요청을 두 곳이 보낸다(요청 번호가
+    # 결정적이라 체인에서 두 번 나가지는 않지만 재확인 부하와 로그가 겹친다)
+    mentoring-release:
+      enabled: ${MENTORING_RELEASE_ENABLED:true}
+      reconciliation-delay: ${MENTORING_RELEASE_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${MENTORING_RELEASE_RECONCILIATION_BATCH_SIZE:20}
+    mentoring-refund:
+      enabled: ${MENTORING_REFUND_ENABLED:true}
+      reconciliation-delay: ${MENTORING_REFUND_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${MENTORING_REFUND_RECONCILIATION_BATCH_SIZE:20}
+  security:
+    # 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3). 정지·탈퇴 계정은 기존 토큰으로도 통과하지 못하고,
+    # Identity 를 확인할 수 없으면 인증이 필요한 요청은 503 이다
+    account-status:
+      identity-base-url: ${IDENTITY_SERVICE_BASE_URL}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${IDENTITY_STATUS_CONNECT_TIMEOUT:1s}
+      read-timeout: ${IDENTITY_STATUS_READ_TIMEOUT:2s}
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      # 전환기 HS256 Access Token 을 받는 동안 필요하다. 발급은 Identity 만 한다
+      secret-base64: ${JWT_SECRET_BASE64:}
+      access:
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
+
+server:
+  port: ${SERVER_PORT:8086}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # readiness 는 애플리케이션 준비 상태에 DB 연결까지 본다. Gateway 의 /actuator/health/ready/<서비스> 가 이것을 전달한다
+      group:
+        readiness:
+          include: readinessState,db
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:unknown},%X{traceId:-}]"

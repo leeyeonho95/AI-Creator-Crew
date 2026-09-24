@@ -11,6 +11,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.common.composition.MentorFragments.MentoringProfile;
+import com.ssafy.aicc.common.composition.MentorFragments.SettingsPatch;
 import com.ssafy.aicc.common.composition.ProfileFragments.ArtworkProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.EvaluationProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.ProfileCard;
@@ -34,6 +36,9 @@ class RemoteProfileSources implements ProfileSources {
 			new ParameterizedTypeReference<>() {};
 
 	private static final ParameterizedTypeReference<ApiResponse<Qualification>> QUALIFICATION =
+			new ParameterizedTypeReference<>() {};
+
+	private static final ParameterizedTypeReference<ApiResponse<MentoringProfile>> MENTORING =
 			new ParameterizedTypeReference<>() {};
 
 	private final CompositionRemoteClients clients;
@@ -84,6 +89,17 @@ class RemoteProfileSources implements ProfileSources {
 		String ids = picked.stream().map(String::valueOf).collect(Collectors.joining(","));
 		return CompositionCalls.get(clients.artwork(),
 				"/internal/v1/users/{id}/artwork-profile?recent={recent}&ids={ids}", ARTWORK, userId, recent, ids);
+	}
+
+	@Override
+	public MentoringProfile mentoring(long userId) {
+		return CompositionCalls.get(clients.mentoring(), "/internal/v1/users/{id}/mentoring-profile", MENTORING, userId);
+	}
+
+	@Override
+	public MentoringProfile updateMentorSettings(long userId, SettingsPatch patch) {
+		return CompositionCalls.patch(clients.mentoring(), "/internal/v1/users/{id}/mentor-settings", patch, MENTORING,
+				userId);
 	}
 
 	private record Qualification(boolean qualifiedByRecord) {

@@ -5,20 +5,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.aicc.common.composition.MentorFragments.MentoringProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.ArtworkProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.EvaluationProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.ProfileCard;
 import com.ssafy.aicc.common.composition.ProfileFragments.RatedWork;
 import com.ssafy.aicc.common.composition.ProfileFragments.StyleName;
 import com.ssafy.aicc.identity.service.MyProfileQuery;
-import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 
 /**
  * 내 프로필·공개 프로필을 조각에서 조립한다(결정 #37 §5). 사람은 Identity, 작품 수·최근 작품·화풍 이름·대표작의 지금 상태는
- * Artwork, 비교 수·경기 수·화풍별 성적·대표작 순서는 Evaluation, 멘토링 횟수·멘토 단가는 app(멘토링)이 준다. app 은 다른 서비스
+ * Artwork, 비교 수·경기 수·화풍별 성적·대표작 순서는 Evaluation, 멘토링 횟수·멘토 단가는 Mentoring 이 준다. app 은 다른 서비스
  * 표를 SQL 로 읽지 않는다.
  *
  * <p>대표작은 Evaluation 이 레이팅 순으로 준 번호를 Artwork 가 지금 공개인지 다시 걸러 준다 — 숨김·제목 변경이 읽기 모델 지연
@@ -31,13 +30,9 @@ import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 class ComposedMyProfileQuery implements MyProfileQuery {
 
 	private final ProfileSources sources;
-	private final MentorSettingsStore mentorSettings;
-	private final JdbcClient jdbc;
 
-	ComposedMyProfileQuery(ProfileSources sources, MentorSettingsStore mentorSettings, JdbcClient jdbc) {
+	ComposedMyProfileQuery(ProfileSources sources) {
 		this.sources = sources;
-		this.mentorSettings = mentorSettings;
-		this.jdbc = jdbc;
 	}
 
 	@Override
@@ -60,9 +55,10 @@ class ComposedMyProfileQuery implements MyProfileQuery {
 				.collect(Collectors.toMap(StyleName::styleId, StyleName::displayName, (a, b) -> a));
 		Map<Long, Long> ratings = evaluation.best().stream()
 				.collect(Collectors.toMap(RatedWork::artworkId, RatedWork::ratingMilli, (a, b) -> a));
-		long[] mentorings = mentorings(userId);
+		// 요청과 답변을 나눠 센다 — 한 숫자로 합치면 내가 물어본 것인지 답해준 것인지 화면이 말을 못 한다
+		MentoringProfile mentoring = sources.mentoring(userId);
 
-		Activity activity = new Activity(evaluation.comparedPairs(), artwork.works(), mentorings[0], mentorings[1],
+		Activity activity = new Activity(evaluation.comparedPairs(), artwork.works(), mentoring.asked(), mentoring.answered(),
 				card.joinedAt().toInstant());
 		List<Standing> standings = evaluation.standings().stream()
 				.map(standing -> new Standing(String.valueOf(standing.styleId()), styleNames.get(standing.styleId()),
@@ -79,22 +75,7 @@ class ComposedMyProfileQuery implements MyProfileQuery {
 						String.valueOf(work.styleId()), ratings.get(work.artworkId())))
 				.toList();
 		Card profileCard = new Card(card.handle(), card.nickname(), card.profileImage(), card.publicProfile(),
-				card.mentor(), mentorSettings.find(userId).price(), card.joinedAt().toInstant());
+				card.mentor(), mentoring.price(), card.joinedAt().toInstant());
 		return new Profile(profileCard, activity, standings, recent, best, evaluation.totalMatches());
-	}
-
-	/**
-	 * 멘토링 요청·답변 수(멘토링은 app 소유). <b>요청과 답변을 나눠 센다</b> — 한 숫자로 합치면 내가 물어본 것인지 내가 답해준
-	 * 것인지 화면이 말을 못 한다. 답변은 <b>실제로 답한 것만</b> 센다.
-	 */
-	private long[] mentorings(long userId) {
-		return jdbc.sql("""
-						SELECT (SELECT count(*) FROM mentoring_threads t WHERE t.asker_id = :userId) AS asked,
-						       (SELECT count(*) FROM mentoring_threads t
-						         WHERE t.mentor_id = :userId AND t.status = 'ANSWERED') AS answered
-						""")
-				.param("userId", userId)
-				.query((rs, row) -> new long[] {rs.getLong("asked"), rs.getLong("answered")})
-				.single();
 	}
 }

@@ -7,7 +7,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.artwork.profile.ArtworkProfileQuery;
+import com.ssafy.aicc.common.composition.MentorFragments.MentoringProfile;
+import com.ssafy.aicc.common.composition.MentorFragments.SettingsPatch;
 import com.ssafy.aicc.common.composition.ProfileFragments.ArtworkProfile;
+import com.ssafy.aicc.mentoring.internal.MentoringCounts;
+import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 import com.ssafy.aicc.common.composition.ProfileFragments.EvaluationProfile;
 import com.ssafy.aicc.common.composition.ProfileFragments.ProfileCard;
 import com.ssafy.aicc.evaluation.profile.EvaluationProfileQuery;
@@ -20,12 +24,16 @@ class LocalProfileSources implements ProfileSources {
 	private final com.ssafy.aicc.identity.profile.ProfileCardQuery cards;
 	private final EvaluationProfileQuery evaluation;
 	private final ArtworkProfileQuery artwork;
+	private final MentorSettingsStore mentorSettings;
+	private final MentoringCounts mentoringCounts;
 
 	LocalProfileSources(com.ssafy.aicc.identity.profile.ProfileCardQuery cards, EvaluationProfileQuery evaluation,
-			ArtworkProfileQuery artwork) {
+			ArtworkProfileQuery artwork, MentorSettingsStore mentorSettings, MentoringCounts mentoringCounts) {
 		this.cards = cards;
 		this.evaluation = evaluation;
 		this.artwork = artwork;
+		this.mentorSettings = mentorSettings;
+		this.mentoringCounts = mentoringCounts;
 	}
 
 	@Override
@@ -46,5 +54,19 @@ class LocalProfileSources implements ProfileSources {
 	@Override
 	public ArtworkProfile artwork(long userId, int recent, List<Long> picked) {
 		return artwork.find(userId, recent, picked);
+	}
+
+	@Override
+	public MentoringProfile mentoring(long userId) {
+		MentorSettingsStore.Settings saved = mentorSettings.find(userId);
+		MentoringCounts.Counts counted = mentoringCounts.find(userId);
+		return new MentoringProfile(counted.asked(), counted.answered(), saved.price(), saved.dailyLimit(),
+				saved.optedOut());
+	}
+
+	@Override
+	public MentoringProfile updateMentorSettings(long userId, SettingsPatch patch) {
+		mentorSettings.update(userId, patch.price(), patch.dailyLimit(), patch.optedOut());
+		return mentoring(userId);
 	}
 }

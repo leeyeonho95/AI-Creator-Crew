@@ -41,7 +41,8 @@ import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
 
 /**
- * 토큰 내역의 서버 측 조립(결정 #37)을 실제 HTTP 로 확인한다. app 이 Evaluation·Artwork 조각 API 를 함께 열고 자기 자신을 부른다.
+ * 토큰 내역의 서버 측 조립(결정 #37)을 실제 HTTP 로 확인한다. app 이 Evaluation·Artwork·Mentoring 조각 API 를 함께 열고 자기 자신을
+ * 부른다.
  * Studio 주소는 일부러 닫힌 포트로 둬서 "한 조각이 응답하지 않을 때"를 본다.
  */
 @Import(TestcontainersConfiguration.class)
@@ -77,6 +78,7 @@ class WalletCompositionRemoteTests {
 		registry.add("aicc.composition.remote.identity-base-url", () -> self);
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 		registry.add("aicc.composition.remote.evaluation-base-url", () -> self);
+		registry.add("aicc.composition.remote.mentoring-base-url", () -> self);
 		registry.add("aicc.identity.remote.base-url", () -> self);
 	}
 

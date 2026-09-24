@@ -84,7 +84,8 @@ class EvaluationServiceSecurityConfig {
 						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
 						// 내부 API 는 쿠키 인증이 아니다. 키는 컨트롤러가 본다
 						.ignoringRequestMatchers("/internal/v1/artwork-events", "/internal/v1/identity-events",
-								"/internal/v1/evaluation/artworks/standings:batch-get", "/internal/v1/admin/voter-stats"))
+								"/internal/v1/evaluation/artworks/standings:batch-get", "/internal/v1/admin/voter-stats",
+								"/internal/v1/evaluation/mentor-details:batch-get"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -104,10 +105,12 @@ class EvaluationServiceSecurityConfig {
 								// 서버 측 조립 조각(결정 #37)
 								"/internal/v1/admin/evaluation-overview", "/internal/v1/admin/evaluation-style-stats",
 								"/internal/v1/users/*/evaluation-profile", "/internal/v1/users/*/mentor-qualification",
-								"/internal/v1/evaluation/artworks/*/report").permitAll()
+								"/internal/v1/evaluation/artworks/*/report",
+								// 멘토 찾기의 Evaluation 조각(6단계 정책 2)
+								"/internal/v1/evaluation/mentor-candidates").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artwork-events",
 								"/internal/v1/identity-events", "/internal/v1/evaluation/artworks/standings:batch-get",
-								"/internal/v1/admin/voter-stats").permitAll()
+								"/internal/v1/admin/voter-stats", "/internal/v1/evaluation/mentor-details:batch-get").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						// 공개 목록보다 앞이어야 한다. 뒤에 두면 /me 가 permitAll 에 걸려 인증 주체가 null 이 된다
 						.requestMatchers(HttpMethod.GET, "/api/rankings/me").authenticated()

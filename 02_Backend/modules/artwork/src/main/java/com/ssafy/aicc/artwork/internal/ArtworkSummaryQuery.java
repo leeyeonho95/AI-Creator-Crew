@@ -12,9 +12,11 @@ import org.springframework.stereotype.Component;
  *
  * <p>상태·숨김을 거르지 않는다 — 부른 쪽이 "지금 공개인지"를 스스로 판단하도록 그대로 준다(평가 기록·출품 결과처럼
  * 내려간 작품도 보여야 하는 화면이 있다). 창작자 닉네임은 싣지 않는다. 각 서비스가 자기 사용자 읽기 모델로 붙인다.
+ *
+ * <p>app 단독에서는 Mentoring 의 같은 프로세스 조립이 이 조회를 바로 부른다(내부 API 와 같은 결과).
  */
 @Component
-class ArtworkSummaryQuery {
+public class ArtworkSummaryQuery {
 
 	private static final String SQL = """
 			SELECT a.id, a.creator_id, a.title, a.status, a.hidden, a.origin,
@@ -33,7 +35,7 @@ class ArtworkSummaryQuery {
 		this.jdbc = jdbc;
 	}
 
-	List<Summary> find(Collection<Long> artworkIds) {
+	public List<Summary> find(Collection<Long> artworkIds) {
 		if (artworkIds.isEmpty()) {
 			return List.of();
 		}
@@ -57,7 +59,7 @@ class ArtworkSummaryQuery {
 	}
 
 	/** 번호는 문자열로 준다 — 브라우저까지 가는 값과 같은 규칙이고 JS 정수 범위를 넘지 않게 한다 */
-	record Summary(
+	public record Summary(
 			String artworkId,
 			String creatorId,
 			String title,

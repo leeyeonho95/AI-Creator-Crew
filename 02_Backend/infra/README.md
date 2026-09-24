@@ -37,7 +37,7 @@ docker compose -f compose.msa.yml down
 
 identity-service는 `02_Backend/.env`(호스트 `app`이 읽는 파일)를 `env_file`로 선택적으로 읽어 OAuth 키·리다이렉트 주소·JWT issuer/TTL·쿠키 이름을 `app`과 똑같이 받는다. 컨테이너에서 달라야 하는 DB·Redis 주소 등만 `environment`로 덮는다.
 
-Gateway는 Identity 경로만 identity-service로 보내고, 나머지 `/api/**`는 호스트 18080 포트의 `app`으로 보낸다. `app`을 띄우지 않으면 그 경로는 502다. 호스트 `app`은 identity-service와 같은 `JWT_SECRET_BASE64`, `BLOCKCHAIN_REMOTE_ENABLED=true`로 띄우고 `IDENTITY_OUTBOX_RELAY_ENABLED`는 끈 채로 둔다(가입 보상 전달은 identity-service가 맡는다). 로컬에서는 `8081~8085`의 health를 직접 확인할 수 있지만, 배포 환경에서는 Gateway만 외부에 연결해야 한다.
+Gateway는 Identity 경로만 identity-service로 보내고, 나머지 `/api/**`는 호스트 18080 포트의 `app`으로 보낸다. `app`을 띄우지 않으면 그 경로는 502다. 호스트 `app`은 identity-service와 같은 `JWT_SECRET_BASE64`, `BLOCKCHAIN_REMOTE_ENABLED=true`로 띄우고 `IDENTITY_OUTBOX_RELAY_ENABLED`는 끈 채로 둔다(가입 보상 전달은 identity-service가 맡는다). 로컬에서는 `8081~8086`의 health를 직접 확인할 수 있지만, 배포 환경에서는 Gateway만 외부에 연결해야 한다.
 
 Blockchain Service가 healthy여도 listener·RPC에 실제로 연결됐다는 뜻은 아니다. 로컬 기본값은 receipt polling과 작품 등록 worker를 끄지만 내부 보상 API는 켜진다. 실지갑·운영 컨트랙트 주소를 넣거나 요청을 보내기 전에 테스트 환경인지 확인한다. 작품 등록 worker를 켤 때는 `CONTRACT_WORK_ADDRESS`, confirmation relay 및 Artwork 수신부를 별도로 준비해야 한다.
 

@@ -103,6 +103,7 @@ aicc:
       artwork-base-url: ${ARTWORK_SERVICE_BASE_URL:}
       evaluation-base-url: ${EVALUATION_SERVICE_BASE_URL:}
       studio-base-url: ${STUDIO_SERVICE_BASE_URL:}
+      mentoring-base-url: ${MENTORING_SERVICE_BASE_URL:}
       internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
       connect-timeout: ${COMPOSITION_CONNECT_TIMEOUT:1s}
       read-timeout: ${COMPOSITION_READ_TIMEOUT:3s}

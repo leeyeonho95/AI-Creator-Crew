@@ -35,6 +35,15 @@ public final class CompositionCalls {
 				.retrieve().body(type));
 	}
 
+	/** 보낸 칸만 바꾸는 요청. 같은 값으로 다시 보내도 결과가 같으므로 실패하면 화면이 다시 보내면 된다 */
+	public static <T> T patch(RestClient client, String uri, Object body,
+			ParameterizedTypeReference<ApiResponse<T>> type, Object... variables) {
+		return call(() -> client.patch().uri(uri, variables)
+				.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+				.body(body)
+				.retrieve().body(type));
+	}
+
 	private static <T> T call(Supplier<ApiResponse<T>> request) {
 		try {
 			ApiResponse<T> response = request.get();

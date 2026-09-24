@@ -5,7 +5,8 @@ def serviceOwnedModules = [
 		':services:artwork-service'    : ':modules:artwork',
 		':services:evaluation-service' : ':modules:evaluation',
 		':services:blockchain-service' : ':modules:blockchain',
-		':services:studio-service'     : ':modules:studio'
+		':services:studio-service'     : ':modules:studio',
+		':services:mentoring-service'  : ':modules:mentoring'
 ]
 def serviceProjects = serviceOwnedModules.collectEntries { servicePath, ownedModulePath ->
 	[(servicePath): [project: rootProject.project(servicePath), ownedModulePath: ownedModulePath]]

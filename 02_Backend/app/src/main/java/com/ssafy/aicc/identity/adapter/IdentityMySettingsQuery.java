@@ -1,17 +1,21 @@
 package com.ssafy.aicc.identity.adapter;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import com.ssafy.aicc.common.composition.MentorFragments.MentoringProfile;
+import com.ssafy.aicc.common.composition.MentorFragments.SettingsPatch;
 import com.ssafy.aicc.identity.application.UserPreferenceService.PreferencePatch;
 import com.ssafy.aicc.identity.application.UserPreferenceService.Preferences;
+import com.ssafy.aicc.identity.profile.ProfileSources;
 import com.ssafy.aicc.identity.service.IdentityPreferences;
 import com.ssafy.aicc.identity.service.MySettingsQuery;
-import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 
 /**
  * 내 설정 화면을 조립한다. 계정 칸(공개 범위·알림·사진·닉네임)은 Identity 소유라 {@link IdentityPreferences} 로,
- * 멘토 설정은 Mentoring 소유라 {@link MentorSettingsStore} 로 읽고 쓴다(결정 #32). 전에는 {@code users} 를 SQL 로
- * 바로 읽고 썼다.
+ * 멘토 설정은 Mentoring 소유라 조각({@link ProfileSources#mentoring})으로 읽고 쓴다(결정 #32, 6단계 정책 2). app 단독이면 같은
+ * 프로세스, MSA 스택이면 Mentoring 내부 API 다. 멘토 자격(성적)은 Evaluation 조각이다.
  *
  * <p>두 주인에 나눠 쓰므로 한 트랜잭션이 아니다. 계정 칸을 먼저 쓰고 멘토 칸을 쓴다 — 뒤쪽이 실패하면 화면은 오류를 받고,
  * 같은 값을 다시 보내면 결과가 같다(보낸 칸만 그 값으로 바꾸는 요청이다).
@@ -19,14 +23,16 @@ import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 @Component
 class IdentityMySettingsQuery implements MySettingsQuery {
 
+	private static final Logger log = LoggerFactory.getLogger(IdentityMySettingsQuery.class);
+
 	private final IdentityPreferences preferences;
 
-	/** 멘토 설정은 Mentoring 소유다(V35). 표를 직접 읽거나 쓰지 않는다 */
-	private final MentorSettingsStore mentorSettings;
+	/** 멘토 설정은 Mentoring 소유다(V35·V53). 표를 직접 읽거나 쓰지 않는다 */
+	private final ProfileSources sources;
 
-	IdentityMySettingsQuery(IdentityPreferences preferences, MentorSettingsStore mentorSettings) {
+	IdentityMySettingsQuery(IdentityPreferences preferences, ProfileSources sources) {
 		this.preferences = preferences;
-		this.mentorSettings = mentorSettings;
+		this.sources = sources;
 	}
 
 	/**
@@ -36,7 +42,7 @@ class IdentityMySettingsQuery implements MySettingsQuery {
 	@Override
 	public Settings find(long userId) {
 		Preferences account = preferences.find(userId);
-		MentorSettingsStore.Settings mentor = mentorSettings.find(userId);
+		MentoringProfile mentor = sources.mentoring(userId);
 		return new Settings(
 				account.nickname(),
 				account.handle(),
@@ -44,7 +50,7 @@ class IdentityMySettingsQuery implements MySettingsQuery {
 				account.publicProfile(),
 				account.rankVisible(),
 				account.promptDefault(),
-				!mentor.optedOut() && (account.isMentor() || mentorSettings.qualifiedByRecord(userId)),
+				!mentor.optedOut() && (account.isMentor() || qualifiedByRecord(userId)),
 				mentor.price(),
 				mentor.dailyLimit(),
 				account.notifyMentoringRequest(),
@@ -65,7 +71,23 @@ class IdentityMySettingsQuery implements MySettingsQuery {
 				patch.publicProfile(), patch.rankVisible(), patch.promptDefault(),
 				patch.notifyMentoringRequest(), patch.notifyMentoringAnswer(),
 				patch.notifyTierChange(), patch.notifyWeeklyDigest()));
-		mentorSettings.update(userId, patch.mentorPrice(), patch.mentorDailyLimit(), patch.mentorOptedOut());
+		if (patch.mentorPrice() != null || patch.mentorDailyLimit() != null || patch.mentorOptedOut() != null) {
+			sources.updateMentorSettings(userId,
+					new SettingsPatch(patch.mentorPrice(), patch.mentorDailyLimit(), patch.mentorOptedOut()));
+		}
+	}
+
+	/**
+	 * 성적으로 멘토 자격이 되는가 — 한 화풍에 20경기 이상 작품이 3개 이상. <b>Evaluation 이 응답하지 않으면 자격 없음으로 본다</b> —
+	 * 내 설정 화면(계정 칸)이 Evaluation 장애로 통째로 막히지 않게 한다. 그동안 수동 멘토가 아닌 사람에게는 멘토 칸이 잠깐 보이지 않는다.
+	 */
+	private boolean qualifiedByRecord(long userId) {
+		try {
+			return sources.qualifiedByRecord(userId);
+		} catch (RuntimeException unavailable) {
+			log.warn("멘토 자격을 확인하지 못해 자격 없음으로 본다 userId={} error={}", userId, unavailable.toString());
+			return false;
+		}
 	}
 
 	@Override

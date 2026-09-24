@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * MSA 스택의 app 은 Identity 이벤트를 받아 자기 표({@code user_profiles})에만 쓴다(6단계 정책 1). Artwork 의 {@code creator_profiles}·
- * Evaluation 의 {@code member_profiles} 는 각 서비스가 Identity 이벤트를 직접 받아 쓴다 — app 이 대신 쓰지 않는다.
+ * Evaluation·Mentoring 의 {@code member_profiles} 는 각 서비스가 Identity 이벤트를 직접 받아 쓴다 — app 이 대신 쓰지 않는다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
@@ -43,6 +43,7 @@ class IdentityEventInboxScopeTests {
 				.param("n", "sc" + UUID.randomUUID().toString().substring(0, 6)).query(Long.class).single();
 		jdbc.sql("DELETE FROM artwork.creator_profiles WHERE user_id = :id").param("id", userId).update();
 		jdbc.sql("DELETE FROM evaluation.member_profiles WHERE user_id = :id").param("id", userId).update();
+		jdbc.sql("DELETE FROM mentoring.member_profiles WHERE user_id = :id").param("id", userId).update();
 	}
 
 	@AfterEach
@@ -67,6 +68,8 @@ class IdentityEventInboxScopeTests {
 		assertThat(jdbc.sql("SELECT count(*) FROM artwork.creator_profiles WHERE user_id = :id").param("id", userId)
 				.query(Long.class).single()).isZero();
 		assertThat(jdbc.sql("SELECT count(*) FROM evaluation.member_profiles WHERE user_id = :id").param("id", userId)
+				.query(Long.class).single()).isZero();
+		assertThat(jdbc.sql("SELECT count(*) FROM mentoring.member_profiles WHERE user_id = :id").param("id", userId)
 				.query(Long.class).single()).isZero();
 	}
 }
