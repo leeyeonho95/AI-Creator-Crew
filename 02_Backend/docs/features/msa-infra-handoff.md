@@ -119,7 +119,6 @@ app 이 답하지만 다른 서비스 표를 읽지 않고 조각 API 로 조립
 
 | 경로 | 남은 일 |
 |---|---|
-| `/api/users/me/settings` 의 멘토 자격 계산 | artwork·evaluation 표를 직접 읽는다 → Evaluation 조각으로 |
 | `/api/mentors/**`, `/api/mentorings/**` | 멘토링 소유(별도 서비스로 뺄지) 미정. 멘토 찾기가 artwork·evaluation 표를 읽는다 |
 | `/api/auth/local/**`, `/api/me/**` 별칭, `/api/system/status` | 프론트 배포에 맞춰 정리 |
 

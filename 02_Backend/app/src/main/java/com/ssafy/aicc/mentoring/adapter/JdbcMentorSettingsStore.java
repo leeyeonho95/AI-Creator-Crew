@@ -3,20 +3,18 @@ package com.ssafy.aicc.mentoring.adapter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
+import com.ssafy.aicc.identity.profile.ProfileSources;
 import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 
 @Component
 class JdbcMentorSettingsStore implements MentorSettingsStore {
 
-	/** 자격 규칙. {@code JdbcMentorQuery} 와 같은 상수다 */
-	private static final int MIN_MATCHES = RatingDisclosure.RANK_ELIGIBLE_FROM;
-	private static final int TOP_WORKS = 3;
-
 	private final JdbcClient jdbc;
+	private final ProfileSources profiles;
 
-	JdbcMentorSettingsStore(JdbcClient jdbc) {
+	JdbcMentorSettingsStore(JdbcClient jdbc, ProfileSources profiles) {
 		this.jdbc = jdbc;
+		this.profiles = profiles;
 	}
 
 	@Override
@@ -53,22 +51,12 @@ class JdbcMentorSettingsStore implements MentorSettingsStore {
 				.update();
 	}
 
+	/**
+	 * 성적으로 멘토 자격이 되는가 — 한 화풍에 20경기 이상 작품이 3개 이상. 투표·레이팅은 Evaluation 소유라 Evaluation 프로필
+	 * 조각의 판정을 쓴다(결정 #37 §5). 창작자 랭킹에 점수가 있는 화풍이 하나라도 있다는 것과 같은 조건이다.
+	 */
 	@Override
 	public boolean qualifiedByRecord(long userId) {
-		return Boolean.TRUE.equals(jdbc.sql("""
-				SELECT EXISTS (
-				    SELECT 1
-				      FROM artwork_ratings r
-				      JOIN artworks a ON a.id = r.artwork_id AND a.status = 'ACTIVE'
-				      JOIN artwork_tags s ON s.artwork_id = a.id AND s.primary_style = true
-				     WHERE a.creator_id = :userId AND r.comparison_count >= :minMatches
-				     GROUP BY s.tag_id
-				    HAVING count(*) >= :topWorks)
-				""")
-				.param("userId", userId)
-				.param("minMatches", MIN_MATCHES)
-				.param("topWorks", TOP_WORKS)
-				.query(Boolean.class)
-				.single());
+		return profiles.evaluation(userId, 0).qualifiedByRecord();
 	}
 }
