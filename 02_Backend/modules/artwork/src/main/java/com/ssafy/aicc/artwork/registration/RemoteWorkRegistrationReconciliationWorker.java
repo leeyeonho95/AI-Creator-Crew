@@ -1,4 +1,4 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.registration;
 
 import java.util.List;
 

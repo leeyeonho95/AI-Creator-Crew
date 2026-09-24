@@ -50,9 +50,6 @@ public class BlockchainRemoteClient {
 				new GameRequest(claimId, userId, walletAddress, amountTokens));
 	}
 
-	public RequestSnapshot registerWork(WorkRegistrationRequest request) {
-		return post("/internal/v1/work-registrations", request);
-	}
 
 	public RequestSnapshot releaseMentoring(long threadId, long escrowRequestId) {
 		return post("/internal/v1/mentorings/releases",

@@ -1,4 +1,4 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.registration;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;

@@ -193,6 +193,7 @@ aicc:
       grace: ${REWARD_DISPATCH_GRACE:2m}
       reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}
+    # 온체인 작품 등록 요청·재확인 worker(Artwork 모듈 소유). app 단독이면 여기서, MSA 스택이면 artwork-service 가 돌리고 app 은 끈다
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
       reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}

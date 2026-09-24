@@ -99,8 +99,8 @@
 | B1 | 관리자 자기 제재 금지(`SELF_SANCTION_FORBIDDEN` 403, Identity 정책 + app 사전 확인 + 원격 코드 전달) | 7 | ☑ `4036437` |
 | B2 | 한 줄 응답 `unavailable`, 빠진 조각 값은 0 대신 null(회원·화풍·대시보드 today·queue 포함) | 6 | ☑ `4036437` |
 | B3 | 계정 상태 즉시 적용 — 인증 요청마다 Identity 정본 확인, 확인 불가 503, 정지 직후 기존 토큰 차단 검증 | 3 | ☑ `881d898` (결정 #38) |
-| B4 | app 의 `CurrentUserQueryService` 직접 조회 → Identity API | 1 | ☑ (이 커밋, `IdentityUsers` 포트. 작품 등록·멘토링 사용처는 B5·B7 에서 서비스로 옮긴다) |
-| B5 | 작품 등록 재확인 worker → Artwork 소유 | 1 | ☐ |
+| B4 | app 의 `CurrentUserQueryService` 직접 조회 → Identity API | 1 | ☑ `4658b0c` (`IdentityUsers` 포트. 멘토링 사용처는 B7 에서 서비스로 옮긴다) |
+| B5 | 작품 등록 재확인 worker → Artwork 소유 | 1 | ☑ (이 커밋, `artwork.registration`, 지갑은 `creator_profiles`) |
 | B6 | MSA 모드 app 이 Artwork·Evaluation 읽기 모델에 쓰지 않음 | 1 | ☐ |
 | B7 | Mentoring 서비스 추출(`mentoring` schema, 모듈·`services/mentoring-service`, Artwork·Evaluation API 사용, 지급·반환 worker 단일 실행, Gateway 경로 이동) | 2 | ☐ |
 | B8 | 멘토링 REJECTED·VOIDED 운영 재처리(체인 대조 먼저, 미지급 확인 시만, 감사 기록, 불명확하면 조사 대상) | 9 | ☐ |

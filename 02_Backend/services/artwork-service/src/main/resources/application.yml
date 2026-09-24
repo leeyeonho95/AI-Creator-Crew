@@ -103,6 +103,12 @@ aicc:
       internal-key: ${AICC_SERVICE_INTERNAL_KEY}
       connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+    # 온체인 작품 등록 요청과 빠진 요청 재확인 worker — Artwork 소유(6단계 정책 1). 분석 완료 뒤 요청하고, 1분마다 빠진 것을
+    # 다시 본다. 요청 번호가 작품 번호로 정해져 여러 번 보내도 요청은 하나지만, worker 는 한 인스턴스에서만 켠다
+    work-registration:
+      enabled: ${WORK_REGISTRATION_ENABLED:false}
+      reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
   work-confirmation:
     # 작품 등록 확정(온체인 작품 번호)을 blockchain-service 에서 받는다. 작품의 사본이라 Artwork 가 받는다(결정 #36)
     receiver:

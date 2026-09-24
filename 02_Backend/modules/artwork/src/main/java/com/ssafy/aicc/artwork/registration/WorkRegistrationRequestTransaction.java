@@ -1,8 +1,9 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.registration;
 
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,27 +11,25 @@ import com.ssafy.aicc.artwork.review.ArtworkReviewRecords;
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts;
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts.Facts;
 import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
-import com.ssafy.aicc.blockchain.remote.WorkRegistrationRequest;
-import com.ssafy.aicc.identity.service.IdentityUsers;
-import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 /**
- * 온체인 작품 등록 요청을 만들지 판정한다. 작품 쪽 사실은 Artwork 가 준 요약({@link ArtworkRegistrationFacts})만
- * 읽고(MSA 3c), 관리자 승인(Admin)·지갑(Identity)과 여기서 합친다.
+ * 온체인 작품 등록 요청을 만들지 판정한다 — Artwork 소유(6단계 정책 1). 작품 사실({@link ArtworkRegistrationFacts}), 관리자
+ * 검수 승인({@link ArtworkReviewRecords}, 결정 #34), 창작자 지갑(창작자 읽기 모델 {@code creator_profiles.wallet_address}, V50)이
+ * 모두 Artwork 안에 있다. 전에는 app 이 Identity 사용자 표를 읽어 지갑을 합쳤다.
  */
 @Component
 public class WorkRegistrationRequestTransaction {
 	private final ArtworkRegistrationFacts artworks;
-	private final IdentityUsers users;
+	private final JdbcClient jdbc;
 	private final ArtworkReviewRecords reviewDecisions;
 
 	public WorkRegistrationRequestTransaction(
 			ArtworkRegistrationFacts artworks,
-			IdentityUsers users,
+			JdbcClient jdbc,
 			ArtworkReviewRecords reviewDecisions
 	) {
 		this.artworks = artworks;
-		this.users = users;
+		this.jdbc = jdbc;
 		this.reviewDecisions = reviewDecisions;
 	}
 
@@ -40,7 +39,7 @@ public class WorkRegistrationRequestTransaction {
 	}
 
 	@Transactional
-	public Optional<WorkRegistrationRequest> prepareRequestSnapshot(PreparedArtworkProvenance provenance) {
+	public Optional<WorkRegistrationRequest> prepareRegistrationRequest(PreparedArtworkProvenance provenance) {
 		// Return an immutable snapshot; remote callers send it after this transaction commits.
 		return request(provenance);
 	}
@@ -75,9 +74,11 @@ public class WorkRegistrationRequestTransaction {
 		if (styleId > 255) {
 			throw new IllegalStateException("AI primary style id exceeds WorkRegistry uint8 range");
 		}
-		// 창작자의 계정 상태는 보지 않는다. 지갑만 본다.
-		String walletAddress = users.findUser(artwork.creatorId())
-				.map(CurrentUserResult::walletAddress)
+		// 창작자의 계정 상태는 보지 않는다. 지갑만 본다. 지갑 연결 이벤트가 아직 안 왔으면 비어 있고, 재확인 worker 가 다시 본다
+		String walletAddress = jdbc.sql("SELECT wallet_address FROM creator_profiles WHERE user_id = :userId")
+				.param("userId", artwork.creatorId())
+				.query(String.class)
+				.optional()
 				.orElse(null);
 		if (walletAddress == null || walletAddress.isBlank()) {
 			return Optional.empty();

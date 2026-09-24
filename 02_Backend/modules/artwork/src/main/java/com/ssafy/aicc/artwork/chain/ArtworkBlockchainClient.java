@@ -3,6 +3,7 @@ package com.ssafy.aicc.artwork.chain;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -20,7 +21,7 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.common.trace.TraceIdContext;
 
 /**
- * Artwork 가 쓰는 Blockchain Service 내부 API 두 개 — 프롬프트 구매 확인과 작품 등록 상태(결정 #36). 체인 확정 상태와 등록
+ * Artwork 가 쓰는 Blockchain Service 내부 API — 프롬프트 구매 확인, 작품 등록 상태(결정 #36), 작품 등록 요청(6단계 정책 1). 체인 확정 상태와 등록
  * 요청의 정본은 Blockchain Service 다. Artwork 는 확인 결과를 보관하거나(열람권) 화면에 조립만 한다(출처). app 의
  * {@code BlockchainRemoteClient} 중 이 두 호출만 Artwork 가 가진다 — artwork-service 는 app 코드를 싣지 않는다. 설정 키와 오류
  * 변환은 그 클라이언트와 같다.
@@ -32,6 +33,8 @@ public class ArtworkBlockchainClient {
 	private static final ParameterizedTypeReference<ApiResponse<PromptAccess>> ACCESS_TYPE =
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<WorkRegistration>> REGISTRATION_TYPE =
+			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<Map<String, Object>>> ANY_TYPE =
 			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
@@ -111,6 +114,43 @@ public class ArtworkBlockchainClient {
 		} catch (RestClientException exception) {
 			throw unavailable();
 		}
+	}
+
+	/**
+	 * 온체인 작품 등록을 요청한다. 요청 번호는 Blockchain Service 가 작품 번호로 정한다 — 같은 작품을 다시 보내도 요청은 하나다
+	 * (시간 초과 뒤 다시 보내도 안전하다).
+	 *
+	 * @throws BusinessException 같은 작품에 다른 값이면 409 {@code CONFLICT}, 입력이 틀렸으면 400, 그 밖은 503
+	 */
+	public RegistrationRequest registerWork(com.ssafy.aicc.artwork.registration.WorkRegistrationRequest request) {
+		ApiResponse<Map<String, Object>> response;
+		try {
+			response = client.post()
+					.uri("/internal/v1/work-registrations")
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.body(request)
+					.retrieve()
+					.body(ANY_TYPE);
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 409) {
+				throw new BusinessException(CommonErrorCode.CONFLICT, "같은 작품에 다른 등록 요청 값이 전달되었습니다.");
+			}
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
+			}
+			throw unavailable();
+		} catch (RestClientException exception) {
+			throw unavailable();
+		}
+		if (response == null || response.data() == null || response.data().get("requestId") == null) {
+			throw unavailable();
+		}
+		return new RegistrationRequest(String.valueOf(response.data().get("requestId")),
+				String.valueOf(response.data().get("status")), Boolean.TRUE.equals(response.data().get("created")));
+	}
+
+	/** @param created 이번 호출로 새로 만들어졌으면 true(같은 작품을 다시 보냈으면 false) */
+	public record RegistrationRequest(String requestId, String status, boolean created) {
 	}
 
 	private static BusinessException purchaseUnavailable() {
