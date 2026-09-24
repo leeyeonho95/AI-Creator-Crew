@@ -42,8 +42,14 @@ class ComposedAdminUserQuery implements AdminUserQuery {
 		this.jdbc = jdbc;
 	}
 
+	/** Identity 조각이 받는 검색어 길이. 넘으면 맞는 사람이 없으니 옛 SQL 처럼 빈 목록이다(모드마다 답이 갈리지 않게 여기서 거른다) */
+	private static final int MAX_KEYWORD = 100;
+
 	@Override
 	public Listing find(String keyword, Filter filter, int limit) {
+		if (keyword != null && keyword.length() > MAX_KEYWORD) {
+			return new Listing(List.of(), 0, List.of());
+		}
 		return enrich(sources.users(keyword, statusOf(filter), limit));
 	}
 

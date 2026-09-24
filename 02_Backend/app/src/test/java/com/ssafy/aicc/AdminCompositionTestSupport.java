@@ -94,6 +94,10 @@ abstract class AdminCompositionTestSupport {
 		mockMvc.perform(get("/api/admin/users").param("q", handle).param("filter", "suspended")
 						.with(authentication(admin())))
 				.andExpect(jsonPath("$.data.total").value(0));
+		// 조각이 받지 않는 긴 검색어도 두 모드 모두 빈 목록이다(옛 SQL 과 같다)
+		mockMvc.perform(get("/api/admin/users").param("q", "x".repeat(101)).with(authentication(admin())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.total").value(0));
 	}
 
 	/** 대시보드의 칸이 모두 채워지고 제재 목록에 방금 건 사람이 보인다 */
