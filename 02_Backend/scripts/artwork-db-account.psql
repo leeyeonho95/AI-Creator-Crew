@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- 다른 schema 에서 표를 옮겨 오는 migration(예: V48 검수 결정) 뒤에는 이 스크립트를 다시 실행한다. 기본 권한(DEFAULT PRIVILEGES)은
+-- 다른 schema 에서 표를 옮겨 오는 migration(예: V48 검수 결정, V50 열람권) 뒤에는 이 스크립트를 다시 실행한다(V51 은 계정이 있을 때 옮긴 표에 권한을 준다). 기본 권한(DEFAULT PRIVILEGES)은
 -- 새로 만든 표에만 붙고 SET SCHEMA 로 들어온 표에는 붙지 않는다. 여러 번 실행해도 결과가 같다.
 -- artwork-service 전용 DB 계정(MSA 3b단계, 상위 설계 §7).
 --

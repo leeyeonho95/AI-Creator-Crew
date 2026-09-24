@@ -265,6 +265,19 @@ class MyWalletApiTests {
 		mockMvc.perform(wallet(userId)).andExpect(jsonPath("$.data.items").isEmpty());
 	}
 
+	/** 제재로 보류됐거나 실패로 닫힌 청구는 받은 토큰으로 보이지 않는다(결정 #33) */
+	@Test
+	void leavesOutClaimsThatWereWithheldOrFailed() throws Exception {
+		long withheld = insertSession(4);
+		long failed = insertSession(3);
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'WITHHELD_SANCTION' WHERE id = :id").param("id", withheld).update();
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'FAILED' WHERE id = :id").param("id", failed).update();
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(jsonPath("$.data.items").isEmpty())
+				.andExpect(jsonPath("$.data.earned").value(0));
+	}
+
 	/** `reason` 필터. 없는 종류를 고르면 빈 목록이다 — 기능이 아직 없어서다. */
 	@Test
 	void filtersByReason() throws Exception {

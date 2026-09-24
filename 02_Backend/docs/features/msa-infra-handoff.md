@@ -30,7 +30,7 @@ docker build -f Dockerfile.service --build-arg SERVICE_NAME=identity-service --b
 
 ## 2. DB 와 migration
 
-- **migration 정본은 아직 app 이다.** app(Flyway)이 V1~V46 을 적용하며 `identity`·`artwork`·`evaluation`·`studio` schema 와 표를 만든다.
+- **migration 정본은 아직 app 이다.** app(Flyway)이 V1~V51 을 적용하며 `identity`·`artwork`·`evaluation`·`studio` schema 와 표를 만든다.
   서비스(identity·artwork·evaluation·studio)는 Flyway 를 싣지 않고 `ddl-auto: validate` 로 검사만 한다. **배포 순서는 app 먼저**다.
   blockchain-service 만 자기 DB 에 자기 Flyway 를 돌린다.
 - **전용 계정이 필수다(결정 #31).** app 의 Flyway 계정(schema 소유자)으로 아래 스크립트를 실행하고, 서비스에 `<서비스>_DB_USERNAME`·

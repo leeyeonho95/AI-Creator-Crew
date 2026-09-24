@@ -1,4 +1,6 @@
 \set ON_ERROR_STOP on
+-- 다른 schema 에서 표를 옮겨 오는 migration 뒤에는 이 스크립트를 다시 실행한다(V51 은 계정이 있을 때 옮긴 표에 권한을 준다).
+-- 기본 권한(DEFAULT PRIVILEGES)은 새로 만든 표에만 붙고 SET SCHEMA 로 들어온 표에는 붙지 않는다. 여러 번 실행해도 같다.
 -- evaluation-service 전용 DB 계정(MSA 4단계, 상위 설계 §7).
 --
 -- app V42 가 투표·Rating·게임 표를, V43 이 후보·회원 읽기 모델을 evaluation schema 에 둔 뒤, 그 schema 의 소유자(app 의

@@ -114,6 +114,8 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			     WHERE session.user_id = :userId
 			       AND session.reward_claim_id IS NOT NULL
 			       AND session.completed_pairs > 0
+			       -- 제재 보류·지갑 없음·비활성·실패 청구는 받은 토큰이 아니다(결정 #33). 보내는 중(PENDING)은 보인다
+			       AND session.reward_status IN ('PENDING', 'DELIVERED')
 
 			    UNION ALL
 
@@ -130,6 +132,7 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			     WHERE game.user_id = :userId
 			       AND game.reward_claim_id IS NOT NULL
 			       AND game.earned_tokens > 0
+			       AND game.reward_status IN ('PENDING', 'DELIVERED')
 
 
 			    UNION ALL

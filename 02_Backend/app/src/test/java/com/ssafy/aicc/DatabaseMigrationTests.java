@@ -107,6 +107,39 @@ class DatabaseMigrationTests {
 		assertThat(foreignKeys).isZero();
 	}
 
+	/**
+	 * V51: 다른 schema 에서 옮겨 온 표에는 계정 스크립트의 권한이 붙지 않는다(SET SCHEMA 는 DEFAULT PRIVILEGES 를 받지 않는다). 계정이
+	 * 있으면 V51 이 붙인다 — 계정을 먼저 만든 환경에 V48~V50 을 적용한 경우를 재현한다.
+	 */
+	@Test
+	void grantsMovedTablesToExistingServiceAccounts() throws Exception {
+		jdbcClient.sql("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_artwork') THEN"
+				+ " CREATE ROLE aicc_artwork NOLOGIN; END IF; END $$").update();
+		jdbcClient.sql("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_identity') THEN"
+				+ " CREATE ROLE aicc_identity NOLOGIN; END IF; END $$").update();
+		try {
+			String v51 = new String(getClass().getResourceAsStream(
+					"/db/migration/V51__grant_moved_tables_to_service_accounts.sql").readAllBytes(),
+					java.nio.charset.StandardCharsets.UTF_8);
+			jdbcClient.sql(v51.substring(v51.indexOf("DO $$"))).update();
+
+			assertThat(privilege("aicc_artwork", "artwork.artwork_review_decisions", "INSERT")).isTrue();
+			assertThat(privilege("aicc_artwork", "artwork.prompt_unlocks", "SELECT")).isTrue();
+			assertThat(privilege("aicc_identity", "identity.user_sanctions", "UPDATE")).isTrue();
+			assertThat(privilege("aicc_identity", "identity.user_sanctions", "DELETE")).isFalse();
+		} finally {
+			jdbcClient.sql("DROP OWNED BY aicc_artwork, aicc_identity").update();
+			jdbcClient.sql("DROP ROLE aicc_artwork").update();
+			jdbcClient.sql("DROP ROLE aicc_identity").update();
+		}
+	}
+
+	private boolean privilege(String role, String table, String privilege) {
+		return Boolean.TRUE.equals(jdbcClient.sql("SELECT has_table_privilege(:role, :table, :privilege)")
+				.param("role", role).param("table", table).param("privilege", privilege)
+				.query(Boolean.class).single());
+	}
+
 	@Test
 	void createsUserWithDatabaseDefaults() {
 		Long userId = createUser("aicc-user");
