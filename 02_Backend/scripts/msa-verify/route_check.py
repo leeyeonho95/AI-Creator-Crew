@@ -1,8 +1,9 @@
 """gateway 경유 응답과 소유 서비스 직접 응답을 경로마다 비교한다 (MSA 0단계 이슈 5번 검증).
 
-artwork-service 몫 경로(3b)는 옛 app 직접 응답과도 비교한다 — 옮긴 뒤에도 같은 상태 코드를 내는지.
+--legacy 를 주면 artwork·evaluation·studio 몫 경로를 옛 app 직접 응답과도 비교한다 — 옮긴 뒤에도 같은 상태 코드를 내는지.
+공용 계정으로 띄운 app 에서만 뜻이 있다. 전용 계정(aicc_app)으로 띄운 MSA 스택의 app 은 그 표를 볼 수 없어 500 이 나므로 빼고 돌린다.
 
-사용: python route_check.py <local-auth.env 가 있는 폴더>. 절차는 docs/features/msa-work-log.md "환경 메모".
+사용: python route_check.py <local-auth.env 가 있는 폴더> [--legacy]. 절차는 docs/features/msa-work-log.md "환경 메모".
 """
 import http.cookiejar
 import json
@@ -19,6 +20,7 @@ EVALUATION = "http://localhost:8083"
 STUDIO = "http://localhost:8085"
 MENTORING = "http://localhost:8086"
 here = sys.argv[1]  # local-auth.env(LOCAL_AUTH_KEY=...) 가 있는 저장소 밖 폴더
+compare_legacy = "--legacy" in sys.argv[2:]
 local_key = open(f"{here}/local-auth.env").read().strip().split("=", 1)[1]
 
 jar = http.cookiejar.CookieJar()
@@ -46,8 +48,6 @@ def call(base, method, path, body=None, auth=True):
 
 
 def owner(method, path):
-    if path.startswith("/api/auth/local/"):
-        return "app", APP
     if path == "/api/auth" or path.startswith("/api/auth/"):
         return "identity", IDENTITY
     if path == "/api/users/me":
@@ -102,7 +102,7 @@ for method, path in routes:
     name, base = owner(method, path)
     g = call(GATEWAY, method, concrete)
     d = call(base, method, concrete)
-    legacy = call(APP, method, concrete)[0] if name in ("artwork", "evaluation", "studio") else d[0]
+    legacy = call(APP, method, concrete)[0] if compare_legacy and name in ("artwork", "evaluation", "studio") else d[0]
     rows.append((method, path, name, g[0], d[0], g[1][:90], legacy))
 
 bad = [r for r in rows if r[3] != r[4] or r[3] in (502, 503, 504) or str(r[3]).startswith("ERR")]
@@ -110,9 +110,10 @@ print(f"\n검사 {len(rows)}개, gateway≠직접 또는 502/연결오류 {len(b
 for r in bad:
     print("  ", r)
 moved = [r for r in rows if r[2] in ("artwork", "evaluation", "studio") and r[4] != r[6]]
-print(f"artwork·evaluation 경로 {sum(1 for r in rows if r[2] in ('artwork', 'evaluation'))}개 중 옛 app 과 상태가 다른 것 {len(moved)}개")
-for r in moved:
-    print("   ", r[0], r[1], r[2], r[4], "app", r[6], r[5][:60])
+if compare_legacy:
+    print(f"artwork·evaluation 경로 {sum(1 for r in rows if r[2] in ('artwork', 'evaluation'))}개 중 옛 app 과 상태가 다른 것 {len(moved)}개")
+    for r in moved:
+        print("   ", r[0], r[1], r[2], r[4], "app", r[6], r[5][:60])
 from collections import Counter
 print("gateway 상태 분포:", Counter(r[3] for r in rows))
 gw404 = [r for r in rows if r[3] in (404, 500)]

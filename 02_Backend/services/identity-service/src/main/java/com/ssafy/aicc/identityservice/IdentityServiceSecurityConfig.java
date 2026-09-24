@@ -92,8 +92,7 @@ class IdentityServiceSecurityConfig {
 				.addFilterBefore(accessTokenFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-						// /api/auth/local/** 는 app 의 @Profile("local") 개발 로그인이라 여기 없다
-						.requestMatchers("/api/auth/local/**").denyAll()
+						// /api/auth/local/** 도 여기 포함된다. 개발 로그인 컨트롤러는 @Profile("local") 이라 다른 프로필에서는 404 다
 						.requestMatchers("/api/auth/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
 						.requestMatchers(HttpMethod.PATCH, "/api/users/me").authenticated()

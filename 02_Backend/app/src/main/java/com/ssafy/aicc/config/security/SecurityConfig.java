@@ -38,8 +38,7 @@ import com.ssafy.aicc.identity.web.AuthCookieProperties;
 @EnableConfigurationProperties({
 		CorsProperties.class,
 		CsrfProperties.class,
-		AuthCookieProperties.class,
-		LocalAuthProperties.class
+		AuthCookieProperties.class
 })
 public class SecurityConfig {
 

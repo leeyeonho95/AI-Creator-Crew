@@ -139,6 +139,13 @@ aicc:
       refresh-path: /api/auth
       secure: ${AUTH_COOKIE_SECURE:true}
       same-site: Lax
+    # local 프로필 전용 개발 로그인(POST /api/auth/local/login, LocalAuthController). 다른 프로필에서는 컨트롤러가 없어 404 다.
+    # 키가 비면 local 프로필이어도 로그인이 거절된다. app 의 application-local.yml 과 같은 값이다
+    local-auth:
+      key: ${LOCAL_AUTH_KEY:}
+      provider-user-id: ${LOCAL_AUTH_PROVIDER_USER_ID:local-developer}
+      email: ${LOCAL_AUTH_EMAIL:}
+      nickname: ${LOCAL_AUTH_NICKNAME:로컬 개발자}
 
 server:
   port: ${SERVER_PORT:8081}
