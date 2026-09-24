@@ -263,6 +263,34 @@ class RemoteRewardDispatchTests {
 		// 끝난 청구는 다시 보낼 수 없다
 		mockMvc.perform(post("/api/admin/rewards/game/{claimId}/retry", claimId).with(authentication(admin())).with(csrf()))
 				.andExpect(status().isConflict());
+		// 운영 목록은 상태별로 구별된다 — 전송 성공으로 보인다
+		mockMvc.perform(get("/api/admin/rewards").param("kind", "game").param("status", "DELIVERED")
+						.with(authentication(admin())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[?(@.claimId == " + claimId + ")].status").value("DELIVERED"));
+	}
+
+	/** 제재 보류는 재처리 대상이 아니다(자동으로도 수동으로도 나가지 않는다). Blockchain 을 확인할 수 없으면 503 */
+	@Test
+	void refusesToRetryAWithheldClaimAndReportsAnUnreachableBlockchain() throws Exception {
+		long withheld = finishedSession(4);
+		sessionRewards.withheld(withheld);
+		mockMvc.perform(post("/api/admin/rewards/session/{claimId}/retry", withheld).with(authentication(admin())).with(csrf()))
+				.andExpect(status().isConflict());
+		mockMvc.perform(get("/api/admin/rewards").param("kind", "session").param("status", "WITHHELD_SANCTION")
+						.with(authentication(admin())))
+				.andExpect(jsonPath("$.data.items[?(@.claimId == " + withheld + ")].status").value("WITHHELD_SANCTION"));
+
+		long failed = finishedSession(4);
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'FAILED', reward_dispatched_at = now()"
+				+ " WHERE reward_claim_id = :c").param("c", failed).update();
+		when(blockchain.find("reward:session:" + failed))
+				.thenThrow(new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
+		mockMvc.perform(post("/api/admin/rewards/session/{claimId}/retry", failed).with(authentication(admin())).with(csrf()))
+				.andExpect(status().isServiceUnavailable());
+		assertThat(sessionStatus(failed)).isEqualTo("FAILED:0");
+		mockMvc.perform(post("/api/admin/rewards/session/{claimId}/retry", failed).with(authentication(member())).with(csrf()))
+				.andExpect(status().isForbidden());
 	}
 
 	@Test

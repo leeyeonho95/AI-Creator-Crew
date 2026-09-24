@@ -36,6 +36,9 @@ public class AdminRewardController {
 
 	private static final int MAX_SIZE = 100;
 
+	private static final java.util.Set<String> STATUSES = java.util.Set.of(
+			"PENDING", "DELIVERED", "WITHHELD_SANCTION", "WALLET_NOT_LINKED", "INACTIVE_MEMBER", "FAILED");
+
 	private final RewardRecoveryService recovery;
 
 	public AdminRewardController(RewardRecoveryService recovery) {
@@ -49,10 +52,28 @@ public class AdminRewardController {
 			@RequestParam(name = "page", defaultValue = "1") int page,
 			@RequestParam(name = "size", defaultValue = "20") int size
 	) {
+		return claims(kind, "FAILED", page, size);
+	}
+
+	/**
+	 * 상태별 보상 청구 목록. 제재 보류(WITHHELD_SANCTION)·지갑 없음·비활성·전송 성공(DELIVERED)·보내는 중(PENDING)을 구별해
+	 * 본다(결정 #33).
+	 */
+	@Operation(summary = "상태별 보상 청구 목록")
+	@GetMapping
+	public ApiResponse<FailedPage> claims(
+			@RequestParam(name = "kind") String kind,
+			@RequestParam(name = "status", defaultValue = "FAILED") String status,
+			@RequestParam(name = "page", defaultValue = "1") int page,
+			@RequestParam(name = "size", defaultValue = "20") int size
+	) {
 		if (page < 1 || size < 1 || size > MAX_SIZE) {
 			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "page 는 1 이상, size 는 1~100 입니다.");
 		}
-		return ApiResponse.of(recovery.failed(parse(kind), page, size));
+		if (!STATUSES.contains(status)) {
+			throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "알 수 없는 청구 상태입니다.");
+		}
+		return ApiResponse.of(recovery.claims(parse(kind), status, page, size));
 	}
 
 	@Operation(summary = "실패한 보상 청구를 같은 청구 번호로 다시 보낸다")

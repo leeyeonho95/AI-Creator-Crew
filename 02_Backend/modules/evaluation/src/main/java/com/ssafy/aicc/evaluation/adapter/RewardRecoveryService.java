@@ -37,8 +37,9 @@ public class RewardRecoveryService {
 		this.blockchain = blockchain;
 	}
 
-	public FailedPage failed(Kind kind, int page, int size) {
-		return new FailedPage(ledger.failed(kind, (page - 1) * size, size), ledger.failedCount(kind));
+	/** @param status 청구 결과 상태(V47). 기본은 재처리 대상인 FAILED */
+	public FailedPage claims(Kind kind, String status, int page, int size) {
+		return new FailedPage(ledger.byStatus(kind, status, (page - 1) * size, size), ledger.countByStatus(kind, status));
 	}
 
 	/**

@@ -118,21 +118,28 @@ public class RewardDispatchLedger {
 		return pending(Kind.GAME, afterClaimId, finishedBefore, now, limit);
 	}
 
-	/** 운영 재처리 목록. 최근 것부터 */
-	public List<FailedClaim> failed(Kind kind, int offset, int limit) {
+	/**
+	 * 운영 목록. 상태별로 본다 — FAILED 는 재처리 대상, WITHHELD_SANCTION·WALLET_NOT_LINKED·INACTIVE_MEMBER 는 보내지 않은
+	 * 이유, DELIVERED 는 전송 성공이다. 최근 것부터
+	 */
+	public List<FailedClaim> byStatus(Kind kind, String status, int offset, int limit) {
 		String amount = kind == Kind.SESSION ? "completed_pairs" : "earned_tokens";
 		return jdbc.sql("SELECT reward_claim_id, user_id, " + amount + ", reward_attempts, reward_last_error,"
-						+ " reward_dispatched_at FROM " + kind.table
-						+ " WHERE reward_status = 'FAILED' ORDER BY reward_claim_id DESC LIMIT :limit OFFSET :offset")
+						+ " reward_dispatched_at, reward_status FROM " + kind.table
+						+ " WHERE reward_claim_id IS NOT NULL AND reward_status = :status"
+						+ " ORDER BY reward_claim_id DESC LIMIT :limit OFFSET :offset")
+				.param("status", status)
 				.param("limit", limit)
 				.param("offset", offset)
 				.query((rs, n) -> new FailedClaim(kind, rs.getLong(1), rs.getLong(2), rs.getInt(3), rs.getInt(4),
-						rs.getString(5), rs.getObject(6, OffsetDateTime.class)))
+						rs.getString(5), rs.getObject(6, OffsetDateTime.class), rs.getString(7)))
 				.list();
 	}
 
-	public long failedCount(Kind kind) {
-		return jdbc.sql("SELECT count(*) FROM " + kind.table + " WHERE reward_status = 'FAILED'")
+	public long countByStatus(Kind kind, String status) {
+		return jdbc.sql("SELECT count(*) FROM " + kind.table
+						+ " WHERE reward_claim_id IS NOT NULL AND reward_status = :status")
+				.param("status", status)
 				.query(Long.class).single();
 	}
 
@@ -172,7 +179,8 @@ public class RewardDispatchLedger {
 	record PendingClaim(long claimId, long userId, int amount) {
 	}
 
+	/** @param status 청구 결과 상태(V47) */
 	public record FailedClaim(Kind kind, long claimId, long userId, int amount, int attempts, String lastError,
-			OffsetDateTime closedAt) {
+			OffsetDateTime closedAt, String status) {
 	}
 }
