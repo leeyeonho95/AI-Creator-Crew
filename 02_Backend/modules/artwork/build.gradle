@@ -18,3 +18,9 @@ dependencies {
 	compileOnly 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.55'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
+
+// 컨트롤러가 @PathVariable·@RequestParam 이름을 생략할 수 있다(app 에 있을 때는 Spring Boot 플러그인이 켜 주던 옵션).
+// 6단계에 관리자 검수 컨트롤러를 옮기며 켠다 — 없으면 이름 없는 인자가 모두 500 이 된다
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs << '-parameters'
+}

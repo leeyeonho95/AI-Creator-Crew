@@ -1,11 +1,11 @@
-package com.ssafy.aicc.admin.service;
+package com.ssafy.aicc.artwork.review;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import com.ssafy.aicc.admin.domain.RejectReason;
+import com.ssafy.aicc.artwork.domain.RejectReason;
 
 /**
  * 검수 대기열 조회(SC-30).

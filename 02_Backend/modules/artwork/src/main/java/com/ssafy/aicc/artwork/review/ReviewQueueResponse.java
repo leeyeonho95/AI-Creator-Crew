@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.dto;
+package com.ssafy.aicc.artwork.review;
 
 import java.util.List;
 

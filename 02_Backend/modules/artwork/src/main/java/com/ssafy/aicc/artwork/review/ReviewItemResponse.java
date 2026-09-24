@@ -1,11 +1,10 @@
-package com.ssafy.aicc.admin.dto;
+package com.ssafy.aicc.artwork.review;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 
-import com.ssafy.aicc.admin.domain.RejectReason;
-import com.ssafy.aicc.admin.service.ReviewQueueQuery;
+import com.ssafy.aicc.artwork.domain.RejectReason;
 
 /**
  * 검수 한 건. 프론트 {@code ReviewItemSchema} 와 1:1 이다(SC-30).

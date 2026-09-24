@@ -1,16 +1,13 @@
-package com.ssafy.aicc.admin.service;
+package com.ssafy.aicc.artwork.review;
 
 import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.admin.domain.ArtworkReviewDecision;
-import com.ssafy.aicc.admin.domain.RejectReason;
-import com.ssafy.aicc.admin.dto.ReviewDecisionRequest;
-import com.ssafy.aicc.admin.dto.ReviewItemResponse;
-import com.ssafy.aicc.admin.dto.ReviewQueueResponse;
-import com.ssafy.aicc.admin.repository.ArtworkReviewDecisionRepository;
+import com.ssafy.aicc.artwork.domain.ArtworkReviewDecision;
+import com.ssafy.aicc.artwork.domain.RejectReason;
+import com.ssafy.aicc.artwork.repository.ArtworkReviewDecisionRepository;
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.artwork.service.ArtworkReviewDecisionService;
 import com.ssafy.aicc.common.error.BusinessException;

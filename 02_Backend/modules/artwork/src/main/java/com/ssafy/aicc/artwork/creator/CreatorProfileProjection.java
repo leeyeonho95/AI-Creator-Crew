@@ -59,10 +59,11 @@ public class CreatorProfileProjection implements LocalIdentityEventSink {
 			return false;
 		}
 		return jdbc.sql("""
-				INSERT INTO creator_profiles (user_id, nickname, profile_image, status, is_mentor, version, updated_at)
-				VALUES (:userId, :nickname, :profileImage, :status, :isMentor, :version, CURRENT_TIMESTAMP)
+				INSERT INTO creator_profiles (user_id, nickname, handle, profile_image, status, is_mentor, version, updated_at)
+				VALUES (:userId, :nickname, :handle, :profileImage, :status, :isMentor, :version, CURRENT_TIMESTAMP)
 				ON CONFLICT (user_id) DO UPDATE SET
 				    nickname = EXCLUDED.nickname,
+				    handle = EXCLUDED.handle,
 				    profile_image = EXCLUDED.profile_image,
 				    status = EXCLUDED.status,
 				    is_mentor = EXCLUDED.is_mentor,
@@ -72,6 +73,7 @@ public class CreatorProfileProjection implements LocalIdentityEventSink {
 				""")
 				.param("userId", Long.parseLong(snapshot.userId()))
 				.param("nickname", snapshot.nickname())
+				.param("handle", snapshot.handle())
 				.param("profileImage", snapshot.profileImageKey())
 				.param("status", snapshot.status())
 				.param("isMentor", snapshot.isMentor())
@@ -94,11 +96,12 @@ public class CreatorProfileProjection implements LocalIdentityEventSink {
 				&& snapshot.version() >= 0
 				&& snapshot.nickname() != null && !snapshot.nickname().isBlank() && snapshot.nickname().length() <= 50
 				&& (snapshot.profileImageKey() == null || snapshot.profileImageKey().length() <= 1024)
+				&& (snapshot.handle() == null || snapshot.handle().length() <= 20)
 				&& snapshot.status() != null && STATUSES.contains(snapshot.status());
 	}
 
-	/** Identity {@code ProfileSnapshot} JSON 중 Artwork 가 쓰는 필드. 나머지(handle·지갑 등)는 무시한다 */
-	public record Snapshot(String userId, String nickname, String profileImageKey, String status, boolean isMentor,
-			long version) {
+	/** Identity {@code ProfileSnapshot} JSON 중 Artwork 가 쓰는 필드. 나머지(지갑 등)는 무시한다. handle 은 관리자 검수 목록이 쓴다(V48) */
+	public record Snapshot(String userId, String nickname, String handle, String profileImageKey, String status,
+			boolean isMentor, long version) {
 	}
 }

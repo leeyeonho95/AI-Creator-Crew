@@ -8,11 +8,12 @@
 -- 버전이 더 높은 쪽만 덮으므로 여러 번 돌려도 같다. app 의 Flyway 계정으로 실행한다.
 --   psql 'service=aicc_app_owner' -f creator-profiles-resync.sql
 BEGIN;
-INSERT INTO artwork.creator_profiles (user_id, nickname, profile_image, status, is_mentor, version, updated_at)
-SELECT u.user_id, u.nickname, u.profile_image, u.status, u.is_mentor, u.version, CURRENT_TIMESTAMP
+INSERT INTO artwork.creator_profiles (user_id, nickname, handle, profile_image, status, is_mentor, version, updated_at)
+SELECT u.user_id, u.nickname, u.handle, u.profile_image, u.status, u.is_mentor, u.version, CURRENT_TIMESTAMP
   FROM public.user_profiles u
 ON CONFLICT (user_id) DO UPDATE SET
     nickname = EXCLUDED.nickname,
+    handle = EXCLUDED.handle,
     profile_image = EXCLUDED.profile_image,
     status = EXCLUDED.status,
     is_mentor = EXCLUDED.is_mentor,

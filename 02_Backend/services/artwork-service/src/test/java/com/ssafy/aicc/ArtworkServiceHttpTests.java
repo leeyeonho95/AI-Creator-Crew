@@ -158,6 +158,15 @@ class ArtworkServiceHttpTests {
 				.andExpect(status().isForbidden());
 	}
 
+	/** 관리자 작품 검수는 Artwork 가 답한다(결정 #34). 창작자 handle 은 Artwork 의 창작자 읽기 모델에서 온다 */
+	@Test
+	void servesTheAdminReviewQueue() throws Exception {
+		mockMvc.perform(get("/api/admin/works").param("tab", "done").cookie(accessCookie(creatorId, "ACTIVE", SECRET, "ADMIN")))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/admin/works").cookie(accessCookie(creatorId, "ACTIVE", SECRET)))
+				.andExpect(status().isForbidden());
+	}
+
 	/** Identity 이벤트로 창작자 읽기 모델이 바뀐다. 키가 없으면 거절, 옛 버전은 덮지 않는다 */
 	@Test
 	void keepsTheCreatorReadModelFromIdentityEvents() throws Exception {
@@ -201,6 +210,10 @@ class ArtworkServiceHttpTests {
 	}
 
 	private static Cookie accessCookie(long userId, String userStatus, String secretBase64) {
+		return accessCookie(userId, userStatus, secretBase64, "USER");
+	}
+
+	private static Cookie accessCookie(long userId, String userStatus, String secretBase64, String role) {
 		NimbusJwtEncoder encoder = NimbusJwtEncoder.withSecretKey(
 				new SecretKeySpec(Base64.getDecoder().decode(secretBase64), "HmacSHA256"))
 				.algorithm(MacAlgorithm.HS256).build();
@@ -212,7 +225,7 @@ class ArtworkServiceHttpTests {
 				.issuedAt(now)
 				.expiresAt(now.plusSeconds(600))
 				.claim("token_type", "access")
-				.claim("role", "USER")
+				.claim("role", role)
 				.claim("status", userStatus)
 				.build();
 		String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))

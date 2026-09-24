@@ -1,6 +1,6 @@
-package com.ssafy.aicc.admin.dto;
+package com.ssafy.aicc.artwork.review;
 
-import com.ssafy.aicc.admin.domain.RejectReason;
+import com.ssafy.aicc.artwork.domain.RejectReason;
 
 import jakarta.validation.constraints.Size;
 

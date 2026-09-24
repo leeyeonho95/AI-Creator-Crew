@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.domain;
+package com.ssafy.aicc.artwork.domain;
 
 /**
  * 반려 사유. 프론트 {@code RejectReasonSchema} 와 같은 목록이고 순서까지 같다.

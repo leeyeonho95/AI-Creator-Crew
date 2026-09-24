@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.controller;
+package com.ssafy.aicc.artwork.review;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -9,10 +9,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ssafy.aicc.admin.dto.ReviewDecisionRequest;
-import com.ssafy.aicc.admin.dto.ReviewItemResponse;
-import com.ssafy.aicc.admin.dto.ReviewQueueResponse;
-import com.ssafy.aicc.admin.service.AdminArtworkReviewService;
 import com.ssafy.aicc.common.api.ApiResponse;
 import com.ssafy.aicc.common.security.AuthenticatedPrincipal;
 

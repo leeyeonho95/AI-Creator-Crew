@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.admin.dto.AdminDashboardResponse;
 import com.ssafy.aicc.admin.dto.AdminStyleStatResponse;
+import com.ssafy.aicc.artwork.review.ReviewQueueQuery;
 import com.ssafy.aicc.evaluation.application.MonthlyRankingService;
 
 /**

@@ -89,6 +89,8 @@ class ArtworkServiceSecurityConfig {
 								"/internal/v1/artworks/generated", "/internal/v1/identity-events").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/ai/**").hasRole("ADMIN")
+						// 관리자 작품 검수(결정 #34)
+						.requestMatchers("/api/admin/works", "/api/admin/works/**").hasRole("ADMIN")
 						.requestMatchers("/api/users/me/works", "/api/users/me/works/*",
 								"/api/users/me/works/*/hidden").authenticated()
 						.requestMatchers(HttpMethod.GET,

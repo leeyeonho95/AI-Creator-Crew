@@ -6,8 +6,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.admin.domain.ArtworkReviewDecision;
-import com.ssafy.aicc.admin.repository.ArtworkReviewDecisionRepository;
+import com.ssafy.aicc.artwork.review.ArtworkReviewRecords;
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts;
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts.Facts;
 import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
@@ -23,12 +22,12 @@ import com.ssafy.aicc.identity.application.CurrentUserResult;
 public class WorkRegistrationRequestTransaction {
 	private final ArtworkRegistrationFacts artworks;
 	private final CurrentUserQueryService users;
-	private final ArtworkReviewDecisionRepository reviewDecisions;
+	private final ArtworkReviewRecords reviewDecisions;
 
 	public WorkRegistrationRequestTransaction(
 			ArtworkRegistrationFacts artworks,
 			CurrentUserQueryService users,
-			ArtworkReviewDecisionRepository reviewDecisions
+			ArtworkReviewRecords reviewDecisions
 	) {
 		this.artworks = artworks;
 		this.users = users;
@@ -106,9 +105,7 @@ public class WorkRegistrationRequestTransaction {
 		if (artwork.moderationAllowedByModel()) {
 			return true;
 		}
-		return reviewDecisions.findById(artwork.artworkId())
-				.filter(ArtworkReviewDecision::isApproved)
-				.isPresent();
+		return reviewDecisions.approvedByAdmin(artwork.artworkId());
 	}
 
 	private record RegistrationCandidate(int styleId, String walletAddress) {

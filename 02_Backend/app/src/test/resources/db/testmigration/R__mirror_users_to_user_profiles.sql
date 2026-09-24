@@ -23,10 +23,12 @@ BEGIN
         wallet_address = EXCLUDED.wallet_address,
         version = GREATEST(evaluation.member_profiles.version, EXCLUDED.version),
         updated_at = CURRENT_TIMESTAMP;
-    INSERT INTO artwork.creator_profiles (user_id, nickname, profile_image, status, is_mentor, version, updated_at)
-    VALUES (NEW.id, NEW.nickname, NEW.profile_image, NEW.status, NEW.is_mentor, NEW.profile_version, CURRENT_TIMESTAMP)
+    INSERT INTO artwork.creator_profiles (user_id, nickname, handle, profile_image, status, is_mentor, version, updated_at)
+    VALUES (NEW.id, NEW.nickname, NEW.handle, NEW.profile_image, NEW.status, NEW.is_mentor, NEW.profile_version,
+            CURRENT_TIMESTAMP)
     ON CONFLICT (user_id) DO UPDATE SET
         nickname = EXCLUDED.nickname,
+        handle = EXCLUDED.handle,
         profile_image = EXCLUDED.profile_image,
         status = EXCLUDED.status,
         is_mentor = EXCLUDED.is_mentor,

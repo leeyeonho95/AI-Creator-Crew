@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.adapter;
+package com.ssafy.aicc.artwork.review;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -8,8 +8,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.admin.domain.RejectReason;
-import com.ssafy.aicc.admin.service.ReviewQueueQuery;
+import com.ssafy.aicc.artwork.domain.RejectReason;
 
 @Component
 class JdbcReviewQueueQuery implements ReviewQueueQuery {
@@ -61,7 +60,7 @@ class JdbcReviewQueueQuery implements ReviewQueueQuery {
 	 */
 	private static final String FROM = """
 			FROM artworks artwork
-			JOIN user_profiles creator ON creator.user_id = artwork.creator_id
+			JOIN creator_profiles creator ON creator.user_id = artwork.creator_id
 			LEFT JOIN artwork_tags primary_style
 			       ON primary_style.artwork_id = artwork.id
 			      AND primary_style.primary_style = true

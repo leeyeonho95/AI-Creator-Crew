@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.domain;
+package com.ssafy.aicc.artwork.domain;
 
 import java.time.OffsetDateTime;
 
@@ -18,7 +18,7 @@ import jakarta.persistence.Table;
  * 쌓으면 화면이 어느 것을 최종으로 볼지 매번 정해야 한다. 그래서 {@code artwork_id} 가 PK 다.
  */
 @Entity
-@Table(name = "artwork_review_decisions")
+@Table(name = "artwork_review_decisions", schema = "artwork")
 public class ArtworkReviewDecision {
 
 	@Id
