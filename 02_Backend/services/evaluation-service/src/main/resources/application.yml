@@ -91,6 +91,11 @@ aicc:
       grace: ${REWARD_DISPATCH_GRACE:2m}
       reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}
+    # local 프로필의 보상 청구 번호 범위(RewardClaimIdConfiguration). app 과 같은 값이어야 두 곳에서 만든 번호가 겹치지 않는다.
+    # local 이 아니면 쓰지 않는다 — 없으면 local 프로필로 띄운 서비스가 기동하지 않는다
+    test:
+      claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
+      claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
   sanction:
     # 제재 정책은 Identity 소유다(결정 #35). 이 서비스는 user_sanctions 를 읽지 않고 Identity 내부 API 로 묻는다
     remote:
