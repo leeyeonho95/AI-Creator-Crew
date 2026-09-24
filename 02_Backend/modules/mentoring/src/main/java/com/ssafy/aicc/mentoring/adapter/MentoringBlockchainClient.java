@@ -36,6 +36,8 @@ public class MentoringBlockchainClient {
 			new ParameterizedTypeReference<>() {};
 	private static final ParameterizedTypeReference<ApiResponse<MentoringDeclineSnapshot>> MENTORING_DECLINE_TYPE =
 			new ParameterizedTypeReference<>() {};
+	private static final ParameterizedTypeReference<ApiResponse<ReprocessSnapshot>> REPROCESS_TYPE =
+			new ParameterizedTypeReference<>() {};
 
 	private final RestClient client;
 
@@ -72,6 +74,34 @@ public class MentoringBlockchainClient {
 
 	public RequestSnapshot refundMentoring(long threadId, long escrowRequestId) {
 		return post("/internal/v1/mentorings/refunds", new MentoringRefundRequest(threadId, escrowRequestId));
+	}
+
+	/**
+	 * 운영 재처리(6단계 정책 9). Blockchain Service 가 체인의 에스크로 상태를 먼저 대조하고 미지급일 때만 같은 요청을 다시 연다.
+	 *
+	 * @param release true 면 답변 지급, false 면 기한 반환
+	 * @throws BusinessException 체인·Blockchain Service 를 확인할 수 없으면 503 — 아무것도 바뀌지 않았다
+	 */
+	public ReprocessSnapshot reprocess(boolean release, long escrowRequestId, String operator) {
+		try {
+			ApiResponse<ReprocessSnapshot> response = client.post()
+					.uri("/internal/v1/mentorings/{kind}/{id}/reprocess", release ? "releases" : "refunds", escrowRequestId)
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.body(new ReprocessRequest(operator))
+					.retrieve()
+					.body(REPROCESS_TYPE);
+			if (response == null || response.data() == null || response.data().outcome() == null) {
+				throw unavailable();
+			}
+			return response.data();
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 400) {
+				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
+			}
+			throw unavailable();
+		} catch (RestClientException exception) {
+			throw unavailable();
+		}
 	}
 
 	/** 요청 하나의 현재 상태. 없으면 비어 있다 */
@@ -228,5 +258,16 @@ public class MentoringBlockchainClient {
 	}
 
 	private record MentoringDeclineSnapshot(String status) {
+	}
+
+	private record ReprocessRequest(String operator) {
+	}
+
+	/**
+	 * @param outcome       REOPENED·INVESTIGATE·NOT_FAILED·NOT_FOUND
+	 * @param requestStatus 다시 열기 전의 Blockchain 요청 상태
+	 * @param chainStatus   체인의 에스크로 상태(NONE·REQUESTED·RELEASED·DECLINED·REFUNDED). 읽지 않았으면 null
+	 */
+	public record ReprocessSnapshot(String requestId, String outcome, String requestStatus, String chainStatus) {
 	}
 }

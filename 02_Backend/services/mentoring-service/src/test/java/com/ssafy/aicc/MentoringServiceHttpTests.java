@@ -77,6 +77,9 @@ class MentoringServiceHttpTests {
 	/** Identity 가 답할 계정 상태. 없으면 ACTIVE */
 	static final Map<Long, String> STATUS = new ConcurrentHashMap<>();
 	static final AtomicInteger RELEASES = new AtomicInteger();
+	/** Blockchain Service 재처리가 돌려줄 결과. null 이면 503(체인을 읽지 못함) */
+	static final java.util.concurrent.atomic.AtomicReference<String> REPROCESS =
+			new java.util.concurrent.atomic.AtomicReference<>("REOPENED");
 	static final HttpServer INTERNAL = fakeInternalApis();
 
 	static {
@@ -116,6 +119,18 @@ class MentoringServiceHttpTests {
 					"{\"data\":{\"status\":\"CONFIRMED\",\"requestId\":\"4242\",\"styleId\":7,\"price\":30,"
 							+ "\"deadline\":\"0\"}}"));
 			server.createContext("/internal/v1/mentorings/releases", exchange -> {
+				if (exchange.getRequestURI().getPath().endsWith("/reprocess")) {
+					String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+					String outcome = REPROCESS.get();
+					if (outcome == null || !body.contains("\"operator\":\"admin:")) {
+						respond(exchange, 503, "{\"code\":\"EXTERNAL_SERVICE_UNAVAILABLE\"}");
+						return;
+					}
+					respond(exchange, 200, "{\"data\":{\"requestId\":\"mentoring:release:77\",\"outcome\":\"" + outcome
+							+ "\",\"requestStatus\":\"REJECTED\",\"chainStatus\":\""
+							+ ("REOPENED".equals(outcome) ? "REQUESTED" : "RELEASED") + "\"}}");
+					return;
+				}
 				RELEASES.incrementAndGet();
 				respond(exchange, 200, "{\"data\":{\"requestId\":\"mentoring:release:1\",\"type\":\"MENTORING_RELEASE\","
 						+ "\"status\":\"REQUESTED\",\"created\":true,\"confirmationCount\":0}}");
@@ -233,6 +248,74 @@ class MentoringServiceHttpTests {
 		mockMvc.perform(get("/api/mentors")).andExpect(status().isUnauthorized());
 	}
 
+	/**
+	 * 체인에서 실패로 끝난 지급의 운영 재처리(6단계 정책 9). ADMIN 만 부른다. Blockchain Service 가 체인 미지급을 확인해 다시 열면
+	 * (REOPENED) 실패 표시를 지워 재확인 worker 가 새 시도의 결과를 받게 하고, 체인이 미지급이 아니면(INVESTIGATE) 아무것도 바꾸지
+	 * 않는다. 체인을 읽지 못하면 503 이고 표시는 그대로다. 결과와 상관없이 누른 사람·사유를 감사 기록에 남긴다.
+	 */
+	@Test
+	void reprocessesChainFailuresOnlyAfterTheChainCheck() throws Exception {
+		long threadId = jdbc.sql("""
+						INSERT INTO mentoring.mentoring_threads (asker_id, mentor_id, style_tag_id, question, price, status,
+						                                          expires_at, answered_at, answer_text, escrow_request_id,
+						                                          escrow_tx_hash, chain_failure_status, chain_failed_at)
+						VALUES (910201, 910202, 7, '재처리', 30, 'ANSWERED', now() + interval '1 day', now(), '답',
+						        77, :tx, 'REJECTED', now())
+						RETURNING id
+						""").param("tx", "0x" + "d4".repeat(32)).query(Long.class).single();
+		Cookie admin = accessCookie(910_200L, "ADMIN");
+		String reprocess = "/api/admin/mentorings/" + threadId + "/chain-failures/reprocess";
+
+		mockMvc.perform(get("/api/admin/mentorings/chain-failures").cookie(accessCookie(910_203L)))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/admin/mentorings/chain-failures").cookie(admin))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[?(@.threadId == '" + threadId + "')].kind").value("RELEASE"));
+		mockMvc.perform(post(reprocess).cookie(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"\"}"))
+				.andExpect(status().isBadRequest());
+
+		// 체인을 읽지 못하면 503. 표시는 그대로다
+		REPROCESS.set(null);
+		mockMvc.perform(post(reprocess).cookie(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"컨트랙트 가스 부족 해결\"}"))
+				.andExpect(status().isServiceUnavailable());
+		assertThat(failureOf(threadId)).isEqualTo("REJECTED");
+
+		// 체인이 이미 지급됐다고 하면 바꾸지 않는다 — 조사 대상
+		REPROCESS.set("INVESTIGATE");
+		mockMvc.perform(post(reprocess).cookie(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"컨트랙트 가스 부족 해결\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.outcome").value("INVESTIGATE"))
+				.andExpect(jsonPath("$.data.chainStatus").value("RELEASED"));
+		assertThat(failureOf(threadId)).isEqualTo("REJECTED");
+
+		// 체인 미지급을 확인하고 다시 열었으면 표시를 지운다
+		REPROCESS.set("REOPENED");
+		mockMvc.perform(post(reprocess).cookie(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"컨트랙트 가스 부족 해결\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.outcome").value("REOPENED"));
+		assertThat(failureOf(threadId)).isNull();
+		// 표시가 없는 건은 다시 누를 수 없다
+		mockMvc.perform(post(reprocess).cookie(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"두 번\"}"))
+				.andExpect(status().isConflict());
+
+		assertThat(jdbc.sql("""
+						SELECT string_agg(outcome || ':' || operator_id || ':' || reason, ',' ORDER BY id)
+						  FROM mentoring.chain_reprocess_audits WHERE thread_id = :id
+						""").param("id", threadId).query(String.class).single())
+				.isEqualTo("UNAVAILABLE:910200:컨트랙트 가스 부족 해결,INVESTIGATE:910200:컨트랙트 가스 부족 해결,"
+						+ "REOPENED:910200:컨트랙트 가스 부족 해결");
+	}
+
+	private String failureOf(long threadId) {
+		return jdbc.sql("SELECT chain_failure_status FROM mentoring.mentoring_threads WHERE id = :id")
+				.param("id", threadId).query(String.class).optional().orElse(null);
+	}
+
 	private void identityEvent(long userId, String handle, String wallet) throws Exception {
 		mockMvc.perform(post("/internal/v1/identity-events").header("X-Internal-Api-Key", KEY)
 						.contentType(MediaType.APPLICATION_JSON).content("""
@@ -248,6 +331,10 @@ class MentoringServiceHttpTests {
 	}
 
 	private static Cookie accessCookie(long userId) {
+		return accessCookie(userId, "USER");
+	}
+
+	private static Cookie accessCookie(long userId, String role) {
 		NimbusJwtEncoder encoder = NimbusJwtEncoder.withSecretKey(
 				new SecretKeySpec(Base64.getDecoder().decode(SECRET), "HmacSHA256"))
 				.algorithm(MacAlgorithm.HS256).build();
@@ -259,7 +346,7 @@ class MentoringServiceHttpTests {
 				.issuedAt(now)
 				.expiresAt(now.plusSeconds(600))
 				.claim("token_type", "access")
-				.claim("role", "USER")
+				.claim("role", role)
 				.claim("status", "ACTIVE")
 				.build();
 		String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))

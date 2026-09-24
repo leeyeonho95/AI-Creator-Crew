@@ -205,6 +205,19 @@ public class MentoringThread {
 		this.chainFailedAt = now;
 	}
 
+	/**
+	 * 운영 재처리로 Blockchain Service 가 같은 요청을 다시 열었다(체인 미지급 확인 뒤). 표시를 지워 reconciler 가 다시 확인하게
+	 * 한다 — 이번에는 요청이 REQUESTED 라 새 시도의 결과가 온다.
+	 */
+	public void clearChainFailure() {
+		this.chainFailureStatus = null;
+		this.chainFailedAt = null;
+	}
+
+	public Instant getChainFailedAt() {
+		return chainFailedAt;
+	}
+
 	public String getChainFailureStatus() {
 		return chainFailureStatus;
 	}

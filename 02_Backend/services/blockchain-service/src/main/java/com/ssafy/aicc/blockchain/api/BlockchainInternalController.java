@@ -29,6 +29,7 @@ import com.ssafy.aicc.blockchain.application.SessionRewardResult;
 import com.ssafy.aicc.blockchain.application.SessionRewardService;
 import com.ssafy.aicc.blockchain.application.SessionRewardSubmissionService;
 import com.ssafy.aicc.blockchain.application.SpentEventDecoder;
+import com.ssafy.aicc.blockchain.application.MentoringChainReprocessService;
 import com.ssafy.aicc.blockchain.application.MentoringRequestedEventDecoder;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseCommand;
 import com.ssafy.aicc.blockchain.application.MentoringReleaseResult;
@@ -74,6 +75,7 @@ class BlockchainInternalController {
 	private final ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions;
 	private final MentoringRefundService mentoringRefunds;
 	private final ObjectProvider<MentoringRefundSubmissionService> mentoringRefundSubmissions;
+	private final MentoringChainReprocessService mentoringReprocess;
 
 	BlockchainInternalController(
 			AccruedRewardService accruedRewards,
@@ -93,7 +95,8 @@ class BlockchainInternalController {
 			MentoringReleaseService mentoringReleases,
 			ObjectProvider<MentoringReleaseSubmissionService> mentoringReleaseSubmissions,
 			MentoringRefundService mentoringRefunds,
-			ObjectProvider<MentoringRefundSubmissionService> mentoringRefundSubmissions
+			ObjectProvider<MentoringRefundSubmissionService> mentoringRefundSubmissions,
+			MentoringChainReprocessService mentoringReprocess
 	) {
 		this.accruedRewards = accruedRewards;
 		this.accruedSubmissions = accruedSubmissions;
@@ -113,6 +116,7 @@ class BlockchainInternalController {
 		this.mentoringReleaseSubmissions = mentoringReleaseSubmissions;
 		this.mentoringRefunds = mentoringRefunds;
 		this.mentoringRefundSubmissions = mentoringRefundSubmissions;
+		this.mentoringReprocess = mentoringReprocess;
 	}
 
 	@PostMapping("/rewards/signup")
@@ -248,6 +252,38 @@ class BlockchainInternalController {
 		} catch (BlockchainIdempotencyConflictException exception) {
 			throw new BusinessException(BlockchainInternalErrorCode.IDEMPOTENCY_CONFLICT);
 		}
+	}
+
+	/**
+	 * 멘토링 지급·반환의 운영 재처리(6단계 정책 9). {@code REJECTED}·{@code VOIDED} 로 끝난 요청을 체인에서 에스크로가 아직
+	 * 잠겨 있는지 먼저 확인하고, 그때만 같은 요청을 다시 연다(새 시도로 제출된다). 체인이 미지급이 아니면 바꾸지 않고
+	 * {@code INVESTIGATE} 를 준다. 체인을 읽지 못하면 503 이고 아무것도 바꾸지 않는다. 운영자는 부른 쪽(mentoring-service)이 감사
+	 * 기록에 남긴다.
+	 */
+	@PostMapping("/mentorings/{kind}/{escrowRequestId}/reprocess")
+	ApiResponse<MentoringChainReprocessService.Result> mentoringReprocess(
+			@PathVariable String kind,
+			@PathVariable long escrowRequestId,
+			@RequestBody(required = false) ReprocessRequest body
+	) {
+		MentoringChainReprocessService.Kind parsed = switch (kind) {
+			case "releases" -> MentoringChainReprocessService.Kind.RELEASE;
+			case "refunds" -> MentoringChainReprocessService.Kind.REFUND;
+			default -> throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "kind must be releases or refunds");
+		};
+		if (escrowRequestId <= 0 || body == null || body.operator() == null || body.operator().isBlank()
+				|| body.operator().length() > 100) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "invalid mentoring reprocess request");
+		}
+		try {
+			return ApiResponse.of(mentoringReprocess.reprocess(parsed, escrowRequestId, body.operator()));
+		} catch (ChainRpcException | IllegalStateException exception) {
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+					"지금은 체인의 에스크로 상태를 확인할 수 없습니다.");
+		}
+	}
+
+	record ReprocessRequest(String operator) {
 	}
 
 	@GetMapping("/work-registrations/{artworkId}")

@@ -24,7 +24,7 @@
 - 원격 모드에서 Studio의 유료 게이트와 프로필·지갑 표시용 잔액은 Blockchain Service의 `balanceOf` 조회를 사용한다. 지갑이 없으면 기존대로 미확인 값을 반환한다. 원격 장애 시 유료 게이트는 `503`, 표시용 잔액은 `null`을 유지한다.
 - Studio 생성은 외부 잔액을 DB 트랜잭션 전에 읽고, 사용자별 DB 잠금 안에서 활성 홀드 합계를 다시 확인해 저장한다. 두 탭의 동시 생성은 기존 잠금으로 직렬화되지만, 조회와 저장 사이 온체인 잔액 변동까지 원자적으로 묶을 수는 없다.
 - Studio 정산은 소각 영수증을 Blockchain Service에서 조회한 뒤, 별도 DB 트랜잭션에서 작업 상태·지갑을 다시 확인하고 정산한다. 영수증이 아직 없으면 `PENDING`, 소각 이벤트가 불일치하면 `400`, RPC 장애는 `503`이다. 같은 해시로 재시도할 수 있으며 해시의 대소문자는 같은 영수증으로 취급한다.
-- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 앱의 로컬 직접 호출은 제거했다. 지급·반환이 `REJECTED`·`VOIDED`로 끝나면 `mentoring_threads.chain_failure_status`·`chain_failed_at`(V32)에 적고 재검사에서 뺀다(`MENTORING_RELEASE_FAILED`·`MENTORING_REFUND_FAILED` 로그). 스레드 상태는 바꾸지 않는다. `UNKNOWN`은 계속 재검사한다. **두 열을 `NULL`로 되돌리면 reconciler 가 같은 요청을 다시 확인하지만, Blockchain Service 의 그 요청이 여전히 `REJECTED`·`VOIDED`면 같은 답이 와서 곧바로 다시 표시된다** — Blockchain Service 에는 끝난 요청을 되살리는 경로가 없다. 실제 복구(예: 컨트랙트 쪽 원인 해결 뒤 Blockchain DB 의 요청 처리)는 운영 절차로 따로 정한다(6단계 운영 정리). 체인 쪽에서 이미 확정됐다면 두 열을 비울 때 `CONFIRMED`와 해시가 와서 지급이 기록된다.
+- 멘토링 요청의 예치 영수증과 멘토링 거절의 반환 영수증은 Blockchain Service에서 검증한다. 원격 모드의 지급과 기한 반환은 앱의 답변·만료 여부 확인 후 멱등 의도를 저장하고, Blockchain Service worker가 listener 제출과 영수증 확정을 맡는다. 앱은 확정된 해시를 받은 후 지급 해시 또는 `EXPIRED`를 기록한다. 두 기능은 각각 별도 플래그로 활성화한다. 앱의 로컬 직접 호출은 제거했다. 지급·반환이 `REJECTED`·`VOIDED`로 끝나면 `mentoring_threads.chain_failure_status`·`chain_failed_at`(V32)에 적고 재검사에서 뺀다(`MENTORING_RELEASE_FAILED`·`MENTORING_REFUND_FAILED` 로그). 스레드 상태는 바꾸지 않는다. `UNKNOWN`은 계속 재검사한다. **두 열을 `NULL`로 되돌리면 reconciler 가 같은 요청을 다시 확인하지만, Blockchain Service 의 그 요청이 여전히 `REJECTED`·`VOIDED`면 같은 답이 와서 곧바로 다시 표시된다** — Blockchain Service 에는 끝난 요청을 되살리는 경로가 없다. 실제 복구는 운영 재처리 API(§13 뒤 「멘토링 지급·반환 운영 재처리」)로 한다 — 체인 대조 뒤 미지급일 때만 같은 요청을 다시 연다(6단계 정책 9). 체인 쪽에서 이미 확정됐다면 두 열을 비울 때 `CONFIRMED`와 해시가 와서 지급이 기록된다.
 - `app`의 Blockchain 모듈 코드 의존성은 제거했다. 기존 DB의 Flyway 이력은 보존하며 운영 데이터 이관과 Infra 배포 설정 전환은 아직 별도 작업이다. 기존 `06_Infra` 모놀리스 Compose는 `BLOCKCHAIN_ENABLED=true`를 넘기므로 그대로 사용하면 `app`이 기동하지 않는다. 이를 Blockchain Service + 원격 app 설정으로 바꾸기 전에는 운영에 적용하지 않는다.
 
 ## 1. 목적과 경계
@@ -389,6 +389,20 @@ Content-Type: application/json
 - 앱과 Blockchain Service 양쪽에 `MENTORING_REFUND_ENABLED=true`를 명시해야 한다. 기본값은 `false`다. Blockchain Service worker가 `REQUESTED`를 listener의 `refund`로 제출하며, 불명확한 응답은 `UNKNOWN`으로 멈추고 자동 재제출하지 않는다.
 - 기존 영수증 polling이 MentoringEscrow 주소와 해당 예치 번호의 `Refunded` 이벤트를 확인한 뒤 `CONFIRMED`로 기록한다. 앱은 이 결과를 재검사하여 거래 해시와 `EXPIRED` 상태를 함께 기록한다. 제출만 됐거나 영수증이 아직 없으면 `PENDING`/`ACCEPTED`로 남는다.
 - 활성화 전에 기존 `mentoring:refund:*`의 `REQUESTED`를 점검한다. 켜면 기존 요청도 제출된다. 이 API는 실제 토큰을 반환하므로 내부 인증이 필요하다.
+
+### 멘토링 지급·반환 운영 재처리 (6단계 정책 9)
+
+```http
+POST /internal/v1/mentorings/{releases|refunds}/{escrowRequestId}/reprocess
+Content-Type: application/json
+
+{"operator": "admin:7"}
+```
+
+- `REJECTED`·`VOIDED` 로 끝난 멘토링 지급·반환 요청을 **자동으로 다시 보내지 않는다.** 운영자가 mentoring-service 관리자 API(`POST /api/admin/mentorings/{threadId}/chain-failures/reprocess`, 사유 필수)로 부를 때만 이 API 가 불린다.
+- Blockchain Service 는 먼저 체인의 `MentoringEscrow.requests(escrowRequestId)` 상태 칸을 읽는다(`eth_call`, selector `0x81d12c58`, 여섯 번째 워드). **`Requested`(아직 잠겨 있음, 미지급)일 때만** 같은 요청을 `REQUESTED` 로 다시 연다(`outcome=REOPENED`). 다음 제출은 같은 요청의 새 시도(attempt)로 나가고 이전 시도 기록은 남는다. 컨트랙트도 `Requested` 가 아니면 되돌리므로 이중 지급은 없다.
+- 체인이 `Released`·`Declined`·`Refunded`·`None` 이면 DB 와 체인이 어긋난 것이다. 아무것도 바꾸지 않고 `outcome=INVESTIGATE` 와 `chainStatus` 를 준다 — 운영자가 조사한다. 끝난 실패가 아니면 `NOT_FAILED`, 요청이 없으면 `NOT_FOUND`(둘 다 바꾸지 않음). 체인을 읽지 못하면 `503` 이고 바꾸지 않는다.
+- 응답: `{requestId, outcome, requestStatus(다시 열기 전), chainStatus}`. 누른 사람·사유·결과는 mentoring-service 가 `mentoring.chain_reprocess_audits`(V54)에 남긴다(503 도 `UNAVAILABLE` 로 남는다). `REOPENED` 면 mentoring-service 가 스레드의 실패 표시(V32)를 지워 재확인 worker 가 새 시도의 결과(`CONFIRMED` 면 지급 해시)를 받는다. 스레드 상태나 요청 상태를 손으로 바꾸는 SQL 은 쓰지 않는다.
 
 ## 14. timeout과 재시도
 

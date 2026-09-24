@@ -151,6 +151,8 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | POST | `/api/admin/styles/{styleId}/active` | ADMIN + CSRF | 화풍 켜고 끄기. 바꾼 한 줄을 조립 응답으로 준다 |
 | 구현 | GET | `/api/admin/rewards?kind=session\|game&status=` | ADMIN | 보상 청구 상태별 목록(기본 FAILED) |
 | 구현 | POST | `/api/admin/rewards/{kind}/{claimId}/retry` | ADMIN + CSRF | 실패 청구를 같은 청구 번호로 다시 보낸다(체인에 이미 있으면 전달로 닫음) |
+| 구현 | GET | `/api/admin/mentorings/chain-failures` | ADMIN | 체인에서 REJECTED·VOIDED 로 끝난 멘토링 지급·반환 목록(`threadId`·`kind` RELEASE\|REFUND·`escrowRequestId`·`chainFailureStatus`·`failedAt`·`lastOutcome`, 최대 200건) |
+| 구현 | POST | `/api/admin/mentorings/{threadId}/chain-failures/reprocess` | ADMIN + CSRF | 본문 `{reason}`(1~500자). 체인 대조 뒤 미지급일 때만 같은 요청을 다시 연다. 응답 `outcome`: REOPENED·INVESTIGATE(체인이 미지급이 아님 — 바꾸지 않음)·NOT_FAILED·NOT_FOUND. 실패 표시가 없으면 409, 체인을 확인할 수 없으면 503. 감사 기록을 남긴다 |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |

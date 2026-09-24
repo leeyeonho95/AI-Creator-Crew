@@ -69,7 +69,7 @@ def owner(method, path):
     if path.startswith("/api/studio/") or path.startswith("/api/coach/") or path == "/api/tokens/balance":
         return "studio", STUDIO
     # 6단계: 멘토 찾기·멘토링은 mentoring-service(정책 2)
-    if any(path == p or path.startswith(p + "/") for p in ("/api/mentors", "/api/mentorings")):
+    if any(path == p or path.startswith(p + "/") for p in ("/api/mentors", "/api/mentorings", "/api/admin/mentorings")):
         return "mentoring", MENTORING
     if path == "/api/admin/works" or path.startswith("/api/admin/works/"):
         return "artwork", ARTWORK

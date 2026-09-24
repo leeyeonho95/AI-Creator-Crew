@@ -30,7 +30,7 @@ import com.ssafy.aicc.common.security.SpaCsrfTokenRequestHandler;
  * Mentoring 서비스의 보안 설정(6단계 정책 2).
  *
  * <p>이 서비스가 맡은 경로만 연다 — 멘토 찾기·멘토 프로필, 멘토링 요청·요청함·대화·수락/거절·답변·평가·공개 동의. 모두 로그인이
- * 필요하다(app 의 {@code /api/**} 규칙과 같다). 받는 내부 API 는 Identity 이벤트 수신, 내 프로필·내 설정·토큰 내역의 Mentoring 조각이다.
+ * 필요하다(app 의 {@code /api/**} 규칙과 같다). 지급·반환 실패 운영 재처리({@code /api/admin/mentorings/**})는 ADMIN 만. 받는 내부 API 는 Identity 이벤트 수신, 내 프로필·내 설정·토큰 내역의 Mentoring 조각이다.
  *
  * <p>CORS 는 설정하지 않는다. Gateway 가 단일 Origin 과 CORS 를 맡는다.
  */
@@ -110,6 +110,8 @@ class MentoringServiceSecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/mentorings", "/api/mentorings/*/respond",
 								"/api/mentorings/*/answer", "/api/mentorings/*/rate", "/api/mentorings/*/archive")
 						.authenticated()
+						// 지급·반환 실패 운영 재처리(6단계 정책 9)
+						.requestMatchers("/api/admin/mentorings", "/api/admin/mentorings/**").hasRole("ADMIN")
 						.anyRequest().denyAll());
 
 		return http.build();
