@@ -186,6 +186,33 @@
 - **계정 스크립트**: `aicc_mentoring` 비밀번호를 일부러 틀어 mentoring-service 가 기동 실패하게 한 뒤 `db-accounts` 재실행 → healthy
 - **스택 검증 중 고친 것**: 6단계 최종 ⑪
 
+## 첫 전환 리허설 (2026-09-24, 로컬 Docker)
+
+운영 전환을 실행한 것이 아니다. `06_Infra` 스크립트를 Jenkins 와 같은 방식(리눅스 컨테이너에서 docker 소켓·같은 경로 배포 폴더)으로 돌렸다.
+전환 전 상태는 `origin/dev` 의 backend 이미지와 `06_Infra` 스크립트로 V27 모놀리스를 띄우고, 공용 DB 에 체인 요청 4건(확정·대기·
+제출 중·거절)과 시도 2건을 넣어 만들었다. `.env` 는 가짜 값이고 체인 RPC 는 닿지 않는 주소다.
+
+| 시험 | 결과 |
+|---|---|
+| `STACK_MODE=msa`·첫 전환 전 일반 배포·`--base` | 둘 다 아무것도 바꾸기 전에 멈춤. 롤백 지점 없음, 옛 backend 그대로 |
+| MSA 코드를 `STACK_MODE=monolith` 로 배포 | 파일 동기화 전에 멈춤(compose 파일 해시 같음) |
+| C: freeze → export → prepare → abort | 옛 backend 가 전환 전 compose 정의로 healthy, 공용 DB V27·4건·2건 그대로, Blockchain DB 볼륨 삭제 |
+| A: export 뒤 원본에 1건 추가(쓰기 차단이 샌 경우) | import 대조는 통과(같은 스냅숏), `deploy.sh --cutover` 가 재대조에서 멈춤(상태별 건수·행 해시 차이 표시), 공용 DB V27, 롤백 지점 없음 |
+| A: reset-target → export → import → `--cutover` | 5건 대조 통과, V27 → V54, 서비스 7개·gateway 기동 |
+| A: mentoring 중단 → health-check 실패 → `--rollback` | health-check 실패, `--rollback` 이 이미지 롤백을 거부하고 복구 방법 안내, 롤백 지점 유지 |
+| A: 옛 이미지를 옮겨진 schema 에 기동 | 종료 코드 1, `Schema validation: missing table [ai_analysis_job_tags]` — 자동 이미지 롤백이 안 되는 근거 |
+| A: `restore`(`--yes` 없으면 거부) → `restore --yes` | 공용 DB 를 freeze 백업으로 다시 만듦(V27, 요청 4건 — export 뒤 추가한 1건은 백업 뒤라 사라짐), identity schema 없음, 옛 backend healthy, gateway·서비스·Blockchain DB·롤백 지점 정리 |
+| B: freeze → export → prepare → import → `--cutover` → health-check → `--commit` | 모두 통과, `.msa-active` 생성, 작업 폴더 `cutover.done-*` |
+| B: 확정 뒤 일반 배포(new2) → `--rollback` | Jenkins 경로 통과(첫 전환 가드 해제), `schema_before=54` 기록, 이미지 롤백으로 new1 복귀 |
+| health-check 가 멈춘 blockchain-service 를 잡는지 | 처음엔 "아직 배포되지 않음"으로 건너뜀(`compose ps -q` 가 실행 중만 봄) → `-a` 로 고친 뒤 실패로 잡음 |
+
+- 리허설 중 고친 것 두 가지:
+  - 첫 전환 가드가 배포 준비보다 뒤에 있었다. 그러면 `.env` 만 바뀐 Jenkins 실행이 떠 있는 모놀리스를 MSA 설정으로 다시 만든다 → 가드를 앞으로 옮겼다.
+  - 되돌릴 때 옛 모놀리스가 새 compose 정의로 떴다 → freeze 가 전환 전 정의를 보관하고 abort·restore 가 되돌린다.
+- blockchain-service 가 이관한 진행 중 요청(`req-work-7`)의 영수증 확인에서 `BlockchainIdempotencyConflictException` 을 냈다.
+  리허설 데이터의 payload 가 가짜(JSON·임의 해시)라서다. payload 형식 클래스 4개는 `origin/dev` 와 이 브랜치가 같다.
+  실제 체인 RPC 로 진행 중 요청을 이어받는지는 운영에서 확인한다.
+
 ## 검증 스크립트
 - `scripts/msa-verify/route_check.py <폴더>` — gateway 로 로컬 로그인한 뒤 app `/v3/api-docs` 의 `/api/**` 전부를 gateway 와 소유 서비스(nginx 규칙대로 identity-service 또는 app)에 보내 상태 코드를 비교한다. 마지막에 로그아웃·CSRF 없는 쓰기를 확인한다. 소유 서비스가 identity 인 경로는 identity-service 직접 응답과만 비교하므로, **기존 app 과 같은지는 따로 봐야 한다**(위 OAuth 차이가 이렇게 가려졌다)
 - `scripts/msa-verify/wallet_link.py <폴더> <지갑>` — gateway 로 로컬 로그인 후 지갑을 연결한다. blockchain-service 컨테이너를 멈추고 부르면 outbox 재시도를 볼 수 있다

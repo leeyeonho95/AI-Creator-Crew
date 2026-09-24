@@ -120,7 +120,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/users/me/settings` | USER | 내 정보(공개 범위·알림·멘토·프롬프트 기본값) |
 | 구현 | PATCH | `/api/users/me/settings` | USER + CSRF | 보낸 칸만 수정 |
 | 구현 | GET | `/api/users/me/wallet` | USER | 토큰 내역. `reason`·`page`·`size`(최대 50). **최근 1000건까지만** 쪽으로 볼 수 있고 `page×size>1000` 이면 400 `INVALID_REQUEST`(§2.11) |
-| 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | 전환기 별칭 |
+| 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | 전환기 별칭. 프론트는 `/api/users/me/*` 로 옮겼다(`ebc7040`). 새 프론트가 dev·prod 에 배포되고 접근 로그에 이 경로가 없으면 지운다(`msa-stage6-remaining.md` §7) |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 지갑 주소 연결 |
 | 로컬 전용 | POST | `/api/auth/local/login` | 개발 key + CSRF | 로컬 개발 로그인 |

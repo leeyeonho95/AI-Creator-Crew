@@ -152,11 +152,12 @@ Identity 가 멈추면 로그인이 필요한 모든 경로가 503 이 된다. �
   `MyProfileAliasController` 파일 하나를 지우면 된다.
 
 - CORS 는 서비스가 하지 않는다(Gateway 가 맡는다고 설계했다). 운영 nginx 에 단일 Origin CORS 를 둔다.
-- **되돌리기:** 배포 도중 실패는 `06_Infra/scripts/deploy.sh --rollback` 이 직전 태그로 되돌린다(migration 은 앞으로만 간다).
-  **전환 자체를 취소하려면 배포 전 DB 백업을 복원해야 한다.** `STACK_MODE=monolith` 로만 바꿔서는 돌아가지 않는다.
-  MSA 이전 backend(V27 까지 앎, `ddl-auto: validate`)는 schema 로 옮긴 표를 찾지 못해 뜨지 않는다. 이 브랜치의 backend 는
-  blockchain-service 없이 뜨지 않는다(`20e5a7bc`, `BlockchainModeGuard`). 절차는 `06_Infra/README.md` 「MSA 전환」 6번을 따른다.
-  경로 대조는 `scripts/msa-verify/route_check.py`.
+- **되돌리기는 첫 전환과 일반 배포가 다르다**(정본: `06_Infra/README.md` 「MSA 전환」의 복구 기준 표).
+  - 첫 전환(`deploy.sh --cutover`)은 이미지 롤백을 하지 않는다. MSA 이전 backend(V27 까지 앎, `ddl-auto: validate`)는 schema 로
+    옮긴 표를 찾지 못해 뜨지 않는다(로컬 리허설에서 `Schema validation: missing table` 로 확인).
+  - 확정 전에 실패하면 전진 수정하거나 `msa-cutover.sh restore --yes` 로 freeze 때 백업을 복원한다. 확정 뒤에는 전진 수정만 한다.
+  - 확정 뒤 일반 배포는 Jenkins 가 직전 태그로 되돌린다. migration 은 확장만 한다.
+  - 경로 대조는 `scripts/msa-verify/route_check.py`.
 
 ## 5. 서비스 사이 내부 API (Gateway 밖)
 

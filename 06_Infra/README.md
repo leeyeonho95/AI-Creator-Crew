@@ -54,7 +54,8 @@ Jenkins 컨테이너 (a302-infra)
     ├── changed-services.sh      다시 빌드할 서비스 판별
     ├── build.sh                 이미지 빌드
     ├── test.sh                  서비스별 테스트
-    ├── deploy.sh                배포 / 롤백 / 확정
+    ├── deploy.sh                배포 / 롤백 / 확정 / MSA 첫 전환(--cutover)
+    ├── msa-cutover.sh           MSA 첫 전환 단계(쓰기 중지·Blockchain 이관·대조·취소·복원)
     ├── preflight.sh             머지 전 Jenkins 흉내 (Detect→Build→Test)
     ├── check-contracts.sh       팀 간 이름 계약 검사 (Test 맨 앞)
     ├── health-check.sh          응답 확인
@@ -70,6 +71,8 @@ Jenkins 컨테이너 (a302-infra)
 ├── .env            시크릿. 사람이 채운다
 ├── .tags           현재 서비스별 이미지 태그
 ├── .deploy-state   진행 중인 배포의 롤백 지점. 성공하면 사라진다
+├── .msa-active     MSA 첫 전환을 확정했다는 표시. 없으면 STACK_MODE=msa 자동 배포를 거부한다
+├── cutover/        진행 중인 MSA 첫 전환 기록(권한 700, 이관 CSV 포함). 끝나면 cutover.done-*·aborted-*·restored-*
 ├── docker-compose*.yml   배포 시 동기화된 사본
 ├── postgres/init/  동기화된 사본
 └── backups/
@@ -928,28 +931,73 @@ git pull origin dev
 - **메모리**: JVM 이 서비스 수만큼 는다. 서비스 한 개 상한 dev 448M·prod 640M(`docker-compose.msa.<env>.yml`). dev·prod 를 한
   EC2 에 올리면 약 7GB 가 더 든다 — 켜기 전에 `free -h` 로 여유를 본다.
 
-**켜는 순서(운영 전환, 아직 실행하지 않았다)**
+**첫 전환(모놀리스 → MSA)은 사람이 한 단계씩 한다.** 운영에서는 아직 실행하지 않았다. 로컬 리허설 결과는
+`02_Backend/docs/features/msa-work-log.md` 「첫 전환 리허설」에 있다.
 
-1. `.env` 에 MSA 값을 채운다(`.env.example` 「MSA 스택」): `AICC_SERVICE_INTERNAL_KEY`, 서비스별 DB 비밀번호 여섯 개,
-   `BLOCKCHAIN_DB_OWNER_*`·`BLOCKCHAIN_RUNTIME_DB_PASSWORD`. `validate_env` 가 빈 값과 소유자 비밀번호 재사용을 막는다.
-2. 백업: `scripts/backup.sh`.
-3. **Blockchain 표 이관**: 모놀리스의 `blockchain_requests`·`blockchain_transaction_attempts`·확정 전달 outbox 를
-   `02_Backend/scripts/blockchain-export.psql` 로 빼고, `blockchain-postgres` 에 migration 을 적용한 뒤
-   `blockchain-import.psql` 로 넣는다(빈 표에만 들어간다). 그동안 backend 의 체인 worker 를 멈춘다.
-4. `STACK_MODE=msa` 로 바꾸고 전체 이미지를 빌드·배포한다(Jenkins `FORCE_ALL`).
-5. 확인: `health-check.sh`, `02_Backend/scripts/msa-verify/route_check.py`(gateway 경유 = 소유 서비스 직접),
-   `signup-reward-check.sh`.
-6. 되돌리기
-   - **배포 도중 실패**는 `deploy.sh --rollback` 이 직전 태그로 되돌린다. migration 은 되돌리지 않는다(앞으로만 간다).
-   - **전환 자체를 취소하려면 2번 백업을 복원해야 한다.** `STACK_MODE=monolith` 로만 바꿔서는 돌아가지 않는다.
-     - MSA 이전 backend 는 V27 까지만 알고 `ddl-auto: validate` 로 뜬다. 이 브랜치의 migration 이 표를 `identity`·`artwork`·
-       `evaluation`·`studio`·`mentoring` schema 로 옮긴 뒤에는 그 backend 가 표를 찾지 못해 기동하지 않는다.
-     - 이 브랜치의 backend 는 app 안에서 체인을 돌리는 경로를 없앴다(`20e5a7bc`). `BLOCKCHAIN_ENABLED=true` 면 기동을 멈추고
-       체인은 blockchain-service 로만 보낸다. 그래서 이 이미지도 `STACK_MODE=monolith` 로 혼자 뜨지 않는다.
+첫 전환과 그 뒤의 일반 배포는 실패했을 때 되돌리는 방법이 다르다.
 
-     절차는 이렇다: `.env` 를 `STACK_MODE=monolith` 로, `.tags` 의 `BACKEND_TAG` 를 전환 전 태그로 바꾼다 → backend·gateway·서비스를
-     멈춘다 → 2번 백업을 공용 DB 에 복원한다 → `deploy.sh` 로 띄운다. 전환 뒤에 생긴 데이터(투표·작품·체인 요청)는 잃는다.
-     그래서 dev 에서 충분히 확인한 뒤 prod 를 바꾼다.
+- **첫 전환**: app DB migration 이 표를 `identity`·`artwork`·`evaluation`·`studio`·`mentoring` schema 로 옮긴다.
+  - 전환 전 backend 는 V27 까지만 알고 `ddl-auto: validate` 로 뜬다. 그래서 migration 이 끝난 DB 에서는 뜨지 않는다.
+  - 그러므로 **이미지 자동 롤백을 쓰지 않는다.** 되돌리려면 전환 직전 백업을 복원한다.
+- **일반 배포**(첫 전환을 확정한 뒤): 지금처럼 Jenkins 가 실패하면 직전 태그로 되돌린다.
+
+`deploy.sh` 는 이 구분을 코드로 막는다.
+
+- **첫 전환 전 자동 배포 차단**: `.env` 가 `STACK_MODE=msa` 인데 `/srv/a302/<env>/.msa-active` 가 없으면 멈춘다.
+  - 일반 배포와 `--base` 모두 멈추고, `--cutover` 를 줄 때만 진행한다.
+  - 롤백 지점을 만들기 전에 멈추므로 Jenkins 가 되돌릴 것도 없고, 떠 있던 모놀리스는 그대로다.
+- **첫 전환의 롤백 거부**: `--cutover` 로 시작한 배포는 `--rollback` 이 이미지를 되돌리지 않고, 복구 방법만 알려 주고 멈춘다.
+- **MSA 코드의 모놀리스 배포 차단**: 저장소에 `02_Backend/services` 가 있는 코드는 `STACK_MODE=monolith` 로 배포하지 않는다.
+  이 코드의 backend 는 blockchain-service 없이는 체인 기능이 꺼진다.
+
+**준비** — 서비스 영향 없음
+
+1. `free -h` 로 여유 메모리를 본다.
+2. 이 브랜치를 서버 작업 폴더에 checkout 한다. 병합 전이다.
+3. `.env` 에 MSA 값을 채우고 `STACK_MODE=msa` 로 바꾼다.
+   - 값: `AICC_SERVICE_INTERNAL_KEY`, 서비스별 DB 비밀번호 6개(`APP_RUNTIME_DB_PASSWORD` 포함), `BLOCKCHAIN_DB_OWNER_*`, `BLOCKCHAIN_RUNTIME_DB_PASSWORD`
+   - 이 순간부터 Jenkins 자동 배포는 위 차단에 걸린다. dev 푸시 중지를 공지한다.
+4. 이미지를 만든다. `.tags` 의 `MIGRATOR_TAG` 에 `<T>` 를 적는다.
+   ```
+   bash 06_Infra/scripts/build.sh --env dev --tag <T> --services "db-migrator backend frontend chain-listener identity-service artwork-service evaluation-service blockchain-service studio-service mentoring-service"
+   ```
+
+**전환 창** — 여기서부터 사용자 API 가 멈춘다. 시작 전에 창 길이(예: 30분)를 정해 둔다
+
+5. `msa-cutover.sh --env dev freeze`
+   - backend·chain-listener 를 멈춘다(Blockchain 쓰기 중지). 전환 전 모놀리스에서 Blockchain 표에 쓰는 것은 backend 하나이고, chain-listener 는 backend 로 확정 콜백을 보낸다.
+   - 공용 DB 를 백업하고, 백업 파일 경로와 해시, 전환 전 태그, 떠 있던 서비스 목록을 `/srv/a302/dev/cutover/`(권한 700)에 적는다.
+6. `msa-cutover.sh --env dev export`
+   - 공용 DB 의 `blockchain_requests`·`blockchain_transaction_attempts` 를 CSV 로 뺀다(읽기 전용 스냅숏).
+   - 원본 대조값(`source.txt`)을 남긴다: 건수, 최대 id, 상태별·종류별 건수, 진행 중 건수, tx_hash 있는 시도 수, 모든 열의 행 해시.
+7. `msa-cutover.sh --env dev prepare`: Blockchain 전용 DB 를 띄우고 migration(V1~V5)과 런타임 계정을 만든다. blockchain-service 는 띄우지 않는다.
+8. `msa-cutover.sh --env dev import`
+   - CSV 를 넣고(빈 표에만 들어간다) 대상 대조값을 원본과 한 글자씩 비교한다.
+   - 같으면 `verified`, 다르면 멈춘다.
+9. 전환 배포:
+   ```
+   deploy.sh --env dev --cutover --tag <T> --services "<4와 같은 목록>"
+   ```
+   - 시작하기 전에 **재대조**한다. export 뒤 원본에 쓰기가 들어왔거나 대상이 바뀌었으면 아무것도 바꾸지 않고 멈춘다.
+   - 이어서 app DB migration → 서비스 교체(blockchain → … → backend) → gateway 순으로 간다.
+   - **쓰기 차단은 여기서 풀린다.** blockchain-service 가 뜨면 Blockchain 전용 DB 에 쓰고, gateway 가 뜨면 사용자 요청이 들어온다.
+     원본 표(공용 DB 의 public)에는 이후 아무도 쓰지 않는다. 새 backend 는 체인 표를 쓰지 않는다.
+10. `health-check.sh --env dev`, `signup-reward-check.sh --env dev`, 브라우저로 로그인·투표·보상·멘토링·관리자 화면을 확인한다.
+11. `deploy.sh --env dev --commit`: `.msa-active` 를 만든다. 이제부터 Jenkins 일반 배포가 돈다.
+12. dev 로 병합하고 푸시 중지를 푼다.
+
+**실패했을 때 복구 기준**
+
+| 실패한 곳 | 공용 DB | 할 일 |
+|---|---|---|
+| 5~8 (대조 불일치 포함) | 그대로(V27) | 대조가 틀렸으면 `msa-cutover.sh reset-target` → export 부터 다시. 전환을 포기하면 `.env` 를 `STACK_MODE=monolith` 로 바꾸고 `msa-cutover.sh abort`: 전환 전 태그로 모놀리스를 다시 띄운다. 손실 없음 |
+| 9 에서 migration 전(재대조 실패) | 그대로 | 위와 같다 |
+| 9 에서 migration 뒤 ~ 10 (확정 전) | schema 이동 | 이미지 롤백 금지(`--rollback` 이 거부한다). 설정·이미지 문제면 고쳐서 9 를 다시 돌린다(전진 수정). 전환 창 안에 못 고치면 `.env` 를 `STACK_MODE=monolith` 로 바꾸고 `msa-cutover.sh restore --yes`: freeze 때 백업으로 공용 DB 를 다시 만들고 모놀리스를 띄운다. 창 동안 쓰기가 없었으므로 손실 없음 |
+| 11 뒤 (확정, 사용자 트래픽 받는 중) | MSA 로 운영 중 | **전진 수정만.** 복원하면 확정 뒤 데이터(투표·작품·체인 요청)가 사라지고, 이미 체인에 나간 지급과 DB 가 어긋난다. 운영 책임자가 판단하고 `restore --yes --after-commit` |
+| 일반 배포(확정 뒤 Jenkins) | — | 실패하면 직전 태그로 자동 롤백. migration 은 확장만 한다(이전 이미지가 새 schema 에서 떠야 한다). 롤백할 때 schema 가 올라가 있었으면 경고한다 |
+
+`msa-cutover.sh --env dev status` 로 어느 단계까지 했는지 본다. 이관 CSV 는 지갑·트랜잭션 데이터라 확정 뒤 `cutover.done-*` 에 남는다.
+안정화되면 지운다.
 
 옛 표 삭제·소유자 계정 권한 회수·운영 비밀값 입력은 이 저장소에서 하지 않는다. 운영자가 전환을 확인한 뒤 따로 한다.
 
