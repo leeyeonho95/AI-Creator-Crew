@@ -27,14 +27,16 @@ resolve_env "$ENV_ARG"
 failed=0
 
 # 컨테이너가 이 프로젝트에 존재하는지
+# 멈춘(exited) 컨테이너도 "있다"로 본다(-a). 빼면 죽은 서비스가 "아직 배포되지 않음"으로 건너뛰어진다 —
+# Gateway 뒤에 없는 blockchain-service 는 그러면 아무 데서도 잡히지 않는다(MSA 첫 전환 리허설에서 드러났다)
 container_present() {
-    [ -n "$(compose_deploy ps -q "$1" 2>/dev/null || true)" ]
+    [ -n "$(compose_deploy ps -a -q "$1" 2>/dev/null || true)" ]
 }
 
 # 컨테이너가 재시작 루프에 빠졌는지 — 502의 가장 흔한 원인
 check_running() {
     local svc="$1" cid state
-    cid="$(compose_deploy ps -q "$svc" 2>/dev/null || true)"
+    cid="$(compose_deploy ps -a -q "$svc" 2>/dev/null || true)"
     [ -n "$cid" ] || return 0
     state="$(docker inspect -f '{{.State.Status}}' "$cid")"
     if [ "$state" != running ]; then
