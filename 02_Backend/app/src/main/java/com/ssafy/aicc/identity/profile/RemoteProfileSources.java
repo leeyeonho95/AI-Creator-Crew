@@ -33,6 +33,9 @@ class RemoteProfileSources implements ProfileSources {
 	private static final ParameterizedTypeReference<ApiResponse<ArtworkProfile>> ARTWORK =
 			new ParameterizedTypeReference<>() {};
 
+	private static final ParameterizedTypeReference<ApiResponse<Qualification>> QUALIFICATION =
+			new ParameterizedTypeReference<>() {};
+
 	private final CompositionRemoteClients clients;
 
 	RemoteProfileSources(CompositionRemoteClients clients) {
@@ -67,6 +70,12 @@ class RemoteProfileSources implements ProfileSources {
 	}
 
 	@Override
+	public boolean qualifiedByRecord(long userId) {
+		return CompositionCalls.get(clients.evaluation(), "/internal/v1/users/{id}/mentor-qualification", QUALIFICATION,
+				userId).qualifiedByRecord();
+	}
+
+	@Override
 	public ArtworkProfile artwork(long userId, int recent, List<Long> picked) {
 		if (picked.isEmpty()) {
 			return CompositionCalls.get(clients.artwork(), "/internal/v1/users/{id}/artwork-profile?recent={recent}",
@@ -75,5 +84,8 @@ class RemoteProfileSources implements ProfileSources {
 		String ids = picked.stream().map(String::valueOf).collect(Collectors.joining(","));
 		return CompositionCalls.get(clients.artwork(),
 				"/internal/v1/users/{id}/artwork-profile?recent={recent}&ids={ids}", ARTWORK, userId, recent, ids);
+	}
+
+	private record Qualification(boolean qualifiedByRecord) {
 	}
 }

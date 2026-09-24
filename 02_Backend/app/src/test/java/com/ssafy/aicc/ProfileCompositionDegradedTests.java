@@ -81,6 +81,22 @@ class ProfileCompositionDegradedTests {
 				.andExpect(status().isServiceUnavailable());
 	}
 
+	/** 비공개 프로필은 카드만 보고 끊는다 — 다른 조각이 죽어 있어도 503 이 아니라 404 다 */
+	@Test
+	void answersNotFoundForAPrivateProfileEvenWhenAFragmentIsDown() throws Exception {
+		jdbc.sql("UPDATE users SET public_profile = false WHERE id = :id").param("id", userId).update();
+		mockMvc.perform(get("/api/users/" + userId)).andExpect(status().isNotFound());
+	}
+
+	/** 내 설정은 Evaluation 장애에 막히지 않는다 — 멘토 자격만 없음으로 보고 계정 칸을 그대로 준다 */
+	@Test
+	void keepsMySettingsWhenEvaluationIsDown() throws Exception {
+		TokenSubject subject = new TokenSubject(userId, UserRole.USER, UserStatus.ACTIVE);
+		mockMvc.perform(get("/api/users/me/settings").with(authentication(new UsernamePasswordAuthenticationToken(
+						subject, null, List.of(new SimpleGrantedAuthority("ROLE_USER"))))))
+				.andExpect(status().isOk());
+	}
+
 	@Test
 	void answersNotFoundForSomeoneWhoIsNotThere() throws Exception {
 		mockMvc.perform(get("/api/users/" + Long.MAX_VALUE)).andExpect(status().isNotFound());

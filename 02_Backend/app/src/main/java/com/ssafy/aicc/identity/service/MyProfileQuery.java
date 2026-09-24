@@ -16,12 +16,14 @@ public interface MyProfileQuery {
 	/**
 	 * 한 화면에 필요한 것을 한 번에 모은다 — 조각을 주인 서비스에서 받을 때(결정 #37) 같은 조각을 여러 번 부르지 않게.
 	 *
-	 * <p>{@code card} 가 {@code null} 이면(없거나 활동 중이 아닌 사람) 나머지는 비어 있다.
+	 * <p>{@code card} 가 {@code null} 이면(없거나 활동 중이 아닌 사람) 나머지는 비어 있다. {@code publicOnly} 인데 공개를 꺼 둔
+	 * 사람이면 카드만 채우고 나머지 조각은 부르지 않는다 — 다른 조각이 죽어 있어도 404 로 답하게.
 	 *
 	 * @param recentWorks 최근 올린 공개 작품 수(내 프로필). 0 이면 싣지 않는다
 	 * @param bestWorks   레이팅 높은 공개 작품 수(공개 프로필). 0 이면 싣지 않는다
+	 * @param publicOnly  공개 프로필 요청이다
 	 */
-	Profile load(long userId, int recentWorks, int bestWorks);
+	Profile load(long userId, int recentWorks, int bestWorks, boolean publicOnly);
 
 	/**
 	 * @param standings    자격(상위 3작)이 있는 스타일만. 규칙은 창작자 랭킹과 같다(RTG-05)

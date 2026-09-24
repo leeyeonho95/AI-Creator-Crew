@@ -87,7 +87,8 @@ class EvaluationServiceSecurityConfig {
 								"/internal/v1/users/*/evaluation-wallet-entries",
 								// 서버 측 조립 조각(결정 #37)
 								"/internal/v1/admin/evaluation-overview", "/internal/v1/admin/evaluation-style-stats",
-								"/internal/v1/users/*/evaluation-profile", "/internal/v1/evaluation/artworks/*/report").permitAll()
+								"/internal/v1/users/*/evaluation-profile", "/internal/v1/users/*/mentor-qualification",
+								"/internal/v1/evaluation/artworks/*/report").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artwork-events",
 								"/internal/v1/identity-events", "/internal/v1/evaluation/artworks/standings:batch-get",
 								"/internal/v1/admin/voter-stats").permitAll()

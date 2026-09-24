@@ -58,7 +58,7 @@ public class PublicProfileService {
 
 	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37) — HTTP 를 기다리며 DB 연결을 붙잡지 않는다
 	public PublicProfileView get(long userId) {
-		MyProfileQuery.Profile profile = profileQuery.load(userId, 0, BEST_WORKS);
+		MyProfileQuery.Profile profile = profileQuery.load(userId, 0, BEST_WORKS, true);
 		MyProfileQuery.Card card = profile.card();
 		if (card == null || !card.publicProfile()) {
 			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "사용자를 찾을 수 없습니다.");

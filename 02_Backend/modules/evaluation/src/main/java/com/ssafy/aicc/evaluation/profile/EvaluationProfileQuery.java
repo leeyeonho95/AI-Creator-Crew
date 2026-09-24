@@ -80,6 +80,24 @@ public class EvaluationProfileQuery {
 		this.jdbc = jdbc;
 	}
 
+	/**
+	 * 멘토 자격만 가볍게 본다 — 자기 작품만 보는 EXISTS 한 번이다(전체 순위 계산을 돌리지 않는다). 조건은
+	 * {@link EvaluationProfile#qualifiedByRecord()} 와 같다: 한 화풍에 20경기 이상 작품이 3개 이상.
+	 */
+	public boolean qualifiedByRecord(long userId) {
+		return Boolean.TRUE.equals(jdbc.sql("""
+						SELECT EXISTS (
+						    SELECT 1
+						      FROM artwork_ratings r
+						      JOIN candidate_artworks a ON a.artwork_id = r.artwork_id AND %s AND a.primary_style_id IS NOT NULL
+						     WHERE a.creator_id = :userId AND r.comparison_count >= :minMatches
+						     GROUP BY a.primary_style_id
+						    HAVING count(*) >= :topWorks)
+						""".formatted(LIVE))
+				.param("userId", userId).param("minMatches", MIN_MATCHES).param("topWorks", TOP_WORKS)
+				.query(Boolean.class).single());
+	}
+
 	/** @param best 대표작 후보 수. 0 이면 싣지 않는다 */
 	public EvaluationProfile find(long userId, int best) {
 		long comparedPairs = jdbc.sql("SELECT count(*) FROM votes WHERE voter_id = :userId")

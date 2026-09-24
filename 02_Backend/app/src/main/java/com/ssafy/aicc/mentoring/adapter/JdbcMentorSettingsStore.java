@@ -9,6 +9,8 @@ import com.ssafy.aicc.mentoring.service.MentorSettingsStore;
 @Component
 class JdbcMentorSettingsStore implements MentorSettingsStore {
 
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JdbcMentorSettingsStore.class);
+
 	private final JdbcClient jdbc;
 	private final ProfileSources profiles;
 
@@ -52,11 +54,17 @@ class JdbcMentorSettingsStore implements MentorSettingsStore {
 	}
 
 	/**
-	 * 성적으로 멘토 자격이 되는가 — 한 화풍에 20경기 이상 작품이 3개 이상. 투표·레이팅은 Evaluation 소유라 Evaluation 프로필
-	 * 조각의 판정을 쓴다(결정 #37 §5). 창작자 랭킹에 점수가 있는 화풍이 하나라도 있다는 것과 같은 조건이다.
+	 * 성적으로 멘토 자격이 되는가 — 한 화풍에 20경기 이상 작품이 3개 이상. 투표·레이팅은 Evaluation 소유라 Evaluation 의 가벼운
+	 * 판정 조각을 쓴다(결정 #37 §5). <b>Evaluation 이 응답하지 않으면 자격 없음으로 본다</b> — 내 설정 화면(계정 칸)이 Evaluation
+	 * 장애로 통째로 막히지 않게 한다. 그동안 수동 멘토가 아닌 사람에게는 멘토 칸이 잠깐 보이지 않는다.
 	 */
 	@Override
 	public boolean qualifiedByRecord(long userId) {
-		return profiles.evaluation(userId, 0).qualifiedByRecord();
+		try {
+			return profiles.qualifiedByRecord(userId);
+		} catch (RuntimeException unavailable) {
+			log.warn("멘토 자격을 확인하지 못해 자격 없음으로 본다 userId={} error={}", userId, unavailable.toString());
+			return false;
+		}
 	}
 }

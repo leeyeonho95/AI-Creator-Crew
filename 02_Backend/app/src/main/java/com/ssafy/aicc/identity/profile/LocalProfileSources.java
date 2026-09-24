@@ -39,6 +39,11 @@ class LocalProfileSources implements ProfileSources {
 	}
 
 	@Override
+	public boolean qualifiedByRecord(long userId) {
+		return evaluation.qualifiedByRecord(userId);
+	}
+
+	@Override
 	public ArtworkProfile artwork(long userId, int recent, List<Long> picked) {
 		return artwork.find(userId, recent, picked);
 	}

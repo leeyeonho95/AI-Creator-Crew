@@ -95,6 +95,7 @@
 | 2026-09-24 | 6 ⑰ 내 프로필·공개 프로필 조립 | (이 커밋) | 결정 #37 §5. Identity `profile-card`·Evaluation `evaluation-profile`(창작자 랭킹과 같은 읽기 모델)·Artwork `artwork-profile` 조각, app `JdbcMyProfileQuery` 교차 SQL 삭제. 같은 프로세스 23건(기존 프로필·멘토 테스트) + 원격 왕복 16건(기존 두 테스트를 원격 모드로 상속) + 조각 장애 503·없는 사람 404 2건 |
 | 2026-09-24 | 6 ⑱ 작품 성적 리포트 조립 | (이 커밋) | 결정 #37 §6. Artwork `report-works:batch-get`(작품 상태·해시태그)·Evaluation `…/report`(레이팅·경기 기록) 조각, 상대 창작자는 app 사용자 읽기 모델. app `JdbcWorkReportQuery` 교차 SQL 삭제, 해시태그를 한 번만 모은다. 같은 프로세스 8건 + 원격 왕복 8건(기존 테스트 상속) |
 | 2026-09-24 | 6 ⑲ 내 설정의 멘토 자격 | (이 커밋) | `JdbcMentorSettingsStore.qualifiedByRecord` 의 artwork·evaluation 교차 SQL 을 Evaluation 프로필 조각 판정으로. 같은 프로세스 15건(설정·멘토 자격) + 원격 왕복 9건(설정 테스트 상속) |
+| 2026-09-24 | 6 ⑰~⑲ 커밋 검증 | `ae016f5..386a74f` | **진행 가능.** 옛 SQL 과 숫자 대조 같음(차이는 성적의 읽기 모델 지연 — 창작자 랭킹과 같은 성질). 🟡 내 설정이 Evaluation 장애에 503·자격 하나에 전체 순위 계산 → 가벼운 `mentor-qualification` 조각·응답 없으면 자격 없음, 🟡 결정 #37·#23 문구 → 고침, ⚪ 비공개 프로필이 조각 장애 때 503 → 카드 직후 404(이 커밋). 별칭 비교 테스트가 서명 시각 초 경계에서 흔들리던 것 고침. 전체 테스트 859건 통과(`386a74f`) |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

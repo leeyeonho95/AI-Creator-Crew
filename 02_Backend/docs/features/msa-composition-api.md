@@ -154,7 +154,8 @@ GET /internal/v1/users/{id}/artwork-profile?recent=0~24&ids=…    (Artwork)
 - 최근 작품·작품 수·화풍 이름은 Artwork, 멘토링 요청·답변 수와 멘토 단가는 app(멘토링 소유), 가입일은 Identity 다.
 - **조각 하나라도 응답하지 않으면 503 이다.** 한 줄 요약이 성적·경기 수·작품 수를 한 문장에 쓰므로 일부만 보여 주면 틀린 문장이
   된다. 없는 사람·비공개는 404 다.
-- 내 설정(`/api/users/me/settings`)의 멘토 자격(한 화풍에 20경기 이상 작품 3개)도 같은 Evaluation 조각의 `qualifiedByRecord` 를 쓴다.
+- 내 설정(`/api/users/me/settings`)의 멘토 자격(한 화풍에 20경기 이상 작품 3개)은 가벼운 판정 조각 `GET /internal/v1/users/{id}/mentor-qualification`(자기 작품만 보는 EXISTS)을 쓴다. **Evaluation 이 응답하지 않으면 자격 없음으로 본다** — 계정 칸까지 503 이 되지 않게. 그동안 수동 멘토가 아닌 사람에게는 멘토 칸이 잠깐 보이지 않는다.
+- 공개 프로필은 카드를 받은 직후 비공개면 끊는다 — 다른 조각이 죽어 있어도 404 다.
 - 호출은 셋(Identity → Evaluation → Artwork)이다 — 한 화면에 필요한 것을 `MyProfileQuery.load` 한 번으로 모은다.
 
 ## 6. 작품 성적 리포트 (`GET /api/users/me/works/{id}/report`)

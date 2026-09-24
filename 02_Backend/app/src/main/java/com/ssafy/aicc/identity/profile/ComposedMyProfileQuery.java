@@ -41,12 +41,17 @@ class ComposedMyProfileQuery implements MyProfileQuery {
 	}
 
 	@Override
-	public Profile load(long userId, int recentWorks, int bestWorks) {
+	public Profile load(long userId, int recentWorks, int bestWorks, boolean publicOnly) {
 		Optional<ProfileCard> found = sources.card(userId);
 		if (found.isEmpty()) {
 			return new Profile(null, null, List.of(), List.of(), List.of(), 0);
 		}
 		ProfileCard card = found.get();
+		if (publicOnly && !card.publicProfile()) {
+			// 비공개면 여기서 끝낸다. 부른 쪽이 카드를 보고 404 로 답한다
+			return new Profile(new Card(card.handle(), card.nickname(), card.profileImage(), false, card.mentor(), null,
+					card.joinedAt().toInstant()), null, List.of(), List.of(), List.of(), 0);
+		}
 		EvaluationProfile evaluation = sources.evaluation(userId, bestWorks * 2);
 		List<Long> candidates = evaluation.best().stream().map(RatedWork::artworkId).toList();
 		ArtworkProfile artwork = sources.artwork(userId, recentWorks, candidates);

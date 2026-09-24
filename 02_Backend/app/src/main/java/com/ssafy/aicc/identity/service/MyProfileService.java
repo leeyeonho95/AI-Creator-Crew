@@ -47,7 +47,7 @@ public class MyProfileService {
 
 	public MyProfileView get(long userId) {
 		CurrentUserResult user = currentUserQueryService.findActiveUser(userId);
-		MyProfileQuery.Profile profile = profileQuery.load(userId, RECENT_WORKS, 0);
+		MyProfileQuery.Profile profile = profileQuery.load(userId, RECENT_WORKS, 0, false);
 		if (profile.card() == null) {
 			// 인증을 통과했으므로 활동 중이어야 한다. 그 사이에 정지·탈퇴됐으면 빈 값을 주지 않는다 — 0 으로 그리면 사실을 감춘다
 			throw new IllegalStateException("사용자를 찾을 수 없습니다: " + userId);

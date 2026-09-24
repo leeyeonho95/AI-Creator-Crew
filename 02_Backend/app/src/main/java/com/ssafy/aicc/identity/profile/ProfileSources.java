@@ -19,6 +19,9 @@ public interface ProfileSources {
 	/** Evaluation. @param best 대표작 후보 수 */
 	EvaluationProfile evaluation(long userId, int best);
 
+	/** Evaluation. 멘토 자격만(자기 작품만 보는 가벼운 판정) */
+	boolean qualifiedByRecord(long userId);
+
 	/** Artwork. @param picked 지금 공개인지 확인할 대표작 후보 번호 */
 	ArtworkProfile artwork(long userId, int recent, List<Long> picked);
 }

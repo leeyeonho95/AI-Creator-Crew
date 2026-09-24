@@ -41,4 +41,20 @@ class EvaluationProfileInternalController {
 		}
 		return ApiResponse.of(query.find(userId, best));
 	}
+
+	/** 멘토 자격만(내 설정 화면). 자기 작품만 보는 가벼운 판정이다 */
+	@GetMapping("/internal/v1/users/{userId}/mentor-qualification")
+	ApiResponse<MentorQualification> mentorQualification(
+			@PathVariable("userId") long userId,
+			@RequestHeader(value = "X-Internal-Api-Key", required = false) String key
+	) {
+		InternalApiKeys.check(expectedKey, key);
+		if (userId <= 0) {
+			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
+		}
+		return ApiResponse.of(new MentorQualification(query.qualifiedByRecord(userId)));
+	}
+
+	record MentorQualification(boolean qualifiedByRecord) {
+	}
 }
