@@ -2,7 +2,9 @@ package com.ssafy.aicc.identityservice;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
@@ -66,7 +68,8 @@ class IdentityServiceSecurityConfig {
 			AccountStatusGate accountStatusGate,
 			TokenSubjectFactory tokenSubjectFactory,
 			AuthCookieProperties authCookieProperties,
-			CsrfProperties csrfProperties
+			CsrfProperties csrfProperties,
+			Environment environment
 	) throws Exception {
 		// 빈이 아니라 여기서 만든다. Filter 빈은 서블릿 체인에도 자동 등록된다.
 		AccessTokenCookieAuthenticationFilter accessTokenFilter = new AccessTokenCookieAuthenticationFilter(
@@ -92,7 +95,9 @@ class IdentityServiceSecurityConfig {
 				.addFilterBefore(accessTokenFilter, UsernamePasswordAuthenticationFilter.class)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-						// /api/auth/local/** 도 여기 포함된다. 개발 로그인 컨트롤러는 @Profile("local") 이라 다른 프로필에서는 404 다
+						// 개발 로그인(LocalAuthController)은 @Profile("local") 이다. local 이 아니면 컨트롤러가 없지만 여기서도 한 번 더 막는다
+						.requestMatchers("/api/auth/local/**").access((authentication, context) ->
+								new AuthorizationDecision(environment.matchesProfiles("local")))
 						.requestMatchers("/api/auth/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
 						.requestMatchers(HttpMethod.PATCH, "/api/users/me").authenticated()
