@@ -71,7 +71,7 @@ class ArtworkServiceSecurityConfig {
 						.ignoringRequestMatchers("/internal/v1/artworks/summaries:batch-get",
 								"/internal/v1/artworks/generated", "/internal/v1/identity-events",
 								"/internal/v1/artworks/registrations/confirmed", "/internal/v1/admin/creator-stats",
-								"/internal/v1/admin/styles/*/active"))
+								"/internal/v1/admin/styles/*/active", "/internal/v1/artworks/report-works:batch-get"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -92,7 +92,7 @@ class ArtworkServiceSecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artworks/summaries:batch-get",
 								"/internal/v1/artworks/generated", "/internal/v1/identity-events",
 								"/internal/v1/artworks/registrations/confirmed", "/internal/v1/admin/creator-stats",
-								"/internal/v1/admin/styles/*/active").permitAll()
+								"/internal/v1/admin/styles/*/active", "/internal/v1/artworks/report-works:batch-get").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/ai/**").hasRole("ADMIN")
 						// 관리자 작품 검수(결정 #34)

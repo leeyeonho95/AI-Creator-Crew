@@ -1,5 +1,7 @@
 package com.ssafy.aicc.report.service;
 
+import java.util.Map;
+import java.util.Set;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -16,14 +18,19 @@ import java.util.Optional;
  */
 public interface WorkReportQuery {
 
-	/** 내 작품인지까지 본다. 남의 작품이면 비어 있다 — 404 로 답해야 한다 */
-	Optional<Head> head(long artworkId, long ownerId);
+	/**
+	 * 리포트 한 장에 필요한 것을 한 번에 모은다 — 조각을 주인 서비스에서 받을 때(결정 #37 §6) 같은 조각을 여러 번 부르지 않게.
+	 *
+	 * <p>내 작품인지까지 본다. 남의 작품·활동 중이 아닌 작품·대표 화풍이 없는 작품이면 비어 있다 — 404 로 답해야 한다.
+	 */
+	Optional<Report> load(long artworkId, long ownerId);
 
-	/** 이 작품이 치른 경기 전부. 오래된 것부터 */
-	List<Match> matches(long artworkId);
-
-	/** 상대 작품들의 해시태그. 스타일은 빼고 받는다 — 같은 스타일끼리만 붙어서 판정이 안 된다 */
-	List<Hashtag> hashtagsOf(List<Long> artworkIds);
+	/**
+	 * @param matches  이 작품이 치른 경기 전부. 오래된 것부터
+	 * @param hashtags 상대 작품별 해시태그. 스타일은 빼고 받는다 — 같은 스타일끼리만 붙어서 판정이 안 된다
+	 */
+	record Report(Head head, List<Match> matches, Map<Long, Set<String>> hashtags) {
+	}
 
 	/**
 	 * @param objectKey  썸네일 키. 주소는 서명이 붙으므로 서비스에서 푼다
@@ -63,6 +70,4 @@ public interface WorkReportQuery {
 	) {
 	}
 
-	record Hashtag(long artworkId, String name) {
-	}
 }

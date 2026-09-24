@@ -155,3 +155,19 @@ GET /internal/v1/users/{id}/artwork-profile?recent=0~24&ids=…    (Artwork)
 - **조각 하나라도 응답하지 않으면 503 이다.** 한 줄 요약이 성적·경기 수·작품 수를 한 문장에 쓰므로 일부만 보여 주면 틀린 문장이
   된다. 없는 사람·비공개는 404 다.
 - 호출은 셋(Identity → Evaluation → Artwork)이다 — 한 화면에 필요한 것을 `MyProfileQuery.load` 한 번으로 모은다.
+
+## 6. 작품 성적 리포트 (`GET /api/users/me/works/{id}/report`)
+
+```
+POST /internal/v1/artworks/report-works:batch-get { artworkIds: [≤100] }        (Artwork)
+  → { items: [ { artworkId, creatorId, status, hidden, objectKey, styleId, hashtags } ] }
+GET  /internal/v1/evaluation/artworks/{id}/report                               (Evaluation)
+  → { ratingMilli, wins, losses, matchCount, matches: [ { voteId, at, won, myRatingBefore, myRatingAfter, oppArtworkId, oppRatingBefore } ] }
+```
+
+- 리포트 대상 작품과 상대 작품들의 주인·상태·숨김·썸네일·대표 화풍·해시태그는 Artwork 가 같은 API 로 준다(상대가 많으면 100개씩 나눠 묻는다).
+  내 작품이 아니거나 활동 중이 아니거나 대표 화풍이 없으면 404 다(남의 작품은 없는 것처럼 답한다).
+- 레이팅과 경기 기록은 Evaluation 이 준다 — 그때의 레이팅(`rating_history`)이고 순서는 레이팅이 적용된 순서다.
+- 상대 창작자의 handle·닉네임은 app 의 사용자 읽기 모델(`user_profiles`, app 소유)에서 붙인다. 상대 작품이나 창작자를 찾지 못한 경기는
+  뺀다(옛 SQL 의 안쪽 조인과 같다).
+- 조각 하나라도 응답하지 않으면 503 이다.

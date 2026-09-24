@@ -114,12 +114,11 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=false  # 작품 등록 확정은 artwork-serv
 | `/actuator/health/ready/<서비스>` | 그 서비스의 readiness(3절 health) |
 | 그 밖(`/api/users/*` 공개 프로필, `/api/users/me/{profile,settings,wallet,profile-image}`, `/api/me/**`, `/api/mentors/**`, `/api/mentorings/**`, `/api/admin/**`, `/api/system/status`) | app |
 
-**`legacy_app` 에 남은 경로는 6단계 잔여 작업이다(완료 아님).** 관리자 조회(`/api/admin/users`·`dashboard`·`styles`), 토큰 내역(`GET /api/users/me/wallet`), 내 프로필·공개 프로필은
+**`legacy_app` 에 남은 경로는 6단계 잔여 작업이다(완료 아님).** 관리자 조회(`/api/admin/users`·`dashboard`·`styles`), 토큰 내역(`GET /api/users/me/wallet`), 내 프로필·공개 프로필, 작품 리포트는
 app 이 답하지만 다른 서비스 표를 읽지 않고 조각 API 로 조립한다(결정 #37). 아래는 **아직 app 이 다른 서비스 표를 SQL 로 직접 읽거나 주인 서비스로 옮기지 않은** 경로다.
 
 | 경로 | 남은 일 |
 |---|---|
-| `/api/users/me/works/{id}/report` | artwork·evaluation 표를 직접 읽는다 → 조각 조립으로 |
 | `/api/users/me/settings` 의 멘토 자격 계산 | artwork·evaluation 표를 직접 읽는다 → Evaluation 조각으로 |
 | `/api/mentors/**`, `/api/mentorings/**` | 멘토링 소유(별도 서비스로 뺄지) 미정. 멘토 찾기가 artwork·evaluation 표를 읽는다 |
 | `/api/auth/local/**`, `/api/me/**` 별칭, `/api/system/status` | 프론트 배포에 맞춰 정리 |
@@ -145,7 +144,8 @@ app 이 답하지만 다른 서비스 표를 읽지 않고 조각 API 로 조립
 | evaluation·studio·identity·app → blockchain | `/internal/v1/rewards/**`, `/internal/v1/wallets/{w}/token-balance`, `/internal/v1/receipts/{tx}/studio-burn` 등 |
 | blockchain → artwork | `POST /internal/v1/artworks/registrations/confirmed` |
 | app(조립, 결정 #37) → evaluation·studio·artwork | 토큰 내역 조각 `GET /internal/v1/users/{id}/evaluation-wallet-entries`, `…/studio-wallet-entries`, `…/artwork-wallet-entries` |
-| app(조립, 결정 #37) → identity | `GET /internal/v1/admin/users`, `GET /internal/v1/admin/users/{id}` |
+| app(조립, 결정 #37) → identity | `GET /internal/v1/admin/users`, `GET /internal/v1/admin/users/{id}`, `GET /internal/v1/users/{id}/profile-card` |
+| app(조립, 결정 #37) → artwork·evaluation(프로필·리포트) | `GET /internal/v1/users/{id}/artwork-profile`, `GET …/evaluation-profile`, `POST /internal/v1/artworks/report-works:batch-get`, `GET /internal/v1/evaluation/artworks/{id}/report` |
 | app(조립, 결정 #37) → artwork | `POST /internal/v1/admin/creator-stats`, `GET …/artwork-overview`, `GET …/artwork-style-stats`, `POST /internal/v1/admin/styles/{id}/active`(화풍 켜고 끄기) |
 | app(조립, 결정 #37) → evaluation·studio | `POST /internal/v1/admin/voter-stats`, `GET …/evaluation-overview`, `GET …/evaluation-style-stats`, `GET …/studio-overview` |
 

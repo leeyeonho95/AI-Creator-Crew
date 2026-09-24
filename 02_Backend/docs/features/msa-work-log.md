@@ -93,6 +93,7 @@
 | 2026-09-24 | 6 ⑯ Gateway readiness | (이 커밋) | `/actuator/health` 는 nginx 생존만. `/actuator/health/ready/<서비스>` 가 각 서비스 readiness(`readinessState`+`db`)를 전달. 실제 `msa.conf` 로 nginx 를 띄워 확인: 준비된 서비스 200, 서비스가 준 503 전달, 연결 불가 503 DOWN, 기존 경로 전달 유지. 처음 넣은 설정이 지시어 중복으로 nginx 를 못 띄우는 것을 이 확인에서 잡았다. app 이 `/actuator/health/**` 를 401 로 막던 것을 엶 |
 | 2026-09-24 | 6 ⑬~⑯ 커밋 검증 | `5eee002..3a3fbb6` | **🔴 1건** — `UserProfileReadModelTests` 가 코드 없는 400 을 FAILED 로 기대(새 규칙에선 재시도) → `8ba8f07`. 🟡 상태 명령으로 복구해도 제재 정지 표시가 남음 → 복구 때 표시를 지움, Studio 409 코드 확인 테스트 없음 → 추가, ⚪ 중복 import → 정리(이 커밋). 요구 기준 5가지(이벤트 코드 목록·MinIO 실제 객체 없음만 영구·등록 읽기 트랜잭션 밖·두 제재 전이·Gateway health 뜻과 readiness 검사 대상) 충족. 전체 테스트 821건 중 1건 실패(위 🔴) |
 | 2026-09-24 | 6 ⑰ 내 프로필·공개 프로필 조립 | (이 커밋) | 결정 #37 §5. Identity `profile-card`·Evaluation `evaluation-profile`(창작자 랭킹과 같은 읽기 모델)·Artwork `artwork-profile` 조각, app `JdbcMyProfileQuery` 교차 SQL 삭제. 같은 프로세스 23건(기존 프로필·멘토 테스트) + 원격 왕복 16건(기존 두 테스트를 원격 모드로 상속) + 조각 장애 503·없는 사람 404 2건 |
+| 2026-09-24 | 6 ⑱ 작품 성적 리포트 조립 | (이 커밋) | 결정 #37 §6. Artwork `report-works:batch-get`(작품 상태·해시태그)·Evaluation `…/report`(레이팅·경기 기록) 조각, 상대 창작자는 app 사용자 읽기 모델. app `JdbcWorkReportQuery` 교차 SQL 삭제, 해시태그를 한 번만 모은다. 같은 프로세스 8건 + 원격 왕복 8건(기존 테스트 상속) |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류

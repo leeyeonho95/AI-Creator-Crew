@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -57,14 +56,15 @@ public class WorkReportService {
 		this.imageUrlResolver = imageUrlResolver;
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37 §6) — HTTP 를 기다리며 DB 연결을 붙잡지 않는다
 	public WorkReportResponse of(long ownerId, long artworkId) {
 		/* 남의 작품은 **없는 것처럼** 답한다. 403 이면 그 번호가 있다는 사실이 샌다 */
-		WorkReportQuery.Head head = query.head(artworkId, ownerId)
+		WorkReportQuery.Report report = query.load(artworkId, ownerId)
 				.orElseThrow(() -> new BusinessException(
 						CommonErrorCode.RESOURCE_NOT_FOUND, "작품을 찾을 수 없습니다."));
-
-		List<WorkReportQuery.Match> matches = query.matches(artworkId);
+		WorkReportQuery.Head head = report.head();
+		List<WorkReportQuery.Match> matches = report.matches();
+		Map<Long, Set<String>> tagsOf = report.hashtags();
 		boolean analyzed = RatingDisclosure.rankEligible(head.matchCount());
 
 		return new WorkReportResponse(
@@ -80,8 +80,8 @@ public class WorkReportService {
 				head.losses(),
 				trend(matches),
 				analyzed ? closeLosses(matches) : new WorkReportResponse.CloseLosses(0, List.of()),
-				analyzed ? patterns(matches, true) : List.of(),
-				analyzed ? patterns(matches, false) : List.of(),
+				analyzed ? patterns(matches, tagsOf, true) : List.of(),
+				analyzed ? patterns(matches, tagsOf, false) : List.of(),
 				analyzed ? sample(matches, true) : List.of(),
 				analyzed ? sample(matches, false) : List.of(),
 				analyzed ? nemeses(matches) : List.of(),
@@ -125,12 +125,7 @@ public class WorkReportService {
 	 * @param weak true 면 약점(확실히 더 진다), false 면 강점(확실히 덜 진다)
 	 */
 	private List<WorkReportResponse.Pattern> patterns(
-			List<WorkReportQuery.Match> matches, boolean weak) {
-		Map<Long, Set<String>> tagsOf = query.hashtagsOf(
-						matches.stream().map(WorkReportQuery.Match::oppArtworkId).distinct().toList())
-				.stream()
-				.collect(Collectors.groupingBy(WorkReportQuery.Hashtag::artworkId,
-						Collectors.mapping(WorkReportQuery.Hashtag::name, Collectors.toSet())));
+			List<WorkReportQuery.Match> matches, Map<Long, Set<String>> tagsOf, boolean weak) {
 
 		long total = matches.size();
 		long totalLosses = matches.stream().filter(match -> !match.won()).count();
