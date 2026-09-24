@@ -10,7 +10,7 @@
 | 구분 | 뜻 | 지금 |
 |---|---|---|
 | **구현 완료** | 코드·설정·스크립트·문서가 저장소에 있고 테스트가 통과한다 | 아래 1~4 전부 |
-| **개발 환경 검증** | 로컬 Docker 스택(가짜 체인)에서 실제로 띄워 확인했다 | 5 참고 |
+| **개발 환경 검증** | 로컬 Docker 스택(가짜 체인)에서 실제로 띄워 확인했다 | 완료(5) |
 | **운영 전환** | 운영 비밀값·실데이터·EC2 에서 실행한다 | **실행하지 않았다.** 6 의 절차가 남았다 |
 
 ## 1. 결정 (사용자 확정, 결정 #38~#42)
@@ -36,6 +36,7 @@
 | — | 멘토링 REJECTED·VOIDED 운영 재처리(체인 대조 뒤 미지급만 다시 열기, 감사 기록, 불명확하면 조사 필요) | `9e5423b`, `f5d8e29` |
 | — | 가입 보상 PENDING 10분 초과 경고·해소 로그와 점검 API | `810941d` |
 | — | local 전용 경로가 다른 프로필에서 404 인지 테스트 | `e6edd3b` |
+| — | 로컬 개발 로그인을 identity 모듈로(MSA 스택에서는 identity-service 가 답함). 스택 검증 중 고친 것: local 프로필 evaluation-service 기동, app 의 Artwork 내부 패키지 import, 테스트 힙 | `926a264`, `df75238`, `a38e9d8`, `fbaeb5b` |
 
 ## 3. 프론트엔드 (구현 완료, `ebc7040`)
 
@@ -57,17 +58,22 @@
 
 ## 5. 개발 환경 검증
 
-결과는 [작업 지시서 §4 V 항목](msa-stage6-final-work-order.md)과 [작업 일지](msa-work-log.md)에 적는다.
-로컬 Docker 스택·가짜 체인에서 확인한 것이며 운영 환경 검증이 아니다.
+상세는 [작업 일지](msa-work-log.md) 「6단계 최종 검증」. 로컬 Docker 스택·가짜 체인에서 확인한 것이며 운영 환경 검증이 아니다.
+
+- app 을 `aicc_app` 으로 띄워 route_check 94개: gateway = 소유 서비스 직접, 502 0, app·서비스 권한 거절 0
+- 정지 0.24초 뒤 기존 토큰이 app·서비스 여섯 곳 모두 401, 복구하면 200. 자기 제재 403
+- 서비스를 하나씩 멈추면 해당 칸 `unavailable` 또는 503, 재기동 8~24초 뒤 모두 복구
+- 계정 스크립트 재실행으로 어긋난 비밀번호 복구
 
 ## 6. 남은 운영 전환 절차 (실행하지 않음)
 
 아래는 **하나도 실행하지 않았다.** 운영 승인과 비밀값이 필요하다. 순서와 명령은 [인계 문서](msa-infra-handoff.md)에 있다.
 
 1. 운영 `/srv/a302/<env>/.env` 에 MSA 비밀값 입력(서비스별 DB 비밀번호, `APP_RUNTIME_DB_PASSWORD`, `BLOCKCHAIN_RUNTIME_DB_PASSWORD`, `DB_OWNER_*`, 내부 키, JWT 키)
-2. 운영 DB 에 migration(V53·V54)과 계정 스크립트 실행
-3. Blockchain 실데이터 이관(`scripts/blockchain-export.psql` → `blockchain-import.psql`)
-4. `STACK_MODE=msa` 로 dev 배포 → 확인 → prod 배포(EC2)
-5. Jenkins 잡 `signup-reward-watch` 생성
-6. 안정화 뒤 public 의 옛 blockchain 표 삭제, 공용 계정의 교차 schema 권한 회수
-7. 서비스 6개 추가에 따른 EC2 메모리 확인
+2. 배포 전 DB 백업(`06_Infra/scripts/backup.sh`). 전환을 취소하려면 이 백업을 복원해야 한다(옛 backend 는 schema 이동 뒤 뜨지 않는다)
+3. 운영 DB 에 이 브랜치의 migration(dev 는 V27 까지 — 적용 전에 `flyway_schema_history` 로 확인, V28~V54)과 계정 스크립트 실행
+4. Blockchain 실데이터 이관(`scripts/blockchain-export.psql` → `blockchain-import.psql`)
+5. `STACK_MODE=msa` 로 dev 배포 → 확인 → prod 배포(EC2)
+6. Jenkins 잡 `signup-reward-watch` 생성
+7. 안정화 뒤 public 의 옛 blockchain 표 삭제, 공용 계정의 교차 schema 권한 회수
+8. 서비스 6개 추가에 따른 EC2 메모리 확인

@@ -145,8 +145,9 @@ Identity 가 멈추면 로그인이 필요한 모든 경로가 503 이 된다. �
 내 프로필·공개 프로필, 작품 리포트를 각 서비스 조각 API 로 모은다(결정 #37). app 은 다른 서비스 표를 SQL 로 읽지 않는다 — 전용 계정이
 그 표를 볼 수 없다. 조각 하나가 빠지면 그 칸은 0 이 아니라 `null` 이고 응답의 `unavailable` 에 조각 이름이 실린다(6단계 정책 6).
 
-- `/api/auth/local/**` 와 업무 `/dev/**` 는 local 프로필에서만 열린다(다른 프로필은 404, `LocalOnlyRoutesTests`). 호스트 nginx 도 막는다.
+- `/api/auth/local/**` 와 업무 `/dev/**` 는 local 프로필에서만 열린다. app 은 다른 프로필에서 404 다(`LocalOnlyRoutesTests`).
   개발 로그인은 identity 모듈에 있어 MSA 스택에서는 identity-service 가 답한다 — app 의 전용 계정은 `identity` schema 를 볼 수 없다.
+  identity-service 는 local 이 아니면 컨트롤러가 없고 보안 설정도 이 경로를 거절한다(테스트는 없고 코드로만 확인). 호스트 nginx 도 막는다.
 - `/api/me/**` 별칭은 프론트가 `/api/users/me/*` 로 옮긴 뒤(`ebc7040`)에도 옛 프론트 배포를 위해 남겼다. 새 프론트가 운영에 나간 뒤
   `MyProfileAliasController` 파일 하나를 지우면 된다.
 

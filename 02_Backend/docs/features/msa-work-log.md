@@ -110,6 +110,8 @@
 | 2026-09-24 | 6단계 최종 ⑩ 06_Infra MSA 배포 | `8799c8f` | `STACK_MODE=msa`: Gateway·서비스 6개·migration 단계, 순서 교체·되돌림, readiness 점검, 호스트 nginx 가 `/api/auth/local/`·`/internal/` 차단 |
 | 2026-09-24 | 6단계 최종 ⑦~⑩ 커밋 검증 | `f578fb4..8799c8f` | **진행 가능.** 🟡 모놀리스로 되돌리는 설명이 사실과 다름, `blockchain-postgres` 백업 없음, 계정 스크립트가 기존 역할 비밀번호를 안 맞춤, 문서 → `aa23c46`·`05ad407` |
 | 2026-09-24 | 6단계 최종 ⑪ 스택 검증 중 수정 | `df75238`·`926a264`·`aa23c46`·`fbaeb5b` | local 프로필 evaluation-service 가 청구 번호 범위 설정 없이 기동 실패 → 서비스 설정에 추가. 로컬 로그인이 `aicc_app` 으로는 `identity` schema 를 못 읽어 500 → identity 모듈로 옮겨 identity-service 가 답함. 전체 테스트가 테스트 JVM 기본 힙 512MB 에서 끝 무렵 OOM → 1.5GB |
+| 2026-09-24 | 6단계 최종 ⑪ 커밋 검증 | `8799c8f..05ad407` | **진행 가능.** 🟡 identity-service 가 local 이 아닌 프로필에서 `/api/auth/local/**` 를 보안 설정으로 막지 않음(컨트롤러 `@Profile` 과 호스트 nginx 만) → local 이 아니면 거절(dev 프로필로 띄워 올바른 키도 401 확인). 🟡 인계·현황 문서 표현 → 정정 |
+| 2026-09-24 | 6단계 최종 전체 테스트 | `a38e9d8` | 887건 통과, `verifyServiceBoundaries` 통과. 앞선 실행에서 `ArtworkOwnershipBoundaryTests` 1건 실패(app 이 `artwork.internal` import) → `a38e9d8` |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
