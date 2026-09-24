@@ -97,6 +97,8 @@ class IdentityServiceSecurityConfig {
 						// 제재 명령·보상 자격 판정(결정 #35)
 						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/sanctions").permitAll()
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/reward-eligibility").permitAll()
+						// 관리자 회원 목록의 바탕 조각(결정 #37)
+						.requestMatchers(HttpMethod.GET, "/internal/v1/admin/users", "/internal/v1/admin/users/*").permitAll()
 						// 계정 설정·사진 명령(결정 #32)
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/preferences").permitAll()
 						.requestMatchers(HttpMethod.PATCH, "/internal/v1/users/*/preferences").permitAll()

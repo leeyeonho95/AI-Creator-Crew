@@ -13,7 +13,9 @@
 | 스위치 | 기본 | 뜻 |
 | --- | --- | --- |
 | `aicc.composition.remote.enabled` (`COMPOSITION_REMOTE_ENABLED`) | 끔 | 켜면(MSA 스택의 app) 조각을 주인 서비스 내부 API 로 받는다. 끄면(app 단독) 같은 모듈의 조회를 같은 프로세스에서 부른다 |
-| `aicc.composition.internal.enabled` (`COMPOSITION_INTERNAL_ENABLED`) | 끔 | 켜면(각 서비스) 아래 조각 API 를 연다. 키는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`) |
+| `aicc.composition.internal.enabled` (`COMPOSITION_INTERNAL_ENABLED`) | app 끔, artwork·evaluation·studio-service 켬 | 켜면 새 조각 API(Artwork 열람권 내역, 관리자 조회 조각 전부)를 연다. 키는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`) |
+| `aicc.evaluation.wallet-entries.internal.enabled`, `aicc.studio.wallet-entries.internal.enabled` | app 끔, 각 서비스 켬 | 먼저 있던 두 토큰 내역 조각(Evaluation·Studio)의 스위치. 이름을 바꾸지 않았다 |
+| `aicc.identity.internal-api.enabled` | app 끔, identity-service 켬 | Identity 의 관리자 회원 조각은 다른 Identity 내부 API 와 같은 스위치·키(`aicc.identity.internal-api.key`)를 쓴다 |
 
 같은 프로세스 구현과 원격 구현은 **같은 조회 클래스**(각 모듈의 `…Query`)를 쓴다. 내부 API 컨트롤러도 그 클래스를 부른다 — 숫자를
 세는 SQL 은 한 곳에만 있다.
@@ -59,7 +61,7 @@ X-Internal-Api-Key: …
 정확하다. `window` 는 1000 까지다 — 넘는 쪽은 400 `INVALID_REQUEST`(한 쪽 10줄이면 100쪽, 50줄이면 20쪽까지).
 
 합계: `earned`·`spent` 는 조각 합의 합, `total` 은 조각 `total` 의 합이다. 누계(`balanceAfter`)는 지금처럼 필터 없는 첫 쪽에서만
-계산하고, 아래 부분 응답일 때는 계산하지 않는다(0).
+계산하고, 아래처럼 조각이 빠졌을 때는 계산하지 않는다(0). 해시 조회만 실패했을 때(`CHAIN_HASH`)는 금액이 다 모였으므로 계산한다.
 
 ### 2.4 한 조각이 죽었을 때
 
@@ -76,7 +78,7 @@ X-Internal-Api-Key: …
 바탕 목록은 **Identity** 가 준다(계정·제재 단계가 Identity 소유 — 결정 #35). 통계는 페이지에 오른 사람만 모아 한 번에 묻는다.
 
 ```
-GET /internal/v1/admin/users?keyword=&status=ALL|REVIEW|REWARD_BLOCKED|SUSPENDED&limit=1~100      (Identity)
+GET /internal/v1/admin/users?keyword=&status=NORMAL|REVIEW|REWARD_BLOCKED|SUSPENDED(생략하면 전부)&limit=1~100 (Identity)
 GET /internal/v1/admin/users?sanctioned=true&limit=                                               (Identity, 최근 판정 순)
 GET /internal/v1/admin/users/{userId}                                                               (Identity, 없으면 404 USER_NOT_FOUND)
   → { items: [ { userId, handle, nickname, joinedAt, status, note } ], total }
@@ -97,33 +99,36 @@ handle → userId 찾기는 app 의 사용자 읽기 모델(`user_profiles`)로 
 
 | 칸 | 주인 | 조각 |
 | --- | --- | --- |
-| 검수 대기·이의(`queue`), 오늘 업로드 | Artwork | `GET /internal/v1/admin/overview?since=<Instant>` → `{ uploads, reviewPending, reviewAppeal }` |
-| 오늘 투표 세션 | Evaluation | `GET /internal/v1/admin/overview?since=` → `{ sessions }` |
-| 오늘 생성 | Studio | `GET /internal/v1/admin/overview?since=` → `{ generates }` |
+| 검수 대기·이의(`queue`), 오늘 업로드 | Artwork | `GET /internal/v1/admin/artwork-overview?since=<Instant>` → `{ uploads, reviewPending, reviewAppeal }` |
+| 오늘 투표 세션 | Evaluation | `GET /internal/v1/admin/evaluation-overview?since=` → `{ sessions }` |
+| 오늘 생성 | Studio | `GET /internal/v1/admin/studio-overview?since=` → `{ generates }` |
 | 오늘 가입 | app | `user_profiles` (app 소유 읽기 모델) |
 | 화풍 지표 | Artwork+Evaluation | 3.3 |
 | 제재 목록 | Identity+… | 3.1 |
 
 대시보드는 **503 을 내지 않는다.** 조각마다 따로 받고, 응답하지 않은 조각의 칸은 0(목록은 빈 배열)으로 두고 `unavailable` 에
-서비스 이름을 적는다.
+서비스 이름(`IDENTITY`·`ARTWORK`·`EVALUATION`·`STUDIO`)을 적는다. 경로에 서비스 이름을 넣은 것은 app 단독 모드에서 여러 모듈의
+조각 API 가 한 프로세스에 함께 열리기 때문이다(같은 경로면 기동이 실패한다).
 
 ### 3.3 화풍 지표 (`GET /api/admin/styles`, 켜고 끈 뒤의 한 줄)
 
 ```
-GET /internal/v1/admin/style-stats[?styleId=]   (Artwork)
+GET /internal/v1/admin/artwork-style-stats[?styleId=]      (Artwork)
   → { items: [ { styleId, displayName, active, works, aiTotal, aiHit } ] }   (sortOrder 순)
-GET /internal/v1/admin/style-stats[?styleId=]   (Evaluation)
+GET /internal/v1/admin/evaluation-style-stats[?styleId=]   (Evaluation)
   → { items: [ { styleId, matches, avgRatingMilli } ] }
+POST /internal/v1/admin/styles/{styleId}/active { active }  (Artwork, 화풍 켜고 끄기 — Artwork 소유 쓰기. 화풍이 아니면 404 RESOURCE_NOT_FOUND)
 ```
 
 - 화풍 목록·작품 수·AI 정확도는 Artwork, 매치 수(`votes.style_tag_id`)와 평균 레이팅은 Evaluation 이 센다. 평균 레이팅은 Evaluation 의
-  후보 작품 읽기 모델(`candidate_artworks.primary_style_id`)로 묶는다 — 옛 SQL 의 "확정 화풍"과 같은 값이다(Artwork 가 확정 화풍을
-  투영한다). 업로드가 안 끝난 작품은 후보 모델에 없다.
+  후보 작품 읽기 모델(`candidate_artworks.primary_style_id`, 순위가 쓰는 화풍)로 묶는다. 옛 SQL 은 "확정 화풍"(주 화풍 태그, 없으면
+  선언 화풍)으로 묶었으므로, **주 화풍 태그가 아직 없는 작품은 평균에서 빠지는 차이가 있다.**
 - Artwork 가 응답하지 않으면 **503**(바탕 목록이 없다). Evaluation 이 응답하지 않으면 매치·평균 레이팅을 0 으로 두고 `unavailable: ["EVALUATION"]`.
 
 ## 4. 공통
 
 - 조각 호출은 DB 트랜잭션 밖에서 한다. 조립 서비스의 `@Transactional` 을 뗀다.
-- 4xx 를 그대로 넘기는 경우는 없다(없는 사용자 404 `USER_NOT_FOUND` 만 예외 — 제재 응답의 한 명 조회). 나머지는 "응답하지 않음".
-- 조각 API 는 읽기 전용이다. 다시 불러도 결과가 같다.
+- 4xx 를 그대로 넘기는 것은 둘뿐이다 — 한 명 조회의 404 `USER_NOT_FOUND`(빈 값), 화풍 켜고 끄기의 404 `RESOURCE_NOT_FOUND`.
+  상태 코드와 오류 본문의 코드가 둘 다 맞아야 한다. 나머지는 "응답하지 않음"(503).
+- 조각 API 는 읽기 전용이다. 쓰기는 화풍 켜고 끄기 하나이고 "이 값으로 정한다"라 다시 보내도 결과가 같다.
 - 남은 일: 조각 호출을 병렬로 보내기(지금은 차례로 부른다 — 조각 수가 적고 시간 제한이 짧다), 깊은 페이지(1000 줄 넘게)를 커서로 보기.

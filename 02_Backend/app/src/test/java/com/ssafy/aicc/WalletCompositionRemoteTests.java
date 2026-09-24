@@ -142,7 +142,7 @@ class WalletCompositionRemoteTests {
 				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("STUDIO_GENERATE")));
 	}
 
-	/** 해시 배치 조회가 실패하면 해시만 비우고 CHAIN_HASH 를 적는다 */
+	/** 해시 배치 조회가 실패하면 해시만 비우고 CHAIN_HASH 를 적는다. Studio 가 빠져 있으니 누계는 여전히 내지 않는다 */
 	@Test
 	void leavesHashesEmptyWhenTheChainIsDown() throws Exception {
 		insertSession(1, "2026-09-01T00:00:00Z");

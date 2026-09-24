@@ -45,6 +45,10 @@ spring:
         missing-queues-fatal: false
 
 aicc:
+  # 서버 측 조립의 Studio 조각 API(결정 #37) — 관리자 대시보드의 오늘 생성 수
+  composition:
+    internal:
+      enabled: ${COMPOSITION_INTERNAL_ENABLED:true}
   studio:
     queue:
       # 05_ML/config.py 의 JOB_QUEUE 와 같아야 한다. 큐의 소유자는 EC2 이고 양쪽 다 선언하지 않는다.

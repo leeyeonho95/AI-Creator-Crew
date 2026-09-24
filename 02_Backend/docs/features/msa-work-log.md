@@ -4,11 +4,11 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 상태: 1~5단계 완료(마일스톤 통과). 6단계는 사람 결정 없이 할 수 있는 것까지 했다(제재 → Identity 원격 전달, 내 정보 계정 칸 쓰기를 Identity 로,
-  서비스 공용 DB 계정 물러남 제거, Studio 토큰 내역 제공 API, Infra 인계 문서). app 을 걷어내는 나머지는 "막힘·보류" 의 결정이 필요하다
+- 상태: 1~5단계 완료(마일스톤 통과). 6단계는 사용자 결정(2026-09-24, 결정 #33~#37)까지 반영했다 — 보상 청구 상태·운영 재처리,
+  검수 → Artwork, 제재 정책 → Identity, 열람권·출처 → Artwork, 토큰 내역·관리자 조회 서버 측 조립. 남은 것은 "막힘·보류" 의 멘토링·리포트·운영 전환
 - 마지막 커밋: `git log -1`. 작업 브랜치에 푸시함
-- 다음 할 일: "막힘·보류" 의 소유권·정책 결정 → Admin·Mentoring 등 서비스 추출 → app 제거·공용 계정 권한 회수
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false IDENTITY_SANCTIONS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true` 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
+- 다음 할 일: 멘토링·내 프로필·공개 프로필·리포트의 조립(같은 조각 방식) → app 의 남은 교차 읽기 제거 → 운영 전환(Infra)
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false IDENTITY_SANCTIONS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true COMPOSITION_REMOTE_ENABLED=true`(+ `ARTWORK_SERVICE_BASE_URL`·`EVALUATION_SERVICE_BASE_URL`·`STUDIO_SERVICE_BASE_URL`) 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
 - 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
 - 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
 
@@ -76,6 +76,15 @@
 | 2026-09-24 | 6 ⑤ 내 정보 계정 칸 쓰기를 Identity 로 | `37dd63e` | 결정 #32. 원격 왕복 3건(읽기·쓰기·사진 지우기, 닉네임 중복 409 전달, 키 없는 내부 호출·경로 변형 거절) + 로컬 51건 |
 | 2026-09-24 | 6단계 후속 커밋 검증 | `f230dac..37dd63e` | **진행 가능.** 🟠 Spring 이 경로 없음도 `RESOURCE_NOT_FOUND` 404 로 답해 relay 가 여전히 구분 못 함 → `cf19e39`(Identity 내부 API 의 없는 사용자는 `USER_NOT_FOUND`). 🟡 비활성 계정 403 을 503 으로 바꿈(→ 넘김), 일지 옛 클래스 이름(→ 정정). 확인: 설정 저장이 두 번의 쓰기로 나뉜 것은 입력 오류가 쓰기 전에 걸러져 받아들일 만함, 응답 모양 같음 |
 | 2026-09-24 | 5·6단계 마일스톤 | `72b4c37..f230dac` | **진행 가능.** Studio 경로는 studio-service·artwork-service 가 답하고 app 0건, `aicc_studio` SQL 329건 모두 studio 표·권한 거절 0, 결과 재배달에도 작품 하나, Artwork 중단 중 결과는 재기동 35초 뒤 SUCCEEDED, 정산 CONFIRMED·PENDING·400·멱등, Identity 중단 시 503 → 복구, route_check 89개 gateway = 직접·502 0·옛 app 과 상태 차이 0, 내부 API 609건 우회 0, 정지 4.5초 만에 Identity 반영·중단 뒤 재전송, 4단계 🔴 두 건 회귀 없음. 🟠 1단계에서 넘긴 🟡(보상 재전송 상한, 가입 보상 PENDING 경고)가 빠짐 → 막힘 표에 정책 결정으로 적음. 🟡 화풍 목록 주기 갱신·compose 공용 계정·studio extra_hosts·장애 영향 서술 → 고침 |
+| 2026-09-24 | 6 ⑥ 보상 청구 상태·게임 제재 | `4b12d9f` | 결정 #33. V47. 투표·게임 재전송 상태 전이, 409·400 은 오류 코드까지 맞을 때만 영구 거절, 게임 응답 `reward` |
+| 2026-09-24 | 6 ⑦ 보상 운영 재처리 | `1326f30` | 같은 claimId 로 다시 보내기, Blockchain 에 이미 있으면 전달로 닫기 |
+| 2026-09-24 | 6 ⑧ 검수 → Artwork | `3b86bd9` | 결정 #34. V48 |
+| 2026-09-24 | 6 ⑨ 제재 정책 → Identity | `196f8f6` | 결정 #35(#6·#30 대체). V49, 제재 원격 왕복 |
+| 2026-09-24 | 6 ⑩ 열람권·출처 → Artwork | `883d15c` | 결정 #36. V50 |
+| 2026-09-24 | 6단계 결정 반영 커밋 검증 | `87466e4..196f8f6` | **🔴 1건** — SET SCHEMA 로 옮긴 표에 서비스 계정 권한이 없음 → `213d958`(V51). 🟠 토큰 내역이 보류·실패 청구를 셈 → 같은 커밋. 🟡 운영 목록 상태 필터 없음(→ `88551d2`), 인계 문서 migration 범위(→ 정정), REJECTED·VOIDED 도 전달로 닫는 이유(→ 결정 #33 에 적음), 관리자 회원 목록의 교차 읽기(→ ⑪에서 없앰) |
+| 2026-09-24 | 6 ⑪ 토큰 내역 서버 측 조립 | `31726a2` | 결정 #37. 계약 문서 `msa-composition-api.md`. 로컬 21건 + 원격 왕복 4건(시간순 병합·쪽 경계, 한 조각 장애 시 부분 응답, 필터 조각 장애 503, 해시 실패) |
+| 2026-09-24 | 6단계 조립 커밋 검증 | `196f8f6..31726a2` | **진행 가능.** 🟡 조각 스위치 설명이 실제와 다름, 인계 문서 7·130행, 해시 조회만 실패해도 누계 0 → ⑫에서 고침 |
+| 2026-09-24 | 6 ⑫ 관리자 조회 서버 측 조립 | (이 커밋) | 결정 #37 §3. 회원 목록·대시보드·화풍 지표를 Identity·Artwork·Evaluation·Studio 조각으로, 화풍 켜고 끄기를 Artwork 내부 API 로. 같은 프로세스 3건·원격 왕복 3건·일부 장애 3건 |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
@@ -84,13 +93,13 @@
 
 | 무엇 | 왜 | 시도한 것 |
 |---|---|---|
-| Admin 서비스를 만들지, `/api/admin/**`·`user_sanctions`·`artwork_review_decisions` 의 주인 | 설계 §4·§10 미정. 관리자 목록·대시보드·검수 큐가 artwork·evaluation·identity 표를 직접 JOIN(`JdbcAdmin*Query`, `JdbcReviewQueueQuery`) | 제재 → Identity 는 소유권과 상관없이 outbox 로 뗐다(결정 #30). 교차 SQL 은 주인이 정해진 뒤 서비스별 집계 API 로 |
+| ~~Admin 서비스를 만들지, 검수·제재 기록의 주인~~ | **해결(2026-09-24 사용자 결정)** — Admin 서비스 없음, 검수는 Artwork(#34), 제재 정책은 Identity(#35), 관리자 조회는 app 이 조각으로 조립(#37) | — |
 | Mentoring 서비스(`/api/mentors/**`, `/api/mentorings/**`, `mentoring_threads`, `mentor_settings`) | 설계 §10 미정. 멘토 찾기가 evaluation·artwork 표를 JOIN | Identity 쪽은 포트(`MentorSettingsStore`)로 이미 떼었다(2b) |
-| 프롬프트 열람권(`prompt_unlocks`)·작품 출처(provenance)의 주인 | Artwork / Blockchain / 별도 거래 도메인 중 미정 | artwork-service 는 열람권 확인을 app 내부 API 로 부른다(결정 #18) |
-| 내 정보(프로필·설정·토큰 내역)·공개 프로필·리포트를 조립할 곳, 토큰 내역 읽기 모델 위치와 허용 지연 | 설계 §4.1 "구현 전에 확정". 계정 칸 쓰기는 Identity 로 옮겼지만(결정 #32) 내 프로필·공개 프로필·리포트가 identity·artwork·evaluation 표를 읽고 토큰 내역이 다섯 도메인 표를 UNION | Evaluation·Studio 는 자기 몫 내역 API 를 낸다(`evaluation-wallet-entries`, `studio-wallet-entries`). 가입 보상(Identity·Blockchain 몫), 프롬프트 열람권 구매·판매, 멘토링 예치·지급·반환은 제공 API 가 아직 없다 — 열람권·멘토링은 주인 미정이고, 가입 보상 몫을 Identity 가 낼지 Blockchain 이 낼지도 조립 위치와 함께 정한다 |
+| ~~프롬프트 열람권·작품 출처의 주인~~ | **해결** — 결정 #36 | — |
+| 내 프로필·공개 프로필·리포트의 조립 | 토큰 내역·관리자 조회는 조각 조립으로 옮겼다(결정 #37). 내 프로필·공개 프로필·리포트는 아직 app 이 identity·artwork·evaluation 표를 SQL 로 읽는다 | 같은 조각 방식(`msa-composition-api.md`)으로 옮기면 된다 — 결정은 이미 있다(#37 "여러 도메인 조회는 서버 측 조립") |
 | 제재 전파 지연·장애 때 보상 정책, Access Token 최대 15분 통과 허용 | 설계 §9 단계 6·§11 | 지금은 원격 판정 실패 시 finish 503, 정지는 다음 토큰 갱신에서 끊김 |
 | `/api/me/**` 별칭·`/api/auth/local/**`·`/dev/**` 정리 시점 | 프론트 배포에 맞춰야 한다 | — |
-| 보상 재전송이 계속 실패할 때 포기할지(1단계 ② 검증 🟡) | 지금은 5xx·깨진 응답이면 1분마다 50건씩 끝없이 다시 보낸다. 상한을 두고 FAILED 로 닫으면 사용자가 보상을 영영 못 받으므로 보상 정책 결정이다. 청구마다 시도 상태를 두려면 evaluation 표 migration 이 필요하다 | 부하는 작다(1분 50건). 정책이 정해지면 `RemoteRewardDispatchReconciler` 에 시도 횟수·다음 시각을 더한다 |
+| ~~보상 재전송이 계속 실패할 때~~ | **해결** — 결정 #33(30번·약 24시간 뒤 FAILED, 관리자 재처리) | — |
 | 가입 보상 PENDING 경고(1단계 ① 검증 🟡) | relay 가 아무 데도 켜지지 않으면 가입 보상이 PENDING 으로만 쌓이고 알림이 없다. 경고는 relay 를 켠 프로세스가 아니라 운영 감시에서 봐야 한다 | 인계 문서 §3 이 identity-service 에서 relay 를 켜도록 적었다. 감시 쿼리: `SELECT count(*) FROM identity.identity_outbox WHERE status = 'PENDING' AND created_at < now() - interval '10 minutes'` |
 | 멘토링 지급·반환이 REJECTED·VOIDED 로 끝난 요청의 복구 절차(1단계 ③ 검증 🟡) | 끝난 요청을 되살리는 경로가 없어 운영 절차(수동 재요청)가 필요하다 | 실패 표시 해제 뒤 CONFIRMED 면 기록되는 테스트는 있다 |
 | 운영 전환(실데이터 이관, public 레거시 blockchain 표 삭제, 공용 계정 권한 회수, ES256 키 배포, `06_Infra` 편입) | Infra·운영 승인이 필요하다(작업 지시서 §8: 배포 범위 밖) | [`msa-infra-handoff.md`](msa-infra-handoff.md) 로 넘길 것을 정리했다 |

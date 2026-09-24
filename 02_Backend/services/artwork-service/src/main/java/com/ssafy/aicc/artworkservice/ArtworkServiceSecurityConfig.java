@@ -70,7 +70,8 @@ class ArtworkServiceSecurityConfig {
 						// 내부 API 는 쿠키 인증이 아니다. 키는 컨트롤러가 본다
 						.ignoringRequestMatchers("/internal/v1/artworks/summaries:batch-get",
 								"/internal/v1/artworks/generated", "/internal/v1/identity-events",
-								"/internal/v1/artworks/registrations/confirmed"))
+								"/internal/v1/artworks/registrations/confirmed", "/internal/v1/admin/creator-stats",
+								"/internal/v1/admin/styles/*/active"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -85,10 +86,12 @@ class ArtworkServiceSecurityConfig {
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 						// 내부 API. Gateway 가 /internal/** 을 막고, 키는 컨트롤러 메서드 안에서 본다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/artworks/*/summary",
-								"/internal/v1/artworks/styles", "/internal/v1/users/*/artwork-wallet-entries").permitAll()
+								"/internal/v1/artworks/styles", "/internal/v1/users/*/artwork-wallet-entries",
+								"/internal/v1/admin/artwork-overview", "/internal/v1/admin/artwork-style-stats").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artworks/summaries:batch-get",
 								"/internal/v1/artworks/generated", "/internal/v1/identity-events",
-								"/internal/v1/artworks/registrations/confirmed").permitAll()
+								"/internal/v1/artworks/registrations/confirmed", "/internal/v1/admin/creator-stats",
+								"/internal/v1/admin/styles/*/active").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers("/api/admin/ai/**").hasRole("ADMIN")
 						// 관리자 작품 검수(결정 #34)

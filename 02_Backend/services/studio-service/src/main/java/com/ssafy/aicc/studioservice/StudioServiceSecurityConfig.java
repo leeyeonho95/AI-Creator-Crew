@@ -79,7 +79,8 @@ class StudioServiceSecurityConfig {
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 						// 토큰 내역의 Studio 몫. 키는 컨트롤러 메서드 안에서 본다
-						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/studio-wallet-entries").permitAll()
+						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/studio-wallet-entries",
+								"/internal/v1/admin/studio-overview").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.requestMatchers(HttpMethod.GET, "/api/studio/models", "/api/studio/creations",
 								"/api/studio/jobs/*", "/api/tokens/balance", "/api/coach/taxonomy").authenticated()

@@ -3,11 +3,9 @@ package com.ssafy.aicc.admin.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.admin.dto.AdminStyleStatResponse;
 import com.ssafy.aicc.admin.dto.AdminStylesResponse;
-import com.ssafy.aicc.artwork.service.StyleActivationService;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -25,20 +23,21 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 public class AdminStyleService {
 
 	private final AdminStyleQuery styleQuery;
-	/** 태그는 Artwork 소유다. 표·엔티티를 직접 만지지 않고 Artwork 서비스를 부른다(MSA 3c) */
-	private final StyleActivationService styles;
+	/** 태그는 Artwork 소유다. 표·엔티티를 직접 만지지 않고 Artwork 에 맡긴다(MSA 3c, MSA 스택에서는 내부 API — 결정 #37) */
+	private final AdminSources sources;
 
-	public AdminStyleService(AdminStyleQuery styleQuery, StyleActivationService styles) {
+	public AdminStyleService(AdminStyleQuery styleQuery, AdminSources sources) {
 		this.styleQuery = styleQuery;
-		this.styles = styles;
+		this.sources = sources;
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37)
 	public AdminStylesResponse list() {
-		List<AdminStyleStatResponse> styles = styleQuery.findAll().stream()
+		AdminStyleQuery.Styles styles = styleQuery.findAll();
+		List<AdminStyleStatResponse> rows = styles.rows().stream()
 				.map(AdminStyleStatResponse::from)
 				.toList();
-		return AdminStylesResponse.of(styles);
+		return AdminStylesResponse.of(rows, styles.unavailable());
 	}
 
 	/**
@@ -47,9 +46,8 @@ public class AdminStyleService {
 	 * <p>비활성은 <b>새 작품이 그 화풍을 고르지 못하게 할 뿐</b>이다. 이미 그 화풍으로 출품된
 	 * 작품과 쌓인 레이팅은 그대로 남는다 - 지난 집계를 고치지 않는다는 원칙이 여기에도 적용된다.
 	 */
-	@Transactional
 	public AdminStyleStatResponse setActive(long styleId, boolean active) {
-		styles.setActive(styleId, active);
+		sources.setStyleActive(styleId, active);
 
 		return styleQuery.findOne(styleId)
 				.map(AdminStyleStatResponse::from)

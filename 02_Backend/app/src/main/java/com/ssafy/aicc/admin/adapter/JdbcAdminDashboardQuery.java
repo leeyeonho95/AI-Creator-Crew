@@ -9,30 +9,11 @@ import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.admin.service.AdminDashboardQuery;
 
+/**
+ * 오늘 가입 수. 사용자 읽기 모델({@code user_profiles})은 app 소유라 여기서 센다. 업로드·세션·생성은 주인 서비스 조각이다(결정 #37).
+ */
 @Component
 class JdbcAdminDashboardQuery implements AdminDashboardQuery {
-
-	/**
-	 * 네 숫자를 한 번에 센다.
-	 *
-	 * <p>작품은 <b>업로드가 끝난 것</b>만 센다. 자리만 잡고 올리다 만 행을 「오늘 올라온 작품」
-	 * 으로 세면 실제보다 부풀려진다 - 유저 목록의 작품 수와도 기준이 어긋난다.
-	 *
-	 * <p>생성 잡은 성공 여부를 가리지 않는다. 「오늘 스튜디오가 얼마나 돌았나」가 묻는 것이고,
-	 * 실패도 GPU 를 쓴 것이므로 세는 편이 맞다.
-	 */
-	private static final String SQL = """
-			SELECT
-				(SELECT count(*) FROM user_profiles
-				  WHERE created_at >= :from) AS signups,
-				(SELECT count(*) FROM artworks
-				  WHERE created_at >= :from
-					AND status NOT IN ('UPLOAD_PENDING', 'UPLOAD_EXPIRED')) AS uploads,
-				(SELECT count(*) FROM play_sessions
-				  WHERE created_at >= :from) AS sessions,
-				(SELECT count(*) FROM studio_generate_jobs
-				  WHERE created_at >= :from) AS generates
-			""";
 
 	private final JdbcClient jdbcClient;
 
@@ -41,14 +22,10 @@ class JdbcAdminDashboardQuery implements AdminDashboardQuery {
 	}
 
 	@Override
-	public Today today(Instant from) {
-		return jdbcClient.sql(SQL)
+	public long signups(Instant from) {
+		return jdbcClient.sql("SELECT count(*) FROM user_profiles WHERE created_at >= :from")
 				.param("from", OffsetDateTime.ofInstant(from, ZoneOffset.UTC))
-				.query((rs, rowNum) -> new Today(
-						rs.getLong("signups"),
-						rs.getLong("uploads"),
-						rs.getLong("sessions"),
-						rs.getLong("generates")))
+				.query(Long.class)
 				.single();
 	}
 }

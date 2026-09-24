@@ -48,7 +48,7 @@ public class MyWalletService {
 				totals.earned(),
 				totals.spent(),
 				user.walletAddress(),
-				withRunningBalance(result.entries(), totals, pageNumber, reason, result.unavailable().isEmpty()),
+				withRunningBalance(result.entries(), totals, pageNumber, reason, complete(result.unavailable())),
 				totals.total(),
 				pageNumber,
 				pageSize,
@@ -65,6 +65,11 @@ public class MyWalletService {
 	 * 「생성만 봤더니 잔액이 음수」가 된다. 뒷쪽도 마찬가지 이유로 앞쪽 합을 알 수 없으니
 	 * 첫 쪽에서만 계산한다. 조각 하나가 응답하지 않았을 때도(부분 응답, 결정 #37) 합이 모자라니 내지 않는다.
 	 */
+	/** 금액 조각이 다 모였는가. 해시 조회만 실패한 것({@code CHAIN_HASH})은 금액과 무관하다 */
+	private static boolean complete(List<String> unavailable) {
+		return unavailable.stream().allMatch("CHAIN_HASH"::equals);
+	}
+
 	private static List<MyWalletView.Row> withRunningBalance(
 			List<MyWalletQuery.Entry> entries, MyWalletQuery.Totals totals,
 			int page, String reason, boolean complete) {

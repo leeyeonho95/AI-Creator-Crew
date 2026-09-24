@@ -41,6 +41,10 @@ spring:
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
 aicc:
+  # 서버 측 조립의 Evaluation 조각 API(결정 #37) — 관리자 조회의 투표 통계·오늘 세션·화풍별 매치와 레이팅
+  composition:
+    internal:
+      enabled: ${COMPOSITION_INTERNAL_ENABLED:true}
   storage:
     # 작품·프로필 사진 주소 서명용. app 과 같은 버킷·키·공개 주소다(브라우저가 연다)
     public-endpoint: ${MINIO_PUBLIC_ENDPOINT}

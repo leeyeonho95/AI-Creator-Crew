@@ -15,7 +15,9 @@ public record AdminDashboardResponse(
 		Today today,
 		List<AdminStyleStatResponse> styles,
 		List<Suspect> abuse,
-		Season season
+		Season season,
+		/** 응답하지 않아 칸을 비운 조각(결정 #37 §3.2) — IDENTITY·ARTWORK·EVALUATION·STUDIO. 비어 있으면 전부 모았다 */
+		List<String> unavailable
 ) {
 
 	/**

@@ -387,6 +387,20 @@ class MyWalletApiTests {
 				.andExpect(jsonPath("$.data.spent").value(12));
 	}
 
+	/** 해시 조회만 실패하면 금액은 다 모였으니 누계를 그대로 내고, 해시만 비운 사실을 알린다(결정 #37) */
+	@Test
+	void keepsTheRunningBalanceWhenOnlyTheHashLookupFails() throws Exception {
+		insertSession(5);
+		when(blockchain.confirmedRewardHashes(anyList())).thenThrow(new com.ssafy.aicc.common.error.BusinessException(
+				com.ssafy.aicc.common.error.CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].balanceAfter").value(10))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(org.hamcrest.Matchers.nullValue()))
+				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("CHAIN_HASH")));
+	}
+
 	/** 아직 안 실린 것은 {@code null} 이 맞다. 그때의 「체인 기록 없음」은 사실이다. */
 	@Test
 	void voteEntryHasNoHashUntilItLands() throws Exception {

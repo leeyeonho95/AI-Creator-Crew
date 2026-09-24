@@ -42,24 +42,20 @@ public class AdminUserService {
 		this.sanctions = sanctions;
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37) — HTTP 를 기다리며 DB 연결을 붙잡지 않는다
 	public AdminUserListResponse list(String keyword, String filter) {
-		AdminUserQuery.Filter parsed = parse(filter);
-		List<AdminUserResponse> items = userQuery.find(keyword, parsed, PAGE_SIZE).stream()
+		AdminUserQuery.Listing listing = userQuery.find(keyword, parse(filter), PAGE_SIZE);
+		List<AdminUserResponse> items = listing.rows().stream()
 				.map(AdminUserResponse::from)
 				.toList();
-		return new AdminUserListResponse(items, userQuery.count(keyword, parsed));
+		return new AdminUserListResponse(items, listing.total(), listing.unavailable());
 	}
 
 	/**
 	 * 제재 단계를 정한다.
 	 *
-	 * <p><b>이 메서드는 판정을 기록할 뿐 아무것도 막지 않는다.</b> 단계별 집행이 아직 없다 -
-	 * {@code REWARD_BLOCKED} 를 보는 코드가 보상 경로에 한 줄도 없고, {@code SUSPENDED} 도
-	 * {@code users.status} 를 건드리지 않으므로 로그인을 막지 못한다. 기록과 집행을 한 커밋에
-	 * 섞지 않은 이유는 집행이 각각 다른 모듈의 결정이기 때문이다(보상은 evaluation,
-	 * 로그인은 identity). 화면에 「제재 중」이 보이는데 실제로 막히지 않는다는 뜻이므로,
-	 * 집행을 붙이기 전에는 운영자에게 이 사실을 알려야 한다.
+	 * <p>판정과 집행은 Identity 가 한다(결정 #35) — {@code SUSPENDED} 는 계정을 정지하고 {@code NORMAL} 은 복구하며,
+	 * {@code REWARD_BLOCKED}·{@code SUSPENDED} 는 Evaluation 이 보상을 보내기 전에 묻는 보상 자격 판정에서 막힌다(결정 #33).
 	 *
 	 * <p>응답으로 방금 처리한 한 명을 돌려준다 - 화면이 그걸로 목록의 한 줄을 갈아 끼운다
 	 * ({@code AdminArtworkReviewService.decide} 와 같은 모양이다).
@@ -72,8 +68,7 @@ public class AdminUserService {
 		// 제재 정책은 Identity 소유다(결정 #35). 판정 기록과 계정 상태 변경(정지·복구)을 Identity 가 한 번에 한다
 		sanctions.apply(userId, request.status(), request.note(), adminId);
 
-		// 목록의 한 줄은 여러 도메인을 모은 조회다. MSA 스택에서는 상태 칸이 사용자 읽기 모델 기준이라 Identity 반영 뒤
-		// 프로필 이벤트가 올 때까지(수 초) 옛 값일 수 있다
+		// 목록의 한 줄은 여러 도메인을 모은 조회다(결정 #37). 상태 칸은 Identity 가 바로 답한다
 		return userQuery.findOne(userId)
 				.map(AdminUserResponse::from)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));

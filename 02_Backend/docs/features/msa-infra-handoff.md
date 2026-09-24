@@ -4,8 +4,9 @@
 이 문서가 그 계약이다. 로컬 compose(`infra/compose.msa.yml`, `infra/nginx/msa.conf`)로 검증한 구성을 운영 용어로 옮겼다.
 실제 배포·운영 비밀값·Jenkins 는 Infra 몫이고, 이 브랜치는 배포 성공을 주장하지 않는다.
 
-> **app(모놀리스)은 아직 없앨 수 없다.** 관리자·멘토링·리포트·내 정보(프로필·설정·토큰 내역)·프롬프트 열람권·작품 출처는
-> 주인이 정해지지 않아 app 이 계속 답한다([작업 일지](msa-work-log.md) "막힘·보류"). 운영 전환 중에도 app 을 함께 배포한다.
+> **app(모놀리스)은 아직 없앨 수 없다.** 멘토링·리포트와, 여러 도메인을 모으는 화면(관리자 회원·대시보드·화풍 지표, 내 정보의
+> 프로필·설정·토큰 내역)은 app 이 답한다. 조립하는 화면은 각 주인 서비스의 조각 API 로 모은다(결정 #37). 프롬프트 열람권·작품 출처는
+> artwork-service 로 옮겼다(결정 #36). 운영 전환 중에도 app 을 함께 배포한다.
 
 ## 1. 이미지
 
@@ -127,6 +128,9 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=false  # 작품 등록 확정은 artwork-serv
 | studio → artwork | `POST /internal/v1/artworks/generated`, `POST /internal/v1/artworks/summaries:batch-get` |
 | evaluation·studio·identity·app → blockchain | `/internal/v1/rewards/**`, `/internal/v1/wallets/{w}/token-balance`, `/internal/v1/receipts/{tx}/studio-burn` 등 |
 | blockchain → artwork | `POST /internal/v1/artworks/registrations/confirmed` |
-| (토큰 내역 제공) evaluation·studio | `GET /internal/v1/users/{id}/evaluation-wallet-entries`, `…/studio-wallet-entries` |
+| app(조립, 결정 #37) → evaluation·studio·artwork | 토큰 내역 조각 `GET /internal/v1/users/{id}/evaluation-wallet-entries`, `…/studio-wallet-entries`, `…/artwork-wallet-entries` |
+| app(조립, 결정 #37) → identity | `GET /internal/v1/admin/users`, `GET /internal/v1/admin/users/{id}` |
+| app(조립, 결정 #37) → artwork | `POST /internal/v1/admin/creator-stats`, `GET …/artwork-overview`, `GET …/artwork-style-stats`, `POST /internal/v1/admin/styles/{id}/active`(화풍 켜고 끄기) |
+| app(조립, 결정 #37) → evaluation·studio | `POST /internal/v1/admin/voter-stats`, `GET …/evaluation-overview`, `GET …/evaluation-style-stats`, `GET …/studio-overview` |
 
 모든 내부 API 는 `X-Internal-Api-Key` 를 컨트롤러 메서드 안에서 확인한다(경로 변형 `/%69nternal`, `;a=b` 로 우회되지 않는다).

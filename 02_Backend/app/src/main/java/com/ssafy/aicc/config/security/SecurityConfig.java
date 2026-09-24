@@ -80,7 +80,8 @@ public class SecurityConfig {
 							"/internal/v1/identity-events", "/internal/v1/artworks/summaries:batch-get",
 							"/internal/v1/artworks/generated", "/internal/v1/evaluation/artworks/standings:batch-get",
 							"/internal/v1/users/*/preferences", "/internal/v1/users/*/profile-image",
-							"/internal/v1/users/*/sanctions"))
+							"/internal/v1/users/*/sanctions", "/internal/v1/admin/creator-stats",
+							"/internal/v1/admin/voter-stats", "/internal/v1/admin/styles/*/active"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -109,7 +110,12 @@ public class SecurityConfig {
 								"/internal/v1/users/*/evaluation-wallet-entries").permitAll()
 						// 서버 측 조립 조각(결정 #37). 컨트롤러가 키를 보고, 조각 API 를 켜지 않은 app 에는 핸들러가 없어 404 다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/studio-wallet-entries",
-								"/internal/v1/users/*/artwork-wallet-entries").permitAll()
+								"/internal/v1/users/*/artwork-wallet-entries", "/internal/v1/admin/users",
+								"/internal/v1/admin/users/*", "/internal/v1/admin/artwork-overview",
+								"/internal/v1/admin/artwork-style-stats", "/internal/v1/admin/evaluation-overview",
+								"/internal/v1/admin/evaluation-style-stats", "/internal/v1/admin/studio-overview").permitAll()
+						.requestMatchers(HttpMethod.POST, "/internal/v1/admin/creator-stats", "/internal/v1/admin/voter-stats",
+								"/internal/v1/admin/styles/*/active").permitAll()
 						// Identity 내부 API. 컨트롤러가 키를 보고, aicc.identity.internal-api.enabled 가 꺼진 app 에는
 						// 핸들러가 없어 404 다(identity-service 가 정본).
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*").permitAll()
