@@ -206,6 +206,18 @@
 | B: 확정 뒤 일반 배포(new2) → `--rollback` | Jenkins 경로 통과(첫 전환 가드 해제), `schema_before=54` 기록, 이미지 롤백으로 new1 복귀 |
 | health-check 가 멈춘 blockchain-service 를 잡는지 | 처음엔 "아직 배포되지 않음"으로 건너뜀(`compose ps -q` 가 실행 중만 봄) → `-a` 로 고친 뒤 실패로 잡음 |
 
+- 검증(`82178cd..4dc0b47`) **🔴 2건** → 고친 뒤 다시 리허설했다(아래 표).
+  - 전환 창을 병합 전 브랜치로 열면 Jenkins 가 도는 것은 가드가 없는 옛 `deploy.sh` 다 → 순서를 「`.env` 준비 → 병합 → 전환 창」으로 바꿨다.
+  - restore 의 "손실 없음"은 틀렸다(전환 배포 뒤 blockchain-service·gateway 가 쓴다) → restore 가 Blockchain DB 를 이관 직후 대조값과 비교해 바뀌었으면 멈추고 덤프를 남긴다. 문서에 잃는 것을 적었다.
+  - 🟡 `--after-commit` 이 실행 불가 → 없앴다(확정 뒤 복원 거부). `app-migrated` 를 migration **전에** 쓴다. `--cutover` 검사를 배포 준비 앞으로 옮기고 잘못된 조합(`--base`, 서비스 없음)을 거부한다.
+
+| 재리허설 | 결과 |
+|---|---|
+| `--cutover --base`, `--cutover` 에 서비스 없음 | 둘 다 아무것도 바꾸기 전에 멈춤 |
+| import 뒤 Blockchain DB 요청 하나를 SUBMITTING 으로 바꿈(blockchain-service 가 일한 경우) → `abort` | `app-migrated` 가 있어 거부, restore 로 안내 |
+| → `restore --yes` | 대조 차이(상태·진행 중 건수·행 해시)를 보여 주고 멈춤 |
+| → `restore --yes --discard-chain-progress` | Blockchain DB 덤프(권한 600, 바뀐 행 포함)를 남기고 공용 DB V27·요청 4건으로 복원, 옛 backend healthy |
+
 - 리허설 중 고친 것 두 가지:
   - 첫 전환 가드가 배포 준비보다 뒤에 있었다. 그러면 `.env` 만 바뀐 Jenkins 실행이 떠 있는 모놀리스를 MSA 설정으로 다시 만든다 → 가드를 앞으로 옮겼다.
   - 되돌릴 때 옛 모놀리스가 새 compose 정의로 떴다 → freeze 가 전환 전 정의를 보관하고 abort·restore 가 되돌린다.

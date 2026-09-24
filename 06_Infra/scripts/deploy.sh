@@ -87,7 +87,7 @@ if [ "$MODE" = rollback ]; then
         warn 'MSA 첫 전환 배포는 이미지 롤백을 하지 않는다 — 전환 전 이미지는 옮겨진 schema 에서 기동하지 못한다'
         warn '  · 설정·이미지 문제로 서비스만 못 뜬 것이면: 고친 뒤 deploy.sh --cutover 를 같은 순서로 다시 돌린다(전진 수정)'
         warn "  · 되돌려야 하면: .env 를 STACK_MODE=monolith 로 바꾸고 msa-cutover.sh --env ${ENV_NAME} restore --yes"
-        warn '    (사용자 트래픽을 받기 전에만. 받은 뒤라면 복원이 그 사이 데이터를 지운다 — README 「MSA 전환」 복구 기준)'
+        warn '    (restore 는 전환 배포 뒤 Blockchain DB 가 바뀌었으면 멈춘다. gateway 가 뜬 뒤의 사용자 쓰기는 복원으로 사라진다 — README 복구 기준)'
         exit 1
     fi
 
@@ -145,6 +145,23 @@ fi
 # 돌려 표를 schema 로 옮길 수 있다 — 그러면 Jenkins 가 되돌린 옛 이미지도 뜨지 않는다. 전환은 msa-cutover.sh 로 한다
 if [ "$MODE" = deploy ] && [ "$STACK_MODE" = monolith ] && [ -d "${REPO_ROOT}/02_Backend/services" ]; then
     die "이 코드는 STACK_MODE=monolith 로 배포하지 않는다 — MSA 첫 전환 절차(06_Infra/README.md 「MSA 전환」, msa-cutover.sh)를 따른다"
+fi
+
+# 첫 전환 전용 검사. 아무것도 바꾸기 전에(파일 동기화·데이터 계층·.env 반영보다 먼저) 한다
+if [ "$CUTOVER" -eq 1 ]; then
+    [ "$MODE" = deploy ] || die '--cutover 는 --base·--rollback·--commit 과 함께 쓰지 않는다'
+    [ -n "${SERVICES// /}" ] && [ -n "$TAG" ] || die '--cutover 에는 --tag 와 전체 --services 가 필요하다'
+    [ "$STACK_MODE" = msa ] || die '--cutover 는 STACK_MODE=msa 에서만 한다'
+    msa_active && die "이미 MSA 로 전환했다(${DEPLOY_DIR}/${MSA_ACTIVE_MARK}). 일반 배포를 쓴다"
+    [ -f "$(cutover_dir)/verified" ] || die 'Blockchain 이관 대조가 끝나지 않았다 — msa-cutover.sh 의 freeze·export·prepare·import 를 먼저 한다'
+    if [ -f "$(cutover_dir)/app-migrated" ]; then
+        log '같은 첫 전환을 다시 돌린다(app DB migration 을 이미 시작했다 — 전진 수정). 이관 재대조는 건너뛴다'
+    else
+        service_running backend && die '모놀리스 backend 가 떠 있다 — Blockchain 쓰기를 막으려면 msa-cutover.sh freeze 부터 한다'
+        service_running chain-listener && die 'chain-listener 가 떠 있다 — msa-cutover.sh freeze 부터 한다'
+        # export 뒤에 원본에 쓰기가 들어왔는지, 대상이 바뀌었는지 마지막으로 본다. 다르면 여기서 멈춘다(아직 아무것도 안 바뀜)
+        bash "${SCRIPT_DIR}/msa-cutover.sh" --env "$ENV_NAME" verify
+    fi
 fi
 
 # ---------------------------------------------------------------- 배포 준비
@@ -218,19 +235,6 @@ fi
 
 [ -n "$TAG" ] || die '--tag 이 필요하다'
 
-if [ "$CUTOVER" -eq 1 ]; then
-    [ "$STACK_MODE" = msa ] || die '--cutover 는 STACK_MODE=msa 에서만 한다'
-    msa_active && die "이미 MSA 로 전환했다(${DEPLOY_DIR}/${MSA_ACTIVE_MARK}). 일반 배포를 쓴다"
-    [ -f "$(cutover_dir)/verified" ] || die 'Blockchain 이관 대조가 끝나지 않았다 — msa-cutover.sh 의 freeze·export·prepare·import 를 먼저 한다'
-    if [ -f "$(cutover_dir)/app-migrated" ]; then
-        log '같은 첫 전환을 다시 돌린다(app DB migration 은 이미 적용됨 — 전진 수정). 이관 재대조는 건너뛴다'
-    else
-        service_running backend && die '모놀리스 backend 가 떠 있다 — Blockchain 쓰기를 막으려면 msa-cutover.sh freeze 부터 한다'
-        service_running chain-listener && die 'chain-listener 가 떠 있다 — msa-cutover.sh freeze 부터 한다'
-        # export 뒤에 원본에 쓰기가 들어왔는지, 대상이 바뀌었는지 마지막으로 본다. 다르면 여기서 멈춘다(아직 아무것도 안 바뀜)
-        bash "${SCRIPT_DIR}/msa-cutover.sh" --env "$ENV_NAME" verify
-    fi
-fi
 
 # 롤백 지점을 먼저 기록한다. 이 파일이 있으면 "배포가 진행 중"이라는 뜻이다.
 {
@@ -266,10 +270,11 @@ run_migrations() {
     tag="$(sed -n 's/^MIGRATOR_TAG=//p' "$TAGS_FILE" | head -1)"
     docker image inspect "a302/db-migrator:${tag:-current}" >/dev/null 2>&1 \
         || die "migration 이미지가 없다: a302/db-migrator:${tag:-current} — db-migrator 를 빌드할 것(--services 에 넣는다)"
+    # 첫 전환이면 migration 을 시작하는 순간부터 전환 전 이미지로는 돌아갈 수 없다(복원만 가능). migration 은 파일마다
+    # 트랜잭션이라 중간에 실패해도 앞쪽은 적용된다 — 그래서 실행 **전에** 표시한다. abort·재실행·restore 가 이 표시를 본다
+    [ "$CUTOVER" -eq 1 ] && date -Is > "$(cutover_dir)/app-migrated"
     log "migration 1/4 app DB (a302/db-migrator:${tag:-current})"
     compose_deploy --profile migrate run --rm -T app-migrator
-    # 첫 전환이면 이제 전환 전 이미지로는 돌아갈 수 없다(복원만 가능). restore·재실행이 이 표시를 본다
-    [ "$CUTOVER" -eq 1 ] && date -Is > "$(cutover_dir)/app-migrated"
     log 'migration 2/4 서비스별 DB 계정·권한'
     compose_deploy --profile migrate run --rm -T db-accounts
     log 'migration 3/4 Blockchain DB'

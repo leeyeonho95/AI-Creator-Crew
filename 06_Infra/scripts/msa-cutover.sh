@@ -6,30 +6,32 @@
 #   msa-cutover.sh --env dev prepare       # Blockchain 전용 DB 기동·migration·런타임 계정
 #   msa-cutover.sh --env dev import        # CSV → Blockchain DB, 원본과 대조해 같으면 verified
 #   msa-cutover.sh --env dev verify        # (deploy.sh --cutover 가 부른다) export 뒤 원본·대상에 쓰기가 없었는지
-#   deploy.sh --env dev --cutover --tag <태그> --services "<전체>"   # app DB migration + 서비스 교체 + Gateway
-#   health-check.sh --env dev → deploy.sh --env dev --commit          # 확정(.msa-active). 여기서 사용자 트래픽이 들어온다
+#   deploy.sh --env dev --cutover --tag <태그> --services "<전체>"   # app DB migration + 서비스 교체 + Gateway(여기서 사용자 요청이 들어온다)
+#   health-check.sh --env dev → deploy.sh --env dev --commit          # 확정(.msa-active). 이제부터 Jenkins 일반 배포
 #
 # 실패했을 때:
 #   msa-cutover.sh --env dev reset-target  # 대조가 틀렸을 때 Blockchain DB 를 비운다(export 부터 다시)
 #   msa-cutover.sh --env dev abort         # app DB migration 전 — 모놀리스를 그대로 다시 띄운다(데이터 손실 없음)
-#   msa-cutover.sh --env dev restore --yes # app DB migration 뒤·확정 전 — freeze 때 뜬 백업을 복원하고 모놀리스로 되돌린다
+#   msa-cutover.sh --env dev restore --yes # app DB migration 뒤·확정 전 — freeze 때 뜬 백업을 복원하고 모놀리스로 되돌린다.
+#                                          # 전환 배포 뒤 Blockchain DB 가 바뀌었으면(체인 제출) 멈춘다 → --discard-chain-progress
 #   msa-cutover.sh --env dev status
 #
 # 작업 기록은 /srv/a302/<env>/cutover/ 에 남는다(권한 700). 이관 CSV 는 지갑·트랜잭션 데이터다 — 복사·공유하지 않는다.
 # 쓰기 차단: 전환 전 모놀리스에서 Blockchain 표(blockchain_requests·blockchain_transaction_attempts)에 쓰는 것은 backend 프로세스
 # 하나다(API 요청·보상 재전송·영수증 확인 worker). chain-listener 는 backend 로 확정 콜백을 보낸다. 둘을 멈추면 쓰기가 멈추고,
-# .env 를 STACK_MODE=msa 로 둔 동안 Jenkins 자동 배포는 deploy.sh 의 첫 전환 가드에 걸려 backend 를 다시 띄우지 못한다.
-# 해제는 deploy.sh --cutover 가 blockchain-service 를 띄울 때다(원본 표에는 다시 아무도 쓰지 않는다).
+# 전환 창 전에 이 코드를 dev(prod 는 master)에 병합해 둔다 — 그래야 창 동안 Jenkins 가 돌려도 이 deploy.sh 의 첫 전환 가드
+# (STACK_MODE=msa 인데 .msa-active 없음)에 걸려 backend 를 다시 띄우지 못한다. 병합 전 코드의 deploy.sh 에는 이 가드가 없다.
+# 해제는 deploy.sh --cutover 가 blockchain-service·gateway 를 띄울 때다(원본 표에는 다시 아무도 쓰지 않는다).
 
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-ENV_ARG=''; CMD=''; YES=0; AFTER_COMMIT=0
+ENV_ARG=''; CMD=''; YES=0; DISCARD_CHAIN=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --env)          ENV_ARG="${2:-}"; shift 2 ;;
         --yes)          YES=1; shift ;;
-        --after-commit) AFTER_COMMIT=1; shift ;;
+        --discard-chain-progress) DISCARD_CHAIN=1; shift ;;
         freeze|export|prepare|import|verify|reset-target|abort|restore|status) CMD="$1"; shift ;;
         *) die "알 수 없는 인자: $1" ;;
     esac
@@ -240,19 +242,44 @@ abort)
     bring_back_monolith
     mv "$CD" "${CD}.aborted-$(date +%Y%m%d%H%M%S)"
     log '취소했다. 공용 DB 는 바뀌지 않았다(migration 전). health-check.sh 로 확인한다'
+    log '작업 폴더(cutover.aborted-*)에 이관 CSV 가 있다 — 필요 없으면 지운다'
     ;;
 
 # ------------------------------------------------------------------ 실패: migration 뒤 백업 복원
+# 전환 배포 뒤·확정 전에만 쓴다. 확정(.msa-active) 뒤에는 스크립트로 복원하지 않는다 — 전진 수정한다(README 복구 기준).
+# 복원이 잃는 것: gateway 가 뜬 뒤 들어온 사용자 쓰기(투표·작품 등)와, blockchain-service 가 이관 뒤 한 일(체인 제출·확정 기록).
+# 앞의 것은 창을 짧게 두는 것 말고 막을 방법이 없다. 뒤의 것은 대조값으로 확인해 바뀌었으면 멈춘다.
 restore)
     [ "$YES" -eq 1 ] || die '공용 DB 를 freeze 때 백업으로 덮어쓴다. 확인했으면 --yes 를 붙인다'
+    msa_active && die '이미 확정했다 — 스크립트로 복원하지 않는다. 전진 수정한다(README 「MSA 전환」 복구 기준)'
     [ -d "$CD" ] || die "전환 작업 기록이 없다: ${CD}"
-    if msa_active && [ "$AFTER_COMMIT" -ne 1 ]; then
-        die '이미 확정해 사용자 트래픽을 받은 뒤다. 복원하면 그 사이 데이터가 사라진다 — 전진 수정을 먼저 검토하고, 그래도 복원하면 --after-commit'
-    fi
     [ "$STACK_MODE" = monolith ] || die ".env 를 먼저 STACK_MODE=monolith 로 되돌린다 (sed -i 's/^STACK_MODE=.*/STACK_MODE=monolith/' ${ENV_FILE})"
     backup="$(sed -n 1p "${CD}/backup")"; sum="$(sed -n 2p "${CD}/backup")"
     [ -f "$backup" ] || die "백업 파일이 없다: ${backup}"
     [ "$(sha256sum "$backup" | cut -d' ' -f1)" = "$sum" ] || die "백업 파일이 freeze 때와 다르다: ${backup}"
+
+    bc="$(bc_pg)"
+    if [ -n "$bc" ]; then
+        # 이관 직후와 지금의 Blockchain DB 를 대조한다. 다르면 blockchain-service 가 이관한 요청을 체인에 제출·확정했을 수 있다.
+        # 복원하면 그 기록이 사라지고 모놀리스가 같은 요청을 다시 보낸다(컨트랙트가 중복을 거절해 두 번 지급되지는 않지만
+        # DB 는 거절·UNKNOWN, 체인은 성공으로 어긋난다)
+        [ "$(docker inspect -f '{{.State.Running}}' "$bc")" = true ] || compose_all start blockchain-postgres >/dev/null
+        compose_all stop blockchain-service >/dev/null 2>&1 || true
+        if [ -f "${CD}/target.txt" ] && ! summary_bc | diff -u "${CD}/target.txt" - > "${CD}/restore-chain-diff.txt"; then
+            cat "${CD}/restore-chain-diff.txt" >&2
+            if [ "$DISCARD_CHAIN" -ne 1 ]; then
+                die "전환 배포 뒤 Blockchain DB 가 바뀌었다(위 차이) — 전진 수정을 먼저 검토한다. 그래도 복원하면 --discard-chain-progress 를 붙이고, 남겨 둔 덤프로 체인 결과를 맞춘다"
+            fi
+            warn 'Blockchain DB 변경을 버리고 복원한다. 덤프를 남긴다 — 복원 뒤 체인 결과와 공용 DB 의 요청 상태를 맞춰야 한다'
+        fi
+        # 어느 쪽이든 지우기 전에 남긴다(조사·대조용, 권한 600)
+        db="$(env_value BLOCKCHAIN_DB_NAME)"
+        docker exec -e PGPASSWORD="$(env_value BLOCKCHAIN_DB_OWNER_PASSWORD)" "$bc" \
+            pg_dump -U "$(env_value BLOCKCHAIN_DB_OWNER_USERNAME)" -d "${db:-blockchain}" --no-owner \
+            | gzip > "${CD}/blockchain-db-before-restore.sql.gz"
+        chmod 600 "${CD}/blockchain-db-before-restore.sql.gz"
+        log "Blockchain DB 를 남겼다: ${CD}/blockchain-db-before-restore.sql.gz"
+    fi
 
     log '앱 컨테이너를 모두 멈춘다(DB 연결을 끊는다)'
     compose_all rm -sf $MONOLITH_APP_SERVICES $MSA_ONLY_CONTAINERS >/dev/null
@@ -263,8 +290,8 @@ restore)
     gunzip -c "$backup" | psql_app > /dev/null
     log "복원한 DB 의 migration 버전: V$(psql_app -At -c 'SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1')"
     bring_back_monolith
-    rm -f "${DEPLOY_DIR}/${MSA_ACTIVE_MARK}"
     mv "$CD" "${CD}.restored-$(date +%Y%m%d%H%M%S)"
     log '복원했다. health-check.sh 로 확인한다. 전환을 다시 하려면 원인을 고친 뒤 freeze 부터'
+    log '작업 폴더(cutover.restored-*)에 이관 CSV·Blockchain DB 덤프가 있다 — 조사가 끝나면 지운다'
     ;;
 esac

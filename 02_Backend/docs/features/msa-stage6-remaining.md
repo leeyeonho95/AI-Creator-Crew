@@ -76,17 +76,19 @@
 - **병합만으로는 MSA 가 되지 않는다.** 어떤 모양으로 뜰지는 서버 `.env` 의 `STACK_MODE` 가 정한다. dev 에 푸시되면 Jenkins 가 자동 배포한다.
 - **첫 전환은 사람이 한다.** `STACK_MODE=msa` 이고 `/srv/a302/<env>/.msa-active` 가 없으면 `deploy.sh` 는 자동 배포를 거부한다.
   이 코드를 `STACK_MODE=monolith` 로 배포하는 것도 거부한다. 둘 다 아무것도 바꾸기 전에 멈추므로 Jenkins 가 되돌릴 것도 없다.
+  이 가드는 이 코드가 병합된 브랜치에서만 있다. 그래서 **`.env` 를 준비하고 병합한 뒤에** 전환 창을 연다(병합 직후 Jenkins 는 Deploy 에서 가드에 걸려 실패로 표시된다 — 정상).
 - **첫 전환은 이미지 롤백을 쓰지 않는다.** app DB migration 이 표를 schema 로 옮기면 전환 전 backend(V27, `ddl-auto: validate`)가 뜨지 않는다.
-  확정 전에 실패하면 전진 수정하거나, freeze 때 뜬 백업을 복원한다(`msa-cutover.sh restore`). 확정 뒤에는 전진 수정만 한다.
+  확정 전에 실패하면 전진 수정하거나, freeze 때 뜬 백업을 복원한다(`msa-cutover.sh restore`). 복원은 gateway 가 뜬 뒤의 사용자 쓰기를 잃고,
+  blockchain-service 가 이관 뒤 Blockchain DB 를 바꿨으면 멈춘다(`--discard-chain-progress` 로만 진행, 덤프를 남긴다). 확정 뒤에는 전진 수정만 한다.
 - **Blockchain 쓰기 차단**:
   - 시작: freeze 가 backend·chain-listener 를 멈출 때. 전환 전 모놀리스에서 체인 표에 쓰는 것은 이 둘뿐이다.
-  - 유지: 그동안 `.env` 가 msa 라 Jenkins 는 backend 를 다시 띄우지 못한다.
+  - 유지: 병합된 코드의 `deploy.sh` 가 `.env` 가 msa 이고 확정 전이면 배포를 거부하므로 Jenkins 는 backend 를 다시 띄우지 못한다.
   - 확인: export 때 원본 대조값을 남기고, import 뒤 대상과 비교하고, 전환 배포 직전에 원본·대상을 다시 대조한다. 다르면 멈춘다.
   - 해제: 전환 배포가 blockchain-service·gateway 를 띄울 때. 원본 표에는 다시 아무도 쓰지 않는다.
 
 ### 6.2 순서 요약 (dev 먼저, 그다음 prod)
 
-1. 준비: 메모리 확인 → 브랜치 checkout → `.env` 를 MSA 값과 `STACK_MODE=msa` 로 바꾸고 dev 푸시 중지 공지 → `build.sh` 로 전체 이미지, `.tags` 에 `MIGRATOR_TAG`
+1. 준비: 메모리 확인 → `.env` 를 MSA 값과 `STACK_MODE=msa` 로 → **dev 병합**(Jenkins `FORCE_ALL` 로 전체 이미지 빌드, Deploy 는 가드로 실패) → `.tags` 에 `MIGRATOR_TAG` → 서버 작업 폴더 갱신
 2. 전환 창:
    1. `msa-cutover.sh freeze`: 쓰기 중지, 백업
    2. `export`
@@ -95,7 +97,7 @@
    5. `deploy.sh --cutover`: 재대조 → app DB migration → 서비스 → gateway
    6. `health-check.sh`, 화면 확인
    7. `deploy.sh --commit`: `.msa-active`
-3. dev 병합, 푸시 중지 해제 → Jenkins 일반 배포
+3. 이후 Jenkins 일반 배포
 4. dev 를 충분히 쓴 뒤 prod 에서 1~3 반복
 5. 안정화 뒤 정리: public 의 옛 blockchain 표 삭제, schema 소유권 이동(`ALTER SCHEMA ... OWNER TO`), 공용 계정 교차 권한 회수, `cutover.done-*` 의 이관 CSV 삭제
 
