@@ -4,7 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import com.ssafy.aicc.admin.domain.UserSanctionStatus;
+import com.ssafy.aicc.identity.domain.UserSanctionStatus;
 
 /**
  * 유저 목록 조회(SC-31).

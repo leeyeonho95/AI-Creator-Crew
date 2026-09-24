@@ -8,7 +8,7 @@
   서비스 공용 DB 계정 물러남 제거, Studio 토큰 내역 제공 API, Infra 인계 문서). app 을 걷어내는 나머지는 "막힘·보류" 의 결정이 필요하다
 - 마지막 커밋: `git log -1`. 작업 브랜치에 푸시함
 - 다음 할 일: "막힘·보류" 의 소유권·정책 결정 → Admin·Mentoring 등 서비스 추출 → app 제거·공용 계정 권한 회수
-- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false SANCTION_INTERNAL_ENABLED=true STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false ACCOUNT_STATUS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true` 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
+- MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false IDENTITY_SANCTIONS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true` 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
 - 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
 - 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
 

@@ -190,26 +190,13 @@ aicc:
       claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
       claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
   sanction:
-    internal:
-      enabled: ${SANCTION_INTERNAL_ENABLED:false}
+    # 보상 자격(제재) 판정을 Identity 내부 API 로 묻는다(결정 #35). 끄면 같은 프로세스의 Identity 제재 정책을 부른다
     remote:
       enabled: ${SANCTION_REMOTE_ENABLED:false}
-      base-url: ${ADMIN_SERVICE_BASE_URL:}
+      base-url: ${IDENTITY_SERVICE_BASE_URL:}
       internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
-      connect-timeout: ${ADMIN_SERVICE_CONNECT_TIMEOUT:2s}
-      read-timeout: ${ADMIN_SERVICE_READ_TIMEOUT:3s}
-    account-status:
-      # 정지·해제를 Identity 로 보내는 방식(결정 #30). 끄면(app 단독) 같은 트랜잭션에서 Identity 모듈을 부르고,
-      # 켜면(MSA 스택) outbox 에 남겨 identity-service 내부 API 로 보낸다. 켠 프로세스 하나에서만 relay 가 돈다
-      remote:
-        enabled: ${ACCOUNT_STATUS_REMOTE_ENABLED:false}
-        # 보내기(relay). 의도 기록과 따로 끈다 — app 을 여러 대 띄우면 한 대에서만 켠다
-        relay-enabled: ${ACCOUNT_STATUS_RELAY_ENABLED:true}
-        identity-base-url: ${IDENTITY_SERVICE_BASE_URL:}
-        internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
-        connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
-        read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:5s}
-        fixed-delay: ${ACCOUNT_STATUS_RELAY_DELAY:5s}
+      connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:3s}
   evaluation:
     wallet-entries:
       internal:
@@ -255,6 +242,15 @@ aicc:
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
   identity:
+    sanctions:
+      # 관리자 제재 명령을 쓰는 방식(결정 #35). 끄면(app 단독) Identity 제재 정책을 바로 부르고, 켜면(MSA 스택)
+      # identity-service 내부 API 로 보낸다 — 판정 기록과 계정 상태 변경은 Identity 가 한 트랜잭션으로 한다
+      remote:
+        enabled: ${IDENTITY_SANCTIONS_REMOTE_ENABLED:false}
+        base-url: ${IDENTITY_SERVICE_BASE_URL:}
+        internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+        connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+        read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:5s}
     preferences:
       # 내 정보 화면의 계정 칸(설정·사진·닉네임)을 쓰는 방식(결정 #32). 끄면(app 단독) Identity 모듈을 바로 부르고,
       # 켜면(MSA 스택) identity-service 내부 API 로 보낸다 — app 이 identity.users 에 쓰지 않는다

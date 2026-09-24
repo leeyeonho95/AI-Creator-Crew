@@ -2,7 +2,7 @@ package com.ssafy.aicc.admin.dto;
 
 import java.time.OffsetDateTime;
 
-import com.ssafy.aicc.admin.domain.UserSanctionStatus;
+import com.ssafy.aicc.identity.domain.UserSanctionStatus;
 import com.ssafy.aicc.admin.service.AdminUserQuery;
 
 /**

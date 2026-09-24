@@ -65,7 +65,7 @@ docker build -f Dockerfile.service --build-arg SERVICE_NAME=identity-service --b
 |---|---|---|
 | identity-service | `BLOCKCHAIN_SERVICE_BASE_URL`, `IDENTITY_PROFILE_CONSUMER_BASE_URL`(app), `IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL`, `IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL`, `REDIS_*`, 소셜 로그인 `GOOGLE_*`·`KAKAO_*`·`SSAFY_*` | `IDENTITY_OUTBOX_RELAY_ENABLED`, `IDENTITY_PROFILE_RELAY_ENABLED`(둘 다 이 서비스에서 켠다) |
 | artwork-service | `EVALUATION_SERVICE_BASE_URL`, `PROMPT_UNLOCK_SERVICE_BASE_URL`(app), `ARTWORK_EVENT_CONSUMER_BASE_URL`(evaluation-service), `ML_BASE_URL`·`ML_INTERNAL_KEY`, `REDIS_*` | `AI_ANALYSIS_WORKER_ENABLED`, `AI_VOCABULARY_SYNC_ENABLED`, `ARTWORK_OUTBOX_RELAY_ENABLED`(true) |
-| evaluation-service | `ARTWORK_SERVICE_BASE_URL`, `BLOCKCHAIN_SERVICE_BASE_URL`, `ADMIN_SERVICE_BASE_URL`(app — 제재 판정), `REDIS_*` | `REWARD_DISPATCH_ENABLED`(true) |
+| evaluation-service | `ARTWORK_SERVICE_BASE_URL`, `BLOCKCHAIN_SERVICE_BASE_URL`, `IDENTITY_SERVICE_BASE_URL`(제재·보상 자격 판정), `REDIS_*` | `REWARD_DISPATCH_ENABLED`(true) |
 | studio-service | `ARTWORK_SERVICE_BASE_URL`, `IDENTITY_SERVICE_BASE_URL`, `BLOCKCHAIN_SERVICE_BASE_URL`, `RABBITMQ_*`, `GPU_JOB_QUEUE`·`GPU_RESULT_QUEUE`(환경마다 다름) | `STUDIO_RESULT_LISTENER_ENABLED`, `STUDIO_REAPER_ENABLED`, `STUDIO_RESULT_RETRY_ENABLED`(모두 true) |
 | blockchain-service | `CHAIN_RPC_URL`, `CHAIN_LISTENER_BASE_URL`, `CONTRACT_*`, `INTERNAL_KEY`, `ARTWORK_SERVICE_BASE_URL`(작품 등록 확정 수신처 — 지금은 app) | `CHAIN_RECEIPT_POLL_ENABLED`, `WORK_REGISTRATION_ENABLED`, `WORK_CONFIRMATION_RELAY_ENABLED`, `MENTORING_RELEASE_ENABLED`, `MENTORING_REFUND_ENABLED` |
 
@@ -81,10 +81,8 @@ IDENTITY_OUTBOX_RELAY_ENABLED=false IDENTITY_PROFILE_RELAY_ENABLED=false
 그리고 app 이 서비스 대신 답하는 것·서비스로 보내는 것:
 
 ```
-SANCTION_INTERNAL_ENABLED=true            # evaluation-service 가 묻는 제재 판정 내부 API 를 app 이 답한다
 BLOCKCHAIN_REMOTE_ENABLED=true            # 체인은 blockchain-service 로
-ACCOUNT_STATUS_REMOTE_ENABLED=true        # 정지·해제를 identity-service 로 보낸다(결정 #30)
-ACCOUNT_STATUS_RELAY_ENABLED=true         # 보내기는 app 한 대에서만 켠다. 나머지 app 은 false
+IDENTITY_SANCTIONS_REMOTE_ENABLED=true    # 관리자 제재를 identity-service 로 보낸다(결정 #35)
 IDENTITY_PREFERENCES_REMOTE_ENABLED=true  # 내 정보 화면의 설정·사진·닉네임을 identity-service 로 쓴다(결정 #32)
 IDENTITY_SERVICE_BASE_URL=http://identity-service:8081
 WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록 확정을 app 이 받는다(체인 연동 시)
@@ -116,13 +114,13 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록
 | 부르는 쪽 → 받는 쪽 | 경로 |
 |---|---|
 | artwork·evaluation·studio → identity | `GET /internal/v1/users/{id}` |
-| app(관리자) → identity | `POST /internal/v1/users/{id}/status` |
+| app(관리자) → identity | `POST /internal/v1/users/{id}/sanctions`(제재, 결정 #35). `POST …/status` 는 남아 있지만 app 은 쓰지 않는다 |
 | app(내 정보) → identity | `GET·PATCH /internal/v1/users/{id}/preferences`, `PUT /internal/v1/users/{id}/profile-image` |
 | identity → app·artwork·evaluation | `POST /internal/v1/identity-events` |
 | artwork → evaluation | `POST /internal/v1/artwork-events`, `GET /internal/v1/evaluation/artworks/{id}/rating`, `…/rank-eligible`, `POST …/standings:batch-get` |
 | artwork → app | `GET /internal/v1/prompt-unlocks/{artworkId}/buyers/{viewerId}` |
 | evaluation → artwork | `GET /internal/v1/artworks/styles` |
-| evaluation → app | `GET /internal/v1/users/{id}/reward-eligibility` |
+| evaluation → identity | `GET /internal/v1/users/{id}/reward-eligibility` |
 | studio → artwork | `POST /internal/v1/artworks/generated`, `POST /internal/v1/artworks/summaries:batch-get` |
 | evaluation·studio·identity·app → blockchain | `/internal/v1/rewards/**`, `/internal/v1/wallets/{w}/token-balance`, `/internal/v1/receipts/{tx}/studio-burn` 등 |
 | blockchain → app | `POST /internal/v1/artworks/registrations/confirmed` |

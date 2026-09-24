@@ -79,7 +79,8 @@ public class SecurityConfig {
 					.ignoringRequestMatchers("/internal/v1/artworks/registrations/confirmed", "/internal/v1/users/*/status",
 							"/internal/v1/identity-events", "/internal/v1/artworks/summaries:batch-get",
 							"/internal/v1/artworks/generated", "/internal/v1/evaluation/artworks/standings:batch-get",
-							"/internal/v1/users/*/preferences", "/internal/v1/users/*/profile-image"))
+							"/internal/v1/users/*/preferences", "/internal/v1/users/*/profile-image",
+							"/internal/v1/users/*/sanctions"))
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.requestCache(cache -> cache.disable())
@@ -110,6 +111,8 @@ public class SecurityConfig {
 						// 핸들러가 없어 404 다(identity-service 가 정본).
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/status").permitAll()
+						// Identity 제재 명령(결정 #35). app 은 Identity 내부 API 를 끄고 켜면 키로 본다
+						.requestMatchers(HttpMethod.POST, "/internal/v1/users/*/sanctions").permitAll()
 						// Identity 계정 설정·사진 명령(결정 #32). app 은 이 컨트롤러를 끄고(identity-service 가 답한다) 켜면 키로 본다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/preferences").permitAll()
 						.requestMatchers(HttpMethod.PATCH, "/internal/v1/users/*/preferences").permitAll()

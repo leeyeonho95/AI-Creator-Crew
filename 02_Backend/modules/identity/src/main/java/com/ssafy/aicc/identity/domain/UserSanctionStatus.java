@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.domain;
+package com.ssafy.aicc.identity.domain;
 
 /**
  * 어뷰징 판정 상태. 프론트 {@code AdminUserStatusSchema} 와 같은 목록이다(SC-31).

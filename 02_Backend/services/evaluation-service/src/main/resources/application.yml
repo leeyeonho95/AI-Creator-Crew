@@ -88,13 +88,13 @@ aicc:
       reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}
   sanction:
-    # 제재 데이터는 Admin 소유다. 이 서비스는 user_sanctions 를 읽지 않고 내부 API 로 묻는다(전환기에는 app 이 답한다)
+    # 제재 정책은 Identity 소유다(결정 #35). 이 서비스는 user_sanctions 를 읽지 않고 Identity 내부 API 로 묻는다
     remote:
       enabled: true
-      base-url: ${ADMIN_SERVICE_BASE_URL}
+      base-url: ${IDENTITY_SERVICE_BASE_URL}
       internal-key: ${AICC_SERVICE_INTERNAL_KEY}
-      connect-timeout: ${ADMIN_SERVICE_CONNECT_TIMEOUT:2s}
-      read-timeout: ${ADMIN_SERVICE_READ_TIMEOUT:3s}
+      connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:3s}
   security:
     jwt:
       issuer: ${JWT_ISSUER:aicc-backend}

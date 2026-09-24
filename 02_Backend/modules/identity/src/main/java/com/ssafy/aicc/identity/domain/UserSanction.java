@@ -1,4 +1,4 @@
-package com.ssafy.aicc.admin.domain;
+package com.ssafy.aicc.identity.domain;
 
 import java.time.OffsetDateTime;
 
@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
  * 어뷰징 판정 한 건(SC-31).
  *
  * <p>한 사람에 판정은 하나다. 단계를 올리고 내리는 것은 이 행을 갱신하는 것이지 쌓는 것이
- * 아니다 - 쌓으면 화면이 어느 것을 현재 상태로 볼지 매번 정해야 한다({@link
+ * 아니다 - 쌓으면 화면이 어느 것을 현재 상태로 볼지 매번 정해야 한다({@code
  * ArtworkReviewDecision} 과 같은 판단이다). 그래서 {@code user_id} 가 PK 다.
  *
  * <p><b>시각은 {@code @UpdateTimestamp} 다.</b> {@code ArtworkReviewDecision} 은
@@ -23,7 +23,7 @@ import jakarta.persistence.Table;
  * 제재는 단계가 오르내린다. 「언제 이 상태가 됐나」가 최신이어야 다음 사람이 판단을 이어받는다.
  */
 @Entity
-@Table(name = "user_sanctions")
+@Table(name = "user_sanctions", schema = "identity")
 public class UserSanction {
 
 	@Id

@@ -56,7 +56,7 @@ import com.sun.net.httpserver.HttpServer;
 		"MINIO_SECRET_KEY=test-secret",
 		"MINIO_BUCKET=test",
 		"BLOCKCHAIN_SERVICE_BASE_URL=http://127.0.0.1:1",
-		"ADMIN_SERVICE_BASE_URL=http://127.0.0.1:1",
+		"IDENTITY_SERVICE_BASE_URL=http://127.0.0.1:1",
 		"REWARD_DISPATCH_ENABLED=false"
 })
 class EvaluationServiceHttpTests {

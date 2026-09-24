@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import com.ssafy.aicc.admin.domain.UserSanctionStatus;
+import com.ssafy.aicc.identity.domain.UserSanctionStatus;
 import com.ssafy.aicc.admin.service.AdminUserQuery;
 
 @Component

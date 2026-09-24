@@ -1,16 +1,13 @@
 package com.ssafy.aicc.admin.service;
 
-import java.time.Instant;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.admin.domain.UserSanction;
 import com.ssafy.aicc.admin.dto.AdminUserListResponse;
 import com.ssafy.aicc.admin.dto.AdminUserResponse;
 import com.ssafy.aicc.admin.dto.SanctionRequest;
-import com.ssafy.aicc.admin.repository.UserSanctionRepository;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -35,17 +32,14 @@ public class AdminUserService {
 	private static final int PAGE_SIZE = 50;
 
 	private final AdminUserQuery userQuery;
-	private final UserSanctionRepository sanctions;
-	private final UserSanctionSync accounts;
+	private final IdentitySanctions sanctions;
 
 	public AdminUserService(
 			AdminUserQuery userQuery,
-			UserSanctionRepository sanctions,
-			UserSanctionSync accounts
+			IdentitySanctions sanctions
 	) {
 		this.userQuery = userQuery;
 		this.sanctions = sanctions;
-		this.accounts = accounts;
 	}
 
 	@Transactional(readOnly = true)
@@ -70,19 +64,16 @@ public class AdminUserService {
 	 * <p>응답으로 방금 처리한 한 명을 돌려준다 - 화면이 그걸로 목록의 한 줄을 갈아 끼운다
 	 * ({@code AdminArtworkReviewService.decide} 와 같은 모양이다).
 	 */
-	@Transactional
+	// 트랜잭션을 걸지 않는다. 판정은 Identity 가 한 트랜잭션으로 하고(원격일 수 있다), 여기는 응답만 조립한다
 	public AdminUserResponse sanction(long adminId, String handle, SanctionRequest request) {
 		long userId = userQuery.findUserIdByHandle(handle)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 
-		sanctions.saveAndFlush(
-				UserSanction.of(userId, request.status(), request.note(), adminId));
-		// 정지는 계정 상태까지 바꿔야 실제로 막힌다. JWT 검증과 보상 어댑터가 둘 다
-		// users.status 를 보기 때문이다. 해제는 정지를 푸는 것이지 탈퇴를 되살리지 않는다.
-		accounts.apply(userId, request.status(), request.note(), Instant.now());
+		// 제재 정책은 Identity 소유다(결정 #35). 판정 기록과 계정 상태 변경(정지·복구)을 Identity 가 한 번에 한다
+		sanctions.apply(userId, request.status(), request.note(), adminId);
 
-		// saveAndFlush 여야 한다. 아래는 JPA 가 아니라 raw SQL 이고, Hibernate 는 JPQL 앞에서만
-		// 자동 flush 한다 - 그냥 save 하면 방금 넣은 판정을 이 조회가 못 본다.
+		// 목록의 한 줄은 여러 도메인을 모은 조회다. MSA 스택에서는 상태 칸이 사용자 읽기 모델 기준이라 Identity 반영 뒤
+		// 프로필 이벤트가 올 때까지(수 초) 옛 값일 수 있다
 		return userQuery.findOne(userId)
 				.map(AdminUserResponse::from)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));

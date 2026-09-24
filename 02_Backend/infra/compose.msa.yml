@@ -165,11 +165,11 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
       MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
-      # 화풍 목록은 artwork-service, 보상은 blockchain-service, 제재 판정은 호스트 app(Admin)에 묻는다
+      # 화풍 목록은 artwork-service, 보상은 blockchain-service, 제재 판정은 identity-service 에 묻는다(결정 #35)
       ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
       BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
       BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
-      ADMIN_SERVICE_BASE_URL: ${ADMIN_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
       # 보상 재전송 worker 는 여기서 돌린다. 호스트 app 은 REWARD_DISPATCH_ENABLED=false
       REWARD_DISPATCH_ENABLED: ${REWARD_DISPATCH_ENABLED:-true}
     ports:
