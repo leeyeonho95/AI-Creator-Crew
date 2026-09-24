@@ -217,6 +217,8 @@
 | import 뒤 Blockchain DB 요청 하나를 SUBMITTING 으로 바꿈(blockchain-service 가 일한 경우) → `abort` | `app-migrated` 가 있어 거부, restore 로 안내 |
 | → `restore --yes` | 대조 차이(상태·진행 중 건수·행 해시)를 보여 주고 멈춤 |
 | → `restore --yes --discard-chain-progress` | Blockchain DB 덤프(권한 600, 바뀐 행 포함)를 남기고 공용 DB V27·요청 4건으로 복원, 옛 backend healthy |
+| 재검증(`4dc0b47..b518843`) 🔴: restore 가 실행 중인 Blockchain DB 만 찾아 멈춘·지워진 컨테이너면 대조·덤프 없이 볼륨을 지움 → 볼륨이 있으면 다시 붙여 healthy 까지 기다린 뒤 대조. 컨테이너를 지우고(볼륨만 남김) Blockchain DB 를 바꾼 뒤 `restore --yes` | 볼륨을 다시 붙여 차이를 보여 주고 멈춤. 볼륨·공용 DB(V27) 그대로 |
+| `--cutover` 서비스 목록에 업무 서비스가 빠짐 | 「목록에 artwork-service 가 없다」로 아무것도 바꾸기 전에 멈춤 |
 
 - 리허설 중 고친 것 두 가지:
   - 첫 전환 가드가 배포 준비보다 뒤에 있었다. 그러면 `.env` 만 바뀐 Jenkins 실행이 떠 있는 모놀리스를 MSA 설정으로 다시 만든다 → 가드를 앞으로 옮겼다.

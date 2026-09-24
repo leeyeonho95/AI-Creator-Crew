@@ -960,10 +960,12 @@ git pull origin dev
    - 값: `AICC_SERVICE_INTERNAL_KEY`, 서비스별 DB 비밀번호 6개(`APP_RUNTIME_DB_PASSWORD` 포함), `BLOCKCHAIN_DB_OWNER_*`, `BLOCKCHAIN_RUNTIME_DB_PASSWORD`
    - 병합 전 코드의 `deploy.sh` 는 `STACK_MODE` 를 읽지 않으므로 모놀리스 배포는 이전과 같다.
 3. **이 브랜치를 dev(prod 는 master)에 병합한다.**
-   - Jenkins 는 이미지를 빌드하고 Deploy 에서 첫 전환 가드에 걸린다. 처음에는 수동 실행 `FORCE_ALL` 로 전체를 빌드하는 편이 확실하다.
-   - 그 빌드의 이미지 태그를 `<T>` 로 적어 두고, `.tags` 의 `MIGRATOR_TAG` 에 `<T>` 를 넣는다.
+   - Jenkins 는 이미지를 빌드하고 Deploy 에서 첫 전환 가드에 걸린다.
+   - **`<T>` 는 반드시 수동 실행 `FORCE_ALL` 빌드의 태그다.** 9 는 서비스 10개 모두 `a302/<서비스>:<T>` 를 요구하는데, 병합 웹훅 빌드는 바뀐 서비스만 굽는다.
+   - 그 빌드의 태그 `<T>` 와 `GIT_SHA` 를 적어 두고, `.tags` 의 `MIGRATOR_TAG` 에 `<T>` 를 넣는다.
    - 이제부터 전환 창까지 Jenkins 가 돌아도 가드에 걸려 아무것도 바꾸지 못한다.
-4. 서버 작업 폴더(`~/S15P21A302`)를 병합된 브랜치로 갱신한다. 아래 명령은 거기서 돌린다.
+4. 서버 작업 폴더(`~/S15P21A302`)를 **3 의 `GIT_SHA` 로 checkout** 한다(`git fetch && git checkout --detach <GIT_SHA>`). 아래 명령은 거기서 돌린다.
+   그 사이 dev 가 앞서가도 스크립트·compose 정의가 `<T>` 이미지와 같은 코드가 된다.
 
 **전환 창** — 사용자 API 가 멈춘다. 시작 전에 창 길이(예: 30분)와 되돌릴 판단 시점을 정해 둔다
 
@@ -981,6 +983,7 @@ git pull origin dev
    ```
    deploy.sh --env dev --cutover --tag <T> --services "db-migrator backend frontend chain-listener identity-service artwork-service evaluation-service blockchain-service studio-service mentoring-service"
    ```
+   - 서비스 목록에 `db-migrator`·`backend`·업무 서비스 6개가 모두 있는지 먼저 본다. 빠지면 아무것도 바꾸지 않고 멈춘다.
    - 시작하기 전에 **재대조**한다. export 뒤 원본에 쓰기가 들어왔거나 대상이 바뀌었으면 아무것도 바꾸지 않고 멈춘다.
    - 그다음 `app-migrated` 표시 → app DB migration → 서비스 교체(blockchain → … → backend) → gateway 순으로 간다.
    - **쓰기 차단은 여기서 풀린다.** blockchain-service 가 뜨면 Blockchain 전용 DB 에 쓰고 이관한 요청을 체인에 이어서 보낸다.
@@ -994,9 +997,13 @@ git pull origin dev
 |---|---|---|---|
 | 5~8 (대조 불일치 포함) | 그대로(V27) | 대조가 틀렸으면 `msa-cutover.sh reset-target` → export 부터 다시. 전환을 포기하면 `.env` 를 `STACK_MODE=monolith` 로 바꾸고 `msa-cutover.sh abort` | 없음 |
 | 9 의 재대조에서 멈춤 | 그대로 | 위와 같다(쓰기 차단이 샌 곳을 먼저 찾는다) | 없음 |
-| 9 에서 migration 시작 뒤 ~ 10 (확정 전) | schema 이동(중간 실패 포함) | 이미지 롤백 금지(`--rollback` 이 거부). 설정·이미지 문제면 고쳐서 9 를 다시 돌린다(전진 수정). 창 안에 못 고치면 `.env` 를 `STACK_MODE=monolith` 로 바꾸고 `msa-cutover.sh restore --yes`: freeze 백업으로 공용 DB 를 다시 만들고 전환 전 모놀리스를 띄운다 | gateway 가 뜬 뒤 들어온 사용자 쓰기. blockchain-service 가 이관 뒤 한 일은 restore 가 대조해 바뀌었으면 멈춘다 → `--discard-chain-progress` 로 진행하면 덤프(`blockchain-db-before-restore.sql.gz`)를 남기고, 복원 뒤 체인 결과와 공용 DB 요청 상태를 사람이 맞춘다(컨트랙트가 중복 지급은 거절한다) |
+| 9 에서 migration 시작 뒤 ~ 10 (확정 전) | schema 이동(중간 실패 포함) | 이미지 롤백 금지(`--rollback` 이 거부). 설정·이미지 문제면 고쳐서 9 를 다시 돌린다(전진 수정). 창 안에 못 고치면 `.env` 를 `STACK_MODE=monolith` 로 바꾸고 `msa-cutover.sh restore --yes`: freeze 백업으로 공용 DB 를 다시 만들고 전환 전 모놀리스를 띄운다 | gateway 가 뜬 뒤 들어온 사용자 쓰기. blockchain-service 가 이관 뒤 한 일은 restore 가 대조해 바뀌었으면 멈춘다(컨테이너가 멈췄거나 지워졌어도 볼륨이 있으면 다시 띄워 대조한다) → `--discard-chain-progress` 로 진행하면 덤프(`blockchain-db-before-restore.sql.gz`)를 남기고, 복원 뒤 체인 결과와 공용 DB 요청 상태를 사람이 맞춘다(컨트랙트가 중복 지급은 거절한다) |
 | 11 뒤 (확정) | MSA 로 운영 중 | **전진 수정만.** 스크립트는 확정 뒤 복원을 거부한다. 불가피하면 운영 책임자가 따로 판단한다 | — |
 | 일반 배포(확정 뒤 Jenkins) | — | 실패하면 직전 태그로 자동 롤백. 롤백할 때 그 사이 schema 가 올라갔으면 경고한다 | — |
+
+**되돌린 뒤(abort·restore)** `.env` 는 `STACK_MODE=monolith` 다. dev 에는 이미 MSA 코드가 병합돼 있으므로, 다시 전환하기 전까지
+Jenkins 배포는 모두(프론트만 바뀐 푸시도) 「이 코드는 STACK_MODE=monolith 로 배포하지 않는다」로 실패한다. 모놀리스는 전환 전 이미지로
+그대로 돈다. 원인을 고쳐 다시 전환하거나, 오래 걸리면 병합을 되돌린다(revert). 팀에 알린다.
 
 `msa-cutover.sh --env dev status` 로 어느 단계까지 했는지 본다.
 이관 CSV 와 덤프는 지갑·트랜잭션 데이터다. 작업 폴더(`cutover.done-*`·`cutover.aborted-*`·`cutover.restored-*`)에 남으니 확인이 끝나면 지운다.

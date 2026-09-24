@@ -42,12 +42,25 @@ require_docker
 resolve_env "$ENV_ARG"
 [ -f "$ENV_FILE" ] || die "환경 파일이 없다: ${ENV_FILE}"
 CD="$(cutover_dir)"
+BC_VOLUME="${COMPOSE_PROJECT}_blockchainpgdata"
 # 전환 전 모놀리스의 앱 서비스(되살릴 때 쓴다). resolve_env 가 msa 서비스를 붙이기 전 목록
 MONOLITH_APP_SERVICES='frontend backend chain-listener ml test'
 MSA_ONLY_CONTAINERS="gateway ${MSA_BACKEND_SERVICES} blockchain-postgres"
 
 app_pg() { compose_all ps -q postgres; }
 bc_pg()  { compose_all ps -q blockchain-postgres 2>/dev/null || true; }
+# Blockchain DB 를 쓸 수 있게 한다. 컨테이너가 멈췄거나 지워졌어도 볼륨이 있으면 다시 붙여 띄우고 healthy 까지 기다린다.
+# 볼륨도 없으면 1(지킬 데이터가 없다)
+ensure_bc_up() {
+    docker volume inspect "$BC_VOLUME" >/dev/null 2>&1 || return 1
+    compose_all up -d --no-deps blockchain-postgres >/dev/null
+    local _
+    for _ in $(seq 1 30); do
+        [ "$(docker inspect -f '{{.State.Health.Status}}' "$(bc_pg)" 2>/dev/null)" = healthy ] && return 0
+        sleep 2
+    done
+    die 'blockchain-postgres 가 healthy 가 되지 않는다 — Blockchain DB 를 확인하기 전에는 지우지 않는다'
+}
 # 공용 DB(원본)와 Blockchain DB(대상)에 psql. 나머지 인자는 psql 에 그대로 넘긴다
 psql_app() {
     local pg; pg="$(app_pg)"; [ -n "$pg" ] || die 'postgres 컨테이너가 없다'
@@ -258,13 +271,14 @@ restore)
     [ -f "$backup" ] || die "백업 파일이 없다: ${backup}"
     [ "$(sha256sum "$backup" | cut -d' ' -f1)" = "$sum" ] || die "백업 파일이 freeze 때와 다르다: ${backup}"
 
-    bc="$(bc_pg)"
-    if [ -n "$bc" ]; then
+    # 컨테이너가 멈췄거나 지워졌어도 볼륨이 남아 있으면 다시 띄워 대조·덤프한다(실행 중인 것만 보면 조용히 건너뛰고 지운다)
+    if ensure_bc_up; then
+        bc="$(bc_pg)"
         # 이관 직후와 지금의 Blockchain DB 를 대조한다. 다르면 blockchain-service 가 이관한 요청을 체인에 제출·확정했을 수 있다.
         # 복원하면 그 기록이 사라지고 모놀리스가 같은 요청을 다시 보낸다(컨트랙트가 중복을 거절해 두 번 지급되지는 않지만
         # DB 는 거절·UNKNOWN, 체인은 성공으로 어긋난다)
-        [ "$(docker inspect -f '{{.State.Running}}' "$bc")" = true ] || compose_all start blockchain-postgres >/dev/null
         compose_all stop blockchain-service >/dev/null 2>&1 || true
+        [ -f "${CD}/target.txt" ] || die '이관 직후 대조값(target.txt)이 없어 Blockchain DB 가 바뀌었는지 알 수 없다 — 복원하지 않는다'
         if [ -f "${CD}/target.txt" ] && ! summary_bc | diff -u "${CD}/target.txt" - > "${CD}/restore-chain-diff.txt"; then
             cat "${CD}/restore-chain-diff.txt" >&2
             if [ "$DISCARD_CHAIN" -ne 1 ]; then

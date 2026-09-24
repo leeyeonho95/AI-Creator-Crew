@@ -151,6 +151,10 @@ fi
 if [ "$CUTOVER" -eq 1 ]; then
     [ "$MODE" = deploy ] || die '--cutover 는 --base·--rollback·--commit 과 함께 쓰지 않는다'
     [ -n "${SERVICES// /}" ] && [ -n "$TAG" ] || die '--cutover 에는 --tag 와 전체 --services 가 필요하다'
+    # 목록이 빠지면 migration 을 시작한 뒤(되돌리려면 restore 만 가능) 일부 서비스만 뜬다. 필수 목록이 다 있는지 먼저 본다
+    for need_svc in db-migrator backend $MSA_BACKEND_SERVICES; do
+        case " ${SERVICES} " in *" ${need_svc} "*) ;; *) die "--cutover 서비스 목록에 ${need_svc} 가 없다 — 전체 목록을 준다(README 「MSA 전환」 9)" ;; esac
+    done
     [ "$STACK_MODE" = msa ] || die '--cutover 는 STACK_MODE=msa 에서만 한다'
     msa_active && die "이미 MSA 로 전환했다(${DEPLOY_DIR}/${MSA_ACTIVE_MARK}). 일반 배포를 쓴다"
     [ -f "$(cutover_dir)/verified" ] || die 'Blockchain 이관 대조가 끝나지 않았다 — msa-cutover.sh 의 freeze·export·prepare·import 를 먼저 한다'

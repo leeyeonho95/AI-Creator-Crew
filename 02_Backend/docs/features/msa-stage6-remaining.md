@@ -88,7 +88,7 @@
 
 ### 6.2 순서 요약 (dev 먼저, 그다음 prod)
 
-1. 준비: 메모리 확인 → `.env` 를 MSA 값과 `STACK_MODE=msa` 로 → **dev 병합**(Jenkins `FORCE_ALL` 로 전체 이미지 빌드, Deploy 는 가드로 실패) → `.tags` 에 `MIGRATOR_TAG` → 서버 작업 폴더 갱신
+1. 준비: 메모리 확인 → `.env` 를 MSA 값과 `STACK_MODE=msa` 로 → **dev 병합** → Jenkins 수동 `FORCE_ALL` 로 전체 이미지 빌드(필수, Deploy 는 가드로 실패) → `.tags` 에 `MIGRATOR_TAG` → 서버 작업 폴더를 그 빌드의 `GIT_SHA` 로 checkout
 2. 전환 창:
    1. `msa-cutover.sh freeze`: 쓰기 중지, 백업
    2. `export`
@@ -116,3 +116,4 @@
 |---|---|---|
 | `/api/me/**` 호환 경로 제거 | 새 프론트(`ebc7040` 이후, `/api/users/me/*` 사용)가 dev·prod 에 배포되고, 그 뒤 일정 기간(예: 1주) 접근 로그에 `/api/me/` 요청이 없다 | `MyProfileAliasController` 파일 하나를 지우고 `api-specification.md` 의 별칭 행을 지운다. Gateway(`msa.conf`)에는 별칭 전용 규칙이 없다(app 으로 가는 나머지 경로에 섞여 있다) |
 | 옛 blockchain 표 삭제·권한 회수 | 운영 전환 확정 뒤 안정화 | 6.2 의 5 |
+| (전환을 되돌린 경우) Jenkins 배포 실패 해소 | abort·restore 뒤 `STACK_MODE=monolith` 인데 dev 에 MSA 코드가 있으면 모든 배포가 거부된다 | 원인을 고쳐 다시 전환하거나 병합을 revert 한다(README 「MSA 전환」) |
