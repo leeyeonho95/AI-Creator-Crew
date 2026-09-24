@@ -1,5 +1,7 @@
 package com.ssafy.aicc.evaluation.adapter;
 
+import java.time.Clock;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -9,6 +11,8 @@ import com.ssafy.aicc.evaluation.reward.RewardRequestClient;
 import com.ssafy.aicc.evaluation.reward.RewardRequestClient.RewardRequest;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.evaluation.adapter.RewardDispatchLedger.Kind;
+import com.ssafy.aicc.evaluation.adapter.RewardDispatchLedger.Outcome;
 import com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome;
 import com.ssafy.aicc.evaluation.game.GameRewardPort;
 import com.ssafy.aicc.evaluation.readmodel.MemberRewardRecipients;
@@ -24,12 +28,15 @@ class RemoteBlockchainGameRewardAdapter implements GameRewardPort {
 	private final MemberRewardRecipients users;
 	private final RewardRequestClient blockchain;
 	private final RewardDispatchLedger ledger;
+	private final Clock clock;
 
 	RemoteBlockchainGameRewardAdapter(
-			MemberRewardRecipients users, RewardRequestClient blockchain, RewardDispatchLedger ledger) {
+			MemberRewardRecipients users, RewardRequestClient blockchain, RewardDispatchLedger ledger,
+			Clock clock) {
 		this.users = users;
 		this.blockchain = blockchain;
 		this.ledger = ledger;
+		this.clock = clock;
 	}
 
 	@Override
@@ -37,7 +44,7 @@ class RemoteBlockchainGameRewardAdapter implements GameRewardPort {
 		// 지갑·상태는 Evaluation 회원 읽기 모델에서 본다(MSA 4단계). 판정은 Identity findActiveUser 와 같다
 		String walletAddress = users.walletOfActiveMember(userId);
 		if (walletAddress == null) {
-			ledger.gameDispatched(claimId);
+			ledger.close(Kind.GAME, claimId, Outcome.WALLET_NOT_LINKED, null);
 			return RewardOutcome.walletNotLinked();
 		}
 		RewardRequest request;
@@ -46,14 +53,17 @@ class RemoteBlockchainGameRewardAdapter implements GameRewardPort {
 		} catch (BusinessException exception) {
 			if (exception.errorCode() == CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE) {
 				log.warn("게임 보상 요청을 넘기지 못했다. 재전송 대기 claimId={}", claimId);
+				ledger.retryLater(Kind.GAME, claimId, "EXTERNAL_SERVICE_UNAVAILABLE", clock.instant());
 				return RewardOutcome.unknown();
 			}
-			ledger.gameDispatched(claimId);
+			// 400 VALIDATION_FAILED·409 IDEMPOTENCY_CONFLICT: 같은 claimId 로 다시 보내도 같은 답이다. 재전송하지 않고
+			// 운영 재처리 목록(FAILED)에 올린다
+			ledger.close(Kind.GAME, claimId, Outcome.FAILED, "REJECTED: " + exception.errorCode().code());
 			log.error("REWARD_DISPATCH_REJECTED 게임 보상 요청이 거절됐다 claimId={} code={}",
 					claimId, exception.errorCode());
 			return RewardOutcome.failed();
 		}
-		ledger.gameDispatched(claimId);
+		ledger.close(Kind.GAME, claimId, Outcome.DELIVERED, null);
 		return switch (request.status()) {
 			case "REQUESTED", "SUBMITTING", "SUBMITTED", "CONFIRMING" -> RewardOutcome.pending();
 			case "CONFIRMED" -> RewardOutcome.confirmedTokens(tokens);
@@ -62,6 +72,12 @@ class RemoteBlockchainGameRewardAdapter implements GameRewardPort {
 			case "VOIDED" -> RewardOutcome.failed();
 			default -> throw new IllegalStateException("Unknown Blockchain Service status: " + request.status());
 		};
+	}
+
+	@Override
+	public void withheld(long claimId) {
+		// 제재 보류는 끝난 상태다. 제재가 풀려도 이 청구는 자동으로 나가지 않는다(결정 #33)
+		ledger.close(Kind.GAME, claimId, Outcome.WITHHELD_SANCTION, null);
 	}
 
 	private static RewardOutcome rejected(String errorCode, int tokens) {

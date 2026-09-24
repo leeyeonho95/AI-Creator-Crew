@@ -82,10 +82,10 @@ class RemoteRewardDispatchTests {
 				.param("w", WALLET)
 				.query(Long.class).single();
 		// 앞선 테스트가 남긴 청구가 reconciler 에 섞이지 않게 한다
-		jdbc.sql("UPDATE play_sessions SET reward_dispatched_at = now() WHERE reward_claim_id IS NOT NULL"
-				+ " AND reward_dispatched_at IS NULL").update();
-		jdbc.sql("UPDATE game_sessions SET reward_dispatched_at = now() WHERE reward_claim_id IS NOT NULL"
-				+ " AND reward_dispatched_at IS NULL").update();
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'DELIVERED', reward_dispatched_at = now()"
+				+ " WHERE reward_claim_id IS NOT NULL AND reward_status = 'PENDING'").update();
+		jdbc.sql("UPDATE game_sessions SET reward_status = 'DELIVERED', reward_dispatched_at = now()"
+				+ " WHERE reward_claim_id IS NOT NULL AND reward_status = 'PENDING'").update();
 	}
 
 	@AfterEach
@@ -106,11 +106,17 @@ class RemoteRewardDispatchTests {
 		// 완료 화면은 모놀리스처럼 "확인 중"이다. 503 으로 완료를 막지 않는다
 		assertThat(outcome.withheldReason()).isEqualTo(RewardOutcome.REWARD_STATUS_UNKNOWN);
 		assertThat(sessionDispatched(claimId)).isFalse();
+		// 첫 실패 뒤 1분은 다시 보내지 않는다(간격을 늘려 가며 재시도, 결정 #33)
+		assertThat(sessionStatus(claimId)).isEqualTo("PENDING:1");
+		reconciler.reconcile();
+		verify(blockchain, times(1)).session(anyLong(), anyLong(), anyString(), anyInt());
 
 		doReturn(snapshot("REQUESTED")).when(blockchain).session(anyLong(), anyLong(), anyString(), anyInt());
+		makeDue("play_sessions", claimId);
 		reconciler.reconcile();
 
 		assertThat(sessionDispatched(claimId)).isTrue();
+		assertThat(sessionStatus(claimId)).isEqualTo("DELIVERED:1");
 		// 같은 claimId·금액으로 다시 보냈다 — 멱등키가 같아 한 번만 지급된다
 		verify(blockchain, times(2)).session(eq(claimId), eq(userId), eq(WALLET), eq(4));
 	}
@@ -126,6 +132,8 @@ class RemoteRewardDispatchTests {
 		reconciler.reconcile();
 
 		assertThat(sessionDispatched(claimId)).isTrue();
+		// 운영 재처리 목록에 올라간다(전송 성공과 구별된다)
+		assertThat(sessionStatus(claimId)).isEqualTo("FAILED:0");
 		verify(blockchain, times(1)).session(anyLong(), anyLong(), anyString(), anyInt());
 	}
 
@@ -137,6 +145,7 @@ class RemoteRewardDispatchTests {
 		reconciler.reconcile();
 
 		assertThat(sessionDispatched(claimId)).isTrue();
+		assertThat(sessionStatus(claimId)).isEqualTo("WITHHELD_SANCTION:0");
 		verify(blockchain, never()).session(anyLong(), anyLong(), anyString(), anyInt());
 	}
 
@@ -148,8 +157,40 @@ class RemoteRewardDispatchTests {
 
 		reconciler.reconcile();
 
-		assertThat(sessionDispatched(claimId)).isTrue();
+		assertThat(sessionStatus(claimId)).isEqualTo("WITHHELD_SANCTION:0");
 		verify(blockchain, never()).session(anyLong(), anyLong(), anyString(), anyInt());
+
+		// 제재가 풀려도 보류된 청구는 자동으로 나가지 않는다
+		when(eligibility.isRewardBlocked(userId)).thenReturn(false);
+		reconciler.reconcile();
+		verify(blockchain, never()).session(anyLong(), anyLong(), anyString(), anyInt());
+	}
+
+	/** 게임도 재전송 전에 제재를 다시 본다(결정 #33) */
+	@Test
+	void checksTheSanctionAgainBeforeResendingAGame() {
+		long claimId = finishedGame(7);
+		when(eligibility.isRewardBlocked(userId)).thenReturn(true);
+
+		reconciler.reconcile();
+
+		assertThat(gameStatus(claimId)).isEqualTo("WITHHELD_SANCTION:0");
+		verify(blockchain, never()).game(anyLong(), anyLong(), anyString(), anyInt());
+	}
+
+	/** 일시 장애가 약 24시간(30번) 이어지면 FAILED 로 닫아 운영 재처리 목록에 올린다 */
+	@Test
+	void closesTheClaimAfterTheLastRetry() {
+		long claimId = finishedGame(7);
+		jdbc.sql("UPDATE game_sessions SET reward_attempts = 29 WHERE reward_claim_id = :c").param("c", claimId).update();
+		when(blockchain.game(anyLong(), anyLong(), anyString(), anyInt()))
+				.thenThrow(new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
+
+		reconciler.reconcile();
+
+		assertThat(gameStatus(claimId)).isEqualTo("FAILED:30");
+		assertThat(jdbc.sql("SELECT reward_last_error FROM game_sessions WHERE reward_claim_id = :c")
+				.param("c", claimId).query(String.class).single()).startsWith("RETRY_EXHAUSTED");
 	}
 
 	@Test
@@ -160,6 +201,7 @@ class RemoteRewardDispatchTests {
 		assertThat(sessionRewards.requestSessionReward(claimId, userId, 4).withheldReason())
 				.isEqualTo(RewardOutcome.WALLET_NOT_LINKED);
 		assertThat(sessionDispatched(claimId)).isTrue();
+		assertThat(sessionStatus(claimId)).isEqualTo("WALLET_NOT_LINKED:0");
 	}
 
 	@Test
@@ -173,6 +215,7 @@ class RemoteRewardDispatchTests {
 		assertThat(gameDispatched(claimId)).isFalse();
 
 		doReturn(snapshot("CONFIRMED")).when(blockchain).game(anyLong(), anyLong(), anyString(), anyInt());
+		makeDue("game_sessions", claimId);
 		reconciler.reconcile();
 
 		assertThat(gameDispatched(claimId)).isTrue();
@@ -203,6 +246,21 @@ class RemoteRewardDispatchTests {
 				.param("userId", userId)
 				.param("tokens", tokens)
 				.query(Long.class).single();
+	}
+
+	private void makeDue(String table, long claimId) {
+		jdbc.sql("UPDATE " + table + " SET reward_next_attempt_at = now() - interval '1 second'"
+				+ " WHERE reward_claim_id = :c").param("c", claimId).update();
+	}
+
+	private String sessionStatus(long claimId) {
+		return jdbc.sql("SELECT reward_status || ':' || reward_attempts FROM play_sessions WHERE reward_claim_id = :c")
+				.param("c", claimId).query(String.class).single();
+	}
+
+	private String gameStatus(long claimId) {
+		return jdbc.sql("SELECT reward_status || ':' || reward_attempts FROM game_sessions WHERE reward_claim_id = :c")
+				.param("c", claimId).query(String.class).single();
 	}
 
 	private boolean sessionDispatched(long claimId) {

@@ -149,7 +149,11 @@ class GameApiTests {
 				.andExpect(jsonPath("$.data.winnerId").value(String.valueOf(higher)))
 				.andExpect(jsonPath("$.data.gap").value(700))
 				.andExpect(jsonPath("$.data.earned").value(2))
-				.andExpect(jsonPath("$.data.done").value(true));
+				.andExpect(jsonPath("$.data.done").value(true))
+				// 채점 점수(earned·totalEarned)와 실제 토큰 지급(reward)은 따로 나간다(결정 #33). 체인 미연동이라 지급은 없다
+				.andExpect(jsonPath("$.data.totalEarned").value(2))
+				.andExpect(jsonPath("$.data.reward.tokensEarned").value(0))
+				.andExpect(jsonPath("$.data.reward.withheldReason").value("REWARD_NOT_CONNECTED"));
 
 		assertThat(quizBody).contains("mediumUrl");
 	}

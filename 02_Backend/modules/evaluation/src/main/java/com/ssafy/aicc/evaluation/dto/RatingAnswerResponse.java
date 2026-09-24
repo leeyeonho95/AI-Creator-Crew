@@ -23,7 +23,9 @@ public record RatingAnswerResponse(
 		int correctCount,
 		int totalEarned,
 		int total,
-		boolean done
+		boolean done,
+		/** 마지막 문제의 응답에만 있다. 그 전에는 null */
+		GameRewardResponse reward
 ) {
 
 	public static RatingAnswerResponse from(GameAnswerResult result) {
@@ -40,6 +42,7 @@ public record RatingAnswerResponse(
 				result.correctCount(),
 				result.totalEarned(),
 				result.total(),
-				result.done());
+				result.done(),
+				GameRewardResponse.from(result.reward()));
 	}
 }

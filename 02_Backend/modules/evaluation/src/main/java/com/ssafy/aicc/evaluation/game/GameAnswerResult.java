@@ -3,6 +3,8 @@ package com.ssafy.aicc.evaluation.game;
 import java.util.List;
 import java.util.Map;
 
+import com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome;
+
 /**
  * 채점 결과. 두 게임이 한 record 를 쓰고, 화면에 나갈 때 종류에 맞는 칸만 뽑는다.
  *
@@ -21,6 +23,8 @@ import java.util.Map;
  * @param totalEarned      이번 판 누계
  * @param total            이번 판의 총 문제 수
  * @param done             마지막 문제였다
+ * @param reward           판이 끝났을 때만 있는 실제 토큰 지급 결과(결정 #33). {@code totalEarned} 는 채점으로 얻은 점수이고
+ *                         실제로 나간 토큰은 이것이다 — 제재·지갑 없음·장애로 보류되면 사유가 담긴다. 끝나지 않았으면 null
  */
 public record GameAnswerResult(
 		boolean correct,
@@ -34,6 +38,7 @@ public record GameAnswerResult(
 		int correctCount,
 		int totalEarned,
 		int total,
-		boolean done
+		boolean done,
+		RewardOutcome reward
 ) {
 }

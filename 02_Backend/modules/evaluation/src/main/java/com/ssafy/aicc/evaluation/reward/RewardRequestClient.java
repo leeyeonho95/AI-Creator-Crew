@@ -79,11 +79,15 @@ public class RewardRequestClient {
 					.retrieve()
 					.body(RESPONSE_TYPE);
 		} catch (RestClientResponseException exception) {
-			if (exception.getStatusCode().value() == 409) {
+			// 상태 코드만 보지 않고 Blockchain Service 오류 본문의 code 까지 본다(결정 #33). 경로 없음·Gateway 의 400·409 는
+			// 같은 청구로 다시 보내면 풀릴 수 있으니 일시 장애로 본다
+			int status = exception.getStatusCode().value();
+			String errorBody = exception.getResponseBodyAsString().replace(" ", "");
+			if (status == 409 && errorBody.contains("\"code\":\"IDEMPOTENCY_CONFLICT\"")) {
 				throw new BusinessException(CommonErrorCode.CONFLICT,
 						"같은 업무 식별자에 다른 요청 값이 전달되었습니다.");
 			}
-			if (exception.getStatusCode().value() == 400) {
+			if (status == 400 && errorBody.contains("\"code\":\"VALIDATION_FAILED\"")) {
 				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
 			}
 			throw unavailable();

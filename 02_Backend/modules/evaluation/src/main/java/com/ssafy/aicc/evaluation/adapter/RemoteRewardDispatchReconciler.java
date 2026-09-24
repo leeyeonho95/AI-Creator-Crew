@@ -2,6 +2,7 @@ package com.ssafy.aicc.evaluation.adapter;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Component;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.evaluation.adapter.RewardDispatchLedger.Kind;
+import com.ssafy.aicc.evaluation.adapter.RewardDispatchLedger.Outcome;
 import com.ssafy.aicc.evaluation.adapter.RewardDispatchLedger.PendingClaim;
 import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
 
@@ -23,11 +26,12 @@ import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
  * 남는다. 이 worker 가 끝난 지 {@code grace} 가 지난 것만 골라 어댑터를 다시 부르고, 어댑터가 넘긴 뒤에
  * 장부를 적는다. claimId 가 Blockchain Service·체인 양쪽의 멱등키라 완료 요청과 겹쳐도 한 번만 지급된다.
  *
- * <p>투표는 제재를 <b>지금</b> 다시 본다. 완료 때 제재로 보류된 것은 {@code withheld} 로 이미 적혀 여기
- * 오지 않는다. 게임은 원래 제재를 보지 않으므로 여기서도 보지 않는다.
+ * <p>투표·게임 모두 제재(보상 차단)를 <b>지금</b> 다시 본다(결정 #33). 완료 때 제재로 보류된 것은 끝난 상태로 이미
+ * 적혀 여기 오지 않는다.
  *
- * <p>항목별 예외는 로그만 남기고 다음 순회에서 다시 본다. 사용자가 정지·탈퇴(403·401)면 완료 요청도
- * 보상하지 못했을 것이므로 적고 넘긴다.
+ * <p>일시 장애는 청구마다 시도 횟수·다음 시각을 적어 1분부터 1시간까지 늘려 다시 보내고, 약 24시간(30번)을 넘기면
+ * FAILED 로 닫아 운영 재처리 목록에 올린다. 사용자가 정지·탈퇴(403·401)면 완료 요청도 보상하지 못했을 것이므로
+ * 비활성으로 닫는다.
  */
 @Component
 @ConditionalOnProperty(prefix = "aicc.blockchain.remote", name = "enabled", havingValue = "true")
@@ -75,52 +79,69 @@ public class RemoteRewardDispatchReconciler {
 	}
 
 	void reconcileSessions() {
-		List<PendingClaim> batch = ledger.pendingSessions(sessionCursor, clock.instant().minus(grace), batchSize);
+		Instant now = clock.instant();
+		List<PendingClaim> batch = ledger.pendingSessions(sessionCursor, now.minus(grace), now, batchSize);
 		if (batch.isEmpty()) {
 			sessionCursor = 0;
 			return;
 		}
 		for (PendingClaim claim : batch) {
 			sessionCursor = claim.claimId();
-			try {
+			dispatch(Kind.SESSION, claim, () -> {
 				if (eligibility.isRewardBlocked(claim.userId())) {
 					sessionRewards.withheld(claim.claimId());
-					continue;
+					return;
 				}
 				sessionRewards.requestSessionReward(claim.claimId(), claim.userId(), claim.amount());
-			} catch (BusinessException exception) {
-				if (inactiveUser(exception)) {
-					ledger.sessionDispatched(claim.claimId());
-					log.warn("비활성 사용자의 세션 보상은 보내지 않는다 claimId={}", claim.claimId());
-				} else {
-					log.error("세션 보상 재전송 실패 claimId={}", claim.claimId(), exception);
-				}
-			} catch (RuntimeException exception) {
-				log.error("세션 보상 재전송 실패 claimId={}", claim.claimId(), exception);
-			}
+			});
 		}
 	}
 
 	void reconcileGames() {
-		List<PendingClaim> batch = ledger.pendingGames(gameCursor, clock.instant().minus(grace), batchSize);
+		Instant now = clock.instant();
+		List<PendingClaim> batch = ledger.pendingGames(gameCursor, now.minus(grace), now, batchSize);
 		if (batch.isEmpty()) {
 			gameCursor = 0;
 			return;
 		}
 		for (PendingClaim claim : batch) {
 			gameCursor = claim.claimId();
-			try {
-				gameRewards.grant(claim.claimId(), claim.userId(), claim.amount());
-			} catch (BusinessException exception) {
-				if (inactiveUser(exception)) {
-					ledger.gameDispatched(claim.claimId());
-					log.warn("비활성 사용자의 게임 보상은 보내지 않는다 claimId={}", claim.claimId());
-				} else {
-					log.error("게임 보상 재전송 실패 claimId={}", claim.claimId(), exception);
+			// 게임도 보상 차단을 지금 다시 본다(결정 #33). 완료 때 보류된 것은 이미 끝난 상태라 여기 오지 않는다
+			dispatch(Kind.GAME, claim, () -> {
+				if (eligibility.isRewardBlocked(claim.userId())) {
+					gameRewards.withheld(claim.claimId());
+					return;
 				}
-			} catch (RuntimeException exception) {
-				log.error("게임 보상 재전송 실패 claimId={}", claim.claimId(), exception);
+				gameRewards.grant(claim.claimId(), claim.userId(), claim.amount());
+			});
+		}
+	}
+
+	/**
+	 * 한 청구를 다시 보낸다. 어댑터가 결과(전달·지갑 없음·거절·일시 장애)를 장부에 적는다. 여기서는 어댑터 밖에서 난 것만
+	 * 다룬다 — 비활성 계정은 끝난 상태로 닫고, 제재 판정 실패 같은 그 밖의 예외는 다음 시도로 미룬다.
+	 */
+	private void dispatch(Kind kind, PendingClaim claim, Runnable send) {
+		try {
+			send.run();
+		} catch (BusinessException exception) {
+			if (inactiveUser(exception)) {
+				ledger.close(kind, claim.claimId(), Outcome.INACTIVE_MEMBER, exception.errorCode().code());
+				log.warn("비활성 사용자의 보상은 보내지 않는다 kind={} claimId={}", kind, claim.claimId());
+			} else {
+				retryLater(kind, claim, exception.errorCode().code(), exception);
 			}
+		} catch (RuntimeException exception) {
+			retryLater(kind, claim, exception.getClass().getSimpleName(), exception);
+		}
+	}
+
+	private void retryLater(Kind kind, PendingClaim claim, String error, RuntimeException cause) {
+		if (ledger.retryLater(kind, claim.claimId(), error, clock.instant())) {
+			log.error("REWARD_DISPATCH_EXHAUSTED 보상 재전송 한도를 넘어 운영 재처리 목록으로 옮긴다 kind={} claimId={}",
+					kind, claim.claimId(), cause);
+		} else {
+			log.warn("보상 재전송 실패, 다음에 다시 보낸다 kind={} claimId={} reason={}", kind, claim.claimId(), error);
 		}
 	}
 
