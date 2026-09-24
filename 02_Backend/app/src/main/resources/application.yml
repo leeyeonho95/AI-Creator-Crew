@@ -93,6 +93,10 @@ aicc:
     connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
     read-timeout: ${ML_READ_TIMEOUT:30s}
     allow-mock-results: ${ML_ALLOW_MOCK_RESULTS:false}
+    # 심사기가 없거나 실패했을 때 사람이 볼 것인가. 기본은 본다(안전한 쪽).
+    # 심사기가 아예 없는 환경(TAG_ENGINE=clip)에서는 false 로 둬야 한다 —
+    # 그러지 않으면 올라오는 작품이 전부 검수 대기에 쌓인다.
+    moderation-required: ${AI_MODERATION_REQUIRED:true}
     # 출품 전 확인 화면이 분석한 결과를 워커가 집어 갈 때까지 두는 시간.
     # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
     # 다른 그림에 잘못 붙지 않는다.
