@@ -212,6 +212,18 @@ class UserProfileReadModelTests {
 	/** 받는 쪽이 400 VALIDATION_FAILED 면 다시 보내도 같다 — FAILED 로 멈춘다. 503 이면 다시 보낸다 */
 	@Test
 	void stopsOnPermanentRejectionAndRetriesOnOutage() throws Exception {
+		// 오류 코드 없는 400(프록시 등)은 영구 거절로 보지 않는다 — 다시 보낸다
+		rename("무코드" + UUID.randomUUID().toString().substring(0, 3));
+		RESPONSE_STATUS.set(400);
+		RESPONSE_BODY.set("{\"data\":{}}");
+		ProfileEventRelayTestAccess.deliverPending(context);
+		assertThat(outboxStatus()).isEqualTo("PENDING");
+		RESPONSE_STATUS.set(200);
+		jdbc.sql("UPDATE identity_profile_deliveries SET next_attempt_at = now() - interval '1 second'"
+				+ " WHERE status = 'PENDING'").update();
+		ProfileEventRelayTestAccess.deliverPending(context);
+		assertThat(outboxStatus()).isEqualTo("DELIVERED");
+
 		rename("거절" + UUID.randomUUID().toString().substring(0, 4));
 		RESPONSE_STATUS.set(400);
 		RESPONSE_BODY.set("{\"code\":\"VALIDATION_FAILED\",\"message\":\"invalid identity event\"}");

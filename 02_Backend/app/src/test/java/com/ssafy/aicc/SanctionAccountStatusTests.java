@@ -22,7 +22,11 @@ import com.ssafy.aicc.identity.domain.UserSanctionStatus;
  * 계정은 건드리지 않는다.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@SpringBootTest(properties = {
+		"aicc.identity.internal-api.enabled=true",
+		"aicc.identity.internal-api.key=status-key"
+})
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class SanctionAccountStatusTests {
 
 	@Autowired
@@ -33,6 +37,9 @@ class SanctionAccountStatusTests {
 
 	@Autowired
 	private JdbcClient jdbc;
+
+	@Autowired
+	private org.springframework.test.web.servlet.MockMvc mockMvc;
 
 	private long userId;
 	private long adminId;
@@ -103,6 +110,30 @@ class SanctionAccountStatusTests {
 		assertThat(accountStatus()).isEqualTo("WITHDRAWN");
 		sanctions.apply(userId, UserSanctionStatus.NORMAL, "정상", adminId);
 		assertThat(accountStatus()).isEqualTo("WITHDRAWN");
+	}
+
+	/**
+	 * 계정 상태 명령이 계정을 되살리면 제재가 쥔 정지는 끝난다. 그 뒤 명령으로 따로 건 정지는 제재 단계를 내려도 풀리지 않는다.
+	 */
+	@Test
+	void forgetsTheSanctionHoldOnceTheStatusCommandRestoresTheAccount() throws Exception {
+		sanctions.apply(userId, UserSanctionStatus.SUSPENDED, "반복 어뷰징", adminId);
+		statusCommand("ACTIVE");
+		assertThat(heldBySanction()).isFalse();
+		statusCommand("SUSPENDED");
+
+		sanctions.apply(userId, UserSanctionStatus.REVIEW, "검토로", adminId);
+
+		assertThat(accountStatus()).isEqualTo("SUSPENDED");
+	}
+
+	private void statusCommand(String status) throws Exception {
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+						.post("/internal/v1/users/{id}/status", userId)
+						.header("X-Internal-Api-Key", "status-key")
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content("{\"status\":\"" + status + "\"}"))
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
 	}
 
 	private String accountStatus() {

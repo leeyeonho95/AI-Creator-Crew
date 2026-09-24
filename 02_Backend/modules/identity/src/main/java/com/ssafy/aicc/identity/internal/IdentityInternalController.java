@@ -19,6 +19,7 @@ import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.application.CurrentUserQueryService;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
+import com.ssafy.aicc.identity.application.SanctionService;
 import com.ssafy.aicc.identity.application.UserStatusService;
 import com.ssafy.aicc.identity.domain.UserStatus;
 
@@ -39,12 +40,14 @@ class IdentityInternalController {
 
 	private final CurrentUserQueryService users;
 	private final UserStatusService statuses;
+	private final SanctionService sanctions;
 	private final Clock clock;
 	private final byte[] expectedKey;
 
 	IdentityInternalController(
 			CurrentUserQueryService users,
 			UserStatusService statuses,
+			SanctionService sanctions,
 			Clock clock,
 			@Value("${aicc.identity.internal-api.key:}") String key
 	) {
@@ -53,6 +56,7 @@ class IdentityInternalController {
 		}
 		this.users = users;
 		this.statuses = statuses;
+		this.sanctions = sanctions;
 		this.clock = clock;
 		this.expectedKey = key.getBytes(StandardCharsets.UTF_8);
 	}
@@ -87,8 +91,9 @@ class IdentityInternalController {
 		load(userId);
 		if (target == UserStatus.SUSPENDED) {
 			statuses.suspend(userId, clock.instant());
-		} else {
-			statuses.restoreActive(userId, clock.instant());
+		} else if (statuses.restoreActive(userId, clock.instant())) {
+			// 이 명령이 계정을 되살렸으니 제재가 쥔 정지는 끝났다(결정 #35, V52)
+			sanctions.releaseSuspensionHold(userId);
 		}
 		CurrentUserResult after = load(userId);
 		if (after.status() != target) {

@@ -78,6 +78,15 @@ public class SanctionService {
 		sanctions.saveAndFlush(UserSanction.of(userId, status, note, decidedBy, suspendedBySanction));
 	}
 
+	/**
+	 * 계정 상태 명령이 계정을 되살렸으면 제재가 쥔 정지 표시를 지운다. 그 뒤 따로 건 정지를 제재 단계를 내리면서 풀지 않게 한다
+	 * (SUSPENDED 제재 → 명령으로 복구 → 명령으로 다시 정지 → 제재를 REVIEW 로 내려도 정지는 남는다).
+	 */
+	@Transactional
+	public void releaseSuspensionHold(long userId) {
+		sanctions.releaseSuspensionHold(userId);
+	}
+
 	/** REVIEW 는 막지 않는다 — 지켜보는 단계이고 아직 어뷰징으로 단정하지 않았다 */
 	@Transactional(readOnly = true)
 	public boolean rewardBlocked(long userId) {
