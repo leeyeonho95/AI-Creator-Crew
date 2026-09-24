@@ -53,7 +53,9 @@ class RemoteBlockchainGameRewardAdapter implements GameRewardPort {
 		} catch (BusinessException exception) {
 			if (exception.errorCode() == CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE) {
 				log.warn("게임 보상 요청을 넘기지 못했다. 재전송 대기 claimId={}", claimId);
-				ledger.retryLater(Kind.GAME, claimId, "EXTERNAL_SERVICE_UNAVAILABLE", clock.instant());
+				if (ledger.retryLater(Kind.GAME, claimId, "EXTERNAL_SERVICE_UNAVAILABLE", clock.instant())) {
+					log.error("REWARD_DISPATCH_EXHAUSTED 보상 재전송 한도를 넘어 운영 재처리 목록으로 옮긴다 claimId={}", claimId);
+				}
 				return RewardOutcome.unknown();
 			}
 			// 400 VALIDATION_FAILED·409 IDEMPOTENCY_CONFLICT: 같은 claimId 로 다시 보내도 같은 답이다. 재전송하지 않고

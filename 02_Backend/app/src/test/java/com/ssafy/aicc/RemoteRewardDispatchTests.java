@@ -11,6 +11,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +47,7 @@ import com.ssafy.aicc.evaluation.game.GameRewardPort;
  * 영구 거절·지갑 없음·제재 보류는 다시 보내지 않는다.
  */
 @Import(TestcontainersConfiguration.class)
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @SpringBootTest(properties = {
 		"aicc.blockchain.remote.enabled=true",
 		"aicc.blockchain.remote.base-url=http://localhost:1",
@@ -69,6 +77,9 @@ class RemoteRewardDispatchTests {
 
 	@MockitoBean
 	private RewardRequestClient blockchain;
+
+	@Autowired
+	private org.springframework.test.web.servlet.MockMvc mockMvc;
 
 	@MockitoBean
 	private RewardEligibilityPort eligibility;
@@ -220,6 +231,66 @@ class RemoteRewardDispatchTests {
 
 		assertThat(gameDispatched(claimId)).isTrue();
 		verify(blockchain, times(2)).game(eq(claimId), eq(userId), eq(WALLET), eq(7));
+	}
+
+	/**
+	 * 운영 재처리(결정 #33): FAILED 청구를 관리자가 목록에서 보고 같은 claimId 로 다시 보낸다. Blockchain Service 에 없으면
+	 * 다시 열어 재전송 worker 가 보내고, 이미 있으면 보내지 않고 전달로 닫는다. 실패가 아닌 청구는 409.
+	 */
+	@Test
+	void letsAnAdminRequeueAFailedClaimWithTheSameClaimId() throws Exception {
+		long claimId = finishedGame(7);
+		jdbc.sql("UPDATE game_sessions SET reward_status = 'FAILED', reward_dispatched_at = now(),"
+				+ " reward_last_error = 'RETRY_EXHAUSTED' WHERE reward_claim_id = :c").param("c", claimId).update();
+		when(blockchain.find("reward:game:" + claimId)).thenReturn(java.util.Optional.empty());
+
+		mockMvc.perform(get("/api/admin/rewards/failed").param("kind", "game").with(authentication(admin())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[?(@.claimId == " + claimId + ")].lastError").value("RETRY_EXHAUSTED"));
+		mockMvc.perform(get("/api/admin/rewards/failed").param("kind", "game").with(authentication(member())))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(post("/api/admin/rewards/game/{claimId}/retry", claimId).with(authentication(admin())).with(csrf()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.result").value("REQUEUED"));
+		assertThat(gameStatus(claimId)).isEqualTo("PENDING:0");
+
+		doReturn(snapshot("REQUESTED")).when(blockchain).game(anyLong(), anyLong(), anyString(), anyInt());
+		reconciler.reconcile();
+		assertThat(gameStatus(claimId)).isEqualTo("DELIVERED:0");
+		verify(blockchain).game(eq(claimId), eq(userId), eq(WALLET), eq(7));
+
+		// 끝난 청구는 다시 보낼 수 없다
+		mockMvc.perform(post("/api/admin/rewards/game/{claimId}/retry", claimId).with(authentication(admin())).with(csrf()))
+				.andExpect(status().isConflict());
+	}
+
+	@Test
+	void closesAFailedClaimThatBlockchainAlreadyAcceptedInsteadOfResending() throws Exception {
+		long claimId = finishedSession(4);
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'FAILED', reward_dispatched_at = now()"
+				+ " WHERE reward_claim_id = :c").param("c", claimId).update();
+		when(blockchain.find("reward:session:" + claimId)).thenReturn(java.util.Optional.of(snapshot("CONFIRMED")));
+
+		mockMvc.perform(post("/api/admin/rewards/session/{claimId}/retry", claimId).with(authentication(admin())).with(csrf()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.result").value("ALREADY_ACCEPTED"))
+				.andExpect(jsonPath("$.data.blockchainStatus").value("CONFIRMED"));
+		assertThat(sessionStatus(claimId)).isEqualTo("DELIVERED:0");
+		reconciler.reconcile();
+		verify(blockchain, never()).session(anyLong(), anyLong(), anyString(), anyInt());
+	}
+
+	private org.springframework.security.authentication.UsernamePasswordAuthenticationToken admin() {
+		return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+				new AdminArtworkReviewApiTests.TestPrincipal(userId), null,
+				java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
+	}
+
+	private org.springframework.security.authentication.UsernamePasswordAuthenticationToken member() {
+		return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+				new AdminArtworkReviewApiTests.TestPrincipal(userId), null,
+				java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
 	}
 
 	// ── 거들기 ──────────────────────────────────────────────

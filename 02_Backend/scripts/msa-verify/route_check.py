@@ -69,6 +69,8 @@ def owner(method, path):
         return "artwork", ARTWORK
     if path.startswith("/api/studio/") or path.startswith("/api/coach/") or path == "/api/tokens/balance":
         return "studio", STUDIO
+    if path.startswith("/api/admin/rewards/"):
+        return "evaluation", EVALUATION
     # 4단계: 투표·랭킹·시즌·게임은 evaluation-service
     if any(path == p or path.startswith(p + "/") for p in ("/api/play", "/api/rankings", "/api/seasons", "/api/game")):
         return "evaluation", EVALUATION

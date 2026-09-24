@@ -96,6 +96,8 @@ class EvaluationServiceSecurityConfig {
 								"/api/play/demo",
 								"/api/seasons/**").permitAll()
 						.requestMatchers("/api/play/**", "/api/game/**").authenticated()
+						// 보상 청구 운영 재처리(결정 #33)
+						.requestMatchers("/api/admin/rewards/**").hasRole("ADMIN")
 						.anyRequest().denyAll());
 
 		return http.build();

@@ -69,6 +69,35 @@ public class RewardRequestClient {
 		return post("/internal/v1/rewards/games", new GameRequest(claimId, userId, walletAddress, amountTokens));
 	}
 
+	/**
+	 * 청구가 Blockchain Service 에 이미 있는지 본다(운영 재처리, 결정 #33). 요청 ID 는 {@code reward:session:<claimId>}·
+	 * {@code reward:game:<claimId>} 로 정해져 있다.
+	 *
+	 * @return 없으면 비어 있다. 경로가 없어서 난 404 와 구별되지 않지만, 잘못 판단해 다시 보내도 같은 청구 ID 가 Blockchain
+	 *         Service 의 멱등 키라 한 번만 지급된다
+	 */
+	public java.util.Optional<RewardRequest> find(String requestId) {
+		try {
+			ApiResponse<RewardRequest> response = client.get()
+					.uri("/internal/v1/requests/{requestId}", requestId)
+					.header("X-Trace-Id", TraceIdContext.currentOrCreate())
+					.retrieve()
+					.body(RESPONSE_TYPE);
+			if (response == null || response.data() == null || response.data().status() == null) {
+				throw unavailable();
+			}
+			return java.util.Optional.of(response.data());
+		} catch (RestClientResponseException exception) {
+			if (exception.getStatusCode().value() == 404
+					&& exception.getResponseBodyAsString().replace(" ", "").contains("\"code\":\"RESOURCE_NOT_FOUND\"")) {
+				return java.util.Optional.empty();
+			}
+			throw unavailable();
+		} catch (RestClientException exception) {
+			throw unavailable();
+		}
+	}
+
 	private RewardRequest post(String path, Object body) {
 		ApiResponse<RewardRequest> response;
 		try {
