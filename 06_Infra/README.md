@@ -983,7 +983,7 @@ git pull origin dev
    ```
    deploy.sh --env dev --cutover --tag <T> --services "db-migrator backend frontend chain-listener identity-service artwork-service evaluation-service blockchain-service studio-service mentoring-service"
    ```
-   - 서비스 목록에 `db-migrator`·`backend`·업무 서비스 6개가 모두 있는지 먼저 본다. 빠지면 아무것도 바꾸지 않고 멈춘다.
+   - 서비스 목록에 `db-migrator`·`backend`·`chain-listener`·업무 서비스 6개가 모두 있는지 먼저 본다. 빠지면 아무것도 바꾸지 않고 멈춘다.
    - 시작하기 전에 **재대조**한다. export 뒤 원본에 쓰기가 들어왔거나 대상이 바뀌었으면 아무것도 바꾸지 않고 멈춘다.
    - 그다음 `app-migrated` 표시 → app DB migration → 서비스 교체(blockchain → … → backend) → gateway 순으로 간다.
    - **쓰기 차단은 여기서 풀린다.** blockchain-service 가 뜨면 Blockchain 전용 DB 에 쓰고 이관한 요청을 체인에 이어서 보낸다.

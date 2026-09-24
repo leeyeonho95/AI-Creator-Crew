@@ -53,7 +53,8 @@ bc_pg()  { compose_all ps -q blockchain-postgres 2>/dev/null || true; }
 # 볼륨도 없으면 1(지킬 데이터가 없다)
 ensure_bc_up() {
     docker volume inspect "$BC_VOLUME" >/dev/null 2>&1 || return 1
-    compose_all up -d --no-deps blockchain-postgres >/dev/null
+    compose_all up -d --no-deps blockchain-postgres >/dev/null \
+        || die 'blockchain-postgres 를 띄우지 못했다(위 오류) — Blockchain DB 를 확인하기 전에는 지우지 않는다'
     local _
     for _ in $(seq 1 30); do
         [ "$(docker inspect -f '{{.State.Health.Status}}' "$(bc_pg)" 2>/dev/null)" = healthy ] && return 0
@@ -279,7 +280,10 @@ restore)
         # DB 는 거절·UNKNOWN, 체인은 성공으로 어긋난다)
         compose_all stop blockchain-service >/dev/null 2>&1 || true
         [ -f "${CD}/target.txt" ] || die '이관 직후 대조값(target.txt)이 없어 Blockchain DB 가 바뀌었는지 알 수 없다 — 복원하지 않는다'
-        if [ -f "${CD}/target.txt" ] && ! summary_bc | diff -u "${CD}/target.txt" - > "${CD}/restore-chain-diff.txt"; then
+        # 접속 실패를 "바뀌었다"로 잘못 알리지 않게 대조값을 먼저 받는다
+        summary_bc > "${CD}/target.at-restore.txt" \
+            || die 'Blockchain DB 에 접속하지 못했다(.env 의 BLOCKCHAIN_DB_OWNER_* 확인) — 확인하기 전에는 지우지 않는다'
+        if ! diff -u "${CD}/target.txt" "${CD}/target.at-restore.txt" > "${CD}/restore-chain-diff.txt"; then
             cat "${CD}/restore-chain-diff.txt" >&2
             if [ "$DISCARD_CHAIN" -ne 1 ]; then
                 die "전환 배포 뒤 Blockchain DB 가 바뀌었다(위 차이) — 전진 수정을 먼저 검토한다. 그래도 복원하면 --discard-chain-progress 를 붙이고, 남겨 둔 덤프로 체인 결과를 맞춘다"
