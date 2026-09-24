@@ -112,6 +112,8 @@ class IdentityServiceSecurityConfig {
 						.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/preferences").permitAll()
 						.requestMatchers(HttpMethod.PATCH, "/internal/v1/users/*/preferences").permitAll()
 						.requestMatchers(HttpMethod.PUT, "/internal/v1/users/*/profile-image").permitAll()
+						// 가입 보상 전달 감시(6단계 정책 10). 인프라 감시 Job 이 키로 읽는다
+						.requestMatchers(HttpMethod.GET, "/internal/v1/ops/signup-rewards/overdue").permitAll()
 						.requestMatchers("/internal/**").denyAll()
 						.anyRequest().denyAll());
 

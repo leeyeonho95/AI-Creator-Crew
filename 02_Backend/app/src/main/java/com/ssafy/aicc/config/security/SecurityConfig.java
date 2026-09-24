@@ -142,6 +142,8 @@ public class SecurityConfig {
 								"/internal/v1/users/*/mentoring-profile", "/internal/v1/users/*/mentoring-wallet-entries",
 								"/internal/v1/evaluation/mentor-candidates").permitAll()
 						.requestMatchers(HttpMethod.PATCH, "/internal/v1/users/*/mentor-settings").permitAll()
+						// 가입 보상 전달 감시(6단계 정책 10). Identity 내부 API 를 켠 실행 파일만 핸들러가 있다
+						.requestMatchers(HttpMethod.GET, "/internal/v1/ops/signup-rewards/overdue").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/admin/creator-stats", "/internal/v1/admin/voter-stats",
 								"/internal/v1/admin/styles/*/active", "/internal/v1/artworks/report-works:batch-get",
 								"/internal/v1/evaluation/mentor-details:batch-get").permitAll()
