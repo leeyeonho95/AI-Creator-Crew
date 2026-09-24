@@ -1,4 +1,4 @@
-package com.ssafy.aicc.artwork.internal;
+package com.ssafy.aicc.artwork.service;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;

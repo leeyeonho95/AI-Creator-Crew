@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.ssafy.aicc.artwork.internal.ArtworkSummaryQuery;
+import com.ssafy.aicc.artwork.service.ArtworkSummaryQuery;
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.common.composition.MentorFragments.CreatorDetail;
 import com.ssafy.aicc.evaluation.mentor.MentorDirectoryQuery;
