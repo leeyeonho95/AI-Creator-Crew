@@ -46,22 +46,32 @@ public class UserSanction {
 	@Column(name = "decided_at", nullable = false)
 	private OffsetDateTime decidedAt;
 
+	/**
+	 * 이 제재가 ACTIVE 계정을 정지시켰는가(V52). 제재 단계를 SUSPENDED 에서 내릴 때 이 표시가 있어야만 계정을 되살린다 — 다른
+	 * 길(계정 상태 명령)로 정지된 계정을 제재가 풀지 않게 한다.
+	 */
+	@Column(name = "account_suspended_by_sanction", nullable = false)
+	private boolean accountSuspendedBySanction;
+
 	protected UserSanction() {
 	}
 
-	private UserSanction(Long userId, UserSanctionStatus status, String note, Long decidedBy) {
+	private UserSanction(Long userId, UserSanctionStatus status, String note, Long decidedBy,
+			boolean accountSuspendedBySanction) {
 		this.userId = userId;
 		this.status = status;
 		this.note = note == null ? "" : note;
 		this.decidedBy = decidedBy;
+		this.accountSuspendedBySanction = accountSuspendedBySanction;
 	}
 
 	/**
 	 * {@code NORMAL} 도 저장한다. 제재를 푼 기록이 남지 않으면 「검토했고 문제가 없었다」는
 	 * 판단이 사라져서, 다음 사람이 같은 유저를 처음부터 다시 본다(V25 주석과 같은 이유다).
 	 */
-	public static UserSanction of(Long userId, UserSanctionStatus status, String note, Long decidedBy) {
-		return new UserSanction(userId, status, note, decidedBy);
+	public static UserSanction of(Long userId, UserSanctionStatus status, String note, Long decidedBy,
+			boolean accountSuspendedBySanction) {
+		return new UserSanction(userId, status, note, decidedBy, accountSuspendedBySanction);
 	}
 
 	public Long getUserId() {
@@ -82,5 +92,9 @@ public class UserSanction {
 
 	public OffsetDateTime getDecidedAt() {
 		return decidedAt;
+	}
+
+	public boolean isAccountSuspendedBySanction() {
+		return accountSuspendedBySanction;
 	}
 }

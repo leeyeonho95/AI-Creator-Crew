@@ -32,22 +32,22 @@ public class UserStatusService {
 		this.outbox = outbox;
 	}
 
-	/** ACTIVE 만 정지한다 */
+	/** ACTIVE 만 정지한다. @return 이번 호출이 ACTIVE 계정을 정지시켰으면 true */
 	@Transactional
-	public void suspend(long userId, Instant now) {
-		change(userId, user -> user.suspend(now));
+	public boolean suspend(long userId, Instant now) {
+		return change(userId, user -> user.suspend(now));
 	}
 
-	/** SUSPENDED 만 되돌린다. 탈퇴 계정은 되살리지 않는다 */
+	/** SUSPENDED 만 되돌린다. 탈퇴 계정은 되살리지 않는다. @return 이번 호출이 되살렸으면 true */
 	@Transactional
-	public void restoreActive(long userId, Instant now) {
-		change(userId, user -> user.restoreActive(now));
+	public boolean restoreActive(long userId, Instant now) {
+		return change(userId, user -> user.restoreActive(now));
 	}
 
-	private void change(long userId, Consumer<User> transition) {
+	private boolean change(long userId, Consumer<User> transition) {
 		User user = users.findById(userId).orElse(null);
 		if (user == null) {
-			return;
+			return false;
 		}
 		UserStatus before = user.getStatus();
 		transition.accept(user);
@@ -57,6 +57,8 @@ public class UserStatusService {
 		// 상태가 실제로 바뀐 때만 알린다. 이미 그 상태면 조용히 넘기는 규칙과 같다
 		if (user.getStatus() != before) {
 			outbox.appendProfileChanged(user.getId());
+			return true;
 		}
+		return false;
 	}
 }

@@ -18,7 +18,7 @@ import com.ssafy.aicc.identity.repository.UserSanctionRepository;
  * 가 한 정책으로 책임진다.
  *
  * <ul>
- * <li>{@code NORMAL} — 제재 없음. 정지였으면 계정을 되살린다(탈퇴는 되살리지 않는다)
+ * <li>{@code NORMAL} — 제재 없음. 이 제재가 건 정지였으면 계정을 되살린다(탈퇴는 되살리지 않는다)
  * <li>{@code REVIEW} — 지켜보는 단계. 보상도 그대로 나간다
  * <li>{@code REWARD_BLOCKED} — 투표·게임은 할 수 있지만 토큰이 나가지 않는다(결정 #33)
  * <li>{@code SUSPENDED} — 계정 정지. 보상도 막는다
@@ -44,6 +44,16 @@ public class SanctionService {
 	}
 
 	/**
+	 * 제재 단계를 정하고 계정 상태를 맞춘다.
+	 *
+	 * <ul>
+	 * <li>{@code SUSPENDED} 로 올리면 ACTIVE 계정을 정지하고, <b>이 제재가 정지시켰다</b>고 적는다. 이미 다른 길로 정지된
+	 * 계정이면 적지 않는다(그 정지는 제재의 것이 아니다). 같은 단계를 다시 정해도 표시는 그대로 이어진다
+	 * <li>그 밖의 단계({@code NORMAL}·{@code REVIEW}·{@code REWARD_BLOCKED})로 내리면, <b>이 제재가 건 정지만</b> 푼다 —
+	 * 계정 상태 명령({@code POST /internal/v1/users/{id}/status})으로 따로 정지된 계정은 그대로 둔다. 탈퇴 계정은 되살리지
+	 * 않는다({@link UserStatusService#restoreActive} 가 SUSPENDED 만 되돌린다)
+	 * </ul>
+	 *
 	 * @throws BusinessException 사용자가 없으면 404 {@code USER_NOT_FOUND}
 	 */
 	@Transactional
@@ -51,13 +61,21 @@ public class SanctionService {
 		if (!users.existsById(userId)) {
 			throw new BusinessException(IdentityErrorCode.USER_NOT_FOUND);
 		}
-		sanctions.saveAndFlush(UserSanction.of(userId, status, note, decidedBy));
+		boolean heldBySanction = sanctions.findById(userId)
+				.map(UserSanction::isAccountSuspendedBySanction)
+				.orElse(false);
+		boolean suspendedBySanction;
 		// 정지는 계정 상태까지 바꿔야 실제로 막힌다 — JWT 갱신과 보상 경로가 users.status 를 본다
 		if (status == UserSanctionStatus.SUSPENDED) {
-			statuses.suspend(userId, clock.instant());
-		} else if (status == UserSanctionStatus.NORMAL) {
-			statuses.restoreActive(userId, clock.instant());
+			boolean suspendedNow = statuses.suspend(userId, clock.instant());
+			suspendedBySanction = heldBySanction || suspendedNow;
+		} else {
+			if (heldBySanction) {
+				statuses.restoreActive(userId, clock.instant());
+			}
+			suspendedBySanction = false;
 		}
+		sanctions.saveAndFlush(UserSanction.of(userId, status, note, decidedBy, suspendedBySanction));
 	}
 
 	/** REVIEW 는 막지 않는다 — 지켜보는 단계이고 아직 어뷰징으로 단정하지 않았다 */
