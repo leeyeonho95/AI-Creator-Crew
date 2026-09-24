@@ -264,6 +264,11 @@ services:
       ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
       ML_READ_TIMEOUT: ${ML_READ_TIMEOUT:-30s}
       ML_ALLOW_MOCK_RESULTS: ${ML_ALLOW_MOCK_RESULTS:-false}
+      # 유해성 심사기가 없거나 실패했을 때 사람이 볼 것인가. 기본은 본다(안전한 쪽).
+      # **심사기가 아예 없는 환경에서는 false 여야 한다** — 그러지 않으면 올라오는 작품이
+      # 전부 REVIEW_NEEDED 로 쌓이고, 태그가 작품에 안 붙어 상세가 404 가 된다.
+      # 2026-09-24 운영에서 실제로 그랬다(작품 616·617).
+      AI_MODERATION_REQUIRED: ${AI_MODERATION_REQUIRED:-true}
       AI_VOCABULARY_SYNC_ENABLED: ${AI_VOCABULARY_SYNC_ENABLED:-true}
       AI_VOCABULARY_SYNC_DELAY: ${AI_VOCABULARY_SYNC_DELAY:-6h}
       AI_VOCABULARY_INITIAL_DELAY: ${AI_VOCABULARY_INITIAL_DELAY:-1m}
