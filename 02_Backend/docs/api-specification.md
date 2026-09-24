@@ -297,6 +297,7 @@ CSRF header가 필요하다. Refresh Token이 만료됐거나 이미 폐기됐�
 #### `POST /api/auth/local/login`
 
 `local` profile에서만 존재한다. `LOCAL_AUTH_KEY`가 비어 있으면 모든 요청을 거부한다. CSRF header가 필요하다.
+다른 profile에서는 404다. MSA 스택에서는 Gateway가 identity-service로 보낸다. app의 전용 DB 계정은 `identity` schema를 볼 수 없다.
 
 ```json
 {

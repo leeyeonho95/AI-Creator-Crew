@@ -4,12 +4,13 @@
 
 ## 현재 위치
 - 진행 방식: **단계마다 멈추지 않고 6단계까지 계속한다** (2026-09-23 사용자 지시. 작업 지시서 §1 도 고쳤다)
-- 상태: 1~5단계 완료(마일스톤 통과). 6단계는 사용자 결정(2026-09-24, 결정 #33~#37)까지 반영했다 — 보상 청구 상태·운영 재처리,
-  검수 → Artwork, 제재 정책 → Identity, 열람권·출처 → Artwork, 토큰 내역·관리자 조회 서버 측 조립. 남은 것은 "막힘·보류" 의 멘토링·리포트·운영 전환
+- 상태: 1~6단계 **구현 완료**(2026-09-24). 6단계 확정 정책 10개와 체크리스트는 [최종 작업 지시서](msa-stage6-final-work-order.md),
+  항목별 커밋은 [작업 현황](msa-stage6-remaining.md). 로컬 Docker 스택(가짜 체인)에서 **개발 환경 검증**을 마쳤다(아래 「6단계 최종 검증」).
+  **운영 전환은 실행하지 않았다** — 운영 비밀값 입력, 실데이터 이관, 옛 표 삭제, 권한 회수, EC2 배포, Jenkins 잡 생성이 남았다
 - 마지막 커밋: `git log -1`. 작업 브랜치에 푸시함
-- 다음 할 일: 멘토링·내 프로필·공개 프로필·리포트의 조립(같은 조각 방식) → app 의 남은 교차 읽기 제거 → 운영 전환(Infra)
+- 다음 할 일: 운영 전환(Infra·운영 승인). 절차는 [인계 문서](msa-infra-handoff.md)와 `06_Infra/README.md` 「MSA 전환」
 - MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false FLYWAY_ENABLED=false SPRING_JPA_HIBERNATE_DDL_AUTO=none DB_USERNAME=aicc_app WORK_REGISTRATION_ENABLED=false MENTORING_RELEASE_ENABLED=false MENTORING_REFUND_ENABLED=false IDENTITY_REMOTE_ENABLED=true IDENTITY_EVENTS_LOCAL_READ_MODELS_ENABLED=false IDENTITY_SANCTIONS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true COMPOSITION_REMOTE_ENABLED=true`(+ `ARTWORK_SERVICE_BASE_URL`·`EVALUATION_SERVICE_BASE_URL`·`STUDIO_SERVICE_BASE_URL`·`MENTORING_SERVICE_BASE_URL`) 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
-- 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
+- 서비스·app 은 전용 DB 계정으로 뜬다(결정 #31·#42). 로컬 `infra/compose.msa.yml` 의 `app-migrator`·`db-accounts`·`blockchain-migrator`·`blockchain-db-account` 가 migration 과 계정(`scripts/*-db-account.psql`)을 먼저 끝낸다
 - 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
 - 6단계 마무리에 남은 작업 전체: [`msa-stage6-remaining.md`](msa-stage6-remaining.md)
 
@@ -97,6 +98,18 @@
 | 2026-09-24 | 6 ⑱ 작품 성적 리포트 조립 | (이 커밋) | 결정 #37 §6. Artwork `report-works:batch-get`(작품 상태·해시태그)·Evaluation `…/report`(레이팅·경기 기록) 조각, 상대 창작자는 app 사용자 읽기 모델. app `JdbcWorkReportQuery` 교차 SQL 삭제, 해시태그를 한 번만 모은다. 같은 프로세스 8건 + 원격 왕복 8건(기존 테스트 상속) |
 | 2026-09-24 | 6 ⑲ 내 설정의 멘토 자격 | (이 커밋) | `JdbcMentorSettingsStore.qualifiedByRecord` 의 artwork·evaluation 교차 SQL 을 Evaluation 프로필 조각 판정으로. 같은 프로세스 15건(설정·멘토 자격) + 원격 왕복 9건(설정 테스트 상속) |
 | 2026-09-24 | 6 ⑰~⑲ 커밋 검증 | `ae016f5..386a74f` | **진행 가능.** 옛 SQL 과 숫자 대조 같음(차이는 성적의 읽기 모델 지연 — 창작자 랭킹과 같은 성질). 🟡 내 설정이 Evaluation 장애에 503·자격 하나에 전체 순위 계산 → 가벼운 `mentor-qualification` 조각·응답 없으면 자격 없음, 🟡 결정 #37·#23 문구 → 고침, ⚪ 비공개 프로필이 조각 장애 때 503 → 카드 직후 404(이 커밋). 별칭 비교 테스트가 서명 시각 초 경계에서 흔들리던 것 고침. 전체 테스트 859건 통과(`386a74f`) |
+| 2026-09-24 | 6단계 최종 ① 자기 제재 금지·`unavailable` | `4036437` | 관리자 자기 제재 403 `SELF_SANCTION_FORBIDDEN`(app·Identity 둘 다), 한 줄 응답(제재 적용·화풍 켜고 끄기)에도 `unavailable`, 빠진 숫자는 0 이 아니라 null |
+| 2026-09-24 | 6단계 최종 ② 정지 즉시 반영 | `881d898` | 결정 #38. 공통 인증 필터가 요청마다 Identity 로 계정 상태를 묻는다(`RemoteAccountStatusGate`). 확인할 수 없으면 503 |
+| 2026-09-24 | 6단계 최종 ③ app 교차 읽기 제거 | `4658b0c`·`1045860`·`4b98327` | 사용자 조회 → `IdentityUsers` 포트(MSA 는 Identity 내부 API), 작품 등록 요청·재확인 worker → Artwork, app 은 Identity 이벤트를 자기 `user_profiles` 에만 쓴다 |
+| 2026-09-24 | 6단계 최종 ④ Mentoring 서비스 | `3aee40d`·`dc01985` | 결정 #39. `modules/mentoring`·`services/mentoring-service`(8086), V53 `mentoring` schema·회원 읽기 모델, 멘토 후보·상세는 Evaluation API, 작품은 Artwork API. 검증 🔴 원격 호출을 읽기 트랜잭션 안에서 기다림 → `dc01985` |
+| 2026-09-24 | 6단계 최종 ⑤ 멘토링 체인 실패 재처리 | `9e5423b`·`f5d8e29` | 결정 #40. 체인 `requests(uint256)` 상태가 REQUESTED 일 때만 같은 요청을 다시 연다. 아니면 INVESTIGATE, 감사 기록(V54). 검증 🔴 응답을 잃으면 실패 표시가 남음 → `f5d8e29` |
+| 2026-09-24 | 6단계 최종 ⑥ 가입 보상 PENDING 감시 | `810941d` | 결정 #41. 10분 넘은 PENDING·FAILED 수 → `SIGNUP_REWARD_PENDING_OVERDUE`/`RECOVERED` 로그, `GET /internal/v1/ops/signup-rewards/overdue`, Jenkins `signup-reward-watch` |
+| 2026-09-24 | 6단계 최종 ⑦ local 전용 경로 | `e6edd3b` | `LocalOnlyRoutesTests`: local 이 아닌 프로필에서 `/api/auth/local/**`·업무 `/dev/**` 404 |
+| 2026-09-24 | 6단계 최종 ⑧ 배포 전 migration·제한 계정 | `f578fb4`·`2378cf5` | 결정 #42. `tools/db-migrator`(app V1~V54, Blockchain V1~V5), `aicc_app`·`aicc_blockchain_runtime`, `FLYWAY_ENABLED=false` |
+| 2026-09-24 | 6단계 최종 ⑨ 프론트 | `ebc7040` | `/api/users/me/*`, `unavailable` 안내·빠진 칸 `-`, 토큰 내역 1000줄 400, `SELF_SANCTION_FORBIDDEN`, `/admin/rewards`. verify 617건·build 통과 |
+| 2026-09-24 | 6단계 최종 ⑩ 06_Infra MSA 배포 | `8799c8f` | `STACK_MODE=msa`: Gateway·서비스 6개·migration 단계, 순서 교체·되돌림, readiness 점검, 호스트 nginx 가 `/api/auth/local/`·`/internal/` 차단 |
+| 2026-09-24 | 6단계 최종 ⑦~⑩ 커밋 검증 | `f578fb4..8799c8f` | **진행 가능.** 🟡 모놀리스로 되돌리는 설명이 사실과 다름, `blockchain-postgres` 백업 없음, 계정 스크립트가 기존 역할 비밀번호를 안 맞춤, 문서 → `aa23c46`·`05ad407` |
+| 2026-09-24 | 6단계 최종 ⑪ 스택 검증 중 수정 | `df75238`·`926a264`·`aa23c46`·`fbaeb5b` | local 프로필 evaluation-service 가 청구 번호 범위 설정 없이 기동 실패 → 서비스 설정에 추가. 로컬 로그인이 `aicc_app` 으로는 `identity` schema 를 못 읽어 500 → identity 모듈로 옮겨 identity-service 가 답함. 전체 테스트가 테스트 JVM 기본 힙 512MB 에서 끝 무렵 OOM → 1.5GB |
 | 2026-09-23 | 0 전체 테스트 | `90b536d` | 672건 통과 (app 503, evaluation 123, blockchain 18, identity 18, artwork 8, blockchain-service 2), `verifyServiceBoundaries` 통과 |
 
 ## 막힘·보류
@@ -106,14 +119,14 @@
 | 무엇 | 왜 | 시도한 것 |
 |---|---|---|
 | ~~Admin 서비스를 만들지, 검수·제재 기록의 주인~~ | **해결(2026-09-24 사용자 결정)** — Admin 서비스 없음, 검수는 Artwork(#34), 제재 정책은 Identity(#35), 관리자 조회는 app 이 조각으로 조립(#37) | — |
-| Mentoring 서비스(`/api/mentors/**`, `/api/mentorings/**`, `mentoring_threads`, `mentor_settings`) | 설계 §10 미정. 멘토 찾기가 evaluation·artwork 표를 JOIN | Identity 쪽은 포트(`MentorSettingsStore`)로 이미 떼었다(2b) |
+| ~~Mentoring 서비스(`/api/mentors/**`, `/api/mentorings/**`, `mentoring_threads`, `mentor_settings`)~~ | **해결** — 결정 #39(`3aee40d`). 설계 §10 미정이었다. 멘토 찾기가 evaluation·artwork 표를 JOIN | Identity 쪽은 포트(`MentorSettingsStore`)로 이미 떼었다(2b) |
 | ~~프롬프트 열람권·작품 출처의 주인~~ | **해결** — 결정 #36 | — |
-| 내 프로필·공개 프로필·리포트의 조립 | 토큰 내역·관리자 조회는 조각 조립으로 옮겼다(결정 #37). 내 프로필·공개 프로필·리포트는 아직 app 이 identity·artwork·evaluation 표를 SQL 로 읽는다 | 같은 조각 방식(`msa-composition-api.md`)으로 옮기면 된다 — 결정은 이미 있다(#37 "여러 도메인 조회는 서버 측 조립") |
-| 제재 전파 지연·장애 때 보상 정책, Access Token 최대 15분 통과 허용 | 설계 §9 단계 6·§11 | 지금은 원격 판정 실패 시 finish 503, 정지는 다음 토큰 갱신에서 끊김 |
-| `/api/me/**` 별칭·`/api/auth/local/**`·`/dev/**` 정리 시점 | 프론트 배포에 맞춰야 한다 | — |
+| ~~내 프로필·공개 프로필·리포트의 조립~~ | **해결** — ⑰·⑱. 토큰 내역·관리자 조회는 조각 조립으로 옮겼다(결정 #37). 내 프로필·공개 프로필·리포트는 아직 app 이 identity·artwork·evaluation 표를 SQL 로 읽는다 | 같은 조각 방식(`msa-composition-api.md`)으로 옮기면 된다 — 결정은 이미 있다(#37 "여러 도메인 조회는 서버 측 조립") |
+| ~~제재 전파 지연·장애 때 보상 정책, Access Token 최대 15분 통과 허용~~ | **해결** — 결정 #38(`881d898`), 정지 0.24초 만에 기존 토큰 차단 확인. 설계 §9 단계 6·§11 | 지금은 원격 판정 실패 시 finish 503, 정지는 다음 토큰 갱신에서 끊김 |
+| ~~`/api/me/**` 별칭·`/api/auth/local/**`·`/dev/**` 정리 시점~~ | **해결** — 프론트가 새 경로로(`ebc7040`), local 전용(`e6edd3b`). `/api/me/**` 별칭은 새 프론트 배포 뒤 지운다. 프론트 배포에 맞춰야 한다 | — |
 | ~~보상 재전송이 계속 실패할 때~~ | **해결** — 결정 #33(30번·약 24시간 뒤 FAILED, 관리자 재처리) | — |
-| 가입 보상 PENDING 경고(1단계 ① 검증 🟡) | relay 가 아무 데도 켜지지 않으면 가입 보상이 PENDING 으로만 쌓이고 알림이 없다. 경고는 relay 를 켠 프로세스가 아니라 운영 감시에서 봐야 한다 | 인계 문서 §3 이 identity-service 에서 relay 를 켜도록 적었다. 감시 쿼리: `SELECT count(*) FROM identity.identity_outbox WHERE status = 'PENDING' AND created_at < now() - interval '10 minutes'` |
-| 멘토링 지급·반환이 REJECTED·VOIDED 로 끝난 요청의 복구 절차(1단계 ③ 검증 🟡) | 끝난 요청을 되살리는 경로가 없어 운영 절차(수동 재요청)가 필요하다 | 실패 표시 해제 뒤 CONFIRMED 면 기록되는 테스트는 있다 |
+| ~~가입 보상 PENDING 경고(1단계 ① 검증 🟡)~~ | **해결** — 결정 #41(`810941d`). relay 가 아무 데도 켜지지 않으면 가입 보상이 PENDING 으로만 쌓이고 알림이 없다. 경고는 relay 를 켠 프로세스가 아니라 운영 감시에서 봐야 한다 | 인계 문서 §3 이 identity-service 에서 relay 를 켜도록 적었다. 감시 쿼리: `SELECT count(*) FROM identity.identity_outbox WHERE status = 'PENDING' AND created_at < now() - interval '10 minutes'` |
+| ~~멘토링 지급·반환이 REJECTED·VOIDED 로 끝난 요청의 복구 절차(1단계 ③ 검증 🟡)~~ | **해결** — 결정 #40(`9e5423b`). 끝난 요청을 되살리는 경로가 없어 운영 절차(수동 재요청)가 필요하다 | 실패 표시 해제 뒤 CONFIRMED 면 기록되는 테스트는 있다 |
 | 운영 전환(실데이터 이관, public 레거시 blockchain 표 삭제, 공용 계정 권한 회수, ES256 키 배포, `06_Infra` 편입) | Infra·운영 승인이 필요하다(작업 지시서 §8: 배포 범위 밖) | [`msa-infra-handoff.md`](msa-infra-handoff.md) 로 넘길 것을 정리했다 |
 
 ## 1단계로 넘긴 것
@@ -146,6 +159,30 @@
 - Git Bash 에서 `docker exec ... psql` 경로 인자가 바뀌지 않게 `MSYS_NO_PATHCONV=1` 을 붙인다. 단 `--env-file` 경로는 `cygpath -w` 로 넘긴다
 - 문서 편집 주의: Python 으로 파일을 쓸 때 `newline=''` 로 원래 줄바꿈을 지킨다. CRLF 파일에 `
 ` 기준 치환을 하면 조용히 안 바뀐다(이 일지가 한 번 그랬다)
+
+## 6단계 최종 검증 (2026-09-24, 로컬 Docker 스택·가짜 체인)
+
+개발 환경 검증이다. 운영 DB·실제 체인·외부 서비스에는 접근하지 않았다.
+
+- **기동**: `compose.yml`(Postgres·Redis·MinIO) + RabbitMQ + 가짜 체인(18545) → `compose.msa.yml up --build`. `app-migrator`(V1~V54)·
+  `db-accounts`·`blockchain-migrator`(V1~V5)·`blockchain-db-account` 모두 종료 코드 0, 서비스 6개 healthy. 호스트 app(18080)은
+  `aicc_app`·`FLYWAY_ENABLED=false`·`SPRING_JPA_HIBERNATE_DDL_AUTO=none`·worker 전부 끔·원격 스위치 전부 켬. `gateway_ready.sh` 7개 200
+- **route_check(전체 94개)**: gateway = 소유 서비스 직접, 502·연결 오류 0. 다른 것 8개는 모두 503 이고 gateway·직접이 같다(로컬에 없는 AI 서버:
+  `/api/coach/*` 7개, `analysis/retry`). 500 은 OAuth 키가 없는 소셜 로그인 2개와 CSV 경로에 JSON 을 요청한 `/api/seasons/matches`
+  (원래 있던 동작). **app 로그 권한 거절(42501)·오류 0건**, 서비스 6개 권한 거절 0건(studio 오류는 로컬에 GPU 큐가 없어서)
+- **정지 즉시 반영**: 관리자 A 가 사용자 B 를 SUSPENDED → 0.24초 뒤 B 의 기존 토큰으로 보낸 요청이 identity·app(토큰 내역·프로필)·
+  artwork·studio·mentoring·evaluation 모두 401. NORMAL 로 되돌리면 다시 200. 자기 제재 403 `SELF_SANCTION_FORBIDDEN`.
+  가입 직후 사용자는 app 읽기 모델에 이벤트가 닿기 전까지 제재 대상 조회가 404 다(몇 초, 읽기 모델 지연)
+- **서비스 하나씩 중단·복구**(관리자 화면 14개 경로):
+  - artwork: 토큰 내역 `unavailable=[PROMPT_BUY, PROMPT_SELL]`, 대시보드·회원 `[ARTWORK]`, 내 프로필·화풍 503, `/api/works` 504
+  - evaluation: 토큰 내역 `[GAME, VOTE_SESSION]`, 대시보드·회원·화풍 `[EVALUATION]`, 내 프로필·멘토 목록 503, 보상 목록 504
+  - studio: 토큰 내역 `[STUDIO_GENERATE]`, 대시보드 `[STUDIO]`, 잔액 504
+  - mentoring: 토큰 내역 `[MENTORING_EARN, MENTORING_PAY]`, 내 프로필·설정 503, 멘토 목록·체인 실패 목록 504
+  - blockchain: 조회 화면 영향 없음
+  - identity: 로그인이 필요한 경로 모두 503(정책 3), 공개 작품 목록 200
+  - 각각 재기동 8~24초 뒤 모든 경로가 기준과 같다(빠진 칸 0 으로 지어낸 것 없음)
+- **계정 스크립트**: `aicc_mentoring` 비밀번호를 일부러 틀어 mentoring-service 가 기동 실패하게 한 뒤 `db-accounts` 재실행 → healthy
+- **스택 검증 중 고친 것**: 6단계 최종 ⑪
 
 ## 검증 스크립트
 - `scripts/msa-verify/route_check.py <폴더>` — gateway 로 로컬 로그인한 뒤 app `/v3/api-docs` 의 `/api/**` 전부를 gateway 와 소유 서비스(nginx 규칙대로 identity-service 또는 app)에 보내 상태 코드를 비교한다. 마지막에 로그아웃·CSRF 없는 쓰기를 확인한다. 소유 서비스가 identity 인 경로는 identity-service 직접 응답과만 비교하므로, **기존 app 과 같은지는 따로 봐야 한다**(위 OAuth 차이가 이렇게 가려졌다)
