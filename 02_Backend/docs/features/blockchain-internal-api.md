@@ -401,7 +401,7 @@ Content-Type: application/json
 
 - `REJECTED`·`VOIDED` 로 끝난 멘토링 지급·반환 요청을 **자동으로 다시 보내지 않는다.** 운영자가 mentoring-service 관리자 API(`POST /api/admin/mentorings/{threadId}/chain-failures/reprocess`, 사유 필수)로 부를 때만 이 API 가 불린다.
 - Blockchain Service 는 먼저 체인의 `MentoringEscrow.requests(escrowRequestId)` 상태 칸을 읽는다(`eth_call`, selector `0x81d12c58`, 여섯 번째 워드). **`Requested`(아직 잠겨 있음, 미지급)일 때만** 같은 요청을 `REQUESTED` 로 다시 연다(`outcome=REOPENED`). 다음 제출은 같은 요청의 새 시도(attempt)로 나가고 이전 시도 기록은 남는다. 컨트랙트도 `Requested` 가 아니면 되돌리므로 이중 지급은 없다.
-- 체인이 `Released`·`Declined`·`Refunded`·`None` 이면 DB 와 체인이 어긋난 것이다. 아무것도 바꾸지 않고 `outcome=INVESTIGATE` 와 `chainStatus` 를 준다 — 운영자가 조사한다. 끝난 실패가 아니면 `NOT_FAILED`, 요청이 없으면 `NOT_FOUND`(둘 다 바꾸지 않음). 체인을 읽지 못하면 `503` 이고 바꾸지 않는다.
+- 체인이 `Released`·`Declined`·`Refunded`·`None` 이면 DB 와 체인이 어긋난 것이다. 아무것도 바꾸지 않고 `outcome=INVESTIGATE` 와 `chainStatus` 를 준다 — 운영자가 조사한다. 끝난 실패가 아니면 `NOT_FAILED`, 요청이 없으면 `NOT_FOUND`(둘 다 바꾸지 않음). 체인을 읽지 못하면 `503` 이고 바꾸지 않는다. 다만 부르는 쪽 읽기 제한(10초) 뒤에 다시 열기가 커밋될 수 있어, 부르는 쪽이 `503` 을 받았어도 이미 열렸을 수 있다 — 다시 부르면 `NOT_FAILED`(요청 상태 REQUESTED 등)로 확인되고 mentoring-service 가 그때 실패 표시를 지운다.
 - 응답: `{requestId, outcome, requestStatus(다시 열기 전), chainStatus}`. 누른 사람·사유·결과는 mentoring-service 가 `mentoring.chain_reprocess_audits`(V54)에 남긴다(503 도 `UNAVAILABLE` 로 남는다). `REOPENED` 면 mentoring-service 가 스레드의 실패 표시(V32)를 지워 재확인 worker 가 새 시도의 결과(`CONFIRMED` 면 지급 해시)를 받는다. 스레드 상태나 요청 상태를 손으로 바꾸는 SQL 은 쓰지 않는다.
 
 ## 14. timeout과 재시도

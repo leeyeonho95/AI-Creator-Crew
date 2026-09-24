@@ -71,7 +71,10 @@ public class MentoringChainReprocessService {
 			return new Result(found.getRequestId(), Outcome.INVESTIGATE, found.getStatus().name(), chainStatus);
 		}
 		Result reopened = transactions.execute(status -> {
-			BlockchainRequest locked = requests.findByRequestIdForUpdate(found.getRequestId()).orElseThrow();
+			BlockchainRequest locked = requests.findByRequestIdForUpdate(found.getRequestId()).orElse(null);
+			if (locked == null) {
+				return new Result(found.getRequestId(), Outcome.NOT_FOUND, null, chainStatus);
+			}
 			// 체인을 읽는 동안 누가 손댔을 수 있다. 상태를 다시 본다
 			if (!terminalFailure(locked.getStatus())) {
 				return new Result(locked.getRequestId(), Outcome.NOT_FAILED, locked.getStatus().name(), chainStatus);

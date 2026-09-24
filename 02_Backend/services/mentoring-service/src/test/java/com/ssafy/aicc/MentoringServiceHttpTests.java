@@ -127,7 +127,8 @@ class MentoringServiceHttpTests {
 						return;
 					}
 					respond(exchange, 200, "{\"data\":{\"requestId\":\"mentoring:release:77\",\"outcome\":\"" + outcome
-							+ "\",\"requestStatus\":\"REJECTED\",\"chainStatus\":\""
+							+ "\",\"requestStatus\":\"" + ("NOT_FAILED".equals(outcome) ? "SUBMITTED" : "REJECTED")
+							+ "\",\"chainStatus\":\""
 							+ ("REOPENED".equals(outcome) ? "REQUESTED" : "RELEASED") + "\"}}");
 					return;
 				}
@@ -303,12 +304,25 @@ class MentoringServiceHttpTests {
 						.content("{\"reason\":\"두 번\"}"))
 				.andExpect(status().isConflict());
 
+		// Blockchain 은 다시 열었는데 응답이 늦어 여기서는 503 으로 끝났다 — 표시가 남아 있다. 다시 누르면 이미 열린 요청(NOT_FAILED,
+		// 요청 상태 SUBMITTED)이 확인되고 표시를 지운다(reconciler 가 다시 판정한다)
+		jdbc.sql("UPDATE mentoring.mentoring_threads SET chain_failure_status = 'REJECTED', chain_failed_at = now() WHERE id = :id")
+				.param("id", threadId).update();
+		REPROCESS.set("NOT_FAILED");
+		mockMvc.perform(post(reprocess).cookie(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"응답 유실 뒤 확인\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.outcome").value("NOT_FAILED"))
+				.andExpect(jsonPath("$.data.requestStatus").value("SUBMITTED"));
+		assertThat(failureOf(threadId)).isNull();
+		REPROCESS.set("REOPENED");
+
 		assertThat(jdbc.sql("""
 						SELECT string_agg(outcome || ':' || operator_id || ':' || reason, ',' ORDER BY id)
 						  FROM mentoring.chain_reprocess_audits WHERE thread_id = :id
 						""").param("id", threadId).query(String.class).single())
 				.isEqualTo("UNAVAILABLE:910200:컨트랙트 가스 부족 해결,INVESTIGATE:910200:컨트랙트 가스 부족 해결,"
-						+ "REOPENED:910200:컨트랙트 가스 부족 해결");
+						+ "REOPENED:910200:컨트랙트 가스 부족 해결,NOT_FAILED:910200:응답 유실 뒤 확인");
 	}
 
 	private String failureOf(long threadId) {

@@ -80,7 +80,8 @@ public class MentoringBlockchainClient {
 	 * 운영 재처리(6단계 정책 9). Blockchain Service 가 체인의 에스크로 상태를 먼저 대조하고 미지급일 때만 같은 요청을 다시 연다.
 	 *
 	 * @param release true 면 답변 지급, false 면 기한 반환
-	 * @throws BusinessException 체인·Blockchain Service 를 확인할 수 없으면 503 — 아무것도 바뀌지 않았다
+	 * @throws BusinessException 체인·Blockchain Service 를 확인할 수 없으면 503. 대개 아무것도 바뀌지 않았지만, 응답이 늦었을 뿐
+	 *                           Blockchain 은 다시 열었을 수 있다 — 다시 누르면 NOT_FAILED 로 확인된다
 	 */
 	public ReprocessSnapshot reprocess(boolean release, long escrowRequestId, String operator) {
 		try {

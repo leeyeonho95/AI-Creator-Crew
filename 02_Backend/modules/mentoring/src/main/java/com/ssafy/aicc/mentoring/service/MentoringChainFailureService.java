@@ -23,9 +23,15 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
  * 멘토링 지급·반환이 체인에서 REJECTED·VOIDED 로 끝난 건의 운영 목록과 재처리(6단계 정책 9).
  *
  * <p><b>자동으로 다시 보내지 않는다.</b> 운영자가 사유를 적고 누를 때만 Blockchain Service 에 재처리를 묻는다. 그쪽이 체인의 에스크로
- * 상태를 먼저 대조하고 미지급(Requested)일 때만 같은 요청을 다시 연다(REOPENED). 그때만 여기서 실패 표시를 지워 reconciler 가 새
- * 시도의 결과를 받게 한다. 체인이 미지급이 아니면(INVESTIGATE) 아무것도 바꾸지 않고 조사 대상으로 남긴다. 결과와 상관없이 감사
- * 기록(V54)을 남긴다. 스레드 상태를 손으로 바꾸지 않는다.
+ * 상태를 먼저 대조하고 미지급(Requested)일 때만 같은 요청을 다시 연다(REOPENED). 그때 여기서 실패 표시를 지워 reconciler 가 새
+ * 시도의 결과를 받게 한다. 체인이 미지급이 아니면(INVESTIGATE) 아무것도 바꾸지 않고 조사 대상으로 남긴다.
+ *
+ * <p><b>이미 다시 열린 요청(NOT_FAILED, 요청 상태가 REJECTED·VOIDED 가 아님)도 표시를 지운다.</b> Blockchain 은 다시 열었는데
+ * 응답이 늦어 여기서 503 으로 끝난 경우를 되살리는 길이다 — 운영자가 한 번 더 누르면 된다. 지워도 reconciler 가 요청 상태를 다시
+ * 판정하므로(REJECTED·VOIDED 면 다시 표시한다) 안전하다.
+ *
+ * <p>감사 기록(V54)은 결과와 상관없이 남기고, 표시 지우기와 따로 커밋한다 — 표시 지우기가 실패해도 누가 무엇을 눌렀는지는 남는다.
+ * 스레드 상태를 손으로 바꾸지 않는다.
  */
 @Service
 public class MentoringChainFailureService {
@@ -78,6 +84,9 @@ public class MentoringChainFailureService {
 			throw new BusinessException(CommonErrorCode.CONFLICT, "체인에서 실패로 끝난 지급·반환이 아닙니다.");
 		}
 		String kind = kind(thread.getStatus().name());
+		if (thread.getEscrowRequestId().bitLength() > 62) {
+			throw new BusinessException(CommonErrorCode.CONFLICT, "처리할 수 없는 예치 번호입니다. 조사 대상입니다.");
+		}
 		long escrowRequestId = thread.getEscrowRequestId().longValueExact();
 		MentoringBlockchainClient client = blockchain.getIfAvailable();
 		ReprocessSnapshot result;
@@ -90,14 +99,12 @@ public class MentoringChainFailureService {
 			audit(threadId, kind, escrowRequestId, operatorId, reason, "UNAVAILABLE", null, null);
 			throw unavailable;
 		}
-		transactions.executeWithoutResult(status -> {
-			if ("REOPENED".equals(result.outcome())) {
-				MentoringThread locked = threads.findById(threadId).orElseThrow();
-				locked.clearChainFailure();
-			}
-			audit(threadId, kind, escrowRequestId, operatorId, reason, result.outcome(), result.requestStatus(),
-					result.chainStatus());
-		});
+		audit(threadId, kind, escrowRequestId, operatorId, reason, result.outcome(), result.requestStatus(),
+				result.chainStatus());
+		if (reopened(result)) {
+			transactions.executeWithoutResult(status -> threads.findById(threadId)
+					.ifPresent(MentoringThread::clearChainFailure));
+		}
 		log.warn("MENTORING_REPROCESS threadId={} kind={} outcome={} requestStatus={} chainStatus={} operatorId={}",
 				threadId, kind, result.outcome(), result.requestStatus(), result.chainStatus(), operatorId);
 		return new Reprocessed(String.valueOf(threadId), kind, result.outcome(), result.requestStatus(),
@@ -120,6 +127,13 @@ public class MentoringChainFailureService {
 				.param("requestStatus", requestStatus)
 				.param("chainStatus", chainStatus)
 				.update();
+	}
+
+	/** 이번에 다시 열었거나, 이미 다시 열려 끝난 실패가 아니다 — reconciler 가 다시 판정하게 표시를 지운다 */
+	private static boolean reopened(ReprocessSnapshot result) {
+		return "REOPENED".equals(result.outcome())
+				|| ("NOT_FAILED".equals(result.outcome()) && result.requestStatus() != null
+						&& !"REJECTED".equals(result.requestStatus()) && !"VOIDED".equals(result.requestStatus()));
 	}
 
 	/** 답변된 건의 실패는 지급, 그 밖(기한 만료)은 반환이다 */
