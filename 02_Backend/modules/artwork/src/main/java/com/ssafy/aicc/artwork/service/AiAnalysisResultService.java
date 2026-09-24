@@ -54,6 +54,17 @@ public class AiAnalysisResultService {
 
 	@Transactional
 	public void succeed(ClaimedAiAnalysisJob claim, AiAnalysisResult result, boolean allowMock) {
+		succeed(claim, result, allowMock, true);
+	}
+
+	/**
+	 * @param moderationRequired 심사기가 <b>없거나 실패했을 때</b> 사람이 볼 것인가.
+	 *        {@code false} 면 「못 한 것은 판정을 안 한 것」으로 보고 통과시킨다
+	 *        ({@code AiAnalysisProperties#moderationRequired}).
+	 */
+	@Transactional
+	public void succeed(ClaimedAiAnalysisJob claim, AiAnalysisResult result, boolean allowMock,
+			boolean moderationRequired) {
 		AiAnalysisResponse response = result.response();
 		AiAnalysisJob job = current(claim);
 		if (job == null) return; // An expired lease may already belong to another worker.
@@ -62,8 +73,18 @@ public class AiAnalysisResultService {
 		ModerationDecision decision = ModerationDecision.valueOf(response.moderation().decision());
 		AiComponentStatus tagging = AiComponentStatus.valueOf(response.tagging().status());
 		AiComponentStatus moderation = AiComponentStatus.valueOf(response.moderation().status());
+		/* 심사를 **못 한 것**과 심사가 **나쁜 것**은 다르다.
+		 *
+		 * 심사기가 실패하면 ML 은 `status=failed` 와 함께 `decision=review` 를 보낸다.
+		 * 그 `review` 는 「의심스럽다」가 아니라 「판정할 수가 없었다」는 뜻이다.
+		 * 그래서 아래 switch 로 흘려보내면 안 된다 — 심사기가 아예 없는 환경에서는
+		 * **올라오는 작품이 전부 검수 대기에 쌓인다.**
+		 *
+		 * `moderationRequired` 가 그 둘 중 어느 쪽으로 읽을지를 정한다. 기본은 사람이
+		 * 보는 쪽(true)이고, 심사기가 없는 환경만 끈다. */
+		boolean unjudged = moderation == AiComponentStatus.failed;
 		ArtworkStatus target = response.mock() && !allowMock ? ArtworkStatus.REVIEW_NEEDED
-				: moderation == AiComponentStatus.failed ? ArtworkStatus.REVIEW_NEEDED
+				: unjudged ? (moderationRequired ? ArtworkStatus.REVIEW_NEEDED : ArtworkStatus.ACTIVE)
 				: switch (decision) {
 					case allow -> ArtworkStatus.ACTIVE;
 					case review -> ArtworkStatus.REVIEW_NEEDED;
