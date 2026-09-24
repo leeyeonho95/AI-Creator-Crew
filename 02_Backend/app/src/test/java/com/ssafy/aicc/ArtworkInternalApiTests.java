@@ -56,6 +56,9 @@ class ArtworkInternalApiTests {
 	@MockitoBean
 	private ArtworkObjectStorage objectStorage;
 
+	@Autowired
+	private org.springframework.context.ApplicationContext context;
+
 	private long creatorId;
 	private long artworkId;
 	private long styleId;
@@ -200,7 +203,8 @@ class ArtworkInternalApiTests {
 	@Test
 	void rejectsUnreadableImagesAndBrokenRequests() throws Exception {
 		when(objectStorage.read(eq("works/generated/missing.png"), anyLong()))
-				.thenThrow(new IllegalStateException("NoSuchKey"));
+				.thenThrow(new com.ssafy.aicc.common.error.BusinessException(
+						com.ssafy.aicc.artwork.error.ArtworkErrorCode.UPLOAD_OBJECT_NOT_FOUND));
 		registerGenerated("works/generated/missing.png").andExpect(status().isConflict());
 
 		postGenerated("{\"creatorId\":0,\"objectKey\":\"works/generated/a.png\",\"title\":\"t\",\"prompt\":\"p\","
@@ -209,6 +213,84 @@ class ArtworkInternalApiTests {
 		postGenerated(generated("works/generated/a.png").replace("\"title\":\"노을\"", "\"title\":\"" + "가".repeat(151) + "\""))
 				.andExpect(status().isBadRequest());
 		postGenerated("").andExpect(status().isBadRequest());
+	}
+
+	/**
+	 * MinIO 일시 장애는 영구 실패가 아니다. 503 을 주고 행을 만들지 않는다 — 부른 쪽(Studio)이 다시 시도하면 등록된다.
+	 * 실제로 객체가 없는 경우(409, Studio 가 STORAGE_MISSING 으로 닫는다)와 구별된다.
+	 */
+	@Test
+	void answersUnavailableDuringAMinioOutageAndRegistersOnceItIsBack() throws Exception {
+		String key = "works/generated/outage.png";
+		byte[] bytes = png();
+		when(objectStorage.read(eq(key), anyLong()))
+				.thenThrow(new com.ssafy.aicc.common.error.BusinessException(
+						com.ssafy.aicc.common.error.CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE))
+				.thenThrow(new IllegalStateException("분류하지 못한 저장소 오류"))
+				.thenReturn(new ArtworkObjectStorage.StoredObject(bytes, "image/png", bytes.length));
+
+		registerGenerated(key).andExpect(status().isServiceUnavailable());
+		registerGenerated(key).andExpect(status().isServiceUnavailable());
+		assertThat(jdbc.sql("SELECT count(*) FROM artworks WHERE image_object_key = :key").param("key", key)
+				.query(Long.class).single()).isZero();
+
+		String body = registerGenerated(key).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		created.add(Long.parseLong(body.replaceAll(".*\"artworkId\":(\\d+).*", "$1")));
+	}
+
+	/**
+	 * 느린 MinIO 를 기다리는 동안 DB 트랜잭션도 연결도 잡지 않는다. 읽는 스레드에 묶인 연결이 없고, 풀의 사용 중 연결 수를
+	 * 읽는 동안 재 둔다(느린 등록 3건을 동시에 보내 풀이 마르지 않는지 본다). 세 건이 같은 바이트라 짧은 트랜잭션에서 unique
+	 * 충돌이 나고, 늦은 쪽은 먼저 들어간 작품을 받는다.
+	 */
+	@Test
+	void holdsNoDatabaseConnectionWhileMinioIsSlow() throws Exception {
+		javax.sql.DataSource dataSource = context.getBean(javax.sql.DataSource.class);
+		com.zaxxer.hikari.HikariPoolMXBean pool =
+				dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).getHikariPoolMXBean();
+		byte[] bytes = png();
+		java.util.Set<Boolean> transactionSeen = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		java.util.Set<Boolean> connectionBound = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		java.util.List<Integer> activeWhileReading = new java.util.concurrent.CopyOnWriteArrayList<>();
+		// 세 건이 모두 MinIO 를 기다리는 순간부터 잰다. 그 전의 수는 다른 건이 읽기 전에 하는 짧은 조회다
+		java.util.concurrent.CountDownLatch allReading = new java.util.concurrent.CountDownLatch(3);
+		when(objectStorage.read(org.mockito.ArgumentMatchers.startsWith("works/generated/slow-"), anyLong()))
+				.thenAnswer(invocation -> {
+					transactionSeen.add(org.springframework.transaction.support.TransactionSynchronizationManager
+							.isActualTransactionActive());
+					connectionBound.add(org.springframework.transaction.support.TransactionSynchronizationManager
+							.hasResource(dataSource));
+					allReading.countDown();
+					allReading.await(10, java.util.concurrent.TimeUnit.SECONDS);
+					for (int i = 0; i < 6; i++) {
+						activeWhileReading.add(pool.getActiveConnections());
+						Thread.sleep(100);
+					}
+					return new ArtworkObjectStorage.StoredObject(
+							java.util.Arrays.copyOf(bytes, bytes.length), "image/png", bytes.length);
+				});
+
+		java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(3);
+		try {
+			java.util.List<java.util.concurrent.Future<String>> calls = new ArrayList<>();
+			for (int i = 0; i < 3; i++) {
+				String key = "works/generated/slow-" + i + ".png";
+				calls.add(executor.submit(() -> registerGenerated(key).andReturn().getResponse().getContentAsString()));
+			}
+			for (java.util.concurrent.Future<String> call : calls) {
+				String body = call.get(30, java.util.concurrent.TimeUnit.SECONDS);
+				assertThat(body).contains("artworkId");
+				created.add(Long.parseLong(body.replaceAll(".*\"artworkId\":(\\d+).*", "$1")));
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+		System.out.println("[느린 MinIO] 읽는 동안 풀 사용 중 연결 수 = " + activeWhileReading
+				+ ", 풀 최대 = " + dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).getMaximumPoolSize());
+		assertThat(transactionSeen).containsExactly(false);
+		assertThat(connectionBound).containsExactly(false);
+		// 등록 3건이 동시에 MinIO 를 기다리는 동안 이 경로가 잡은 연결은 없다(배경 작업이 잠깐 쓰는 1개까지는 허용)
+		assertThat(activeWhileReading).allSatisfy(active -> assertThat(active).isLessThanOrEqualTo(1));
 	}
 
 	// ── 거들기 ──────────────────────────────────────────────
@@ -233,6 +315,14 @@ class ArtworkInternalApiTests {
 				{"creatorId":%d,"objectKey":"%s","title":"노을","prompt":"노을 지는 바다","modelName":"test-model",
 				 "seed":"42","width":64,"height":48}
 				""".formatted(creatorId, objectKey);
+	}
+
+	private byte[] png() throws Exception {
+		BufferedImage image = new BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB);
+		image.setRGB(2, 2, (int) (System.nanoTime() & 0xFFFFFF));
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		ImageIO.write(image, "png", out);
+		return out.toByteArray();
 	}
 
 	private void stubGeneratedImage(String objectKey) throws Exception {

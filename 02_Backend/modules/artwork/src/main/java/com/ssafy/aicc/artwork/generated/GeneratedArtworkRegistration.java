@@ -16,20 +16,25 @@ import javax.imageio.stream.ImageInputStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ssafy.aicc.artwork.domain.AiAnalysisJob;
 import com.ssafy.aicc.artwork.domain.Artwork;
 import com.ssafy.aicc.artwork.domain.ArtworkGenerationMetadata;
 import com.ssafy.aicc.artwork.domain.ArtworkStatus;
 import com.ssafy.aicc.artwork.domain.PromptVisibility;
+import com.ssafy.aicc.artwork.error.ArtworkErrorCode;
 import com.ssafy.aicc.artwork.repository.AiAnalysisJobRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkGenerationMetadataRepository;
 import com.ssafy.aicc.artwork.repository.ArtworkRepository;
 import com.ssafy.aicc.artwork.service.EthereumKeccak256;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage.StoredObject;
+import com.ssafy.aicc.common.error.BusinessException;
+import com.ssafy.aicc.common.error.CommonErrorCode;
 
 /**
  * Studio 워커가 MinIO에 올린 그림을 `artworks` 행으로 만든다 — Artwork 소유 쓰기(MSA 3a, 상위 설계 §4.2
@@ -43,7 +48,7 @@ import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage.StoredObject;
  *
  * <p><b>객체를 한 번 내려받는다.</b> `ck_artworks_upload_state` 가 ACTIVE에
  * {@code image_sha256_hash} 를 요구하는데 워커 결과에는 해시가 없기 때문이다. 이 읽기가
- * 설계 문서 3절의 {@code headObject} 검증도 겸한다 — 못 읽으면 객체가 없는 것이다.
+ * 설계 문서 3절의 {@code headObject} 검증도 겸한다 — 객체가 실제로 없을 때만 영구 실패이고, MinIO 일시 장애는 다시 시도한다.
  *
  * <p>「이미지는 Spring을 통과하지 않는다」에 어긋나지 않는다. 그 규칙은 <b>브라우저로 내보내는
  * 경로</b>를 말하고, 기존 업로드 완료(`ArtworkUploadService.complete`)도 같은 방식으로 읽는다.
@@ -68,28 +73,39 @@ public class GeneratedArtworkRegistration {
 	private final AiAnalysisJobRepository analysisJobs;
 	private final Clock clock;
 
+	private final TransactionTemplate transaction;
+
 	GeneratedArtworkRegistration(
 			ArtworkObjectStorage objectStorage,
 			ArtworkRepository artworkRepository,
 			ArtworkGenerationMetadataRepository metadataRepository,
 			AiAnalysisJobRepository analysisJobs,
+			PlatformTransactionManager transactionManager,
 			Clock clock) {
 		this.objectStorage = objectStorage;
 		this.artworkRepository = artworkRepository;
 		this.metadataRepository = metadataRepository;
 		this.analysisJobs = analysisJobs;
+		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
-	@Transactional
+	/**
+	 * <b>MinIO 읽기는 DB 트랜잭션 밖이다.</b> 느린 MinIO 를 기다리는 동안 DB 연결을 붙잡지 않는다. 순서:
+	 * <ol>
+	 * <li>같은 키로 이미 만든 작품이 있으면 객체를 읽지 않고 그 번호를 준다(트랜잭션 없이 한 번 조회)
+	 * <li>객체를 읽고 해시·치수를 구한다(트랜잭션 없음)
+	 * <li>짧은 트랜잭션 안에서 키·바이트로 다시 확인하고 없으면 넣는다
+	 * <li>그 사이 다른 요청이 같은 키·같은 바이트로 먼저 넣었으면(unique 제약) 그 행을 찾아 준다
+	 * </ol>
+	 *
+	 * @throws GeneratedImageUnavailableException 객체가 실제로 없거나 쓸 수 없는 그림이다 — 다시 불러도 같다
+	 * @throws BusinessException                  {@code EXTERNAL_SERVICE_UNAVAILABLE}: MinIO 일시 장애. 다시 부르면 된다
+	 */
 	public Registered register(Command command) {
-		Optional<Artwork> registered = artworkRepository.findByImageObjectKey(command.objectKey());
-		if (registered.isPresent()) {
-			if (!registered.get().getCreatorId().equals(command.creatorId())) {
-				// 남의 작품 키다. 잡의 키는 서버가 정하므로 정상 흐름에서는 생기지 않는다
-				throw new GeneratedImageUnavailableException(command.objectKey(), null);
-			}
-			return new Registered(registered.get().getId(), false);
+		Optional<Registered> already = byObjectKey(command);
+		if (already.isPresent()) {
+			return already.get();
 		}
 		StoredObject stored = read(command.objectKey());
 		byte[] bytes = stored.bytes();
@@ -97,7 +113,35 @@ public class GeneratedArtworkRegistration {
 			throw new GeneratedImageUnavailableException(command.objectKey(), null);
 		}
 		String sha256 = sha256(bytes);
+		Dimensions dimensions = dimensions(bytes, command);
+		try {
+			return transaction.execute(status -> insert(command, stored, bytes, sha256, dimensions));
+		} catch (DataIntegrityViolationException raced) {
+			// 같은 키(uk_artworks_image_object_key)나 같은 바이트(uk_artworks_creator_image_hash)를 다른 요청이 먼저 넣었다
+			return byObjectKey(command)
+					.or(() -> artworkRepository.findByCreatorIdAndImageSha256Hash(command.creatorId(), sha256)
+							.map(existing -> new Registered(existing.getId(), true)))
+					.orElseThrow(() -> raced);
+		}
+	}
 
+	private Optional<Registered> byObjectKey(Command command) {
+		Optional<Artwork> registered = artworkRepository.findByImageObjectKey(command.objectKey());
+		if (registered.isEmpty()) {
+			return Optional.empty();
+		}
+		if (!registered.get().getCreatorId().equals(command.creatorId())) {
+			// 남의 작품 키다. 잡의 키는 서버가 정하므로 정상 흐름에서는 생기지 않는다
+			throw new GeneratedImageUnavailableException(command.objectKey(), null);
+		}
+		return Optional.of(new Registered(registered.get().getId(), false));
+	}
+
+	private Registered insert(Command command, StoredObject stored, byte[] bytes, String sha256, Dimensions dimensions) {
+		Optional<Registered> already = byObjectKey(command);
+		if (already.isPresent()) {
+			return already.get();
+		}
 		Optional<Artwork> existing =
 				artworkRepository.findByCreatorIdAndImageSha256Hash(command.creatorId(), sha256);
 		if (existing.isPresent()) {
@@ -106,8 +150,6 @@ public class GeneratedArtworkRegistration {
 			queueAnalysisIfMissing(existing.get());
 			return new Registered(existing.get().getId(), true);
 		}
-
-		Dimensions dimensions = dimensions(bytes, command);
 		OffsetDateTime now = OffsetDateTime.now(clock);
 		Artwork artwork = Artwork.createGeneratedPending(
 				command.creatorId(), command.title(), null, command.objectKey(), null, now);
@@ -118,7 +160,7 @@ public class GeneratedArtworkRegistration {
 		// permitAll 이고 status·hidden 만 보므로, 소각도 유해 판정도 거치기 전에 순차 id 를
 		// 찍어 본 제3자가 원본을 내려받는다. 설계 문서 3절이 이 INSERT 를 "미출품"으로 정했다.
 		artwork.hide(now);
-		artworkRepository.save(artwork);
+		artworkRepository.saveAndFlush(artwork);
 		metadataRepository.save(ArtworkGenerationMetadata.create(
 				artwork,
 				command.prompt(),
@@ -137,11 +179,23 @@ public class GeneratedArtworkRegistration {
 		}
 	}
 
+	/**
+	 * 객체가 <b>실제로 없거나</b>(버킷은 있고 키가 없다) 한도를 넘는 크기면 다시 불러도 같으므로
+	 * {@link GeneratedImageUnavailableException}(부른 쪽이 잡을 {@code STORAGE_MISSING} 으로 닫는다). MinIO 연결 실패·시간 초과·
+	 * 5xx 는 {@code EXTERNAL_SERVICE_UNAVAILABLE} 그대로 올려 부른 쪽이 다시 시도하게 한다.
+	 */
 	private StoredObject read(String objectKey) {
 		try {
 			return objectStorage.read(objectKey, MAXIMUM_BYTES);
-		} catch (RuntimeException exception) {
-			throw new GeneratedImageUnavailableException(objectKey, exception);
+		} catch (BusinessException exception) {
+			if (exception.errorCode() == ArtworkErrorCode.UPLOAD_OBJECT_NOT_FOUND
+					|| exception.errorCode() == ArtworkErrorCode.FILE_TOO_LARGE) {
+				throw new GeneratedImageUnavailableException(objectKey, exception);
+			}
+			throw exception;
+		} catch (RuntimeException unexpected) {
+			// 분류하지 못한 저장소 오류는 일시 장애로 본다 — 영구 실패로 닫으면 되돌릴 길이 없다
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
 		}
 	}
 
