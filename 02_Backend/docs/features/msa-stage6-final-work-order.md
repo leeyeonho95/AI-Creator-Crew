@@ -107,7 +107,7 @@
 | B9 | 가입 보상 PENDING 10분 감시 → 운영 알림, 복구 후 해소 확인 | 10 | ☑ `810941d` (결정 #41. 인프라 Job 기동은 V3) |
 | B10 | 별도 migration 실행 단계(런타임 DDL 금지, V1~V52 보존, Mentoring migration, Blockchain DB migration 순서) | 5 | ☐ |
 | B11 | app 전용 DB 계정(app 소유 표만) + 업무 서비스 제한 런타임 계정 | 1·5 | ☐ |
-| B12 | `/api/auth/local/**`·업무용 `/dev/**` 운영 비노출(로컬 프로필만) | 4 | ☐ |
+| B12 | `/api/auth/local/**`·업무용 `/dev/**` 운영 비노출(로컬 프로필만) | 4 | ☑ (이 커밋, 모두 `@Profile("local")` 확인·`LocalOnlyRoutesTests`. 운영 nginx 차단은 I2) |
 | B13 | 토큰 내역 1000건 제한 API 문서 명시 | 8 | ☑ `4036437` (API 문서 §2.1·§2.11) |
 
 ### 프론트엔드(`01_Frontend`)
