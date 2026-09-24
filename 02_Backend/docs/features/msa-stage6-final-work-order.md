@@ -125,11 +125,11 @@
 
 | # | 항목 | 상태 |
 |---|---|---|
-| I1 | dev·prod Compose 에 Gateway·서비스 6개(Mentoring 포함)·migration 실행 단계·서비스별 계정 환경변수 | ☐ |
-| I2 | 호스트 nginx(`nginx/conf.d/app.conf`)를 Gateway 로 연결, readiness 경로 | ☐ |
-| I3 | Jenkins·scripts(build·test·deploy·health-check·changed-services·check-contracts·lib)를 서비스별 이미지에 맞춤, migration 단계 순서, 롤백 | ☐ |
-| I4 | `.env.example`·README 를 코드와 일치(포트·주소·스위치·계정·롤백) | ☐ |
-| I5 | `docker compose config` 로 dev·prod 설정 검증 | ☐ |
+| I1 | dev·prod Compose 에 Gateway·서비스 6개(Mentoring 포함)·migration 실행 단계·서비스별 계정 환경변수 | ☑ (이 커밋, `docker-compose.msa*.yml`, `STACK_MODE=msa`) |
+| I2 | 호스트 nginx(`nginx/conf.d/app.conf`)를 Gateway 로 연결, readiness 경로 | ☑ (이 커밋, gateway 가 backend 포트를 이어받음·로컬 로그인·/internal 가장자리 차단) |
+| I3 | Jenkins·scripts(build·test·deploy·health-check·changed-services·check-contracts·lib)를 서비스별 이미지에 맞춤, migration 단계 순서, 롤백 | ☑ (이 커밋) |
+| I4 | `.env.example`·README 를 코드와 일치(포트·주소·스위치·계정·롤백) | ☑ (이 커밋, README 「MSA 전환」) |
+| I5 | `docker compose config` 로 dev·prod 설정 검증 | ☑ (dev·prod × monolith·msa 네 조합, Gateway 템플릿·호스트 nginx `nginx -t`) |
 
 ### 검증·문서·보고
 

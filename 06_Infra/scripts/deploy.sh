@@ -71,7 +71,8 @@ if [ "$MODE" = rollback ]; then
 
         set_tag "$tagvar" "$prev"
         log "롤백 기동 ${svc} → ${prev}"
-        compose_deploy up -d --no-deps "$svc"
+        # migration 이미지는 떠 있는 컨테이너가 없다. 태그만 되돌린다(적용된 migration 은 되돌리지 않는다 — 앞으로만 간다)
+        [ "$svc" = db-migrator ] || compose_deploy up -d --no-deps "$svc"
         rolled="${rolled}${rolled:+ }${svc}"
     done
 
@@ -95,6 +96,15 @@ rsync -a --delete \
     "${INFRA_DIR}/postgres/init/" "${DEPLOY_DIR}/postgres/init/"
 cp "${INFRA_DIR}/docker-compose.yml" "${DEPLOY_DIR}/docker-compose.yml"
 cp "${INFRA_DIR}/${OVERRIDE}"        "${DEPLOY_DIR}/${OVERRIDE}"
+if [ "$STACK_MODE" = msa ]; then
+    # MSA 오버레이, Gateway 경로(정본 02_Backend/infra/nginx), DB 계정 스크립트(정본 02_Backend/scripts)
+    cp "${INFRA_DIR}/docker-compose.msa.yml"             "${DEPLOY_DIR}/docker-compose.msa.yml"
+    cp "${INFRA_DIR}/docker-compose.msa.${ENV_NAME}.yml" "${DEPLOY_DIR}/docker-compose.msa.${ENV_NAME}.yml"
+    mkdir -p "${DEPLOY_DIR}/gateway" "${DEPLOY_DIR}/db-scripts"
+    cp "${REPO_ROOT}/02_Backend/infra/nginx/msa.conf"          "${DEPLOY_DIR}/gateway/msa.conf"
+    cp "${REPO_ROOT}/02_Backend/infra/nginx/proxy-common.inc"  "${DEPLOY_DIR}/gateway/proxy-common.inc"
+    rsync -a --delete --include='*-db-account.psql' --exclude='*'         "${REPO_ROOT}/02_Backend/scripts/" "${DEPLOY_DIR}/db-scripts/"
+fi
 
 ensure_tags_file
 
@@ -188,6 +198,24 @@ for svc in $SERVICES; do
     deployed="${deployed}${deployed:+ }${svc}"
 done
 
+# migration 단계(6단계 정책 5, STACK_MODE=msa). 서비스를 바꾸기 전에 소유자 계정으로 적용하고, 계정 권한을 다시 붙인다.
+# 순서: app DB(V1~) → 서비스별 계정 → Blockchain DB(V1~) → Blockchain 런타임 계정. 하나라도 실패하면 여기서 멈추고
+# 서비스는 바뀌지 않는다(Jenkins 가 롤백한다). migration 은 앞으로만 간다 — 이전 코드도 새 schema 에서 돌도록 만든다.
+run_migrations() {
+    local tag
+    tag="$(sed -n 's/^MIGRATOR_TAG=//p' "$TAGS_FILE" | head -1)"
+    docker image inspect "a302/db-migrator:${tag:-current}" >/dev/null 2>&1         || die "migration 이미지가 없다: a302/db-migrator:${tag:-current} — db-migrator 를 빌드할 것(--services 에 넣는다)"
+    log "migration 1/4 app DB (a302/db-migrator:${tag:-current})"
+    compose_deploy --profile migrate run --rm -T app-migrator
+    log 'migration 2/4 서비스별 DB 계정·권한'
+    compose_deploy --profile migrate run --rm -T db-accounts
+    log 'migration 3/4 Blockchain DB'
+    compose_deploy up -d --no-deps blockchain-postgres
+    compose_deploy --profile migrate run --rm -T blockchain-migrator
+    log 'migration 4/4 Blockchain 런타임 계정'
+    compose_deploy --profile migrate run --rm -T blockchain-db-account
+}
+
 if [ -z "$deployed" ]; then
     rm -f "$STATE_FILE"
     apply_env_to_stale
@@ -196,11 +224,32 @@ if [ -z "$deployed" ]; then
     exit 0
 fi
 
+if [ "$STACK_MODE" = msa ]; then
+    run_migrations
+    # 의존이 적은 것부터 바꾼다(MSA_DEPLOY_ORDER). 목록에 없는 것은 뒤에 붙인다
+    ordered=''
+    for svc in $MSA_DEPLOY_ORDER; do
+        case " ${deployed} " in *" ${svc} "*) ordered="${ordered}${ordered:+ }${svc}" ;; esac
+    done
+    for svc in $deployed; do
+        case " ${ordered} " in *" ${svc} "*) ;; *) ordered="${ordered}${ordered:+ }${svc}" ;; esac
+    done
+    deployed="$ordered"
+fi
+
 for svc in $deployed; do
+    # migration 이미지는 위 run_migrations 가 썼다. 떠 있는 컨테이너가 없다
+    [ "$svc" = db-migrator ] && continue
     log "교체 ${svc} → ${TAG}"
     # --no-deps: 이 서비스만 갈아끼운다. 빼면 postgres 까지 재시작된다.
     compose_deploy up -d --no-deps "$svc"
 done
+
+if [ "$STACK_MODE" = msa ]; then
+    # Gateway 는 이미지가 아니라 설정(./gateway)이 바뀐다. 매번 다시 만들어 새 경로 규칙을 읽게 한다
+    log 'Gateway 재기동'
+    compose_deploy up -d --no-deps --force-recreate gateway
+fi
 
 # .env 가 바뀌었는데 이번에 교체하지 않은 서비스가 있으면 그것도 새로 만든다.
 # 안 하면 옛 환경변수를 든 컨테이너가 남아 health-check 에서 걸리고,

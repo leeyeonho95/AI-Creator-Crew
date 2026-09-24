@@ -1,0 +1,64 @@
+# MSA 스택의 dev 값(STACK_MODE=msa 일 때 docker-compose.msa.yml 뒤에 붙는다).
+#
+# dev 는 /dev 아래에서 prod 와 같은 도메인을 쓴다. 쿠키 이름·CSRF 경로가 prod 와 겹치면 서로의 로그인을 덮으므로
+# docker-compose.dev.yml 의 backend 와 같은 AICC_DEV_* 이름을 모든 서비스에 준다(발급은 identity-service, 검증은 모두).
+#
+# 메모리: 서비스 6개가 JVM 하나씩이다. EC2 한 대에 dev·prod 두 벌이 뜨므로 힙을 작게 둔다.
+#   서비스 한 개 상한 448M × 6 + gateway 64M. 실측 뒤 조정한다(README.md 「MSA 전환」).
+
+x-cookies: &cookies
+  CSRF_COOKIE_NAME: AICC_DEV_XSRF_TOKEN
+  CSRF_COOKIE_PATH: /dev
+  AUTH_ACCESS_COOKIE_NAME: AICC_DEV_ACCESS_TOKEN
+  AUTH_REFRESH_COOKIE_NAME: AICC_DEV_REFRESH_TOKEN
+  JAVA_TOOL_OPTIONS: "-Xms96m -Xmx256m -XX:+UseG1GC"
+
+services:
+  gateway:
+    ports:
+      - "127.0.0.1:8081:8080"
+    deploy:
+      resources:
+        limits: { memory: 64M }
+  identity-service:
+    environment:
+      <<: *cookies
+    deploy:
+      resources:
+        limits: { memory: 448M }
+  artwork-service:
+    environment:
+      <<: *cookies
+    deploy:
+      resources:
+        limits: { memory: 448M }
+  evaluation-service:
+    environment:
+      <<: *cookies
+    deploy:
+      resources:
+        limits: { memory: 448M }
+  blockchain-service:
+    environment:
+      <<: *cookies
+    deploy:
+      resources:
+        limits: { memory: 448M }
+  studio-service:
+    environment:
+      <<: *cookies
+      GPU_JOB_QUEUE: gpu_queue
+      GPU_RESULT_QUEUE: gpu_result_queue
+    deploy:
+      resources:
+        limits: { memory: 448M }
+  mentoring-service:
+    environment:
+      <<: *cookies
+    deploy:
+      resources:
+        limits: { memory: 448M }
+  blockchain-postgres:
+    deploy:
+      resources:
+        limits: { memory: 256M }

@@ -84,6 +84,30 @@ wait_http() {
     return 1
 }
 
+# 호스트 포트가 없는 서비스(MSA 업무 서비스)는 컨테이너 안에서 readiness 를 본다. 이미지에 wget 이 있다(Dockerfile.service)
+wait_exec_http() {
+    local svc="$1" port="$2" cid i
+    cid="$(compose_deploy ps -q "$svc" 2>/dev/null || true)"
+    log "${svc} 준비 상태 확인 — 컨테이너 안 127.0.0.1:${port}/actuator/health/readiness"
+    for i in $(seq 1 "${RETRIES}"); do
+        if docker exec "$cid" wget -q -O /dev/null -T 5 "http://127.0.0.1:${port}/actuator/health/readiness" 2>/dev/null; then
+            echo "    준비됨 (${i}회째)"
+            return 0
+        fi
+        sleep "${INTERVAL}"
+    done
+    warn "${svc} 실패 — ${RETRIES}회 준비되지 않음"
+    docker logs --tail 40 "$cid" 2>&1 | sed 's/^/    /' >&2
+    return 1
+}
+
+service_port() {
+    case "$1" in
+        identity-service) echo 8081 ;; artwork-service) echo 8082 ;; evaluation-service) echo 8083 ;;
+        blockchain-service) echo 8084 ;; studio-service) echo 8085 ;; mentoring-service) echo 8086 ;;
+    esac
+}
+
 log "── 데이터 계층 ──"
 for svc in $BASE_SERVICES; do
     if container_present "$svc"; then
@@ -96,6 +120,8 @@ done
 
 log "── 애플리케이션 ──"
 for svc in $APP_SERVICES; do
+    # migration 이미지는 한 번 돌고 끝난다. 성공 여부는 deploy.sh 가 이미 봤다
+    [ "$svc" = db-migrator ] && continue
     if ! container_present "$svc"; then
         warn "${svc}: 아직 배포되지 않음 — 건너뜀"
         continue
@@ -110,7 +136,15 @@ for svc in $APP_SERVICES; do
             # 백엔드는 /actuator/health 만 노출한다 (application.yml 의
             # management.endpoints.web.exposure.include: health,info).
             # actuator 를 nginx 로 외부에 열지는 않는다. 여기서만 본다.
-            wait_http 'backend' "$(backend_port)" '/actuator/health' || failed=1
+            if [ "$STACK_MODE" = msa ]; then
+                # MSA 스택의 backend 는 호스트 포트를 gateway 에 넘겼다. gateway 를 거쳐 app 준비 상태를 본다
+                wait_http 'backend' "$(backend_port)" '/actuator/health/ready/legacy-app' || failed=1
+            else
+                wait_http 'backend' "$(backend_port)" '/actuator/health' || failed=1
+            fi
+            ;;
+        identity-service|artwork-service|evaluation-service|blockchain-service|studio-service|mentoring-service)
+            wait_exec_http "$svc" "$(service_port "$svc")" || failed=1
             ;;
         test)
             # prod 에는 애초에 배포되지 않으므로 여기까지 오지 않는다
@@ -124,6 +158,19 @@ for svc in $APP_SERVICES; do
             ;;
     esac
 done
+
+if [ "$STACK_MODE" = msa ]; then
+    log "── Gateway ──"
+    if container_present gateway && check_running gateway; then
+        # 사용자 요청이 실제로 지나는 길. 서비스별 준비 상태를 gateway 를 거쳐 본다(02_Backend/infra/nginx/msa.conf)
+        for ready in identity artwork evaluation studio mentoring legacy-app; do
+            wait_http "gateway→${ready}" "$(backend_port)" "/actuator/health/ready/${ready}" || failed=1
+        done
+    else
+        warn 'gateway: 컨테이너가 없거나 멈춰 있다'
+        failed=1
+    fi
+fi
 
 if [ "$failed" -ne 0 ]; then
     die '헬스체크 실패'

@@ -35,7 +35,11 @@ Jenkins 컨테이너 (a302-infra)
 ├── docker-compose.dev.yml       dev 오버라이드  — 포트 3010/8081, base path /dev/
 ├── docker-compose.prod.yml      prod 오버라이드 — 포트 3000/8080
 ├── docker-compose.infra.yml     Jenkins 전용. 앱과 분리돼 있다
+├── docker-compose.msa.yml       MSA 스택 오버레이(STACK_MODE=msa) — gateway·업무 서비스 6개·migration 단계
+├── docker-compose.msa.dev.yml   MSA dev 값 — gateway 8081, 쿠키 AICC_DEV_*, 메모리
+├── docker-compose.msa.prod.yml  MSA prod 값 — gateway 8080, 메모리
 ├── Jenkinsfile                  dev·master 공용 파이프라인
+├── Jenkinsfile.signup-reward-watch  가입 보상 전달 감시(5분, 상태 바뀔 때만 알림)
 ├── .env.example                 시크릿 키 목록 (실제 값은 서버에만)
 ├── jenkins/
 │   ├── Dockerfile               Jenkins + docker CLI + compose
@@ -55,6 +59,7 @@ Jenkins 컨테이너 (a302-infra)
     ├── check-contracts.sh       팀 간 이름 계약 검사 (Test 맨 앞)
     ├── health-check.sh          응답 확인
     ├── queue-check.sh           GPU 작업 큐 소비자·적체 확인
+    ├── signup-reward-check.sh   가입 보상 10분 넘게 PENDING 확인(STACK_MODE=msa)
     └── backup.sh                DB·MinIO 백업
 ```
 
@@ -893,6 +898,52 @@ git pull origin dev
 ```
 
 ---
+
+### MSA 전환(6단계) — `STACK_MODE=msa`
+
+`.env` 의 `STACK_MODE` 하나로 모놀리스(backend 하나)와 MSA 스택을 오간다. 기본은 `monolith` 다. `msa` 로 두면
+`scripts/lib.sh` 가 `docker-compose.msa.yml`·`docker-compose.msa.<env>.yml` 을 붙인다.
+
+| 구성 | 이미지·포트 | 한 곳에서만 도는 worker |
+| --- | --- | --- |
+| gateway(nginx) | `nginx:1.29-alpine`, 호스트 prod `127.0.0.1:8080`·dev `127.0.0.1:8081`(backend 자리를 이어받는다) | — |
+| backend(app, 화면 조립만) | `a302/backend`, 호스트 포트 없음 | 없음(모두 끈다) |
+| identity-service | `a302/identity-service`, 8081 | 가입 보상 relay·프로필 이벤트 relay·가입 보상 감시 |
+| artwork-service | `a302/artwork-service`, 8082 | 작품 이벤트 relay·분석 worker·어휘 동기화·작품 등록 재확인·등록 확정 수신 |
+| evaluation-service | `a302/evaluation-service`, 8083 | 보상 재전송 |
+| blockchain-service | `a302/blockchain-service`, 8084, DB `blockchain-postgres` | 체인 제출(작품 등록·멘토링 지급·반환)·영수증 조회·등록 확정 전달 |
+| studio-service | `a302/studio-service`, 8085 | GPU 결과 소비·리퍼·등록 재시도 |
+| mentoring-service | `a302/mentoring-service`, 8086 | 멘토링 지급·반환 재확인 |
+
+- **호스트 nginx 는 바꾸지 않는다.** `/api/`(prod)·`/dev/api/`(dev) 가 그대로 같은 포트로 가고, 그 포트에 gateway 가 있다.
+  gateway 는 호스트 nginx 가 적은 `X-Forwarded-Proto`·`X-Forwarded-Prefix` 를 그대로 넘긴다. 경로 규칙의 정본은
+  `02_Backend/infra/nginx/msa.conf` 이고 `deploy.sh` 가 `/srv/a302/<env>/gateway/` 로 복사한다.
+- **migration 은 배포 전 단계다.** `deploy.sh` 가 서비스를 바꾸기 전에 `app-migrator`(app DB V1~) → `db-accounts`(서비스별
+  계정·권한) → `blockchain-migrator`(Blockchain DB V1~) → `blockchain-db-account` 를 차례로 돌린다. 하나라도 실패하면 서비스는
+  바뀌지 않는다. app·서비스는 런타임에 DDL 을 돌리지 않는다(`FLYWAY_ENABLED=false`, 런타임 계정에 DDL 권한 없음).
+- **서비스 교체 순서**: db-migrator(태그만) → blockchain → identity → artwork → evaluation → studio → mentoring → backend →
+  frontend·chain-listener·ml·test → gateway 재생성.
+- **확인**: `health-check.sh` 가 업무 서비스는 컨테이너 안에서 `/actuator/health/readiness`, 사용자 경로는 gateway 의
+  `/actuator/health/ready/<identity|artwork|evaluation|studio|mentoring|legacy-app>` 로 본다.
+- **메모리**: JVM 이 서비스 수만큼 는다. 서비스 한 개 상한 dev 448M·prod 640M(`docker-compose.msa.<env>.yml`). dev·prod 를 한
+  EC2 에 올리면 약 7GB 가 더 든다 — 켜기 전에 `free -h` 로 여유를 본다.
+
+**켜는 순서(운영 전환, 아직 실행하지 않았다)**
+
+1. `.env` 에 MSA 값을 채운다(`.env.example` 「MSA 스택」): `AICC_SERVICE_INTERNAL_KEY`, 서비스별 DB 비밀번호 여섯 개,
+   `BLOCKCHAIN_DB_OWNER_*`·`BLOCKCHAIN_RUNTIME_DB_PASSWORD`. `validate_env` 가 빈 값과 소유자 비밀번호 재사용을 막는다.
+2. 백업: `scripts/backup.sh`.
+3. **Blockchain 표 이관**: 모놀리스의 `blockchain_requests`·`blockchain_transaction_attempts`·확정 전달 outbox 를
+   `02_Backend/scripts/blockchain-export.psql` 로 빼고, `blockchain-postgres` 에 migration 을 적용한 뒤
+   `blockchain-import.psql` 로 넣는다(빈 표에만 들어간다). 그동안 backend 의 체인 worker 를 멈춘다.
+4. `STACK_MODE=msa` 로 바꾸고 전체 이미지를 빌드·배포한다(Jenkins `FORCE_ALL`).
+5. 확인: `health-check.sh`, `02_Backend/scripts/msa-verify/route_check.py`(gateway 경유 = 소유 서비스 직접),
+   `signup-reward-check.sh`.
+6. 되돌리기: `STACK_MODE=monolith` 로 바꾸고 `docker compose ... up -d --remove-orphans` 로 gateway·서비스를 내린다(backend 가
+   호스트 포트를 다시 받는다). migration 은 앞으로만 간다 — V53(멘토링 schema)·V54 이후에도 모놀리스 backend 가 그대로 뜬다
+   (같은 모듈을 싣고 검색 경로에 `mentoring` 이 있다). 이관한 Blockchain 표는 모놀리스 쪽 원본이 그대로 남아 있다(지우지 않는다).
+
+옛 표 삭제·소유자 계정 권한 회수·운영 비밀값 입력은 이 저장소에서 하지 않는다. 운영자가 전환을 확인한 뒤 따로 한다.
 
 ## 손으로 하는 작업
 

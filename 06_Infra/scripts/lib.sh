@@ -28,6 +28,13 @@ DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/a302}"
 # 자세한 근거는 docs/태깅_EC2_전환_계획.md.
 APP_SERVICES="frontend backend chain-listener ml test"
 
+# MSA 스택(6단계)에서만 빌드·배포하는 업무 서비스와 migration 이미지. .env 의 STACK_MODE=msa 일 때
+# resolve_env 가 APP_SERVICES 에 붙인다. 모두 02_Backend 에서 만든다(Dockerfile.service·Dockerfile.migrator).
+MSA_BACKEND_SERVICES="identity-service artwork-service evaluation-service blockchain-service studio-service mentoring-service"
+MSA_EXTRA_SERVICES="db-migrator"
+# 서비스를 바꾸는 순서. 의존이 적은 것부터 — app(backend)은 조각을 받으므로 뒤에, gateway 는 맨 끝에 다시 올린다
+MSA_DEPLOY_ORDER="db-migrator blockchain-service identity-service artwork-service evaluation-service studio-service mentoring-service backend frontend chain-listener ml test"
+
 # dev 스택에만 올리는 서비스.
 #
 # test 는 API 를 실제로 호출해 DB 에 행을 남기는 도구다. 운영 스택에 두면
@@ -75,6 +82,8 @@ service_dir() {
         ml)             echo '05_ML' ;;
         test)           echo '04_Test' ;;
         chain-listener) echo '03_Chain/listener' ;;
+        identity-service|artwork-service|evaluation-service|blockchain-service|studio-service|mentoring-service|db-migrator)
+                        echo '02_Backend' ;;
         contracts)      echo '03_Chain/contracts' ;;
         verify)         echo '03_Chain/verify' ;;
         *) die "알 수 없는 서비스: $1" ;;
@@ -109,6 +118,13 @@ service_tagvar() {
         ml)             echo 'ML_TAG' ;;
         test)           echo 'TEST_TAG' ;;
         chain-listener) echo 'LISTENER_TAG' ;;
+        identity-service)   echo 'IDENTITY_SERVICE_TAG' ;;
+        artwork-service)    echo 'ARTWORK_SERVICE_TAG' ;;
+        evaluation-service) echo 'EVALUATION_SERVICE_TAG' ;;
+        blockchain-service) echo 'BLOCKCHAIN_SERVICE_TAG' ;;
+        studio-service)     echo 'STUDIO_SERVICE_TAG' ;;
+        mentoring-service)  echo 'MENTORING_SERVICE_TAG' ;;
+        db-migrator)        echo 'MIGRATOR_TAG' ;;
         *) die "알 수 없는 서비스: $1" ;;
     esac
 }
@@ -160,6 +176,33 @@ resolve_env() {
     # 마지막 배포가 본 .env 의 해시. 값이 바뀌었는지 판단하는 데 쓴다.
     ENV_HASH_FILE="${DEPLOY_DIR}/.env-hash"
     OVERRIDE="docker-compose.${ENV_NAME}.yml"
+
+    # 모놀리스(backend 하나)인지 MSA 스택(gateway·업무 서비스 6개·migration 단계)인지. 기본은 지금까지의 모놀리스다.
+    # msa 로 바꾸기 전에 README.md 「MSA 전환」 절차(Blockchain 표 이관·계정 비밀번호)를 먼저 끝낸다.
+    STACK_MODE=''
+    if [ -f "$ENV_FILE" ]; then
+        STACK_MODE="$(sed -n 's/^STACK_MODE=//p' "$ENV_FILE" | head -1)"
+    fi
+    STACK_MODE="${STACK_MODE:-monolith}"
+    case "$STACK_MODE" in
+        monolith)
+            MSA_FILES=''
+            ;;
+        msa)
+            MSA_FILES="-f docker-compose.msa.yml -f docker-compose.msa.${ENV_NAME}.yml"
+            APP_SERVICES="${APP_SERVICES} ${MSA_BACKEND_SERVICES} ${MSA_EXTRA_SERVICES}"
+            BASE_SERVICES="${BASE_SERVICES} blockchain-postgres"
+            ;;
+        *) die "${ENV_FILE}: STACK_MODE 는 monolith 또는 msa 여야 한다 (받은 값: '${STACK_MODE}')" ;;
+    esac
+}
+
+# compose 가 쓰는 서비스 이름. db-migrator 이미지는 migration 작업(app-migrator)이 만든다
+compose_service() {
+    case "$1" in
+        db-migrator) echo 'app-migrator' ;;
+        *)           echo "$1" ;;
+    esac
 }
 
 # .tags 가 없으면 전 서비스를 current 로 채워 만든다.
@@ -192,7 +235,7 @@ compose_deploy() {
       docker compose \
         --env-file .env --env-file .tags \
         -p "$COMPOSE_PROJECT" \
-        -f docker-compose.yml -f "$OVERRIDE" "$@" )
+        -f docker-compose.yml -f "$OVERRIDE" ${MSA_FILES:-} "$@" )
 }
 
 # 빌드용 compose. 워크스페이스(06_Infra)에서 실행한다.
@@ -202,7 +245,7 @@ compose_build() {
       docker compose \
         --env-file "$ENV_FILE" \
         -p "$COMPOSE_PROJECT" \
-        -f docker-compose.yml -f "$OVERRIDE" "$@" )
+        -f docker-compose.yml -f "$OVERRIDE" ${MSA_FILES:-} --profile migrate "$@" )
 }
 
 # .env 에서 키 하나의 값을 꺼낸다.
@@ -337,6 +380,28 @@ validate_env() {
 
     # 예시 값이 남아있으면 경고만 한다.
     # 아직 구현되지 않은 서비스의 키는 그대로 둘 수 있어야 한다.
+    # MSA 스택에서만 필요한 값. 서비스별 DB 계정 비밀번호·내부 API 키·Blockchain 전용 DB
+    if [ "${STACK_MODE:-monolith}" = msa ]; then
+        for key in AICC_SERVICE_INTERNAL_KEY IDENTITY_DB_PASSWORD ARTWORK_DB_PASSWORD EVALUATION_DB_PASSWORD                    STUDIO_DB_PASSWORD MENTORING_DB_PASSWORD APP_RUNTIME_DB_PASSWORD                    BLOCKCHAIN_DB_OWNER_USERNAME BLOCKCHAIN_DB_OWNER_PASSWORD BLOCKCHAIN_RUNTIME_DB_PASSWORD                    CHAIN_ID CONTRACT_TOKEN_ADDRESS CONTRACT_ESCROW_ADDRESS INTERNAL_KEY; do
+            if [ -z "$(env_value "$key")" ]; then
+                warn "${ENV_FILE}: ${key} 가 비어 있다 (STACK_MODE=msa)"
+                errors=$((errors + 1))
+            fi
+        done
+        v="$(env_value AICC_SERVICE_INTERNAL_KEY)"
+        if [ -n "$v" ] && [ "${#v}" -lt 32 ]; then
+            warn "${ENV_FILE}: AICC_SERVICE_INTERNAL_KEY 는 32자 이상이어야 한다 (현재 ${#v}자). openssl rand -hex 32"
+            errors=$((errors + 1))
+        fi
+        # 런타임 계정은 schema 소유자와 달라야 한다 — 같으면 제한 계정을 둔 의미가 없다
+        for key in IDENTITY_DB_PASSWORD ARTWORK_DB_PASSWORD EVALUATION_DB_PASSWORD STUDIO_DB_PASSWORD                    MENTORING_DB_PASSWORD APP_RUNTIME_DB_PASSWORD; do
+            if [ -n "$(env_value "$key")" ] && [ "$(env_value "$key")" = "$(env_value POSTGRES_PASSWORD)" ]; then
+                warn "${ENV_FILE}: ${key} 가 POSTGRES_PASSWORD 와 같다 — 런타임 계정 비밀번호는 따로 만든다"
+                errors=$((errors + 1))
+            fi
+        done
+    fi
+
     if grep -q 'change-me' "$ENV_FILE" 2>/dev/null; then
         warn "${ENV_FILE}: 아직 change-me 가 남아있는 키가 있다"
         grep -n 'change-me' "$ENV_FILE" | cut -d: -f1,2 | sed 's/=.*/=.../' | sed 's/^/    /' >&2
