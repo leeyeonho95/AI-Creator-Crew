@@ -11,6 +11,7 @@
 - MSA 스택에서 호스트 app 은 `AI_ANALYSIS_WORKER_ENABLED=false AI_VOCABULARY_SYNC_ENABLED=false ARTWORK_INTERNAL_API_ENABLED=false ARTWORK_OUTBOX_RELAY_ENABLED=false REWARD_DISPATCH_ENABLED=false STUDIO_RESULT_LISTENER_ENABLED=false STUDIO_REAPER_ENABLED=false STUDIO_RESULT_RETRY_ENABLED=false IDENTITY_SANCTIONS_REMOTE_ENABLED=true IDENTITY_SERVICE_BASE_URL=http://localhost:8081 IDENTITY_PREFERENCES_REMOTE_ENABLED=true BLOCKCHAIN_REMOTE_ENABLED=true COMPOSITION_REMOTE_ENABLED=true`(+ `ARTWORK_SERVICE_BASE_URL`·`EVALUATION_SERVICE_BASE_URL`·`STUDIO_SERVICE_BASE_URL`) 로 띄운다(체인 연동까지 볼 때는 `WORK_CONFIRMATION_RECEIVER_ENABLED=true`, [인계 문서](msa-infra-handoff.md) §3)
 - 서비스는 전용 DB 계정이 필수다(결정 #31). 로컬 스택 전에 `scripts/{identity,artwork,evaluation,studio}-db-account.psql` 을 실행하고 `infra/.env` 에 계정을 넣는다
 - 운영 인계: [`msa-infra-handoff.md`](msa-infra-handoff.md)
+- 6단계 마무리에 남은 작업 전체: [`msa-stage6-remaining.md`](msa-stage6-remaining.md)
 
 ## 완료
 | 날짜 | 단계 | 커밋 | 검증 결과 |
