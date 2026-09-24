@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.mentoring.port.MentoringImageUrls;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -23,6 +22,11 @@ import com.ssafy.aicc.mentoring.dto.MyMentoringsResponse;
  */
 @Service
 public class MentoringViewService {
+
+	/*
+	 * 트랜잭션으로 감싸지 않는다. 요청함·대화의 작품 칸은 Artwork 에 묻는데, 그 응답을 기다리는 동안 DB 연결을 쥐고 있으면
+	 * Artwork 가 느릴 때 연결 풀이 바닥난다. 읽기 조회는 각자 자동 커밋으로 돈다.
+	 */
 
 	/**
 	 * 공개 아카이브 열람료 분배. <b>퍼센트다.</b>
@@ -44,7 +48,6 @@ public class MentoringViewService {
 		this.clock = clock;
 	}
 
-	@Transactional(readOnly = true)
 	public MentorInboxResponse inbox(long mentorId) {
 		MentoringQuery.Counters counters = query.counters(mentorId);
 		List<MentorInboxResponse.Item> items = query.inbox(mentorId).stream()
@@ -66,7 +69,6 @@ public class MentoringViewService {
 				items, counters.todayCount(), counters.dailyLimit(), counters.responseRate());
 	}
 
-	@Transactional(readOnly = true)
 	public MyMentoringsResponse mine(long askerId) {
 		return new MyMentoringsResponse(query.mine(askerId).stream()
 				.map(row -> new MyMentoringsResponse.Item(
@@ -79,7 +81,6 @@ public class MentoringViewService {
 				.toList());
 	}
 
-	@Transactional(readOnly = true)
 	public MentoringThreadResponse thread(long threadId, long viewerId) {
 		MentoringQuery.Detail detail = query.thread(threadId, viewerId)
 				// 남의 대화는 없는 것처럼 답한다. 403 이면 그 번호가 있다는 사실이 샌다

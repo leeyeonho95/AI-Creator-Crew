@@ -7,7 +7,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.common.composition.MentorFragments;
 import com.ssafy.aicc.common.composition.MentorFragments.CreatorDetail;
@@ -27,6 +26,9 @@ import com.ssafy.aicc.mentoring.port.MentoringImageUrls;
  *
  * <p><b>조립한다(6단계 정책 2).</b> 사람·설정·응답 지표는 Mentoring 이 읽고, 성적 자격·화풍별 성적·대표작·「내가 뽑은 횟수」는
  * Evaluation 에 한 번에 묻는다. 멘토마다 부르지 않는다.
+ *
+ * <p><b>트랜잭션으로 감싸지 않는다.</b> Evaluation 응답을 기다리는 동안 DB 연결을 쥐고 있으면, Evaluation 이 느릴 때 목록 요청만으로
+ * 연결 풀이 바닥나 요청 생성·답변까지 막힌다. 읽기 조회는 각자 자동 커밋으로 돈다.
  */
 @Service
 public class MentorDirectoryService {
@@ -57,7 +59,6 @@ public class MentorDirectoryService {
 	 * @param styleTagId 화풍으로 거를 때. 그 화풍에 자격이 있는 사람만 남고, 추천 근거도 그 화풍에서 뽑은 횟수로 바뀐다
 	 * @param sort       {@code rating} 이면 성적순, {@code response} 면 잘 답하는 순
 	 */
-	@Transactional(readOnly = true)
 	public MentorListResponse list(long viewerId, Long styleTagId, String sort) {
 		/* 화풍을 고르면 그 화풍에 자격이 있는 사람만 남는다. 수동 부여(is_mentor)는 화풍 자격을 대신하지 못한다 */
 		List<Long> qualified = evaluation.qualifiedCreators(styleTagId);
@@ -85,7 +86,6 @@ public class MentorDirectoryService {
 		return new MentorListResponse(recommended, all, all.size());
 	}
 
-	@Transactional(readOnly = true)
 	public MentorProfileResponse profile(long viewerId, long mentorId) {
 		CreatorDetail detail = details(List.of(mentorId), viewerId, null, PROFILE_WORKS, true).get(mentorId);
 		List<Standing> standings = detail.standings();

@@ -180,6 +180,11 @@ class UserProfileReadModelTests {
 		// identity-service 가 따로 떠 있어도 이 app 안의 창작자 읽기 모델(Artwork)도 같이 따라온다(3b 검증 🔴)
 		assertThat(jdbc.sql("SELECT nickname FROM artwork.creator_profiles WHERE user_id = :id")
 				.param("id", userId).query(String.class).single()).isEqualTo("새값");
+		// Mentoring 회원 읽기 모델(V53)도 같은 싱크 목록으로 따라온다 — 빠지면 새 가입자가 멘토 목록·대화에서 사라진다
+		assertThat(jdbc.sql("SELECT nickname FROM mentoring.member_profiles WHERE user_id = :id")
+				.param("id", userId).query(String.class).single()).isEqualTo("새값");
+		assertThat(jdbc.sql("SELECT count(*) FROM mentoring.member_event_inbox WHERE event_id = :e")
+				.param("e", "identity:profile-changed:" + userId + ":5").query(Long.class).single()).isOne();
 	}
 
 	@Test

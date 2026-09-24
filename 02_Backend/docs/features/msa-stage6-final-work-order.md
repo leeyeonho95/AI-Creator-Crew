@@ -102,7 +102,7 @@
 | B4 | app 의 `CurrentUserQueryService` 직접 조회 → Identity API | 1 | ☑ `4658b0c` (`IdentityUsers` 포트. 멘토링 사용처는 B7 에서 서비스로 옮긴다) |
 | B5 | 작품 등록 재확인 worker → Artwork 소유 | 1 | ☑ `1045860` (`artwork.registration`, 지갑은 `creator_profiles`) |
 | B6 | MSA 모드 app 이 Artwork·Evaluation 읽기 모델에 쓰지 않음 | 1 | ☑ `4b98327` (`IDENTITY_EVENTS_LOCAL_READ_MODELS_ENABLED=false`) |
-| B7 | Mentoring 서비스 추출(`mentoring` schema, 모듈·`services/mentoring-service`, Artwork·Evaluation API 사용, 지급·반환 worker 단일 실행, Gateway 경로 이동) | 2 | ☑ (이 커밋, 결정 #39·V53) |
+| B7 | Mentoring 서비스 추출(`mentoring` schema, 모듈·`services/mentoring-service`, Artwork·Evaluation API 사용, 지급·반환 worker 단일 실행, Gateway 경로 이동) | 2 | ☑ `3aee40d` (결정 #39·V53) |
 | B8 | 멘토링 REJECTED·VOIDED 운영 재처리(체인 대조 먼저, 미지급 확인 시만, 감사 기록, 불명확하면 조사 대상) | 9 | ☐ |
 | B9 | 가입 보상 PENDING 10분 감시 → 운영 알림, 복구 후 해소 확인 | 10 | ☐ |
 | B10 | 별도 migration 실행 단계(런타임 DDL 금지, V1~V52 보존, Mentoring migration, Blockchain DB migration 순서) | 5 | ☐ |
