@@ -64,10 +64,10 @@ docker build -f Dockerfile.service --build-arg SERVICE_NAME=identity-service --b
 | 서비스 | 필수 주소 | 한 프로세스에서만 켜는 스위치(기본값) |
 |---|---|---|
 | identity-service | `BLOCKCHAIN_SERVICE_BASE_URL`, `IDENTITY_PROFILE_CONSUMER_BASE_URL`(app), `IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL`, `IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL`, `REDIS_*`, 소셜 로그인 `GOOGLE_*`·`KAKAO_*`·`SSAFY_*` | `IDENTITY_OUTBOX_RELAY_ENABLED`, `IDENTITY_PROFILE_RELAY_ENABLED`(둘 다 이 서비스에서 켠다) |
-| artwork-service | `EVALUATION_SERVICE_BASE_URL`, `PROMPT_UNLOCK_SERVICE_BASE_URL`(app), `ARTWORK_EVENT_CONSUMER_BASE_URL`(evaluation-service), `ML_BASE_URL`·`ML_INTERNAL_KEY`, `REDIS_*` | `AI_ANALYSIS_WORKER_ENABLED`, `AI_VOCABULARY_SYNC_ENABLED`, `ARTWORK_OUTBOX_RELAY_ENABLED`(true) |
+| artwork-service | `EVALUATION_SERVICE_BASE_URL`, `BLOCKCHAIN_SERVICE_BASE_URL`(프롬프트 구매 확인·등록 상태), `ARTWORK_EVENT_CONSUMER_BASE_URL`(evaluation-service), `ML_BASE_URL`·`ML_INTERNAL_KEY`, `REDIS_*` | `AI_ANALYSIS_WORKER_ENABLED`, `AI_VOCABULARY_SYNC_ENABLED`, `ARTWORK_OUTBOX_RELAY_ENABLED`(true) |
 | evaluation-service | `ARTWORK_SERVICE_BASE_URL`, `BLOCKCHAIN_SERVICE_BASE_URL`, `IDENTITY_SERVICE_BASE_URL`(제재·보상 자격 판정), `REDIS_*` | `REWARD_DISPATCH_ENABLED`(true) |
 | studio-service | `ARTWORK_SERVICE_BASE_URL`, `IDENTITY_SERVICE_BASE_URL`, `BLOCKCHAIN_SERVICE_BASE_URL`, `RABBITMQ_*`, `GPU_JOB_QUEUE`·`GPU_RESULT_QUEUE`(환경마다 다름) | `STUDIO_RESULT_LISTENER_ENABLED`, `STUDIO_REAPER_ENABLED`, `STUDIO_RESULT_RETRY_ENABLED`(모두 true) |
-| blockchain-service | `CHAIN_RPC_URL`, `CHAIN_LISTENER_BASE_URL`, `CONTRACT_*`, `INTERNAL_KEY`, `ARTWORK_SERVICE_BASE_URL`(작품 등록 확정 수신처 — 지금은 app) | `CHAIN_RECEIPT_POLL_ENABLED`, `WORK_REGISTRATION_ENABLED`, `WORK_CONFIRMATION_RELAY_ENABLED`, `MENTORING_RELEASE_ENABLED`, `MENTORING_REFUND_ENABLED` |
+| blockchain-service | `CHAIN_RPC_URL`, `CHAIN_LISTENER_BASE_URL`, `CONTRACT_*`, `INTERNAL_KEY`, `ARTWORK_SERVICE_BASE_URL`(작품 등록 확정 수신처 — artwork-service, 결정 #36) | `CHAIN_RECEIPT_POLL_ENABLED`, `WORK_REGISTRATION_ENABLED`, `WORK_CONFIRMATION_RELAY_ENABLED`, `MENTORING_RELEASE_ENABLED`, `MENTORING_REFUND_ENABLED` |
 
 **서비스와 함께 띄우는 app 은 아래를 꺼야 한다**(켜 두면 같은 일을 두 곳에서 한다 — 결과 메시지를 나눠 가져가거나 이벤트를 두 번 보낸다):
 
@@ -85,7 +85,7 @@ BLOCKCHAIN_REMOTE_ENABLED=true            # 체인은 blockchain-service 로
 IDENTITY_SANCTIONS_REMOTE_ENABLED=true    # 관리자 제재를 identity-service 로 보낸다(결정 #35)
 IDENTITY_PREFERENCES_REMOTE_ENABLED=true  # 내 정보 화면의 설정·사진·닉네임을 identity-service 로 쓴다(결정 #32)
 IDENTITY_SERVICE_BASE_URL=http://identity-service:8081
-WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록 확정을 app 이 받는다(체인 연동 시)
+WORK_CONFIRMATION_RECEIVER_ENABLED=false  # 작품 등록 확정은 artwork-service 가 받는다(결정 #36)
 ```
 
 ## 4. Gateway route
@@ -97,8 +97,8 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록
 | `/internal`, `/internal/**`, `/internal;…` | **막는다(404)**. 서비스 사이 호출은 Gateway 를 거치지 않는다 |
 | `/api/auth/**`(단 `/api/auth/local/**` 는 app), `/api/users/me`, `PATCH /api/users/me/wallet` | identity-service |
 | `/api/works/{id}/rating` | evaluation-service |
-| `/api/works/{id}/prompt-unlock`, `/api/works/{id}/provenance`, `/api/users/me/works/{id}/report` | app |
-| `/api/works`, `/api/works/**`, `/api/styles`, `/api/tags/**`, `/api/admin/ai/**`, `/api/users/me/works`, `/api/users/me/works/**` | artwork-service |
+| `/api/users/me/works/{id}/report` | app |
+| `/api/works`, `/api/works/**`(프롬프트 구매 보고·출처 포함, 결정 #36), `/api/styles`, `/api/tags/**`, `/api/admin/ai/**`, `/api/users/me/works`, `/api/users/me/works/**` | artwork-service |
 | `/api/studio/classify`(본문 상한 16MB), `/api/studio/works/{id}/classification`, `/api/studio/works/{id}/submit` | artwork-service |
 | `/api/studio/**`, `/api/coach/**`, `/api/tokens/balance` | studio-service |
 | `/api/play/**`, `/api/rankings/**`, `/api/seasons`, `/api/seasons/**`, `/api/game/**` | evaluation-service |
@@ -118,12 +118,12 @@ WORK_CONFIRMATION_RECEIVER_ENABLED=true   # blockchain-service 의 작품 등록
 | app(내 정보) → identity | `GET·PATCH /internal/v1/users/{id}/preferences`, `PUT /internal/v1/users/{id}/profile-image` |
 | identity → app·artwork·evaluation | `POST /internal/v1/identity-events` |
 | artwork → evaluation | `POST /internal/v1/artwork-events`, `GET /internal/v1/evaluation/artworks/{id}/rating`, `…/rank-eligible`, `POST …/standings:batch-get` |
-| artwork → app | `GET /internal/v1/prompt-unlocks/{artworkId}/buyers/{viewerId}` |
+| artwork → blockchain | `GET /internal/v1/prompt-unlocks/{artworkId}/access`, `GET /internal/v1/work-registrations/{artworkId}` |
 | evaluation → artwork | `GET /internal/v1/artworks/styles` |
 | evaluation → identity | `GET /internal/v1/users/{id}/reward-eligibility` |
 | studio → artwork | `POST /internal/v1/artworks/generated`, `POST /internal/v1/artworks/summaries:batch-get` |
 | evaluation·studio·identity·app → blockchain | `/internal/v1/rewards/**`, `/internal/v1/wallets/{w}/token-balance`, `/internal/v1/receipts/{tx}/studio-burn` 등 |
-| blockchain → app | `POST /internal/v1/artworks/registrations/confirmed` |
+| blockchain → artwork | `POST /internal/v1/artworks/registrations/confirmed` |
 | (토큰 내역 제공) evaluation·studio | `GET /internal/v1/users/{id}/evaluation-wallet-entries`, `…/studio-wallet-entries` |
 
 모든 내부 API 는 `X-Internal-Api-Key` 를 컨트롤러 메서드 안에서 확인한다(경로 변형 `/%69nternal`, `;a=b` 로 우회되지 않는다).

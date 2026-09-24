@@ -146,7 +146,8 @@ class ArtworkServiceHttpTests {
 		mockMvc.perform(post("/api/works").cookie(accessCookie(creatorId, "ACTIVE", SECRET))
 						.contentType(MediaType.APPLICATION_JSON).content("{}"))
 				.andExpect(status().isForbidden());
-		for (String path : List.of("/api/users/1", "/api/rankings/works", "/api/works/1/provenance")) {
+		// 작품 출처·프롬프트 구매 보고는 결정 #36 으로 이 서비스 몫이 됐다. 리포트는 아직 app 몫이다
+		for (String path : List.of("/api/users/1", "/api/rankings/works", "/api/users/me/works/1/report")) {
 			int status = mockMvc.perform(get(path).cookie(accessCookie(creatorId, "ACTIVE", SECRET)))
 					.andReturn().getResponse().getStatus();
 			assertThat(status).as(path).isIn(401, 403);

@@ -60,8 +60,6 @@ def owner(method, path):
         return "artwork", ARTWORK
     if re.fullmatch(r"/api/works/[^/]+/rating/?", path):
         return "evaluation", EVALUATION
-    if re.fullmatch(r"/api/works/[^/]+/(prompt-unlock|provenance)/?", path):
-        return "app", APP
     if path == "/api/works" or path.startswith("/api/works/") or path == "/api/styles"             or path.startswith("/api/tags/") or path.startswith("/api/admin/ai/"):
         return "artwork", ARTWORK
     # 5단계: 스튜디오의 분류·출품 경로 셋은 artwork-service, 나머지 스튜디오·코칭·토큰 잔액은 studio-service(결정 #28)

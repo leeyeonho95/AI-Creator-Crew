@@ -1,4 +1,4 @@
-package com.ssafy.aicc.artwork.service;
+package com.ssafy.aicc.artwork.purchase;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -6,8 +6,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.aicc.artwork.chain.ArtworkBlockchainClient;
 import com.ssafy.aicc.artwork.service.PromptUnlockLookup;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -30,6 +30,9 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
  * <p>작품 상세마다 RPC 를 타면 화면이 체인 응답 속도에 묶인다. <b>구매를 보고할 때 한 번만</b>
  * {@code hasAccess} 로 확인하고 {@code prompt_unlocks} 에 적는다. 이후 조회는 그 표만 본다.
  *
+ * <p><b>Artwork 소유다(결정 #36).</b> 프롬프트를 보여 줄지 정하는 쪽이 Artwork 라 구매 확인 기록({@code artwork.prompt_unlocks},
+ * V50)도 여기 둔다. 확인은 Blockchain Service 에 묻고, 결과만 사본으로 남긴다.
+ *
  * <p><b>체인이 정본이라는 것은 변하지 않는다.</b> 이 표는 사본이고, 넣기 전에 반드시 체인에
  * 물어본다. 우리 화면 밖에서 산 사람은 행이 없을 수 있는데 다시 「열람하기」를 누르면 그때
  * 확인해서 채워진다.
@@ -40,11 +43,11 @@ public class PromptUnlockService implements PromptUnlockLookup {
 	private static final Logger log = LoggerFactory.getLogger(PromptUnlockService.class);
 
 	private final JdbcClient jdbc;
-	private final ObjectProvider<BlockchainRemoteClient> blockchainProvider;
+	private final ObjectProvider<ArtworkBlockchainClient> blockchainProvider;
 
 	public PromptUnlockService(
 			JdbcClient jdbc,
-			ObjectProvider<BlockchainRemoteClient> blockchainProvider
+			ObjectProvider<ArtworkBlockchainClient> blockchainProvider
 	) {
 		this.jdbc = jdbc;
 		this.blockchainProvider = blockchainProvider;
@@ -112,7 +115,7 @@ public class PromptUnlockService implements PromptUnlockLookup {
 
 	private boolean hasAccessOnChain(long artworkId, String wallet) {
 		/* 체인 조회는 blockchain-service 가 한다. PaidUnlock 주소도 그쪽 설정에 있다 */
-		BlockchainRemoteClient blockchain = blockchainProvider.getIfAvailable();
+		ArtworkBlockchainClient blockchain = blockchainProvider.getIfAvailable();
 		if (blockchain == null) {
 			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
 					"지금은 구매를 확인할 수 없습니다.");
@@ -120,8 +123,9 @@ public class PromptUnlockService implements PromptUnlockLookup {
 		return blockchain.promptHasAccess(artworkId, wallet);
 	}
 
+	/** 구매자 지갑은 Artwork 의 회원 읽기 모델에서 읽는다(V50, Identity 이벤트로 채워진다) */
 	private String walletOf(long userId) {
-		return jdbc.sql("SELECT wallet_address FROM user_profiles WHERE user_id = :id")
+		return jdbc.sql("SELECT wallet_address FROM creator_profiles WHERE user_id = :id")
 				.param("id", userId).query(String.class).optional().orElse(null);
 	}
 

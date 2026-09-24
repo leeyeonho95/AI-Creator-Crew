@@ -19,7 +19,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.artwork.remote.EvaluationRemoteTestAccess;
 import com.ssafy.aicc.artwork.service.ArtworkRatingLookup;
-import com.ssafy.aicc.artwork.service.PromptUnlockLookup;
 import com.ssafy.aicc.common.error.BusinessException;
 
 /**
@@ -46,11 +45,7 @@ class EvaluationRemoteRoundTripTests {
 	@Autowired
 	private ArtworkRatingLookup localRatings;
 
-	@Autowired
-	private PromptUnlockLookup localUnlocks;
-
 	private ArtworkRatingLookup remoteRatings;
-	private PromptUnlockLookup remoteUnlocks;
 
 	private long creatorId;
 	private long buyerId;
@@ -61,7 +56,6 @@ class EvaluationRemoteRoundTripTests {
 	void seed() {
 		EvaluationRemoteTestAccess remote = client("http://127.0.0.1:" + port, KEY);
 		remoteRatings = remote.ratings();
-		remoteUnlocks = remote.unlocks();
 
 		String suffix = UUID.randomUUID().toString().substring(0, 6);
 		creatorId = jdbc.sql("INSERT INTO users (nickname) VALUES (:n) RETURNING id").param("n", "rt" + suffix)
@@ -139,13 +133,6 @@ class EvaluationRemoteRoundTripTests {
 		assertThat(remoteRatings.findStandings(many, List.of())).isEqualTo(localRatings.findStandings(artworks, List.of()));
 	}
 
-	@Test
-	void promptUnlocksMatchTheLocalLookup() {
-		assertThat(remoteUnlocks.unlocked(buyerId, artworks.get(0))).isTrue()
-				.isEqualTo(localUnlocks.unlocked(buyerId, artworks.get(0)));
-		assertThat(remoteUnlocks.unlocked(creatorId, artworks.get(0))).isFalse();
-	}
-
 	/** 입력이 틀려 원격이 400 이면 그 오류를 그대로 준다 — 옛 app 과 같은 응답이다(3b 마일스톤 🔴) */
 	@Test
 	void passesClientErrorsThroughUnchanged() {
@@ -181,7 +168,6 @@ class EvaluationRemoteRoundTripTests {
 					.isInstanceOf(BusinessException.class);
 			assertThatThrownBy(() -> ratings.findStandings(artworks, List.of()))
 					.isInstanceOf(BusinessException.class);
-			assertThat(broken.unlocks().unlocked(buyerId, artworks.get(0))).isFalse();
 		}
 	}
 

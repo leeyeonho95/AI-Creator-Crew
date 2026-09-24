@@ -1,4 +1,4 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.provenance;
 
 import java.util.Optional;
 
@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(prefix = "aicc.blockchain.remote", name = "enabled", havingValue = "false", matchIfMissing = true)
 class DisabledWorkRegistrationStatusReader implements WorkRegistrationStatusReader {
+
 	@Override
 	public Optional<RegistrationView> find(long artworkId) {
 		return Optional.empty();

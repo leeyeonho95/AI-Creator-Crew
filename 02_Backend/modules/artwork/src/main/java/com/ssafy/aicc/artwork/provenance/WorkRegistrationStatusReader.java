@@ -1,4 +1,4 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.provenance;
 
 import java.util.Optional;
 

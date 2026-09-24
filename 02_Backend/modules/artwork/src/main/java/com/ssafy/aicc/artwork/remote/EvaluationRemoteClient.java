@@ -21,13 +21,10 @@ class EvaluationRemoteClient {
 	static final int STANDINGS_BATCH = 500;
 
 	private final RestClient client;
-	/** 열람권은 app(구매 확인과 함께)이 답한다. 4단계부터 Rating 과 주소가 다를 수 있다 */
-	private final RestClient unlockClient;
 	private final ObjectMapper objectMapper;
 
-	EvaluationRemoteClient(RestClient client, RestClient unlockClient, ObjectMapper objectMapper) {
+	EvaluationRemoteClient(RestClient client, ObjectMapper objectMapper) {
 		this.client = client;
-		this.unlockClient = unlockClient;
 		this.objectMapper = objectMapper;
 	}
 
@@ -78,12 +75,6 @@ class EvaluationRemoteClient {
 			}
 		}
 		return standings;
-	}
-
-	boolean unlocked(long viewerId, long artworkId) {
-		JsonNode data = get(unlockClient, builder -> builder.path("/internal/v1/prompt-unlocks/{artworkId}/buyers/{viewerId}")
-				.build(artworkId, viewerId));
-		return data.path("unlocked").asBoolean(false);
 	}
 
 	/** 태그·커서는 URI 템플릿 변수로 넘겨 인코딩을 맡긴다(태그에 &·# 가 들어 있어도 안전하게) */

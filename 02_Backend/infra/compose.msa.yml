@@ -117,9 +117,12 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
       MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
-      # Rating·내 출품작은 evaluation-service, 판매 프롬프트 열람권은 호스트 app 이 답한다(4단계)
+      # Rating·내 출품작 숫자는 evaluation-service, 프롬프트 구매 확인·작품 등록 상태는 blockchain-service 에 묻는다(결정 #36)
       EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_BASE_URL:-http://evaluation-service:8083}
-      PROMPT_UNLOCK_SERVICE_BASE_URL: ${PROMPT_UNLOCK_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      # 작품 등록 확정은 여기서 받는다. 호스트 app 은 WORK_CONFIRMATION_RECEIVER_ENABLED=false
+      WORK_CONFIRMATION_RECEIVER_ENABLED: ${ARTWORK_WORK_CONFIRMATION_RECEIVER_ENABLED:-true}
       # 작품 이벤트 relay 는 여기서 돌리고 evaluation-service 로 보낸다. 호스트 app 은 ARTWORK_OUTBOX_RELAY_ENABLED=false
       ARTWORK_OUTBOX_RELAY_ENABLED: ${ARTWORK_OUTBOX_RELAY_ENABLED:-true}
       ARTWORK_EVENT_CONSUMER_BASE_URL: ${ARTWORK_EVENT_CONSUMER_BASE_URL:-http://evaluation-service:8083}
@@ -216,7 +219,8 @@ services:
       # 멘토링 지급·기한 반환 제출 worker. app 의 같은 이름 변수와 짝을 맞춘다(app 이 의도를 보내고 여기서 제출한다).
       MENTORING_RELEASE_ENABLED: ${MENTORING_RELEASE_ENABLED:-false}
       MENTORING_REFUND_ENABLED: ${MENTORING_REFUND_ENABLED:-false}
-      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_BASE_URL:-http://host.docker.internal:18080}
+      # 작품 등록 확정 수신처는 artwork-service 다(결정 #36)
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
       CONTRACT_WORK_ADDRESS: ${CONTRACT_WORK_ADDRESS:-}
       CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
       CONTRACT_UNLOCK_ADDRESS: ${CONTRACT_UNLOCK_ADDRESS:-}

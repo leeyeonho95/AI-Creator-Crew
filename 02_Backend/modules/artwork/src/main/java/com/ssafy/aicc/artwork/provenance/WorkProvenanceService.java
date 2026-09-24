@@ -1,10 +1,10 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.provenance;
 
 import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts;
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts.Facts;
-import com.ssafy.aicc.blockchain.WorkRegistrationStatusReader.RegistrationView;
+import com.ssafy.aicc.artwork.provenance.WorkRegistrationStatusReader.RegistrationView;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 

@@ -1,4 +1,4 @@
-package com.ssafy.aicc.blockchain;
+package com.ssafy.aicc.artwork.provenance;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

@@ -20,8 +20,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.ssafy.aicc.artwork.service.PromptUnlockService;
-import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
+import com.ssafy.aicc.artwork.chain.ArtworkBlockchainClient;
+import com.ssafy.aicc.artwork.purchase.PromptUnlockService;
 import com.ssafy.aicc.common.error.BusinessException;
 
 /**
@@ -53,7 +53,7 @@ class PromptUnlockRemoteTests {
 	private JdbcClient jdbc;
 
 	@MockitoBean
-	private BlockchainRemoteClient blockchain;
+	private ArtworkBlockchainClient blockchain;
 
 	private long buyerId;
 
