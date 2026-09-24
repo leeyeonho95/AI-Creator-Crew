@@ -126,6 +126,8 @@ services:
       # 작품 이벤트 relay 는 여기서 돌리고 evaluation-service 로 보낸다. 호스트 app 은 ARTWORK_OUTBOX_RELAY_ENABLED=false
       ARTWORK_OUTBOX_RELAY_ENABLED: ${ARTWORK_OUTBOX_RELAY_ENABLED:-true}
       ARTWORK_EVENT_CONSUMER_BASE_URL: ${ARTWORK_EVENT_CONSUMER_BASE_URL:-http://evaluation-service:8083}
+      # 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3)
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
       # AI 분석 worker·어휘 동기화는 여기서 돌린다. 호스트 app 은 AI_ANALYSIS_WORKER_ENABLED=false 로 띄운다
       # AI 분석은 ../.env 가 아니라 infra env(--env-file)의 AI_ANALYSIS_ENABLED 로 켠다 — environment 가 env_file 을 덮는다.
       # 켜면 ML 내부 키가 반드시 있어야 한다(없으면 기동 실패)

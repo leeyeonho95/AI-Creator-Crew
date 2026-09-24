@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.common.security.AccessTokenCookieAuthenticationFilter;
+import com.ssafy.aicc.common.security.AccountStatusGate;
 import com.ssafy.aicc.common.security.AccessTokenVerifier;
 import com.ssafy.aicc.common.security.CsrfCookieRepositories;
 import com.ssafy.aicc.common.security.CsrfProperties;
@@ -50,19 +51,26 @@ class IdentityServiceSecurityConfig {
 		return new RestAccessDeniedHandler(responseWriter);
 	}
 
+	/** 계정 상태를 요청마다 Identity 정본(자기 DB)에서 확인한다(6단계 정책 3) */
+	@Bean
+	AccountStatusGate accountStatusGate(org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+		return new com.ssafy.aicc.identity.application.IdentityAccountStatusGate(jdbc);
+	}
+
 	@Bean
 	SecurityFilterChain identitySecurityFilterChain(
 			HttpSecurity http,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
 			AccessTokenVerifier accessTokenVerifier,
+			AccountStatusGate accountStatusGate,
 			TokenSubjectFactory tokenSubjectFactory,
 			AuthCookieProperties authCookieProperties,
 			CsrfProperties csrfProperties
 	) throws Exception {
 		// 빈이 아니라 여기서 만든다. Filter 빈은 서블릿 체인에도 자동 등록된다.
 		AccessTokenCookieAuthenticationFilter accessTokenFilter = new AccessTokenCookieAuthenticationFilter(
-				authCookieProperties.accessName(), accessTokenVerifier, tokenSubjectFactory);
+				authCookieProperties.accessName(), accessTokenVerifier, tokenSubjectFactory, accountStatusGate);
 
 		http
 				.csrf(csrf -> csrf

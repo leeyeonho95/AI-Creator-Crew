@@ -63,12 +63,15 @@ class AuthHttpIntegrationTests {
 
 	@Test
 	void authenticatesProtectedApiFromAccessTokenCookie() throws Exception {
-		IssuedTokenPair tokens = tokenService.issue(activeUser(), false);
+		// 인증은 요청마다 Identity 정본의 계정 상태를 본다(6단계 정책 3) — 토큰의 주인이 실제로 있어야 한다
+		User user = userRepository.saveAndFlush(User.create("쿠키인증", Instant.now()));
+		IssuedTokenPair tokens = tokenService.issue(
+				new TokenSubject(user.getId(), UserRole.USER, UserStatus.ACTIVE), false);
 
 		mockMvc.perform(get("/api/auth-test/subject")
 					.cookie(new Cookie(ACCESS_COOKIE, tokens.accessToken())))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.userId").value(42))
+				.andExpect(jsonPath("$.data.userId").value(user.getId()))
 				.andExpect(jsonPath("$.data.role").value("USER"));
 	}
 

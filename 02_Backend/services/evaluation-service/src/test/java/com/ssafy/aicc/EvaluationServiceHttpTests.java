@@ -56,7 +56,6 @@ import com.sun.net.httpserver.HttpServer;
 		"MINIO_SECRET_KEY=test-secret",
 		"MINIO_BUCKET=test",
 		"BLOCKCHAIN_SERVICE_BASE_URL=http://127.0.0.1:1",
-		"IDENTITY_SERVICE_BASE_URL=http://127.0.0.1:1",
 		"REWARD_DISPATCH_ENABLED=false"
 })
 class EvaluationServiceHttpTests {
@@ -68,6 +67,9 @@ class EvaluationServiceHttpTests {
 	static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
 			.withExposedPorts(6379);
 	static final HttpServer ARTWORK = fakeArtwork();
+	/** 가짜 Identity 가 답할 계정 상태. {@code UNREACHABLE} 이면 500 을 준다(Identity 장애) */
+	static final java.util.concurrent.atomic.AtomicReference<String> ACCOUNT_STATUS =
+			new java.util.concurrent.atomic.AtomicReference<>("ACTIVE");
 	static long styleId;
 
 	static {
@@ -94,6 +96,20 @@ class EvaluationServiceHttpTests {
 	private static HttpServer fakeArtwork() {
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			// 가짜 Identity: 계정 상태(요청마다 확인, 6단계 정책 3)와 보상 자격
+			server.createContext("/internal/v1/users/", exchange -> {
+				String path = exchange.getRequestURI().getPath();
+				String status = ACCOUNT_STATUS.get();
+				int code = "UNREACHABLE".equals(status) ? 500 : 200;
+				byte[] body = (code == 500 ? "{\"code\":\"INTERNAL_SERVER_ERROR\"}"
+						: path.endsWith("/reward-eligibility") ? "{\"data\":{\"rewardBlocked\":false}}"
+						: "{\"data\":{\"userId\":\"1\",\"status\":\"" + status + "\",\"role\":\"USER\"}}")
+						.getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(code, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
 			server.createContext("/internal/v1/artworks/styles", exchange -> {
 				boolean authorized = KEY.equals(exchange.getRequestHeaders().getFirst("X-Internal-Api-Key"));
 				byte[] body = (authorized
@@ -119,6 +135,7 @@ class EvaluationServiceHttpTests {
 		registry.add("REDIS_HOST", REDIS::getHost);
 		registry.add("REDIS_PORT", () -> REDIS.getMappedPort(6379));
 		registry.add("ARTWORK_SERVICE_BASE_URL", () -> "http://127.0.0.1:" + ARTWORK.getAddress().getPort());
+		registry.add("IDENTITY_SERVICE_BASE_URL", () -> "http://127.0.0.1:" + ARTWORK.getAddress().getPort());
 	}
 
 	@Autowired
@@ -167,6 +184,31 @@ class EvaluationServiceHttpTests {
 		mockMvc.perform(get("/api/play/availability").cookie(accessCookie(voterId)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data[0].styleId").value(Long.toString(styleId)));
+	}
+
+	/**
+	 * 계정 정지는 기존 토큰에도 즉시 적용된다(6단계 정책 3). 같은 토큰이 정지 직후 401 이고, Identity 를 확인할 수 없으면 인증이
+	 * 필요한 요청은 503, 공개 경로는 그대로 열린다. 복구하면 다시 통과한다.
+	 */
+	@Test
+	void appliesTheAccountStatusToAnExistingToken() throws Exception {
+		Cookie token = accessCookie(voterId);
+		try {
+			mockMvc.perform(get("/api/play/availability").cookie(token)).andExpect(status().isOk());
+			ACCOUNT_STATUS.set("SUSPENDED");
+			mockMvc.perform(get("/api/play/availability").cookie(token)).andExpect(status().isUnauthorized());
+			ACCOUNT_STATUS.set("WITHDRAWN");
+			mockMvc.perform(get("/api/play/availability").cookie(token)).andExpect(status().isUnauthorized());
+			ACCOUNT_STATUS.set("UNREACHABLE");
+			mockMvc.perform(get("/api/play/availability").cookie(token))
+					.andExpect(status().isServiceUnavailable())
+					.andExpect(jsonPath("$.code").value("EXTERNAL_SERVICE_UNAVAILABLE"));
+			mockMvc.perform(get("/api/rankings/works").param("style", Long.toString(styleId)).cookie(token))
+					.andExpect(status().isOk());
+		} finally {
+			ACCOUNT_STATUS.set("ACTIVE");
+		}
+		mockMvc.perform(get("/api/play/availability").cookie(token)).andExpect(status().isOk());
 	}
 
 	/** 이 서비스 몫이 아닌 경로는 답하지 않는다 */

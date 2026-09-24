@@ -12,6 +12,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.common.security.AccessTokenCookieAuthenticationFilter;
+import com.ssafy.aicc.common.security.AccountStatusGate;
 import com.ssafy.aicc.common.security.AccessTokenPrincipalFactory;
 import com.ssafy.aicc.common.security.AccessTokenVerifier;
 import com.ssafy.aicc.common.security.CsrfCookieRepositories;
@@ -49,18 +50,33 @@ class StudioServiceSecurityConfig {
 		return new RestAccessDeniedHandler(responseWriter);
 	}
 
+	/**
+	 * 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3). 정지·탈퇴 계정은 기존 토큰으로도 통과하지 못하고, Identity 를
+	 * 확인할 수 없으면 인증이 필요한 요청은 503 이다. 캐시하지 않는다.
+	 */
+	@Bean
+	AccountStatusGate accountStatusGate(
+			@org.springframework.beans.factory.annotation.Value("${aicc.security.account-status.identity-base-url}") String identityBaseUrl,
+			@org.springframework.beans.factory.annotation.Value("${aicc.security.account-status.internal-key}") String internalKey,
+			@org.springframework.beans.factory.annotation.Value("${aicc.security.account-status.connect-timeout:1s}") java.time.Duration connectTimeout,
+			@org.springframework.beans.factory.annotation.Value("${aicc.security.account-status.read-timeout:2s}") java.time.Duration readTimeout
+	) {
+		return new com.ssafy.aicc.common.security.RemoteAccountStatusGate(identityBaseUrl, internalKey, connectTimeout, readTimeout);
+	}
+
 	@Bean
 	SecurityFilterChain studioSecurityFilterChain(
 			HttpSecurity http,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
 			AccessTokenVerifier accessTokenVerifier,
+			AccountStatusGate accountStatusGate,
 			CsrfProperties csrfProperties,
 			@Value("${aicc.security.cookie.access-name:AICC_ACCESS_TOKEN}") String accessCookieName
 	) throws Exception {
 		// 빈이 아니라 여기서 만든다. Filter 빈은 서블릿 체인에도 자동 등록된다.
 		AccessTokenCookieAuthenticationFilter accessTokenFilter = new AccessTokenCookieAuthenticationFilter(
-				accessCookieName, accessTokenVerifier, AccessTokenPrincipalFactory.standard());
+				accessCookieName, accessTokenVerifier, AccessTokenPrincipalFactory.standard(), accountStatusGate);
 
 		http
 				.csrf(csrf -> csrf

@@ -108,6 +108,13 @@ aicc:
     receiver:
       enabled: ${WORK_CONFIRMATION_RECEIVER_ENABLED:true}
   security:
+    # 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3). 정지·탈퇴 계정은 기존 토큰으로도 통과하지 못하고,
+    # Identity 를 확인할 수 없으면 인증이 필요한 요청은 503 이다
+    account-status:
+      identity-base-url: ${IDENTITY_SERVICE_BASE_URL}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${IDENTITY_STATUS_CONNECT_TIMEOUT:1s}
+      read-timeout: ${IDENTITY_STATUS_READ_TIMEOUT:2s}
     jwt:
       issuer: ${JWT_ISSUER:aicc-backend}
       audience: ${JWT_AUDIENCE:aicc-api}

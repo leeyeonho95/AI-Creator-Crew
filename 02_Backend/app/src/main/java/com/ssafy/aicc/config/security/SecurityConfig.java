@@ -20,6 +20,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 import com.ssafy.aicc.common.security.AccessTokenCookieAuthenticationFilter;
+import com.ssafy.aicc.common.security.AccountStatusGate;
 import com.ssafy.aicc.common.security.AccessTokenVerifier;
 import com.ssafy.aicc.common.security.CsrfCookieRepositories;
 import com.ssafy.aicc.common.security.CsrfProperties;
@@ -57,19 +58,38 @@ public class SecurityConfig {
 		return new RestAccessDeniedHandler(responseWriter);
 	}
 
+	/**
+	 * 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3). app 단독이면 같은 DB 의 {@code identity.users} 를 보고, MSA
+	 * 스택({@code aicc.identity.remote.enabled})이면 Identity 내부 API 로 묻는다 — app 전용 계정은 identity schema 를 읽지 못한다.
+	 */
+	@Bean
+	AccountStatusGate accountStatusGate(
+			org.springframework.jdbc.core.simple.JdbcClient jdbc,
+			@org.springframework.beans.factory.annotation.Value("${aicc.identity.remote.enabled:false}") boolean remote,
+			@org.springframework.beans.factory.annotation.Value("${aicc.identity.remote.base-url:}") String identityBaseUrl,
+			@org.springframework.beans.factory.annotation.Value("${aicc.identity.remote.internal-key:}") String internalKey,
+			@org.springframework.beans.factory.annotation.Value("${aicc.identity.remote.connect-timeout:1s}") java.time.Duration connectTimeout,
+			@org.springframework.beans.factory.annotation.Value("${aicc.identity.remote.read-timeout:2s}") java.time.Duration readTimeout
+	) {
+		return remote
+				? new com.ssafy.aicc.common.security.RemoteAccountStatusGate(identityBaseUrl, internalKey, connectTimeout, readTimeout)
+				: new com.ssafy.aicc.identity.application.IdentityAccountStatusGate(jdbc);
+	}
+
 	@Bean
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
 			AccessTokenVerifier accessTokenVerifier,
+			AccountStatusGate accountStatusGate,
 			TokenSubjectFactory tokenSubjectFactory,
 			AuthCookieProperties authCookieProperties,
 			CsrfProperties csrfProperties
 	) throws Exception {
 		// 빈이 아니라 여기서 만든다. Filter 빈은 서블릿 체인에도 자동 등록된다.
 		AccessTokenCookieAuthenticationFilter accessTokenFilter = new AccessTokenCookieAuthenticationFilter(
-				authCookieProperties.accessName(), accessTokenVerifier, tokenSubjectFactory);
+				authCookieProperties.accessName(), accessTokenVerifier, tokenSubjectFactory, accountStatusGate);
 
 		http
 				.cors(Customizer.withDefaults())

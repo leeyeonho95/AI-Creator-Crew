@@ -60,6 +60,27 @@ class ArtworkServiceHttpTests {
 	private static final String KEY = "artwork-service-key";
 
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"));
+	/** 가짜 Identity — 계정 상태를 요청마다 확인한다(6단계 정책 3). 테스트 사용자는 모두 활동 중이다 */
+	static final com.sun.net.httpserver.HttpServer IDENTITY = fakeIdentity();
+
+	private static com.sun.net.httpserver.HttpServer fakeIdentity() {
+		try {
+			com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+					new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/internal/v1/users/", exchange -> {
+				byte[] body = "{\"data\":{\"userId\":\"1\",\"status\":\"ACTIVE\",\"role\":\"USER\"}}"
+						.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(200, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+			});
+			server.start();
+			return server;
+		} catch (java.io.IOException exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
 
 	static {
 		POSTGRES.start();
@@ -76,6 +97,7 @@ class ArtworkServiceHttpTests {
 		registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl() + "&currentSchema=artwork");
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		registry.add("IDENTITY_SERVICE_BASE_URL", () -> "http://127.0.0.1:" + IDENTITY.getAddress().getPort());
 	}
 
 	@Autowired

@@ -56,6 +56,10 @@ class SecurityConfigTests {
 	@MockitoBean
 	private TokenSubjectFactory tokenSubjectFactory;
 
+	// 계정 상태 확인기(6단계 정책 3). 이 테스트는 DB 없이 보안 설정만 조립하므로 목으로 둔다
+	@MockitoBean
+	private com.ssafy.aicc.common.security.AccountStatusGate accountStatusGate;
+
 	@Test
 	void allowsPublicReadApiAndIssuesCsrfCookie() throws Exception {
 		mockMvc.perform(get("/api/styles"))

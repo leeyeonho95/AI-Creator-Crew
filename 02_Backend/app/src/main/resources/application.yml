@@ -261,6 +261,14 @@ aicc:
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
   identity:
+    # MSA 스택의 app 이 Identity 정본을 내부 API 로 읽는다 — 계정 상태 확인(요청마다)과 현재 사용자 조회. 끄면(app 단독) 같은 DB 를 본다.
+    # app 전용 DB 계정은 identity schema 를 읽지 못하므로 MSA 스택에서는 켠다
+    remote:
+      enabled: ${IDENTITY_REMOTE_ENABLED:false}
+      base-url: ${IDENTITY_SERVICE_BASE_URL:}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${IDENTITY_STATUS_CONNECT_TIMEOUT:1s}
+      read-timeout: ${IDENTITY_STATUS_READ_TIMEOUT:2s}
     sanctions:
       # 관리자 제재 명령을 쓰는 방식(결정 #35). 끄면(app 단독) Identity 제재 정책을 바로 부르고, 켜면(MSA 스택)
       # identity-service 내부 API 로 보낸다 — 판정 기록과 계정 상태 변경은 Identity 가 한 트랜잭션으로 한다

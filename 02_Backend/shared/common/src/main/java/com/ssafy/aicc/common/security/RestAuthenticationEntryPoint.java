@@ -24,6 +24,11 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 			HttpServletResponse response,
 			AuthenticationException authenticationException
 	) throws IOException, ServletException {
+		// 계정 상태를 확인하지 못해 인증하지 않은 요청은 성공도 401 도 아니다 — 확인할 수 없으니 503 이다(6단계 정책 3)
+		if (Boolean.TRUE.equals(request.getAttribute(AccessTokenCookieAuthenticationFilter.ACCOUNT_STATUS_UNAVAILABLE))) {
+			responseWriter.write(response, CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE);
+			return;
+		}
 		responseWriter.write(response, CommonErrorCode.UNAUTHENTICATED);
 	}
 }

@@ -96,9 +96,9 @@
 
 | # | 항목 | 정책 | 상태 |
 |---|---|---|---|
-| B1 | 관리자 자기 제재 금지(`SELF_SANCTION_FORBIDDEN` 403, Identity 정책 + app 사전 확인 + 원격 코드 전달) | 7 | ☑ (이 커밋) |
-| B2 | 한 줄 응답 `unavailable`, 빠진 조각 값은 0 대신 null(회원·화풍·대시보드 today·queue 포함) | 6 | ☑ (이 커밋) |
-| B3 | 계정 상태 즉시 적용 — 인증 요청마다 Identity 정본 확인, 확인 불가 503, 정지 직후 기존 토큰 차단 검증 | 3 | ☐ |
+| B1 | 관리자 자기 제재 금지(`SELF_SANCTION_FORBIDDEN` 403, Identity 정책 + app 사전 확인 + 원격 코드 전달) | 7 | ☑ `4036437` |
+| B2 | 한 줄 응답 `unavailable`, 빠진 조각 값은 0 대신 null(회원·화풍·대시보드 today·queue 포함) | 6 | ☑ `4036437` |
+| B3 | 계정 상태 즉시 적용 — 인증 요청마다 Identity 정본 확인, 확인 불가 503, 정지 직후 기존 토큰 차단 검증 | 3 | ☑ (이 커밋, 결정 #38) |
 | B4 | app 의 `CurrentUserQueryService` 직접 조회 → Identity API | 1 | ☐ |
 | B5 | 작품 등록 재확인 worker → Artwork 소유 | 1 | ☐ |
 | B6 | MSA 모드 app 이 Artwork·Evaluation 읽기 모델에 쓰지 않음 | 1 | ☐ |
@@ -108,7 +108,7 @@
 | B10 | 별도 migration 실행 단계(런타임 DDL 금지, V1~V52 보존, Mentoring migration, Blockchain DB migration 순서) | 5 | ☐ |
 | B11 | app 전용 DB 계정(app 소유 표만) + 업무 서비스 제한 런타임 계정 | 1·5 | ☐ |
 | B12 | `/api/auth/local/**`·업무용 `/dev/**` 운영 비노출(로컬 프로필만) | 4 | ☐ |
-| B13 | 토큰 내역 1000건 제한 API 문서 명시 | 8 | ☑ (이 커밋, API 문서 §2.1·§2.11) |
+| B13 | 토큰 내역 1000건 제한 API 문서 명시 | 8 | ☑ `4036437` (API 문서 §2.1·§2.11) |
 
 ### 프론트엔드(`01_Frontend`)
 
