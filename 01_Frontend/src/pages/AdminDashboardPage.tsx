@@ -3,6 +3,8 @@ import { PATH } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useAdminDashboard } from '@/features/admin/api/queries'
 import type { AbuseSuspect, AdminStyleStat } from '@/shared/api/schema'
+import { PartialNotice } from '@/shared/ui/PartialNotice'
+import { orDash } from '@/shared/lib/glyph'
 
 /* SC-29 운영 대시보드.
  *
@@ -46,6 +48,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <PartialNotice unavailable={d.unavailable} what="대시보드 일부" />
       {/* 맨 위, 가장 크게. 이 화면의 목적이다 */}
       <section className="space-y-2">
         <h1 className="text-xs uppercase text-ink-2">지금 처리해야 할 것</h1>
@@ -126,16 +129,18 @@ export default function AdminDashboardPage() {
 
 /** 0이면 눌러도 볼 것이 없다. 그래도 링크는 남긴다 — 숫자만 보이면
  *  어디로 가야 처리하는지 모른다 */
-function Queue({ label, count, to }: { label: string; count: number; to: string }) {
+function Queue({ label, count, to }: { label: string; count: number | null; to: string }) {
+  /* 모르는 건수는 0 이 아니다. 강조하지 않고 `—` 로 둔다 — 「대기 0건」으로 읽혀 대기열을 안 비우면 안 된다 */
+  const waiting = count !== null && count > 0
   return (
     <Link
       to={to}
       className={`flex items-baseline gap-3 rounded-sm border px-4 py-3 transition ${
-        count > 0 ? 'border-accent bg-surface' : 'border-line-2 bg-surface hover:border-ink-2'
+        waiting ? 'border-accent bg-surface' : 'border-line-2 bg-surface hover:border-ink-2'
       }`}
     >
-      <span className={`font-mono text-3xl tabular-nums ${count > 0 ? 'text-ink' : 'text-mute'}`}>
-        {count}
+      <span className={`font-mono text-3xl tabular-nums ${waiting ? 'text-ink' : 'text-mute'}`}>
+        {orDash(count, String)}
       </span>
       <span className="text-sm text-ink-2">{label}</span>
     </Link>
@@ -152,11 +157,9 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
         {!row.isActive && <span className="ml-2 font-mono text-xs text-mute">비활성</span>}
       </td>
       <td className="py-1.5 text-right font-mono tabular-nums text-ink-2">{row.works}</td>
+      <td className="py-1.5 text-right font-mono tabular-nums text-ink-2">{orDash(row.matches)}</td>
       <td className="py-1.5 text-right font-mono tabular-nums text-ink-2">
-        {row.matches.toLocaleString()}
-      </td>
-      <td className="py-1.5 text-right font-mono tabular-nums text-ink-2">
-        {row.avgRating.toLocaleString()}
+        {orDash(row.avgRating)}
       </td>
       <td
         className={`py-1.5 text-right font-mono tabular-nums ${low ? 'text-accent' : 'text-ink-2'}`}
@@ -189,11 +192,11 @@ function Suspect({ row }: { row: AbuseSuspect }) {
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value }: { label: string; value: number | null }) {
   return (
     <div className="rounded-sm border border-line-2 bg-surface px-3 py-2">
       <p className="text-xs uppercase text-ink-2">{label}</p>
-      <p className="font-mono text-xl tabular-nums text-ink">{value.toLocaleString()}</p>
+      <p className="font-mono text-xl tabular-nums text-ink">{orDash(value)}</p>
     </div>
   )
 }

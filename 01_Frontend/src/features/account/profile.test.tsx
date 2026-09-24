@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -173,6 +174,83 @@ describe('SC-26 토큰 내역', () => {
       // 둘 중 하나는 있고 둘 다는 아니다
       expect(Boolean(link) !== Boolean(plain)).toBe(true)
     }
+  })
+})
+
+/* MSA 6단계 정책 6·8. 토큰 내역은 여러 서비스 조각을 합친다. 한 조각이 응답하지 않으면 서버가 그 사유를
+   unavailable 로 알린다. 최근 1000건을 넘는 쪽은 서버가 400 으로 거절한다 */
+describe('토큰 내역 — 부분 응답과 1000건 한도', () => {
+  const walletBody = (over: Record<string, unknown>) => ({
+    balance: 131,
+    earned: 0,
+    spent: 0,
+    walletAddress: null,
+    items: [],
+    total: 0,
+    page: 1,
+    size: WALLET_SIZE,
+    unavailable: [],
+    ...over,
+  })
+
+  it('빠진 조각을 한 일의 이름으로 알린다', async () => {
+    server.use(
+      http.get('*/api/users/me/wallet', () =>
+        HttpResponse.json(walletBody({ unavailable: ['STUDIO_GENERATE', 'CHAIN_HASH'] })),
+      ),
+    )
+    renderWithProviders(<WalletPage />, { route: '/me/wallet' })
+
+    const notice = await screen.findByRole('status', {}, { timeout: 4000 })
+    expect(notice.textContent).toMatch(/작품 생성 · 체인 기록 해시/)
+    expect(notice.textContent).not.toMatch(/STUDIO_GENERATE/)
+  })
+
+  it('1000건 넘는 쪽은 고장이 아니라 한도라고 말하고 첫 쪽으로 돌려보낸다', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get('*/api/users/me/wallet', () =>
+        HttpResponse.json(
+          { code: 'INVALID_REQUEST', message: '최근 1000건까지만 볼 수 있습니다.', fields: [] },
+          { status: 400 },
+        ),
+      ),
+    )
+    const { router } = renderWithProviders(<WalletPage />, { route: '/me/wallet?page=101' })
+
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(
+      /최근 1,000건까지만/,
+    )
+    await user.click(screen.getByRole('button', { name: '첫 쪽으로' }))
+    expect(router.state.location.search).not.toContain('page')
+  })
+
+  it('쪽 번호는 1000건까지만 보인다', async () => {
+    server.use(
+      http.get('*/api/users/me/wallet', () =>
+        HttpResponse.json(
+          walletBody({
+            total: 2500,
+            items: [
+              {
+                id: 'x',
+                reason: 'VOTE_SESSION',
+                amount: 2,
+                balanceAfter: 2,
+                at: '2026-09-24T00:00:00Z',
+                txHash: null,
+              },
+            ],
+          }),
+        ),
+      ),
+    )
+    renderWithProviders(<WalletPage />, { route: '/me/wallet' })
+
+    expect(
+      await screen.findByText(/최근 1,000건까지 볼 수 있습니다/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '101쪽' })).toBeNull()
   })
 })
 

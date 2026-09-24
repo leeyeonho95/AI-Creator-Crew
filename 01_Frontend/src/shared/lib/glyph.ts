@@ -16,3 +16,11 @@
 
 /** 값이 없거나 아직 모를 때 그 자리에 적는다. `—` 를 쓰면 안 보인다 */
 export const NO_VALUE = '-'
+
+/** 모르는 값은 `-`(NO_VALUE). 0 은 0 으로 그린다 */
+export function orDash(
+  value: number | null | undefined,
+  format: (n: number) => string = (n) => n.toLocaleString(),
+) {
+  return value === null || value === undefined ? NO_VALUE : format(value)
+}

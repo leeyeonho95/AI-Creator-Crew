@@ -879,7 +879,7 @@ export const StyleStandingSchema = z.object({
 })
 export type StyleStanding = z.infer<typeof StyleStandingSchema>
 
-/** GET /api/me/profile — SC-24 */
+/** GET /api/users/me/profile — SC-24 */
 export const MyProfileSchema = z.object({
   handle: z.string(),
   nickname: z.string(),
@@ -972,7 +972,7 @@ export const LedgerRowSchema = z.object({
 })
 export type LedgerRow = z.infer<typeof LedgerRowSchema>
 
-/** GET /api/me/wallet — SC-26. 내 작품과 같은 번호 쪽이다 */
+/** GET /api/users/me/wallet — SC-26. 내 작품과 같은 번호 쪽이다 */
 export const WalletSchema = z.object({
   /** 온체인 잔액. **모르면 null** — 지갑을 안 붙였거나 조회에 실패한 것이다.
    *
@@ -986,10 +986,12 @@ export const WalletSchema = z.object({
   total: z.number(),
   page: z.number(),
   size: z.number(),
+  /** 응답하지 않은 내역 조각(사유 이름, 해시 조회 실패는 `CHAIN_HASH`). 비어 있지 않으면 목록·합계가 일부만이다 */
+  unavailable: z.array(z.string()).default([]),
 })
 export type Wallet = z.infer<typeof WalletSchema>
 
-/** GET·PATCH /api/me/settings — SC-27 */
+/** GET·PATCH /api/users/me/settings — SC-27 */
 export const SettingsSchema = z.object({
   nickname: z.string(),
   handle: z.string(),
@@ -1310,8 +1312,9 @@ export type MentoringThread = z.infer<typeof MentoringThreadSchema>
 export const AdminStyleStatSchema = z.object({
   styleId: z.string(),
   works: z.number(),
-  matches: z.number(),
-  avgRating: z.number(),
+  /** Evaluation 이 응답하지 않으면 null — 0 경기가 아니다 */
+  matches: z.number().nullable(),
+  avgRating: z.number().nullable(),
   /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다**
    *
    *  **null 은 「분석 결과가 없다」는 뜻이다.** 0 으로 내려받으면 화면이 0.85 미만을
@@ -1319,6 +1322,8 @@ export const AdminStyleStatSchema = z.object({
   accuracy: z.number().nullable(),
   appeals: z.number(),
   isActive: z.boolean(),
+  /** 응답하지 않은 조각(서비스). 비어 있으면 전부 받았다. 그 조각의 칸은 0 이 아니라 null 로 온다(6단계 정책 6) */
+  unavailable: z.array(z.string()).default([]),
 })
 export type AdminStyleStat = z.infer<typeof AdminStyleStatSchema>
 
@@ -1336,15 +1341,16 @@ export type AbuseSuspect = z.infer<typeof AbuseSuspectSchema>
 export const AdminDashboardSchema = z.object({
   /** 맨 위에 강조한다. **대기열을 비우러 오는 화면이다** */
   queue: z.object({
-    review: z.number(),
+    /** 칸마다 따로 받는다. 그 서비스가 응답하지 않으면 null — 0 이 아니다 */
+    review: z.number().nullable(),
     reports: z.number(),
-    appeals: z.number(),
+    appeals: z.number().nullable(),
   }),
   today: z.object({
     signups: z.number(),
-    uploads: z.number(),
-    sessions: z.number(),
-    generates: z.number(),
+    uploads: z.number().nullable(),
+    sessions: z.number().nullable(),
+    generates: z.number().nullable(),
   }),
   styles: z.array(AdminStyleStatSchema),
   abuse: z.array(AbuseSuspectSchema),
@@ -1354,6 +1360,8 @@ export const AdminDashboardSchema = z.object({
     daysLeft: z.number(),
     sealAt: z.string(),
   }),
+  /** 응답하지 않은 조각(서비스). 비어 있으면 전부 받았다. 그 조각의 칸은 0 이 아니라 null 로 온다(6단계 정책 6) */
+  unavailable: z.array(z.string()).default([]),
 })
 export type AdminDashboard = z.infer<typeof AdminDashboardSchema>
 
@@ -1419,8 +1427,9 @@ export const AdminUserSchema = z.object({
   handle: z.string(),
   nickname: z.string(),
   joinedAt: z.string(),
-  works: z.number(),
-  votes: z.number(),
+  /** Artwork·Evaluation 이 응답하지 않으면 null — 0 이 아니다 */
+  works: z.number().nullable(),
+  votes: z.number().nullable(),
   /** 골드 스탠다드 통과율. **어뷰징 판정의 핵심 숫자다** */
   goldPassRate: z.number().nullable(),
   /** 쌍당 평균 초. 너무 빠르면 안 보고 찍는 것이다 */
@@ -1428,12 +1437,16 @@ export const AdminUserSchema = z.object({
   status: AdminUserStatusSchema,
   /** 판정 근거. **라벨만으로는 판단을 못 한다** */
   note: z.string().nullable(),
+  /** 응답하지 않은 조각(서비스). 비어 있으면 전부 받았다. 그 조각의 칸은 0 이 아니라 null 로 온다(6단계 정책 6) */
+  unavailable: z.array(z.string()).default([]),
 })
 export type AdminUser = z.infer<typeof AdminUserSchema>
 
 export const AdminUserListSchema = z.object({
   items: z.array(AdminUserSchema),
   total: z.number(),
+  /** 응답하지 않은 조각(서비스). 비어 있으면 전부 받았다. 그 조각의 칸은 0 이 아니라 null 로 온다(6단계 정책 6) */
+  unavailable: z.array(z.string()).default([]),
 })
 export type AdminUserList = z.infer<typeof AdminUserListSchema>
 
@@ -1452,9 +1465,60 @@ export const StyleAppealSchema = z.object({
 })
 export type StyleAppeal = z.infer<typeof StyleAppealSchema>
 
+/* ── 보상 청구 운영 재처리(결정 #33) ─────────────────────────
+ *
+ * 투표·게임 보상 청구마다 결과 상태가 있다. 일시 장애는 재전송 worker 가 알아서 다시 보내고,
+ * 영구 거절·재시도 한도 초과만 FAILED 로 멈춘다. 운영자는 FAILED 를 보고 **같은 청구 번호로**
+ * 다시 보낸다 — 새 번호를 만들지 않으므로 두 번 지급되지 않는다. */
+
+export const RewardKindSchema = z.enum(['SESSION', 'GAME'])
+export type RewardKind = z.infer<typeof RewardKindSchema>
+
+export const RewardClaimStatusSchema = z.enum([
+  'FAILED',
+  'PENDING',
+  'DELIVERED',
+  'WITHHELD_SANCTION',
+  'WALLET_NOT_LINKED',
+  'INACTIVE_MEMBER',
+])
+export type RewardClaimStatus = z.infer<typeof RewardClaimStatusSchema>
+
+/** 보상 청구 한 줄 */
+export const AdminRewardClaimSchema = z.object({
+  kind: RewardKindSchema,
+  claimId: z.number(),
+  userId: z.number(),
+  amount: z.number(),
+  attempts: z.number(),
+  /** 마지막 실패 사유. 서버 오류 코드·메시지 그대로다 */
+  lastError: z.string().nullable(),
+  closedAt: z.string().nullable(),
+  status: z.string(),
+})
+export type AdminRewardClaim = z.infer<typeof AdminRewardClaimSchema>
+
+/** GET /api/admin/rewards?kind=session|game&status=&page=&size= */
+export const AdminRewardPageSchema = z.object({
+  items: z.array(AdminRewardClaimSchema),
+  total: z.number(),
+})
+export type AdminRewardPage = z.infer<typeof AdminRewardPageSchema>
+
+/** POST /api/admin/rewards/{kind}/{claimId}/retry.
+ *  REQUEUED 는 재전송 worker 가 곧 보낸다, ALREADY_ACCEPTED 는 이미 접수돼 있어 전달로 닫았다 */
+export const RewardRetrySchema = z.object({
+  claimId: z.number(),
+  result: z.enum(['REQUEUED', 'ALREADY_ACCEPTED']),
+  blockchainStatus: z.string().nullable(),
+})
+export type RewardRetry = z.infer<typeof RewardRetrySchema>
+
 /** GET /api/admin/styles — SC-32 */
 export const AdminStylesSchema = z.object({
   styles: z.array(AdminStyleStatSchema),
   appeals: z.array(StyleAppealSchema),
+  /** 응답하지 않은 조각(서비스). 비어 있으면 전부 받았다. 그 조각의 칸은 0 이 아니라 null 로 온다(6단계 정책 6) */
+  unavailable: z.array(z.string()).default([]),
 })
 export type AdminStyles = z.infer<typeof AdminStylesSchema>
