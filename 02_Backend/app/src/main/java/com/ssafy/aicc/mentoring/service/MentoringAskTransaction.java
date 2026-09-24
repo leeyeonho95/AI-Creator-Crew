@@ -8,16 +8,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
+import com.ssafy.aicc.identity.service.IdentityUsers;
 import com.ssafy.aicc.mentoring.domain.MentoringThread;
 import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 
 @Component
 class MentoringAskTransaction {
 	private final MentoringThreadRepository threads;
-	private final CurrentUserQueryService users;
+	private final IdentityUsers users;
 
-	MentoringAskTransaction(MentoringThreadRepository threads, CurrentUserQueryService users) {
+	MentoringAskTransaction(MentoringThreadRepository threads, IdentityUsers users) {
 		this.threads = threads;
 		this.users = users;
 	}

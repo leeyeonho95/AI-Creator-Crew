@@ -14,7 +14,10 @@ import org.springframework.test.context.DynamicPropertySource;
 		"aicc.identity.internal-api.key=profile-key",
 		"aicc.composition.internal.enabled=true",
 		"aicc.composition.remote.enabled=true",
-		"aicc.composition.remote.internal-key=profile-key"
+		"aicc.composition.remote.internal-key=profile-key",
+		// 현재 사용자도 Identity 내부 API 로 읽는다(6단계 정책 1)
+		"aicc.identity.remote.enabled=true",
+		"aicc.identity.remote.internal-key=profile-key"
 })
 class MyProfileRemoteTests extends MyProfileApiTests {
 
@@ -28,5 +31,6 @@ class MyProfileRemoteTests extends MyProfileApiTests {
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 		registry.add("aicc.composition.remote.evaluation-base-url", () -> self);
 		registry.add("aicc.composition.remote.studio-base-url", () -> self);
+		registry.add("aicc.identity.remote.base-url", () -> self);
 	}
 }

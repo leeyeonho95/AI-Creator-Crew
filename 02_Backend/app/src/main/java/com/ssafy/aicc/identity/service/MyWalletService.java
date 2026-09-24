@@ -5,7 +5,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
+import com.ssafy.aicc.identity.service.IdentityUsers;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 /**
@@ -21,12 +21,12 @@ public class MyWalletService {
 	private static final int MAX_SIZE = 50;
 	private static final int DEFAULT_SIZE = 10;
 
-	private final CurrentUserQueryService currentUserQueryService;
+	private final IdentityUsers currentUserQueryService;
 	private final MyWalletQuery walletQuery;
 	private final TokenBalanceReader balanceReader;
 
 	public MyWalletService(
-			CurrentUserQueryService currentUserQueryService,
+			IdentityUsers currentUserQueryService,
 			MyWalletQuery walletQuery,
 			TokenBalanceReader balanceReader
 	) {

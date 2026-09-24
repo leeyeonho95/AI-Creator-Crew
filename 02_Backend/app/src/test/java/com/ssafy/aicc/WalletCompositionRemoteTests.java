@@ -52,6 +52,11 @@ import com.ssafy.aicc.identity.token.TokenSubject;
 		"aicc.composition.remote.enabled=true",
 		"aicc.composition.remote.internal-key=wallet-key",
 		"aicc.composition.remote.studio-base-url=http://127.0.0.1:1",
+		// 현재 사용자도 Identity 내부 API 로 읽는다(6단계 정책 1)
+		"aicc.identity.internal-api.enabled=true",
+		"aicc.identity.internal-api.key=wallet-key",
+		"aicc.identity.remote.enabled=true",
+		"aicc.identity.remote.internal-key=wallet-key",
 		"aicc.blockchain.remote.enabled=true",
 		"aicc.blockchain.remote.base-url=http://localhost:1",
 		"aicc.blockchain.remote.internal-key=test",
@@ -72,6 +77,7 @@ class WalletCompositionRemoteTests {
 		registry.add("aicc.composition.remote.identity-base-url", () -> self);
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 		registry.add("aicc.composition.remote.evaluation-base-url", () -> self);
+		registry.add("aicc.identity.remote.base-url", () -> self);
 	}
 
 	@Autowired

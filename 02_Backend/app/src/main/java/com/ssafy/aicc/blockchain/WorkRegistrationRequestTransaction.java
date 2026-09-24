@@ -11,7 +11,7 @@ import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts;
 import com.ssafy.aicc.artwork.service.ArtworkRegistrationFacts.Facts;
 import com.ssafy.aicc.artwork.service.PreparedArtworkProvenance;
 import com.ssafy.aicc.blockchain.remote.WorkRegistrationRequest;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
+import com.ssafy.aicc.identity.service.IdentityUsers;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 /**
@@ -21,12 +21,12 @@ import com.ssafy.aicc.identity.application.CurrentUserResult;
 @Component
 public class WorkRegistrationRequestTransaction {
 	private final ArtworkRegistrationFacts artworks;
-	private final CurrentUserQueryService users;
+	private final IdentityUsers users;
 	private final ArtworkReviewRecords reviewDecisions;
 
 	public WorkRegistrationRequestTransaction(
 			ArtworkRegistrationFacts artworks,
-			CurrentUserQueryService users,
+			IdentityUsers users,
 			ArtworkReviewRecords reviewDecisions
 	) {
 		this.artworks = artworks;

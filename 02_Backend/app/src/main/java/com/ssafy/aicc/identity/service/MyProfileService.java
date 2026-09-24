@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.evaluation.rating.RatingTier;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
+import com.ssafy.aicc.identity.service.IdentityUsers;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 
 /**
@@ -28,13 +28,13 @@ public class MyProfileService {
 	private static final long MILLI_PER_POINT = 1_000L;
 
 
-	private final CurrentUserQueryService currentUserQueryService;
+	private final IdentityUsers currentUserQueryService;
 	private final MyProfileQuery profileQuery;
 	private final ArtworkImageUrlResolver imageUrlResolver;
 	private final TokenBalanceReader balanceReader;
 
 	public MyProfileService(
-			CurrentUserQueryService currentUserQueryService,
+			IdentityUsers currentUserQueryService,
 			MyProfileQuery profileQuery,
 			ArtworkImageUrlResolver imageUrlResolver,
 			TokenBalanceReader balanceReader

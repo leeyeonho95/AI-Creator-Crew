@@ -10,7 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
+import com.ssafy.aicc.identity.service.IdentityUsers;
 import com.ssafy.aicc.identity.application.CurrentUserResult;
 import com.ssafy.aicc.mentoring.domain.MentoringThread;
 import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
@@ -35,14 +35,14 @@ import com.ssafy.aicc.mentoring.repository.MentoringThreadRepository;
 public class MentoringAskService {
 
 	private final MentoringThreadRepository threadRepository;
-	private final CurrentUserQueryService currentUserQueryService;
+	private final IdentityUsers currentUserQueryService;
 	private final MentoringReceiptVerifier receiptVerifier;
 	private final MentoringAskTransaction transaction;
 	private final Clock clock;
 
 	public MentoringAskService(
 			MentoringThreadRepository threadRepository,
-			CurrentUserQueryService currentUserQueryService,
+			IdentityUsers currentUserQueryService,
 			MentoringReceiptVerifier receiptVerifier,
 			MentoringAskTransaction transaction,
 			Clock clock
