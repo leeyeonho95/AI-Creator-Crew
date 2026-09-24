@@ -31,6 +31,93 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # ── migration 단계(6단계 정책 5) ─────────────────────────────────────────────────────────────
+  # 서비스보다 먼저 한 번 돌고 끝난다. app·서비스는 런타임에 DDL 을 돌리지 않는다(FLYWAY_ENABLED=false).
+  # 순서: app DB 적용(V1~) → 서비스별 제한 계정·권한 → Blockchain DB 적용(V1~) → Blockchain 런타임 계정 → 서비스 기동.
+  # 호스트 app 도 app-migrator·db-accounts 가 끝난 뒤 aicc_app 계정으로 띄운다(infra/README.md).
+  app-migrator:
+    image: aicc/db-migrator:local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    build:
+      context: ..
+      dockerfile: Dockerfile.migrator
+    environment:
+      MIGRATION_TARGET: app
+      MIGRATION_DB_URL: jdbc:postgresql://host.docker.internal:${DB_PORT:-5432}/${DB_NAME:?Set DB_NAME in infra/.env}
+      # schema 소유자(Flyway) 계정. 런타임 계정이 아니다
+      MIGRATION_DB_USERNAME: ${DB_OWNER_USERNAME:?Set DB_OWNER_USERNAME (schema owner) in infra/.env}
+      MIGRATION_DB_PASSWORD: ${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD in infra/.env}
+    restart: "no"
+
+  db-accounts:
+    image: postgres:17-alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      app-migrator:
+        condition: service_completed_successfully
+    volumes:
+      - ../scripts:/scripts:ro
+    environment:
+      PGHOST: host.docker.internal
+      PGPORT: ${DB_PORT:-5432}
+      PGDATABASE: ${DB_NAME:?Set DB_NAME in infra/.env}
+      PGUSER: ${DB_OWNER_USERNAME:?Set DB_OWNER_USERNAME (schema owner) in infra/.env}
+      PGPASSWORD: ${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD in infra/.env}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in infra/.env}
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD:?Set ARTWORK_DB_PASSWORD in infra/.env}
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD:?Set EVALUATION_DB_PASSWORD in infra/.env}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:?Set STUDIO_DB_PASSWORD in infra/.env}
+      MENTORING_DB_PASSWORD: ${MENTORING_DB_PASSWORD:?Set MENTORING_DB_PASSWORD in infra/.env}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?Set APP_RUNTIME_DB_PASSWORD in infra/.env (scripts/app-db-account.psql)}
+    # 계정 스크립트는 여러 번 실행해도 같다. 새 migration 이 표를 옮겨 오면 다시 돌아 권한을 붙인다
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        psql -q -v identity_password="$$IDENTITY_DB_PASSWORD" -f /scripts/identity-db-account.psql
+        psql -q -v artwork_password="$$ARTWORK_DB_PASSWORD" -f /scripts/artwork-db-account.psql
+        psql -q -v evaluation_password="$$EVALUATION_DB_PASSWORD" -f /scripts/evaluation-db-account.psql
+        psql -q -v studio_password="$$STUDIO_DB_PASSWORD" -f /scripts/studio-db-account.psql
+        psql -q -v mentoring_password="$$MENTORING_DB_PASSWORD" -f /scripts/mentoring-db-account.psql
+        psql -q -v app_password="$$APP_RUNTIME_DB_PASSWORD" -f /scripts/app-db-account.psql
+    restart: "no"
+
+  blockchain-migrator:
+    image: aicc/db-migrator:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.migrator
+    environment:
+      MIGRATION_TARGET: blockchain
+      MIGRATION_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
+      MIGRATION_DB_USERNAME: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      MIGRATION_DB_PASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+    depends_on:
+      blockchain-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  blockchain-db-account:
+    image: postgres:17-alpine
+    depends_on:
+      blockchain-migrator:
+        condition: service_completed_successfully
+    volumes:
+      - ../scripts:/scripts:ro
+    environment:
+      PGHOST: blockchain-postgres
+      PGDATABASE: ${BLOCKCHAIN_DB_NAME:-blockchain}
+      PGUSER: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      PGPASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+      BLOCKCHAIN_RUNTIME_DB_PASSWORD: ${BLOCKCHAIN_RUNTIME_DB_PASSWORD:?Set BLOCKCHAIN_RUNTIME_DB_PASSWORD in infra/.env}
+    entrypoint:
+      - sh
+      - -ec
+      - psql -q -v blockchain_runtime_password="$$BLOCKCHAIN_RUNTIME_DB_PASSWORD" -f /scripts/blockchain-db-account.psql
+    restart: "no"
+
   identity-service:
     image: aicc/identity-service:local
     build:
@@ -84,6 +171,9 @@ services:
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
     ports:
       - "127.0.0.1:${IDENTITY_HOST_PORT:-8081}:8081"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   artwork-service:
@@ -139,6 +229,9 @@ services:
       ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY:-}}
     ports:
       - "127.0.0.1:${ARTWORK_HOST_PORT:-8082}:8082"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   evaluation-service:
@@ -182,6 +275,9 @@ services:
       REWARD_DISPATCH_ENABLED: ${REWARD_DISPATCH_ENABLED:-true}
     ports:
       - "127.0.0.1:${EVALUATION_HOST_PORT:-8083}:8083"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   blockchain-postgres:
@@ -210,8 +306,10 @@ services:
         SERVICE_PORT: 8084
     environment:
       BLOCKCHAIN_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
-      BLOCKCHAIN_DB_USERNAME: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
-      BLOCKCHAIN_DB_PASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+      # 런타임 계정(scripts/blockchain-db-account.psql). DDL 은 blockchain-migrator 가 소유자 계정으로 한다
+      BLOCKCHAIN_DB_USERNAME: aicc_blockchain_runtime
+      BLOCKCHAIN_DB_PASSWORD: ${BLOCKCHAIN_RUNTIME_DB_PASSWORD:?Set BLOCKCHAIN_RUNTIME_DB_PASSWORD in infra/.env}
+      FLYWAY_ENABLED: "false"
       BLOCKCHAIN_ENABLED: "true"
       AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
       CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS:?Set CONTRACT_TOKEN_ADDRESS in infra/.env}
@@ -230,8 +328,8 @@ services:
       CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
       CONTRACT_UNLOCK_ADDRESS: ${CONTRACT_UNLOCK_ADDRESS:-}
     depends_on:
-      blockchain-postgres:
-        condition: service_healthy
+      blockchain-db-account:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${BLOCKCHAIN_HOST_PORT:-8084}:8084"
     restart: unless-stopped
@@ -282,6 +380,9 @@ services:
       STUDIO_RESULT_RETRY_ENABLED: ${STUDIO_RESULT_RETRY_ENABLED:-true}
     ports:
       - "127.0.0.1:${STUDIO_HOST_PORT:-8085}:8085"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   mentoring-service:
@@ -326,6 +427,9 @@ services:
       MENTORING_REFUND_ENABLED: ${MENTORING_SERVICE_REFUND_ENABLED:-true}
     ports:
       - "127.0.0.1:${MENTORING_HOST_PORT:-8086}:8086"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

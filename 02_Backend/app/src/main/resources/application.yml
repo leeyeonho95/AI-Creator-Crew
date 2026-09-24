@@ -38,7 +38,9 @@ spring:
         jdbc:
           time_zone: UTC
   flyway:
-    enabled: true
+    # 로컬 개발은 app 이 뜰 때 적용한다. 배포(dev·prod·MSA 스택)는 migration 단계(tools/db-migrator)가 먼저 적용하고
+    # app 은 FLYWAY_ENABLED=false 로 뜬다 — 런타임 계정에는 DDL 권한이 없다(6단계 정책 5)
+    enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
     validate-migration-naming: true
   data:
