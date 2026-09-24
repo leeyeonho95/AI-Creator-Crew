@@ -12,6 +12,8 @@
 -- 않으므로 DELETE 는 주지 않는다. app 계정은 전환기 동안 두 schema 를 모두 쓴다(Identity 모듈을 함께 싣는다).
 SELECT format('CREATE ROLE aicc_identity LOGIN PASSWORD %L', :'identity_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_identity') \gexec
+-- 역할이 이미 있어도 넘긴 비밀번호로 맞춘다. 비밀번호를 바꿨거나 손으로 먼저 만든 역할이 .env 와 달라 서비스가 인증에 실패하는 것을 막는다
+SELECT format('ALTER ROLE aicc_identity LOGIN PASSWORD %L', :'identity_password') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO aicc_identity', current_database()) \gexec
 
 GRANT USAGE ON SCHEMA identity TO aicc_identity;

@@ -13,6 +13,8 @@
 -- (app 이 함께 싣는 모듈 엔티티를 검증하려면 그 표를 봐야 하는데 이 계정은 볼 수 없다). 여러 번 실행해도 같다.
 SELECT format('CREATE ROLE aicc_app LOGIN PASSWORD %L', :'app_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_app') \gexec
+-- 역할이 이미 있어도 넘긴 비밀번호로 맞춘다. 비밀번호를 바꿨거나 손으로 먼저 만든 역할이 .env 와 달라 서비스가 인증에 실패하는 것을 막는다
+SELECT format('ALTER ROLE aicc_app LOGIN PASSWORD %L', :'app_password') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO aicc_app', current_database()) \gexec
 
 GRANT USAGE ON SCHEMA public TO aicc_app;

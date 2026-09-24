@@ -939,9 +939,17 @@ git pull origin dev
 4. `STACK_MODE=msa` 로 바꾸고 전체 이미지를 빌드·배포한다(Jenkins `FORCE_ALL`).
 5. 확인: `health-check.sh`, `02_Backend/scripts/msa-verify/route_check.py`(gateway 경유 = 소유 서비스 직접),
    `signup-reward-check.sh`.
-6. 되돌리기: `STACK_MODE=monolith` 로 바꾸고 `docker compose ... up -d --remove-orphans` 로 gateway·서비스를 내린다(backend 가
-   호스트 포트를 다시 받는다). migration 은 앞으로만 간다 — V53(멘토링 schema)·V54 이후에도 모놀리스 backend 가 그대로 뜬다
-   (같은 모듈을 싣고 검색 경로에 `mentoring` 이 있다). 이관한 Blockchain 표는 모놀리스 쪽 원본이 그대로 남아 있다(지우지 않는다).
+6. 되돌리기
+   - **배포 도중 실패**는 `deploy.sh --rollback` 이 직전 태그로 되돌린다. migration 은 되돌리지 않는다(앞으로만 간다).
+   - **전환 자체를 취소하려면 2번 백업을 복원해야 한다.** `STACK_MODE=monolith` 로만 바꿔서는 돌아가지 않는다.
+     - MSA 이전 backend 는 V27 까지만 알고 `ddl-auto: validate` 로 뜬다. 이 브랜치의 migration 이 표를 `identity`·`artwork`·
+       `evaluation`·`studio`·`mentoring` schema 로 옮긴 뒤에는 그 backend 가 표를 찾지 못해 기동하지 않는다.
+     - 이 브랜치의 backend 는 app 안에서 체인을 돌리는 경로를 없앴다(`20e5a7bc`). `BLOCKCHAIN_ENABLED=true` 면 기동을 멈추고
+       체인은 blockchain-service 로만 보낸다. 그래서 이 이미지도 `STACK_MODE=monolith` 로 혼자 뜨지 않는다.
+
+     절차는 이렇다: `.env` 를 `STACK_MODE=monolith` 로, `.tags` 의 `BACKEND_TAG` 를 전환 전 태그로 바꾼다 → backend·gateway·서비스를
+     멈춘다 → 2번 백업을 공용 DB 에 복원한다 → `deploy.sh` 로 띄운다. 전환 뒤에 생긴 데이터(투표·작품·체인 요청)는 잃는다.
+     그래서 dev 에서 충분히 확인한 뒤 prod 를 바꾼다.
 
 옛 표 삭제·소유자 계정 권한 회수·운영 비밀값 입력은 이 저장소에서 하지 않는다. 운영자가 전환을 확인한 뒤 따로 한다.
 
