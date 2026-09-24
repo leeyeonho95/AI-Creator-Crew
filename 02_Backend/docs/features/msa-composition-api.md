@@ -132,3 +132,26 @@ POST /internal/v1/admin/styles/{styleId}/active { active }  (Artwork, 화풍 켜
   상태 코드와 오류 본문의 코드가 둘 다 맞아야 한다. 나머지는 "응답하지 않음"(503).
 - 조각 API 는 읽기 전용이다. 쓰기는 화풍 켜고 끄기 하나이고 "이 값으로 정한다"라 다시 보내도 결과가 같다.
 - 남은 일: 조각 호출을 병렬로 보내기(지금은 차례로 부른다 — 조각 수가 적고 시간 제한이 짧다), 깊은 페이지(1000 줄 넘게)를 커서로 보기.
+
+## 5. 내 프로필·공개 프로필 (`GET /api/users/me/profile`, `GET /api/users/{id}`)
+
+```
+GET /internal/v1/users/{id}/profile-card                         (Identity, 활동 중이 아니거나 없으면 404 USER_NOT_FOUND)
+  → { handle, nickname, profileImage, publicProfile, mentor, joinedAt }
+GET /internal/v1/users/{id}/evaluation-profile?best=0~24         (Evaluation)
+  → { comparedPairs, totalMatches, standings: [ { styleId, scoreMilli, rank, total, works } ],
+      best: [ { artworkId, ratingMilli } ], qualifiedByRecord }
+GET /internal/v1/users/{id}/artwork-profile?recent=0~24&ids=…    (Artwork)
+  → { works, recent: [Work], picked: [Work], styles: [ { styleId, displayName } ] }   Work = { artworkId, title, objectKey, styleId }
+```
+
+- **성적(`standings`)은 Evaluation 이 창작자 랭킹과 같은 읽기 모델·규칙으로 센다**(20경기 이상, 상위 3작 평균, 숨긴 작품 포함·
+  내린 작품 제외, 작품의 상태·화풍은 `candidate_artworks`). 옛 SQL 은 Artwork 표를 읽어 랭킹 화면과 잠깐 어긋날 수 있었는데, 이제
+  프로필 순위와 랭킹 화면이 같은 데이터를 본다.
+- **대표작:** Evaluation 이 레이팅 순 번호를 두 배수로 주고(`best`), Artwork 가 그중 지금 공개(ACTIVE·숨김 아님·대표 화풍 있음)인
+  것만 요청 순서대로 준다(`picked`) — 숨김·제목 변경은 Artwork 표 기준이라 곧바로 반영된다. 방금 숨김을 푼 작품은 읽기 모델이 따라올
+  때까지(수 초) 후보에 없을 수 있다.
+- 최근 작품·작품 수·화풍 이름은 Artwork, 멘토링 요청·답변 수와 멘토 단가는 app(멘토링 소유), 가입일은 Identity 다.
+- **조각 하나라도 응답하지 않으면 503 이다.** 한 줄 요약이 성적·경기 수·작품 수를 한 문장에 쓰므로 일부만 보여 주면 틀린 문장이
+  된다. 없는 사람·비공개는 404 다.
+- 호출은 셋(Identity → Evaluation → Artwork)이다 — 한 화면에 필요한 것을 `MyProfileQuery.load` 한 번으로 모은다.
