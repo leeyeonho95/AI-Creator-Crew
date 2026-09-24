@@ -5,8 +5,10 @@
 -- 사용자 읽기 모델과 그 수신 기록 두 표뿐이다. 이 계정은 그 두 표만 읽고 쓴다 — identity·artwork·evaluation·studio·mentoring
 -- schema 와 public 의 다른 표(옛 모놀리스 표 포함)는 볼 수 없다. DDL 권한은 없다(migration 은 tools/db-migrator 가 소유자 계정으로 한다).
 --
--- migration 단계(V1~V54) 뒤 schema 소유자(app 의 Flyway 계정)로 실행한다. 비밀번호는 명령줄이 아니라 psql 변수로 넘긴다:
+-- migration 단계(V1~V54) 뒤 schema 소유자(app 의 Flyway 계정)로 실행한다. 비밀번호는 SQL 파일이 아니라 psql 변수로 넘긴다:
 --   psql 'service=aicc_app_owner' -v app_password="$APP_DB_PASSWORD" -f app-db-account.psql
+-- (psql -v 값도 실행 중에는 프로세스 목록에 보인다. 공유 호스트에서는 계정 생성 뒤 비밀번호를 ALTER ROLE 로 한 번 더 바꾸거나
+--  다른 사용자가 프로세스 목록을 볼 수 없는 곳에서 실행한다)
 -- MSA 스택 app 에 DB_USERNAME=aicc_app, DB_PASSWORD 를 주고 FLYWAY_ENABLED=false, SPRING_JPA_HIBERNATE_DDL_AUTO=none 으로 띄운다
 -- (app 이 함께 싣는 모듈 엔티티를 검증하려면 그 표를 봐야 하는데 이 계정은 볼 수 없다). 여러 번 실행해도 같다.
 SELECT format('CREATE ROLE aicc_app LOGIN PASSWORD %L', :'app_password')
