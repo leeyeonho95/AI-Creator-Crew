@@ -238,6 +238,51 @@ compose_deploy() {
         -f docker-compose.yml -f "$OVERRIDE" ${MSA_FILES:-} "$@" )
 }
 
+# STACK_MODE 와 상관없이 MSA 오버레이까지 붙인 compose. 첫 전환(msa-cutover.sh)을 취소·복원할 때 쓴다 —
+# 그때는 .env 를 monolith 로 되돌린 뒤라 compose_deploy 로는 gateway·업무 서비스·blockchain-postgres 를 찾지 못한다.
+compose_all() {
+    ( cd "$DEPLOY_DIR" && \
+      docker compose \
+        --env-file .env --env-file .tags \
+        -p "$COMPOSE_PROJECT" \
+        -f docker-compose.yml -f "$OVERRIDE" \
+        -f docker-compose.msa.yml -f "docker-compose.msa.${ENV_NAME}.yml" "$@" )
+}
+
+# compose 정의·DB 초기화 스크립트·(msa 면) Gateway 설정과 DB 스크립트를 /srv/a302/<env> 로 복사한다.
+# 배포는 항상 거기서 실행한다. 워크스페이스에서 실행하면 다음 빌드에서 디렉터리가 지워졌을 때 스택을 손댈 수 없다.
+sync_deploy_files() {
+    log "compose 정의 동기화 → ${DEPLOY_DIR}"
+    rsync -a --delete \
+        "${INFRA_DIR}/postgres/init/" "${DEPLOY_DIR}/postgres/init/"
+    cp "${INFRA_DIR}/docker-compose.yml" "${DEPLOY_DIR}/docker-compose.yml"
+    cp "${INFRA_DIR}/${OVERRIDE}"        "${DEPLOY_DIR}/${OVERRIDE}"
+    if [ "$STACK_MODE" = msa ]; then
+        # MSA 오버레이, Gateway 경로(정본 02_Backend/infra/nginx), DB 계정·Blockchain 이관 스크립트(정본 02_Backend/scripts)
+        cp "${INFRA_DIR}/docker-compose.msa.yml"             "${DEPLOY_DIR}/docker-compose.msa.yml"
+        cp "${INFRA_DIR}/docker-compose.msa.${ENV_NAME}.yml" "${DEPLOY_DIR}/docker-compose.msa.${ENV_NAME}.yml"
+        mkdir -p "${DEPLOY_DIR}/gateway" "${DEPLOY_DIR}/db-scripts"
+        cp "${REPO_ROOT}/02_Backend/infra/nginx/msa.conf"          "${DEPLOY_DIR}/gateway/msa.conf"
+        cp "${REPO_ROOT}/02_Backend/infra/nginx/proxy-common.inc"  "${DEPLOY_DIR}/gateway/proxy-common.inc"
+        rsync -a --delete \
+            --include='*-db-account.psql' --include='blockchain-export.psql' --include='blockchain-import.psql' \
+            --include='blockchain-cutover-summary.sql' --exclude='*' \
+            "${REPO_ROOT}/02_Backend/scripts/" "${DEPLOY_DIR}/db-scripts/"
+    fi
+}
+
+# MSA 첫 전환이 끝났는지(deploy.sh --cutover 뒤 --commit). 없으면 이 환경은 아직 모놀리스에서 넘어오는 중이다
+MSA_ACTIVE_MARK='.msa-active'
+msa_active() { [ -f "${DEPLOY_DIR}/${MSA_ACTIVE_MARK}" ]; }
+# 첫 전환 작업 폴더(msa-cutover.sh). 백업 경로·전환 전 태그·이관 CSV·대조 결과가 들어 있다
+cutover_dir() { echo "${DEPLOY_DIR}/cutover"; }
+
+# 이 프로젝트에서 지금 돌고 있는 컨테이너가 있는 compose 서비스인가
+service_running() {
+    [ -n "$(docker ps -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}" \
+        --filter "label=com.docker.compose.service=$1" --filter status=running)" ]
+}
+
 # 빌드용 compose. 워크스페이스(06_Infra)에서 실행한다.
 # 여기서만 build 컨텍스트(../01_Frontend 등)가 존재한다.
 compose_build() {

@@ -39,9 +39,16 @@ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$PG_CID" \
     | gzip > "${BACKUP_DIR}/db-${STAMP}.sql.gz"
 
 # MSA 스택은 체인 요청·시도 기록의 정본을 Blockchain 전용 DB 에 둔다. 공용 DB 덤프에 들어 있지 않다
+BC_CID=''
 if [ "${STACK_MODE:-monolith}" = msa ]; then
-    BC_CID="$(compose_deploy ps -q blockchain-postgres)"
-    [ -n "$BC_CID" ] || die 'STACK_MODE=msa 인데 blockchain-postgres 컨테이너가 없다'
+    BC_CID="$(compose_deploy ps -q blockchain-postgres 2>/dev/null || true)"
+    if [ -z "$BC_CID" ]; then
+        # 첫 전환 전(msa-cutover.sh freeze)에는 아직 Blockchain DB 가 없다. 체인 기록은 공용 DB 덤프에 들어 있다
+        msa_active && die 'MSA 로 전환했는데 blockchain-postgres 컨테이너가 없다'
+        log 'Blockchain 전용 DB 가 아직 없다(첫 전환 전) — 공용 DB 덤프에 체인 기록이 들어 있다'
+    fi
+fi
+if [ -n "$BC_CID" ]; then
     log "Blockchain DB 덤프 → ${BACKUP_DIR}/blockchain-db-${STAMP}.sql.gz"
     docker exec -e PGPASSWORD="$BLOCKCHAIN_DB_OWNER_PASSWORD" "$BC_CID" \
         pg_dump -U "$BLOCKCHAIN_DB_OWNER_USERNAME" -d "${BLOCKCHAIN_DB_NAME:-blockchain}" --no-owner \
