@@ -120,6 +120,8 @@ app 이 답하지만 다른 서비스 표를 읽지 않고 조각 API 로 조립
 | 경로 | 남은 일 |
 |---|---|
 | `/api/mentors/**`, `/api/mentorings/**` | 멘토링 소유(별도 서비스로 뺄지) 미정. 멘토 찾기가 artwork·evaluation 표를 읽는다 |
+| (경로 아님) app 의 사용자 조회 | 내 프로필·설정·토큰 내역·멘토링 요청이 `CurrentUserQueryService` 로 `identity.users` 를 같은 프로세스에서 읽는다(handle·닉네임·지갑·상태) → Identity 내부 API(`GET /internal/v1/users/{id}`)로 |
+| (경로 아님) app 의 작품 등록 재확인 worker | `RemoteWorkRegistrationCandidateRepository` 가 `artworks` 를 읽어 체인 등록 후보를 찾는다 → Artwork 조각이나 artwork-service 로 |
 | `/api/auth/local/**`, `/api/me/**` 별칭, `/api/system/status` | 프론트 배포에 맞춰 정리 |
 
 - CORS 는 서비스가 하지 않는다(Gateway 가 맡는다고 설계했다). 운영 nginx 에 단일 Origin CORS 를 둔다.
