@@ -40,6 +40,8 @@ import com.ssafy.aicc.artwork.outbox.ArtworkEventRelayTestAccess;
 class ArtworkEventRemoteRelayTests {
 
 	private static final AtomicInteger STATUS = new AtomicInteger(200);
+	private static final java.util.concurrent.atomic.AtomicReference<String> BODY =
+			new java.util.concurrent.atomic.AtomicReference<>("{\"data\":{}}");
 	private static final List<String> RECEIVED = new CopyOnWriteArrayList<>();
 	private static final List<String> KEYS = new CopyOnWriteArrayList<>();
 	private static final HttpServer SERVER = start();
@@ -52,7 +54,7 @@ class ArtworkEventRemoteRelayTests {
 					RECEIVED.add(new String(in.readAllBytes(), StandardCharsets.UTF_8));
 				}
 				KEYS.add(String.valueOf(exchange.getRequestHeaders().getFirst("X-Internal-Api-Key")));
-				byte[] response = "{\"data\":{}}".getBytes(StandardCharsets.UTF_8);
+				byte[] response = BODY.get().getBytes(StandardCharsets.UTF_8);
 				exchange.sendResponseHeaders(STATUS.get(), response.length);
 				exchange.getResponseBody().write(response);
 				exchange.close();
@@ -86,6 +88,7 @@ class ArtworkEventRemoteRelayTests {
 	@BeforeEach
 	void seed() {
 		STATUS.set(200);
+		BODY.set("{\"data\":{}}");
 		RECEIVED.clear();
 		KEYS.clear();
 		jdbc.sql("UPDATE artwork_outbox SET status = 'DELIVERED', delivered_at = now(), next_attempt_at = NULL"
@@ -134,11 +137,36 @@ class ArtworkEventRemoteRelayTests {
 		assertThat(jdbc.sql("SELECT next_attempt_at > now() FROM artwork_outbox WHERE aggregate_id = :id")
 				.param("id", Long.toString(artworkId)).query(Boolean.class).single()).isTrue();
 
+		// 404 는 수신 경로가 없거나 배포 중이다 — 그만두지 않는다
+		STATUS.set(404);
+		BODY.set("{\"code\":\"RESOURCE_NOT_FOUND\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
+		jdbc.sql("UPDATE artwork_outbox SET next_attempt_at = now() - interval '1 second' WHERE aggregate_id = :id")
+				.param("id", Long.toString(artworkId)).update();
+		ArtworkEventRelayTestAccess.deliverPending(context);
+		assertThat(status()).isEqualTo("PENDING");
+
 		STATUS.set(400);
+		BODY.set("{\"code\":\"VALIDATION_FAILED\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
 		jdbc.sql("UPDATE artwork_outbox SET next_attempt_at = now() - interval '1 second' WHERE aggregate_id = :id")
 				.param("id", Long.toString(artworkId)).update();
 		ArtworkEventRelayTestAccess.deliverPending(context);
 		assertThat(status()).isEqualTo("FAILED");
+	}
+
+	/** 수신 경로 404 뒤 경로가 돌아오면 전달된다 */
+	@Test
+	void deliversOnceTheMissingRouteIsBack() {
+		STATUS.set(404);
+		BODY.set("{\"code\":\"RESOURCE_NOT_FOUND\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
+		ArtworkEventRelayTestAccess.deliverPending(context);
+		assertThat(status()).isEqualTo("PENDING");
+
+		STATUS.set(200);
+		BODY.set("{\"data\":{}}");
+		jdbc.sql("UPDATE artwork_outbox SET next_attempt_at = now() - interval '1 second' WHERE aggregate_id = :id")
+				.param("id", Long.toString(artworkId)).update();
+		ArtworkEventRelayTestAccess.deliverPending(context);
+		assertThat(status()).isEqualTo("DELIVERED");
 	}
 
 	private String status() {

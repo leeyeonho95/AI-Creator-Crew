@@ -56,12 +56,14 @@ import com.ssafy.aicc.identity.token.TokenSubject;
 class ProfileEventFanOutTests {
 
 	private static final Map<String, AtomicInteger> STATUS = new ConcurrentHashMap<>();
+	private static final Map<String, java.util.concurrent.atomic.AtomicReference<String>> BODY = new ConcurrentHashMap<>();
 	private static final Map<String, List<String>> RECEIVED = new ConcurrentHashMap<>();
 	private static final HttpServer APP = start("app");
 	private static final HttpServer ARTWORK = start("artwork");
 
 	private static HttpServer start(String name) {
 		STATUS.put(name, new AtomicInteger(200));
+		BODY.put(name, new java.util.concurrent.atomic.AtomicReference<>("{\"data\":{}}"));
 		RECEIVED.put(name, new CopyOnWriteArrayList<>());
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -69,7 +71,7 @@ class ProfileEventFanOutTests {
 				try (InputStream in = exchange.getRequestBody()) {
 					RECEIVED.get(name).add(new String(in.readAllBytes(), StandardCharsets.UTF_8));
 				}
-				byte[] response = "{\"data\":{}}".getBytes(StandardCharsets.UTF_8);
+				byte[] response = BODY.get(name).get().getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().add("Content-Type", "application/json");
 				exchange.sendResponseHeaders(STATUS.get(name).get(), response.length);
 				exchange.getResponseBody().write(response);
@@ -110,6 +112,7 @@ class ProfileEventFanOutTests {
 	@BeforeEach
 	void seed() {
 		STATUS.values().forEach(status -> status.set(200));
+		BODY.values().forEach(body -> body.set("{\"data\":{}}"));
 		RECEIVED.values().forEach(List::clear);
 		jdbc.sql("UPDATE identity_outbox SET status = 'DELIVERED', delivered_at = now(), next_attempt_at = NULL"
 				+ " WHERE status = 'PENDING'").update();
@@ -156,11 +159,30 @@ class ProfileEventFanOutTests {
 		assertThat(outbox()).containsEntry("status", "DELIVERED");
 	}
 
+	/** 수신 경로가 없어(배포 중) 404 가 나면 그 수신처만 다시 보내고, 경로가 돌아오면 전달된다 */
+	@Test
+	void retriesAConsumerWhoseRouteIsMissingUntilItIsBack() throws Exception {
+		rename();
+		STATUS.get("artwork").set(404);
+		BODY.get("artwork").set("{\"code\":\"RESOURCE_NOT_FOUND\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
+		ProfileEventRelayTestAccess.deliverPending(context);
+		assertThat(deliveries()).containsEntry("app", "DELIVERED").containsEntry("artwork", "PENDING");
+
+		STATUS.get("artwork").set(200);
+		BODY.get("artwork").set("{\"data\":{}}");
+		jdbc.sql("UPDATE identity_profile_deliveries SET next_attempt_at = now() - interval '1 second'"
+				+ " WHERE consumer = 'artwork' AND status = 'PENDING'").update();
+		ProfileEventRelayTestAccess.deliverPending(context);
+		assertThat(deliveries()).containsEntry("artwork", "DELIVERED");
+		assertThat(outbox()).containsEntry("status", "DELIVERED");
+	}
+
 	/** 한 수신처가 영구 거절하면 그 줄은 FAILED, 모두 끝난 outbox 행은 FAILED 로 닫히고 원인을 남긴다 */
 	@Test
 	void closesAsFailedWhenAConsumerRejectsForGood() throws Exception {
 		rename();
 		STATUS.get("artwork").set(400);
+		BODY.get("artwork").set("{\"code\":\"VALIDATION_FAILED\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
 		ProfileEventRelayTestAccess.deliverPending(context);
 
 		assertThat(deliveries()).containsEntry("app", "DELIVERED").containsEntry("artwork", "FAILED");

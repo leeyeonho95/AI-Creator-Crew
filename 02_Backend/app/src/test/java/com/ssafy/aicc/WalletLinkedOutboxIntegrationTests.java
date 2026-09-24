@@ -58,6 +58,9 @@ import jakarta.servlet.http.Cookie;
 class WalletLinkedOutboxIntegrationTests {
 
 	private static final AtomicInteger RESPONSE_STATUS = new AtomicInteger(202);
+	/** 오류일 때 돌려줄 본문. 공통 오류 모양의 code 로 영구 거절 여부를 가린다 */
+	private static final java.util.concurrent.atomic.AtomicReference<String> RESPONSE_BODY =
+			new java.util.concurrent.atomic.AtomicReference<>("{\"data\":{}}");
 	private static final List<Map<String, String>> RECEIVED = new CopyOnWriteArrayList<>();
 	private static final HttpServer SERVER = startServer();
 
@@ -73,7 +76,7 @@ class WalletLinkedOutboxIntegrationTests {
 						"body", body,
 						"key", String.valueOf(exchange.getRequestHeaders().getFirst("X-Internal-Api-Key")),
 						"trace", String.valueOf(exchange.getRequestHeaders().getFirst("X-Trace-Id"))));
-				byte[] response = "{\"data\":{}}".getBytes(StandardCharsets.UTF_8);
+				byte[] response = RESPONSE_BODY.get().getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().add("Content-Type", "application/json");
 				exchange.sendResponseHeaders(RESPONSE_STATUS.get(), response.length);
 				exchange.getResponseBody().write(response);
@@ -118,6 +121,7 @@ class WalletLinkedOutboxIntegrationTests {
 		users.deleteAll();
 		RECEIVED.clear();
 		RESPONSE_STATUS.set(202);
+		RESPONSE_BODY.set("{\"data\":{}}");
 	}
 
 	private long linkNewUser(String nickname, String wallet) {
@@ -208,6 +212,7 @@ class WalletLinkedOutboxIntegrationTests {
 		long userId = linkNewUser("충돌", "0x0000000000000000000000000000000000000003");
 
 		RESPONSE_STATUS.set(409);
+		RESPONSE_BODY.set("{\"code\":\"IDEMPOTENCY_CONFLICT\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
 		WalletLinkedRelayTestAccess.deliverPending(context);
 		Map<String, Object> failed = row(userId);
 		assertThat(failed.get("status")).isEqualTo("FAILED");
@@ -216,6 +221,33 @@ class WalletLinkedOutboxIntegrationTests {
 		makeDue(userId);
 		WalletLinkedRelayTestAccess.deliverPending(context);
 		assertThat(RECEIVED).as("FAILED 는 다시 보내지 않는다").hasSize(1);
+	}
+
+	/**
+	 * 수신 경로가 없거나 배포 중이라 404 가 나면 그만두지 않고 다시 보낸다. 상태 코드만 같은 다른 409(프록시·다른 오류 코드)도
+	 * 영구 거절이 아니다. 경로가 돌아오면 전달된다.
+	 */
+	@Test
+	void retriesMissingRouteAndUnknownConflictUntilTheReceiverIsBack() {
+		long userId = linkNewUser("경로없음", "0x0000000000000000000000000000000000000004");
+
+		RESPONSE_STATUS.set(404);
+		RESPONSE_BODY.set("{\"code\":\"RESOURCE_NOT_FOUND\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
+		WalletLinkedRelayTestAccess.deliverPending(context);
+		assertThat(row(userId).get("status")).isEqualTo("PENDING");
+
+		RESPONSE_STATUS.set(409);
+		RESPONSE_BODY.set("{\"code\":\"CONFLICT\",\"message\":\"x\",\"traceId\":\"t\",\"fields\":[],\"details\":null}");
+		makeDue(userId);
+		WalletLinkedRelayTestAccess.deliverPending(context);
+		assertThat(row(userId).get("status")).isEqualTo("PENDING");
+
+		RESPONSE_STATUS.set(202);
+		RESPONSE_BODY.set("{\"data\":{}}");
+		makeDue(userId);
+		WalletLinkedRelayTestAccess.deliverPending(context);
+		assertThat(row(userId).get("status")).isEqualTo("DELIVERED");
+		assertThat(row(userId).get("delivery_attempts")).isEqualTo(3);
 	}
 
 	@Test

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import com.ssafy.aicc.common.error.PermanentRejections;
 import com.ssafy.aicc.identity.outbox.IdentityOutbox.PendingEnvelope;
 
 /**
@@ -25,14 +27,20 @@ import com.ssafy.aicc.identity.outbox.IdentityOutbox.PendingEnvelope;
  *
  * <p>받는 쪽({@code POST /internal/v1/identity-events})은 {@code eventId} 로 중복을 거르고 버전이 낮은 것을
  * 버린다. 그래서 timeout 뒤 같은 이벤트를 다시 보내도 안전하다. 오류 분류는 {@link WalletLinkedRelay} 와 같다 —
- * 400·404·409·422 는 다시 보내도 같은 답이라 FAILED, 나머지는 두 배씩 늘리는 간격으로 재시도한다.
+ * 받는 쪽이 업무상 영구 거절로 확인된 오류 코드를 줄 때만 FAILED, 404 를 비롯한 나머지는 두 배씩 늘리는 간격으로 재시도한다.
  *
  * <p>받는 쪽을 기다리는 동안 DB 트랜잭션을 열지 않는다.
  */
 class ProfileEventRelay {
 
 	private static final Logger log = LoggerFactory.getLogger(ProfileEventRelay.class);
-	private static final Set<Integer> PERMANENT_REJECTIONS = Set.of(400, 404, 409, 422);
+	/**
+	 * 업무상 영구 거절로 확인된 응답만 FAILED 다 — 이벤트 수신부({@code /internal/v1/identity-events})는 잘못된 이벤트에 400
+	 * {@code VALIDATION_FAILED}, 읽을 수 없는 본문에 400 {@code INVALID_REQUEST} 를 준다. 404(수신 경로가 없거나 배포 중)를 비롯해
+	 * 그 밖은 모두 다시 보낸다({@link PermanentRejections}).
+	 */
+	private static final Map<Integer, Set<String>> PERMANENT_REJECTIONS =
+			Map.of(400, Set.of("VALIDATION_FAILED", "INVALID_REQUEST"));
 	private static final List<String> EVENT_TYPES = List.of(IdentityOutbox.USER_CREATED, IdentityOutbox.PROFILE_CHANGED);
 
 	private final IdentityOutbox outbox;
@@ -83,13 +91,13 @@ class ProfileEventRelay {
 			outbox.markDeliveryDelivered(event, consumer, OffsetDateTime.now(ZoneOffset.UTC));
 		} catch (RestClientResponseException rejected) {
 			int status = rejected.getStatusCode().value();
-			if (PERMANENT_REJECTIONS.contains(status)) {
+			if (PermanentRejections.isPermanent(rejected, PERMANENT_REJECTIONS)) {
 				log.error("IDENTITY_OUTBOX_FAILED 프로필 이벤트가 거절돼 재시도를 멈춘다. eventId={}, consumer={}, status={}",
 						event.eventId(), consumer, status);
-				outbox.markDeliveryFailed(event, consumer, "HTTP " + status);
+				outbox.markDeliveryFailed(event, consumer, "HTTP " + status + " " + PermanentRejections.code(rejected));
 				return;
 			}
-			retry(consumer, event, "HTTP " + status);
+			retry(consumer, event, "HTTP " + status + " " + PermanentRejections.code(rejected));
 		} catch (RuntimeException unavailable) {
 			retry(consumer, event, unavailable.getClass().getSimpleName());
 		}
