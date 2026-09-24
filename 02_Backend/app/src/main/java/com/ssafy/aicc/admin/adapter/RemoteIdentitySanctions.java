@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClientResponseException;
 import com.ssafy.aicc.admin.service.IdentitySanctions;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.identity.error.IdentityErrorCode;
 import com.ssafy.aicc.common.trace.TraceIdContext;
 import com.ssafy.aicc.identity.domain.UserSanctionStatus;
 
@@ -77,6 +78,9 @@ class RemoteIdentitySanctions implements IdentitySanctions {
 			}
 			if (code == 400 && error.contains("\"code\":\"VALIDATION_FAILED\"")) {
 				throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
+			}
+			if (code == 403 && error.contains("\"code\":\"SELF_SANCTION_FORBIDDEN\"")) {
+				throw new BusinessException(IdentityErrorCode.SELF_SANCTION_FORBIDDEN);
 			}
 			throw unavailable();
 		} catch (RestClientException exception) {

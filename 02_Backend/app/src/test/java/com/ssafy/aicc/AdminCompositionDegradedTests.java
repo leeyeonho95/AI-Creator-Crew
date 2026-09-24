@@ -41,14 +41,15 @@ class AdminCompositionDegradedTests extends AdminCompositionTestSupport {
 		registry.add("aicc.composition.remote.artwork-base-url", () -> self);
 	}
 
-	/** 투표 통계만 비고(0·null) 나머지는 보인다 */
+	/** 투표 통계만 비고(null — 0 으로 지어내지 않는다) 나머지는 보인다 */
 	@Test
 	void showsTheUserListWithoutVoteStats() throws Exception {
 		mockMvc.perform(get("/api/admin/users").param("q", handle).with(authentication(admin())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.items[0].works").value(2))
 				.andExpect(jsonPath("$.data.items[0].status").value("REVIEW"))
-				.andExpect(jsonPath("$.data.items[0].votes").value(0))
+				.andExpect(jsonPath("$.data.items[0].votes").value(Matchers.nullValue()))
+				.andExpect(jsonPath("$.data.items[0].unavailable").value(Matchers.contains("EVALUATION")))
 				.andExpect(jsonPath("$.data.items[0].goldPassRate").value(Matchers.nullValue()))
 				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("EVALUATION")));
 	}
@@ -59,20 +60,34 @@ class AdminCompositionDegradedTests extends AdminCompositionTestSupport {
 		mockMvc.perform(get("/api/admin/dashboard").with(authentication(admin())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.today.uploads").value(Matchers.greaterThanOrEqualTo(2)))
-				.andExpect(jsonPath("$.data.today.sessions").value(0))
-				.andExpect(jsonPath("$.data.today.generates").value(0))
+				.andExpect(jsonPath("$.data.today.sessions").value(Matchers.nullValue()))
+				.andExpect(jsonPath("$.data.today.generates").value(Matchers.nullValue()))
 				.andExpect(jsonPath("$.data.abuse[?(@.handle == '" + handle + "')].status").value(Matchers.contains("REVIEW")))
 				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("EVALUATION", "STUDIO")));
 	}
 
-	/** 화풍 목록은 Artwork 로 서고 매치·평균 레이팅만 0 이다 */
+	/** 화풍 목록은 Artwork 로 서고 매치·평균 레이팅만 비었다(null) */
 	@Test
 	void showsStylesWithoutMatches() throws Exception {
 		mockMvc.perform(get("/api/admin/styles").with(authentication(admin())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.styles[?(@.styleId == '" + styleId + "')].works")
 						.value(Matchers.contains(Matchers.greaterThanOrEqualTo(2))))
-				.andExpect(jsonPath("$.data.styles[?(@.styleId == '" + styleId + "')].matches").value(Matchers.contains(0)))
+				.andExpect(jsonPath("$.data.styles[?(@.styleId == '" + styleId + "')].matches")
+						.value(Matchers.contains(Matchers.nullValue())))
+				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("EVALUATION")));
+	}
+
+	/** 변경은 성공했지만 함께 보여 주는 통계가 빠진 한 줄 응답에도 unavailable 이 실린다(0 으로 지어내지 않는다) */
+	@Test
+	void marksTheSingleRowAfterAStyleToggleWhenStatsAreMissing() throws Exception {
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+						.post("/api/admin/styles/{id}/active", styleId).with(authentication(admin()))
+						.with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"isActive\":false}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.isActive").value(false))
+				.andExpect(jsonPath("$.data.matches").value(Matchers.nullValue()))
 				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("EVALUATION")));
 	}
 }

@@ -37,8 +37,9 @@ class ComposedAdminStyleQuery implements AdminStyleQuery {
 	}
 
 	@Override
-	public Optional<Row> findOne(long styleId) {
-		return compose(sources.artworkStyles(styleId), styleId).rows().stream().findFirst();
+	public Optional<Styles> findOne(long styleId) {
+		Styles styles = compose(sources.artworkStyles(styleId), styleId);
+		return styles.rows().isEmpty() ? Optional.empty() : Optional.of(styles);
 	}
 
 	private Styles compose(List<ArtworkStyleStat> styles, Long styleId) {
@@ -54,11 +55,15 @@ class ComposedAdminStyleQuery implements AdminStyleQuery {
 			unavailable = List.of("EVALUATION");
 		}
 		Map<Long, EvaluationStyleStat> ratings = evaluation;
+		List<String> unavailableFinal = unavailable;
 		List<Row> rows = styles.stream().map(style -> {
 			EvaluationStyleStat stat = ratings.get(style.styleId());
-			return new Row(style.styleId(), style.displayName(), style.works(), stat == null ? 0 : stat.matches(),
-					stat == null ? 0 : points(stat.avgRatingMilli()), accuracy(style.aiTotal(), style.aiHit()), 0L,
-					style.active());
+			// Evaluation 조각이 빠졌으면 null — 0 으로 지어내지 않는다
+			boolean missing = !unavailableFinal.isEmpty();
+			return new Row(style.styleId(), style.displayName(), style.works(),
+					missing ? null : stat == null ? 0L : stat.matches(),
+					missing ? null : stat == null ? 0L : points(stat.avgRatingMilli()),
+					accuracy(style.aiTotal(), style.aiHit()), 0L, style.active());
 		}).toList();
 		return new Styles(rows, unavailable);
 	}

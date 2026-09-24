@@ -61,6 +61,9 @@ public class SanctionService {
 		if (!users.existsById(userId)) {
 			throw new BusinessException(IdentityErrorCode.USER_NOT_FOUND);
 		}
+		if (userId == decidedBy) {
+			throw new BusinessException(IdentityErrorCode.SELF_SANCTION_FORBIDDEN);
+		}
 		boolean heldBySanction = sanctions.findById(userId)
 				.map(UserSanction::isAccountSuspendedBySanction)
 				.orElse(false);

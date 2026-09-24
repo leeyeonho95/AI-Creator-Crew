@@ -63,8 +63,8 @@ class ComposedAdminUserQuery implements AdminUserQuery {
 	}
 
 	@Override
-	public Optional<Row> findOne(long userId) {
-		return sources.user(userId).map(user -> enrich(new AdminUserPage(List.of(user), 1)).rows().getFirst());
+	public Optional<Listing> findOne(long userId) {
+		return sources.user(userId).map(user -> enrich(new AdminUserPage(List.of(user), 1)));
 	}
 
 	/**
@@ -88,8 +88,10 @@ class ComposedAdminUserQuery implements AdminUserQuery {
 		List<Row> rows = page.items().stream().map(user -> {
 			CreatorWorks work = works.get(user.userId());
 			VoterStats vote = votes.get(user.userId());
-			return new Row(user.handle(), user.nickname(), user.joinedAt(), work == null ? 0 : work.works(),
-					vote == null ? 0 : vote.votes(),
+			// 조각이 빠졌으면 null — 0 으로 지어내지 않는다. 받았는데 기록이 없으면 0 이다
+			return new Row(user.handle(), user.nickname(), user.joinedAt(),
+					unavailable.contains("ARTWORK") ? null : work == null ? 0L : work.works(),
+					unavailable.contains("EVALUATION") ? null : vote == null ? 0L : vote.votes(),
 					vote == null ? null : passRate(vote.goldTotal(), vote.goldPassed()),
 					vote == null ? null : seconds(vote.avgResponseMs()),
 					UserSanctionStatus.valueOf(user.status()), user.note());

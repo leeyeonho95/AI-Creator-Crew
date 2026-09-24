@@ -10,6 +10,7 @@ import com.ssafy.aicc.admin.dto.AdminUserResponse;
 import com.ssafy.aicc.admin.dto.SanctionRequest;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.identity.error.IdentityErrorCode;
 
 /**
  * 관리자 유저 조회·제재(SC-31).
@@ -46,7 +47,7 @@ public class AdminUserService {
 	public AdminUserListResponse list(String keyword, String filter) {
 		AdminUserQuery.Listing listing = userQuery.find(keyword, parse(filter), PAGE_SIZE);
 		List<AdminUserResponse> items = listing.rows().stream()
-				.map(AdminUserResponse::from)
+				.map(row -> AdminUserResponse.from(row, listing.unavailable()))
 				.toList();
 		return new AdminUserListResponse(items, listing.total(), listing.unavailable());
 	}
@@ -64,13 +65,17 @@ public class AdminUserService {
 	public AdminUserResponse sanction(long adminId, String handle, SanctionRequest request) {
 		long userId = userQuery.findUserIdByHandle(handle)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		if (userId == adminId) {
+			// Identity 도 막지만 원격 호출 전에 끊는다
+			throw new BusinessException(IdentityErrorCode.SELF_SANCTION_FORBIDDEN);
+		}
 
 		// 제재 정책은 Identity 소유다(결정 #35). 판정 기록과 계정 상태 변경(정지·복구)을 Identity 가 한 번에 한다
 		sanctions.apply(userId, request.status(), request.note(), adminId);
 
 		// 목록의 한 줄은 여러 도메인을 모은 조회다(결정 #37). 상태 칸은 Identity 가 바로 답한다
 		return userQuery.findOne(userId)
-				.map(AdminUserResponse::from)
+				.map(one -> AdminUserResponse.from(one.rows().getFirst(), one.unavailable()))
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 	}
 

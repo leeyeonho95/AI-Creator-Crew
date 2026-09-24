@@ -35,7 +35,7 @@ public class AdminStyleService {
 	public AdminStylesResponse list() {
 		AdminStyleQuery.Styles styles = styleQuery.findAll();
 		List<AdminStyleStatResponse> rows = styles.rows().stream()
-				.map(AdminStyleStatResponse::from)
+				.map(row -> AdminStyleStatResponse.from(row, styles.unavailable()))
 				.toList();
 		return AdminStylesResponse.of(rows, styles.unavailable());
 	}
@@ -50,7 +50,7 @@ public class AdminStyleService {
 		sources.setStyleActive(styleId, active);
 
 		return styleQuery.findOne(styleId)
-				.map(AdminStyleStatResponse::from)
+				.map(one -> AdminStyleStatResponse.from(one.rows().getFirst(), one.unavailable()))
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 	}
 }

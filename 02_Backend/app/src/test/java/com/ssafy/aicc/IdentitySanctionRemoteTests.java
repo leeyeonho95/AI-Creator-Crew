@@ -96,6 +96,24 @@ class IdentitySanctionRemoteTests {
 		assertThat(eligibility("sanction-key")).contains("\"rewardBlocked\":false");
 	}
 
+	/** 관리자는 자기 자신에게 어떤 단계도(NORMAL 포함) 정할 수 없다 — 명확한 오류 코드로 거절하고 기록은 남지 않는다 */
+	@Test
+	void refusesSelfSanction() throws Exception {
+		for (String status : List.of("NORMAL", "REWARD_BLOCKED", "SUSPENDED")) {
+			mockMvc.perform(post("/api/admin/users/{handle}/sanction", "u" + adminId)
+							.with(authentication(new UsernamePasswordAuthenticationToken(
+									new AdminArtworkReviewApiTests.TestPrincipal(adminId), null,
+									List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))))
+							.with(csrf())
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"status\":\"" + status + "\",\"note\":\"자기\"}"))
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.code").value("SELF_SANCTION_FORBIDDEN"));
+		}
+		assertThat(jdbc.sql("SELECT count(*) FROM identity.user_sanctions WHERE user_id = :id")
+				.param("id", adminId).query(Long.class).single()).isZero();
+	}
+
 	/** 내부 API 는 키 없이 부를 수 없다(경로 변형 포함) */
 	@Test
 	void refusesInternalCallsWithoutTheKey() throws Exception {

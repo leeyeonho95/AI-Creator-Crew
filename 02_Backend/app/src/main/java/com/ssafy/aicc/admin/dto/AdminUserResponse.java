@@ -1,5 +1,7 @@
 package com.ssafy.aicc.admin.dto;
 
+import java.util.List;
+
 import java.time.OffsetDateTime;
 
 import com.ssafy.aicc.identity.domain.UserSanctionStatus;
@@ -17,15 +19,17 @@ public record AdminUserResponse(
 		String handle,
 		String nickname,
 		OffsetDateTime joinedAt,
-		long works,
-		long votes,
+		Long works,
+		Long votes,
 		Double goldPassRate,
 		Double secPerPair,
 		UserSanctionStatus status,
-		String note
+		String note,
+		/** 응답하지 않아 비운 조각(결정 #37) — ARTWORK 면 works 가, EVALUATION 이면 votes·통과율·쌍당 초가 null 이다 */
+		List<String> unavailable
 ) {
 
-	public static AdminUserResponse from(AdminUserQuery.Row row) {
+	public static AdminUserResponse from(AdminUserQuery.Row row, List<String> unavailable) {
 		return new AdminUserResponse(
 				row.handle(),
 				row.nickname(),
@@ -35,6 +39,7 @@ public record AdminUserResponse(
 				row.goldPassRate(),
 				row.secPerPair(),
 				row.status(),
-				row.note());
+				row.note(),
+				unavailable);
 	}
 }

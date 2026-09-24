@@ -24,10 +24,12 @@ public record AdminDashboardResponse(
 	 * @param reports 신고 수. <b>신고 표가 없어 늘 0 이다</b> - 작품 상세에 신고 버튼부터 없다
 	 * @param appeals 이의신청 수. <b>표가 없어 늘 0 이다</b>
 	 */
-	public record Queue(long review, long reports, long appeals) {
+	/** review·appeals 는 Artwork 조각이 응답하지 않았으면 null 이다(0 으로 지어내지 않는다) */
+	public record Queue(Long review, long reports, Long appeals) {
 	}
 
-	public record Today(long signups, long uploads, long sessions, long generates) {
+	/** 주인 조각(업로드 Artwork, 세션 Evaluation, 생성 Studio)이 응답하지 않은 칸은 null 이다 */
+	public record Today(long signups, Long uploads, Long sessions, Long generates) {
 	}
 
 	/** @param reason 판정 근거를 <b>문장으로</b> 준다. 라벨만으로는 판단을 못 한다 */

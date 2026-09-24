@@ -68,16 +68,16 @@ public class AdminDashboardService {
 		Instant midnight = now.toLocalDate().atStartOfDay(ZONE).toInstant();
 		TreeSet<String> unavailable = new TreeSet<>();
 
-		ArtworkOverview artwork = part("ARTWORK", unavailable, () -> sources.artworkOverview(midnight),
-				new ArtworkOverview(0, 0, 0));
-		long sessions = part("EVALUATION", unavailable, () -> sources.sessionsSince(midnight), 0L);
-		long generates = part("STUDIO", unavailable, () -> sources.generatesSince(midnight), 0L);
+		// 응답하지 않은 조각의 칸은 null 이다 — 0 으로 지어내지 않는다(결정 #37 보강)
+		ArtworkOverview artwork = part("ARTWORK", unavailable, () -> sources.artworkOverview(midnight), null);
+		Long sessions = part("EVALUATION", unavailable, () -> sources.sessionsSince(midnight), null);
+		Long generates = part("STUDIO", unavailable, () -> sources.generatesSince(midnight), null);
 
 		AdminStyleQuery.Styles styleStats = part("ARTWORK", unavailable, styleQuery::findAll,
 				new AdminStyleQuery.Styles(List.of(), List.of()));
 		unavailable.addAll(styleStats.unavailable());
 		List<AdminStyleStatResponse> styles = styleStats.rows().stream()
-				.map(AdminStyleStatResponse::from)
+				.map(row -> AdminStyleStatResponse.from(row, styleStats.unavailable()))
 				.toList();
 
 		AdminUserQuery.Listing sanctioned = part("IDENTITY", unavailable, () -> userQuery.findSanctioned(ABUSE_LIMIT),
@@ -89,9 +89,10 @@ public class AdminDashboardService {
 
 		return new AdminDashboardResponse(
 				// 신고는 표가 없어 0 이다. 0 건인 것과 기능이 없는 것을 화면은 구별하지 못한다.
-				new AdminDashboardResponse.Queue(artwork.reviewPending(), 0L, artwork.reviewAppeal()),
-				new AdminDashboardResponse.Today(
-						dashboardQuery.signups(midnight), artwork.uploads(), sessions, generates),
+				new AdminDashboardResponse.Queue(artwork == null ? null : artwork.reviewPending(), 0L,
+						artwork == null ? null : artwork.reviewAppeal()),
+				new AdminDashboardResponse.Today(dashboardQuery.signups(midnight),
+						artwork == null ? null : artwork.uploads(), sessions, generates),
 				styles,
 				abuse,
 				season(now),
@@ -117,8 +118,9 @@ public class AdminDashboardService {
 	 */
 	private static AdminDashboardResponse.Suspect suspect(AdminUserQuery.Row row) {
 		StringBuilder reason = new StringBuilder();
-		reason.append("작품 ").append(row.works()).append("개");
-		reason.append(", 투표 ").append(String.format("%,d", row.votes())).append("회");
+		// 조각이 빠진 숫자는 문장에서 뺀다 — 0 으로 적으면 사실이 아니다
+		reason.append(row.works() == null ? "작품 수 확인 불가" : "작품 " + row.works() + "개");
+		reason.append(row.votes() == null ? ", 투표 수 확인 불가" : ", 투표 " + String.format("%,d", row.votes()) + "회");
 		if (row.goldPassRate() != null) {
 			reason.append(", 골드 통과율 ").append(Math.round(row.goldPassRate() * 100)).append("%");
 		}

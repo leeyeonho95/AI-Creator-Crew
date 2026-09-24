@@ -119,7 +119,7 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/users/me/profile` | USER | 내 프로필. 성적·활동·최근 작품·토큰 잔액 |
 | 구현 | GET | `/api/users/me/settings` | USER | 내 정보(공개 범위·알림·멘토·프롬프트 기본값) |
 | 구현 | PATCH | `/api/users/me/settings` | USER + CSRF | 보낸 칸만 수정 |
-| 구현 | GET | `/api/users/me/wallet` | USER | 토큰 내역. `reason`·`page`·`size` |
+| 구현 | GET | `/api/users/me/wallet` | USER | 토큰 내역. `reason`·`page`·`size`(최대 50). **최근 1000건까지만** 쪽으로 볼 수 있고 `page×size>1000` 이면 400 `INVALID_REQUEST`(§2.11) |
 | 구현 | GET | `/api/me/profile` · `/me/settings` · `/me/wallet` | USER | 전환기 별칭 |
 | 구현 | PATCH | `/api/users/me` | USER + CSRF | 닉네임 수정 |
 | 구현 | PATCH | `/api/users/me/wallet` | USER + CSRF | 최초 지갑 주소 연결 |
@@ -144,6 +144,13 @@ Cursor 목록은 다음 구조를 사용한다. `total`은 화면에 전체 개�
 | 구현 | GET | `/api/works/{workId}/analysis` | 소유자 | 최신 분석 Job 상태, 적용 태그, 재시도 가능 여부 |
 | 구현 | GET | `/api/admin/works` | ADMIN | 검수 대기열. `tab=pending\|appeal\|done` |
 | 구현 | POST | `/api/admin/works/{workId}/decide` | ADMIN + CSRF | 승인·반려. 승인은 AI 태그를 함께 적용한다 |
+| 구현 | GET | `/api/admin/users` | ADMIN | 회원 목록. `q`·`filter`. 조립 응답(§2.11) |
+| 구현 | POST | `/api/admin/users/{handle}/sanction` | ADMIN + CSRF | 제재 단계 적용. 자기 자신에게는 어떤 단계도 403 `SELF_SANCTION_FORBIDDEN` |
+| 구현 | GET | `/api/admin/dashboard` | ADMIN | 운영 대시보드. 조립 응답(§2.11) |
+| 구현 | GET | `/api/admin/styles` | ADMIN | 화풍 지표. 조립 응답(§2.11) |
+| 구현 | POST | `/api/admin/styles/{styleId}/active` | ADMIN + CSRF | 화풍 켜고 끄기. 바꾼 한 줄을 조립 응답으로 준다 |
+| 구현 | GET | `/api/admin/rewards?kind=session\|game&status=` | ADMIN | 보상 청구 상태별 목록(기본 FAILED) |
+| 구현 | POST | `/api/admin/rewards/{kind}/{claimId}/retry` | ADMIN + CSRF | 실패 청구를 같은 청구 번호로 다시 보낸다(체인에 이미 있으면 전달로 닫음) |
 | 구현 | POST | `/api/works/{workId}/analysis/retry` | 소유자 + CSRF | 최신 Job이 `FAILED`일 때 새 revision을 생성하고 `202` 반환 |
 | 구현 | GET | `/api/works/{workId}/rating` | 공개 | 작품 Rating·경기 수·승률·티어. 10회 미만은 측정 중 |
 | 구현 | GET | `/api/rankings/works` | 공개 | 스타일별 작품 랭킹. 경기 20회 이상, cursor 페이지 |
@@ -509,6 +516,21 @@ Callback 입력은 제공자가 보내는 `code`, `state`, 또는 실패 시 `er
 `start`의 `mode`는 `RECOMMENDED`, `RECENT`, `TOP`이고 `targetPairs`는 1~20 또는 `null`이다. 횟수를 지정하면 쌍당 서로 다른 작품 2개가 필요하고, `null`인 계속 모드는 설정된 최소 후보 수(기본 8개)를 적용한다. `sessionId`는 UUID v4다. `next`의 블라인드 작품은 `workId`, `mediumUrl`, `width`, `height`만 포함한다. `pick` 응답은 `{donePairs}`뿐이다.
 
 `finish`는 `pairsDone`, `tokensEarned`, `tokenBalance`, `withheldReason`, `picked`를 반환한다. 블록체인 비활성 환경은 `REWARD_NOT_CONNECTED`, 지갑 미연결은 `WALLET_NOT_LINKED`, 제출·확정 대기는 `REWARD_PENDING`, 결과 불명은 `REWARD_STATUS_UNKNOWN`을 반환한다. 확정된 보상은 `tokensEarned=completedPairs*2`와 `withheldReason=null`로 표현한다. 같은 세션의 반복 `finish`는 동일 `rewardClaimId`의 저장 상태를 반환하며 listener에 중복 제출하지 않는다. 상세 요청·응답과 상태 전이는 [Evaluation API 명세](features/evaluation/api.md)를 따른다.
+
+### 2.11 서버 측 조립 응답 (결정 #37)
+
+토큰 내역, 관리자 회원·대시보드·화풍, 화풍 켜고 끄기·제재 적용의 한 줄 응답은 여러 서비스가 준 조각을 app 이 모은 것이다.
+계약 전체는 [조립 API](features/msa-composition-api.md)를 따른다.
+
+- 응답에 `unavailable: string[]` 가 있다. 응답하지 않아 비운 조각의 이름이다 — 토큰 내역은 사유(`STUDIO_GENERATE` 등,
+  해시 조회 실패는 `CHAIN_HASH`), 관리자 화면은 서비스(`IDENTITY`·`ARTWORK`·`EVALUATION`·`STUDIO`). 비어 있으면 전부 모았다.
+- **비운 칸은 0 이 아니라 `null` 이다.** 관리자 회원의 `works`·`votes`·`goldPassRate`·`secPerPair`, 화풍의 `matches`·
+  `avgRating`, 대시보드 `today.uploads`·`today.sessions`·`today.generates`·`queue.review`·`queue.appeals`. 조각을 받았는데 기록이
+  없으면 0 이다. 기존 필드는 그대로 있고 값만 null 이 될 수 있다.
+- 토큰 내역: 필터가 걸린 사유의 주인이 응답하지 않으면 503. `page×size` 가 1000 을 넘으면 400 `INVALID_REQUEST` — 최근
+  1000건까지만 쪽으로 본다(커서 조회는 아직 없다).
+- 바탕 조각이 없으면 503 이다 — 회원 목록은 Identity, 화풍은 Artwork. 대시보드는 503 을 내지 않는다.
+- 내 프로필·공개 프로필·작품 리포트는 조각 하나라도 응답하지 않으면 503 이다(숫자가 한 문장에 얽힌다). 비공개·없는 사람은 404.
 
 ### 2.10 로컬 Mock Frontend
 

@@ -90,7 +90,8 @@ abstract class AdminCompositionTestSupport {
 				.andExpect(jsonPath("$.data.items[0].votes").value(2))
 				.andExpect(jsonPath("$.data.items[0].goldPassRate").value(0.5))
 				.andExpect(jsonPath("$.data.items[0].secPerPair").value(2.0))
-				.andExpect(jsonPath("$.data.unavailable").isEmpty());
+				.andExpect(jsonPath("$.data.unavailable").isEmpty())
+				.andExpect(jsonPath("$.data.items[0].unavailable").isEmpty());
 		mockMvc.perform(get("/api/admin/users").param("q", handle).param("filter", "suspended")
 						.with(authentication(admin())))
 				.andExpect(jsonPath("$.data.total").value(0));

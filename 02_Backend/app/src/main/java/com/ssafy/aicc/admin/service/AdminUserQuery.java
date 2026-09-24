@@ -37,8 +37,8 @@ public interface AdminUserQuery {
 	 */
 	Listing findSanctioned(int limit);
 
-	/** 한 명. 방금 제재한 유저를 돌려줄 때 쓴다. */
-	Optional<Row> findOne(long userId);
+	/** 한 명. 방금 제재한 유저를 돌려줄 때 쓴다. 통계 조각이 빠졌으면 {@link Listing#unavailable()} 에 적는다 */
+	Optional<Listing> findOne(long userId);
 
 	/**
 	 * handle 로 사용자 id 를 찾는다. 제재 경로가 handle 로 들어오기 때문이다.
@@ -59,13 +59,15 @@ public interface AdminUserQuery {
 	 *                     0 으로 내리면 화면이 「전부 틀렸다」로 읽는다
 	 * @param secPerPair   쌍당 평균 초. 응답 시간이 없으면 null 이다
 	 * @param note         판정 근거. 제재 이력이 없으면 null 이다
+	 * @param works        작품 수. Artwork 조각이 응답하지 않았으면 null 이다(0 으로 지어내지 않는다)
+	 * @param votes        투표 수. Evaluation 조각이 응답하지 않았으면 null 이다
 	 */
 	record Row(
 			String handle,
 			String nickname,
 			OffsetDateTime joinedAt,
-			long works,
-			long votes,
+			Long works,
+			Long votes,
 			Double goldPassRate,
 			Double secPerPair,
 			UserSanctionStatus status,

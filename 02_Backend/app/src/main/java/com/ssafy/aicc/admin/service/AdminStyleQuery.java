@@ -17,7 +17,8 @@ public interface AdminStyleQuery {
 	}
 
 	/** 한 줄. 방금 켜고 끈 화풍을 돌려줄 때 쓴다. */
-	Optional<Row> findOne(long styleId);
+	/** 한 줄. Evaluation 조각이 빠졌으면 {@link Styles#unavailable()} 에 적는다 */
+	Optional<Styles> findOne(long styleId);
 
 	/**
 	 * @param avgRating 점수 단위. 1/1000 단위 저장값을 절단한 값이다
@@ -29,8 +30,8 @@ public interface AdminStyleQuery {
 			long styleId,
 			String displayName,
 			long works,
-			long matches,
-			long avgRating,
+			Long matches,
+			Long avgRating,
 			Double accuracy,
 			long appeals,
 			boolean active

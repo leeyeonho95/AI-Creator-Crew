@@ -127,6 +127,16 @@ class SanctionAccountStatusTests {
 		assertThat(accountStatus()).isEqualTo("SUSPENDED");
 	}
 
+	/** Identity 정책 자체도 자기 제재를 막는다(원격으로 직접 불러도) */
+	@Test
+	void refusesSelfSanctionInThePolicy() {
+		org.assertj.core.api.Assertions.assertThatThrownBy(
+						() -> sanctions.apply(adminId, UserSanctionStatus.NORMAL, "자기", adminId))
+				.isInstanceOf(com.ssafy.aicc.common.error.BusinessException.class)
+				.extracting(e -> ((com.ssafy.aicc.common.error.BusinessException) e).errorCode().code())
+				.isEqualTo("SELF_SANCTION_FORBIDDEN");
+	}
+
 	private void statusCommand(String status) throws Exception {
 		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 						.post("/internal/v1/users/{id}/status", userId)
