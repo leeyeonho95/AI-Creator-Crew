@@ -46,6 +46,10 @@ spring:
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
 aicc:
+  # 서버 측 조립의 Artwork 조각 API(결정 #37) — 토큰 내역의 열람권, 관리자 조회의 작품 수·검수 대기·화풍 지표
+  composition:
+    internal:
+      enabled: ${COMPOSITION_INTERNAL_ENABLED:true}
   storage:
     # internal 은 이 서비스가, public 은 브라우저가 쓴다. 기본값을 두지 않는다 — localhost 로 떨어지면 기동은 되는데
     # 업로드·조회가 전부 실패한다(app prod 설정과 같은 이유).

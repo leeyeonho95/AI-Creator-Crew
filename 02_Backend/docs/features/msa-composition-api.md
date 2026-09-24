@@ -1,0 +1,129 @@
+# 서버 측 조립 API — 토큰 내역과 관리자 조회 (결정 #37)
+
+> 사용자 확정(2026-09-24): "새 Admin 서비스는 만들지 않는다. 여러 도메인의 관리자 조회와 토큰 내역은 서버 측 조립 API 로 제공한다."
+> 이 문서는 구현 전에 정한 계약이다. 화면이 받는 응답(`/api/users/me/wallet`, `/api/admin/users`, `/api/admin/dashboard`,
+> `/api/admin/styles`)의 모양은 그대로 두고, 필드 하나(`unavailable`)만 더한다.
+
+## 1. 누가 조립하나
+
+조립은 **app** 이 한다. app 은 사용자 읽기 모델(`user_profiles`)·멘토링·작품 리포트를 가진 채 남아 있고, 화면 하나에 여러 도메인이
+섞이는 조회를 모은다(설계 §3.2 와 같은 판단). app 은 다른 서비스의 표를 SQL 로 읽지 않는다 — **각 조각의 주인 서비스가 내부 API 로
+자기 몫을 준다.**
+
+| 스위치 | 기본 | 뜻 |
+| --- | --- | --- |
+| `aicc.composition.remote.enabled` (`COMPOSITION_REMOTE_ENABLED`) | 끔 | 켜면(MSA 스택의 app) 조각을 주인 서비스 내부 API 로 받는다. 끄면(app 단독) 같은 모듈의 조회를 같은 프로세스에서 부른다 |
+| `aicc.composition.internal.enabled` (`COMPOSITION_INTERNAL_ENABLED`) | 끔 | 켜면(각 서비스) 아래 조각 API 를 연다. 키는 `X-Internal-Api-Key`(`AICC_SERVICE_INTERNAL_KEY`) |
+
+같은 프로세스 구현과 원격 구현은 **같은 조회 클래스**(각 모듈의 `…Query`)를 쓴다. 내부 API 컨트롤러도 그 클래스를 부른다 — 숫자를
+세는 SQL 은 한 곳에만 있다.
+
+## 2. 토큰 내역 (`GET /api/users/me/wallet`)
+
+### 2.1 조각과 주인
+
+| 사유(`reason`) | 주인 | 조각 |
+| --- | --- | --- |
+| `SIGNUP` | Blockchain | `GET /internal/v1/requests/reward:accrued:<지갑>`(있던 것). 확정된 것만 |
+| `VOTE_SESSION`·`GAME` | Evaluation | `GET /internal/v1/users/{id}/evaluation-wallet-entries` |
+| `STUDIO_GENERATE` | Studio | `GET /internal/v1/users/{id}/studio-wallet-entries` |
+| `PROMPT_BUY`·`PROMPT_SELL` | Artwork | `GET /internal/v1/users/{id}/artwork-wallet-entries` (새로) |
+| `MENTORING_PAY`·`MENTORING_EARN` | app(멘토링) | 같은 프로세스 조회 |
+
+투표·게임 거래 해시는 지금처럼 Blockchain Service 확인 해시 배치 조회(`reward:session|game:<claimId>`)로 채운다.
+
+### 2.2 조각 계약 (세 서비스 공통)
+
+```
+GET /internal/v1/users/{userId}/<service>-wallet-entries?reason=<선택>&limit=<1~1000>
+X-Internal-Api-Key: …
+
+200 { "data": {
+  "entries": [ { "id": "vote-12", "reason": "VOTE_SESSION", "amount": 8, "at": "…Z", "txHash": null, "requestId": "reward:session:7" } ],
+  "earned": 120,   // 필터와 무관한 이 조각의 받은 합(양수 금액 합)
+  "spent": 0,      // 필터와 무관한 이 조각의 쓴 합(음수 금액 합의 절댓값)
+  "total": 15,     // 필터에 맞는 행 수
+  "limit": 20
+} }
+```
+
+- `entries` 는 필터에 맞는 행 가운데 **정렬 순서로 앞에서 `limit` 개**다. 정렬은 `at DESC, id DESC` 이고 id 는 바이트 순서
+  (`COLLATE "C"`)로 비교한다 — app 이 Java 문자열 비교로 다시 정렬해도 같은 순서가 나와야 페이지 경계에서 줄이 겹치거나 빠지지 않는다.
+- 자기 사유가 아닌 `reason` 은 400 `VALIDATION_FAILED`. app 은 필터가 걸리면 그 사유의 주인에게만 묻는다.
+- 옛 `page`·`size` 인자는 없앤다(이 API 를 부르는 곳이 아직 없었다).
+
+### 2.3 병합과 페이지
+
+`page`·`size`(최대 50)를 받으면 app 은 `window = page × size` 로 각 조각에서 앞 `window` 개를 받아 합치고, 같은 정렬로 다시
+세운 뒤 `[(page-1)×size, page×size)` 를 자른다. 전체 앞 `window` 개는 반드시 각 조각의 앞 `window` 개 안에 있으므로 빠짐없이
+정확하다. `window` 는 1000 까지다 — 넘는 쪽은 400 `INVALID_REQUEST`(한 쪽 10줄이면 100쪽, 50줄이면 20쪽까지).
+
+합계: `earned`·`spent` 는 조각 합의 합, `total` 은 조각 `total` 의 합이다. 누계(`balanceAfter`)는 지금처럼 필터 없는 첫 쪽에서만
+계산하고, 아래 부분 응답일 때는 계산하지 않는다(0).
+
+### 2.4 한 조각이 죽었을 때
+
+- 필터가 걸린 사유의 주인이 응답하지 않으면 **503**(보여 줄 것이 없다).
+- 필터가 없을 때 조각 하나가 응답하지 않으면 **200 으로 나머지를 보여 주고** `unavailable` 에 빠진 사유를 적는다
+  (`["STUDIO_GENERATE"]`). 합계·행 수도 받은 조각만의 값이다 — 화면이 "일부 내역을 불러오지 못했다"를 띄울 수 있다.
+- 조각 오류(연결 실패·시간 초과·5xx·키 어긋남·경로 없음)는 모두 "응답하지 않음"이다. 조각 호출은 짧은 시간 제한(연결 1초·읽기 3초)을 쓴다.
+- 해시 배치 조회가 실패하면 해시만 비우고(`txHash: null`) `unavailable` 에 `CHAIN_HASH` 를 적는다.
+
+## 3. 관리자 조회
+
+### 3.1 회원 목록 (`GET /api/admin/users`, 대시보드의 제재 목록, 제재 응답)
+
+바탕 목록은 **Identity** 가 준다(계정·제재 단계가 Identity 소유 — 결정 #35). 통계는 페이지에 오른 사람만 모아 한 번에 묻는다.
+
+```
+GET /internal/v1/admin/users?keyword=&status=ALL|REVIEW|REWARD_BLOCKED|SUSPENDED&limit=1~100      (Identity)
+GET /internal/v1/admin/users?sanctioned=true&limit=                                               (Identity, 최근 판정 순)
+GET /internal/v1/admin/users/{userId}                                                               (Identity, 없으면 404 USER_NOT_FOUND)
+  → { items: [ { userId, handle, nickname, joinedAt, status, note } ], total }
+     status 는 화면 상태다: 계정 정지면 SUSPENDED, 아니면 제재 단계, 기록이 없으면 NORMAL
+
+POST /internal/v1/admin/creator-stats   { userIds: [≤100] } → { items: [ { userId, works } ] }                    (Artwork)
+POST /internal/v1/admin/voter-stats     { userIds: [≤100] } → { items: [ { userId, votes, goldTotal, goldPassed, avgResponseMs } ] } (Evaluation)
+```
+
+handle → userId 찾기는 app 의 사용자 읽기 모델(`user_profiles`)로 한다(app 소유).
+
+- Identity 가 응답하지 않으면 **503**(바탕 목록이 없다).
+- Artwork·Evaluation 이 응답하지 않으면 **200**, 그 칸은 0(작품·투표 수) 또는 null(통과율·쌍당 초)이고 목록 응답의
+  `unavailable` 에 `ARTWORK`·`EVALUATION` 을 적는다. 한 명만 돌려주는 제재 응답에는 `unavailable` 칸이 없다.
+- 골드 통과율의 근사(현재 레이팅으로 비교)는 옛 SQL 과 같다 — `votes`·`artwork_ratings` 모두 Evaluation 소유라 Evaluation 이 센다.
+
+### 3.2 대시보드 (`GET /api/admin/dashboard`)
+
+| 칸 | 주인 | 조각 |
+| --- | --- | --- |
+| 검수 대기·이의(`queue`), 오늘 업로드 | Artwork | `GET /internal/v1/admin/overview?since=<Instant>` → `{ uploads, reviewPending, reviewAppeal }` |
+| 오늘 투표 세션 | Evaluation | `GET /internal/v1/admin/overview?since=` → `{ sessions }` |
+| 오늘 생성 | Studio | `GET /internal/v1/admin/overview?since=` → `{ generates }` |
+| 오늘 가입 | app | `user_profiles` (app 소유 읽기 모델) |
+| 화풍 지표 | Artwork+Evaluation | 3.3 |
+| 제재 목록 | Identity+… | 3.1 |
+
+대시보드는 **503 을 내지 않는다.** 조각마다 따로 받고, 응답하지 않은 조각의 칸은 0(목록은 빈 배열)으로 두고 `unavailable` 에
+서비스 이름을 적는다.
+
+### 3.3 화풍 지표 (`GET /api/admin/styles`, 켜고 끈 뒤의 한 줄)
+
+```
+GET /internal/v1/admin/style-stats[?styleId=]   (Artwork)
+  → { items: [ { styleId, displayName, active, works, aiTotal, aiHit } ] }   (sortOrder 순)
+GET /internal/v1/admin/style-stats[?styleId=]   (Evaluation)
+  → { items: [ { styleId, matches, avgRatingMilli } ] }
+```
+
+- 화풍 목록·작품 수·AI 정확도는 Artwork, 매치 수(`votes.style_tag_id`)와 평균 레이팅은 Evaluation 이 센다. 평균 레이팅은 Evaluation 의
+  후보 작품 읽기 모델(`candidate_artworks.primary_style_id`)로 묶는다 — 옛 SQL 의 "확정 화풍"과 같은 값이다(Artwork 가 확정 화풍을
+  투영한다). 업로드가 안 끝난 작품은 후보 모델에 없다.
+- Artwork 가 응답하지 않으면 **503**(바탕 목록이 없다). Evaluation 이 응답하지 않으면 매치·평균 레이팅을 0 으로 두고 `unavailable: ["EVALUATION"]`.
+
+## 4. 공통
+
+- 조각 호출은 DB 트랜잭션 밖에서 한다. 조립 서비스의 `@Transactional` 을 뗀다.
+- 4xx 를 그대로 넘기는 경우는 없다(없는 사용자 404 `USER_NOT_FOUND` 만 예외 — 제재 응답의 한 명 조회). 나머지는 "응답하지 않음".
+- 조각 API 는 읽기 전용이다. 다시 불러도 결과가 같다.
+- 남은 일: 조각 호출을 병렬로 보내기(지금은 차례로 부른다 — 조각 수가 적고 시간 제한이 짧다), 깊은 페이지(1000 줄 넘게)를 커서로 보기.

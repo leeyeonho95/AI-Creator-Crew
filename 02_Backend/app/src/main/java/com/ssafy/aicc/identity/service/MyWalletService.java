@@ -40,19 +40,19 @@ public class MyWalletService {
 		int pageNumber = page == null || page < 1 ? 1 : page;
 		int pageSize = size == null || size < 1 ? DEFAULT_SIZE : Math.min(size, MAX_SIZE);
 
-		MyWalletQuery.Totals totals = walletQuery.totals(userId, user.walletAddress(), reason);
-		List<MyWalletQuery.Entry> entries =
-				walletQuery.page(userId, user.walletAddress(), reason, pageNumber, pageSize);
+		MyWalletQuery.Result result = walletQuery.load(userId, user.walletAddress(), reason, pageNumber, pageSize);
+		MyWalletQuery.Totals totals = result.totals();
 
 		return new MyWalletView(
 				balanceReader.balanceOf(user),
 				totals.earned(),
 				totals.spent(),
 				user.walletAddress(),
-				withRunningBalance(entries, totals, pageNumber, pageSize, reason),
+				withRunningBalance(result.entries(), totals, pageNumber, reason, result.unavailable().isEmpty()),
 				totals.total(),
 				pageNumber,
-				pageSize);
+				pageSize,
+				result.unavailable());
 	}
 
 	/**
@@ -63,12 +63,12 @@ public class MyWalletService {
 	 *
 	 * <p><b>필터가 걸리면 누계를 내지 않는다(0).</b> 일부만 골라 놓고 누계를 그리면
 	 * 「생성만 봤더니 잔액이 음수」가 된다. 뒷쪽도 마찬가지 이유로 앞쪽 합을 알 수 없으니
-	 * 첫 쪽에서만 계산한다.
+	 * 첫 쪽에서만 계산한다. 조각 하나가 응답하지 않았을 때도(부분 응답, 결정 #37) 합이 모자라니 내지 않는다.
 	 */
 	private static List<MyWalletView.Row> withRunningBalance(
 			List<MyWalletQuery.Entry> entries, MyWalletQuery.Totals totals,
-			int page, int size, String reason) {
-		boolean computable = reason == null && page == 1;
+			int page, String reason, boolean complete) {
+		boolean computable = reason == null && page == 1 && complete;
 		long running = totals.earned() - totals.spent();
 		List<MyWalletView.Row> rows = new ArrayList<>(entries.size());
 		for (MyWalletQuery.Entry entry : entries) {

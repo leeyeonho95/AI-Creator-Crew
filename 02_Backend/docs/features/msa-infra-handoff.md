@@ -85,6 +85,9 @@ BLOCKCHAIN_REMOTE_ENABLED=true            # 체인은 blockchain-service 로
 IDENTITY_SANCTIONS_REMOTE_ENABLED=true    # 관리자 제재를 identity-service 로 보낸다(결정 #35)
 IDENTITY_PREFERENCES_REMOTE_ENABLED=true  # 내 정보 화면의 설정·사진·닉네임을 identity-service 로 쓴다(결정 #32)
 IDENTITY_SERVICE_BASE_URL=http://identity-service:8081
+COMPOSITION_REMOTE_ENABLED=true           # 토큰 내역·관리자 조회 조각을 각 서비스 내부 API 로 받는다(결정 #37)
+ARTWORK_SERVICE_BASE_URL=http://artwork-service:8082 EVALUATION_SERVICE_BASE_URL=http://evaluation-service:8083
+STUDIO_SERVICE_BASE_URL=http://studio-service:8085
 WORK_CONFIRMATION_RECEIVER_ENABLED=false  # 작품 등록 확정은 artwork-service 가 받는다(결정 #36)
 ```
 

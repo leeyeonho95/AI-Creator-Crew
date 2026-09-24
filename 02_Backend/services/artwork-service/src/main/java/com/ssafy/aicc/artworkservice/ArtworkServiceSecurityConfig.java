@@ -85,7 +85,7 @@ class ArtworkServiceSecurityConfig {
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 						// 내부 API. Gateway 가 /internal/** 을 막고, 키는 컨트롤러 메서드 안에서 본다
 						.requestMatchers(HttpMethod.GET, "/internal/v1/artworks/*/summary",
-								"/internal/v1/artworks/styles").permitAll()
+								"/internal/v1/artworks/styles", "/internal/v1/users/*/artwork-wallet-entries").permitAll()
 						.requestMatchers(HttpMethod.POST, "/internal/v1/artworks/summaries:batch-get",
 								"/internal/v1/artworks/generated", "/internal/v1/identity-events",
 								"/internal/v1/artworks/registrations/confirmed").permitAll()
