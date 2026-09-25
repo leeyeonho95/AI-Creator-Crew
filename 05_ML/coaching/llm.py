@@ -520,6 +520,53 @@ def snap_to_dict(axis: str, value_ko: str, category: Optional[str]) -> Optional[
     return near[0] if len(near) == 1 else None
 
 
+def _ko_owner() -> Dict[str, str]:
+    """사전 낱말 -> 그 낱말이 속한 기준. 겹치는 낱말은 **하나도 없다**
+    (100개 전수 확인, 2026-09-26). 그래서 옮길 곳이 모호하지 않다."""
+    if not getattr(_ko_owner, "_cache", None):
+        m = {}
+        for ax, entries in T.DICT.items():
+            for e in entries:
+                m.setdefault(e["ko"], ax)
+        _ko_owner._cache = m
+    return _ko_owner._cache
+
+
+def rehome_axes(src: dict, category: Optional[str] = None,
+                notes: Optional[List[str]] = None) -> dict:
+    """**사전에 있는 낱말이 엉뚱한 기준에 실렸으면 제자리로 옮긴다.**
+
+    「혼자 있는 고양이」의 「혼자」가 `environment` 로 왔다 (2026-09-26 실측).
+    그대로 두면 장소 문장이 `In alone` 이 되고, 정작 주변 사람 기준은 비어서
+    **이미 말한 것을 다시 묻는다.** 이 파일이 없애려던 바로 그 경험이다.
+
+    ⚠️ **옮길 자리가 이미 차 있으면 두고 본다.** 덮어쓰면 사용자가 말한 다른
+       것이 조용히 사라진다.
+    """
+    if not isinstance(src, dict):
+        return src
+    owner = _ko_owner()
+    moved = dict(src)
+    for ax in list(src):
+        if ax not in T.QUESTIONS:
+            continue                       # category·subject 같은 건 건드리지 않는다
+        v = src.get(ax)
+        if not isinstance(v, dict):
+            continue
+        ko = (v.get("value_ko") or v.get("ko") or "").strip()
+        if not ko or snap_to_dict(ax, ko, category):
+            continue                       # 제 사전에 있으면 제자리다
+        home = owner.get(ko)
+        if not home or home == ax or not snap_to_dict(home, ko, category):
+            continue                       # 갈 곳이 없거나 그 주제엔 안 맞는다
+        if (moved.get(home) or {}).get("value_ko") or (moved.get(home) or {}).get("ko"):
+            continue                       # 이미 차 있으면 덮지 않는다
+        moved[home] = moved.pop(ax)
+        if notes is not None:
+            notes.append("「%s」 는 %s 가 아니라 %s 다 -> 옮긴다" % (ko, ax, home))
+    return moved
+
+
 def normalize_parsed(out: dict, text: str, extra: Optional[Dict[str, dict]] = None) -> dict:
     """모델 출력을 화면이 쓸 모양으로 고친다.
 
@@ -532,6 +579,8 @@ def normalize_parsed(out: dict, text: str, extra: Optional[Dict[str, dict]] = No
     extra = extra or {}
     cat0 = out.get("category")
     cat0 = cat0 if cat0 in T.CATEGORIES else None
+    out = rehome_axes(out, cat0, notes)
+    extra = rehome_axes(extra, cat0, notes)
     for ax in T.QUESTIONS:
         v = out.get(ax) or {}
         lv = v.get("level") if v.get("level") in (0, 1, 2) else 0

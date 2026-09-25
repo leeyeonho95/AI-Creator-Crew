@@ -46,7 +46,8 @@ const AXIS_KO: Record<string, string> = {
   composition_angle: '보는 높이',
   pose: '자세 · 동작',
   material: '재질',
-  count: '개수',
+  count: '주인공 수',
+  crowd: '주변 사람',
   mood: '색 · 분위기',
   weather: '날씨',
 }

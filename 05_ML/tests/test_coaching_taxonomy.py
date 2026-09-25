@@ -14,9 +14,10 @@ from coaching import taxonomy as T  # noqa: E402
 
 
 def test_axis_and_entry_counts():
-    assert len(T.QUESTIONS) == 15
+    assert len(T.QUESTIONS) == 16      # 15 -> 16 (주변 사람 `crowd` 신설)
     # 108 -> 100 (화풍 17->9) -> 98 (조명 11->9) -> 97 (배경에서 「책상 위」 뺌)
-    assert sum(len(v) for v in T.DICT.values()) == 97
+    #     -> 100 (`crowd` 3개)
+    assert sum(len(v) for v in T.DICT.values()) == 100
     # 조명은 **보기 이미지로 설명할 수 있는 것만** 남긴다.
     # 렘브란트·버터플라이는 사람 얼굴 음영이 정의라 마스코트로 못 보여준다
     assert len(T.DICT["lighting"]) == 9

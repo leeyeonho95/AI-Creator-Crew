@@ -12,7 +12,7 @@
 `tools/port_coaching.py` 는 **1회성 이식 도구였고 역할이 끝났다.**
 다시 돌리면 오늘 이후의 결정이 전부 되돌아간다.
 
-기준 15개 · 카테고리 5개
+기준 16개 · 카테고리 5개
 
 용어
     기준(axis)   되물을 항목. lighting, mood 처럼
@@ -47,7 +47,9 @@ AXIS_KO = {
     "pose": "자세 · 동작",
     "outfit": "의상",
     "material": "재질",
-    "count": "개수",
+    # 「개수」였을 때 사용자가 **주변 인물 수**로 읽었다. 이름에서부터 가른다
+    "count": "주인공 수",
+    "crowd": "주변 사람",
     "weather": "날씨",
     "season": "계절",
     "arch_style": "양식"
@@ -148,12 +150,35 @@ QUESTIONS = {
             "architecture"
         ]
     },
+    # ⚠️ **「주인공이」를 빼면 안 된다.** 그냥 「몇 개가 보이나요?」였을 때
+    #    「병원에서 주사 맞는 아이」에 「여럿」을 고른 사용자가 **주변에 사람이
+    #    여럿 있기를** 뜻했는데, 이 축은 주어를 복수로 바꿔서 **주사 맞는 아이가
+    #    여럿**인 그림이 나왔다 (2026-09-26). 주변은 `crowd` 가 맡는다.
+    #
+    # 셈씨(명·마리·개)를 쓰지 않는다 — 이 축은 동물·사물에도 걸린다.
     "count": {
         "priority": 5,
         "group": 2,
-        "q0": "몇 개가 보이나요?",
-        "q1": "개수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요",
-        "why": "1~2개는 잘 맞지만 여러 개는 대략적으로 나옵니다",
+        "q0": "주인공이 몇이나 나오나요?",
+        "q1": "주인공 수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요",
+        "why": "하나둘은 잘 맞지만 여럿은 대략적으로 나옵니다",
+        "categories": [
+            "person",
+            "animal",
+            "object"
+        ]
+    },
+    # 주인공이 **아닌** 사람들. `count` 와 짝이지만 건드리는 곳이 다르다 —
+    # `count` 는 주어 자체를 복수로 바꾸고, 여기는 장소 문장에 한 구절을 더한다.
+    #
+    # 풍경·건축에는 안 건다. 거기엔 주인공이 없어서 「혼자」가
+    # `A photograph of a mountain alone` 처럼 어색해진다.
+    "crowd": {
+        "priority": 6,
+        "group": 2,
+        "q0": "주인공 말고 주변에 사람이 있나요?",
+        "q1": "주변 사람을 정해볼까요? 지금은 {value} 라고만 적혀 있어요",
+        "why": "주변에 사람이 있는지가 장면의 느낌을 크게 바꿉니다",
         "categories": [
             "person",
             "animal",
@@ -836,6 +861,41 @@ DICT = {
             "warn": "여러 개는 수를 맞추기 어렵고 묘사가 뒤섞이기 쉬워요. 「많다」는 느낌까지만 전달됩니다"
         }
     ],
+    # 주인공은 그대로 두고 **주변만** 채운다. clause 가 있어야 문장에 들어간다 —
+    # `count` 는 clause 가 비어 있어 서술형에 안 실리고 주어를 고쳐서 일한다
+    "crowd": [
+        {
+            "ko": "혼자",
+            "term": "alone",
+            "clause": "alone, with no one else around",
+            "categories": [
+                "person",
+                "animal",
+                "object"
+            ]
+        },
+        {
+            "ko": "몇 명 더",
+            "term": "a few others",
+            "clause": "with a few other people around in the background",
+            "categories": [
+                "person",
+                "animal",
+                "object"
+            ]
+        },
+        {
+            "ko": "붐비게",
+            "term": "a crowd",
+            "clause": "in a crowd of people",
+            "categories": [
+                "person",
+                "animal",
+                "object"
+            ],
+            "warn": "사람이 여럿이면 얼굴과 손이 무너지기 쉬워요. 뒤쪽 사람일수록 심합니다"
+        }
+    ],
     "weather": [
         {
             "ko": "맑음",
@@ -995,7 +1055,8 @@ ORDER = [
     "composition_shot",
     "composition_angle",
     "mood",
-    "count"
+    "count",
+    "crowd"
 ]
 
 # 서술형 조립에서 어느 문장에 들어갈지.
@@ -1015,7 +1076,10 @@ SLOT = {
     "composition_shot": 3,
     "composition_angle": 3,
     "mood": 4,
-    "count": 5
+    "count": 5,
+    # 장소 문장에 붙는다. 「아주 넓게」로 장소가 문장 머리로 올라가도
+    # 이 구절은 따로 남아 겹치지 않는다
+    "crowd": 2
 }
 
 # 막연한 표현. 번역하지 말고 **되물어야** 하는 말들.

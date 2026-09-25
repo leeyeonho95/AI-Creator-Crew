@@ -324,6 +324,74 @@ def test_subject_ask_without_a_category_does_not_filter():
     assert llm.verify_subject_ask(ok)["needed"] is True
 
 
+# ── 엉뚱한 기준에 실린 것 옮기기 ─────────────────────────────
+
+def test_dictionary_words_are_unique_across_axes():
+    """**옮기기가 성립하는 근거다.** 한 낱말이 두 기준에 있으면 어디로 옮길지
+    정할 수 없다. 사전을 고칠 때 이 단언이 먼저 깨지게 둔다."""
+    seen = {}
+    for ax, entries in T.DICT.items():
+        for e in entries:
+            assert e["ko"] not in seen, \
+                "「%s」 가 %s 와 %s 에 함께 있다" % (e["ko"], seen.get(e["ko"]), ax)
+            seen[e["ko"]] = ax
+
+
+def test_a_misfiled_word_moves_to_its_own_axis():
+    """「혼자 있는 고양이」의 「혼자」가 `environment` 로 왔다 (2026-09-26 실측).
+
+    그대로 두면 장소 문장이 `In alone` 이 되고, 정작 주변 사람은 비어서
+    **이미 말한 것을 다시 묻는다.**
+    """
+    notes = []
+    got = llm.rehome_axes({"environment": {"value_ko": "혼자", "value_en": "alone"}},
+                          "animal", notes)
+    assert "environment" not in got
+    assert got["crowd"]["value_ko"] == "혼자"
+    assert notes and "옮긴다" in notes[0]
+
+
+def test_a_word_that_belongs_where_it_is_stays():
+    """제 사전에 있으면 건드리지 않는다."""
+    got = llm.rehome_axes({"environment": {"value_ko": "좁은 골목"}}, "animal")
+    assert got["environment"]["value_ko"] == "좁은 골목"
+
+
+def test_a_word_outside_every_dictionary_stays():
+    """사전 어디에도 없으면 갈 곳이 없다. 그대로 둔다 — 영어가 있으면 쓴다."""
+    src = {"environment": {"value_ko": "사람들 사이", "value_en": "among people"}}
+    assert llm.rehome_axes(src, "animal") == src
+
+
+def test_it_does_not_overwrite_an_axis_that_is_already_filled():
+    """**덮어쓰면 사용자가 말한 다른 것이 조용히 사라진다.**"""
+    src = {"environment": {"value_ko": "혼자"},
+           "crowd": {"value_ko": "붐비게"}}
+    got = llm.rehome_axes(src, "person")
+    assert got["crowd"]["value_ko"] == "붐비게"
+    assert got["environment"]["value_ko"] == "혼자", "옮기지 못했으면 그대로 둔다"
+
+
+# ── 주인공 수와 주변 사람은 다른 것이다 ──────────────────────
+
+def test_count_and_crowd_work_in_different_places():
+    """**두 축이 건드리는 곳이 다르다.**
+
+    「병원에서 주사 맞는 아이」에 「여럿」을 고른 사용자는 **주변에 사람이 여럿**
+    있기를 뜻했는데, `count` 가 주어를 복수로 바꿔 **주사 맞는 아이가 여럿**인
+    그림이 나왔다 (2026-09-26).
+
+    `count` 는 clause 가 비어 있어 문장에 안 실리고 주어를 고쳐서 일한다.
+    `crowd` 는 반대로 주어를 그대로 두고 장소 문장에 한 구절을 더한다.
+    """
+    assert all(not e["clause"] for e in T.DICT["count"])
+    assert all(e["clause"] for e in T.DICT["crowd"])
+    assert T.SLOT["crowd"] == 2, "장소 문장에 붙는다"
+    # 풍경·건축에는 주인공이 없어 「혼자」가 어색하다
+    assert "landscape" not in T.QUESTIONS["crowd"]["categories"]
+    assert T.QUESTIONS["crowd"]["categories"] == T.QUESTIONS["count"]["categories"]
+
+
 # ── 되묻기 재시도 ────────────────────────────────────────────
 #
 # 여기만 호출을 가짜로 세운다. 「몇 번 불렀나」와 「언제 다시 부르나」가
