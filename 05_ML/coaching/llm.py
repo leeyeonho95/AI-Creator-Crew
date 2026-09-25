@@ -16,6 +16,7 @@
 
 3. **프롬프트로 못 막는 건 코드로 막는다.** 아래 교차 검증들이 그것이다.
 """
+import asyncio
 import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -344,6 +345,135 @@ PARSE_SYS = (
     '"lighting":{{"level":0}}}}\n\n'
     'JSON 만 출력한다.')
 
+# ── 축 추출 — **따로 부른다** ────────────────────────────────
+#
+# `PARSE_SYS` 가 주제·축 15개·category 를 한꺼번에 시키는데, 7B 는 그러면
+# **주제만 답하고 축을 통째로 빠뜨린다.** 실측(2026-09-23, 문장 10개 / 축 18개):
+#
+#     PARSE_SYS 한 번에            4개 (22%)
+#     따로 부르기, 축 이름만       17개 (94%)
+#     따로 부르기 + 대표 선택지    18개 (100%)
+#
+# 이 파일 첫머리의 교훈 그대로다 — 집중된 프롬프트가 훨씬 잘 듣는다.
+#
+# **대표 선택지를 함께 준다.** 이름만 주면 「밤」을 장소로 넣는다.
+# 「시간대 = 낮·밤·노을」이라고 보여주면 제자리를 찾는다.
+AXES_SYS = (
+    '한국어 문장에서 **문장에 실제로 나온** 기준만 뽑는다.\n\n'
+    '# 기준 (이 이름만 쓴다)\n{axes}\n\n'
+    '# 규칙\n'
+    '- 문장에 없는 기준은 **넣지 않는다.** 지어내지 않는다\n'
+    '- ko 는 사용자가 쓴 말 그대로, en 은 영어로 옮긴 것\n'
+    '- 주제에 섞여 있어도 뽑는다. 「숲에서 자는 고양이」의 「숲」은 장소다\n'
+    '- **한 낱말은 한 기준에만 넣는다.** 「밤」은 시간대이지 장소가 아니다\n\n'
+    # ⚠️ 여기에 「문장의 주인공은 기준이 아니다」를 적었더니 **재현율이 떨어졌다**
+    #    (88% -> 82%, 「병원에서 주사맞는 아이」의 장소를 놓쳤다). 주인공을 의식하게
+    #    만들면 멀쩡한 것까지 안 뽑는다. 그 거르기는 `_head_noun` 이 코드로 한다.
+
+    '# 예\n'
+    '  「눈 내리는 밤 벤치에 앉은 남자」\n'
+    '  {{"environment":{{"ko":"벤치","en":"on a bench"}},'
+    '"weather":{{"ko":"눈 내리는","en":"snowing"}},'
+    '"time_of_day":{{"ko":"밤","en":"at night"}},'
+    '"pose":{{"ko":"앉은","en":"sitting"}}}}\n'
+    '  「빨간 사과」\n'
+    '  {{}}\n\n'
+    'JSON 만 출력한다.')
+
+
+def _axes_for_prompt() -> str:
+    """기준 이름 + 대표 선택지 다섯. **선택지가 오분류를 막는다** (위 주석)."""
+    out = []
+    for k in T.QUESTIONS:
+        ex = " · ".join(e["ko"] for e in T.DICT.get(k, [])[:5])
+        out.append("  %s = %s%s" % (k, T.AXIS_KO.get(k, k), " (예: %s)" % ex if ex else ""))
+    return "\n".join(out)
+
+
+def _said_it(ko: str, text: str) -> bool:
+    """사용자가 **실제로 쓴 말**인가. 지어낸 값을 막는다.
+
+    조사·어미가 붙어 있으므로(「숲에서」·「걷는」) 뒤에서부터 줄여가며 본다.
+
+    두 글자 이상 겹치면 어디에 있든 인정한다. 한 글자까지 줄어들면 **어절의 첫
+    글자일 때만** 인정한다 — 이 한 줄이 두 경우를 정확히 가른다.
+
+      「웃는」  ← 문장은 「**웃**고 있는 할머니」. 어절 「웃고」가 「웃」으로 시작 → 인정
+      「화풍」  ← 문장은 「수채**화**로 그린 산」. 「화」로 시작하는 어절이 없다 → 버림
+
+    ⚠️ 한 글자를 아무 데서나 찾게 두면 「화풍」이 「수채화」에 걸려 통과하고,
+       아예 막으면 「웃고」→「웃는」 같은 **어미 변형**이 전부 버려진다. 둘 다 겪었다.
+    """
+    k = re.sub(r"\s+", "", ko or "")
+    t = re.sub(r"\s+", "", text or "")
+    if not k:
+        return False
+    if any(k[:n] in t for n in range(len(k), 1, -1)):
+        return True
+    return any(w.startswith(k[:1]) for w in (text or "").split())
+
+
+# 마지막 어절에서 조사·서술어미를 떼어낸다. 「아이를」 -> 「아이」
+_TAIL_JOSA = re.compile(r"[을를이가은는의에서와과도만로으]+$")
+
+
+def _head_forms(text: str) -> set:
+    """문장의 **주인공**을 부를 수 있는 꼴들. 한국어는 핵심 명사가 끝에 온다.
+
+    「병원에서 주사맞는 **아이**」 · 「웃고 있는 할머니 **얼굴**」 · 「수채화로 그린 **산**」
+    이것들을 모델이 자꾸 `outfit` 에 넣는다. 주인공은 `subject` 지 기준이 아니다.
+
+    ⚠️ **조사를 뗀 것만 보면 안 된다.** 「아이」의 끝 「이」가 주격조사와 같아서
+       「아」로 깎였다. 그래서 뗀 것과 안 뗀 것을 **둘 다** 들고 비교한다.
+    """
+    words = (text or "").strip().split()
+    if not words:
+        return set()
+    last = words[-1]
+    return {last, _TAIL_JOSA.sub("", last)} - {""}
+
+
+async def _axes_call(sys_prompt: str, text: str) -> Tuple[dict, Optional[dict]]:
+    """축 호출. **실패해도 던지지 않는다.**
+
+    이건 있으면 좋은 보강이지 필수가 아니다. 여기서 예외가 올라가면 되묻기 전체가
+    죽는데, 그러느니 예전처럼 `PARSE_SYS` 결과만 쓰고 몇 개 더 묻는 편이 낫다.
+    """
+    try:
+        return await ollama_json(sys_prompt, text)
+    except LlmError:
+        return {}, None
+
+
+def verify_axes(raw: dict, text: str) -> Tuple[Dict[str, dict], List[str]]:
+    """모델이 뽑은 축을 **코드로 거른다.** 프롬프트로 못 막는 것들이다.
+
+    돌려주는 것은 ({축: {value_ko, value_en}}, 버린 이유) 다.
+    """
+    notes: List[str] = []
+    heads = _head_forms(text)
+    got: Dict[str, dict] = {}
+
+    for ax, v in (raw or {}).items():
+        if ax not in T.QUESTIONS or not isinstance(v, dict):
+            continue
+        ko = (v.get("ko") or "").strip()
+        en = (v.get("en") or "").strip()
+        if not ko:
+            continue
+        if not _said_it(ko, text):
+            notes.append("%s: 「%s」 문장에 없는 말 -> 버림" % (ax, ko))
+            continue
+        if heads & {ko, _TAIL_JOSA.sub("", ko)}:
+            notes.append("%s: 「%s」 는 주인공이다 -> 버림" % (ax, ko))
+            continue
+        if en and HANGUL.search(en):
+            notes.append("%s: en 에 한국어 -> 영어를 버림 (%s)" % (ax, en))
+            en = ""
+        got[ax] = {"value_ko": ko, "value_en": en or None}
+    return got, notes
+
+
 TRANSLATE_SYS = (
     '한국어를 영어 명사구 하나로 옮긴다. 관사를 붙이고 동작·상태도 함께 옮긴다.\n'
     '  「졸고있는 고양이」 -> {"en":"a dozing cat"}\n'
@@ -385,27 +515,48 @@ def snap_to_dict(axis: str, value_ko: str, category: Optional[str]) -> Optional[
     return near[0] if len(near) == 1 else None
 
 
-def normalize_parsed(out: dict, text: str) -> dict:
+def normalize_parsed(out: dict, text: str, extra: Optional[Dict[str, dict]] = None) -> dict:
+    """모델 출력을 화면이 쓸 모양으로 고친다.
+
+    `extra` 는 **축 전용 호출**(`verify_axes`)이 뽑아 온 것이다. 같은 축을 둘 다
+    채웠으면 그쪽을 쓴다 — 집중된 프롬프트가 훨씬 정확하다(`AXES_SYS` 주석).
+    """
     axes: Dict[str, Any] = {}
     notes: List[str] = []
     out = out or {}
+    extra = extra or {}
     cat0 = out.get("category")
     cat0 = cat0 if cat0 in T.CATEGORIES else None
     for ax in T.QUESTIONS:
         v = out.get(ax) or {}
         lv = v.get("level") if v.get("level") in (0, 1, 2) else 0
         ko = v.get("value_ko") or None
+        en = None
+
+        # 축 전용 호출이 잡은 것이 우선이다
+        e = extra.get(ax)
+        if e:
+            lv, ko, en = 2, e["value_ko"], e.get("value_en")
 
         if lv == 2 and ko:
             snapped = snap_to_dict(ax, ko, cat0)
             if snapped:
                 if snapped != ko:
                     notes.append("%s: 「%s」 -> 사전 「%s」" % (ax, ko, snapped))
-                ko = snapped
+                ko, en = snapped, None       # 사전에 있으면 절은 사전에서 꺼낸다
+            elif en:
+                # **사전에 없어도 버리지 않는다.**
+                #
+                # 전에는 여기서 level 을 0 으로 되돌렸다. 그래서 「병원에서 주사맞는
+                # 아이」라고 **이미 말했는데도** 장소를 다시 물었다 — 그건 우리가
+                # 없애려던 바로 그 경험이다.
+                #
+                # 버렸던 이유는 「한국어가 프롬프트에 실린다」였는데, 축 전용 호출이
+                # 영어(`value_en`)를 같이 주므로 그 걱정이 사라졌다.
+                notes.append("%s: 「%s」 사전 밖 -> 영어 「%s」 로 쓴다" % (ax, ko, en))
             else:
-                # 사전에 없으면 **묻는 쪽이 낫다.** 그대로 두면 한국어가
-                # 프롬프트에 실린다. 되물으면 classify 가 영어로 옮겨준다
-                notes.append("%s: 「%s」 사전에 없음 -> 다시 묻는다" % (ax, ko))
+                # 영어가 없으면 쓸 수가 없다. 이때만 되묻는다
+                notes.append("%s: 「%s」 사전에 없고 영어도 없다 -> 다시 묻는다" % (ax, ko))
                 lv, ko = 0, None
         elif lv == 2 and not ko:
             # level 만 2 이고 값이 없으면 화면이 쓸 수가 없다
@@ -413,6 +564,8 @@ def normalize_parsed(out: dict, text: str) -> dict:
             lv = 0
 
         axes[ax] = {"level": lv, "value_ko": ko}
+        if en:
+            axes[ax]["value_en"] = en
 
     s = out.get("subject") or {}
     ven = s.get("value_en")
@@ -524,10 +677,27 @@ async def subject_ask(value_ko: str, category: Optional[str] = None) -> Tuple[di
 
 
 async def parse_axes(text: str) -> Tuple[dict, List[dict]]:
+    """주제와 기준을 뽑는다. **두 번 부르고, 동시에 부른다.**
+
+    한 프롬프트에 다 시키면 7B 가 축을 통째로 빠뜨린다(`AXES_SYS` 주석의 실측).
+    나눠 부르되 `gather` 로 겹쳐서, 되묻기 첫 화면이 늦어지지 않게 한다 —
+    순서대로 부르면 1~2초가 그대로 더해진다.
+    """
     sys_prompt = PARSE_SYS.format(axes=", ".join(T.QUESTIONS))
-    out, meter = await ollama_json(sys_prompt, text)
+    axes_prompt = AXES_SYS.format(axes=_axes_for_prompt())
+
+    (out, meter), axes_res = await asyncio.gather(
+        ollama_json(sys_prompt, text),
+        _axes_call(axes_prompt, text),
+    )
+    raw_axes, m_ax = axes_res
     meters = [meter]
-    parsed = normalize_parsed(out, text)
+    if m_ax:
+        meters.append(m_ax)
+
+    extra, ax_notes = verify_axes(raw_axes, text)
+    parsed = normalize_parsed(out, text, extra)
+    parsed["notes"].extend(ax_notes)
     # 주제를 못 옮겼으면 그것만 다시 묻는다. 여기서 실패하면 프롬프트에 한국어가 남는다
     if not parsed["axes"]["subject"]["value_en"]:
         parsed["notes"].append("주제 value_en 이 비었다 -> 재번역 시도")
