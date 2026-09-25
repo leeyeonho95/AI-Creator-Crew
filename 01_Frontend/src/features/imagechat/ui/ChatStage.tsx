@@ -69,6 +69,20 @@ export function ChatStage({ chat, blockedReason, onPublish }: ChatStageProps) {
             </button>
           </p>
         )}
+
+        {/* **대화를 처음부터 다시 시작할 길.**
+            전에는 없어서, 주제를 바꾸려면 앞 대화를 계속 끌고 가거나 새로고침해야
+            했다. 대화가 있을 때만 띄운다 — 빈 화면에 「새 대화」는 뜻이 없다 */}
+        {chat.turns.length > 0 && (
+          <button
+            type="button"
+            onClick={chat.reset}
+            disabled={chat.busy}
+            className="self-center text-xs text-mute underline underline-offset-4 transition hover:text-ink-2 disabled:opacity-40"
+          >
+            새 대화 시작
+          </button>
+        )}
       </div>
 
       {/* ── 입력 — 상자 안쪽 바닥 ─────────────────── */}

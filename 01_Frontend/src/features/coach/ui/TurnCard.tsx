@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ChosenAxis, CoachAxis, CoachOption } from '../api/schema'
 import { hasSample } from '../lib/optionSample'
 import { OptionSample } from './OptionSample'
-import type { Question } from '../model/useCoach'
+import { SUBJECT, type Question } from '../model/useCoach'
 
 /* 한 턴 = 기준 몇 개를 한 카드에 펼친 것.
  *
@@ -124,7 +124,12 @@ export function TurnCard({
               ].join(' ')}
             >
               {axis.options.map((o) => {
-                const on = picked?.entry?.ko === o.ko
+                /* ⚠️ **주제는 모양이 다르다.** 다른 기준은 `{entry}` 인데 주제는
+                   `{value_en, value_ko}` 로 들어간다. 이걸 안 갈라서 **주인공
+                   되묻기(「어떤 아이인가요?」)의 선택지가 눌러도 켜지지 않았다** —
+                   상태는 바뀌는데 화면이 그대로라 고장으로 보였다 (2026-09-26) */
+                const on =
+                  axis.name === SUBJECT ? picked?.value_en === o.term : picked?.entry?.ko === o.ko
                 return (
                   <button
                     key={o.ko}

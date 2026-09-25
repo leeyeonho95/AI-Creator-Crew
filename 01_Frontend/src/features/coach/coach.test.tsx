@@ -326,8 +326,75 @@ describe('코칭 대화', () => {
     await waitFor(() => expect(handed).toContain('watercolour'), { timeout: 6000 })
 
     /* 만들어진 프롬프트를 화면에서도 확인할 수 있어야 한다 */
+    /* 제목과 복사 버튼이 한 줄로 묶여 있어 프롬프트는 **카드 기준**으로 찾는다 */
     const built = await screen.findByText(/만들어진 프롬프트/, {}, TIMEOUT)
-    expect(within(built.parentElement as HTMLElement).getByText(/watercolour/)).toBeInTheDocument()
+    const card = built.parentElement?.parentElement as HTMLElement
+    expect(within(card).getByText(/watercolour/)).toBeInTheDocument()
+  })
+
+  it('puts English in the prompt when the word is not in the dictionary', async () => {
+    /* **한국어가 프롬프트에 실리면 안 된다.**
+     *
+     * 서버가 「이미 말한 것은 다시 묻지 않는다」로 바뀌면서 사전 밖 값(「사무실」)도
+     * level 2 로 내려오게 됐다. 그런데 화면이 그걸 `{ extra: value_ko }` 로 넣어서
+     * `A photograph of ..., 사무실, ...` 이 나갔다 — SDXL 은 그걸 그대로 토큰으로
+     * 먹는다. 이제는 서버가 같이 준 `value_en` 을 쓴다 (2026-09-23) */
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+    await startWith(user, '사무실에서 일하는 남자')
+
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+    await waitFor(() => expect(handed).not.toBe(''), { timeout: 6000 })
+
+    expect(handed).toContain('in an office')
+    expect(handed).not.toContain('사무실')
+    expect(handed).not.toMatch(/[가-힣]/)
+  })
+
+  it('copies the built prompt to the clipboard', async () => {
+    /* **다른 도구에 붙여 넣으려고 만든다.** 문장이 길어서 손으로 못 옮긴다 */
+    /* `userEvent.setup()` 이 `navigator.clipboard` 를 대신 깔아준다 —
+       jsdom 에는 원래 없고, getter 라 직접 대입도 안 된다 */
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+    await startWith(user, '고양이')
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+
+    const copy = await screen.findByRole('button', { name: '복사' }, { timeout: 6000 })
+    await user.click(copy)
+
+    expect(await navigator.clipboard.readText()).toContain('A photograph of a cat')
+    expect(await screen.findByRole('button', { name: '복사했어요' })).toBeInTheDocument()
+  })
+
+  it('rewrites the subject when a count is chosen', async () => {
+    /* **개수는 주어를 다시 옮겨야 반영된다.**
+     *
+     * 조립기는 개수를 문장에 따로 안 넣는다 — 주어가 이미 말하기 때문이다.
+     * 그래서 주어를 복수로 안 바꾸면 「둘」을 골라도 프롬프트는 단수인 채로
+     * 남는다. `subjectCount` 가 만들어져 있었는데 **아무도 안 불렀다** (2026-09-23) */
+    const user = userEvent.setup()
+    let handed = ''
+    render(<CoachPanel onPrompt={(v) => (handed = v)} />)
+    await startWith(user, '고양이')
+
+    /* 개수는 둘째 묶음(구도)에 있다. 나올 때까지 넘긴다 */
+    for (let i = 0; i < 5; i += 1) {
+      if (screen.queryByRole('button', { name: '둘' })) break
+      const next = screen.queryByRole('button', { name: '다음' })
+      if (!next) break
+      await user.click(next)
+      await waitFor(() => expect(screen.queryByRole('button', { name: '다음' })).toBeTruthy(), {
+        timeout: 3000,
+      }).catch(() => {})
+    }
+
+    await user.click(await screen.findByRole('button', { name: '둘' }, TIMEOUT))
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+    await waitFor(() => expect(handed).not.toBe(''), { timeout: 6000 })
+
+    expect(handed).toContain('two')
   })
 })
 
@@ -361,10 +428,31 @@ describe('주인공 되묻기', () => {
 
     /* 선택지의 영어는 **조각이 아니라 완성된 주제**다 — 「샴」이 아니라 a siamese cat.
        그래서 고른 뒤에 서버를 또 부르지 않아도 된다 */
-    await user.click(screen.getByRole('button', { name: /샴/ }))
-    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
+    const siamese = screen.getByRole('button', { name: /샴/ })
+    await user.click(siamese)
 
+    /* **고른 것이 화면에도 보여야 한다.**
+     *
+     * 주제는 `chosen` 에 `{value_en, value_ko}` 로 들어가는데 다른 기준은 `{entry}` 다.
+     * 화면이 `entry.ko` 로만 비교하는 바람에 **눌러도 칩이 안 켜졌다** — 상태는
+     * 바뀌는데 화면이 그대로라 「선택이 안 된다」로 보였다 (2026-09-26) */
+    expect(siamese).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: '이대로 만들기' }))
     await waitFor(() => expect(handed).toContain('a siamese cat'), { timeout: 6000 })
+  })
+
+  it('shows the subject chip as unpressed until it is picked', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '고양이')
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await user.click(screen.getByRole('button', { name: '다음' }))
+    await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
+
+    /* 고르기 전에는 꺼져 있어야 한다. 늘 켜져 있으면 「켜짐」이 뜻을 잃는다 */
+    expect(screen.getByRole('button', { name: /샴/ })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('주제는 비워둘 수 없다 — 「그대로 둘게요」는 원래 주제로 돌린다', async () => {

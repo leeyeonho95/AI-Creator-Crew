@@ -17,6 +17,7 @@ import type {
   Composed,
   Parsed,
   SubjectAsk,
+  SubjectCount,
   Taxonomy,
 } from './schema'
 
@@ -275,10 +276,19 @@ const ALL_AXES: MockAxis[] = [
     priority: 5,
     question_vague: '개수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
     group: 2,
+    /* ⚠️ **`clause` 는 비어 있다. 실서버가 그렇다.**
+       개수는 서술형 문장에 따로 안 들어가고 **주어가 말한다**
+       (`assemble.py`: 「clause 가 빈 기준(개수)은 서술형 문장에 넣지 않는다」).
+       주어를 복수로 바꾸는 건 `/coach/subject-count` 의 몫이다.
+
+       전에는 여기에 `'two subjects'` 를 채워놨었다. 그래서 주어가 단수인 채로
+       남는 버그가 **mock 에서는 안 보였다** — 개수가 문장에 직접 들어갔으니까.
+       화면에서만 드러났다 (2026-09-23) */
     options: [
-      { ko: '하나', term: 'a single subject', clause: 'a single subject', verified: true },
-      { ko: '둘', term: 'two subjects', clause: 'two subjects', verified: true },
-      { ko: '셋', term: 'three subjects', clause: 'three subjects', verified: true },
+      { ko: '하나', term: 'a single subject', clause: '', verified: true },
+      { ko: '둘', term: 'two subjects', clause: '', verified: true },
+      { ko: '셋', term: 'three subjects', clause: '', verified: true },
+      { ko: '여럿 (대략)', term: 'several subjects', clause: '', verified: true },
     ],
   },
   /* **`level: 1`(막연함) 을 화면에서 실제로 보려고 넣었다.** 아래 `parse` 가
@@ -420,6 +430,13 @@ export async function parse(text: string): Promise<Parsed> {
   }
   if (text.includes('노을')) axes.lighting = { level: 2, value_ko: '노을빛' }
   if (text.includes('골목')) axes.environment = { level: 2, value_ko: '좁은 골목' }
+  /* **사전 밖 값도 온다.** 서버가 「이미 말한 것은 다시 묻지 않는다」로 바뀌면서
+     사전에 없는 말(「사무실」)도 `value_en` 과 함께 level 2 로 내려온다.
+     여기에 이 경우가 없어서 **한국어가 프롬프트에 그대로 실리는 버그**가
+     테스트를 그냥 통과했다 (2026-09-23) */
+  if (text.includes('사무실')) {
+    axes.environment = { level: 2, value_ko: '사무실', value_en: 'in an office' }
+  }
   /* 「분위기 있게」는 **말은 했지만 방향이 없다** — level 1 이라 여전히 묻는다 */
   if (text.includes('분위기')) axes.mood = { level: 1, value_ko: '분위기 있게' }
 
@@ -456,6 +473,22 @@ export async function subjectAsk(valueKo: string, _category?: string): Promise<S
       { ko: '검은 고양이', en: 'a black cat' },
     ],
   }
+}
+
+/** 주어를 개수에 맞춰 다시 옮긴다.
+ *
+ *  실서버는 LLM 이 한다 — 복수형이 불규칙해서(person/people) 코드로 하면 틀린다.
+ *  목은 **개수가 실제로 주어를 바꾼다**는 것만 보이면 된다. */
+export async function subjectCount(valueKo: string, countKo: string): Promise<SubjectCount> {
+  await wait(500)
+  const n = countKo.includes('둘')
+    ? 'two'
+    : countKo.includes('셋')
+      ? 'three'
+      : countKo.includes('여럿') || countKo.includes('대략')
+        ? 'several'
+        : ''
+  return { en: n ? `${n} EN(${valueKo})` : null }
 }
 
 /* 답변 한 줄을 네 갈래(A/B/C/D)로 가른다.

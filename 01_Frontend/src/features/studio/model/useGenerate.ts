@@ -216,6 +216,10 @@ export function useGenerate(): GenerateState {
         // 소각까지 끝났다. 낙관적으로 고쳐둔 값 대신 체인의 진짜 잔액을 다시 받는다
         void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
+        /* **왜 실패했는지 콘솔에 남긴다.** 화면 문구는 「만들지 못했습니다」 하나라
+           원인이 안 보인다 — 서버가 만들어 놓고도 화면이 못 받는 경우를
+           그 문구만으로는 가릴 수 없다 (2026-09-23) */
+        if (REAL_GEN) console.error('[gen] 실패', e)
         setPhase('failed')
         setError(messageOf(e))
         /* 실패 지점에 따라 홀드가 남아 있을 수도, 리퍼가 이미 풀었을 수도 있다.

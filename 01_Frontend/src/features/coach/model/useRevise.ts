@@ -27,6 +27,14 @@ import type { ChosenAxis, CoachAxis, CoachOption, Taxonomy } from '../api/schema
 export interface Shot {
   workId: string
   url: string
+  /** 이 그림을 만든 시드.
+   *
+   *  **지정해서 바꿀 때 이걸 물려줘야** 「고친 곳만 달라졌다」가 성립한다.
+   *  시드가 새로 뽑히면 화풍만 바꿔도 구도·인물·배경이 통째로 달라져서,
+   *  무엇 때문에 달라졌는지 가릴 수가 없다 — 그게 이 기능의 존재 이유인데.
+   *
+   *  서버가 아직 안 줄 수도 있어 `optional` 이다. 없으면 예전처럼 무작위로 간다 */
+  seed?: number
 }
 
 export type Stage =
@@ -172,6 +180,19 @@ export function useRevise({ chosen, tax, prompt }: Args) {
   const build = useCallback(async (): Promise<{ prompt: string; shots: number } | null> => {
     const changes = picked.filter((n) => swap[n])
     if (!changes.length) return null
+
+    /* ⚠️ **주제 없이 조립하지 않는다.**
+     *
+     * 조립기는 주제가 없으면 `an image` 로 때운다. 그러면 「병원에서 주사맞는
+     * 아이」가 `An anime illustration of an image.` 가 되어, 고친 것과 아무
+     * 상관없는 그림이 나온다 — 토큰만 쓰고 배우는 것도 없다. 실제로 그렇게
+     * 나갔다 (2026-09-26).
+     *
+     * 되묻기 기록이 통째로 사라졌을 때 이렇게 된다. 여기서 막고 이유를 말한다. */
+    if (!chosen['subject']?.value_en) {
+      setNote('고칠 바탕이 사라졌어요. 머리의 「처음부터」로 다시 시작해주세요.')
+      return null
+    }
 
     const merged: Record<string, ChosenAxis> = { ...chosen }
     for (const n of changes) merged[n] = { entry: swap[n] }

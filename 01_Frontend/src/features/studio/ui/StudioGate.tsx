@@ -1,4 +1,11 @@
-import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { PATH } from '@/shared/config/routes'
@@ -82,6 +89,9 @@ export function StudioGate({ children }: { children: ReactNode }) {
      `seen` 과 `prefersReducedMotion()` 을 이겨야 한다 — 둘 중 하나라도 참이면
      아래에서 곧바로 안쪽 화면을 그려버려서, 나가도 제자리로 돌아온다 */
   const [left, setLeft] = useState(false)
+  /** 한 번이라도 안쪽을 그렸는가. **작업 중에 문이 다시 닫히지 않게** 한다 —
+   *  상태가 아니라 ref 인 이유는 이 값 때문에 다시 그릴 필요가 없어서다 */
+  const entered = useRef(false)
   const seen = alreadyEntered()
 
   /* 서버가 홀드를 뺀 값을 준다. **`null` 은 「모른다」다** — 지갑 미연결·조회 실패가
@@ -104,11 +114,20 @@ export function StudioGate({ children }: { children: ReactNode }) {
   if (installed === null) return null
 
   /* **누른 사람은 언제나 들어간다.** 막힌 상태여도 막지 않는다 —
-     지갑이 없어도 지난 생성은 볼 수 있고, 안에서 다시 안내한다 */
-  if (passed) return <LeaveContext value={leave}>{children}</LeaveContext>
+     지갑이 없어도 지난 생성은 볼 수 있고, 안에서 다시 안내한다.
 
-  // 막힌 게 없으면 이 세션에 한 번 지난 것으로 충분하다. 나간 직후는 예외다
-  if (!left && !blocked && (seen || prefersReducedMotion())) {
+     ⚠️ **한 번 들어왔으면 「나가기」 전까지 안 닫는다.**
+
+     전에는 `blocked` 가 바뀌면 문 화면으로 되돌아갔다. `blocked` 는 지갑과
+     잔액으로 계산되는데 **생성 중에 잔액이 갱신되면서 흔들린다.** 그때마다
+     안쪽 화면이 통째로 언마운트됐다 — AI 가이드의 대화도 고른 것도 사라지고,
+     주제 없는 문장(`an image`)이 조립되어 엉뚱한 그림이 나왔다 (2026-09-26).
+
+     작업 중에 문이 다시 닫히는 건 어느 경우든 버그다. 잔액이 모자라면
+     **안쪽에서** 알린다 — 그 자리가 이미 있다(`blockedReason`). */
+  const canEnter = passed || (!left && !blocked && (seen || prefersReducedMotion()))
+  if (canEnter) entered.current = true
+  if (entered.current && !left) {
     return <LeaveContext value={leave}>{children}</LeaveContext>
   }
 
@@ -122,6 +141,8 @@ export function StudioGate({ children }: { children: ReactNode }) {
     }
     setPassed(false)
     setLeft(true)
+    /* **들어왔던 기록도 지운다.** 안 그러면 문이 다시 안 닫힌다 */
+    entered.current = false
   }
 
   function enter() {

@@ -27,22 +27,47 @@ interface ReviseCardProps {
   onKeepShot: () => void
   /** 방금 나온 것들. 비교의 「지금」 */
   fresh: Shot[]
+  /** 지금 만들 수 없는 이유. 「모델을 고르세요」·「토큰 N 개 부족」.
+   *
+   *  ⚠️ **없으면 눌러도 아무 일이 안 일어난다.** 페이지의 `startBatch` 가
+   *     `if (!model) return` 으로 조용히 삼키는데, 화면에는 아무 말도 안 뜨니
+   *     버튼이 고장 난 것으로 보인다. 실제로 그렇게 걸렸다 (2026-09-23) */
+  blockedReason?: string | null
 }
 
-export function ReviseCard({ r, busy, onMore, onApply, onKeepShot, fresh }: ReviseCardProps) {
+export function ReviseCard({
+  r,
+  busy,
+  onMore,
+  onApply,
+  onKeepShot,
+  fresh,
+  blockedReason = null,
+}: ReviseCardProps) {
   if (r.stage === 'none') return null
 
   return (
     <div className="arc-rise rounded-sm border border-line-2 bg-surface p-3">
       {r.note && <p className="mb-2 text-xs text-ink-2">{r.note}</p>}
 
+      {/* **왜 못 만드는지 먼저 말한다.** 이게 없으면 「두 장 더」나 「이걸로 바꿔서
+          만들기」를 눌러도 아무 일이 없고, 사용자는 버튼이 고장 난 줄 안다 */}
+      {blockedReason && (
+        <p className="mb-2 rounded-sm bg-sunken px-2.5 py-2 text-xs text-ink-2">
+          {blockedReason}. 먼저 해결해야 만들 수 있어요
+        </p>
+      )}
+
       {/* ── 한 장 나왔다 ───────────────────────── */}
       {r.stage === 'shot' && (
         <>
           <Shots shots={r.baseSet} />
+          {/* ⚠️ 전에는 「이 그림으로 할게요」였다. 누르면 가이드만 꺼져서 대화도
+              고른 것도 그림도 사라졌는데, **무엇을 한 건지 이름이 말해주지 않았다.**
+              이제 올리기로 간다 — 이름과 하는 일이 같아진다 (2026-09-23) */}
           <Acts>
             <Primary onClick={onKeepShot} disabled={busy}>
-              이 그림으로 할게요
+              이 그림으로 작품 올리기
             </Primary>
             <Ghost onClick={r.wantFix} disabled={busy}>
               고치고 싶어요
@@ -204,12 +229,12 @@ export function ReviseCard({ r, busy, onMore, onApply, onKeepShot, fresh }: Revi
             <Row label={`지금 · ${fresh.length}장`} shots={fresh} accent />
           </div>
 
-          {/* ⚠️ **모델 탓이 아니다.** 로컬 디퓨전 모델은 시드를 고정할 수 있다 —
-              생성 API 에 `seed` 가 없어서 **같은 시드로 다시 못 부를** 뿐이다.
-              「시드를 고정할 수 없어」라고 쓰면 모델 한계로 읽힌다 */}
+          {/* 전에는 「아직 같은 시드로 다시 못 뽑아서…」였다. **이제 물려준다** —
+              기준 그림의 시드로 고정해서 뽑으므로 달라진 것은 바꾼 항목뿐이다
+              (`CoachPanel` 의 `onApply`, 2026-09-26) */}
           <p className="mt-2 text-xs text-mute">
             {r.picked.length < 2
-              ? '아직 같은 시드로 다시 못 뽑아서, 이 한 장이 바꾼 항목 때문인지 시드 때문인지는 확실치 않아요. 헷갈리면 유지한 뒤 「같은 문장으로 2장 더」로 확인해보세요.'
+              ? '기준 그림과 같은 시드로 뽑았어요. 달라진 건 바꾼 항목 때문입니다.'
               : '두 곳을 같이 바꿨어요. 어느 쪽 때문에 달라졌는지는 알 수 없습니다.'}
           </p>
 
@@ -315,6 +340,12 @@ function Shots({ shots }: { shots: Shot[] }) {
       {shots.map((s) => (
         <figure key={s.workId} className="flex flex-col items-center gap-1">
           <img src={s.url} alt="만든 그림" className="h-32 w-auto rounded-sm bg-sunken" />
+          {/* **시드를 견주는 동안만 뜬다.** 지정해서 바꿨을 때 시드가 그대로인지는
+              눈으로 확인할 방법이 이것뿐이다. `import.meta.env.DEV` 로 감싸서
+              배포 번들에는 통째로 안 들어간다 (`ChatStage` 와 같은 이유) */}
+          {import.meta.env.DEV && s.seed != null && (
+            <span className="font-mono text-[0.6875rem] tabular-nums text-mute">시드 {s.seed}</span>
+          )}
           <SaveButton shot={s} />
         </figure>
       ))}

@@ -25,8 +25,10 @@ interface CoachPanelProps {
   initial?: string
   /** 조립이 끝나면 스튜디오 프롬프트를 이걸로 바꾼다 */
   onPrompt: (v: string) => void
-  /** 이 문장으로 `count` 장을 **한 장씩** 만들어 달라고 페이지에 부탁한다 */
-  onGenerate?: (prompt: string, count: number) => void
+  /** 이 문장으로 `count` 장을 **한 장씩** 만들어 달라고 페이지에 부탁한다.
+   *
+   *  `seed` 를 주면 그 시드로 고정한다 — 지정해서 바꿀 때만 준다 */
+  onGenerate?: (prompt: string, count: number, seed?: number) => void
   /** 방금 배치로 나온 그림들 */
   shots?: Shot[]
   /** 생성이 도는 중인가 */
@@ -38,8 +40,16 @@ interface CoachPanelProps {
   /** 지금 만들 수 없는 이유. 「모델을 고르세요」·「토큰 N 개 부족」.
    *  **없으면 만들 수 있다는 뜻이다** */
   blockedReason?: string | null
-  /** 가이드를 끝낸다 — 「이 그림으로 할게요」 */
+  /** 「이 그림으로 작품 올리기」를 눌렀을 때.
+   *
+   *  🟡 **아직 올리기로 이어지지 않는다.** 지금은 가이드를 끝내기만 한다.
+   *     작품 등록 페이지로 보내는 것은 BE 가 붙은 뒤에 잇는다 */
   onFinish?: () => void
+  /** 「처음부터」를 눌렀다. **페이지가 들고 있는 그림도 비워야 한다.**
+   *
+   *  가이드만 비우면 `shots` 가 남아, 대화는 처음 화면인데 아래에 고쳐가기 카드가
+   *  같이 떠 있는 어긋난 상태가 된다. 실제로 그렇게 보였다 (2026-09-26) */
+  onReset?: () => void
 }
 
 export function CoachPanel({
@@ -52,6 +62,7 @@ export function CoachPanel({
   genError = null,
   blockedReason = null,
   onFinish,
+  onReset,
 }: CoachPanelProps) {
   const c = useCoach()
   const rev = useRevise({ chosen: c.chosen, tax: c.tax, prompt: c.prompt })
@@ -62,21 +73,34 @@ export function CoachPanel({
   /* 이미 처리한 배치. 같은 배열을 두 번 읽으면 단계가 건너뛰어진다 */
   const handled = useRef<Shot[] | null>(null)
 
-  function ask(prompt: string, count: number, m: 'first' | 'more' | 'apply') {
+  function ask(prompt: string, count: number, m: 'first' | 'more' | 'apply', seed?: number) {
     mode.current = m
     handled.current = null
-    onGenerate?.(prompt, count)
+    onGenerate?.(prompt, count, seed)
   }
 
   /* 배치가 끝나면 고쳐가기로 넘긴다. **끝나기 전에 넘기면** 한 장만 받고
      다음 단계로 가버린다 */
   useEffect(() => {
     if (genBusy || !shots.length || handled.current === shots) return
+    /* ⚠️ **사전이 없으면 받아오고 기다린다. 막지 않는다.**
+     *
+     * 가이드를 껐다 켜면 `useCoach` 는 새로 시작하는데(사전도 `null`) `shots` 는
+     * 페이지가 들고 있어 살아남는다. 사전 없이 열면 「어디를 바꿔볼까요?」에
+     * **고를 기준이 하나도 없다.**
+     *
+     * 처음에는 그럴 때 아예 안 열었는데, 그러면 **그림까지 안 보였다** —
+     * 서버는 만들었고 화면까지 왔는데 아무것도 안 뜨는 상태가 됐다 (2026-09-26).
+     * 받아오면 이 효과가 다시 돌면서 정상으로 이어진다. */
+    if (!c.tax) {
+      c.ensureTax()
+      return
+    }
     handled.current = shots
     if (mode.current === 'first') rev.arrived(shots)
     else if (mode.current === 'more') rev.arrived([...rev.baseSet, ...shots])
     /* 'apply' 는 비교 화면의 「지금」으로 그대로 쓴다 */
-  }, [genBusy, shots, rev])
+  }, [genBusy, shots, rev, c])
 
   /* 새 말풍선이나 턴이 붙으면 아래로 따라간다. 안 하면 답을 썼는데 화면이
      안 움직여 「보내진 건가?」 하게 된다.
@@ -142,13 +166,23 @@ export function CoachPanel({
             </span>
           </span>
         )}
-        {done && (
+        {/* **대화가 시작된 뒤로는 늘 보인다.**
+            전에는 다 끝난 뒤에만 뜨고, 되묻는 도중에 처음부터 하고 싶으면
+            가이드를 껐다 켜는 수밖에 없었다 — 그건 「다시 시작」이 아니라
+            「나갔다 오기」다 (2026-09-23) */}
+        {!idle && (
           <button
             type="button"
-            onClick={c.reset}
+            onClick={() => {
+              c.reset()
+              rev.reset()
+              /* **페이지의 그림도 비운다.** 안 그러면 대화는 처음 화면인데
+                 아래에 고쳐가기 카드가 남는다 */
+              onReset?.()
+            }}
             className="text-sm text-mute underline underline-offset-4"
           >
-            다시 하기
+            처음부터
           </button>
         )}
       </div>
@@ -230,7 +264,10 @@ export function CoachPanel({
 
         {done && c.prompt && !revising && (
           <div className="rounded-sm border border-line-2 bg-sunken p-3">
-            <p className="mb-2 text-sm text-mute">만들어진 프롬프트</p>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm text-mute">만들어진 프롬프트</p>
+              <CopyPrompt text={c.prompt} />
+            </div>
             <p className="font-mono text-base leading-relaxed text-ink">{c.prompt}</p>
           </div>
         )}
@@ -255,16 +292,29 @@ export function CoachPanel({
           </div>
         )}
 
-        {/* 만든 뒤 — 고쳐가기. **여기가 가이드의 값이다** */}
+        {/* 만든 뒤 — 고쳐가기. **여기가 가이드의 값이다**
+            ⚠️ `!idle` 을 걸어봤다가 뺐다. 대화가 비어 있어도 그림은 보여야 한다 —
+               가이드를 껐다 켜면 대화는 없는데 그림은 남아 있고, 거기서 카드를
+               숨기면 **만든 그림을 다시 볼 길이 없어진다.**
+               처음 화면과 같이 뜨던 문제는 「처음부터」가 그림까지 비우게 해서
+               잡았다 (`onReset`, 2026-09-26) */}
         {revising && !genBusy && (
           <ReviseCard
             r={rev}
             busy={c.busy}
             fresh={shots}
+            /* **여기도 막힌 이유를 받는다.** 전에는 만들기 버튼 쪽에만 있어서,
+               고쳐가기에서는 눌러도 아무 일이 없고 왜인지 알 수 없었다 */
+            blockedReason={blockedReason}
             onMore={(n) => ask(c.prompt, n, 'more')}
             onApply={() => {
+              /* **기준 그림의 시드를 물려준다.** 이게 없으면 화풍만 바꿔도
+                 구도·인물·배경이 통째로 달라져서, 무엇 때문에 달라졌는지
+                 가릴 수가 없다 — 그게 이 기능의 존재 이유인데 (2026-09-23).
+                 시드를 모르는 그림(옛 서버)이면 `undefined` 라 예전처럼 간다 */
+              const base = rev.baseSet[0]
               void rev.build().then((built) => {
-                if (built) ask(built.prompt, built.shots, 'apply')
+                if (built) ask(built.prompt, built.shots, 'apply', base?.seed)
               })
             }}
             onKeepShot={() => {
@@ -277,7 +327,9 @@ export function CoachPanel({
                 onPrompt(kept.prompt)
                 return
               }
-              /* 「이 그림으로 할게요」 — 가이드를 끝낸다 */
+              /* 「이 그림으로 작품 올리기」
+                 🟡 **아직 올리기로 안 간다.** 지금은 가이드를 끝내기만 한다 —
+                    작품 등록 페이지로 잇는 것은 BE 가 붙은 뒤다 */
               onFinish?.()
             }}
           />
@@ -342,5 +394,34 @@ export function CoachPanel({
         </div>
       )}
     </div>
+  )
+}
+
+/** 만들어진 프롬프트를 클립보드로.
+ *
+ *  **다른 데 붙여 넣으려고 만든다.** 여기서 바로 그려볼 수도 있지만, 이미 쓰던
+ *  도구가 따로 있는 사람은 문장만 가져가고 싶어 한다. 길어서 손으로 못 옮긴다.
+ *
+ *  ⚠️ `navigator.clipboard` 는 **https 나 localhost 에서만** 동작한다.
+ *     사내 IP 로 열어보면 조용히 실패하므로 실패도 말해준다 —
+ *     아무 반응이 없으면 눌렀는지도 알 수 없다. */
+function CopyPrompt({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard
+          ?.writeText(text)
+          .then(() => setState('done'))
+          .catch(() => setState('failed'))
+        if (!navigator.clipboard) setState('failed')
+        window.setTimeout(() => setState('idle'), 1600)
+      }}
+      className="shrink-0 rounded-sm border border-line-2 px-2 py-1 text-xs text-ink-2 transition hover:border-accent hover:text-ink"
+    >
+      {state === 'done' ? '복사했어요' : state === 'failed' ? '복사하지 못했어요' : '복사'}
+    </button>
   )
 }

@@ -241,4 +241,26 @@ describe('대화형 AI 스튜디오', () => {
        여기서 프롬프트를 보여주면 두 화면의 역할이 겹친다 */
     expect(screen.queryByText(/EN\(/)).not.toBeInTheDocument()
   })
+
+  it('starts a new conversation without carrying anything over', async () => {
+    /* **처음부터 다시 할 길이 없었다.** 주제를 바꾸려면 앞 대화를 계속 끌고
+       가거나 새로고침해야 했다. 비울 때 시드도 같이 버려야 진짜 새 대화가 된다 */
+    const user = setup()
+    await say(user, '고양이')
+    await screen.findByAltText('고양이', {}, TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '새 대화 시작' }))
+    expect(screen.queryByAltText('고양이')).not.toBeInTheDocument()
+    expect(screen.getByText('무엇을 그려볼까요?')).toBeInTheDocument()
+
+    await say(user, '강아지')
+    await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
+    expect(composed[1]!.prev).toBe('')
+    expect(sent[1]!.seed).toBeUndefined()
+  })
+
+  it('hides the restart control while nothing has been said', async () => {
+    setup()
+    expect(screen.queryByRole('button', { name: '새 대화 시작' })).not.toBeInTheDocument()
+  })
 })

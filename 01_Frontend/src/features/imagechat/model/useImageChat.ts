@@ -83,6 +83,9 @@ export interface ImageChat {
   rewind: (id: string) => void
   /** 접힌 것을 모두 되돌린다 */
   unfold: () => void
+  /** 대화를 비우고 처음부터. **시드와 누적 프롬프트도 같이 버린다** —
+   *  그 둘이 남아 있으면 「새 대화」인데 앞 그림이 따라온다 */
+  reset: () => void
   /** 접힌 턴이 있나. 화면이 「펼치기」를 띄울지 정한다 */
   foldedCount: number
 }
@@ -229,7 +232,19 @@ export function useImageChat(gen: GenerateState, settings: ChatSettings | null):
     setTurns((prev) => prev.map((t) => (t.folded ? { ...t, folded: false } : t)))
   }, [])
 
+  /* **대화만 비우는 게 아니다.** 시드(`seed`)와 마지막 결과(`taken`)까지 버려야
+     새 대화가 진짜로 새로 시작된다. 시드를 안 버리면 앞 그림과 비슷한 것이
+     계속 나오고, `taken` 을 안 버리면 첫 결과를 이미 담은 것으로 보고 흘린다 */
+  const reset = useCallback(() => {
+    setTurns([])
+    setDrawingId(null)
+    setMode('fresh')
+    seed.current = undefined
+    taken.current = null
+    gen.reset()
+  }, [gen])
+
   const foldedCount = turns.filter((t) => t.folded).length
 
-  return { turns, mode, setMode, busy, send, retry, rewind, unfold, foldedCount }
+  return { turns, mode, setMode, busy, send, retry, rewind, unfold, reset, foldedCount }
 }

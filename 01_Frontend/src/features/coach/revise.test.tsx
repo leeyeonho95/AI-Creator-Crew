@@ -20,7 +20,8 @@ import type { Shot } from '@/features/coach/model/useRevise'
 
 const TIMEOUT = { timeout: 4000 }
 
-const SHOT = (n: number): Shot => ({ workId: `w${n}`, url: `/shot${n}.webp` })
+/** 시드까지 들고 있다. **지정해서 바꿀 때 이게 물려가야** 한다 */
+const SHOT = (n: number): Shot => ({ workId: `w${n}`, url: `/shot${n}.webp`, seed: 1000 + n })
 
 /** 되묻기를 건너뛰고 프롬프트까지 만든 상태로 간다 */
 async function buildPrompt(user: ReturnType<typeof userEvent.setup>) {
@@ -36,7 +37,7 @@ async function renderWithShot() {
   const user = userEvent.setup()
   /* **횟수까지 센다.** 지정 변경도 한 장이 되면서 `count` 만으로는 첫 생성과
      구분이 안 된다 — 기다리는 시늉만 하고 지나가는 테스트가 된다 */
-  const sent: { prompt: string; count: number }[] = []
+  const sent: { prompt: string; count: number; seed?: number }[] = []
   let handed = ''
   const props = (shots: Shot[]) => ({
     onPrompt: (v: string) => {
@@ -44,8 +45,8 @@ async function renderWithShot() {
     },
     shots,
     genBusy: false,
-    onGenerate: (prompt: string, count: number) => {
-      sent.push({ prompt, count })
+    onGenerate: (prompt: string, count: number, seed?: number) => {
+      sent.push({ prompt, count, seed })
     },
   })
 
@@ -75,10 +76,26 @@ async function swapStyle(user: ReturnType<typeof userEvent.setup>, sent: unknown
 }
 
 describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
+  it('fetches the dictionary and still shows the shot', async () => {
+    /* **가이드를 껐다 켜면** `useCoach` 는 새로 시작하는데(사전도 없다) `shots` 는
+       페이지가 들고 있어 살아남는다.
+       처음에는 그럴 때 고쳐가기를 아예 안 열게 했는데, 그러면 **그림까지 안 보였다** —
+       서버는 만들었고 화면까지 왔는데 아무것도 안 뜨는 상태가 됐다 (2026-09-26).
+       이제는 사전을 받아오고, 받아오면 정상으로 이어진다.
+       여기서는 첫 입력을 하지 않아 사전이 없는 상태를 그대로 만든다 */
+    render(<CoachPanel onPrompt={() => {}} shots={[SHOT(1)]} genBusy={false} />)
+
+    expect(
+      await screen.findByRole('button', { name: '고치고 싶어요' }, TIMEOUT),
+    ).toBeInTheDocument()
+  })
+
   it('한 장 나오면 고를지 고칠지부터 묻는다', async () => {
     await renderWithShot()
 
-    expect(screen.getByRole('button', { name: '이 그림으로 할게요' })).toBeInTheDocument()
+    /* **이름이 하는 일을 말해야 한다.** 전에는 「이 그림으로 할게요」였는데,
+       눌러도 어디로 가는지가 이름에 없었다 (2026-09-23) */
+    expect(screen.getByRole('button', { name: '이 그림으로 작품 올리기' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '고치고 싶어요' })).toBeInTheDocument()
   })
 
@@ -113,7 +130,36 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
 
     /* 문장은 그대로여야 한다. 바뀌면 비교가 성립하지 않는다 */
-    expect(sent[1]).toEqual({ prompt: before, count: 2 })
+    expect(sent[1]!.prompt).toBe(before)
+    expect(sent[1]!.count).toBe(2)
+
+    /* **시드는 일부러 안 준다.** 흔드는 게 이 기능의 목적이다 —
+       고정해 버리면 같은 그림이 두 장 나와서 「운인가 문장인가」를 못 가른다 */
+    expect(sent[1]!.seed).toBeUndefined()
+  })
+
+  it('carries the base image seed into a targeted change', async () => {
+    /* **이게 「고친 곳만 달라졌다」의 전부다.**
+     *
+     * 시드가 새로 뽑히면 화풍만 바꿔도 구도·인물·배경이 통째로 달라져서,
+     * 무엇 때문에 달라졌는지 가릴 수가 없다. 전에는 `startBatch` 가 시드를
+     * 아예 안 실어 보냈다 (2026-09-23) */
+    const { user, sent } = await renderWithShot()
+
+    await swapStyle(user, sent)
+
+    /* 기준 그림은 `SHOT(1)` 이고 그 시드는 1001 이다 */
+    expect(sent[1]!.seed).toBe(1001)
+  })
+
+  it('falls back to a random seed when the base image has none', async () => {
+    /* 옛 서버는 시드를 안 준다. 그때도 죽지 않고 예전처럼 무작위로 간다 */
+    const { user, deliver, sent } = await renderWithShot()
+    deliver([{ workId: 'w9', url: '/shot9.webp' }])
+
+    await swapStyle(user, sent)
+
+    expect(sent[1]!.seed).toBeUndefined()
   })
 
   it('세 곳을 같이 바꾸려 하면 막고 이유를 말한다', async () => {
