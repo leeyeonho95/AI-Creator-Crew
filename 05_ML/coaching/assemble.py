@@ -19,6 +19,7 @@
       "mood":     {"skipped": True},
     }
 """
+import re
 from typing import Any, Dict, List, Optional
 
 from . import taxonomy as T
@@ -47,6 +48,8 @@ def assemble(axes: Dict[str, Any], prompt_style: str = "narrative") -> dict:
     style = sa.get("entry") if _live(sa) else None
 
     narrative = prompt_style == "narrative"
+    sa_subject = axes.get("subject") or {}
+    subject_en = (sa_subject.get("value_en") or "") if not sa_subject.get("skipped") else ""
 
     for ax in T.ORDER:
         if ax == "style":
@@ -68,6 +71,9 @@ def assemble(axes: Dict[str, Any], prompt_style: str = "narrative") -> dict:
         # clause 가 빈 기준(개수)은 서술형 문장에 넣지 않는다 — 주어가 이미 말한다
         if narrative and not cl and not extra:
             continue
+        # 주제가 이미 말한 것은 두 번 넣지 않는다
+        if narrative and subject_en and _in_subject(subject_en, cl):
+            continue
         parts[ax] = {"term": (entry or {}).get("term") or "", "clause": cl, "extra": extra}
 
     if narrative:
@@ -79,10 +85,70 @@ def assemble(axes: Dict[str, Any], prompt_style: str = "narrative") -> dict:
             "unslotted": unslotted}
 
 
+# 넓게 잡는 구도들. **이때는 문장 머리를 다시 짠다** (아래 `_narrative` 참고)
+#
+# 값은 (장소를 어떻게 볼까, 주제를 얼마나 작게 둘까) 다.
+# ⚠️ **셋을 같은 문장으로 쓰면 안 된다.** 처음에 하나로 뭉쳤더니 「넓게」와
+#    「아주 넓게」가 글자까지 똑같아져서 고르는 의미가 사라졌다.
+WIDE_SHOTS = {
+    "extreme wide shot": ("seen from far across the space", "tiny and distant in it"),
+    "wide shot": ("seen from a distance", "small within it"),
+    "tiny": ("vast and open", "a tiny figure within it"),
+}
+
+#: 장소 절 앞의 전치사. 주어로 올릴 때만 뗀다 — `in a narrow alley` -> `a narrow alley`
+_PREP = re.compile(r"^(?:in|on|at|by|along|against|inside|around)\s+", re.I)
+
+#: 절 앞머리의 전치사·관사. **겹치는지 볼 때만** 뗀다 (아래 `_in_subject`)
+_LEAD = re.compile(
+    r"^(?:in|on|at|by|with|among|amid|amidst|around|near|inside|beside|against|"
+    r"along|during|under|over|through|a|an|the)\s+", re.I)
+
+
+def _bare(text: str) -> str:
+    """앞머리의 전치사·관사를 다 뗀다. `in a narrow alley` -> `narrow alley`"""
+    t = (text or "").strip().lower()
+    prev = None
+    while t and t != prev:
+        prev, t = t, _LEAD.sub("", t)
+    return t
+
+
+def _in_subject(subject_en: str, clause: str) -> bool:
+    """그 절이 **주제에 이미 들어 있나.**
+
+    7B 는 주제에 있는 말을 기준에도 한 번 더 넣는다 — 「사람들 사이에서 밥 먹는
+    고양이」가 주제 `a cat eating food among people` 에 `environment: among people`
+    까지 얹어서 `... among people. Among people, ...` 가 됐다 (2026-09-26 실측).
+
+    ⚠️ **여기서 막지, `parse` 에서 막지 않는다.** 거기서 값을 비우면 그 기준이
+       「아직 안 정해진 것」이 되어 **다시 묻는다** — 「병원에서 주사맞는 아이」에
+       장소를 또 묻던 그 문제로 되돌아간다. 묻는 것과 문장에 넣는 것은 다른 일이다.
+    """
+    t = _bare(clause)
+    return bool(t) and t in (subject_en or "").lower()
+
+
 def _narrative(parts: Dict[str, dict], style: Optional[dict]):
     """SLOT 선언대로 문장을 모은다. **기준이 늘어도 이 함수는 안 바뀐다.**
 
     전에는 배치가 하드코딩돼 있어서 새 기준이 조용히 빠졌다.
+
+    ## 넓은 구도만 예외다 — 주어를 공간으로 바꾼다
+
+    **문장의 주어가 카메라 거리를 정한다.** 주어가 인물이면 카메라가 인물로
+    당겨지고, 뒤에 `in an extreme wide shot` 을 붙여도 이긴다. 실측(2026-09-26):
+
+        X  A photograph of a child receiving an injection, ... In an extreme wide shot.
+        X  In an extreme wide shot. A photograph of a child ...        (앞에 둬도 안 된다)
+        X  Seen from far across the space, ... A photograph of a child ...  (서술형도 안 된다)
+        O  A wide clinic room seen from across the space, the child small and distant in it.
+
+    그래서 넓은 구도일 때는 **장소를 주어로 세우고 주제를 그 안에 넣는다.**
+    장소는 `environment` 의 term 을 쓰고, 안 골랐으면 빈 공간으로 둔다.
+
+    ⚠️ 머리에서 쓴 `environment`·`composition_shot` 은 **뒤에서 또 넣지 않는다.**
+       두 번 나오면 문장이 겹치고 토큰만 먹는다.
     """
     def joined(ax):
         v = parts.get(ax)
@@ -93,10 +159,15 @@ def _narrative(parts: Dict[str, dict], style: Optional[dict]):
         # 원본 JS 에도 있던 결함이라 골든 기대값도 같이 고쳤다.
         return (v["clause"] + " " + v["extra"]).strip()
 
+    shot_term = (parts.get("composition_shot") or {}).get("term", "")
+    wide = shot_term in WIDE_SHOTS and "subject" in parts
+    # 머리로 올라간 것들. 뒤에서 또 넣지 않는다
+    moved = {"composition_shot", "environment"} if wide else set()
+
     buckets: Dict[int, List[str]] = {}
     unslotted: List[str] = []
     for ax in T.ORDER:
-        if ax in ("subject", "style") or ax not in parts:
+        if ax in ("subject", "style") or ax not in parts or ax in moved:
             continue
         slot = T.SLOT.get(ax)
         if not slot:
@@ -105,8 +176,19 @@ def _narrative(parts: Dict[str, dict], style: Optional[dict]):
             continue
         buckets.setdefault(slot, []).append(joined(ax))
 
-    head = ((style["clause"] + " of ") if style else "") + \
-           (parts["subject"]["clause"] if "subject" in parts else "an image")
+    subj = parts["subject"]["clause"] if "subject" in parts else "an image"
+    if wide:
+        # ⚠️ **`term` 이 아니라 `clause` 에서 전치사를 뗀다.** term 에는 관사가
+        #    없어서(`narrow alley`) 「of narrow alley」가 된다. clause 는
+        #    `in a narrow alley` 라 앞의 전치사만 떼면 관사가 살아 있다.
+        #    장소를 안 골랐으면 빈 공간으로 둔다 — 그래도 카메라는 물러난다
+        place = _PREP.sub("", (parts.get("environment") or {}).get("clause") or "")
+        place = place or "a wide open space"
+        view, size = WIDE_SHOTS[shot_term]
+        # ⚠️ 주제와 크기 사이에 **쉼표를 넣는다.** 없으면 동작이 든 주제에서
+        #    `a cat eating small within it` 처럼 붙어 「먹으면서 작은」으로 읽힌다
+        subj = "%s %s, with %s, %s" % (place, view, subj, size)
+    head = ((style["clause"] + " of ") if style else "") + subj
 
     sents = [_cap(", ".join([head] + [c for c in buckets.get(1, []) if c])) + "."]
     for slot in (2, 3, 4):

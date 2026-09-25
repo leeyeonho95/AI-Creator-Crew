@@ -228,11 +228,48 @@ def test_subject_ask_drops_options_that_lost_the_object():
     assert llm.verify_subject_ask(lost, "animal")["needed"] is True
 
 
-def test_subject_ask_drops_placeholder_marks():
+def test_a_label_is_washed_not_discarded():
+    """**`ko` 는 화면 버튼에만 쓰인다.** 기호 하나로 멀쩡한 선택지를 버리지 않는다.
+
+    화면에 「#흰색 턱시도 고양이」·「🥇백색 고양이」가 떴다 (2026-09-26 확인).
+    `en` 이 멀쩡하면 기호만 떼고 쓴다.
+    """
+    assert llm.clean_ko("#흰색 턱시도 고양이") == "흰색 턱시도 고양이"
+    assert llm.clean_ko("🥇백색 고양이") == "백색 고양이"
+    # **글자는 안 지운다.** 한자는 살아남아 `ko_lang` 으로 걸려야 한다 —
+    # 지워서 비우면 「기호를 쓰지 마라」는 엉뚱한 말을 다시 묻게 된다
+    assert llm.clean_ko("黑白相间的猫") == "黑白相间的猫"
+    assert llm.option_fault("黑白相间的猫", "a black and white cat") == "ko_lang"
+
+
+def test_a_label_with_roman_letters_is_dropped():
+    """**씻고 남은 찌꺼기는 글자라 못 씻는다.** 그건 버린다.
+
+    `#ab` 에서 기호만 떼면 「ab된 고양이」가 되는데, 한글이 섞여 있어 예전
+    검사를 통과해 화면에 그대로 떴다 (2026-09-26 확인). 뜻이 없어 고를 수 없다.
+    """
+    assert llm.option_fault("ab된 고양이", "a tabby cat") == "ko_lang"
+    assert llm.option_fault("Siamese 고양이", "a siamese cat") == "ko_lang"
+    # 숫자는 멀쩡하다. 로마자만 막는다
+    assert llm.option_fault("3살 고양이", "a three-year-old cat") is None
+    assert llm.option_fault("치즈 태비", "an orange tabby cat") is None
+
+    washed = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "#흰색 턱시도 고양이", "en": "a white tuxedo cat"},
+                    {"ko": "🥇노르웨이 고양이", "en": "a norwegian forest cat"},
+                    {"ko": "#샴 고양이", "en": "a siamese cat"}],
+    }
+    got = llm.verify_subject_ask(washed, "animal")
+    assert got["needed"] is True
+    assert [o["ko"] for o in got["options"]] == ["흰색 턱시도 고양이", "노르웨이 고양이", "샴 고양이"]
+
+
+def test_subject_ask_drops_placeholder_marks_in_english():
     """**자리표시자가 프롬프트에 실리는 걸 막는다.**
 
-    짧은 입력에서 7B 가 흔들릴 때 나온다 — 「밥 먹는 고양이」에
-    `a cat with a #ab pattern`·`a cat eating #cheese` 가 나왔다 (2026-09-26 실측).
+    `en` 은 그대로 프롬프트로 나가므로 씻지 않고 버린다 — 짧은 입력에서 7B 가
+    흔들릴 때 `a cat with a #ab pattern` 이 나온다 (2026-09-26 실측).
     """
     junk = {
         "needed": True, "question": "어떤 고양이인가요?",

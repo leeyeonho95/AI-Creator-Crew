@@ -19,6 +19,7 @@
 import asyncio
 import json
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -766,6 +767,9 @@ def subject_ask_retry(faults) -> str:
     return (SUBJECT_ASK_RETRY_HEAD
             + "".join("- %s\n" % t for t in lines) + SUBJECT_ASK_RETRY_TAIL)
 
+#: 한국어 라벨에 섞인 로마자. 품종도 「러시안 블루」처럼 한글로 적는다
+_LATIN = re.compile(r"[A-Za-z]")
+
 #: 영어 선택지에 있으면 안 되는 기호. **자리표시자가 새어 나온다.**
 #
 # 「밥 먹는 고양이」에 `a cat with a #ab pattern`·`a cat eating #cheese` 가 나왔다
@@ -819,8 +823,9 @@ def _object_lost(en: str, verb: str) -> bool:
 # 「기호를 쓰지 마라」를 en 에만 말했더니 ko 가 `#ab` 로 나왔고, ko 를 고치자
 # en 이 목적어를 흘렸다 (2026-09-26 실측). 그래서 **걸린 것만** 짚는다.
 FAULT_HINT = {
-    "ko_lang": "ko 는 한국어로만 쓴다. 한자나 영어로 쓰면 버려진다.",
-    "mark": "ko 와 en 에 기호나 빈칸 메우개를 쓰지 않는다. 낱말만 쓴다.",
+    "ko_lang": "ko 는 한국어로만 쓴다. 한자나 로마자가 한 글자라도 섞이면 버려진다. "
+               "품종도 「러시안 블루」처럼 한글로 옮겨 적는다.",
+    "mark": "en 에 기호나 빈칸 메우개를 쓰지 않는다. 낱말만 쓴다.",
     "en_lang": "en 은 영어로만 쓴다.",
     "kind": "선택지는 주제와 **같은 종류**여야 한다. 사람 주제에 동물을, "
             "동물 주제에 사람을 내면 버려진다.",
@@ -830,18 +835,45 @@ FAULT_HINT = {
 }
 
 
+def clean_ko(ko) -> str:
+    """라벨에서 기호를 **씻어낸다. 버리지 않는다.**
+
+    `ko` 는 화면 버튼에만 쓰이고 프롬프트에는 안 실린다. 그래서 `#` 하나 때문에
+    멀쩡한 선택지를 버릴 이유가 없다 — 「#흰색 턱시도 고양이」는 기호만 떼면
+    그대로 쓸 수 있다 (2026-09-26 화면 확인).
+
+    `en` 은 반대다. 그건 프롬프트로 나가므로 기호가 있으면 버린다.
+
+    ⚠️ **글자는 지우지 않는다.** 한자 라벨(「黑白相间的猫」)은 여기서 살아남아
+       `ko_lang` 으로 걸려야 한다 — 지워서 빈 문자열로 만들면 「기호를 쓰지
+       마라」는 엉뚱한 말을 다시 물게 된다. 그래서 기호(So·Sk·Sm·Sc)만 뗀다.
+    """
+    if not isinstance(ko, str):
+        return ""
+    got = "".join(c for c in ko
+                  if unicodedata.category(c) not in ("So", "Sk", "Sm", "Sc"))
+    return _JUNK_MARK.sub("", got).strip()
+
+
 def option_fault(ko, en, category: Optional[str] = None,
                  want_object: Optional[set] = None) -> Optional[str]:
     """선택지 하나를 본다. 괜찮으면 None, 아니면 `FAULT_HINT` 의 열쇠.
 
     **왜 버렸는지가 곧 다시 물을 말이다.** 그래서 판정과 이유를 한자리에 둔다.
+    `ko` 는 `clean_ko` 를 거친 것으로 본다.
     """
     if not (isinstance(ko, str) and isinstance(en, str) and ko.strip() and en.strip()):
         return "mark"
     en = en.strip()
-    if _JUNK_MARK.search(ko) or _JUNK_MARK.search(en):
+    if _JUNK_MARK.search(en):       # 프롬프트로 나가는 쪽만 엄격하게 본다
         return "mark"
-    if not HANGUL.search(ko):           # 한자·영어 라벨은 화면에 그대로 뜬다
+    # 한자·영어 라벨은 화면에 그대로 뜬다.
+    #
+    # ⚠️ **로마자가 한 글자라도 섞이면 버린다.** 한글이 섞여 있는지만 보던 때
+    #    「ab된 고양이」가 통과해 화면에 떴다 (2026-09-26 확인). `#ab` 에서 기호만
+    #    씻기고 남은 찌꺼기인데, 뜻이 없는 말이라 고를 수가 없다.
+    #    숫자는 남긴다 — 「3살 고양이」는 멀쩡하다.
+    if not HANGUL.search(ko) or _LATIN.search(ko):
         return "ko_lang"
     if HANGUL.search(en) or NEGATIVE.search(en):
         return "en_lang"                # 한글이 섞인 영어는 프롬프트에 실려 나간다
@@ -885,7 +917,7 @@ def verify_subject_ask(out: dict, category: Optional[str] = None,
     for o in (out.get("options") or []):
         if not isinstance(o, dict):
             continue
-        ko, en = o.get("ko"), o.get("en")
+        ko, en = clean_ko(o.get("ko")), o.get("en")
         if option_fault(ko, en, category, want_object):
             continue
         en = en.strip()
@@ -929,7 +961,7 @@ async def subject_ask(value_ko: str, category: Optional[str] = None,
     # **걸린 것만 짚어서** 다시 부른다. 모든 규칙을 한꺼번에 읽히면 7B 가
     # 한쪽을 고치고 다른 쪽으로 샌다 (`FAULT_HINT` 주석의 실측)
     want_object = _verbs_with_object(value_en)
-    faults = {option_fault(o.get("ko"), o.get("en"), category, want_object)
+    faults = {option_fault(clean_ko(o.get("ko")), o.get("en"), category, want_object)
               for o in ((out or {}).get("options") or []) if isinstance(o, dict)}
     hint = subject_ask_retry(faults - {None})
     if not hint:
