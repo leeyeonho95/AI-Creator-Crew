@@ -35,6 +35,7 @@ const AXIS_CATEGORIES: Record<string, string[]> = {
   pose: ['person', 'animal'],
   material: ['object', 'animal', 'architecture'],
   count: ['person', 'animal', 'object'],
+  crowd: ['person', 'animal', 'object'],
   weather: ['landscape', 'architecture'],
 }
 
@@ -271,11 +272,11 @@ const ALL_AXES: MockAxis[] = [
   },
   {
     name: 'count',
-    ko: '개수',
-    question: '몇이 나오나요?',
-    why: '개수를 안 적으면 모델이 임의로 늘립니다',
+    ko: '주인공 수',
+    question: '주인공이 몇이나 나오나요?',
+    why: '하나둘은 잘 맞지만 여럿은 대략적으로 나옵니다',
     priority: 5,
-    question_vague: '개수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    question_vague: '주인공 수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
     group: 2,
     /* ⚠️ **`clause` 는 비어 있다. 실서버가 그렇다.**
        개수는 서술형 문장에 따로 안 들어가고 **주어가 말한다**
@@ -290,6 +291,31 @@ const ALL_AXES: MockAxis[] = [
       { ko: '둘', term: 'two subjects', clause: '', verified: true },
       { ko: '셋', term: 'three subjects', clause: '', verified: true },
       { ko: '여럿 (대략)', term: 'several subjects', clause: '', verified: true },
+    ],
+  },
+  /* `count` 와 짝이지만 **건드리는 곳이 반대다.** 위는 clause 가 비어 주어를
+     고치고, 여기는 주어를 그대로 두고 장소 문장에 한 구절을 더한다.
+
+     전에는 이 기준이 없어서 「주사 맞는 아이」에 「여럿」을 고른 사용자가
+     **주변에 사람이 여럿** 있기를 뜻했는데 **주사 맞는 아이가 여럿**이 됐다
+     (2026-09-26) */
+  {
+    name: 'crowd',
+    ko: '주변 사람',
+    question: '주인공 말고 주변에 사람이 있나요?',
+    why: '주변에 사람이 있는지가 장면의 느낌을 크게 바꿉니다',
+    priority: 6,
+    question_vague: '주변 사람을 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 2,
+    options: [
+      { ko: '혼자', term: 'alone', clause: 'alone, with no one else around', verified: true },
+      {
+        ko: '몇 명 더',
+        term: 'a few others',
+        clause: 'with a few other people around in the background',
+        verified: true,
+      },
+      { ko: '붐비게', term: 'a crowd', clause: 'in a crowd of people', verified: true },
     ],
   },
   /* **`level: 1`(막연함) 을 화면에서 실제로 보려고 넣었다.** 아래 `parse` 가
