@@ -235,6 +235,88 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: '저장' })).toHaveLength(3))
   })
 
+  it('지난 라운드가 대화에 남는다', async () => {
+    /* **그림이 페이지 상태로만 있어서 다음 배치를 시작하면 사라졌다.**
+       두 장을 보고 고치고 나면 앞의 것이 화면에서 없어져, 무엇에서 무엇으로
+       왔는지 되짚을 수가 없었다 (2026-09-26 요청).
+
+       지금 라운드는 카드에만 두고 **지난 라운드만** 대화에 쌓는다 —
+       둘 다 그리면 같은 그림이 두 번 보인다 */
+    const { user, deliver } = await renderWithShot()
+
+    /* 아직 한 라운드뿐이라 대화에는 아무것도 안 쌓인다 */
+    expect(screen.queryByText('이때 만든 그림이에요')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+    deliver([SHOT(2), SHOT(3)])
+
+    /* 새 라운드로 넘어가면서 앞 라운드가 대화로 내려갔다 */
+    expect(await screen.findByText('이때 만든 그림이에요', {}, TIMEOUT)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '이 그림으로 고치기' })).toBeInTheDocument()
+  })
+
+  it('대화에 남은 그림은 한 번에 하나만 프롬프트를 펼친다', async () => {
+    /* 프롬프트가 그림 칸 폭(112px)에 갇혀 **한 낱말씩 세로로 말려 내려갔다**
+       (2026-09-26 화면 확인). 줄이 「어느 것을 펼쳤나」를 들고 있다가 그림 아래에
+       가로로 펼친다 — 그래서 여럿을 동시에 펼칠 수는 없다 */
+    const { user, deliver } = await renderWithShot()
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+    deliver([SHOT(2), SHOT(3)])
+    await screen.findByText('이때 만든 그림이에요', {}, TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: `만든 그림 ${SHOT(1).workId}` }))
+    expect(screen.getByText(SHOT(1).prompt!)).toBeInTheDocument()
+
+    /* 다시 누르면 접힌다 */
+    await user.click(screen.getByRole('button', { name: `만든 그림 ${SHOT(1).workId}` }))
+    expect(screen.queryByText(SHOT(1).prompt!)).not.toBeInTheDocument()
+  }, 20000)
+
+  it('지난 그림을 기준으로 삼으면 그때 문장까지 돌아온다', async () => {
+    /* ⚠️ **그림만 되돌리면 어긋난다.** 고쳐가기는 그림이 아니라 그때 정해진 것을
+       바탕으로 문장을 다시 조립한다. 그림은 1라운드인데 정해진 것이 3라운드면
+       「고친 곳만 달라졌다」가 깨진다 (`Msg.snap`). */
+    const { user, deliver, handed } = await renderWithShot()
+
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+    deliver([SHOT(2), SHOT(3)])
+    await screen.findByText('이때 만든 그림이에요', {}, TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '이 그림으로 고치기' }))
+
+    /* 스튜디오 입력줄도 그 그림의 문장으로 돌아간다 —
+       화면에 보이는 그림과 문장이 어긋나면 안 된다 */
+    await waitFor(() => expect(handed()).toBe(SHOT(1).prompt), TIMEOUT)
+    /* 기준이 한 장으로 좁혀져 바로 「어디를 바꿀까」로 간다 */
+    expect(await screen.findByText(/어디를 바꿔볼까요/, {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('비교에서 바꾼 그림을 안고 이어 고칠 수 있다', async () => {
+    /* **여기가 막혀 있었다.** 비교 화면의 「다른 곳도 바꿔보기」는 이름과 달리
+       방금 바꾼 것을 **버리고** 이전으로 돌아갔다 — 화풍을 바꾼 뒤 구도도
+       바꾸려 하면 화풍이 사라졌다 (2026-09-26 화면 확인).
+
+       이제 두 그림 옆에서 어디서 이어갈지 고른다. 「지금」을 고르면 바꾼 것이
+       `chosen` 에 얹히고 문장도 갈아 끼워진 채 다음 바꿀 곳으로 간다. */
+    const { user, deliver, sent, handed } = await renderWithShot()
+    await swapStyle(user, sent)
+    deliver([SHOT(2)])
+    await screen.findByText(/만 바꿨어요/, {}, TIMEOUT)
+
+    const rows = screen.getAllByRole('button', { name: /이 그림에서\s*이어 고치기/ })
+    expect(rows).toHaveLength(2) // 이전 · 지금
+
+    await user.click(rows[1]!) // 「지금」
+    expect(await screen.findByText(/어디를 바꿔볼까요/, {}, TIMEOUT)).toBeInTheDocument()
+
+    /* **바꾼 문장이 살아 있어야 한다.** 이전 문장으로 돌아가면 화풍이 사라진 것이다 */
+    await waitFor(() => expect(handed()).toContain('watercolour'), TIMEOUT)
+    /* 단계를 여럿 거쳐서 기본 5초로는 모자란다 */
+  }, 20000)
+
   it('carries the base image seed into a targeted change', async () => {
     /* **이게 「고친 곳만 달라졌다」의 전부다.**
      *

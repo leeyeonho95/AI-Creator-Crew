@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ChosenAxis, CoachAxis, CoachOption, ParsedAxis, Taxonomy } from '../api/schema'
+import type { Shot } from './shot'
+import { labelOf } from '../lib/optionLabel'
 
 /* 코칭 대화 상태.
  *
@@ -49,6 +51,14 @@ export interface Msg {
   why?: string
   /** 프롬프트로 못 고치는 한계를 알릴 때 */
   hard?: boolean
+  /** 그때 만든 그림들. **대화에 남는다** — 스크롤을 올리면 지난 라운드가 보인다 */
+  shots?: Shot[]
+  /** 그 그림들을 만든 상태.
+   *
+   *  **그림만 남겨서는 부족하다.** 3라운드까지 간 뒤 1라운드 그림을 기준으로
+   *  잡으면 그림은 1라운드인데 정해진 것은 3라운드라, 「고친 곳만 달라졌다」가
+   *  깨진다. 그래서 그때의 `chosen` 과 문장을 통째로 들고 있다가 되돌린다 */
+  snap?: { chosen: Record<string, ChosenAxis>; prompt: string }
 }
 
 /** 한 기준에 무엇을 물을지. `level === 1` 이면 문구가 달라진다 */
@@ -507,7 +517,10 @@ export function useCoach() {
         .map((a) => {
           const p = chosen[a.name]
           const v = p && !p.skipped ? (p.entry?.ko ?? p.extra ?? '') : ''
-          return v ? `${a.ko} ${v}` : null
+          /* 부르는 말로 적는다. **저장되는 값은 사전의 `ko` 그대로다** —
+             화면에서 「가깝게(상반신)」을 골랐는데 대화에는 「상반신」이 남으면
+             같은 것을 두 이름으로 부르는 꼴이 된다 */
+          return v ? `${a.ko} ${labelOf(a.name, v)}` : null
         })
         .filter(Boolean)
       return picked.length ? picked.join(' · ') : null
@@ -559,6 +572,18 @@ export function useCoach() {
   /** 고쳐가기가 만든 문장으로 갈아 끼운다 */
   const setBuilt = useCallback((v: string) => {
     setPrompt(v)
+  }, [])
+
+  /** 한 라운드를 **대화에 남긴다.**
+   *
+   *  전에는 그림이 페이지 상태로만 있어서 다음 배치를 시작하면 사라졌다 —
+   *  두 장을 보고 고치고 나면 앞의 것이 화면에서 없어져 무엇에서 무엇으로 왔는지
+   *  되짚을 수가 없었다 (2026-09-26 요청).
+   *
+   *  ⚠️ **같은 라운드를 두 번 남기지 않는다.** 부르는 쪽이 `workId` 로 막는다. */
+  const noteShots = useCallback((shots: Shot[], text: string, snap: Msg['snap']) => {
+    if (!shots.length) return
+    push(msg('ai', text, { shots, ...(snap ? { snap } : {}) }))
   }, [])
 
   /** 사전이 없으면 받아온다.
@@ -618,6 +643,7 @@ export function useCoach() {
     questionOf,
     applyChosen,
     setBuilt,
+    noteShots,
     ensureTax,
     start,
     choose,

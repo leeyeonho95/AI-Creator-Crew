@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ChosenAxis, CoachAxis, CoachOption } from '../api/schema'
 import { hasSample } from '../lib/optionSample'
+import { labelOf } from '../lib/optionLabel'
 import { OptionSample } from './OptionSample'
 import { SUBJECT, type Question } from '../model/useCoach'
 
@@ -151,7 +152,9 @@ export function TurnCard({
                     {/* **한국어만 둔다.** 영어와 「검증됨」(✓)을 같이 얹으면 칩마다
                         두 줄이 되어 고르는 일보다 읽는 일이 많아진다. 영어는 끝의
                         「만들어진 프롬프트」 카드에 완성된 문장으로 한 번에 보여준다 */}
-                    <span className="text-sm font-medium leading-tight">{o.ko}</span>
+                    <span className="text-sm font-medium leading-tight">
+                      {labelOf(axis.name, o.ko)}
+                    </span>
                   </button>
                 )
               })}
