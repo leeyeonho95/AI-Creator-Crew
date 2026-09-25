@@ -11,8 +11,9 @@
   ② 사전에 없는 값(「병원」)을 버리고 다시 물었다
      -> 영어(`value_en`)가 있으면 살린다
 
-**LLM 은 타지 않는다.** 아래는 전부 순수 함수다.
+**LLM 은 타지 않는다.** 대부분 순수 함수이고, 맨 아래 재시도만 호출을 가짜로 세운다.
 """
+import asyncio
 import os
 import sys
 
@@ -143,3 +144,267 @@ def test_nothing_extra_means_the_old_behaviour():
     r = llm.normalize_parsed(dict(BASE), "빨간 사과", None)
     assert r["axes"]["subject"]["value_en"] == "a thing"
     assert all(r["axes"][a]["level"] == 0 for a in T.QUESTIONS)
+
+
+# ── 주인공 되묻기는 동작을 버리지 않는다 ─────────────────────
+
+def test_subject_ask_examples_keep_the_action():
+    """**예시가 곧 지침이다.**
+
+    전에는 선택지 예시가 전부 `a siamese cat` 처럼 동작 없는 형태였다. 7B 는
+    「원래 동작을 살린다」는 지침보다 **예시를 따라갔고**, 「주사 맞는 아이」가
+    `an infant`·`a child` 로 나와 **동작이 통째로 사라졌다** (2026-09-26 실측).
+
+    그러면 조립할 때 주제에 동작이 없어서, 「밥 먹는 고양이」를 골라도
+    먹는 장면이 안 나온다.
+
+    동작이 든 예시를 지우면 같은 회귀가 돌아온다. 그걸 여기서 막는다.
+    """
+    sys_prompt = llm.SUBJECT_ASK_SYS
+    assert "동작·상태는 **그대로 살린다.**" in sys_prompt, "지침이 사라졌다"
+    # 동작이 붙은 선택지 예시가 적어도 둘은 있어야 한다
+    assert sys_prompt.count("receiving an injection") >= 2, "동작이 든 예시가 필요하다"
+
+
+def test_subject_ask_drops_a_short_option_list():
+    """3개 미만이면 통째로 버린다 — 둘 중에 고르라는 건 고르라는 게 아니다"""
+    got = llm.verify_subject_ask({
+        "needed": True, "question": "어떤 아이인가요?",
+        "options": [{"ko": "유아", "en": "a toddler"}, {"ko": "청소년", "en": "a teenager"}],
+    })
+    assert got["needed"] is False
+
+
+def test_subject_ask_drops_korean_left_in_english():
+    """한국어가 섞인 영어는 프롬프트에 그대로 실려 나간다"""
+    got = llm.verify_subject_ask({
+        "needed": True, "question": "어떤 아이인가요?",
+        "options": [{"ko": "유아", "en": "유아 toddler"},
+                    {"ko": "초등학생", "en": "a schoolchild"},
+                    {"ko": "청소년", "en": "a teenager"}],
+    })
+    assert [o["en"] for o in got["options"]] == ["a schoolchild", "a teenager"] or not got["needed"]
+
+
+def test_subject_ask_drops_options_of_the_wrong_kind():
+    """**예시를 베낀 선택지를 막는다.**
+
+    동작이 든 예시를 넣었더니(「주사 맞는 아이」 → 유아·초등학생·청소년) 모델이
+    그걸 통째로 베껴서 **「어떤 고양이인가요?」에 유아·초등학생·청소년**이 나왔다
+    (2026-09-26). 예시를 또 바꾸면 반대쪽으로 샐 뿐이라 코드가 막는다.
+
+    엉뚱한 걸 묻느니 **안 묻는 쪽이 낫다** — 3개 미만이면 통째로 버려진다.
+    """
+    leaked = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "유아", "en": "a toddler receiving an injection"},
+                    {"ko": "초등학생", "en": "a schoolchild receiving an injection"},
+                    {"ko": "청소년", "en": "a teenager receiving an injection"}],
+    }
+    assert llm.verify_subject_ask(leaked, "animal")["needed"] is False
+    # 사람 주제에는 같은 선택지가 정상이다
+    assert llm.verify_subject_ask(leaked, "person")["needed"] is True
+
+
+def test_subject_ask_drops_options_that_lost_the_object():
+    """**동작의 대상이 사라진 선택지를 막는다.**
+
+    7B 는 입력이 길어지면 목적어를 떨어뜨린다. 「밥 먹는 고양이」는
+    `eating rice` 를 지키는데 「골목에서 밥 먹는 고양이」는
+    `a white cat eating in an alley` 가 됐다 (2026-09-26 실측).
+    무엇을 먹는지가 없으면 그림에 먹이가 안 나온다.
+
+    `parse` 가 이미 `a cat eating food` 를 만들어 뒀으므로 대조로 잡힌다.
+    """
+    lost = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "흰색", "en": "a white cat eating in an alley"},
+                    {"ko": "노란색", "en": "a yellow cat eating in an alley"},
+                    {"ko": "검은색", "en": "a black cat eating in an alley"}],
+    }
+    assert llm.verify_subject_ask(lost, "animal",
+                                  "a cat eating food in an alley")["needed"] is False
+    # value_en 을 안 보내면 대조할 게 없다. 예전처럼 통과한다
+    assert llm.verify_subject_ask(lost, "animal")["needed"] is True
+
+
+def test_subject_ask_drops_placeholder_marks():
+    """**자리표시자가 프롬프트에 실리는 걸 막는다.**
+
+    짧은 입력에서 7B 가 흔들릴 때 나온다 — 「밥 먹는 고양이」에
+    `a cat with a #ab pattern`·`a cat eating #cheese` 가 나왔다 (2026-09-26 실측).
+    """
+    junk = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "무늬", "en": "a cat with a #ab pattern"},
+                    {"ko": "색", "en": "a cat with a #color pattern"},
+                    {"ko": "치즈", "en": "a cat eating #cheese"}],
+    }
+    assert llm.verify_subject_ask(junk, "animal")["needed"] is False
+    # 하이픈·아포스트로피는 영어에 정상이다. 막으면 안 된다
+    ok = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "장모", "en": "a long-haired cat"},
+                    {"ko": "단모", "en": "a short-haired cat"},
+                    {"ko": "새끼", "en": "a kitten by its mother's side"}],
+    }
+    assert llm.verify_subject_ask(ok, "animal")["needed"] is True
+
+
+def test_subject_ask_drops_options_without_a_subject():
+    """**주체가 없는 조각을 막는다.**
+
+    선택지의 `en` 은 조립에서 **그대로 주어가 된다.** 「밥 먹는 고양이」에
+    `eating bread` 가 오면 프롬프트가 `A photograph of eating bread` 가 되고
+    고양이가 사라진다 (2026-09-26 실측).
+
+    목적어를 살리라는 예시를 조각으로 적었더니 모델이 그걸 베낀 것이다.
+    예시는 고쳤지만, 예시 누출은 이 파일에서만 네 번째라 코드로도 막는다.
+    """
+    frag = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "사료", "en": "eating food from a bowl"},
+                    {"ko": "우유", "en": "drinking milk"},
+                    {"ko": "빵", "en": "eating bread"}],
+    }
+    assert llm.verify_subject_ask(frag, "animal", "a cat eating food")["needed"] is False
+
+
+def test_subject_ask_allows_a_different_object_word():
+    """**낱말이 같은지는 보지 않는다.** 있기만 하면 통과다.
+
+    parse 는 「밥」을 `food` 로 옮기는데 선택지는 `rice` 로 나온다.
+    맞추라고 하면 멀쩡한 선택지를 전부 버린다.
+    """
+    ok = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "태비", "en": "a tabby cat eating rice"},
+                    {"ko": "흰색", "en": "a white cat eating rice"},
+                    {"ko": "검은색", "en": "a black cat eating kibble"}],
+    }
+    assert llm.verify_subject_ask(ok, "animal", "a cat eating food")["needed"] is True
+
+
+def test_subject_ask_keeps_an_intransitive_verb():
+    """**자동사까지 막으면 안 된다.** 앉는 것에는 목적어가 없다.
+
+    `a cat sitting in a chair` 를 목적어 탈락으로 보면 멀쩡한 주제가 통째로
+    되묻기를 잃는다.
+    """
+    ok = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "샴", "en": "a siamese cat sitting in a chair"},
+                    {"ko": "턱시도", "en": "a tuxedo cat sitting in a chair"},
+                    {"ko": "치즈 태비", "en": "an orange tabby cat sitting in a chair"}],
+    }
+    assert llm.verify_subject_ask(ok, "animal",
+                                  "a cat sitting in a chair")["needed"] is True
+
+
+def test_subject_ask_keeps_animal_options_for_an_animal():
+    ok = {
+        "needed": True, "question": "어떤 고양이인가요?",
+        "options": [{"ko": "샴", "en": "a siamese cat"},
+                    {"ko": "턱시도", "en": "a tuxedo cat"},
+                    {"ko": "치즈 태비", "en": "an orange tabby cat"}],
+    }
+    assert llm.verify_subject_ask(ok, "animal")["needed"] is True
+    # 사람 주제에 고양이가 나오면 그것도 베낀 것이다
+    assert llm.verify_subject_ask(ok, "person")["needed"] is False
+
+
+def test_subject_ask_without_a_category_does_not_filter():
+    """분류를 모르면 거를 근거가 없다. 막지 않는다"""
+    ok = {
+        "needed": True, "question": "어떤 아이인가요?",
+        "options": [{"ko": "유아", "en": "a toddler"},
+                    {"ko": "초등학생", "en": "a schoolchild"},
+                    {"ko": "청소년", "en": "a teenager"}],
+    }
+    assert llm.verify_subject_ask(ok)["needed"] is True
+
+
+# ── 되묻기 재시도 ────────────────────────────────────────────
+#
+# 여기만 호출을 가짜로 세운다. 「몇 번 불렀나」와 「언제 다시 부르나」가
+# 규칙이라, 순수 함수로는 못 잡는다.
+
+_JUNK = {
+    "needed": True, "question": "어떤 고양이인가요?",
+    "options": [{"ko": "노랑", "en": "a yellow cat"},
+                {"ko": "검정", "en": "a black cat"},
+                {"ko": "黑白猫", "en": "a black and white cat"}],   # 한자 -> 버려진다
+}
+_GOOD = {
+    "needed": True, "question": "어떤 고양이인가요?",
+    "options": [{"ko": "노랑", "en": "a yellow cat"},
+                {"ko": "검정", "en": "a black cat"},
+                {"ko": "삼색", "en": "a calico cat"}],
+}
+
+
+def _stub(monkeypatch, *answers):
+    """부를 때마다 하나씩 내준다. 받은 시스템 프롬프트를 모아 돌려준다."""
+    seen = []
+
+    async def fake(sys_prompt, user):
+        seen.append(sys_prompt)
+        return answers[min(len(seen) - 1, len(answers) - 1)], {"total_ms": 10.0}
+
+    monkeypatch.setattr(llm, "ollama_json", fake)
+    return seen
+
+
+def test_subject_ask_retries_once_when_verification_empties_it(monkeypatch):
+    """**검증에 걸려 비면 한 번 더 부른다.**
+
+    7B 는 애매한 입력에서 라벨을 한자로 쓴다. 셋 중 하나가 버려지면 3개 미만이
+    되어 되묻기가 통째로 사라진다 (2026-09-26 실측).
+
+    그냥 다시 부르면 소용없다 — `temperature: 0` 이라 같은 답이 온다. 그래서
+    **무엇이 틀렸는지 덧붙여** 입력을 바꿔 부른다.
+    """
+    seen = _stub(monkeypatch, _JUNK, _GOOD)
+    got, meter = asyncio.run(llm.subject_ask("밥 먹는 고양이", "animal"))
+
+    assert got["needed"] is True
+    assert len(seen) == 2, "한 번 더 불러야 한다"
+    assert llm.SUBJECT_ASK_RETRY_HEAD in seen[1], "두 번째는 이유를 짚어서 부른다"
+    assert llm.SUBJECT_ASK_RETRY_HEAD not in seen[0], "첫 번째는 그대로다"
+    # **걸린 것만** 말한다. 한자 라벨에 걸렸으니 그 말만 나가야 한다
+    assert llm.FAULT_HINT["ko_lang"] in seen[1]
+    assert llm.FAULT_HINT["object_lost"] not in seen[1], "안 걸린 규칙은 말하지 않는다"
+    assert meter["retried"] is True
+    assert meter["total_ms"] == 20.0, "두 번치를 합쳐서 준다"
+
+
+def test_subject_ask_does_not_retry_when_the_model_says_its_specific(monkeypatch):
+    """**`needed: false` 는 실패가 아니다.**
+
+    「창가에 앉은 샴 고양이」처럼 이미 또렷하면 모델이 안 묻겠다고 한다.
+    그걸 다시 부르면 없어도 될 질문을 억지로 만들어 낸다.
+    """
+    seen = _stub(monkeypatch, {"needed": False, "question": "", "options": []})
+    got, _ = asyncio.run(llm.subject_ask("창가에 앉은 샴 고양이", "animal"))
+
+    assert got["needed"] is False
+    assert len(seen) == 1, "다시 부르면 안 된다"
+
+
+def test_subject_ask_gives_up_after_the_second_try(monkeypatch):
+    """**두 번이면 끝이다.** 안 묻는 게 엉뚱한 걸 묻는 것보다 낫다."""
+    seen = _stub(monkeypatch, _JUNK)
+    got, _ = asyncio.run(llm.subject_ask("밥 먹는 고양이", "animal"))
+
+    assert got["needed"] is False
+    assert len(seen) == 2
+
+
+def test_subject_ask_does_not_retry_when_the_first_try_is_fine(monkeypatch):
+    """멀쩡하면 한 번으로 끝난다. 늘 두 번 부르면 GPU 만 먹는다."""
+    seen = _stub(monkeypatch, _GOOD)
+    got, meter = asyncio.run(llm.subject_ask("밥 먹는 고양이", "animal"))
+
+    assert got["needed"] is True
+    assert len(seen) == 1
+    assert "retried" not in meter

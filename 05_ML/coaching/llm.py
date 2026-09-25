@@ -365,7 +365,12 @@ AXES_SYS = (
     '- 문장에 없는 기준은 **넣지 않는다.** 지어내지 않는다\n'
     '- ko 는 사용자가 쓴 말 그대로, en 은 영어로 옮긴 것\n'
     '- 주제에 섞여 있어도 뽑는다. 「숲에서 자는 고양이」의 「숲」은 장소다\n'
-    '- **한 낱말은 한 기준에만 넣는다.** 「밤」은 시간대이지 장소가 아니다\n\n'
+    '- **한 낱말은 한 기준에만 넣는다.** 「밤」은 시간대이지 장소가 아니다\n'
+    '- **한 구절을 쪼개지 않는다.** 「밥 먹는」은 자세 하나다 —\n'
+    '  「밥」을 따로 떼어 의상이나 재질에 넣지 않는다\n'
+    '- **의상은 몸에 걸치는 것만이다.** 음식·도구·탈것은 의상이 아니다\n'
+    '- **주제를 꾸미는 말은 기준이 아니다.** 「검은 고양이」의 「검은」, 「우산 든\n'
+    '  노인」의 「우산」은 주제에 붙은 것이라 그대로 둔다 — 기준으로 빼내지 않는다\n\n'
     # ⚠️ 여기에 「문장의 주인공은 기준이 아니다」를 적었더니 **재현율이 떨어졌다**
     #    (88% -> 82%, 「병원에서 주사맞는 아이」의 장소를 놓쳤다). 주인공을 의식하게
     #    만들면 멀쩡한 것까지 안 뽑는다. 그 거르기는 `_head_noun` 이 코드로 한다.
@@ -579,6 +584,21 @@ def normalize_parsed(out: dict, text: str, extra: Optional[Dict[str, dict]] = No
                        "value_en": ven or None,
                        "subject_count": cnt if isinstance(cnt, int) else 1}
 
+    # ── 주제가 이미 동작을 담고 있으면 자세를 빼낸다 ─────────────
+    #
+    # 「밥 먹는 고양이」는 주제가 `a cat eating` 이고 자세도 `eating food` 다.
+    # 둘 다 실으면 `a cat eating …, eating food` 가 되어 **같은 말이 두 번** 나간다.
+    # 토큰만 먹고 뜻도 흐려진다 (2026-09-26 실측).
+    #
+    # 자세 축이 빠져도 동작은 주제에 살아 있다. 반대로 주제에서 빼면 되묻기에서
+    # 주인공을 고를 때 동작이 사라진다 — 그래서 **주제를 남기고 자세를 뺀다.**
+    pose = axes.get("pose") or {}
+    if ven and pose.get("level") == 2:
+        head = ((pose.get("value_en") or "").strip().lower().split() or [""])[0]
+        if head and head in ven.lower():
+            notes.append("pose: 「%s」 주제에 이미 있다 -> 뺀다" % pose.get("value_ko"))
+            axes["pose"] = {"level": 0, "value_ko": None}
+
     cat = out.get("category")
     return {"axes": axes, "category": cat if cat in T.CATEGORIES else None,
             "notes": notes}
@@ -621,38 +641,205 @@ SUBJECT_ASK_SYS = (
     '**3~6개.** 서로 확실히 달라야 한다. 비슷한 것을 늘리지 않는다.\n'
     'ko 는 한국어 한두 낱말. **en 은 조각이 아니라 주제 전체를 다시 쓴 영어 명사구다.**\n'
     '관사를 붙이고, 원래 문장에 있던 동작·상태는 **그대로 살린다.**\n'
+    # ⚠️ 「동작을 살린다」만으로는 **대상이 떨어져 나간다.** 「골목에서 밥 먹는
+    #    고양이」가 `a white cat eating in an alley` 로 나와 「밥」이 사라졌고,
+    #    그러면 그림에 먹이가 안 나온다 (2026-09-26 실측).
+    # ⚠️ **예시를 조각으로 적으면 안 된다.** 처음에 `eating food` 라고만 썼더니
+    #    「밥 먹는 고양이」의 선택지가 `eating bread`·`drinking milk` 로 나와
+    #    **고양이가 통째로 사라졌다** (2026-09-26 실측). 예시가 곧 지침이다 —
+    #    그래서 여기 예시는 전부 관사로 시작하는 완성된 명사구다.
+    '**동작의 대상까지 함께 옮긴다.** 「밥 먹는 고양이」는 `a cat eating food` 이지 '
+    '`a cat eating` 도 `eating food` 도 아니다.\n'
+    '「책 읽는 아이」는 `a child reading a book` 이다.\n'
     '  「고양이」 + 샴        -> en: "a siamese cat"\n'
     '  「잠자는 고양이」 + 턱시도 -> en: "a sleeping tuxedo cat"\n'
     '**en 에 한국어를 쓰면 버려진다.**\n\n'
     '# 출력 예시\n'
+    # ⚠️ **예시에 동작을 남겨 둔다.** 전에는 네 선택지가 전부 `a siamese cat` 처럼
+    #    동작 없는 형태였는데, 7B 가 지침보다 **예시를 따라갔다.**
+    #    「주사 맞는 아이」가 `an infant`·`a child` 로 나와 동작이 통째로 사라졌다
+    #    (2026-09-26 실측). 예시가 곧 지침이다.
+    '「주사 맞는 아이」처럼 **동작이 있는 주제**는 선택지마다 그 동작을 다시 쓴다\n'
+    '{"needed":true,"question":"어떤 아이인가요?","options":['
+    '{"ko":"유아","en":"a toddler receiving an injection"},'
+    '{"ko":"초등학생","en":"a schoolchild receiving an injection"},'
+    '{"ko":"청소년","en":"a teenager receiving an injection"}]}\n'
+    '동작이 없으면 그대로 둔다\n'
     '{"needed":true,"question":"어떤 고양이인가요?","options":['
     '{"ko":"샴","en":"a siamese cat"},'
     '{"ko":"턱시도","en":"a tuxedo cat"},'
-    '{"ko":"치즈 태비","en":"an orange tabby cat"},'
-    '{"ko":"검은 고양이","en":"a black cat"}]}\n'
+    '{"ko":"치즈 태비","en":"an orange tabby cat"}]}\n'
     '구체적인 경우\n'
     '{"needed":false,"question":"","options":[]}\n\n'
     'JSON 만 출력한다.')
 
 
-def verify_subject_ask(out: dict) -> dict:
+#: 선택지가 **주제와 다른 종류**인지 보는 낱말들.
+#
+# 예시를 고치면 모델이 그 예시를 베낀다 — compose 에서 겪은 그대로다.
+# 「어떤 고양이인가요?」에 **유아·초등학생·청소년**이 나왔다 (2026-09-26).
+# 예시를 또 바꾸면 반대쪽으로 샐 뿐이라, 종류가 어긋나는 것을 코드가 막는다.
+_HUMAN_WORD = re.compile(
+    r"\b(toddler|child|schoolchild|teenager|infant|baby|person|people|man|men|woman|women|"
+    r"boy|girl|elderly|adult|student)\b", re.I)
+_ANIMAL_WORD = re.compile(
+    r"\b(cat|kitten|dog|puppy|bird|rabbit|fox|horse|tiger|lion)\b", re.I)
+
+
+#: 동사 뒤에 이게 오면 **목적어가 아니다.**
+_PREPS = {
+    "in", "on", "at", "by", "with", "from", "to", "into", "onto", "under",
+    "over", "near", "beside", "against", "inside", "outside", "around",
+    "through", "during", "for", "of", "off", "up", "down", "across", "and",
+}
+
+
+#: 검증에 걸려 선택지가 모자랄 때 **덧붙여 다시 묻는 말.**
+#
+# 그냥 한 번 더 부르면 소용이 없다 — `ollama_json` 은 `temperature: 0` 이라
+# 같은 입력에 같은 답이 온다. 실측에서도 「밥 먹는 고양이」 세 번이 사실상
+# 같았다 (2026-09-26). 그래서 **무엇이 틀렸는지 짚어서** 입력을 바꿔 부른다.
+#
+# ⚠️ **틀린 예를 그대로 적지 않는다.** 이 파일에서 예시 누출을 네 번 겪었다 —
+#    「이렇게 쓰지 마라」고 적은 문자열을 7B 가 베낀다. 규칙만 말한다.
+SUBJECT_ASK_RETRY_HEAD = (
+    '\n\n# 다시 만든다\n'
+    '앞서 만든 선택지가 아래를 어겨 버려졌다. 그것만 고쳐 처음부터 다시 만든다.\n')
+SUBJECT_ASK_RETRY_TAIL = (
+    '- 서로 다른 선택지가 **3개 이상**이어야 한다. 모자라면 통째로 못 쓴다.\n')
+
+
+def subject_ask_retry(faults) -> str:
+    """걸린 이유들로 재시도 지침을 짓는다. 이유가 없으면 빈 문자열."""
+    lines = [FAULT_HINT[f] for f in FAULT_HINT if f in set(faults or ())]
+    if not lines:
+        return ""
+    return (SUBJECT_ASK_RETRY_HEAD
+            + "".join("- %s\n" % t for t in lines) + SUBJECT_ASK_RETRY_TAIL)
+
+#: 영어 선택지에 있으면 안 되는 기호. **자리표시자가 새어 나온다.**
+#
+# 「밥 먹는 고양이」에 `a cat with a #ab pattern`·`a cat eating #cheese` 가 나왔다
+# (2026-09-26 실측). 짧은 입력에서 7B 가 흔들릴 때 나오는데, 그대로 두면
+# 프롬프트에 `#` 이 실린다. 하이픈·아포스트로피는 영어에 정상이라 남긴다.
+_JUNK_MARK = re.compile(r"[#{}<>\[\]|\\*]")
+
+#: 동사로 **시작하는** 선택지 — 주체가 없는 조각이다.
+#
+# 선택지의 `en` 은 조립에서 그대로 주어가 된다. `eating bread` 가 오면
+# 프롬프트가 `A photograph of eating bread` 가 되고 고양이가 사라진다
+# (2026-09-26 실측). 예시를 고쳐도 또 샐 수 있어 코드로도 막는다.
+_STARTS_GERUND = re.compile(r"^\s*\w+ing\b", re.I)
+
+
+def _verbs_with_object(en: str) -> set:
+    """`parse` 가 옮긴 주제에서 **목적어를 데리고 있는 동사**를 모은다.
+
+    `a cat eating food in an alley` -> {"eating"}
+    `a cat sitting in a chair`      -> set()   앉는 건 목적어가 없다
+
+    자동사까지 넣으면 안 된다 — 아래 대조가 멀쩡한 선택지를 버린다.
+    """
+    got = set()
+    for m in re.finditer(r"\b(\w+ing)\b\s+(\w+)", en or "", re.I):
+        if m.group(2).lower() not in _PREPS:
+            got.add(m.group(1).lower())
+    return got
+
+
+def _object_lost(en: str, verb: str) -> bool:
+    """선택지에서 그 동사가 **목적어를 잃었나.**
+
+    `a white cat eating in an alley` + eating -> True   「밥」이 없다
+    `a tabby cat eating rice`        + eating -> False
+
+    ⚠️ **낱말이 같은지는 보지 않는다.** parse 는 `eating food` 를 주는데 좋은
+       선택지는 `eating rice` 로 나온다 — 맞추라고 하면 멀쩡한 걸 버린다.
+       목적어가 **있기만** 하면 통과다.
+    """
+    for m in re.finditer(r"\b%s\b\s*(\w+)?" % re.escape(verb), en or "", re.I):
+        nxt = (m.group(1) or "").lower()
+        if not nxt or nxt in _PREPS:
+            return True
+    return False
+
+
+#: 버리는 이유 -> 다시 부를 때 덧붙일 말. **이유 하나에 문장 하나다.**
+#
+# 뭉뚱그린 지침 하나를 주면 7B 가 한쪽을 고치고 다른 쪽으로 샌다 —
+# 「기호를 쓰지 마라」를 en 에만 말했더니 ko 가 `#ab` 로 나왔고, ko 를 고치자
+# en 이 목적어를 흘렸다 (2026-09-26 실측). 그래서 **걸린 것만** 짚는다.
+FAULT_HINT = {
+    "ko_lang": "ko 는 한국어로만 쓴다. 한자나 영어로 쓰면 버려진다.",
+    "mark": "ko 와 en 에 기호나 빈칸 메우개를 쓰지 않는다. 낱말만 쓴다.",
+    "en_lang": "en 은 영어로만 쓴다.",
+    "kind": "선택지는 주제와 **같은 종류**여야 한다. 사람 주제에 동물을, "
+            "동물 주제에 사람을 내면 버려진다.",
+    "fragment": "en 은 관사로 시작하는 완성된 명사구다. 동사로 시작하면 버려진다.",
+    "object_lost": "en 은 원래 문장의 동작과 **그 대상**을 함께 담는다. "
+                   "무엇을 하는지만 남기고 무엇을 상대로 하는지를 빼면 버려진다.",
+}
+
+
+def option_fault(ko, en, category: Optional[str] = None,
+                 want_object: Optional[set] = None) -> Optional[str]:
+    """선택지 하나를 본다. 괜찮으면 None, 아니면 `FAULT_HINT` 의 열쇠.
+
+    **왜 버렸는지가 곧 다시 물을 말이다.** 그래서 판정과 이유를 한자리에 둔다.
+    """
+    if not (isinstance(ko, str) and isinstance(en, str) and ko.strip() and en.strip()):
+        return "mark"
+    en = en.strip()
+    if _JUNK_MARK.search(ko) or _JUNK_MARK.search(en):
+        return "mark"
+    if not HANGUL.search(ko):           # 한자·영어 라벨은 화면에 그대로 뜬다
+        return "ko_lang"
+    if HANGUL.search(en) or NEGATIVE.search(en):
+        return "en_lang"                # 한글이 섞인 영어는 프롬프트에 실려 나간다
+    # **종류가 어긋나면 버린다.** 동물 주제에 사람 선택지가 나오는 건 예시를
+    # 베낀 것이지 답이 아니다. 반대도 같다
+    if category == "animal" and _HUMAN_WORD.search(en):
+        return "kind"
+    if category == "person" and _ANIMAL_WORD.search(en):
+        return "kind"
+    # **주체가 없는 조각은 버린다.** 조립에서 그대로 주어가 되는 자리다
+    if _STARTS_GERUND.match(en):
+        return "fragment"
+    # **동작의 대상을 흘린 것은 버린다.** 동사를 통째로 뺀 것은 여기서 안
+    # 걸린다 — 그건 예시가 맡는다. 여기서는 옮기다 떨어뜨린 것만 본다
+    for v in (want_object or ()):
+        if re.search(r"\b%s\b" % re.escape(v), en, re.I) and _object_lost(en, v):
+            return "object_lost"
+    return None
+
+
+def verify_subject_ask(out: dict, category: Optional[str] = None,
+                       value_en: str = "") -> dict:
     """모델 출력을 코드로 거른다. **되묻기와 같은 규칙이다** —
-    3개 미만이면 통째로 버린다. 둘 중에 고르라는 건 고르라는 게 아니다."""
+    3개 미만이면 통째로 버린다. 둘 중에 고르라는 건 고르라는 게 아니다.
+
+    `value_en` 은 `parse_axes` 가 옮긴 주제다. **정답을 이미 갖고 있으므로**
+    선택지가 거기 있던 목적어를 흘렸는지 대조할 수 있다 (아래 참고).
+    """
     out = out or {}
     if not out.get("needed"):
         return {"needed": False, "question": "", "options": []}
+
+    # ⚠️ **7B 는 입력이 길어지면 목적어를 떨어뜨린다.** 「밥 먹는 고양이」는
+    #    `eating rice` 를 지키는데, 「골목에서 밥 먹는 고양이」는
+    #    `a white cat eating in an alley` 가 됐다 — 「밥」이 사라져서 그림에
+    #    먹이가 안 나온다 (2026-09-26 실측). 지침은 넣었지만 지침만으로 멈춘
+    #    적이 없어서, `parse` 가 이미 만들어 둔 답과 대조해 여기서도 막는다.
+    want_object = _verbs_with_object(value_en)
 
     opts, seen = [], set()
     for o in (out.get("options") or []):
         if not isinstance(o, dict):
             continue
         ko, en = o.get("ko"), o.get("en")
-        if not (isinstance(ko, str) and isinstance(en, str) and ko and en):
+        if option_fault(ko, en, category, want_object):
             continue
         en = en.strip()
-        # 한글이 섞인 영어는 프롬프트에 그대로 실려 나간다
-        if not HANGUL.search(ko) or HANGUL.search(en) or NEGATIVE.search(en):
-            continue
         if en.lower() in seen:      # 라벨만 다르고 결과가 같으면 고를 이유가 없다
             continue
         seen.add(en.lower())
@@ -664,16 +851,52 @@ def verify_subject_ask(out: dict) -> dict:
     return {"needed": True, "question": q, "options": opts[:6]}
 
 
-async def subject_ask(value_ko: str, category: Optional[str] = None) -> Tuple[dict, dict]:
+async def subject_ask(value_ko: str, category: Optional[str] = None,
+                      value_en: str = "") -> Tuple[dict, dict]:
     """주제를 더 또렷하게 할 선택지를 만든다.
 
     화면은 이걸 **첫 턴을 띄운 뒤 뒤에서** 부른다. 사용자가 화풍·조명을 고르는
     동안 받아두면 대기가 0 이 된다 — 주제가 중요하다고 맨 앞에서 기다리게 하면
     첫 화면이 그만큼 늦어진다.
+
+    ## 검증에 걸리면 한 번만 다시 묻는다
+
+    7B 는 애매한 입력에서 라벨을 한자로 쓰거나 `#` 을 섞는다 — 「밥 먹는
+    고양이」가 3회 중 3회 그랬다 (2026-09-26 실측). 검증이 그걸 걸러내면
+    선택지가 3개 미만이 되어 **되묻기가 통째로 사라진다.**
+
+    ⚠️ **모델이 스스로 `needed: false` 라고 한 것은 다시 묻지 않는다.** 그건
+       이미 구체적이라는 판단이지 실패가 아니다. 다시 부르면 없어도 될 질문을
+       억지로 만들어 낸다.
+
+    뒤에서 도는 호출이라 한 번 더 불러도 사용자 대기는 그대로다.
     """
     user = value_ko if not category else "%s (주제 분류: %s)" % (value_ko, category)
     out, meter = await ollama_json(SUBJECT_ASK_SYS, user)
-    return verify_subject_ask(out), meter
+    got = verify_subject_ask(out, category, value_en)
+    if got["needed"] or not (out or {}).get("needed"):
+        return got, meter
+
+    # **걸린 것만 짚어서** 다시 부른다. 모든 규칙을 한꺼번에 읽히면 7B 가
+    # 한쪽을 고치고 다른 쪽으로 샌다 (`FAULT_HINT` 주석의 실측)
+    want_object = _verbs_with_object(value_en)
+    faults = {option_fault(o.get("ko"), o.get("en"), category, want_object)
+              for o in ((out or {}).get("options") or []) if isinstance(o, dict)}
+    hint = subject_ask_retry(faults - {None})
+    if not hint:
+        return got, meter        # 선택지 수가 모자란 것뿐이면 다시 물을 말이 없다
+
+    out2, meter2 = await ollama_json(SUBJECT_ASK_SYS + hint, user)
+    got2 = verify_subject_ask(out2, category, value_en)
+    # 계측은 **두 번 합쳐서** 준다. 한 번치만 주면 「왜 두 배 걸렸지」를 못 푼다
+    meter2 = dict(meter2)
+    meter2["retried"] = True
+    for k in ("total_ms", "load_ms", "prompt_eval_ms", "eval_ms",
+              "prompt_tokens", "eval_tokens"):
+        a, b = meter.get(k), meter2.get(k)
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            meter2[k] = a + b
+    return got2, meter2
 
 
 async def parse_axes(text: str) -> Tuple[dict, List[dict]]:

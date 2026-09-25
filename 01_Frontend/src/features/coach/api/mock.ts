@@ -458,7 +458,11 @@ export async function parse(text: string): Promise<Parsed> {
 /** 주인공 되묻기. **실서버는 LLM 이 그때그때 만든다** — 주제마다 물어볼 게 다르다.
  *  mock 은 「고양이」 하나만 흉내 낸다. 화면이 「받으면 다음 턴으로 끼운다」를
  *  제대로 하는지 보는 게 목적이지 판정 품질이 아니다. */
-export async function subjectAsk(valueKo: string, _category?: string): Promise<SubjectAsk> {
+export async function subjectAsk(
+  valueKo: string,
+  _category?: string,
+  _valueEn?: string,
+): Promise<SubjectAsk> {
   await wait(900) // 실서버는 LLM 을 타서 느리다. 그래서 **뒤에서** 부른다
   if (!valueKo.includes('고양이') || valueKo.length > 8) {
     return { needed: false, question: '', options: [] }

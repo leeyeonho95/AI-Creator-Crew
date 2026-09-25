@@ -382,7 +382,7 @@ export function useCoach() {
            실패해도 조용히 넘어간다 — 있으면 좋은 것이지 없으면 못 쓰는 게 아니다 */
         origSubject.current = filled[SUBJECT] ?? null
         void api
-          .subjectAsk(subj?.value_ko ?? text, p.category ?? undefined)
+          .subjectAsk(subj?.value_ko ?? text, p.category ?? undefined, subj?.value_en ?? '')
           .then((ask) => {
             if (!ask.needed || ask.options.length < 3) return
             setSubjectAxis({
