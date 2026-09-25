@@ -21,7 +21,12 @@ import type { Shot } from '@/features/coach/model/useRevise'
 const TIMEOUT = { timeout: 4000 }
 
 /** 시드까지 들고 있다. **지정해서 바꿀 때 이게 물려가야** 한다 */
-const SHOT = (n: number): Shot => ({ workId: `w${n}`, url: `/shot${n}.webp`, seed: 1000 + n })
+const SHOT = (n: number): Shot => ({
+  workId: `w${n}`,
+  url: `/shot${n}.webp`,
+  seed: 1000 + n,
+  prompt: `EN(prompt ${n})`,
+})
 
 /** 되묻기를 건너뛰고 프롬프트까지 만든 상태로 간다 */
 async function buildPrompt(user: ReturnType<typeof userEvent.setup>) {
@@ -99,6 +104,29 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     expect(screen.getByRole('button', { name: '고치고 싶어요' })).toBeInTheDocument()
   })
 
+  it('shows the prompt of each image when it is clicked', async () => {
+    /* **만들고 나면 문장을 볼 자리가 없었다.** 고쳐가는 동안 문장이 계속 바뀌는데
+       카드 아래에 하나만 두면 어느 그림의 것인지 알 수 없다 (2026-09-26) */
+    const { user } = await renderWithShot()
+
+    expect(screen.queryByText('이 그림의 프롬프트')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /만든 그림/ }))
+
+    expect(screen.getByText('이 그림의 프롬프트')).toBeInTheDocument()
+    expect(screen.getByText(SHOT(1).prompt!)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '복사' })).toBeInTheDocument()
+  })
+
+  it('leaves an image without a prompt as a plain image', async () => {
+    /* 눌러도 아무 일 없는 버튼은 고장으로 보인다 */
+    const { deliver } = await renderWithShot()
+    deliver([{ workId: 'w9', url: '/shot9.webp' }])
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /만든 그림/ })).not.toBeInTheDocument(),
+    )
+  })
+
   it('그림마다 저장을 내놓는다', async () => {
     await renderWithShot()
 
@@ -126,16 +154,85 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     const { user, sent } = await renderWithShot()
     await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
 
-    const before = sent[0]!.prompt
     await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
 
-    /* 문장은 그대로여야 한다. 바뀌면 비교가 성립하지 않는다 */
-    expect(sent[1]!.prompt).toBe(before)
+    /* 문장은 그대로여야 한다. 바뀌면 비교가 성립하지 않는다.
+       **기준은 그림이 들고 있는 문장이다** — 가이드의 `prompt` 가 아니다.
+       고쳐가기는 `shots` 만 보고 열려서, 가이드를 껐다 켜면 그쪽이 비어 있다
+       (2026-09-26). 실서버에서는 둘이 같은 값이고, 여기서는 그림에 심어둔
+       `EN(prompt 1)` 로 **어느 쪽을 읽는지**가 드러난다 */
+    expect(sent[1]!.prompt).toBe(SHOT(1).prompt)
     expect(sent[1]!.count).toBe(2)
 
     /* **시드는 일부러 안 준다.** 흔드는 게 이 기능의 목적이다 —
        고정해 버리면 같은 그림이 두 장 나와서 「운인가 문장인가」를 못 가른다 */
     expect(sent[1]!.seed).toBeUndefined()
+  })
+
+  it('그림만 남은 채로 열려도 그 그림의 문장으로 더 만든다', async () => {
+    /* **고쳐가기는 `shots` 만 보고 열린다.** 가이드를 껐다 켜면 그림은 페이지에
+       남는데 `useCoach` 는 새로 시작해 `prompt` 가 빈다. 전에는 그 상태로
+       「2장 더」를 누르면 **빈 문장이 나가 422 로 죽었다** — 화면에는
+       「만들지 못했습니다」만 뜨고 토큰만 헛걸음했다 (2026-09-26 화면 확인).
+
+       문장은 그림이 들고 있다. 시드를 그림에서 꺼내 쓰는 것과 같은 자리다. */
+    const user = userEvent.setup()
+    const sent: { prompt: string; count: number }[] = []
+    render(
+      <CoachPanel
+        shots={[SHOT(1)]}
+        genBusy={false}
+        onPrompt={() => {}}
+        onGenerate={(prompt: string, count: number) => {
+          sent.push({ prompt, count })
+        }}
+      />,
+    )
+
+    /* 되묻기를 한 번도 안 거친 채로 고쳐가기가 열린다 */
+    await user.click(await screen.findByRole('button', { name: '고치고 싶어요' }, TIMEOUT))
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.prompt).toBe(SHOT(1).prompt)
+    expect(sent[0]!.count).toBe(2)
+  })
+
+  it('문장이 없으면 아예 내보내지 않는다', async () => {
+    /* 빈 문장은 서버가 422 로 되돌려 보내는데 화면에는 「만들지 못했습니다」만
+       뜬다. **왜 못 만들었는지 알 길이 없고** 토큰만 오간다 */
+    const user = userEvent.setup()
+    const sent: unknown[] = []
+    render(
+      <CoachPanel
+        shots={[{ workId: 'w9', url: '/shot9.webp' }]}
+        genBusy={false}
+        onPrompt={() => {}}
+        onGenerate={(prompt: string) => {
+          sent.push(prompt)
+        }}
+      />,
+    )
+
+    await user.click(await screen.findByRole('button', { name: '고치고 싶어요' }, TIMEOUT))
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+
+    expect(sent).toHaveLength(0)
+  })
+
+  it('한 장씩 도착해도 같은 그림이 두 번 걸리지 않는다', async () => {
+    /* 「2장 더」는 **한 장씩** 만든다. 그래서 `shots` 가 자라는 동안 받는 쪽이
+       여러 번 불리고, 부르는 자리가 `[...baseSet, ...shots]` 로 합치는 바람에
+       앞선 장이 두 번 담겼다 — 화면에 같은 그림이 나란히 떴다 (2026-09-26). */
+    const { user, deliver } = await renderWithShot()
+    await user.click(screen.getByRole('button', { name: '고치고 싶어요' }))
+    await user.click(screen.getByRole('button', { name: /같은 문장으로 2장 더/ }))
+
+    deliver([SHOT(2)]) // 첫 장
+    deliver([SHOT(2), SHOT(3)]) // 둘째 장까지
+
+    /* 기준 1장 + 새로 만든 2장 = 3장. 4장이면 하나가 겹친 것이다 */
+    await waitFor(() => expect(screen.getAllByRole('button', { name: '저장' })).toHaveLength(3))
   })
 
   it('carries the base image seed into a targeted change', async () => {
@@ -202,6 +299,28 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     expect(screen.getByText('지금')).toBeInTheDocument()
     expect(screen.getByText(first)).toBeInTheDocument()
     expect(screen.getByText(next)).toBeInTheDocument()
+  })
+
+  it('compares two sentences built from the same basis', async () => {
+    /* **「이전」도 지금의 고른 값으로 다시 조립한다.**
+     *
+     * 전에는 처음 만들었을 때의 문장을 그대로 「이전」으로 썼다. 그 사이 주인공
+     * 되묻기가 도착해 주제가 바뀌면 두 문장이 **서로 다른 바탕**에서 나와서,
+     * 화풍만 바꿨는데 주제까지 달라 보였다 (2026-09-26).
+     *
+     * 바탕이 같으면 두 문장은 **바꾼 곳 하나만** 달라야 한다 */
+    const { user, deliver, sent } = await renderWithShot()
+    await swapStyle(user, sent)
+    deliver([SHOT(2)])
+    await screen.findByText(/만 바꿨어요/, {}, TIMEOUT)
+
+    const before = screen.getByText('이전').nextElementSibling?.textContent ?? ''
+    const after = screen.getByText('지금').nextElementSibling?.textContent ?? ''
+    expect(before).not.toBe('')
+
+    /* 문장 머리(화풍)만 빼면 나머지가 같아야 한다 */
+    const tail = (s: string) => s.slice(s.indexOf(' of ') + 4)
+    expect(tail(after)).toBe(tail(before))
   })
 
   it('되돌리면 바꾼 것이 남지 않는다', async () => {

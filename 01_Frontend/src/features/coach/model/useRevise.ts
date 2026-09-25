@@ -27,6 +27,12 @@ import type { ChosenAxis, CoachAxis, CoachOption, Taxonomy } from '../api/schema
 export interface Shot {
   workId: string
   url: string
+  /** 이 그림을 만든 문장.
+   *
+   *  **그림마다 들고 있어야 한다.** 고쳐가다 보면 한 화면에 서로 다른 문장으로
+   *  만든 그림이 나란히 놓인다 — 「이전」과 「지금」이 그렇다. 카드 아래에 문장을
+   *  하나만 두면 어느 그림의 것인지 알 수 없다 */
+  prompt?: string
   /** 이 그림을 만든 시드.
    *
    *  **지정해서 바꿀 때 이걸 물려줘야** 「고친 곳만 달라졌다」가 성립한다.
@@ -115,8 +121,20 @@ export function useRevise({ chosen, tax, prompt }: Args) {
   /** 생성 결과가 왔다. **한 장이면 고를지 고칠지부터 묻는다** */
   const arrived = useCallback((shots: Shot[]) => {
     if (!shots.length) return
-    setBaseSet(shots)
-    setStage(shots.length > 1 ? 'pick' : 'shot')
+    /* ⚠️ **같은 그림을 두 번 담지 않는다.**
+     *
+     * 「2장 더」는 **한 장씩** 만들어서 `shots` 가 자라는 동안 이 함수가 여러 번
+     * 불린다. 부르는 쪽이 `[...baseSet, ...shots]` 로 합치는데, 앞선 호출에서
+     * `baseSet` 에 이미 들어간 장이 `shots` 에도 그대로 있어서 **두 번 담겼다** —
+     * 화면에 같은 그림이 나란히 뜨고 React 도 키가 겹친다고 경고했다
+     * (2026-09-26 화면 확인).
+     *
+     * 합치는 쪽을 고치지 않고 여기서 막는다. 부르는 자리가 셋이라 한 곳만
+     * 고치면 나머지가 같은 자국을 다시 낸다. */
+    const seen = new Set<string>()
+    const uniq = shots.filter((s) => !seen.has(s.workId) && seen.add(s.workId))
+    setBaseSet(uniq)
+    setStage(uniq.length > 1 ? 'pick' : 'shot')
   }, [])
 
   /** 「고치고 싶어요」. 갈림길을 한 번은 보여준다 —
@@ -198,8 +216,20 @@ export function useRevise({ chosen, tax, prompt }: Args) {
     for (const n of changes) merged[n] = { entry: swap[n] }
 
     try {
-      const built = await api.assemble(merged)
-      setPrevPrompt(prompt)
+      /* ⚠️ **「이전」도 지금의 `chosen` 으로 다시 조립한다.**
+       *
+       * 전에는 `prompt`(처음 조립했을 때의 문장)를 그대로 「이전」으로 썼다.
+       * 그런데 그 사이 주인공 되묻기 결과가 도착해 주제가 바뀌면 **두 문장이
+       * 서로 다른 바탕에서 나온다** — 화풍만 바꿨는데 주제까지 달라 보이고,
+       * 「고친 곳만 달라졌다」가 성립하지 않는다. 실제로 그랬다 (2026-09-26):
+       *
+       *     이전  a black cat, eating, …
+       *     지금  a black cat eating rice, eating, …   ← 주제가 바뀌었다
+       *
+       * 같은 바탕에서 **바꾼 것 하나만** 달라야 비교가 뜻을 갖는다.
+       * `assemble` 은 서버 조립이라 LLM 을 안 타서 한 번 더 불러도 싸다. */
+      const [base, built] = await Promise.all([api.assemble(chosen), api.assemble(merged)])
+      setPrevPrompt(base.prompt)
       setNextPrompt(built.prompt)
       setStage('compare')
       /* **지정해서 바꿀 때는 한 장이다.**

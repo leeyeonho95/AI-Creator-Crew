@@ -6,6 +6,7 @@ import { useCoach } from '../model/useCoach'
 import { useRevise, type Shot } from '../model/useRevise'
 import { TurnCard } from './TurnCard'
 import { ReviseCard } from './ReviseCard'
+import { CopyPrompt } from './CopyPrompt'
 
 /* 코칭이 켜졌을 때 캔버스 자리에 들어가는 대화.
  *
@@ -74,6 +75,13 @@ export function CoachPanel({
   const handled = useRef<Shot[] | null>(null)
 
   function ask(prompt: string, count: number, m: 'first' | 'more' | 'apply', seed?: number) {
+    /* ⚠️ **빈 문장은 내보내지 않는다.** 서버가 422 로 되돌려 보내는데 화면에는
+       「만들지 못했습니다」만 떠서, 왜 못 만들었는지 알 길이 없다.
+       토큰이 나갔다 돌아오는 헛걸음이기도 하다 (2026-09-26 화면 확인) */
+    if (!prompt.trim()) {
+      console.warn('[coach] 문장이 비어 생성을 보내지 않았다', m)
+      return
+    }
     mode.current = m
     handled.current = null
     onGenerate?.(prompt, count, seed)
@@ -306,7 +314,12 @@ export function CoachPanel({
             /* **여기도 막힌 이유를 받는다.** 전에는 만들기 버튼 쪽에만 있어서,
                고쳐가기에서는 눌러도 아무 일이 없고 왜인지 알 수 없었다 */
             blockedReason={blockedReason}
-            onMore={(n) => ask(c.prompt, n, 'more')}
+            /* **그림이 들고 있는 문장을 쓴다. `c.prompt` 가 아니다.**
+               고쳐가기는 `shots` 만 보고 열린다(`rev.arrived`) — 가이드를 껐다
+               켜면 그림은 페이지에 남는데 `c.prompt` 는 비어서, 그 상태로 누르면
+               **빈 문장이 나가 422 로 죽었다** (2026-09-26 화면 확인).
+               시드를 `base?.seed` 에서 꺼내는 것과 같은 자리다 */
+            onMore={(n) => ask(rev.baseSet[0]?.prompt || c.prompt, n, 'more')}
             onApply={() => {
               /* **기준 그림의 시드를 물려준다.** 이게 없으면 화풍만 바꿔도
                  구도·인물·배경이 통째로 달라져서, 무엇 때문에 달라졌는지
@@ -394,34 +407,5 @@ export function CoachPanel({
         </div>
       )}
     </div>
-  )
-}
-
-/** 만들어진 프롬프트를 클립보드로.
- *
- *  **다른 데 붙여 넣으려고 만든다.** 여기서 바로 그려볼 수도 있지만, 이미 쓰던
- *  도구가 따로 있는 사람은 문장만 가져가고 싶어 한다. 길어서 손으로 못 옮긴다.
- *
- *  ⚠️ `navigator.clipboard` 는 **https 나 localhost 에서만** 동작한다.
- *     사내 IP 로 열어보면 조용히 실패하므로 실패도 말해준다 —
- *     아무 반응이 없으면 눌렀는지도 알 수 없다. */
-function CopyPrompt({ text }: { text: string }) {
-  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
-
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        void navigator.clipboard
-          ?.writeText(text)
-          .then(() => setState('done'))
-          .catch(() => setState('failed'))
-        if (!navigator.clipboard) setState('failed')
-        window.setTimeout(() => setState('idle'), 1600)
-      }}
-      className="shrink-0 rounded-sm border border-line-2 px-2 py-1 text-xs text-ink-2 transition hover:border-accent hover:text-ink"
-    >
-      {state === 'done' ? '복사했어요' : state === 'failed' ? '복사하지 못했어요' : '복사'}
-    </button>
   )
 }
