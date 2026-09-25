@@ -317,14 +317,6 @@ DICT = {
             ]
         },
         {
-            "ko": "책상 위",
-            "term": "on a wooden desk",
-            "clause": "resting on a wooden desk",
-            "categories": [
-                "object"
-            ]
-        },
-        {
             "ko": "배경 흐리게",
             "term": "blurred background",
             "clause": "against a blurred background",
