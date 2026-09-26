@@ -47,6 +47,9 @@ class CountIn(BaseModel):
 class SubjectAskIn(BaseModel):
     value_ko: str = Field(..., description="주제의 한국어. 「고양이」")
     category: Optional[str] = Field(None, description="person|animal|object|landscape|architecture")
+    # `parse` 가 이미 옮긴 주제. 선택지가 동작의 대상을 흘렸는지 **대조하는 데만**
+    # 쓴다 — 모델에는 안 보낸다. 안 보내도 되지만, 보내면 목적어 탈락을 막는다
+    value_en: str = Field("", description="parse 가 옮긴 영어 주제. 검증용")
 
 
 class ComposeIn(BaseModel):
@@ -186,7 +189,7 @@ async def subject_ask(body: SubjectAskIn):
     이미 구체적이면 `needed: false` 다. 화면은 그때 아무것도 안 띄운다.
     """
     try:
-        r, meter = await llm.subject_ask(body.value_ko, body.category)
+        r, meter = await llm.subject_ask(body.value_ko, body.category, body.value_en)
     except llm.LlmError as e:
         raise HTTPException(502, str(e))
     return {**r, "meter": meter}

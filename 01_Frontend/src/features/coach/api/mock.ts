@@ -17,6 +17,7 @@ import type {
   Composed,
   Parsed,
   SubjectAsk,
+  SubjectCount,
   Taxonomy,
 } from './schema'
 
@@ -34,6 +35,7 @@ const AXIS_CATEGORIES: Record<string, string[]> = {
   pose: ['person', 'animal'],
   material: ['object', 'animal', 'architecture'],
   count: ['person', 'animal', 'object'],
+  crowd: ['person', 'animal', 'object'],
   weather: ['landscape', 'architecture'],
 }
 
@@ -45,7 +47,8 @@ const AXIS_KO: Record<string, string> = {
   composition_angle: '보는 높이',
   pose: '자세 · 동작',
   material: '재질',
-  count: '개수',
+  count: '주인공 수',
+  crowd: '주변 사람',
   mood: '색 · 분위기',
   weather: '날씨',
 }
@@ -147,6 +150,37 @@ const ALL_AXES: MockAxis[] = [
       },
       { ko: '진지한', term: 'serious', clause: 'looking serious', verified: false },
       { ko: '생각에 잠긴', term: 'thoughtful', clause: 'looking thoughtful', verified: false },
+    ],
+  },
+  /* **보는 거리.** 목에 이게 없어서 「동작이 들어 있어요」 안내와 「추천」 표시가
+     테스트에서 한 번도 안 돌아봤다 — 목이 실서버와 어긋나면 버그가 테스트를
+     통과한다 (2026-09-26). 값은 `05_ML/coaching/taxonomy.py` 실물 그대로다 */
+  {
+    name: 'composition_shot',
+    ko: '보는 거리',
+    question: '얼마나 가까이서 본 장면인가요?',
+    why: '피사체가 화면에서 차지하는 크기가 정해집니다',
+    priority: 4,
+    question_vague: '거리를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 2,
+    options: [
+      {
+        ko: '아주 넓게',
+        term: 'extreme wide shot',
+        clause: 'in an extreme wide shot',
+        verified: true,
+      },
+      { ko: '넓게', term: 'wide shot', clause: 'in a wide shot', verified: true },
+      { ko: '상반신', term: 'medium shot', clause: 'in a medium shot', verified: true },
+      { ko: '얼굴 클로즈업', term: 'close-up', clause: 'in a close-up', verified: true },
+      { ko: '접사', term: 'macro', clause: 'in extreme macro detail', verified: true },
+      {
+        ko: '거대해 보이게',
+        term: 'towering',
+        clause: 'towering over the frame',
+        verified: true,
+      },
+      { ko: '아주 작게', term: 'tiny', clause: 'tiny within a vast space', verified: true },
     ],
   },
   {
@@ -269,16 +303,50 @@ const ALL_AXES: MockAxis[] = [
   },
   {
     name: 'count',
-    ko: '개수',
-    question: '몇이 나오나요?',
-    why: '개수를 안 적으면 모델이 임의로 늘립니다',
+    ko: '주인공 수',
+    question: '주인공이 몇이나 나오나요?',
+    why: '하나둘은 잘 맞지만 여럿은 대략적으로 나옵니다',
     priority: 5,
-    question_vague: '개수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    question_vague: '주인공 수를 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 2,
+    /* ⚠️ **`clause` 는 비어 있다. 실서버가 그렇다.**
+       개수는 서술형 문장에 따로 안 들어가고 **주어가 말한다**
+       (`assemble.py`: 「clause 가 빈 기준(개수)은 서술형 문장에 넣지 않는다」).
+       주어를 복수로 바꾸는 건 `/coach/subject-count` 의 몫이다.
+
+       전에는 여기에 `'two subjects'` 를 채워놨었다. 그래서 주어가 단수인 채로
+       남는 버그가 **mock 에서는 안 보였다** — 개수가 문장에 직접 들어갔으니까.
+       화면에서만 드러났다 (2026-09-23) */
+    options: [
+      { ko: '하나', term: 'a single subject', clause: '', verified: true },
+      { ko: '둘', term: 'two subjects', clause: '', verified: true },
+      { ko: '셋', term: 'three subjects', clause: '', verified: true },
+      { ko: '여럿 (대략)', term: 'several subjects', clause: '', verified: true },
+    ],
+  },
+  /* `count` 와 짝이지만 **건드리는 곳이 반대다.** 위는 clause 가 비어 주어를
+     고치고, 여기는 주어를 그대로 두고 장소 문장에 한 구절을 더한다.
+
+     전에는 이 기준이 없어서 「주사 맞는 아이」에 「여럿」을 고른 사용자가
+     **주변에 사람이 여럿** 있기를 뜻했는데 **주사 맞는 아이가 여럿**이 됐다
+     (2026-09-26) */
+  {
+    name: 'crowd',
+    ko: '주변 사람',
+    question: '주인공 말고 주변에 사람이 있나요?',
+    why: '주변에 사람이 있는지가 장면의 느낌을 크게 바꿉니다',
+    priority: 6,
+    question_vague: '주변 사람을 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
     group: 2,
     options: [
-      { ko: '하나', term: 'a single subject', clause: 'a single subject', verified: true },
-      { ko: '둘', term: 'two subjects', clause: 'two subjects', verified: true },
-      { ko: '셋', term: 'three subjects', clause: 'three subjects', verified: true },
+      { ko: '혼자', term: 'alone', clause: 'alone, with no one else around', verified: true },
+      {
+        ko: '몇 명 더',
+        term: 'a few others',
+        clause: 'with a few other people around in the background',
+        verified: true,
+      },
+      { ko: '붐비게', term: 'a crowd', clause: 'in a crowd of people', verified: true },
     ],
   },
   /* **`level: 1`(막연함) 을 화면에서 실제로 보려고 넣었다.** 아래 `parse` 가
@@ -420,6 +488,13 @@ export async function parse(text: string): Promise<Parsed> {
   }
   if (text.includes('노을')) axes.lighting = { level: 2, value_ko: '노을빛' }
   if (text.includes('골목')) axes.environment = { level: 2, value_ko: '좁은 골목' }
+  /* **사전 밖 값도 온다.** 서버가 「이미 말한 것은 다시 묻지 않는다」로 바뀌면서
+     사전에 없는 말(「사무실」)도 `value_en` 과 함께 level 2 로 내려온다.
+     여기에 이 경우가 없어서 **한국어가 프롬프트에 그대로 실리는 버그**가
+     테스트를 그냥 통과했다 (2026-09-23) */
+  if (text.includes('사무실')) {
+    axes.environment = { level: 2, value_ko: '사무실', value_en: 'in an office' }
+  }
   /* 「분위기 있게」는 **말은 했지만 방향이 없다** — level 1 이라 여전히 묻는다 */
   if (text.includes('분위기')) axes.mood = { level: 1, value_ko: '분위기 있게' }
 
@@ -428,20 +503,29 @@ export async function parse(text: string): Promise<Parsed> {
      여기서 친절하게 채워주면 화면의 보정(`useCoach` 의 「주제 안에 있는 말」)이
      mock 에서 한 번도 안 돌아보고, 실서버에서만 또 묻는 일이 생긴다 */
 
+  /* **동작을 쓰면 주제 영어에도 담는다.** 실서버가 그렇게 준다 —
+     `has_action` 은 이 영어에서 뽑는 값이라, 여기서 주제만 `a cat` 으로 두면
+     mock 에서는 거리 안내가 한 번도 안 뜬다 */
+  const doing = /먹|자는|걷|읽|뛰|맞는/.test(text)
+  const base = category === 'animal' ? 'a cat' : 'a woman'
   axes.subject = {
     level: 2,
     value_ko: text,
-    value_en: category === 'animal' ? 'a cat' : 'a woman',
+    value_en: doing ? `${base} eating` : base,
     subject_count: 1,
   }
 
-  return { category, axes, notes: [] }
+  return { category, axes, has_action: doing, notes: [] }
 }
 
 /** 주인공 되묻기. **실서버는 LLM 이 그때그때 만든다** — 주제마다 물어볼 게 다르다.
  *  mock 은 「고양이」 하나만 흉내 낸다. 화면이 「받으면 다음 턴으로 끼운다」를
  *  제대로 하는지 보는 게 목적이지 판정 품질이 아니다. */
-export async function subjectAsk(valueKo: string, _category?: string): Promise<SubjectAsk> {
+export async function subjectAsk(
+  valueKo: string,
+  _category?: string,
+  _valueEn?: string,
+): Promise<SubjectAsk> {
   await wait(900) // 실서버는 LLM 을 타서 느리다. 그래서 **뒤에서** 부른다
   if (!valueKo.includes('고양이') || valueKo.length > 8) {
     return { needed: false, question: '', options: [] }
@@ -456,6 +540,22 @@ export async function subjectAsk(valueKo: string, _category?: string): Promise<S
       { ko: '검은 고양이', en: 'a black cat' },
     ],
   }
+}
+
+/** 주어를 개수에 맞춰 다시 옮긴다.
+ *
+ *  실서버는 LLM 이 한다 — 복수형이 불규칙해서(person/people) 코드로 하면 틀린다.
+ *  목은 **개수가 실제로 주어를 바꾼다**는 것만 보이면 된다. */
+export async function subjectCount(valueKo: string, countKo: string): Promise<SubjectCount> {
+  await wait(500)
+  const n = countKo.includes('둘')
+    ? 'two'
+    : countKo.includes('셋')
+      ? 'three'
+      : countKo.includes('여럿') || countKo.includes('대략')
+        ? 'several'
+        : ''
+  return { en: n ? `${n} EN(${valueKo})` : null }
 }
 
 /* 답변 한 줄을 네 갈래(A/B/C/D)로 가른다.

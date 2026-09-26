@@ -13,6 +13,23 @@ import {
 import { pollJob, settleGenerate, startGenerate, type GenerateInput } from '../api/mutations'
 import type { GenerateJob, TokenBalance } from '@/shared/api/schema'
 
+/** 로컬에서 **그림만** 확인하려는 우회 (`mocks/realGen.ts` 와 같은 스위치).
+ *
+ *  `.env.local` 에 `VITE_REAL_GEN` 을 넣으면 지갑 연결과 소각 서명을 건너뛴다.
+ *  로컬에는 체인도 서버 장부도 없는데, 1단계에서 「지갑이 필요합니다」로 끝나면
+ *  프롬프트를 쳐볼 방법 자체가 없다.
+ *
+ *  ⚠️ **`mocks/` 에서 가져오지 않는다.** 여기서 그 모듈을 import 하면 목 전체가
+ *     화면 코드의 의존이 된다. `import.meta.env.DEV` 는 빌드에서 `false` 로
+ *     치환되므로 이 분기는 프로덕션 번들에 아예 안 들어간다.
+ *
+ *  ⚠️ **테스트에서는 무조건 끈다.** vitest 도 `.env.local` 을 읽는다. 빼먹었더니
+ *     지갑·소각 단계가 통째로 사라져서 그걸 검사하는 테스트 10개가 죽었다 —
+ *     내 노트북에서만 깨지는 테스트가 된다 (`coach/api/index.ts` 가 같은 이유로
+ *     `IN_TEST` 를 둔다) */
+const REAL_GEN =
+  import.meta.env.MODE !== 'test' && import.meta.env.DEV && Boolean(import.meta.env.VITE_REAL_GEN)
+
 /* 생성 한 판.
  *
  * **단계가 순서대로 있고, 각 단계가 어디서 막혔는지 화면이 안다.**
@@ -66,6 +83,11 @@ export interface GenerateState {
    *  생성은 성공했으므로 `result` 도 같이 있다 */
   settleWarning: string | null
   result: Extract<GenerateJob, { status: 'done' }> | null
+  /** 한 장을 만드는 데 실제로 걸린 시간(ms). **로컬 확인 경로에서만 찬다.**
+   *
+   *  모델을 견줄 때 그림만 봐서는 「느리지만 낫다」인지 「빠르고 낫다」인지 못 가른다.
+   *  배포에서는 늘 `null` 이라 화면에 아무것도 안 뜬다 */
+  elapsedMs: number | null
   wallet: Wallet
   /** 소각할 금액을 받지 않는다. **서버가 홀드한 금액(`holdAmount`)을 그대로 태운다** —
    *  모델 단가는 서버가 알고 있고, 클라이언트가 보낸 금액을 믿으면 안 된다 */
@@ -82,6 +104,7 @@ export function useGenerate(): GenerateState {
   const [etaSec, setEtaSec] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Extract<GenerateJob, { status: 'done' }> | null>(null)
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   /** 그림은 나왔는데 **서버 장부에 결제가 안 붙은** 경우. 결과는 살리고 이것만 덧붙인다 */
   const [settleWarning, setSettleWarning] = useState<string | null>(null)
 
@@ -93,6 +116,7 @@ export function useGenerate(): GenerateState {
     setEtaSec(null)
     setError(null)
     setResult(null)
+    setElapsedMs(null)
   }, [])
 
   const run = useCallback(
@@ -100,16 +124,20 @@ export function useGenerate(): GenerateState {
       alive.current = true
       setError(null)
       setResult(null)
+      setElapsedMs(null)
+      const startedAt = Date.now()
 
       try {
         // 1. 지갑 — 여기서 처음 연결한다. 가입 때가 아니다
-        setPhase('wallet')
-        if (!wallet.installed) throw new Error('지갑이 필요합니다')
-        if (!wallet.address) await wallet.connect()
+        if (!REAL_GEN) {
+          setPhase('wallet')
+          if (!wallet.installed) throw new Error('지갑이 필요합니다')
+          if (!wallet.address) await wallet.connect()
 
-        // 2. 체인 — 다른 체인에 있으면 엉뚱한 컨트랙트로 트랜잭션이 나간다
-        setPhase('chain')
-        if (!wallet.onSsafyChain) await wallet.ensureSsafyChain()
+          // 2. 체인 — 다른 체인에 있으면 엉뚱한 컨트랙트로 트랜잭션이 나간다
+          setPhase('chain')
+          if (!wallet.onSsafyChain) await wallet.ensureSsafyChain()
+        }
 
         // 3. 홀드. 서버가 잡은 금액과 잔액을 받는다 — 프론트가 빼지 않는다
         setPhase('holding')
@@ -155,6 +183,15 @@ export function useGenerate(): GenerateState {
 
         // 5. 소각. 이미지는 이미 나왔고 여기서 실제로 차감된다(6-3-1 의 4a).
         //    금액은 서버가 홀드한 값을 그대로 쓴다 — 화면이 계산하지 않는다
+        if (REAL_GEN) {
+          // 로컬 확인 경로. 체인도 서버 장부도 없으므로 5·6 은 할 일이 없다
+          setElapsedMs(Date.now() - startedAt)
+          setResult(done)
+          setPhase('done')
+          void qc.invalidateQueries({ queryKey: ['studio', 'creations'] })
+          return
+        }
+
         setSettleWarning(null)
         setPhase('paying')
         const txHash = await wallet.spend(ack.holdAmount)
@@ -221,6 +258,10 @@ export function useGenerate(): GenerateState {
         // 소각까지 끝났다. 낙관적으로 고쳐둔 값 대신 체인의 진짜 잔액을 다시 받는다
         void qc.invalidateQueries({ queryKey: balanceQueryKey })
       } catch (e) {
+        /* **왜 실패했는지 콘솔에 남긴다.** 화면 문구는 「만들지 못했습니다」 하나라
+           원인이 안 보인다 — 서버가 만들어 놓고도 화면이 못 받는 경우를
+           그 문구만으로는 가릴 수 없다 (2026-09-23) */
+        if (REAL_GEN) console.error('[gen] 실패', e)
         setPhase('failed')
         setError(messageOf(e))
         /* 실패 지점에 따라 홀드가 남아 있을 수도, 리퍼가 이미 풀었을 수도 있다.
@@ -239,6 +280,7 @@ export function useGenerate(): GenerateState {
     etaSec,
     error,
     result,
+    elapsedMs,
     wallet,
     run,
     reset,

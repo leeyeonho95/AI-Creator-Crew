@@ -111,6 +111,12 @@ export interface ParsedAxis {
   /** 주제에만 있다. 번역된 영어 */
   value_en?: string
   subject_count?: number
+  /** **주제가 이미 말한 것.**
+   *
+   *  `level 2` 라 다시 묻지 않지만, 주제 영어에 그 뜻이 이미 들어 있어서
+   *  문장에 또 넣으면 `a cat eating cat food, eating food` 가 된다.
+   *  화면 머리줄에 「정해둠」으로만 보여준다 (2026-09-26) */
+  in_subject?: boolean
 }
 
 /** `POST /coach/parse` — 첫 입력 분석. 주제 번역 + 카테고리 판정
@@ -121,6 +127,14 @@ export interface ParsedAxis {
 export interface Parsed {
   category: string | null
   axes: Record<string, ParsedAxis>
+  /** **이 그림에 동작이 있나.**
+   *
+   *  동작은 얼굴과 손 사이 같은 작은 영역에서 일어나서, 멀리 잡으면 물리적으로
+   *  안 보인다. 「밥 먹는 고양이」를 중간 거리로 뽑으면 밥그릇은 그려지는데
+   *  먹지는 않는다 (2026-09-26 화면 확인).
+   *
+   *  화면이 **거리를 고를 때 미리 알리는 데** 쓴다. 막지는 않는다 */
+  has_action?: boolean
   notes: string[]
   /** 호출 계측. 화면에서 안 쓴다 */
   meters?: unknown[]

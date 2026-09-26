@@ -60,6 +60,7 @@ import {
   workDetail,
   workReport,
 } from './fixtures'
+import { realGenHandlers } from './realGen'
 
 /* 목 핸들러.
  *
@@ -201,6 +202,11 @@ const NICKNAME_TAKEN_REASON = '이미 사용 중인 닉네임입니다.'
 let pendingUploads = 0
 
 export const handlers = [
+  /* **맨 앞이어야 한다.** msw 는 먼저 걸리는 핸들러가 이긴다 — 뒤에 두면 아래
+     목이 먼저 잡아서 가짜 그림이 나온다. `VITE_REAL_GEN` 이 없으면 빈 배열이라
+     아무것도 달라지지 않는다 (`mocks/realGen.ts`) */
+  ...realGenHandlers,
+
   /* 로그인 상태의 기준. MR !23 계약대로 {data} 로 감싸고 코드도 서버 이름을 쓴다.
      나머지 목은 아직 껍데기가 없는데, 클라이언트가 data 키가 있을 때만 벗기므로
      둘 다 통과한다. 여기만 실제 모양으로 둬서 껍데기 경로를 실제로 태운다 */

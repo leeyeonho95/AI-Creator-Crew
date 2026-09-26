@@ -116,6 +116,74 @@ describe('SC-12 만들기', () => {
     }
   })
 
+  it('가이드를 켜면 고칠 수 있는 모델이 기본이 된다', async () => {
+    /* 고쳐가기는 「바꾼 곳만 달라진다」를 보여주는 기능인데, 못 고치는 모델은
+       시드만 물려주고 구도가 안 남는다 — 화풍만 바꿔도 통째로 달라졌다
+       (2026-09-26 실측). 기본이 그쪽이면 가이드가 제 값을 못 낸다. */
+    const user = await openStudio()
+    const select = (await screen.findByLabelText(
+      '생성 모델',
+      {},
+      { timeout: 4000 },
+    )) as HTMLSelectElement
+
+    expect(select.value).toBe('sdxl-turbo') // 평소에는 목록 첫째
+
+    await user.click(screen.getByRole('switch', { name: /AI 가이드/ }))
+    await waitFor(() => expect(select.value).toBe('dalle3')) // mock 에서 canEdit 인 것
+  })
+
+  it('가이드를 켜면 고른 모델보다 앞선다', async () => {
+    /* **고쳐가기가 되는 모델이 아니면 가이드가 거짓말을 한다.**
+       못 고치는 모델은 시드만 물려주고 구도가 안 남는다 (2026-09-26 실측).
+       그래서 고른 것보다 앞세운다. */
+    const user = await openStudio()
+    const select = (await screen.findByLabelText(
+      '생성 모델',
+      {},
+      { timeout: 4000 },
+    )) as HTMLSelectElement
+
+    await user.selectOptions(select, 'flux-dev')
+    await user.click(screen.getByRole('switch', { name: /AI 가이드/ }))
+
+    await waitFor(() => expect(select.value).toBe('dalle3'))
+  })
+
+  it('고정하면 셀렉트를 잠그고 이유를 적는다', async () => {
+    /* **고정만 하고 열어두면 더 나쁘다.** 골라도 되돌아가니 고장으로 보인다.
+       잠그기만 해도 왜 잠겼는지 모른다 */
+    const user = await openStudio()
+    const select = (await screen.findByLabelText(
+      '생성 모델',
+      {},
+      { timeout: 4000 },
+    )) as HTMLSelectElement
+
+    expect(select).toBeEnabled()
+
+    await user.click(screen.getByRole('switch', { name: /AI 가이드/ }))
+
+    await waitFor(() => expect(select).toBeDisabled())
+    expect(screen.getByText(/AI 가이드를 켜면/)).toBeInTheDocument()
+  })
+
+  it('가이드를 끄면 다시 고를 수 있다', async () => {
+    const user = await openStudio()
+    const select = (await screen.findByLabelText(
+      '생성 모델',
+      {},
+      { timeout: 4000 },
+    )) as HTMLSelectElement
+    const toggle = screen.getByRole('switch', { name: /AI 가이드/ })
+
+    await user.click(toggle)
+    await waitFor(() => expect(select).toBeDisabled())
+    await user.click(toggle)
+
+    await waitFor(() => expect(select).toBeEnabled())
+  })
+
   it('모델이 지원하지 않는 비율·해상도는 고를 수 없다', async () => {
     const user = await openStudio()
     const select = await screen.findByLabelText('생성 모델', {}, { timeout: 4000 })

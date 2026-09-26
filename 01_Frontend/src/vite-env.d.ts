@@ -15,6 +15,10 @@ interface ImportMetaEnv {
   readonly VITE_CONTRACT_VOTE_ADDRESS: string
   /** 'off' 면 목을 끄고 실제 백엔드로 나간다. 로컬 개발 전용 */
   readonly VITE_MSW?: string
+  /** 05_ML 주소(예: `http://127.0.0.1:8000`). 넣으면 스튜디오 생성이 목 대신
+   *  05_ML 로 나가고, 지갑·소각을 건너뛴다. **로컬 확인 전용** —
+   *  `mocks/realGen.ts` · `features/studio/model/useGenerate.ts` */
+  readonly VITE_REAL_GEN?: string
 }
 
 interface ImportMeta {

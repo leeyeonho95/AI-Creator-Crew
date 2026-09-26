@@ -21,6 +21,9 @@ interface CanvasProps {
   etaSec: number | null
   error: string | null
   result: Done | null
+  /** 걸린 시간(ms). **로컬 확인 경로에서만 찬다** — 배포에서는 늘 `null` 이라
+   *  아무것도 안 그린다 (`useGenerate` 의 `elapsedMs`) */
+  elapsedMs?: number | null
   onRetry: () => void
   /** 「올리기」를 눌렀을 때. 업로드 탭으로 이 그림을 들려 보낸다 */
   onPublish: () => void
@@ -33,6 +36,7 @@ export function Canvas({
   etaSec,
   error,
   result,
+  elapsedMs,
   onRetry,
   onPublish,
 }: CanvasProps) {
@@ -41,7 +45,7 @@ export function Canvas({
       {phase === 'failed' ? (
         <Failed error={error} onRetry={onRetry} />
       ) : phase === 'done' && result ? (
-        <Result result={result} onPublish={onPublish} />
+        <Result result={result} elapsedMs={elapsedMs} onPublish={onPublish} />
       ) : phase === 'idle' ? (
         <Empty />
       ) : (
@@ -112,7 +116,15 @@ function Working({
  *
  * ⚠ 만든 걸 전부 리그에 올리게 강제하면 실험을 안 하게 된다. §8.5 SC-13
  *   그래서 「보관함에 두기」가 **거절 버튼처럼 보이면 안 된다.** 둘 다 정상이다. */
-function Result({ result, onPublish }: { result: Done; onPublish: () => void }) {
+function Result({
+  result,
+  elapsedMs,
+  onPublish,
+}: {
+  result: Done
+  elapsedMs?: number | null
+  onPublish: () => void
+}) {
   /* 보관함행을 고른 뒤. 화면을 갈아끼우지 않는다 — 방금 만든 그림은
      계속 보여야 프롬프트를 고쳐 다시 만들 수 있다 */
   const [kept, setKept] = useState(false)
@@ -127,6 +139,16 @@ function Result({ result, onPublish }: { result: Done; onPublish: () => void }) 
         style={{ aspectRatio: `${result.width} / ${result.height}` }}
         className="max-h-[22rem] w-auto rounded-sm bg-sunken object-contain"
       />
+
+      {/* 모델을 견주는 동안만 뜬다. 시드도 같이 둔다 — 같은 시드로 다시 뽑아야
+          모델 차이만 남는다. `import.meta.env.DEV` 로 감싸는 이유는 `ChatStage` 와 같다 */}
+      {import.meta.env.DEV && elapsedMs != null && (
+        <p className="font-mono text-xs tabular-nums text-mute">
+          {(elapsedMs / 1000).toFixed(1)}초
+          {result.seed != null && result.seed >= 0 && ` · 시드 ${result.seed}`}
+          {` · ${result.width}×${result.height}`}
+        </p>
+      )}
 
       {kept ? (
         /* 새로 한 일은 없다 — 만드는 순간 이미 보관함에 들어갔다.

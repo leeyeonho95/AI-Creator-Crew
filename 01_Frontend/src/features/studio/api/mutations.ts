@@ -89,6 +89,14 @@ export interface GenerateInput {
    *  ⚠️ 시드가 같아도 `resolution` · 모델 · 서버 쪽 steps·cfg 가 하나라도 다르면
    *     다른 그림이 나온다. 재현하려면 나머지도 그대로 보내야 한다 */
   seed?: number
+  /** **기준 그림.** 있으면 새로 그리지 않고 **이 그림을 고친다.**
+   *
+   *  시드 고정으로는 구도가 안 남았다 — 화풍만 바꿔도 통째로 달라졌다
+   *  (2026-09-26 실측). 그림이 연속성을 들고 있으면 그 문제가 사라진다.
+   *
+   *  ⚠️ **모델이 `canEdit` 일 때만 보낸다.** 못 고치는 모델에 보내면 서버가
+   *     「새로 그렸습니다」 경고를 달고 새 그림을 준다 */
+  initB64?: string
 }
 
 export function startGenerate(body: GenerateInput) {

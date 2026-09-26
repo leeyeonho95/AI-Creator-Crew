@@ -13,6 +13,7 @@ import { ChatStage } from '@/features/imagechat/ui/ChatStage'
 import { useImageChat } from '@/features/imagechat/model/useImageChat'
 import { CoachToggle } from '@/features/coach/ui/CoachToggle'
 import { CoachPanel } from '@/features/coach/ui/CoachPanel'
+import type { Shot } from '@/features/coach/model/useRevise'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
 import { NO_VALUE } from '@/shared/lib/glyph'
@@ -52,6 +53,11 @@ import { NO_VALUE } from '@/shared/lib/glyph'
  *  `import.meta.env.DEV` 는 빌드 시 `false` 로 치환되므로 프로덕션 번들에는
  *  이 블록이 통째로 안 들어간다. */
 const FAKE_GEN = import.meta.env.DEV && import.meta.env.VITE_FAKE_GEN === '1'
+
+/** 05_ML 직통으로 **실제로 그리는** 로컬 경로 (`mocks/realGen.ts` 와 같은 스위치).
+ *  체인도 지갑도 없으므로 잔액으로 막지 않는다 */
+const REAL_GEN =
+  import.meta.env.MODE !== 'test' && import.meta.env.DEV && Boolean(import.meta.env.VITE_REAL_GEN)
 
 /** 번호가 찍힌 색 사각형. **서로 구분돼야** 「기준 고르기」·「이전/지금」이 보인다 */
 function fakeShot(n: number) {
@@ -105,8 +111,12 @@ export default function StudioCreatePage() {
    *  눌러도 「같은 프롬프트로」여야 한다 */
   const [lastInput, setLastInput] = useState<GenerateInput | null>(null)
 
-  /** 이번 배치로 나온 그림들. **가이드의 고쳐가기가 이걸 본다** */
-  const [shots, setShots] = useState<{ workId: string; url: string }[]>([])
+  /** 이번 배치로 나온 그림들. **가이드의 고쳐가기가 이걸 본다.**
+   *
+   *  ⚠️ 타입을 `{workId, url}` 로 따로 적어두면 **시드가 타입에서 사라진다** —
+   *     런타임에는 실려 가는데 타입만 모르는 상태가 되어, 시드를 안 쓰는 코드를
+   *     써도 컴파일러가 안 잡는다. 사전(`Shot`)을 그대로 쓴다 */
+  const [shots, setShots] = useState<Shot[]>([])
   /** 이미 담은 결과. 배치를 새로 시작할 때 **직전 결과가 다시 담기는 걸** 막는다 */
   const collected = useRef<unknown>(null)
   /* 개발용 우회가 도는 동안. 진짜 생성의 `busy` 를 대신한다 */
@@ -125,7 +135,32 @@ export default function StudioCreatePage() {
    *
    * 모델마다 지원 비율·해상도가 다른데, 못 쓰는 조합을 setState 로 되돌리면
    * 한 번은 잘못된 상태로 그려진 뒤에 바뀐다. 렌더 중에 유도하면 그 순간이 없다. */
-  const model = (pickedModelId ? list?.find((m) => m.id === pickedModelId) : list?.[0]) ?? null
+  /* **가이드를 켜면 고칠 수 있는 모델을 기본으로 잡는다.**
+   *
+   * 고쳐가기가 「바꾼 곳만 달라진다」를 보여주는 기능인데, 못 고치는 모델에서는
+   * 시드만 물려주고 구도가 안 남는다 — 화풍만 바꿔도 통째로 달라졌다
+   * (2026-09-26 실측). 기본이 그쪽이면 가이드가 제 값을 못 낸다.
+   *
+   * ⚠️ **고른 것은 안 건드린다.** `pickedModelId` 가 있으면 그게 이긴다.
+   *    여기는 **아직 안 고른 사람의 기본값**만 바꾼다.
+   *
+   * ⚠️ 모델 이름이 아니라 `canEdit` 로 고른다. 서버가 알려주는 능력이라
+   *    모델이 바뀌어도 화면을 안 고친다 */
+  const editable = list?.find((m) => m.canEdit) ?? null
+  const chosenModel = pickedModelId ? (list?.find((m) => m.id === pickedModelId) ?? null) : null
+  /* **가이드를 켜면 고칠 수 있는 모델로 고정한다.** 고른 것보다 앞선다.
+   *
+   * 고쳐가기가 「바꾼 곳만 달라진다」를 보여주는 기능인데, 못 고치는 모델은 시드만
+   * 물려주고 구도가 안 남는다 — 화풍만 바꿔도 통째로 달라졌다 (2026-09-26 실측).
+   * 가이드를 켠 채 다른 모델이면 그 기능이 그냥 거짓말이 된다.
+   *
+   * ⚠️ **셀렉트도 같이 잠근다.** 고정만 하고 열어두면 골라도 되돌아가서
+   *    고장으로 보인다. 잠그고 이유를 적는다.
+   *
+   * 고칠 수 있는 모델이 없으면(키가 없을 때) 예전처럼 고른 것·첫째로 간다 */
+  const model = (coachOn ? (editable ?? chosenModel) : chosenModel) ?? list?.[0] ?? null
+  const modelLocked =
+    coachOn && editable ? 'AI 가이드를 켜면 고쳐가기가 되는 모델로 만듭니다' : null
   const aspect = model && !model.aspects.includes(pickedAspect) ? model.aspects[0]! : pickedAspect
   const resolution =
     model && !model.resolutions.includes(pickedResolution)
@@ -147,9 +182,12 @@ export default function StudioCreatePage() {
 
         정말 모자라면 서버가 `INSUFFICIENT_TOKEN` 을 주고 `messageOf` 가
         「N 개 모자랍니다」로 옮긴다. **판정의 정본은 서버 하나다.** */
+  /* ⚠️ **로컬 확인 경로에서는 잔액을 보지 않는다.** 거기엔 체인도 지갑도 없고
+     `realGen` 이 홀드를 0 으로 준다. 그런데 목 잔액은 그대로 내려와서, 고쳐가기
+     화면에 「토큰 3 개 부족」이 떴다 — 막을 이유가 없는데 막힌 것처럼 보인다 */
   const blocked = !model
     ? '모델을 고르세요'
-    : spendable !== null && spendable < price
+    : !REAL_GEN && spendable !== null && spendable < price
       ? /* **왜 모자란지 나눠 말한다.** 잔액은 충분한데 홀드 때문에 막히는 경우가
            있는데, 그냥 「부족」이라고만 하면 위에 적힌 잔액과 부딪혀 보인다 */
         tokens.held > 0
@@ -193,12 +231,30 @@ export default function StudioCreatePage() {
     const r = gen.result
     if (gen.phase !== 'done' || !r || collected.current === r) return
     collected.current = r
-    setShots((prev) => [...prev, { workId: r.workId, url: r.mediumUrl }])
-  }, [coachOn, gen.phase, gen.result])
+    /* **시드도 같이 담는다.** 지정해서 바꿀 때 이걸 물려줘야 「고친 곳만
+       달라졌다」가 성립한다 (`useRevise` 의 `Shot.seed`) */
+    setShots((prev) => [
+      ...prev,
+      {
+        workId: r.workId,
+        url: r.mediumUrl,
+        /* **그 그림을 만든 문장.** 지금 입력줄이 아니라 `lastInput` 이다 —
+           고쳐가는 동안 문장이 바뀌므로 그림마다 제 것을 들고 있어야 한다 */
+        ...(lastInput?.prompt ? { prompt: lastInput.prompt } : {}),
+        ...(typeof r.seed === 'number' ? { seed: r.seed } : {}),
+      },
+    ])
+  }, [coachOn, gen.phase, gen.result, lastInput])
 
   /** 이 문장으로 `n` 장을 **한 장씩** 만든다. 가이드가 부른다 */
   const startBatch = useCallback(
-    (text: string, n: number) => {
+    /** `seed` 를 주면 **그 시드로 고정해서** 뽑는다.
+     *
+     *  지정해서 바꿀 때(「이걸로 바꿔서 만들기」)가 그렇다 — 문장만 달라지고
+     *  나머지는 그대로여야 「고친 곳만 달라졌다」를 눈으로 확인할 수 있다.
+     *  반대로 「같은 문장으로 2장 더」는 **일부러 안 준다.** 시드를 흔드는 게
+     *  그 기능의 목적이다 */
+    (text: string, n: number, seed?: number, initB64?: string) => {
       if (FAKE_GEN) {
         /* **한 번에 n 장을 같이 준다.** 한 장씩 흘려보내면 가이드가 배치가 끝난
            줄 알고 다음 단계로 먼저 넘어간다 */
@@ -219,7 +275,17 @@ export default function StudioCreatePage() {
          1 로 굳은 채 「그리는 중」에서 영영 멈춘다.** 실제로 그렇게 걸렸다 */
       gen.reset()
       setShots([])
-      setLastInput({ modelId: model.id, prompt: text, negative, aspect, resolution })
+      setLastInput({
+        modelId: model.id,
+        prompt: text,
+        negative,
+        aspect,
+        resolution,
+        ...(seed === undefined ? {} : { seed }),
+        /* **기준 그림.** 있으면 서버가 새로 안 그리고 이 그림을 고친다.
+           `canEdit` 인 모델에서만 온다 (`CoachPanel` 의 `onApply`) */
+        ...(initB64 ? { initB64 } : {}),
+      })
       setRemaining(n)
     },
     [model, negative, aspect, resolution, gen],
@@ -266,6 +332,7 @@ export default function StudioCreatePage() {
                   value={model?.id ?? null}
                   balance={balance}
                   onChange={setPickedModelId}
+                  lockedReason={modelLocked}
                 />
               )}
             </Field>
@@ -359,9 +426,21 @@ export default function StudioCreatePage() {
                 /* 우회 중에는 모델·잔액이 필요 없다 */
                 blockedReason={FAKE_GEN ? null : blocked}
                 onGenerate={startBatch}
+                /* **고칠 수 있는 모델이면 그림에서 고친다.** 서버가 카탈로그로
+                   알려준다 — 화면이 모델 이름으로 짐작하지 않는다 */
+                canEdit={Boolean(model?.canEdit)}
                 /* **생성했다고 가이드를 끄지 않는다.** 만든 뒤 고쳐가는 게
-                   가이드의 절반이라, 여기서 끄면 무엇을 지정했는지가 사라진다 */
+                   가이드의 절반이라, 여기서 끄면 무엇을 지정했는지가 사라진다.
+                   끄는 것은 「이 그림으로 작품 올리기」를 눌렀을 때뿐이다 */
                 onFinish={() => setCoachOn(false)}
+                /* 「처음부터」. **그림과 배치도 같이 비운다** — 가이드만 비우면
+                   대화는 처음 화면인데 아래에 고쳐가기 카드가 남는다 */
+                onReset={() => {
+                  setShots([])
+                  setRemaining(0)
+                  collected.current = null
+                  gen.reset()
+                }}
                 /* 「이 그림으로 할게요」를 누르면 올리는 자리로 데려간다.
                    대화 화면의 「작품으로 올리기」와 같은 곳이다 */
                 onPublish={(workId) => navigate(`${PATH.UPLOAD_REVIEW}?work=${workId}`)}
