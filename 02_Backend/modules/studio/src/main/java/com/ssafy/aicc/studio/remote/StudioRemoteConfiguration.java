@@ -11,12 +11,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import com.ssafy.aicc.studio.application.BaseImageKeyPort;
 import com.ssafy.aicc.studio.application.GeneratedArtworkPort;
 import com.ssafy.aicc.studio.application.GeneratedArtworkStatePort;
 import com.ssafy.aicc.studio.application.StudioWalletLookup;
 
 /**
- * studio-service 의 원격 포트(MSA 5단계). 작품 등록·작품 상태는 Artwork 내부 API, 지갑은 Identity 내부 API 로 묻는다.
+ * studio-service 의 원격 포트(MSA 5단계). 작품 등록·작품 상태·기준 그림은 Artwork 내부 API, 지갑은 Identity 내부 API 로 묻는다.
  * 같은 app 안에서는 app 의 어댑터가 두 모듈을 바로 부르고 이 설정은 꺼져 있다({@code aicc.studio.remote.enabled}).
  *
  * <p>키가 비었거나 주소가 HTTP(S) 가 아니면 기동하지 않는다 — 조용히 떠서 모든 생성이 실패하는 것보다 낫다.
@@ -57,6 +58,13 @@ class StudioRemoteConfiguration {
 	GeneratedArtworkStatePort remoteGeneratedArtworkStates(
 			@Value("${aicc.studio.remote.artwork-base-url}") URI artworkBaseUrl) {
 		return new RemoteGeneratedArtworkStates(client(artworkBaseUrl, "ARTWORK_SERVICE_BASE_URL"));
+	}
+
+	/** 「기준 그림에서 고치기」가 쓸 저장 키. app 에서는 {@code JdbcBaseImageKeyAdapter} 가 같은 일을 한다 */
+	@Bean
+	BaseImageKeyPort remoteBaseImageKeys(
+			@Value("${aicc.studio.remote.artwork-base-url}") URI artworkBaseUrl) {
+		return new RemoteBaseImageKeys(client(artworkBaseUrl, "ARTWORK_SERVICE_BASE_URL"));
 	}
 
 	@Bean

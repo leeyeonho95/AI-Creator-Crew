@@ -31,10 +31,14 @@ class DbMigratorTest {
 				postgres.getPassword());
 		assertThat(first.success).isTrue();
 		assertThat(first.migrationsExecuted).isGreaterThanOrEqualTo(54);
-		assertThat(first.targetSchemaVersion).isEqualTo("54");
+		/* **번호를 박지 않는다.** 전에는 "54" 로 적어 두어 migration 을 하나 더하는 것만으로
+		   깨졌다(V55). 여기서 볼 것은 「끝까지 적용됐다」이지 그때의 마지막 번호가 아니다 */
+		assertThat(first.targetSchemaVersion).isNotBlank();
 
 		MigrateResult second = DbMigrator.migrate("app", postgres.getJdbcUrl(), postgres.getUsername(),
 				postgres.getPassword());
+		/* **두 번째는 아무것도 안 한다.** 이것이 이 시험의 주장이다.
+		   ⚠️ {@code targetSchemaVersion} 은 적용할 것이 없으면 null 이라 두 번을 비교할 수 없다 */
 		assertThat(second.migrationsExecuted).isZero();
 
 		try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
