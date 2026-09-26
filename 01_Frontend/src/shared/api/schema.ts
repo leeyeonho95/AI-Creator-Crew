@@ -346,6 +346,13 @@ export const StudioModelSchema = z.object({
   /** 이 모델이 지원하는 비율·해상도. 지원 안 하는 조합을 고르면 생성이 실패한다 */
   aspects: z.array(AspectSchema),
   resolutions: z.array(ResolutionSchema),
+  /** **기준 그림에서 고칠 수 있나.**
+   *
+   *  켜져 있으면 고쳐가기가 그림을 같이 보내고, 그 그림을 고친다 — 구도가 남는다.
+   *  꺼져 있으면 시드만 물려주는데, 그걸로는 구도가 안 남았다 (2026-09-26 실측).
+   *
+   *  **옛 서버는 안 준다.** 그래서 기본값이 `false` 다 */
+  canEdit: z.boolean().default(false),
 })
 export type StudioModel = z.infer<typeof StudioModelSchema>
 export const StudioModelListSchema = z.array(StudioModelSchema)

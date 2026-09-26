@@ -44,6 +44,11 @@ interface RealJob {
 
 const jobs = new Map<string, RealJob>()
 
+/** 잡 번호. **`Date.now()` 만으로는 부족하다** — 배치로 여러 장을 뽑을 때
+ *  같은 밀리초에 둘이 들어오면 jobId 가 겹치고, 뒤엣것이 앞엣것의 결과를
+ *  덮어써 한 장은 영영 안 끝난다 */
+let jobSeq = 0
+
 interface MlImage {
   b64?: string
   url?: string
@@ -68,7 +73,13 @@ function fire(jobId: string, body: unknown) {
       if (!img?.b64 && !img?.url) throw new Error(j.warning || '그림이 비어 있습니다')
 
       const job = jobs.get(jobId)
-      if (!job) return
+      /* ⚠️ **여기서 조용히 사라지면 화면이 영영 못 받는다.**
+         서버는 만들었는데 잡이 없어진 경우다 — 폴링이 먼저 포기했거나
+         모듈이 다시 로드돼 Map 이 비워졌을 때 그렇다 */
+      if (!job) {
+        console.warn('[realGen] 그림은 왔는데 잡이 없다', jobId)
+        return
+      }
       job.done = {
         workId: jobId,
         mediumUrl: img.b64 ? `data:image/png;base64,${img.b64}` : img.url!,
@@ -118,9 +129,10 @@ export const realGenHandlers = !REAL_GEN
           aspect?: string
           resolution?: number
           seed?: number
+          initB64?: string
         }
 
-        const jobId = `r${Date.now()}`
+        const jobId = `r${Date.now()}-${(jobSeq += 1)}`
         jobs.set(jobId, { startedAt: Date.now() })
 
         fire(jobId, {
@@ -130,6 +142,9 @@ export const realGenHandlers = !REAL_GEN
           aspect: b.aspect ?? '1:1',
           resolution: b.resolution ?? 1024,
           ...(b.seed === undefined ? {} : { seed: b.seed }),
+          /* **기준 그림.** 있으면 05_ML 이 새로 안 그리고 이 그림을 고친다.
+             로컬은 저장소가 없어 b64 로 보낸다 — 배포는 `init_key` 로 간다 */
+          ...(b.initB64 ? { init_b64: b.initB64 } : {}),
           return_base64: true,
         })
 
@@ -141,6 +156,9 @@ export const realGenHandlers = !REAL_GEN
       http.get(url('/studio/jobs/:id'), ({ params }) => {
         const job = jobs.get(String(params['id']))
         if (!job) {
+          /* **이걸 받으면 화면은 곧바로 실패로 끝낸다.** 왜 없어졌는지가
+             안 보이면 「만들지 못했습니다」만 남는다 */
+          console.warn('[realGen] 잡을 못 찾음', params['id'], '살아있는 잡', [...jobs.keys()])
           return HttpResponse.json(
             { code: 'NOT_FOUND', message: '없는 작업입니다' },
             { status: 404 },

@@ -204,10 +204,13 @@ export default function StudioCreatePage() {
       {
         workId: r.workId,
         url: r.mediumUrl,
+        /* **그 그림을 만든 문장.** 지금 입력줄이 아니라 `lastInput` 이다 —
+           고쳐가는 동안 문장이 바뀌므로 그림마다 제 것을 들고 있어야 한다 */
+        ...(lastInput?.prompt ? { prompt: lastInput.prompt } : {}),
         ...(typeof r.seed === 'number' ? { seed: r.seed } : {}),
       },
     ])
-  }, [coachOn, gen.phase, gen.result])
+  }, [coachOn, gen.phase, gen.result, lastInput])
 
   /** 이 문장으로 `n` 장을 **한 장씩** 만든다. 가이드가 부른다 */
   const startBatch = useCallback(
@@ -217,7 +220,7 @@ export default function StudioCreatePage() {
      *  나머지는 그대로여야 「고친 곳만 달라졌다」를 눈으로 확인할 수 있다.
      *  반대로 「같은 문장으로 2장 더」는 **일부러 안 준다.** 시드를 흔드는 게
      *  그 기능의 목적이다 */
-    (text: string, n: number, seed?: number) => {
+    (text: string, n: number, seed?: number, initB64?: string) => {
       if (FAKE_GEN) {
         /* **한 번에 n 장을 같이 준다.** 한 장씩 흘려보내면 가이드가 배치가 끝난
            줄 알고 다음 단계로 먼저 넘어간다 */
@@ -245,6 +248,9 @@ export default function StudioCreatePage() {
         aspect,
         resolution,
         ...(seed === undefined ? {} : { seed }),
+        /* **기준 그림.** 있으면 서버가 새로 안 그리고 이 그림을 고친다.
+           `canEdit` 인 모델에서만 온다 (`CoachPanel` 의 `onApply`) */
+        ...(initB64 ? { initB64 } : {}),
       })
       setRemaining(n)
     },
@@ -385,6 +391,9 @@ export default function StudioCreatePage() {
                 /* 우회 중에는 모델·잔액이 필요 없다 */
                 blockedReason={FAKE_GEN ? null : blocked}
                 onGenerate={startBatch}
+                /* **고칠 수 있는 모델이면 그림에서 고친다.** 서버가 카탈로그로
+                   알려준다 — 화면이 모델 이름으로 짐작하지 않는다 */
+                canEdit={Boolean(model?.canEdit)}
                 /* **생성했다고 가이드를 끄지 않는다.** 만든 뒤 고쳐가는 게
                    가이드의 절반이라, 여기서 끄면 무엇을 지정했는지가 사라진다.
                    끄는 것은 「이 그림으로 작품 올리기」를 눌렀을 때뿐이다 */

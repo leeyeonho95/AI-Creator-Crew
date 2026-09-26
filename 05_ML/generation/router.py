@@ -10,6 +10,7 @@
 GPU 는 한 장뿐인 자원이라 SD 서버가 이미 줄을 세운다(LOCK). 여기서 또 세면
 두 겹이 되어 타임아웃 원인을 못 찾는다 — 줄은 한 곳에서만 선다.
 """
+import base64
 import io
 import time
 import uuid
@@ -47,6 +48,29 @@ def _upscale(png: bytes, w: int, h: int) -> bytes:
     buf = io.BytesIO()
     im.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def _init_bytes(body) -> bytes:
+    """고쳐가기의 기준 그림을 꺼내 온다. 없으면 빈 값.
+
+    **키가 먼저다.** 배포에서는 그림이 이미 MinIO 에 있어 키만 오가면 되고,
+    b64 로 주고받으면 큐와 BE 가 수 MB 를 나른다. `init_b64` 는 저장소가 없는
+    로컬 확인용 뒷길이다.
+    """
+    if body.init_key:
+        try:
+            return storage.get_bytes(body.init_key)
+        except Exception as e:
+            raise HTTPException(502, "기준 그림을 못 읽었습니다: %s" % str(e)[:160])
+    if body.init_b64:
+        raw = body.init_b64
+        if "," in raw[:64] and raw.lstrip().startswith("data:"):
+            raw = raw.split(",", 1)[1]      # `data:image/png;base64,...` 도 받아준다
+        try:
+            return base64.b64decode(raw)
+        except Exception:
+            raise HTTPException(400, "init_b64 를 읽지 못했습니다")
+    return b""
 
 
 def _keep(job_id: str, i: int, png: bytes) -> str:
@@ -87,6 +111,17 @@ class GenerateIn(BaseModel):
     seed: int = Field(-1, description="-1 이면 무작위. 재현하려면 응답의 seed 를 그대로 넣는다")
     job_id: str = Field("", description="BE 의 작업 id. 저장 경로에 쓴다")
     object_key: str = Field("", description="저장 위치. BE 가 정한다. works/ 로 시작해야 한다")
+    # ── 고쳐가기 — 기준 그림에서 고친다 ──────────────────────
+    #
+    # 하나라도 오면 **편집**이다. 새로 그리지 않고 그 그림을 고친다.
+    # 시드 고정으로는 구도가 안 남았다 — 화풍만 바꿔도 통째로 달라졌다
+    # (2026-09-26 실측). 그림이 연속성을 들고 있으면 그 문제가 사라진다.
+    #
+    # ⚠️ **둘 다 받는 이유가 있다.** 배포는 그림이 MinIO 에 있어 `init_key` 로
+    #    키만 오가면 되고, 로컬 확인은 저장소 없이 `data:` URL 로 도니 `init_b64`
+    #    가 필요하다. 키가 있으면 키를 먼저 쓴다.
+    init_key: str = Field("", description="기준 그림의 저장 키. 05_ML 이 직접 꺼내 온다")
+    init_b64: str = Field("", description="기준 그림 자체. 저장소가 없는 로컬 확인용")
     return_base64: bool = Field(False, description="개발용. 켜면 응답이 커진다")
 
 
@@ -172,8 +207,18 @@ def generate(body: GenerateIn):
         req["cfg_scale"] = body.cfg_scale if body.cfg_scale is not None else 7.0
         applied = {k: req[k] for k in ("width", "height", "steps", "cfg_scale")}
 
+    # ── 기준 그림이 오면 **고친다.** 새로 안 그린다 ───────────
+    #
+    # 키가 먼저다 — 배포는 그림이 MinIO 에 있어 키만 오가면 되고, 저장소가 없는
+    # 로컬 확인에서만 b64 가 온다.
+    init = _init_bytes(body)
+    edit = bool(init) and hasattr(be, "img2img")
+    if init and not edit:
+        # **조용히 새로 그리면 안 된다.** 「고쳤는데 딴 그림이 왔다」가 된다
+        warnings.append("이 모델은 기준 그림에서 고치지 못합니다. 새로 그렸습니다.")
+
     try:
-        images, info = be.txt2img(req)
+        images, info = be.img2img(req, init) if edit else be.txt2img(req)
     except GenError as e:
         raise HTTPException(502, str(e))
     except Exception as e:

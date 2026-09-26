@@ -172,6 +172,9 @@ def catalog(ready_of) -> list:
             "sortOrder": m["sort_order"], "isActive": bool(ready_of(mid)),
             "aspects": m["aspects"], "resolutions": m["resolutions"],
             "fixed": m.get("fixed", {}), "ignored": m.get("ignored", []),
+            # **기준 그림에서 고칠 수 있나.** 화면이 이걸 보고 고쳐가기에서
+            # 그림을 같이 보낼지, 시드만 물려줄지 고른다. 문구도 여기서 갈린다
+            "canEdit": m.get("backend") == "gms",
         })
     return out
 

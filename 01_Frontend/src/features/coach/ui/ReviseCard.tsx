@@ -32,6 +32,8 @@ interface ReviseCardProps {
   onApply: () => void
   /** 이 그림으로 끝내기 */
   onKeepShot: () => void
+  /** 고른 모델이 **기준 그림에서 고칠 수 있나.** 문구가 여기서 갈린다 */
+  canEdit?: boolean
   /** 비교에서 **「지금」 그림을 안고 이어 고치기.**
    *
    *  「이전」 쪽은 `r.again()` 하나로 끝나지만(정해진 것이 그대로다), 이쪽은
@@ -53,6 +55,7 @@ export function ReviseCard({
   onMore,
   onApply,
   onKeepShot,
+  canEdit = false,
   onContinueFresh,
   fresh,
   blockedReason = null,
@@ -260,11 +263,16 @@ export function ReviseCard({
            * **그래서 숨기지 않고 말한다.** 「화풍은 국소 수정이 아니다」는 초보가
            * 모르는 것이고, 원인을 갈라 보여주는 게 이 화면의 일이다. */}
           <p className="mt-2 text-xs text-mute">
-            {r.picked.length >= 2
-              ? '두 곳을 같이 바꿨어요. 어느 쪽 때문에 달라졌는지는 알 수 없습니다.'
-              : r.picked.includes(STYLE)
-                ? '같은 시드로 뽑았지만 화풍은 그림 전체를 정합니다. 구도까지 달라지는 것이 화풍을 바꾼다는 뜻이에요.'
-                : '기준 그림과 같은 시드로 뽑았어요. 문장이 바뀌면 그림 전체가 조금씩 따라 움직입니다.'}
+            {canEdit
+              ? /* **기준 그림을 고친 것이다.** 새로 그리지 않았으니 구도가 남는다 */
+                r.picked.length >= 2
+                ? '기준 그림에서 두 곳을 고쳤어요. 어느 쪽 때문에 달라졌는지는 알 수 없습니다.'
+                : '기준 그림에서 고쳤어요. 그래서 바꾼 곳 말고는 그대로 남습니다.'
+              : r.picked.length >= 2
+                ? '두 곳을 같이 바꿨어요. 어느 쪽 때문에 달라졌는지는 알 수 없습니다.'
+                : r.picked.includes(STYLE)
+                  ? '같은 시드로 뽑았지만 화풍은 그림 전체를 정합니다. 구도까지 달라지는 것이 화풍을 바꾼다는 뜻이에요.'
+                  : '기준 그림과 같은 시드로 뽑았어요. 문장이 바뀌면 그림 전체가 조금씩 따라 움직입니다.'}
           </p>
 
           {/* 무엇이 달라졌는지는 **나란히 놓아야** 보인다 */}

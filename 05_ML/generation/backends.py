@@ -166,28 +166,19 @@ class GmsBackend:
         """키와 주소가 있으면 켠다. **가중치를 받을 필요가 없다** — 원격이다."""
         return bool(config.GMS_BASE and config.GMS_KEY)
 
-    def txt2img(self, req: dict):
+    def _ask(self, path: str, size: str, t0: float, **kw):
+        """생성과 편집이 같은 응답 모양이라 뒤처리를 한자리에 둔다."""
         if not (config.GMS_BASE and config.GMS_KEY):
             raise GenError("GMS 주소나 키가 없습니다. GMS_BASE·GMS_KEY 를 넣어주세요")
-
-        body = {
-            "model": config.GMS_MODEL,
-            "prompt": req["prompt"],
-            "n": 1,
-            "size": gms_size(int(req.get("width") or 1024), int(req.get("height") or 1024)),
-            "quality": config.GMS_QUALITY,
-        }
-        t0 = time.time()
         try:
-            r = httpx.post(config.GMS_BASE + "/images/generations",
+            r = httpx.post(config.GMS_BASE + path,
                            headers={"Authorization": "Bearer " + config.GMS_KEY},
-                           json=body, timeout=config.GMS_TIMEOUT)
+                           timeout=config.GMS_TIMEOUT, **kw)
         except httpx.HTTPError as e:
             raise GenError("GMS 호출 실패: %s" % e)
         if r.status_code != 200:
             # **본문을 잘라서 남긴다.** 쿼터·모델명 오류가 여기에만 적혀 온다
             raise GenError("GMS %s: %s" % (r.status_code, r.text[:300]))
-
         try:
             item = (r.json().get("data") or [{}])[0]
         except json.JSONDecodeError:
@@ -195,10 +186,37 @@ class GmsBackend:
         b64 = item.get("b64_json")
         if not b64:
             raise GenError("GMS 가 그림을 안 줬습니다")
-
         info = {"seed": -1, "sd_model_name": config.GMS_MODEL,
                 "took_sec": round(time.time() - t0, 2)}
         return [base64.b64decode(b64)], info
+
+    def txt2img(self, req: dict):
+        size = gms_size(int(req.get("width") or 1024), int(req.get("height") or 1024))
+        return self._ask("/images/generations", size, time.time(), json={
+            "model": config.GMS_MODEL,
+            "prompt": req["prompt"],
+            "n": 1,
+            "size": size,
+            "quality": config.GMS_QUALITY,
+        })
+
+    def img2img(self, req: dict, init: bytes):
+        """**기준 그림에서 고친다.** 새로 그리지 않는다.
+
+        시드 고정으로는 구도가 안 남았다 — 화풍만 바꿔도 통째로 달라졌다.
+        그림이 연속성을 들고 있으면 그 문제가 사라진다. 실측(2026-09-26):
+
+            화풍만 만화로   -> 고양이·밥그릇·골목·벽등이 그대로 남았다
+            조명만 한낮으로 -> 사진 화풍과 구도를 지킨 채 빛만 바뀌었다
+
+        ⚠️ **multipart 다.** 생성은 JSON 인데 여기는 파일을 올린다.
+        """
+        size = gms_size(int(req.get("width") or 1024), int(req.get("height") or 1024))
+        return self._ask(
+            "/images/edits", size, time.time(),
+            files={"image": ("base.png", init, "image/png")},
+            data={"model": config.GMS_MODEL, "prompt": req["prompt"],
+                  "n": "1", "size": size, "quality": config.GMS_QUALITY})
 
 
 class MockBackend:

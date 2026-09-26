@@ -333,6 +333,48 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     /* 단계를 여럿 거쳐서 기본 5초로는 모자란다 */
   }, 20000)
 
+  it('고칠 수 있는 모델이면 기준 그림을 같이 보낸다', async () => {
+    /* **시드 고정으로는 구도가 안 남았다.** 화풍만 바꿔도 통째로 달라졌다
+       (2026-09-26 실측). 그림을 같이 보내 그 그림을 고치면 구도가 남는다.
+
+       그때는 시드를 안 보낸다 — 이 모델에는 시드가 아예 없다. */
+    const user = userEvent.setup()
+    const sent: { prompt: string; seed?: number; initB64?: string }[] = []
+    const props = (shots: Shot[]) => ({
+      onPrompt: () => {},
+      shots,
+      genBusy: false,
+      canEdit: true,
+      onGenerate: (prompt: string, _n: number, seed?: number, initB64?: string) => {
+        sent.push({ prompt, seed, initB64 })
+      },
+    })
+    const view = render(<CoachPanel {...props([])} />)
+    await buildPrompt(user)
+    await user.click(screen.getByRole('button', { name: '이 프롬프트로 만들기' }))
+    /* `data:` URL 이라 앞머리만 떼면 b64 다 — 로컬 확인 경로가 그렇다 */
+    view.rerender(
+      <CoachPanel
+        {...props([{ workId: 'w1', url: 'data:image/png;base64,QUJD', prompt: 'EN(1)' }])}
+      />,
+    )
+    await screen.findByRole('button', { name: '고치고 싶어요' }, TIMEOUT)
+
+    await swapStyle(user, sent)
+
+    expect(sent[1]!.initB64).toBe('QUJD')
+    expect(sent[1]!.seed).toBeUndefined()
+  }, 20000)
+
+  it('못 고치는 모델이면 예전처럼 시드만 물려준다', async () => {
+    /* 보내봐야 서버가 「새로 그렸습니다」 경고를 달고 새 그림을 준다.
+       괜히 수 MB 를 나를 이유가 없다 */
+    const { user, sent } = await renderWithShot()
+    await swapStyle(user, sent)
+
+    expect(sent[1]!.seed).toBe(1001)
+  })
+
   it('carries the base image seed into a targeted change', async () => {
     /* **이게 「고친 곳만 달라졌다」의 전부다.**
      *

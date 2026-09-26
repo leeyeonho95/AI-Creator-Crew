@@ -10,6 +10,7 @@ import { TurnCard } from './TurnCard'
 import { ReviseCard } from './ReviseCard'
 import { CopyPrompt } from './CopyPrompt'
 import { ShotStrip } from './ShotImage'
+import { toBase64 } from '../lib/toBase64'
 
 /* 코칭이 켜졌을 때 캔버스 자리에 들어가는 대화.
  *
@@ -32,7 +33,13 @@ interface CoachPanelProps {
   /** 이 문장으로 `count` 장을 **한 장씩** 만들어 달라고 페이지에 부탁한다.
    *
    *  `seed` 를 주면 그 시드로 고정한다 — 지정해서 바꿀 때만 준다 */
-  onGenerate?: (prompt: string, count: number, seed?: number) => void
+  onGenerate?: (prompt: string, count: number, seed?: number, initB64?: string) => void
+  /** 고른 모델이 **기준 그림에서 고칠 수 있나.**
+   *
+   *  켜져 있으면 「이걸로 바꿔서 만들기」가 그림을 같이 보내고 **그 그림을 고친다** —
+   *  구도가 남는다. 꺼져 있으면 시드만 물려주는데, 그걸로는 구도가 안 남았다
+   *  (2026-09-26 실측). 화면 문구도 여기서 갈린다 */
+  canEdit?: boolean
   /** 방금 배치로 나온 그림들 */
   shots?: Shot[]
   /** 생성이 도는 중인가 */
@@ -60,6 +67,7 @@ export function CoachPanel({
   initial,
   onPrompt,
   onGenerate,
+  canEdit = false,
   shots = [],
   genBusy = false,
   genLabel,
@@ -117,7 +125,13 @@ export function CoachPanel({
     rev.useAsBase(s)
   }
 
-  function ask(prompt: string, count: number, m: 'first' | 'more' | 'apply', seed?: number) {
+  function ask(
+    prompt: string,
+    count: number,
+    m: 'first' | 'more' | 'apply',
+    seed?: number,
+    initB64?: string,
+  ) {
     /* ⚠️ **빈 문장은 내보내지 않는다.** 서버가 422 로 되돌려 보내는데 화면에는
        「만들지 못했습니다」만 떠서, 왜 못 만들었는지 알 길이 없다.
        토큰이 나갔다 돌아오는 헛걸음이기도 하다 (2026-09-26 화면 확인) */
@@ -132,7 +146,7 @@ export function CoachPanel({
     archive(m === 'apply' ? '바꾸기 전 그림이에요' : '이때 만든 그림이에요', c.chosen)
     mode.current = m
     handled.current = null
-    onGenerate?.(prompt, count, seed)
+    onGenerate?.(prompt, count, seed, initB64)
   }
 
   /* 배치가 끝나면 고쳐가기로 넘긴다. **끝나기 전에 넘기면** 한 장만 받고
@@ -373,6 +387,7 @@ export function CoachPanel({
             /* **여기도 막힌 이유를 받는다.** 전에는 만들기 버튼 쪽에만 있어서,
                고쳐가기에서는 눌러도 아무 일이 없고 왜인지 알 수 없었다 */
             blockedReason={blockedReason}
+            canEdit={canEdit}
             /* **그림이 들고 있는 문장을 쓴다. `c.prompt` 가 아니다.**
                고쳐가기는 `shots` 만 보고 열린다(`rev.arrived`) — 가이드를 껐다
                켜면 그림은 페이지에 남는데 `c.prompt` 는 비어서, 그 상태로 누르면
@@ -385,8 +400,19 @@ export function CoachPanel({
                  가릴 수가 없다 — 그게 이 기능의 존재 이유인데 (2026-09-23).
                  시드를 모르는 그림(옛 서버)이면 `undefined` 라 예전처럼 간다 */
               const base = rev.baseSet[0]
+              /* **고칠 수 있는 모델이면 기준 그림을 같이 보낸다.**
+                 그러면 새로 그리지 않고 그 그림을 고쳐서 **구도가 남는다** —
+                 시드 고정으로는 화풍만 바꿔도 통째로 달라졌다 (2026-09-26 실측).
+                 못 고치는 모델이면 예전처럼 시드만 물려준다 */
               void rev.build().then((built) => {
-                if (built) ask(built.prompt, built.shots, 'apply', base?.seed)
+                if (!built) return
+                if (canEdit && base?.url) {
+                  void toBase64(base.url).then((b64) =>
+                    ask(built.prompt, built.shots, 'apply', undefined, b64 || undefined),
+                  )
+                  return
+                }
+                ask(built.prompt, built.shots, 'apply', base?.seed)
               })
             }}
             /* **「지금」 그림을 안고 이어서 고친다.**
