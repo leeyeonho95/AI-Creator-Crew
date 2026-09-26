@@ -1,8 +1,6 @@
 package com.ssafy.aicc.config.security;
 
 import static org.hamcrest.Matchers.nullValue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -29,39 +26,39 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.aicc.common.api.ApiResponse;
+import com.ssafy.aicc.common.security.AccessTokenVerifier;
 import com.ssafy.aicc.common.trace.TraceIdFilter;
+import com.ssafy.aicc.identity.token.TokenSubjectFactory;
 
 @WebMvcTest(controllers = SecurityConfigTests.TestController.class)
 @Import({
 		SecurityConfigTests.TestController.class,
 		SecurityConfig.class,
-		SecurityErrorResponseWriter.class,
-		RestAuthenticationEntryPoint.class,
-		RestAccessDeniedHandler.class,
 		TraceIdFilter.class
 })
 @TestPropertySource(properties = {
 		"aicc.security.cors.allowed-origins=http://localhost:5173",
 		"aicc.security.csrf.cookie-name=AICC_XSRF_TOKEN",
 		"aicc.security.csrf.cookie-path=/",
-		"aicc.security.csrf.secure=false"
+		"aicc.security.csrf.secure=false",
+		"aicc.security.cookie.access-name=AICC_ACCESS_TOKEN"
 })
 class SecurityConfigTests {
 
 	@Autowired
 	private MockMvc mockMvc;
 
+	// 이 테스트는 Access Token Cookie 를 보내지 않는다. 인증은 user() 로 넣으므로 검증기는
+	// 불리지 않고, 보안 설정을 조립할 빈만 있으면 된다.
 	@MockitoBean
-	private JwtCookieAuthenticationFilter jwtCookieAuthenticationFilter;
+	private AccessTokenVerifier accessTokenVerifier;
 
-	@BeforeEach
-	void continueThroughMockedJwtFilter() throws Exception {
-		doAnswer(invocation -> {
-			invocation.<jakarta.servlet.FilterChain>getArgument(2).doFilter(
-					invocation.getArgument(0), invocation.getArgument(1));
-			return null;
-		}).when(jwtCookieAuthenticationFilter).doFilter(any(), any(), any());
-	}
+	@MockitoBean
+	private TokenSubjectFactory tokenSubjectFactory;
+
+	// 계정 상태 확인기(6단계 정책 3). 이 테스트는 DB 없이 보안 설정만 조립하므로 목으로 둔다
+	@MockitoBean
+	private com.ssafy.aicc.common.security.AccountStatusGate accountStatusGate;
 
 	@Test
 	void allowsPublicReadApiAndIssuesCsrfCookie() throws Exception {

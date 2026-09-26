@@ -42,7 +42,8 @@ for svc in $SERVICES; do
     # 태그 변수만 셸 환경에 넣는다. compose 는 셸 환경을 --env-file 보다 우선한다.
     # --pull 로 베이스 이미지를 매번 최신으로 당긴다.
     export "${tagvar}=${TAG}"
-    compose_build build --pull "$svc"
+    # db-migrator 이미지는 migration 작업(app-migrator) 정의로 만든다(STACK_MODE=msa)
+    compose_build build --pull "$(compose_service "$svc")"
     unset "${tagvar}"
 done
 

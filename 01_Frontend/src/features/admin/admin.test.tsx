@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -8,6 +9,7 @@ import AdminDashboardPage from '@/pages/AdminDashboardPage'
 import AdminWorksPage from '@/pages/AdminWorksPage'
 import AdminUsersPage from '@/pages/AdminUsersPage'
 import AdminStylesPage from '@/pages/AdminStylesPage'
+import AdminRewardsPage from '@/pages/AdminRewardsPage'
 import { AdminOnly } from '@/app/guards/AdminOnly'
 import { adminDashboard, adminStyles, adminUsers, reviewQueue, STYLES } from '@/mocks/fixtures'
 
@@ -252,5 +254,147 @@ describe('SC-32 스타일 관리', () => {
       expect(a.confidence.to).toBeGreaterThan(0)
       expect(a.fromStyleId).not.toBe(a.toStyleId)
     }
+  })
+})
+
+/* MSA 6단계 정책 6·7. 조각이 응답하지 않으면 서버는 그 칸만 null 로, 빠진 조각 이름을 unavailable 로 보낸다.
+   화면은 0 으로 그리지 않고 하이픈으로 그리며, 무엇이 빠졌는지 한 줄로 알린다 */
+describe('부분 응답', () => {
+  it('대시보드 — 빠진 칸은 0 이 아니라 하이픈이고, 무엇이 빠졌는지 알린다', async () => {
+    const base = adminDashboard()
+    server.use(
+      http.get('*/api/admin/dashboard', () =>
+        HttpResponse.json({
+          ...base,
+          queue: { ...base.queue, review: null, appeals: null },
+          today: { ...base.today, uploads: null, sessions: null, generates: null },
+          unavailable: ['ARTWORK', 'EVALUATION', 'STUDIO'],
+        }),
+      ),
+    )
+    renderWithProviders(<AdminDashboardPage />, { route: '/admin' })
+
+    const notice = await screen.findByRole('status', {}, { timeout: 4000 })
+    expect(notice.textContent).toMatch(/작품 · 평가·투표 · 이미지 생성/)
+    expect(notice.textContent).toMatch(/0 이 아니라 확인하지 못한 값/)
+    const review = screen.getByText('검수 대기').closest('a')!
+    expect(review.textContent).toMatch(/^-/)
+  })
+
+  it('유저 목록 — 작품·투표 수를 못 받으면 하이픈으로 그린다', async () => {
+    const base = adminUsers('', 'all')
+    server.use(
+      http.get('*/api/admin/users', () =>
+        HttpResponse.json({
+          ...base,
+          items: base.items.map((u) => ({
+            ...u,
+            works: null,
+            votes: null,
+            unavailable: ['ARTWORK', 'EVALUATION'],
+          })),
+          unavailable: ['ARTWORK', 'EVALUATION'],
+        }),
+      ),
+    )
+    renderWithProviders(<AdminUsersPage />, { route: '/admin/users' })
+
+    expect((await screen.findByRole('status', {}, { timeout: 4000 })).textContent).toMatch(
+      /회원 지표 일부/,
+    )
+  })
+
+  it('스타일 — 경기 수를 못 받은 줄은 하이픈이다', async () => {
+    const base = adminStyles()
+    server.use(
+      http.get('*/api/admin/styles', () =>
+        HttpResponse.json({
+          ...base,
+          styles: base.styles.map((st) => ({
+            ...st,
+            matches: null,
+            avgRating: null,
+            unavailable: ['EVALUATION'],
+          })),
+          unavailable: ['EVALUATION'],
+        }),
+      ),
+    )
+    renderWithProviders(<AdminStylesPage />, { route: '/admin/styles' })
+
+    expect((await screen.findByRole('status', {}, { timeout: 4000 })).textContent).toMatch(
+      /평가·투표/,
+    )
+  })
+})
+
+describe('자기 제재 금지', () => {
+  it('자기 자신에게 제재를 걸면 이유를 말한다', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post('*/api/admin/users/:handle/sanction', () =>
+        HttpResponse.json(
+          {
+            code: 'SELF_SANCTION_FORBIDDEN',
+            message: '자기 자신에게는 제재를 적용할 수 없습니다.',
+            fields: [],
+          },
+          { status: 403 },
+        ),
+      ),
+    )
+    renderWithProviders(<AdminUsersPage />, { route: '/admin/users?q=무작위' })
+
+    await screen.findByText('판정 근거', {}, { timeout: 4000 })
+    // 앞 테스트가 목의 상태를 바꿨을 수 있다(보상 차감 ↔ 해제). 어느 쪽이든 제재 요청이다. 위의 거르기 칩과 겹치지 않게
+    // 「처리」 칸 안에서 누른다
+    const panel = screen.getByRole('heading', { name: '처리' }).parentElement!
+    await user.click(within(panel).getAllByRole('button')[0]!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /자기 자신에게는 제재를 적용할 수 없습니다/,
+    )
+  })
+})
+
+describe('보상 청구 운영', () => {
+  it('실패한 청구를 같은 번호로 다시 보낸다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AdminRewardsPage />, { route: '/admin/rewards' })
+
+    expect(await screen.findByText('투표 #9001', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText(/RETRY_EXHAUSTED/)).toBeInTheDocument()
+
+    const row = screen.getByText('투표 #9001').closest('tr')!
+    await user.click(within(row).getByRole('button', { name: '다시 보내기' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/청구 9001 을 다시 보냈습니다/)
+  })
+
+  it('보내는 중인 청구에는 다시 보내기가 없다 — 재전송 worker 가 알아서 보낸다', async () => {
+    renderWithProviders(<AdminRewardsPage />, { route: '/admin/rewards?kind=GAME&status=PENDING' })
+
+    expect(await screen.findByText('안목 게임 #7001', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '다시 보내기' })).toBeNull()
+  })
+
+  it('실패가 아닌 청구를 다시 보내려 하면 이유를 말한다', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post('*/api/admin/rewards/:kind/:claimId/retry', () =>
+        HttpResponse.json(
+          { code: 'CONFLICT', message: '실패한 청구만 다시 보낼 수 있습니다.', fields: [] },
+          { status: 409 },
+        ),
+      ),
+    )
+    renderWithProviders(<AdminRewardsPage />, { route: '/admin/rewards' })
+
+    const row = (await screen.findByText('투표 #9002', {}, { timeout: 4000 })).closest('tr')!
+    await user.click(within(row).getByRole('button', { name: '다시 보내기' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /실패한 청구만 다시 보낼 수 있습니다/,
+    )
   })
 })

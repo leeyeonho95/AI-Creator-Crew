@@ -8,6 +8,8 @@ import { WALLET_SIZE, useWallet } from '@/features/account/api/queries'
 import { LedgerReasonSchema, type LedgerReason, type LedgerRow } from '@/shared/api/schema'
 import { PageMast } from '@/shared/ui/PageMast'
 import { WalletStatus } from '@/features/wallet/ui/WalletStatus'
+import { PartialNotice } from '@/shared/ui/PartialNotice'
+import { ApiError } from '@/shared/api/client'
 
 /* SC-26 토큰 내역.
  *
@@ -33,6 +35,15 @@ const REASON: Record<LedgerReason, { label: string; group: 'earn' | 'spend' }> =
 }
 
 const FILTERS = LedgerReasonSchema.options
+
+/** 쪽으로 볼 수 있는 최근 내역 수. 서버가 `page×size>1000` 을 400 으로 거절한다(API 문서 §2.11) */
+const WALLET_MAX_ROWS = 1000
+
+/** 부분 응답 안내에 쓰는 이름. 서버는 빠진 사유 코드와 해시 조회 실패(`CHAIN_HASH`)를 보낸다 */
+const PART_LABEL: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(REASON).map(([code, meta]) => [code, meta.label])),
+  CHAIN_HASH: '체인 기록 해시',
+}
 
 /* **싸피 체인에는 블록 탐색기가 없다.** 허가형 Besu 라 Etherscan 같은 게 없어서
  * 「체인에서 보기」 링크를 걸 곳이 없다. 03_Chain/README
@@ -64,6 +75,25 @@ export default function WalletPage() {
   }
 
   if (wallet.isPending) return <Skeleton />
+  /* 1000건 넘는 쪽은 서버가 400 으로 거절한다. 주소를 손으로 고쳐 들어온 경우다 — 고장이 아니라 한도라고 말한다 */
+  if (
+    wallet.error instanceof ApiError &&
+    wallet.error.status === 400 &&
+    wallet.error.serverCode === 'INVALID_REQUEST'
+  ) {
+    return (
+      <Shell>
+        <p role="alert" className="text-ink-2">
+          토큰 내역은 최근 {WALLET_MAX_ROWS.toLocaleString()}건까지만 쪽으로 볼 수 있습니다.
+          앞쪽으로 돌아가거나 사유로 좁혀 보세요
+        </p>
+        <Button variant="ghost" size="sm" onClick={() => setPage(1)}>
+          첫 쪽으로
+        </Button>
+      </Shell>
+    )
+  }
+
   if (wallet.isError || !wallet.data) {
     return (
       <Shell>
@@ -110,6 +140,9 @@ export default function WalletPage() {
       {/* 지갑 상태는 잔액 바로 아래다. 「왜 안 되는지」를 여기서 먼저 만난다 */}
       <WalletStatus />
 
+      {/* 한 조각(Studio·Evaluation·Artwork·Mentoring·체인 해시)이 응답하지 않으면 목록이 일부만이다 */}
+      <PartialNotice unavailable={w.unavailable} labels={PART_LABEL} what="토큰 내역 일부" />
+
       <div className="flex flex-wrap gap-2">
         <Chip selected={reason === null} onClick={() => setReason(null)}>
           전체
@@ -133,7 +166,11 @@ export default function WalletPage() {
         />
       ) : (
         <>
-          <p className="font-mono text-xs text-mute">{w.total}건</p>
+          <p className="font-mono text-xs text-mute">
+            {w.total}건
+            {w.total > WALLET_MAX_ROWS &&
+              ` · 최근 ${WALLET_MAX_ROWS.toLocaleString()}건까지 볼 수 있습니다`}
+          </p>
 
           <ul
             aria-busy={wallet.isPlaceholderData}
@@ -146,7 +183,13 @@ export default function WalletPage() {
             ))}
           </ul>
 
-          <Pagination page={w.page} total={w.total} size={WALLET_SIZE} onChange={setPage} />
+          {/* 1000건 넘는 쪽은 서버가 받지 않는다. 쪽 번호를 거기까지만 보인다 */}
+          <Pagination
+            page={w.page}
+            total={Math.min(w.total, WALLET_MAX_ROWS)}
+            size={WALLET_SIZE}
+            onChange={setPage}
+          />
         </>
       )}
     </Shell>

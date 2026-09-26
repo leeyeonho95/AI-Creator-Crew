@@ -22,6 +22,8 @@ while [ $# -gt 0 ]; do
         --since) SINCE="${2:-}"; shift 2 ;;
         --all)   ALL=1; shift ;;
         --kind)  KIND="${2:-}"; shift 2 ;;
+        # 배포 환경. 주면 그 환경의 STACK_MODE 를 읽어 MSA 업무 서비스까지 고른다(없으면 모놀리스 목록)
+        --env)   resolve_env "${2:-}"; shift 2 ;;
         *) die "알 수 없는 인자: $1" ;;
     esac
 done

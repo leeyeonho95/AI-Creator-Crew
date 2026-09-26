@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.aicc.identity.domain.AuthIdentity;
 import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.identity.repository.AuthIdentityRepository;
+import com.ssafy.aicc.identity.outbox.IdentityOutbox;
 import com.ssafy.aicc.identity.repository.UserRepository;
 
 @Component
@@ -16,13 +17,16 @@ class IdentityProvisioningTransaction {
 
 	private final UserRepository userRepository;
 	private final AuthIdentityRepository authIdentityRepository;
+	private final IdentityOutbox outbox;
 
 	IdentityProvisioningTransaction(
 			UserRepository userRepository,
-			AuthIdentityRepository authIdentityRepository
+			AuthIdentityRepository authIdentityRepository,
+			IdentityOutbox outbox
 	) {
 		this.userRepository = userRepository;
 		this.authIdentityRepository = authIdentityRepository;
+		this.outbox = outbox;
 	}
 
 	@Transactional
@@ -67,6 +71,8 @@ class IdentityProvisioningTransaction {
 				externalIdentity.providerEmail(),
 				authenticatedAt
 		));
+		// 같은 트랜잭션이다. 가입이 롤백되면 이벤트도 사라진다(msa-identity-service.md §6.2)
+		outbox.appendUserCreated(user.getId());
 		return toResult(identity, true);
 	}
 

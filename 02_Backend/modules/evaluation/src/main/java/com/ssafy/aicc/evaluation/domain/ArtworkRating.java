@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
  * 낙관적 잠금 컬럼을 두지 않는 이유는 잠금 방식을 하나로 통일하기 위해서다.
  */
 @Entity
-@Table(name = "artwork_ratings")
+@Table(name = "artwork_ratings", schema = "evaluation")
 public class ArtworkRating {
 
 	@Id

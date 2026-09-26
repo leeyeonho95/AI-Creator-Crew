@@ -1,0 +1,390 @@
+# MSA 스택 오버레이(6단계). .env 의 STACK_MODE=msa 일 때만 scripts/lib.sh 가 붙인다.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.<env>.yml \
+#                  -f docker-compose.msa.yml -f docker-compose.msa.<env>.yml -p a302-<env> ...
+#
+# 붙이면 달라지는 것:
+#   · gateway(nginx)가 backend 자리의 호스트 포트(prod 8080·dev 8081)를 받는다. 호스트 nginx 는 그대로 둔다
+#   · 업무 서비스 6개(identity·artwork·evaluation·blockchain·studio·mentoring)가 뜨고 각자 제한 DB 계정으로 붙는다
+#   · backend(app)는 화면 조립(관리자·프로필·토큰 내역·리포트)만 한다 — 전용 계정 aicc_app, 런타임 DDL 없음, worker 모두 끔
+#   · Blockchain Service 는 전용 DB(blockchain-postgres)를 쓴다
+#   · migration 은 배포 전 단계(profiles: migrate)가 소유자 계정으로 한다 — 순서는 scripts/deploy.sh
+#
+# 정본: 02_Backend/infra/compose.msa.yml(로컬 검증 스택), 02_Backend/infra/nginx/msa.conf(Gateway 경로),
+#       02_Backend/docs/features/msa-infra-handoff.md(운영 계약). 값을 바꾸면 세 곳을 같이 본다.
+#
+# ⚠ 이 파일을 켜기 전에 Blockchain 표를 전용 DB 로 옮겨야 한다(02_Backend/scripts/blockchain-export.psql·import.psql).
+#   옮기지 않고 켜면 blockchain-service 가 빈 DB 로 떠서 진행 중인 보상·등록 요청을 모른다. 절차는 README.md 「MSA 전환」.
+
+x-java-service: &java-service
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+# 모든 업무 서비스가 같이 쓰는 값. 이름은 각 서비스 application.yml 이 선언한 것을 따른다
+x-service-env: &service-env
+  TZ: Asia/Seoul
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_NAME: ${POSTGRES_DB}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  MINIO_INTERNAL_ENDPOINT: http://minio:9000
+  MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
+  MINIO_ACCESS_KEY: ${MINIO_USER}
+  MINIO_SECRET_KEY: ${MINIO_PASSWORD}
+  MINIO_BUCKET: ${MINIO_BUCKET}
+  # 서비스 사이 내부 API 키. Gateway 는 /internal/** 을 막고, 키는 각 컨트롤러가 본다
+  AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY}
+  # 토큰 발급은 identity-service 만, 검증은 모두 한다. app 과 같은 값이어야 한다
+  JWT_SECRET_BASE64: ${JWT_SECRET_BASE64}
+  AUTH_COOKIE_SECURE: "true"
+  CSRF_COOKIE_SECURE: "true"
+  IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
+  ARTWORK_SERVICE_BASE_URL: http://artwork-service:8082
+  EVALUATION_SERVICE_BASE_URL: http://evaluation-service:8083
+  BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+  BLOCKCHAIN_REMOTE_ENABLED: "true"
+
+services:
+  # ------------------------------------------------------------ migration 단계(6단계 정책 5)
+  # 한 번 돌고 끝난다. deploy.sh 가 서비스를 바꾸기 전에 차례로 부른다:
+  #   app-migrator → db-accounts → blockchain-postgres 기동 → blockchain-migrator → blockchain-db-account
+  # 실패하면 배포를 멈춘다(서비스는 바뀌지 않는다). 계정 스크립트는 여러 번 돌려도 같다.
+  app-migrator:
+    image: a302/db-migrator:${MIGRATOR_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.migrator
+    profiles: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MIGRATION_TARGET: app
+      MIGRATION_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      # schema 소유자(Flyway) 계정. 지금까지 backend 가 쓰던 계정이다
+      MIGRATION_DB_USERNAME: ${POSTGRES_USER}
+      MIGRATION_DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+  db-accounts:
+    image: postgres:17-alpine
+    profiles: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # deploy.sh 가 02_Backend/scripts/*-db-account.psql 을 여기로 복사한다
+      - ./db-scripts:/scripts:ro
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD}
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD}
+      MENTORING_DB_PASSWORD: ${MENTORING_DB_PASSWORD}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD}
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        psql -q -v identity_password="$$IDENTITY_DB_PASSWORD" -f /scripts/identity-db-account.psql
+        psql -q -v artwork_password="$$ARTWORK_DB_PASSWORD" -f /scripts/artwork-db-account.psql
+        psql -q -v evaluation_password="$$EVALUATION_DB_PASSWORD" -f /scripts/evaluation-db-account.psql
+        psql -q -v studio_password="$$STUDIO_DB_PASSWORD" -f /scripts/studio-db-account.psql
+        psql -q -v mentoring_password="$$MENTORING_DB_PASSWORD" -f /scripts/mentoring-db-account.psql
+        psql -q -v app_password="$$APP_RUNTIME_DB_PASSWORD" -f /scripts/app-db-account.psql
+
+  blockchain-postgres:
+    # 공용 postgres 와 같은 메이저 버전. 이 DB 는 Blockchain Service 만 쓴다(app·다른 서비스 계정이 없다)
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${BLOCKCHAIN_DB_NAME:-blockchain}
+      POSTGRES_USER: ${BLOCKCHAIN_DB_OWNER_USERNAME}
+      POSTGRES_PASSWORD: ${BLOCKCHAIN_DB_OWNER_PASSWORD}
+      TZ: Asia/Seoul
+    volumes:
+      - blockchainpgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  blockchain-migrator:
+    image: a302/db-migrator:${MIGRATOR_TAG:-current}
+    profiles: ["migrate"]
+    restart: "no"
+    depends_on:
+      blockchain-postgres:
+        condition: service_healthy
+    environment:
+      MIGRATION_TARGET: blockchain
+      MIGRATION_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
+      MIGRATION_DB_USERNAME: ${BLOCKCHAIN_DB_OWNER_USERNAME}
+      MIGRATION_DB_PASSWORD: ${BLOCKCHAIN_DB_OWNER_PASSWORD}
+
+  blockchain-db-account:
+    image: postgres:17-alpine
+    profiles: ["migrate"]
+    restart: "no"
+    depends_on:
+      blockchain-postgres:
+        condition: service_healthy
+    volumes:
+      - ./db-scripts:/scripts:ro
+    environment:
+      PGHOST: blockchain-postgres
+      PGDATABASE: ${BLOCKCHAIN_DB_NAME:-blockchain}
+      PGUSER: ${BLOCKCHAIN_DB_OWNER_USERNAME}
+      PGPASSWORD: ${BLOCKCHAIN_DB_OWNER_PASSWORD}
+      BLOCKCHAIN_RUNTIME_DB_PASSWORD: ${BLOCKCHAIN_RUNTIME_DB_PASSWORD}
+    entrypoint:
+      - sh
+      - -ec
+      - psql -q -v blockchain_runtime_password="$$BLOCKCHAIN_RUNTIME_DB_PASSWORD" -f /scripts/blockchain-db-account.psql
+
+  # ------------------------------------------------------------ Gateway
+  # 호스트 nginx 뒤에 있다. backend 가 쓰던 호스트 포트를 이어받는다(docker-compose.msa.<env>.yml).
+  # 경로 규칙의 정본은 02_Backend/infra/nginx/msa.conf 이고, deploy.sh 가 ./gateway/ 로 복사한다.
+  # /actuator/health 는 nginx 생존만, /actuator/health/ready/<서비스> 가 각 서비스 준비 상태다.
+  gateway:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    environment:
+      LEGACY_APP_UPSTREAM: backend:8080
+      TZ: Asia/Seoul
+    volumes:
+      - ./gateway/msa.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./gateway/proxy-common.inc:/etc/nginx/conf.d/proxy-common.inc:ro
+    depends_on:
+      - backend
+      - identity-service
+      - artwork-service
+      - evaluation-service
+      - blockchain-service
+      - studio-service
+      - mentoring-service
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # ------------------------------------------------------------ 업무 서비스
+  identity-service:
+    <<: *java-service
+    image: a302/identity-service:${IDENTITY_SERVICE_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.service
+      args: { SERVICE_NAME: identity-service, SERVICE_PORT: 8081 }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      <<: *service-env
+      IDENTITY_DB_USERNAME: aicc_identity
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      # 가입 보상 relay·프로필 이벤트 relay 는 여기서만 돈다. 받는 곳: app·artwork·evaluation·mentoring
+      IDENTITY_OUTBOX_RELAY_ENABLED: "true"
+      IDENTITY_PROFILE_RELAY_ENABLED: "true"
+      IDENTITY_PROFILE_CONSUMER_BASE_URL: http://backend:8080
+      IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL: http://artwork-service:8082
+      IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL: http://evaluation-service:8083
+      IDENTITY_PROFILE_MENTORING_CONSUMER_BASE_URL: http://mentoring-service:8086
+      # 가입 보상이 10분 넘게 전달되지 않으면 알린다(scripts/signup-reward-check.sh 가 읽는다)
+      SIGNUP_REWARD_WATCH_ENABLED: "true"
+      SSAFY_CLIENT_ID: ${SSAFY_CLIENT_ID:-}
+      SSAFY_CLIENT_SECRET: ${SSAFY_CLIENT_SECRET:-}
+      SSAFY_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/ssafy/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/google/callback
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      KAKAO_REDIRECT_URI: ${PUBLIC_BASE_URL}/api/auth/kakao/callback
+      SSAFY_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
+      SSAFY_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
+      GOOGLE_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
+      GOOGLE_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
+      KAKAO_LOGIN_SUCCESS_URI: ${PUBLIC_BASE_URL}/
+      KAKAO_LOGIN_FAILURE_URI: ${PUBLIC_BASE_URL}/login
+
+  artwork-service:
+    <<: *java-service
+    image: a302/artwork-service:${ARTWORK_SERVICE_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.service
+      args: { SERVICE_NAME: artwork-service, SERVICE_PORT: 8082 }
+    environment:
+      <<: *service-env
+      ARTWORK_DB_USERNAME: aicc_artwork
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD}
+      # 작품 이벤트 relay·분석 worker·어휘 동기화·작품 등록 재확인·등록 확정 수신은 여기서만 돈다
+      ARTWORK_OUTBOX_RELAY_ENABLED: "true"
+      ARTWORK_EVENT_CONSUMER_BASE_URL: http://evaluation-service:8083
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      AI_ANALYSIS_WORKER_ENABLED: "true"
+      AI_VOCABULARY_SYNC_ENABLED: ${AI_VOCABULARY_SYNC_ENABLED:-true}
+      ML_BASE_URL: http://ml:8000
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-true}
+      WORK_CONFIRMATION_RECEIVER_ENABLED: "true"
+
+  evaluation-service:
+    <<: *java-service
+    image: a302/evaluation-service:${EVALUATION_SERVICE_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.service
+      args: { SERVICE_NAME: evaluation-service, SERVICE_PORT: 8083 }
+    environment:
+      <<: *service-env
+      EVALUATION_DB_USERNAME: aicc_evaluation
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD}
+      # 보상 재전송 worker 는 여기서만 돈다
+      REWARD_DISPATCH_ENABLED: "true"
+
+  blockchain-service:
+    restart: unless-stopped
+    image: a302/blockchain-service:${BLOCKCHAIN_SERVICE_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.service
+      args: { SERVICE_NAME: blockchain-service, SERVICE_PORT: 8084 }
+    depends_on:
+      blockchain-postgres:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Seoul
+      BLOCKCHAIN_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
+      # 런타임 계정(DDL 없음). migration 은 blockchain-migrator 가 소유자 계정으로 한다
+      BLOCKCHAIN_DB_USERNAME: aicc_blockchain_runtime
+      BLOCKCHAIN_DB_PASSWORD: ${BLOCKCHAIN_RUNTIME_DB_PASSWORD}
+      FLYWAY_ENABLED: "false"
+      BLOCKCHAIN_ENABLED: "true"
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY}
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      CHAIN_LISTENER_BASE_URL: http://chain-listener:3000
+      CHAIN_RPC_URL: ${CHAIN_RPC_URL}
+      CHAIN_ID: ${CHAIN_ID}
+      CHAIN_CONFIRMATIONS: ${CHAIN_CONFIRMATIONS:-3}
+      CHAIN_RECEIPT_POLL_ENABLED: ${CHAIN_RECEIPT_POLL_ENABLED:-true}
+      # 체인 제출 worker(작품 등록·멘토링 지급·기한 반환)와 작품 등록 확정 전달은 여기서만 돈다
+      WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-true}
+      WORK_CONFIRMATION_RELAY_ENABLED: "true"
+      MENTORING_RELEASE_ENABLED: ${MENTORING_RELEASE_ENABLED:-true}
+      MENTORING_REFUND_ENABLED: ${MENTORING_REFUND_ENABLED:-true}
+      ARTWORK_SERVICE_BASE_URL: http://artwork-service:8082
+      CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS}
+      CONTRACT_WORK_ADDRESS: ${CONTRACT_WORK_ADDRESS}
+      CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS}
+      CONTRACT_UNLOCK_ADDRESS: ${CONTRACT_UNLOCK_ADDRESS:-}
+
+  studio-service:
+    <<: *java-service
+    image: a302/studio-service:${STUDIO_SERVICE_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.service
+      args: { SERVICE_NAME: studio-service, SERVICE_PORT: 8085 }
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      <<: *service-env
+      STUDIO_DB_USERNAME: aicc_studio
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      ML_BASE_URL: http://ml:8000
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY}}
+      # GPU 결과 소비·리퍼·등록 재시도는 여기서만 돈다(큐 이름은 docker-compose.msa.<env>.yml)
+      STUDIO_RESULT_LISTENER_ENABLED: "true"
+      STUDIO_REAPER_ENABLED: "true"
+      STUDIO_RESULT_RETRY_ENABLED: "true"
+
+  mentoring-service:
+    <<: *java-service
+    image: a302/mentoring-service:${MENTORING_SERVICE_TAG:-current}
+    build:
+      context: ../02_Backend
+      dockerfile: Dockerfile.service
+      args: { SERVICE_NAME: mentoring-service, SERVICE_PORT: 8086 }
+    environment:
+      <<: *service-env
+      MENTORING_DB_USERNAME: aicc_mentoring
+      MENTORING_DB_PASSWORD: ${MENTORING_DB_PASSWORD}
+      # 답변 지급·거절 반환 재확인 worker 는 여기서만 돈다
+      MENTORING_RELEASE_ENABLED: "true"
+      MENTORING_REFUND_ENABLED: "true"
+
+  # ------------------------------------------------------------ app(화면 조립 전용)
+  # 도메인 데이터는 각 서비스 내부 API 로 받고 자기 표(사용자 읽기 모델) 둘만 쓴다. 호스트 포트는 gateway 에 넘긴다
+  backend:
+    ports: !reset []
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      DB_USERNAME: aicc_app
+      DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD}
+      FLYWAY_ENABLED: "false"
+      # 함께 싣는 모듈 엔티티를 검증하려면 다른 schema 를 봐야 하는데 aicc_app 은 볼 수 없다
+      SPRING_JPA_HIBERNATE_DDL_AUTO: none
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY}
+      IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
+      ARTWORK_SERVICE_BASE_URL: http://artwork-service:8082
+      EVALUATION_SERVICE_BASE_URL: http://evaluation-service:8083
+      STUDIO_SERVICE_BASE_URL: http://studio-service:8085
+      MENTORING_SERVICE_BASE_URL: http://mentoring-service:8086
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      # 조각은 각 서비스 내부 API 로, 사용자·제재·설정은 Identity 로 묻는다
+      COMPOSITION_REMOTE_ENABLED: "true"
+      IDENTITY_REMOTE_ENABLED: "true"
+      IDENTITY_SANCTIONS_REMOTE_ENABLED: "true"
+      IDENTITY_PREFERENCES_REMOTE_ENABLED: "true"
+      IDENTITY_EVENTS_LOCAL_READ_MODELS_ENABLED: "false"
+      BLOCKCHAIN_REMOTE_ENABLED: "true"
+      # app 안의 Blockchain·Artwork 내부 API 와 worker 는 모두 끈다 — 각 서비스가 한 곳에서만 돌린다
+      BLOCKCHAIN_ENABLED: "false"
+      ARTWORK_INTERNAL_API_ENABLED: "false"
+      ARTWORK_OUTBOX_RELAY_ENABLED: "false"
+      AI_ANALYSIS_WORKER_ENABLED: "false"
+      AI_VOCABULARY_SYNC_ENABLED: "false"
+      REWARD_DISPATCH_ENABLED: "false"
+      STUDIO_RESULT_LISTENER_ENABLED: "false"
+      STUDIO_REAPER_ENABLED: "false"
+      STUDIO_RESULT_RETRY_ENABLED: "false"
+      WORK_REGISTRATION_ENABLED: "false"
+      WORK_CONFIRMATION_RECEIVER_ENABLED: "false"
+      MENTORING_RELEASE_ENABLED: "false"
+      MENTORING_REFUND_ENABLED: "false"
+      IDENTITY_OUTBOX_RELAY_ENABLED: "false"
+      IDENTITY_PROFILE_RELAY_ENABLED: "false"
+      SIGNUP_REWARD_WATCH_ENABLED: "false"
+      BACKFILL_ACCRUED_ENABLED: "false"
+      BACKFILL_SESSION_ENABLED: "false"
+
+  # 체인 확정 콜백은 Blockchain Service 몫이다(영수증 조회가 정본이라 지금은 쓰이지 않는다)
+  chain-listener:
+    depends_on: !reset []
+    environment:
+      BACKEND_BASE_URL: http://blockchain-service:8084
+
+volumes:
+  blockchainpgdata:

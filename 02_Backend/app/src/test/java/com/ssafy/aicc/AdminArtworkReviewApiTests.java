@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 관리자 작품 검수(SC-30).
  *
  * <p>가장 중요한 것은 <b>승인이 AI 태그를 같이 옮기는가</b>다. 상태만 ACTIVE 로 바꾸면
- * 작품은 보이지만 온체인 등록이 영영 안 된다 — `WorkRegistrationRequestTransaction` 이
+ * 작품은 보이지만 온체인 등록이 영영 안 된다 — `WorkRegistrationRequestTransaction`(Artwork 소유) 이
  * 대표 화풍 Tag 의 source 가 AI 인 것만 후보로 잡기 때문이다.
  */
 @Import(TestcontainersConfiguration.class)
@@ -48,7 +48,7 @@ class AdminArtworkReviewApiTests {
 	private jakarta.persistence.EntityManager entityManager;
 
 	@Autowired
-	private com.ssafy.aicc.blockchain.WorkRegistrationRequestTransaction workRegistration;
+	private com.ssafy.aicc.artwork.registration.WorkRegistrationRequestTransaction workRegistration;
 
 	@Test
 	void listsWorksWaitingForReview() throws Exception {

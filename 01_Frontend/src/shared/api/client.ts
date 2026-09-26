@@ -30,6 +30,8 @@ export type ApiErrorCode =
   | 'WALLET_ALREADY_LINKED'
   /** 지갑 연결 — 이 계정에 이미 다른 주소가 있다 */
   | 'WALLET_MISMATCH'
+  /** 관리자가 자기 자신에게 제재를 걸려 했다(6단계 정책 7). 등급과 상관없이 막는다 */
+  | 'SELF_SANCTION_FORBIDDEN'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
@@ -67,6 +69,7 @@ const KNOWN = new Set<string>([
   // 지갑 연결 (Jira -219). 서버가 이 이름 그대로 내려주므로 CODE_MAP 이 아니라 여기다
   'WALLET_ALREADY_LINKED',
   'WALLET_MISMATCH',
+  'SELF_SANCTION_FORBIDDEN',
   'UNAUTHORIZED',
   'FORBIDDEN',
   'NOT_FOUND',

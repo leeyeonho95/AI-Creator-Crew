@@ -17,7 +17,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 @Entity
-@Table(name = "artworks")
+@Table(name = "artworks", schema = "artwork")
 public class Artwork {
 
 	@Id

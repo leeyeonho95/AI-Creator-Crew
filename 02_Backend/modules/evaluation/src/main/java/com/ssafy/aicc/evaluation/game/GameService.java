@@ -16,6 +16,7 @@ import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.evaluation.application.ArtworkSummary;
 import com.ssafy.aicc.evaluation.application.ArtworkSummaryLookup;
+import com.ssafy.aicc.evaluation.application.RewardEligibilityPort;
 import com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome;
 import com.ssafy.aicc.evaluation.error.EvaluationErrorCode;
 
@@ -43,6 +44,7 @@ public class GameService {
 	private final ArtworkSummaryLookup artworks;
 	private final FinishedGamePort finishedGames;
 	private final GameRewardPort rewards;
+	private final RewardEligibilityPort rewardEligibility;
 	private final Random random;
 
 	/* 생성자가 둘이라 어느 쪽으로 만들지 표시해 둔다. 없으면 스프링이 기본 생성자를 찾다가 뜬다 */
@@ -53,9 +55,11 @@ public class GameService {
 			GameSessionStore store,
 			ArtworkSummaryLookup artworks,
 			FinishedGamePort finishedGames,
-			GameRewardPort rewards
+			GameRewardPort rewards,
+			RewardEligibilityPort rewardEligibility
 	) {
-		this(ratingCandidates, promptCandidates, store, artworks, finishedGames, rewards, new SecureRandom());
+		this(ratingCandidates, promptCandidates, store, artworks, finishedGames, rewards, rewardEligibility,
+				new SecureRandom());
 	}
 
 	/** 테스트는 씨를 고정한 {@link Random} 을 넣어 같은 판을 다시 만든다. */
@@ -66,6 +70,7 @@ public class GameService {
 			ArtworkSummaryLookup artworks,
 			FinishedGamePort finishedGames,
 			GameRewardPort rewards,
+			RewardEligibilityPort rewardEligibility,
 			Random random
 	) {
 		this.ratingCandidates = ratingCandidates;
@@ -74,6 +79,7 @@ public class GameService {
 		this.artworks = artworks;
 		this.finishedGames = finishedGames;
 		this.rewards = rewards;
+		this.rewardEligibility = rewardEligibility;
 		this.random = random;
 	}
 
@@ -160,8 +166,9 @@ public class GameService {
 		store.recordAnswer(item.answerArtworkId(), correct);
 		double accuracy = store.accuracyOf(item.answerArtworkId()).orElse(correct ? 1.0 : 0.0);
 
+		RewardOutcome reward = null;
 		if (next.finished()) {
-			settle(next);
+			reward = settle(next);
 			/* 끝난 판은 바로 치운다. 남겨 두면 「이어하기」가 끝난 판을 다시 열어
 			   GAME_SET_COMPLETED 만 받는다 */
 			store.remove(gameId);
@@ -181,7 +188,8 @@ public class GameService {
 				next.correct(),
 				next.earned(),
 				next.total(),
-				next.finished());
+				next.finished(),
+				reward);
 	}
 
 	/**
@@ -194,20 +202,30 @@ public class GameService {
 	 * <p><b>여기서 터져도 채점은 되돌리지 않는다.</b> 답은 이미 맞았고 성적도 났다. 보상 길이
 	 * 막혔다고 「틀렸습니다」를 보여줄 이유가 없다. 남는 것은 로그다.
 	 */
-	private void settle(GameSessionState finished) {
+	private RewardOutcome settle(GameSessionState finished) {
 		if (finished.earned() <= 0) {
-			// 한 문제도 못 맞혔다. 기록도 청구도 할 것이 없다
-			return;
+			// 한 문제도 못 맞혔다. 기록도 청구도 할 것이 없다 — 지급할 토큰이 0 인 정상 결과다
+			return new RewardOutcome(0L, 0L, null);
 		}
 		try {
 			long claimId = finishedGames.record(finished);
-			RewardOutcome outcome = rewards.grant(claimId, finished.userId(), finished.earned());
+			// 보상 차단(REWARD_BLOCKED)은 게임에도 적용한다(결정 #33). 청구 번호는 남기되 보내지 않고 보류로 닫는다 —
+			// 제재가 풀려도 이 청구는 자동으로 나가지 않는다
+			RewardOutcome outcome;
+			if (rewardEligibility.isRewardBlocked(finished.userId())) {
+				rewards.withheld(claimId);
+				outcome = RewardOutcome.sanctioned();
+			} else {
+				outcome = rewards.grant(claimId, finished.userId(), finished.earned());
+			}
 			if (outcome.withheldReason() != null) {
 				log.info("게임 보상 보류 gameId={} claimId={} 사유={}",
 						finished.gameId(), claimId, outcome.withheldReason());
 			}
+			return outcome;
 		} catch (RuntimeException e) {
 			log.warn("게임 보상을 처리하지 못했다. 채점은 그대로 둔다 gameId={}", finished.gameId(), e);
+			return RewardOutcome.unknown();
 		}
 	}
 

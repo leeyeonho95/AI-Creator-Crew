@@ -2,6 +2,7 @@ package com.ssafy.aicc.blockchain.application;
 
 import java.util.Optional;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +13,8 @@ import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
 import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptRepository;
 
 @Service
+@ConditionalOnProperty(prefix = "aicc.blockchain.remote", name = "enabled", havingValue = "false",
+		matchIfMissing = true)
 public class WorkRegistrationStatusService {
 
 	private final BlockchainRequestRepository requests;

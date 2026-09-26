@@ -28,4 +28,11 @@ public interface GameRewardPort {
 	 *                컨트랙트가 난이도를 모른다
 	 */
 	RewardOutcome grant(long claimId, long userId, int tokens);
+
+	/**
+	 * 제재(보상 차단)로 이 청구를 보내지 않는다(결정 #33). 끝난 상태로 적어 재전송이 집지 않게 한다. 장부가 없는 구현
+	 * (체인 미연동)은 아무것도 하지 않는다.
+	 */
+	default void withheld(long claimId) {
+	}
 }

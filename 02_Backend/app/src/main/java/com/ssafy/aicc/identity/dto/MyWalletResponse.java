@@ -15,7 +15,9 @@ public record MyWalletResponse(
 		List<Row> items,
 		long total,
 		int page,
-		int size
+		int size,
+		/** 응답하지 않아 빠진 조각의 사유(결정 #37). 비어 있으면 전부 모았다 — 화면이 "일부 내역을 불러오지 못했다"를 띄운다 */
+		List<String> unavailable
 ) {
 
 	public record Row(String id, String reason, long amount, long balanceAfter, Instant at, String txHash) {
@@ -28,6 +30,6 @@ public record MyWalletResponse(
 						.map(row -> new Row(row.id(), row.reason(), row.amount(),
 								row.balanceAfter(), row.at(), row.txHash()))
 						.toList(),
-				view.total(), view.page(), view.size());
+				view.total(), view.page(), view.size(), view.unavailable());
 	}
 }

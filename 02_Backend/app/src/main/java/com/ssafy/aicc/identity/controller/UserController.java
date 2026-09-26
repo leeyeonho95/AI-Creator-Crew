@@ -2,7 +2,6 @@ package com.ssafy.aicc.identity.controller;
 
 import java.io.IOException;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,71 +15,55 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.ssafy.aicc.common.api.ApiResponse;
-import com.ssafy.aicc.identity.application.CurrentUserQueryService;
-import com.ssafy.aicc.identity.application.NicknameService;
-import com.ssafy.aicc.identity.dto.CurrentUserResponse;
-import com.ssafy.aicc.identity.dto.LinkWalletRequest;
 import com.ssafy.aicc.identity.dto.MyProfileResponse;
 import com.ssafy.aicc.identity.dto.MySettingsResponse;
 import com.ssafy.aicc.identity.dto.MyWalletResponse;
 import com.ssafy.aicc.identity.dto.PublicProfileResponse;
 import com.ssafy.aicc.identity.dto.UpdateMySettingsRequest;
-import com.ssafy.aicc.identity.dto.UpdateNicknameRequest;
 import com.ssafy.aicc.identity.service.MyProfileService;
 import com.ssafy.aicc.identity.service.MySettingsService;
 import com.ssafy.aicc.identity.service.ProfileImageService;
 import com.ssafy.aicc.identity.service.PublicProfileService;
 import com.ssafy.aicc.identity.service.MyWalletService;
-import com.ssafy.aicc.identity.service.WalletLinkOrchestrationService;
 import com.ssafy.aicc.identity.token.TokenSubject;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+/**
+ * {@code /api/users} 아래에서 다른 도메인 데이터를 조립하는 경로.
+ *
+ * <p>{@code GET/PATCH /api/users/me} 는 Identity 모듈의 {@code CurrentUserController} 로,
+ * {@code PATCH /api/users/me/wallet}(지갑 연결)은 {@code WalletLinkController} 로 옮겼다.
+ * 여기 남은 경로는 조립할 데이터를 줄 서비스가 생길 때 옮긴다
+ * ({@code features/identity/msa-identity-service.md} §3.2).
+ */
 @Tag(name = "Users", description = "사용자 API")
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
-	private final CurrentUserQueryService currentUserQueryService;
-	private final NicknameService nicknameService;
 	private final MyProfileService myProfileService;
 	private final MySettingsService mySettingsService;
 	private final MyWalletService myWalletService;
 	private final ProfileImageService profileImageService;
 	private final PublicProfileService publicProfileService;
-	private final WalletLinkOrchestrationService walletLinkOrchestrationService;
 
 	public UserController(
-			CurrentUserQueryService currentUserQueryService,
-			NicknameService nicknameService,
-			WalletLinkOrchestrationService walletLinkOrchestrationService,
 			MyProfileService myProfileService,
 			MySettingsService mySettingsService,
 			MyWalletService myWalletService,
 			PublicProfileService publicProfileService,
 			ProfileImageService profileImageService
 	) {
-		this.currentUserQueryService = currentUserQueryService;
-		this.nicknameService = nicknameService;
-		this.walletLinkOrchestrationService = walletLinkOrchestrationService;
 		this.myProfileService = myProfileService;
 		this.mySettingsService = mySettingsService;
 		this.myWalletService = myWalletService;
 		this.publicProfileService = publicProfileService;
 		this.profileImageService = profileImageService;
-	}
-
-	@Operation(summary = "내 사용자 정보 조회")
-	@GetMapping("/me")
-	public ApiResponse<CurrentUserResponse> me(@AuthenticationPrincipal TokenSubject subject) {
-		return ApiResponse.of(CurrentUserResponse.from(
-				currentUserQueryService.findActiveUser(subject.userId()),
-				profileImageService.urlOf(subject.userId())));
 	}
 
 	/**
@@ -166,27 +149,6 @@ public class UserController {
 	) {
 		return ApiResponse.of(MyWalletResponse.from(
 				myWalletService.get(subject.userId(), reason, page, size)));
-	}
-
-	@Operation(summary = "내 닉네임 수정")
-	@PatchMapping("/me")
-	public ApiResponse<CurrentUserResponse> updateMe(
-			@AuthenticationPrincipal TokenSubject subject,
-			@Valid @RequestBody UpdateNicknameRequest request
-	) {
-		return ApiResponse.of(CurrentUserResponse.from(
-				nicknameService.update(subject.userId(), request.nickname()),
-				profileImageService.urlOf(subject.userId())));
-	}
-
-	@Operation(summary = "내 지갑 연결")
-	@PatchMapping("/me/wallet")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void linkWallet(
-			@AuthenticationPrincipal TokenSubject subject,
-			@Valid @RequestBody LinkWalletRequest request
-	) {
-		walletLinkOrchestrationService.link(subject.userId(), request.walletAddress());
 	}
 
 	/**

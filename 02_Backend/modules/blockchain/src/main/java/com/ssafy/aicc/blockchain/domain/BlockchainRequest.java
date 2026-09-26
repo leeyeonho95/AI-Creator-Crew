@@ -193,6 +193,21 @@ public class BlockchainRequest {
 		this.nextRetryAt = null;
 	}
 
+	/**
+	 * 멘토링 지급·반환의 운영 재처리(6단계 정책 9). {@code REJECTED}·{@code VOIDED} 로 끝난 요청을 다시 보낼 수 있는 상태로
+	 * 되돌린다. <b>부르는 쪽이 체인에서 에스크로가 아직 잠겨 있음(Requested)을 먼저 확인해야 한다</b> — 그 확인 없이는 부르지
+	 * 않는다. 다음 제출은 같은 요청의 새 시도(attempt)로 나가고 이전 시도 기록은 남는다. {@code UNKNOWN} 은 받지 않는다.
+	 */
+	public void reopenAfterChainCheck() {
+		if (status != BlockchainRequestStatus.REJECTED && status != BlockchainRequestStatus.VOIDED) {
+			throw new IllegalStateException(
+					"blockchain request status must be REJECTED or VOIDED but was " + status);
+		}
+		this.status = BlockchainRequestStatus.REQUESTED;
+		this.completedAt = null;
+		this.nextRetryAt = null;
+	}
+
 	public void markConfirming() {
 		if (status != BlockchainRequestStatus.SUBMITTED && status != BlockchainRequestStatus.CONFIRMING) {
 			throw new IllegalStateException(

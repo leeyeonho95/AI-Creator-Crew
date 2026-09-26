@@ -4,12 +4,10 @@ import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
-import com.ssafy.aicc.identity.application.NicknameService;
 import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.mentoring.service.MentoringPolicy;
 
@@ -26,16 +24,13 @@ public class MySettingsService {
 	private static final Set<String> PROMPT_DEFAULTS = Set.of("PUBLIC", "FOR_SALE", "PRIVATE");
 
 	private final MySettingsQuery settingsQuery;
-	private final NicknameService nicknameService;
 	private final ArtworkImageUrlResolver imageUrlResolver;
 
 	public MySettingsService(
 			MySettingsQuery settingsQuery,
-			NicknameService nicknameService,
 			ArtworkImageUrlResolver imageUrlResolver
 	) {
 		this.settingsQuery = settingsQuery;
-		this.nicknameService = nicknameService;
 		this.imageUrlResolver = imageUrlResolver;
 	}
 
@@ -49,7 +44,7 @@ public class MySettingsService {
 		return objectKey == null || objectKey.isBlank() ? null : imageUrlResolver.resolve(objectKey);
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. MSA 스택에서는 계정 칸을 Identity 내부 API 로 읽고 쓴다(결정 #32)
 	public MySettingsView get(long userId) {
 		return toView(userId, settingsQuery.find(userId));
 	}
@@ -60,15 +55,11 @@ public class MySettingsService {
 	 * <p>수정 뒤 <b>다시 읽어서</b> 돌려준다. 화면이 응답 전체를 캐시에 덮어쓰므로
 	 * (`applySettings`), 우리가 조립한 값을 주면 DB 와 어긋난 채로 화면에 남는다.
 	 */
-	@Transactional
 	public MySettingsView update(long userId, MySettingsQuery.Patch patch, String nickname) {
 		if (patch.promptDefault() != null && !PROMPT_DEFAULTS.contains(patch.promptDefault())) {
 			throw new BusinessException(CommonErrorCode.VALIDATION_FAILED, "프롬프트 공개 범위 값이 아닙니다.");
 		}
-		if (nickname != null && !nickname.isBlank()) {
-			nicknameService.update(userId, nickname);
-		}
-		settingsQuery.update(userId, patch);
+		settingsQuery.update(userId, nickname, patch);
 		return toView(userId, settingsQuery.find(userId));
 	}
 
@@ -76,7 +67,6 @@ public class MySettingsService {
 	 * 프로필 사진을 지운다. 수정과 마찬가지로 <b>다시 읽어서</b> 돌려준다 —
 	 * 화면이 응답 전체를 캐시에 덮어쓴다.
 	 */
-	@Transactional
 	public MySettingsView clearProfileImage(long userId) {
 		settingsQuery.clearProfileImage(userId);
 		return toView(userId, settingsQuery.find(userId));

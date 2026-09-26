@@ -13,6 +13,7 @@ import com.ssafy.aicc.identity.domain.AuthProvider;
 import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.identity.error.IdentityErrorCode;
 import com.ssafy.aicc.identity.repository.AuthIdentityRepository;
+import com.ssafy.aicc.identity.outbox.IdentityOutbox;
 import com.ssafy.aicc.identity.repository.UserRepository;
 
 /**
@@ -27,15 +28,18 @@ class LocalAccountTransaction {
 	private final UserRepository userRepository;
 	private final AuthIdentityRepository authIdentityRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final IdentityOutbox outbox;
 
 	LocalAccountTransaction(
 			UserRepository userRepository,
 			AuthIdentityRepository authIdentityRepository,
-			PasswordEncoder passwordEncoder
+			PasswordEncoder passwordEncoder,
+			IdentityOutbox outbox
 	) {
 		this.userRepository = userRepository;
 		this.authIdentityRepository = authIdentityRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.outbox = outbox;
 	}
 
 	@Transactional(readOnly = true)
@@ -72,6 +76,7 @@ class LocalAccountTransaction {
 				passwordEncoder.encode(rawPassword),
 				now
 		));
+		outbox.appendUserCreated(user.getId());
 		return toResult(identity, true);
 	}
 

@@ -2,6 +2,7 @@ package com.ssafy.aicc.blockchain.application;
 
 import java.time.OffsetDateTime;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
 import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptRepository;
 
 @Service
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class BlockchainSubmissionTransaction {
 
 	private final BlockchainRequestRepository requestRepository;
@@ -154,6 +156,44 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	@Transactional
+	public MentoringReleasePreparation prepareMentoringRelease(String requestId, long chainId) {
+		BlockchainRequest request = findRequestForUpdate(requestId);
+		if (request.getRequestType() != BlockchainRequestType.MENTORING_RELEASE
+				|| request.getReferenceType() != BlockchainReferenceType.MENTORING_ESCROW
+				|| request.getStatus() != BlockchainRequestStatus.REQUESTED) {
+			throw new BlockchainSubmissionStateException("mentoring release request is not ready");
+		}
+		MentoringReleasePayload payload = MentoringReleasePayload.verify(request);
+		int attemptNo = attemptRepository
+				.findTopByBlockchainRequestIdOrderByAttemptNoDesc(request.getId())
+				.map(attempt -> attempt.getAttemptNo() + 1)
+				.orElse(1);
+		BlockchainTransactionAttempt attempt = attemptRepository.save(
+				BlockchainTransactionAttempt.create(request.getId(), attemptNo, chainId));
+		request.beginSubmission();
+		return new MentoringReleasePreparation(
+				request.getId(), attempt.getId(), request.getRequestId(), payload.escrowRequestId());
+	}
+
+	@Transactional
+	public MentoringRefundPreparation prepareMentoringRefund(String requestId, long chainId) {
+		BlockchainRequest request = findRequestForUpdate(requestId);
+		if (request.getRequestType() != BlockchainRequestType.MENTORING_REFUND
+				|| request.getReferenceType() != BlockchainReferenceType.MENTORING_ESCROW
+				|| request.getStatus() != BlockchainRequestStatus.REQUESTED) {
+			throw new BlockchainSubmissionStateException("mentoring refund request is not ready");
+		}
+		MentoringRefundPayload payload = MentoringRefundPayload.verify(request);
+		int attemptNo = attemptRepository.findTopByBlockchainRequestIdOrderByAttemptNoDesc(request.getId())
+				.map(attempt -> attempt.getAttemptNo() + 1).orElse(1);
+		BlockchainTransactionAttempt attempt = attemptRepository.save(
+				BlockchainTransactionAttempt.create(request.getId(), attemptNo, chainId));
+		request.beginSubmission();
+		return new MentoringRefundPreparation(
+				request.getId(), attempt.getId(), request.getRequestId(), payload.escrowRequestId());
+	}
+
+	@Transactional
 	public void markSubmitted(SubmissionPreparation preparation, String txHash, OffsetDateTime now) {
 		BlockchainRequest request = findRequestForUpdate(preparation.requestId());
 		BlockchainTransactionAttempt attempt = findAttempt(preparation.attemptId());
@@ -202,7 +242,8 @@ public class BlockchainSubmissionTransaction {
 	}
 
 	public sealed interface SubmissionPreparation permits AccruedRewardPreparation, SessionRewardPreparation,
-			GameRewardPreparation, WorkRegistrationPreparation {
+			GameRewardPreparation, WorkRegistrationPreparation, MentoringReleasePreparation,
+			MentoringRefundPreparation {
 		Long blockchainRequestId();
 
 		Long attemptId();
@@ -250,6 +291,16 @@ public class BlockchainSubmissionTransaction {
 			String origin,
 			String creatorAddress,
 			String metadataUri
+	) implements SubmissionPreparation {
+	}
+
+	public record MentoringReleasePreparation(
+			Long blockchainRequestId, Long attemptId, String requestId, long escrowRequestId
+	) implements SubmissionPreparation {
+	}
+
+	public record MentoringRefundPreparation(
+			Long blockchainRequestId, Long attemptId, String requestId, long escrowRequestId
 	) implements SubmissionPreparation {
 	}
 }

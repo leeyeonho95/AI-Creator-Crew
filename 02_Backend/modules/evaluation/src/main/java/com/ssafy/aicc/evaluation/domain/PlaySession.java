@@ -21,7 +21,7 @@ import jakarta.persistence.Version;
  * 다른 모듈 Entity와 연관을 걸지 않고 ID만 갖는다. FK는 DB가 지킨다.
  */
 @Entity
-@Table(name = "play_sessions")
+@Table(name = "play_sessions", schema = "evaluation")
 public class PlaySession {
 
 	@Id

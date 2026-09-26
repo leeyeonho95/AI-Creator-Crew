@@ -11,13 +11,13 @@ import java.util.List;
  * 금액이 전부 결정적이라 조립이 가능하다 —
  * 가입 40({@code AccruedRewardPayload}), 투표 {@code 쌍 × 2}({@code RewardOutcome.confirmed}),
  * 생성 {@code hold_amount}.
+ *
+ * <p>거래마다 주인 서비스가 자기 몫을 주고 여기서 시간순으로 합친다(결정 #37, {@code msa-composition-api.md} §2).
  */
 public interface MyWalletQuery {
 
-	/** 최신순. 페이지는 1부터 센다. */
-	List<Entry> page(long userId, String walletAddress, String reason, int page, int size);
-
-	Totals totals(long userId, String walletAddress, String reason);
+	/** 최신순. 페이지는 1부터 센다. 합계와 한 쪽을 한 번에 모은다 — 조각을 두 번 부르지 않는다 */
+	Result load(long userId, String walletAddress, String reason, int page, int size);
 
 	/**
 	 * @param amount 받으면 양수, 쓰면 음수
@@ -32,5 +32,11 @@ public interface MyWalletQuery {
 	 * @param total  필터를 적용한 행 수. 페이지 수 계산용이다
 	 */
 	record Totals(long earned, long spent, long total) {
+	}
+
+	/**
+	 * @param unavailable 응답하지 않은 조각의 사유(예: {@code STUDIO_GENERATE}) 또는 {@code CHAIN_HASH}. 비어 있으면 전부 모았다
+	 */
+	record Result(List<Entry> entries, Totals totals, List<String> unavailable) {
 	}
 }

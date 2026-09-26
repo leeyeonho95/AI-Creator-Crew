@@ -1,5 +1,6 @@
 package com.ssafy.aicc.blockchain.application;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,7 @@ import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptReposito
  * 한다. 넣기를 먼저 하면 unique 제약이 한쪽을 떨어뜨리고, 떨어진 쪽은 이미 있는 행을 읽는다.
  */
 @Service
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class DefaultGameRewardService implements GameRewardService {
 
 	private final BlockchainRequestRepository blockchainRequestRepository;

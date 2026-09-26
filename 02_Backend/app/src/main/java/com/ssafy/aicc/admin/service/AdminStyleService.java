@@ -3,13 +3,9 @@ package com.ssafy.aicc.admin.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.admin.dto.AdminStyleStatResponse;
 import com.ssafy.aicc.admin.dto.AdminStylesResponse;
-import com.ssafy.aicc.artwork.domain.Tag;
-import com.ssafy.aicc.artwork.domain.TagCategory;
-import com.ssafy.aicc.artwork.repository.TagRepository;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
 
@@ -27,19 +23,21 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 public class AdminStyleService {
 
 	private final AdminStyleQuery styleQuery;
-	private final TagRepository tags;
+	/** 태그는 Artwork 소유다. 표·엔티티를 직접 만지지 않고 Artwork 에 맡긴다(MSA 3c, MSA 스택에서는 내부 API — 결정 #37) */
+	private final AdminSources sources;
 
-	public AdminStyleService(AdminStyleQuery styleQuery, TagRepository tags) {
+	public AdminStyleService(AdminStyleQuery styleQuery, AdminSources sources) {
 		this.styleQuery = styleQuery;
-		this.tags = tags;
+		this.sources = sources;
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37)
 	public AdminStylesResponse list() {
-		List<AdminStyleStatResponse> styles = styleQuery.findAll().stream()
-				.map(AdminStyleStatResponse::from)
+		AdminStyleQuery.Styles styles = styleQuery.findAll();
+		List<AdminStyleStatResponse> rows = styles.rows().stream()
+				.map(row -> AdminStyleStatResponse.from(row, styles.unavailable()))
 				.toList();
-		return AdminStylesResponse.of(styles);
+		return AdminStylesResponse.of(rows, styles.unavailable());
 	}
 
 	/**
@@ -48,22 +46,11 @@ public class AdminStyleService {
 	 * <p>비활성은 <b>새 작품이 그 화풍을 고르지 못하게 할 뿐</b>이다. 이미 그 화풍으로 출품된
 	 * 작품과 쌓인 레이팅은 그대로 남는다 - 지난 집계를 고치지 않는다는 원칙이 여기에도 적용된다.
 	 */
-	@Transactional
 	public AdminStyleStatResponse setActive(long styleId, boolean active) {
-		Tag style = tags.findById(styleId)
-				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-		// 해시태그나 AI 어휘 id 를 넣어도 이 경로에서는 「그런 화풍이 없다」가 맞다.
-		// Tag 의 가드에만 맡기면 IllegalStateException 이 그대로 올라가 500 이 된다.
-		if (style.getCategory() != TagCategory.STYLE) {
-			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-		}
-		style.changeStyleActive(active);
-		// saveAndFlush 여야 한다. 아래는 JPA 가 아니라 raw SQL 이고, Hibernate 는 JPQL 앞에서만
-		// 자동 flush 한다 - 그냥 save 하면 방금 바꾼 값을 이 조회가 못 본다.
-		tags.saveAndFlush(style);
+		sources.setStyleActive(styleId, active);
 
 		return styleQuery.findOne(styleId)
-				.map(AdminStyleStatResponse::from)
+				.map(one -> AdminStyleStatResponse.from(one.rows().getFirst(), one.unavailable()))
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 	}
 }

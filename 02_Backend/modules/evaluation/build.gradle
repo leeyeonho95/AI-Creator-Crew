@@ -7,5 +7,17 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// 컨트롤러가 @AuthenticationPrincipal 로 인증 주체를 받는다(4단계에 app 에서 옮김)
+	implementation 'org.springframework.security:spring-security-core'
+	// 게임 세션을 Redis 에 JSON 으로 둘 때 쓰는 전용 매퍼(RedisGameSessionStore)
+	implementation 'com.fasterxml.jackson.core:jackson-databind'
+	// 컨트롤러의 API 문서 주석(@Operation, @Tag)만 쓴다. 버전은 app 의 springdoc-openapi 3.1.1 과 맞춘다
+	compileOnly 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.55'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+// 컨트롤러가 @PathVariable·@RequestParam 이름을 생략한다(app 에 있을 때는 Spring Boot 플러그인이 켜 주던 옵션).
+// 4단계에 컨트롤러를 이 모듈로 옮기며 모듈에서 직접 켠다 — 없으면 이름 없는 인자가 모두 500 이 된다
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs << '-parameters'
 }

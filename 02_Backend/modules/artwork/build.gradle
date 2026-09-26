@@ -7,10 +7,20 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	// AI 분석 결과 캐시(RedisAiAnalysisResultCache). Studio 분류와 분석 worker 가 같은 Redis 키를 본다
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.security:spring-security-core'
 	implementation 'software.amazon.awssdk:s3:2.32.20'
 	implementation 'software.amazon.awssdk:url-connection-client:2.32.20'
 	implementation 'com.drewnoakes:metadata-extractor:2.19.0'
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
+	// 스튜디오 작품 경로(StudioArtworkController)의 API 문서 주석만 쓴다. 버전은 app 의 springdoc-openapi 3.1.1 과 맞춘다
+	compileOnly 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.55'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+// 컨트롤러가 @PathVariable·@RequestParam 이름을 생략할 수 있다(app 에 있을 때는 Spring Boot 플러그인이 켜 주던 옵션).
+// 6단계에 관리자 검수 컨트롤러를 옮기며 켠다 — 없으면 이름 없는 인자가 모두 500 이 된다
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs << '-parameters'
 }

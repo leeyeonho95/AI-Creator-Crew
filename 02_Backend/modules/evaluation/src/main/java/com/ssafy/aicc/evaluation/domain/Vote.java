@@ -18,7 +18,7 @@ import jakarta.persistence.Table;
  * 내보낼 때 작은 ID를 A로 정규화하고 선택도 다시 계산한다(설계 문서 5.4절).
  */
 @Entity
-@Table(name = "votes")
+@Table(name = "votes", schema = "evaluation")
 public class Vote {
 
 	@Id

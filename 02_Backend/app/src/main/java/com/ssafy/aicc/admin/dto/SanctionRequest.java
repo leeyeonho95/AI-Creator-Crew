@@ -1,6 +1,6 @@
 package com.ssafy.aicc.admin.dto;
 
-import com.ssafy.aicc.admin.domain.UserSanctionStatus;
+import com.ssafy.aicc.identity.domain.UserSanctionStatus;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

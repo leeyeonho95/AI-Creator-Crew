@@ -31,6 +31,8 @@ class GameServiceTest {
 
 	private final FakeGameSessionStore store = new FakeGameSessionStore();
 	private final FakeRewardLedger ledger = new FakeRewardLedger();
+	/** 보상이 차단된 사용자 */
+	private final java.util.Set<Long> blocked = new java.util.HashSet<>();
 
 	private GameService service(
 			List<GameRatingCandidate> ratings,
@@ -38,7 +40,7 @@ class GameServiceTest {
 			ArtworkSummaryLookup artworks
 	) {
 		return new GameService(
-				excluded -> ratings, excluded -> prompts, store, artworks, ledger, ledger, new Random(1));
+				excluded -> ratings, excluded -> prompts, store, artworks, ledger, ledger, blocked::contains, new Random(1));
 	}
 
 	private GameService ratingService(List<GameRatingCandidate> ratings) {
@@ -292,6 +294,28 @@ class GameServiceTest {
 		assertThat(ledger.grants).hasSize(1);
 		assertThat(ledger.grants.get(0).tokens()).isEqualTo(last.totalEarned());
 		assertThat(ledger.grants.get(0).userId()).isEqualTo(ME);
+		// 채점 점수와 실제 지급은 따로 나간다. 끝나기 전 응답에는 지급 결과가 없다
+		assertThat(first.reward()).isNull();
+		assertThat(last.reward()).isNotNull();
+	}
+
+	/** 보상 차단(REWARD_BLOCKED)은 게임에도 적용한다(결정 #33). 청구 번호는 남기되 보내지 않고 보류로 닫는다 */
+	@Test
+	void 보상이_차단된_사용자는_점수는_받되_토큰은_보류된다() {
+		blocked.add(ME);
+		GameService service = ratingService(List.of(rated(1, 1, 1000), rated(2, 1, 1700)));
+		String gameId = service.start(GameKind.RATING, ME).gameId();
+
+		GameAnswerResult result = service.answer(GameKind.RATING, gameId, ME, 2L);
+
+		assertThat(result.done()).isTrue();
+		assertThat(result.totalEarned()).isEqualTo(2);
+		assertThat(result.reward().withheldReason())
+				.isEqualTo(com.ssafy.aicc.evaluation.application.RewardPort.RewardOutcome.REWARD_SANCTIONED);
+		assertThat(result.reward().tokensEarned()).isZero();
+		assertThat(ledger.grants).isEmpty();
+		assertThat(ledger.withheld).hasSize(1);
+		assertThat(ledger.recorded()).isOne();
 	}
 
 	@Test

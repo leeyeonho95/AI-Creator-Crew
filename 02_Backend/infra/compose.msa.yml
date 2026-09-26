@@ -1,0 +1,442 @@
+name: aicc-msa-local
+
+services:
+  gateway:
+    image: nginx:1.29-alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # 로컬 스택의 app 은 호스트에서 18080 으로 띄운다
+      LEGACY_APP_UPSTREAM: ${LEGACY_APP_UPSTREAM:-host.docker.internal:18080}
+    ports:
+      - "${GATEWAY_HOST_PORT:-8080}:8080"
+    volumes:
+      # msa.conf 는 템플릿이다. 컨테이너가 뜰 때 LEGACY_APP_UPSTREAM 을 채워 conf.d/default.conf 로 만든다
+      - ./nginx/msa.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/proxy-common.inc:/etc/nginx/conf.d/proxy-common.inc:ro
+    depends_on:
+      identity-service:
+        condition: service_started
+      artwork-service:
+        condition: service_started
+      evaluation-service:
+        condition: service_started
+      blockchain-service:
+        condition: service_started
+      studio-service:
+        condition: service_started
+      mentoring-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  # ── migration 단계(6단계 정책 5) ─────────────────────────────────────────────────────────────
+  # 서비스보다 먼저 한 번 돌고 끝난다. app·서비스는 런타임에 DDL 을 돌리지 않는다(FLYWAY_ENABLED=false).
+  # 순서: app DB 적용(V1~) → 서비스별 제한 계정·권한 → Blockchain DB 적용(V1~) → Blockchain 런타임 계정 → 서비스 기동.
+  # 호스트 app 도 app-migrator·db-accounts 가 끝난 뒤 aicc_app 계정으로 띄운다(infra/README.md).
+  app-migrator:
+    image: aicc/db-migrator:local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    build:
+      context: ..
+      dockerfile: Dockerfile.migrator
+    environment:
+      MIGRATION_TARGET: app
+      MIGRATION_DB_URL: jdbc:postgresql://host.docker.internal:${DB_PORT:-5432}/${DB_NAME:?Set DB_NAME in infra/.env}
+      # schema 소유자(Flyway) 계정. 런타임 계정이 아니다
+      MIGRATION_DB_USERNAME: ${DB_OWNER_USERNAME:?Set DB_OWNER_USERNAME (schema owner) in infra/.env}
+      MIGRATION_DB_PASSWORD: ${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD in infra/.env}
+    restart: "no"
+
+  db-accounts:
+    image: postgres:17-alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      app-migrator:
+        condition: service_completed_successfully
+    volumes:
+      - ../scripts:/scripts:ro
+    environment:
+      PGHOST: host.docker.internal
+      PGPORT: ${DB_PORT:-5432}
+      PGDATABASE: ${DB_NAME:?Set DB_NAME in infra/.env}
+      PGUSER: ${DB_OWNER_USERNAME:?Set DB_OWNER_USERNAME (schema owner) in infra/.env}
+      PGPASSWORD: ${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD in infra/.env}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in infra/.env}
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD:?Set ARTWORK_DB_PASSWORD in infra/.env}
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD:?Set EVALUATION_DB_PASSWORD in infra/.env}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:?Set STUDIO_DB_PASSWORD in infra/.env}
+      MENTORING_DB_PASSWORD: ${MENTORING_DB_PASSWORD:?Set MENTORING_DB_PASSWORD in infra/.env}
+      APP_RUNTIME_DB_PASSWORD: ${APP_RUNTIME_DB_PASSWORD:?Set APP_RUNTIME_DB_PASSWORD in infra/.env (scripts/app-db-account.psql)}
+    # 계정 스크립트는 여러 번 실행해도 같다. 새 migration 이 표를 옮겨 오면 다시 돌아 권한을 붙인다
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        psql -q -v identity_password="$$IDENTITY_DB_PASSWORD" -f /scripts/identity-db-account.psql
+        psql -q -v artwork_password="$$ARTWORK_DB_PASSWORD" -f /scripts/artwork-db-account.psql
+        psql -q -v evaluation_password="$$EVALUATION_DB_PASSWORD" -f /scripts/evaluation-db-account.psql
+        psql -q -v studio_password="$$STUDIO_DB_PASSWORD" -f /scripts/studio-db-account.psql
+        psql -q -v mentoring_password="$$MENTORING_DB_PASSWORD" -f /scripts/mentoring-db-account.psql
+        psql -q -v app_password="$$APP_RUNTIME_DB_PASSWORD" -f /scripts/app-db-account.psql
+    restart: "no"
+
+  blockchain-migrator:
+    image: aicc/db-migrator:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.migrator
+    environment:
+      MIGRATION_TARGET: blockchain
+      MIGRATION_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
+      MIGRATION_DB_USERNAME: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      MIGRATION_DB_PASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+    depends_on:
+      blockchain-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  blockchain-db-account:
+    image: postgres:17-alpine
+    depends_on:
+      blockchain-migrator:
+        condition: service_completed_successfully
+    volumes:
+      - ../scripts:/scripts:ro
+    environment:
+      PGHOST: blockchain-postgres
+      PGDATABASE: ${BLOCKCHAIN_DB_NAME:-blockchain}
+      PGUSER: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      PGPASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+      BLOCKCHAIN_RUNTIME_DB_PASSWORD: ${BLOCKCHAIN_RUNTIME_DB_PASSWORD:?Set BLOCKCHAIN_RUNTIME_DB_PASSWORD in infra/.env}
+    entrypoint:
+      - sh
+      - -ec
+      - psql -q -v blockchain_runtime_password="$$BLOCKCHAIN_RUNTIME_DB_PASSWORD" -f /scripts/blockchain-db-account.psql
+    restart: "no"
+
+  identity-service:
+    image: aicc/identity-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: identity-service
+        SERVICE_PORT: 8081
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # 호스트 app 과 같은 설정 파일(02_Backend/.env)을 읽는다. OAuth 키·리다이렉트 주소·JWT issuer/TTL·쿠키 이름이
+    # app 과 같아야 gateway 뒤 소셜 로그인과 토큰이 app 과 똑같이 동작한다. 없으면 건너뛴다.
+    # 아래 environment 는 컨테이너에서 달라야 하는 값(DB·Redis 주소 등)만 덮는다. 빈 값으로 덮지 않는다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app과 같은 DB·Redis를 쓴다(Identity 설계 §4.1). compose.yml이 호스트에 게시한 포트로 붙는다.
+      # .env의 DB_HOST·REDIS_HOST(localhost)는 호스트에서 도는 app용이라 여기서는 쓰지 않는다.
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      # identity schema 만 쓰는 전용 계정(scripts/identity-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:?Set IDENTITY_DB_USERNAME in infra/.env (scripts/identity-db-account.psql)}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in infra/.env (scripts/identity-db-account.psql)}
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
+      # app과 같은 값이어야 서로 발급한 토큰을 검증한다.
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      # ES256 전환 값(JWT_ACCESS_*)과 OAuth 키(SSAFY_*·GOOGLE_*·KAKAO_*)는 env_file 로 온다. 여기서 빈 값으로
+      # 넘기면 env_file 과 application.yml 기본값을 모두 덮어 소셜 로그인이 500 이 된다(MSA 0단계 검증).
+      # 로컬 Gateway는 HTTP다. 운영에서는 true로 둔다.
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      # 프로필 사진 서명 URL은 브라우저가 연다. 컨테이너 안 주소가 아니라 호스트 주소를 쓴다.
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      # 지갑 연결 가입 보상은 outbox로만 보낸다. relay는 이 서비스에서만 켜고 app에서는 끈다.
+      IDENTITY_OUTBOX_RELAY_ENABLED: ${IDENTITY_OUTBOX_RELAY_ENABLED:-true}
+      # 사용자 읽기 모델로 보내는 relay. 받는 쪽은 둘이다 — 호스트 18080 의 app(user_profiles)과
+      # artwork-service(창작자 읽기 모델). 수신처마다 따로 보내고 따로 재시도한다(V39)
+      IDENTITY_PROFILE_RELAY_ENABLED: ${IDENTITY_PROFILE_RELAY_ENABLED:-true}
+      IDENTITY_PROFILE_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:-http://host.docker.internal:18080}
+      IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL:-http://artwork-service:8082}
+      IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL:-http://evaluation-service:8083}
+      IDENTITY_PROFILE_MENTORING_CONSUMER_BASE_URL: ${IDENTITY_PROFILE_MENTORING_CONSUMER_BASE_URL:-http://mentoring-service:8086}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+    ports:
+      - "127.0.0.1:${IDENTITY_HOST_PORT:-8081}:8081"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  artwork-service:
+    image: aicc/artwork-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: artwork-service
+        SERVICE_PORT: 8082
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # JWT·쿠키·ML 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·Redis·MinIO 를 쓴다. DB 는 artwork schema 만 본다(app V38)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      # artwork schema 만 쓰는 전용 계정(scripts/artwork-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      ARTWORK_DB_USERNAME: ${ARTWORK_DB_USERNAME:?Set ARTWORK_DB_USERNAME in infra/.env (scripts/artwork-db-account.psql)}
+      ARTWORK_DB_PASSWORD: ${ARTWORK_DB_PASSWORD:?Set ARTWORK_DB_PASSWORD in infra/.env (scripts/artwork-db-account.psql)}
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      # internal 은 컨테이너에서 닿는 주소, public 은 브라우저가 여는 주소다
+      MINIO_INTERNAL_ENDPOINT: http://host.docker.internal:${MINIO_API_PORT:-9000}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # Rating·내 출품작 숫자는 evaluation-service, 프롬프트 구매 확인·작품 등록 상태는 blockchain-service 에 묻는다(결정 #36)
+      EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_BASE_URL:-http://evaluation-service:8083}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      # 작품 등록 확정은 여기서 받는다. 호스트 app 은 WORK_CONFIRMATION_RECEIVER_ENABLED=false
+      WORK_CONFIRMATION_RECEIVER_ENABLED: ${ARTWORK_WORK_CONFIRMATION_RECEIVER_ENABLED:-true}
+      # 온체인 작품 등록 요청·재확인 worker(Artwork 소유, 결정 B5). 호스트 app 은 WORK_REGISTRATION_ENABLED=false
+      WORK_REGISTRATION_ENABLED: ${ARTWORK_WORK_REGISTRATION_ENABLED:-true}
+      # 작품 이벤트 relay 는 여기서 돌리고 evaluation-service 로 보낸다. 호스트 app 은 ARTWORK_OUTBOX_RELAY_ENABLED=false
+      ARTWORK_OUTBOX_RELAY_ENABLED: ${ARTWORK_OUTBOX_RELAY_ENABLED:-true}
+      ARTWORK_EVENT_CONSUMER_BASE_URL: ${ARTWORK_EVENT_CONSUMER_BASE_URL:-http://evaluation-service:8083}
+      # 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3)
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
+      # AI 분석 worker·어휘 동기화는 여기서 돌린다. 호스트 app 은 AI_ANALYSIS_WORKER_ENABLED=false 로 띄운다
+      # AI 분석은 ../.env 가 아니라 infra env(--env-file)의 AI_ANALYSIS_ENABLED 로 켠다 — environment 가 env_file 을 덮는다.
+      # 켜면 ML 내부 키가 반드시 있어야 한다(없으면 기동 실패)
+      AI_ANALYSIS_ENABLED: ${AI_ANALYSIS_ENABLED:-false}
+      ML_BASE_URL: ${ARTWORK_ML_BASE_URL:-http://host.docker.internal:8000}
+      ML_INTERNAL_KEY: ${ML_INTERNAL_KEY:-${INTERNAL_KEY:-}}
+    ports:
+      - "127.0.0.1:${ARTWORK_HOST_PORT:-8082}:8082"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  evaluation-service:
+    image: aicc/evaluation-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: evaluation-service
+        SERVICE_PORT: 8083
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # JWT·쿠키 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·Redis·MinIO 를 쓴다. DB 는 evaluation schema 만 본다(app V42·V43)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      # evaluation schema 만 쓰는 전용 계정(scripts/evaluation-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      EVALUATION_DB_USERNAME: ${EVALUATION_DB_USERNAME:?Set EVALUATION_DB_USERNAME in infra/.env (scripts/evaluation-db-account.psql)}
+      EVALUATION_DB_PASSWORD: ${EVALUATION_DB_PASSWORD:?Set EVALUATION_DB_PASSWORD in infra/.env (scripts/evaluation-db-account.psql)}
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in infra/.env}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # 화풍 목록은 artwork-service, 보상은 blockchain-service, 제재 판정은 identity-service 에 묻는다(결정 #35)
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
+      # 보상 재전송 worker 는 여기서 돌린다. 호스트 app 은 REWARD_DISPATCH_ENABLED=false
+      REWARD_DISPATCH_ENABLED: ${REWARD_DISPATCH_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${EVALUATION_HOST_PORT:-8083}:8083"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  blockchain-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${BLOCKCHAIN_DB_NAME:-blockchain}
+      POSTGRES_USER: ${BLOCKCHAIN_DB_USERNAME:?Set BLOCKCHAIN_DB_USERNAME in infra/.env}
+      POSTGRES_PASSWORD: ${BLOCKCHAIN_DB_PASSWORD:?Set BLOCKCHAIN_DB_PASSWORD in infra/.env}
+    volumes:
+      - blockchain-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  blockchain-service:
+    image: aicc/blockchain-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: blockchain-service
+        SERVICE_PORT: 8084
+    environment:
+      BLOCKCHAIN_DB_URL: jdbc:postgresql://blockchain-postgres:5432/${BLOCKCHAIN_DB_NAME:-blockchain}
+      # 런타임 계정(scripts/blockchain-db-account.psql). DDL 은 blockchain-migrator 가 소유자 계정으로 한다
+      BLOCKCHAIN_DB_USERNAME: aicc_blockchain_runtime
+      BLOCKCHAIN_DB_PASSWORD: ${BLOCKCHAIN_RUNTIME_DB_PASSWORD:?Set BLOCKCHAIN_RUNTIME_DB_PASSWORD in infra/.env}
+      FLYWAY_ENABLED: "false"
+      BLOCKCHAIN_ENABLED: "true"
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      CONTRACT_TOKEN_ADDRESS: ${CONTRACT_TOKEN_ADDRESS:?Set CONTRACT_TOKEN_ADDRESS in infra/.env}
+      CHAIN_LISTENER_BASE_URL: ${CHAIN_LISTENER_BASE_URL:?Set CHAIN_LISTENER_BASE_URL in infra/.env}
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY in infra/.env}
+      CHAIN_RPC_URL: ${CHAIN_RPC_URL:?Set CHAIN_RPC_URL in infra/.env}
+      CHAIN_RECEIPT_POLL_ENABLED: ${CHAIN_RECEIPT_POLL_ENABLED:-false}
+      WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-false}
+      WORK_CONFIRMATION_RELAY_ENABLED: ${WORK_CONFIRMATION_RELAY_ENABLED:-false}
+      # 멘토링 지급·기한 반환 제출 worker. app 의 같은 이름 변수와 짝을 맞춘다(app 이 의도를 보내고 여기서 제출한다).
+      MENTORING_RELEASE_ENABLED: ${MENTORING_RELEASE_ENABLED:-false}
+      MENTORING_REFUND_ENABLED: ${MENTORING_REFUND_ENABLED:-false}
+      # 작품 등록 확정 수신처는 artwork-service 다(결정 #36)
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
+      CONTRACT_WORK_ADDRESS: ${CONTRACT_WORK_ADDRESS:-}
+      CONTRACT_ESCROW_ADDRESS: ${CONTRACT_ESCROW_ADDRESS:-}
+      CONTRACT_UNLOCK_ADDRESS: ${CONTRACT_UNLOCK_ADDRESS:-}
+    depends_on:
+      blockchain-db-account:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${BLOCKCHAIN_HOST_PORT:-8084}:8084"
+    restart: unless-stopped
+
+  studio-service:
+    image: aicc/studio-service:local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: studio-service
+        SERVICE_PORT: 8085
+    # JWT·쿠키 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·RabbitMQ·MinIO 를 쓴다. DB 는 studio schema 만 본다(app V44·V45)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      # studio schema 만 쓰는 전용 계정(scripts/studio-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      STUDIO_DB_USERNAME: ${STUDIO_DB_USERNAME:?Set STUDIO_DB_USERNAME in infra/.env (scripts/studio-db-account.psql)}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:?Set STUDIO_DB_PASSWORD in infra/.env (scripts/studio-db-account.psql)}
+      # GPU 큐. 호스트의 RabbitMQ(app 과 같은 브로커)를 본다. guest 계정은 원격 접속이 막혀 있으니 전용 계정을 준다
+      RABBITMQ_HOST: ${STUDIO_RABBITMQ_HOST:-host.docker.internal}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # 작품 등록·작품 상태는 artwork-service, 지갑은 identity-service, 잔액·소각 영수증은 blockchain-service 에 묻는다
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      # 결과 소비·리퍼·등록 재시도는 여기서 돌린다. 호스트 app 은 STUDIO_RESULT_LISTENER_ENABLED=false,
+      # STUDIO_REAPER_ENABLED=false, STUDIO_RESULT_RETRY_ENABLED=false 로 띄운다
+      STUDIO_RESULT_LISTENER_ENABLED: ${STUDIO_RESULT_LISTENER_ENABLED:-true}
+      STUDIO_REAPER_ENABLED: ${STUDIO_REAPER_ENABLED:-true}
+      STUDIO_RESULT_RETRY_ENABLED: ${STUDIO_RESULT_RETRY_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${STUDIO_HOST_PORT:-8085}:8085"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  mentoring-service:
+    image: aicc/mentoring-service:local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_NAME: mentoring-service
+        SERVICE_PORT: 8086
+    # JWT·쿠키 설정을 호스트 app 과 같은 파일에서 읽는다(identity-service 와 같은 방식). 없으면 건너뛴다.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 전환기에는 app 과 같은 DB·MinIO 를 쓴다. DB 는 mentoring schema 만 본다(app V53)
+      DB_HOST: host.docker.internal
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in infra/.env}
+      # mentoring schema 만 쓰는 전용 계정(scripts/mentoring-db-account.psql). 없으면 기동하지 않는다(공용 계정으로 떨어지지 않는다)
+      MENTORING_DB_USERNAME: ${MENTORING_DB_USERNAME:?Set MENTORING_DB_USERNAME in infra/.env (scripts/mentoring-db-account.psql)}
+      MENTORING_DB_PASSWORD: ${MENTORING_DB_PASSWORD:?Set MENTORING_DB_PASSWORD in infra/.env (scripts/mentoring-db-account.psql)}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in infra/.env (same value as app)}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Set MINIO_PUBLIC_ENDPOINT in infra/.env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in infra/.env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in infra/.env}
+      MINIO_BUCKET: ${MINIO_BUCKET:?Set MINIO_BUCKET in infra/.env}
+      AICC_SERVICE_INTERNAL_KEY: ${AICC_SERVICE_INTERNAL_KEY:?Set AICC_SERVICE_INTERNAL_KEY in infra/.env}
+      # 계정 상태·지갑은 identity-service, 성적·대표작은 evaluation-service, 질문 작품 썸네일은 artwork-service,
+      # 예치·반환 영수증과 지급·반환 요청은 blockchain-service 에 묻는다
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_INTERNAL_BASE_URL:-http://identity-service:8081}
+      EVALUATION_SERVICE_BASE_URL: ${EVALUATION_SERVICE_INTERNAL_BASE_URL:-http://evaluation-service:8083}
+      ARTWORK_SERVICE_BASE_URL: ${ARTWORK_SERVICE_INTERNAL_BASE_URL:-http://artwork-service:8082}
+      BLOCKCHAIN_SERVICE_BASE_URL: http://blockchain-service:8084
+      BLOCKCHAIN_REMOTE_ENABLED: ${BLOCKCHAIN_REMOTE_ENABLED:-true}
+      # 답변 지급·거절 반환 재확인은 여기서만 돌린다. 호스트 app 은 MENTORING_RELEASE_ENABLED=false,
+      # MENTORING_REFUND_ENABLED=false 로 띄운다(한 실행 파일에서만 켠다)
+      MENTORING_RELEASE_ENABLED: ${MENTORING_SERVICE_RELEASE_ENABLED:-true}
+      MENTORING_REFUND_ENABLED: ${MENTORING_SERVICE_REFUND_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${MENTORING_HOST_PORT:-8086}:8086"
+    depends_on:
+      db-accounts:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  blockchain-postgres-data:
