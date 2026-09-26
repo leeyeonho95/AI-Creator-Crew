@@ -174,10 +174,14 @@ const MOCK_ME: Me | null = {
   handle: MY_HANDLE,
   nickname: '레인',
   role: 'USER',
-  tokenBalance: 0,
+  // tokenBalance 는 넣지 않는다. 실제 서버가 안 주는 값이라, 목에만 있으면
+  // 목에서는 되고 배포본에서는 안 되는 일이 생긴다 — 실제로 그랬다
   profileImage: null,
   walletAddress: null,
 }
+
+/** BE `play.max-prefetch` 와 같은 값. 한 요청에 이만큼까지만 준다 */
+const MAX_PREFETCH = 3
 
 function notFound() {
   return HttpResponse.json({ code: 'NOT_FOUND', message: '없는 작품입니다' }, { status: 404 })
@@ -402,7 +406,10 @@ export const handlers = [
     }
     const count = Number(new URL(request.url).searchParams.get('count') ?? 1)
     await delay(120)
-    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, 5)) })
+    /* **서버 상한과 같아야 한다.** BE 는 `play.max-prefetch: 3` 으로 자른다.
+       목만 5쌍을 주면 목에서는 큐가 넉넉하고 배포본에서는 안 넘쳐서, 화면이
+       목에서만 통과하는 가정을 갖게 된다 — 실제로 그래서 판이 일찍 꺼졌다 */
+    return HttpResponse.json({ pairs: drawPairs(s, Math.min(count, MAX_PREFETCH)) })
   }),
 
   http.post(url('/play/:sid/pick'), async ({ params, request }) => {
@@ -625,6 +632,9 @@ export const handlers = [
     })
   }),
 
+  /* 프롬프트 구매 보고. 실서버는 체인의 hasAccess 로 확인하고 기록한다 */
+  http.post(url('/works/:workId/prompt-unlock'), () => HttpResponse.json({ data: null })),
+
   http.post(url('/works/:workId/upload-complete'), async ({ params }) => {
     const workId = String(params['workId'])
     // 올라간 그림 대신 목 작품 하나를 돌려준다. 화면 흐름만 보면 된다
@@ -692,6 +702,9 @@ export const handlers = [
       if (body.prompt) found.prompt = body.prompt
       if (body.model) found.modelName = body.model
     }
+    /* **제목은 여기 안 남긴다.** 보관함 계약(`StudioCreationSchema`)에 제목이 없다 —
+       그 목록은 프롬프트를 이름 대신 쓴다. 서버는 받아서 `artworks.title` 에 넣고,
+       그 값은 작품 상세·갤러리에서 보인다 */
     await delay(400)
     return HttpResponse.json({ workId: String(params['id']), submitted: true })
   }),
@@ -995,6 +1008,7 @@ export const handlers = [
         const kept = tab === 'archive'
         return {
           workId: w.workId,
+          title: d.title,
           thumbUrl: w.thumbUrl,
           width: w.width,
           height: w.height,

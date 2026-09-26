@@ -59,6 +59,7 @@ public class MyProfileService {
 		List<MyProfileView.RecentWork> recentWorks = profileQuery.recentWorks(userId, RECENT_WORKS).stream()
 				.map(work -> new MyProfileView.RecentWork(
 						String.valueOf(work.artworkId()),
+						work.title(),
 						imageUrlResolver.resolve(work.objectKey()),
 						work.styleId()))
 				.toList();
@@ -78,8 +79,8 @@ public class MyProfileService {
 				new MyProfileView.Activity(
 						activity.comparedPairs(),
 						activity.works(),
-						// 멘토링 테이블이 없다. 화면이 칸을 요구하므로 0 으로 채운다.
-						0L,
+						activity.mentoringsAsked(),
+						activity.mentoringsAnswered(),
 						activity.joinedAt()),
 				recentWorks);
 	}

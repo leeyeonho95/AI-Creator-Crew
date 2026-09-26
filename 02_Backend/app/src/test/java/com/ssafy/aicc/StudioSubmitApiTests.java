@@ -74,6 +74,56 @@ class StudioSubmitApiTests {
 	}
 
 	/**
+	 * <b>제목을 받는다.</b>
+	 *
+	 * <p>전에는 이 칸이 없어서 스튜디오 작품의 제목이 생성 프롬프트 그대로였다 —
+	 * 갤러리 카드에 영어 프롬프트가 벽 라벨처럼 걸렸다. 파일로 올리는 길은 처음부터
+	 * 제목을 받고 있었고, 두 경로가 같은 것을 물어야 한다.
+	 */
+	@Test
+	void takesTheTitleTheScreenSends() throws Exception {
+		long userId = user();
+		long workId = generated(userId);
+
+		mockMvc.perform(submit(userId, workId, """
+						{"title":"비 온 뒤 골목","promptVisibility":"public"}"""))
+				.andExpect(status().isOk());
+
+		entityManager.flush();
+		assertThat(column(workId, "title")).isEqualTo("비 온 뒤 골목");
+	}
+
+	/**
+	 * 제목을 안 보내면 <b>생성 때 값을 그대로 둔다.</b>
+	 *
+	 * <p>{@code artworks.title} 이 {@code NOT NULL} 이라 빈 값으로 덮으면 INSERT 가 튕긴다.
+	 * 프롬프트가 제목으로 들어가 있는 편이 제목이 사라지는 것보다 낫다.
+	 */
+	@Test
+	void keepsTheGeneratedTitleWhenTheScreenSendsNothing() throws Exception {
+		long userId = user();
+		long workId = generated(userId);
+
+		mockMvc.perform(submit(userId, workId, """
+						{"title":"   ","promptVisibility":"public"}"""))
+				.andExpect(status().isOk());
+
+		entityManager.flush();
+		assertThat(column(workId, "title")).isEqualTo("출품 시험");
+	}
+
+	/** 서버 한도는 파일 경로와 <b>같은 150자</b>다. 넘으면 400 이다. */
+	@Test
+	void rejectsATitleLongerThanTheColumn() throws Exception {
+		long userId = user();
+		long workId = generated(userId);
+
+		mockMvc.perform(submit(userId, workId,
+						"{\"title\":\"%s\"}".formatted("가".repeat(151))))
+				.andExpect(status().isBadRequest());
+	}
+
+	/**
 	 * 해시태그는 <b>사람이 손본 것</b>이라 {@code source='USER'} 다.
 	 *
 	 * <p>공백을 지우고 소문자로 내린다 — 파일 업로드 경로와 같은 규칙이라야 같은 태그로 모인다.

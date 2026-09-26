@@ -194,6 +194,40 @@ class ArtworkCatalogApiTests {
 				.andExpect(jsonPath("$.data.isMine").value(false));
 	}
 
+	/**
+	 * 창작자 사진을 같이 보낸다.
+	 *
+	 * <p><b>전에는 이 칸이 늘 {@code null} 이었다.</b> {@code ArtworkCatalogService} 가
+	 * 사진 자리에 null 을 박아 뒀다. 그래서 프로필에서 사진을 바꿔도 작품 상세의
+	 * 동그라미는 비어 있었고, 사용자에게는 「바꾼 사진이 반영되지 않는다」로 보였다.
+	 *
+	 * <p>주소는 <b>서명된 것</b>이라 그대로 비교하지 않는다. 비공개 버킷이고 서명에는
+	 * 만료 시각이 들어가 매번 달라진다. 키가 들어 있는지만 본다.
+	 */
+	@Test
+	void sendsTheCreatorsProfileImage() throws Exception {
+		long artworkId = insertArtwork("ACTIVE", false);
+		assignTag(artworkId, tagId("style-1"), true);
+		String key = setCreatorProfileImage(artworkId);
+
+		mockMvc.perform(get("/api/works/{workId}", artworkId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.creator.profileImage")
+						.value(org.hamcrest.Matchers.containsString(key)));
+	}
+
+	/** 안 올린 사람은 null 이다. 화면이 닉네임 첫 글자로 떨어진다 — 0 이나 빈 문자열이 아니다 */
+	@Test
+	void sendsNullWhenTheCreatorHasNoProfileImage() throws Exception {
+		long artworkId = insertArtwork("ACTIVE", false);
+		assignTag(artworkId, tagId("style-1"), true);
+
+		mockMvc.perform(get("/api/works/{workId}", artworkId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.creator.profileImage")
+						.value(org.hamcrest.Matchers.nullValue()));
+	}
+
 	@Test
 	void hidesNonPublicWorkDetail() throws Exception {
 		long styleId = tagId("style-1");
@@ -276,6 +310,20 @@ class ArtworkCatalogApiTests {
 				.param("tagId", tagId)
 				.param("primaryStyle", primaryStyle)
 				.update();
+	}
+
+	/** 창작자에게 사진을 붙이고 그 키를 돌려준다. 키 모양은 {@code ProfileImageService} 와 같다 */
+	private String setCreatorProfileImage(long artworkId) {
+		String key = "avatars/cat-" + SEQUENCE.incrementAndGet() + ".png";
+		jdbcClient.sql("""
+				UPDATE users
+				SET profile_image = :key
+				WHERE id = (SELECT creator_id FROM artworks WHERE id = :artworkId)
+				""")
+				.param("key", key)
+				.param("artworkId", artworkId)
+				.update();
+		return key;
 	}
 
 	private void markCreatorAsMentor(long artworkId) {

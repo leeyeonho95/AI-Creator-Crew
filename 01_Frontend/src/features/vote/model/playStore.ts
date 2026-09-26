@@ -39,6 +39,8 @@ interface PlayState {
    *  세션은 이미 정산돼 없으므로, 이걸 안 들고 있으면 「세션 없음」으로 보고
    *  시작 화면으로 튕겨버린다. 실제로 그 버그가 있었다. */
   result: PlayResult | null
+  /** 목표를 못 채우고 **후보가 바닥나서** 끝났나. 결과 화면이 이유를 한 줄 적는다 */
+  exhausted: boolean
   /** 방금 무엇을 했는지. 「한 판 더」가 같은 조건으로 다시 시작하는 데 쓴다 */
   lastSession: PlaySession | null
 
@@ -52,6 +54,7 @@ interface PlayState {
   clearPending: () => void
   /** 정산이 끝났다. 세션은 지우고 결과는 남긴다 */
   finish: (result: PlayResult) => void
+  markExhausted: () => void
   reset: () => void
 }
 
@@ -64,6 +67,7 @@ function empty() {
     donePairs: 0,
     pending: [] as PendingPick[],
     result: null,
+    exhausted: false,
   }
 }
 
@@ -118,6 +122,10 @@ export const usePlayStore = create<PlayState>()(
       clearPending: () => set({ pending: [] }),
 
       finish: (result) => set({ session: null, queue: [], pending: [], result }),
+
+      /* 목표를 못 채우고 끝난 판. **아무 말 없이 결과로 넘어가면 「갑자기 꺼졌다」로
+         읽힌다** — 실제로 그렇게 보였다. 왜 끝났는지 결과 화면이 적는다 */
+      markExhausted: () => set({ exhausted: true }),
 
       reset: () => set({ ...empty(), lastSession: null, shownAt: Date.now() }),
     }),

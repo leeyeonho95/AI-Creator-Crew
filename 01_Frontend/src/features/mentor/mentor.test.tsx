@@ -12,14 +12,27 @@ vi.mock('@/shared/config/chain', async (orig) => ({
   CREW_TOKEN_ADDRESS: '0x23bf5f21cCA3777722b297e1Af38dE9692a9A03e',
   MENTORING_ESCROW_ADDRESS: '0x8e7f2fd0f78e125f8fc72C90D4291ea9E0DF143b',
 }))
+/* 체인을 읽는 둘은 시험에서 갈아 끼운다. 기본값은 「멘토가 설정을 올려 뒀고
+   영수증도 곧 나온다」 — 아래 시험이 필요할 때 각자 덮어쓴다 */
+const chainReads = {
+  mentorConfig: { price: 30, dailyCap: 3, active: true } as {
+    price: number
+    dailyCap: number
+    active: boolean
+  } | null,
+}
 vi.mock('@/shared/lib/wallet', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   // 승인이 없는 상태로 둔다 - 1차 서명까지 도는 것을 보려면 0 이어야 한다
   readAllowance: async () => 0,
+  readMentorConfig: async () => chainReads.mentorConfig,
+  // 실제 폴링은 RPC 로 나간다. 시험에서는 바로 실린 것으로 본다
+  waitForReceipt: async () => {},
 }))
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupServer } from 'msw/node'
+import { http, HttpResponse } from 'msw'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import MentorFindPage from '@/pages/MentorFindPage'
@@ -55,7 +68,10 @@ import { RANKING_THRESHOLD } from '@/shared/lib/rating'
 const server = setupServer(...handlers)
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  chainReads.mentorConfig = { price: 30, dailyCap: 3, active: true }
+})
 afterAll(() => server.close())
 
 describe('SC-19 멘토 자격', () => {
@@ -277,7 +293,7 @@ describe('SC-20 요청', () => {
     await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
 
     const send = await screen.findByRole('button', { name: '요청 보내기' })
-    await waitFor(() => expect(send).toBeEnabled())
+    await waitFor(() => expect(send).toBeEnabled(), { timeout: 4000 })
     await user.click(send)
 
     // 확인 창에서 동의하고 한 번 더 눌러야 나간다
@@ -295,25 +311,125 @@ describe('SC-20 요청', () => {
     expect(t.myRole).toBe('asker')
     expect(t.minutesLeft).toBe(72 * 60)
   })
+
+  /* 2026-09-23. 멘토가 `setConfig` 를 한 번도 안 올려 `configs.active` 가 false 면
+     컨트랙트가 `MentorInactive` 로 되돌린다. 그걸 모르고 서명을 청해서, 사용자는
+     팝업 두 번에 가스를 태우고 「트랜잭션 실패」만 봤다. 읽기는 공짜다 — 먼저 본다 */
+  it('멘토가 예치 설정을 안 올렸으면 서명을 청하지 않고 이유를 말한다', async () => {
+    chainReads.mentorConfig = { price: 0, dailyCap: 0, active: false }
+    fundWallet()
+    const provider = installConnectedWallet()
+    const user = userEvent.setup()
+    open()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
+
+    const send = await screen.findByRole('button', { name: '요청 보내기' })
+    await waitFor(() => expect(send).toBeEnabled(), { timeout: 4000 })
+    await user.click(send)
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }))
+
+    await screen.findByText(/예치 설정을 올리지 않았습니다/, {}, { timeout: 4000 })
+
+    // **서명을 한 번도 안 청했다.** 이게 이 시험의 핵심이다
+    const sent = provider.request.mock.calls.filter(
+      ([a]: [{ method: string }]) => a.method === 'eth_sendTransaction',
+    )
+    expect(sent).toHaveLength(0)
+  })
+
+  /* 서버는 영수증을 못 찾으면 409 를 내고 「같은 해시로 다시 부르라」고 한다
+     (`MentoringAskService.verifyEscrow`). 새 트랜잭션을 만들면 30 T 가 두 번
+     예치되고 되돌릴 수 없다 */
+  it('서버가 409 면 같은 해시로 다시 묻는다 — 두 번 예치하지 않는다', async () => {
+    const seen: string[] = []
+    fundWallet()
+    server.use(
+      http.post('*/api/mentorings', async ({ request: req }) => {
+        const body = (await req.json()) as { txHash: string }
+        seen.push(body.txHash)
+        if (seen.length === 1) {
+          return HttpResponse.json(
+            { code: 'CONFLICT', message: '예치가 아직 확인되지 않았습니다.' },
+            { status: 409 },
+          )
+        }
+        return HttpResponse.json({ data: { threadId: 'T1' } })
+      }),
+    )
+
+    const provider = installConnectedWallet()
+    const user = userEvent.setup()
+    const { router } = open()
+
+    const box = await screen.findByLabelText('질문', {}, { timeout: 4000 })
+    await user.type(box, '번짐을 어느 단계에서 잡아야 하는지 알고 싶습니다')
+
+    const send = await screen.findByRole('button', { name: '요청 보내기' })
+    await waitFor(() => expect(send).toBeEnabled(), { timeout: 4000 })
+    await user.click(send)
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/mentor\/thread\//), {
+      timeout: 15_000,
+    })
+
+    // 두 번 물었고, **두 번 다 같은 해시**다
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toBe(seen[1])
+
+    // 예치 트랜잭션은 한 번만 나갔다 (승인 1 + 예치 1)
+    const sent = provider.request.mock.calls.filter(
+      ([a]: [{ method: string }]) => a.method === 'eth_sendTransaction',
+    )
+    expect(sent).toHaveLength(2)
+  }, 20_000)
 })
 
 /** 설치 + 승인된 계정 + 싸피 체인. 서명은 가짜 해시를 돌려준다.
  *
  *  `eth_sendTransaction` 을 막지 않으면 훅이 지갑 응답을 영영 기다린다 —
  *  시험이 5초에서 죽는 것이 그 증상이다. */
+/** 잔액을 넉넉히 고정한다.
+ *
+ *  목의 `mockBalance` 는 모듈 상태라 앞 시험이 예치하면 그만큼 깎인 채 남는다.
+ *  그러면 뒤 시험은 「토큰이 모자랍니다」로 버튼이 잠겨서, 정작 보려던 것을
+ *  보기도 전에 죽는다. 이 시험들이 볼 것은 잔액이 아니다 */
+function fundWallet(amount = 1000) {
+  server.use(
+    http.get('*/api/tokens/balance', () =>
+      HttpResponse.json({
+        data: {
+          balance: amount,
+          held: 0,
+          available: amount,
+          provider: 'chain',
+          asOf: new Date().toISOString(),
+        },
+      }),
+    ),
+  )
+}
+
 function installConnectedWallet() {
-  ;(window as unknown as { ethereum: unknown }).ethereum = {
-    request: vi.fn().mockImplementation(({ method }: { method: string }) => {
-      if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
-        return Promise.resolve(['0xabc0000000000000000000000000000000000001'])
-      }
-      if (method === 'eth_chainId') return Promise.resolve('0x79f5')
-      if (method === 'eth_sendTransaction') return Promise.resolve('0x' + '11'.repeat(32))
-      return Promise.resolve(null)
-    }),
-    on: vi.fn(),
-    removeListener: vi.fn(),
-  }
+  const request = vi.fn().mockImplementation(({ method }: { method: string }) => {
+    if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
+      return Promise.resolve(['0xabc0000000000000000000000000000000000001'])
+    }
+    if (method === 'eth_chainId') return Promise.resolve('0x79f5')
+    if (method === 'eth_sendTransaction') return Promise.resolve('0x' + '11'.repeat(32))
+    return Promise.resolve(null)
+  })
+  const provider = { request, on: vi.fn(), removeListener: vi.fn() }
+  ;(window as unknown as { ethereum: unknown }).ethereum = provider
+  return provider
 }
 
 describe('SC-22 대화', () => {
@@ -403,5 +519,23 @@ describe('SC-19 화면', () => {
     // 과거 답변이 가장 설득력 있는 칸이다. 레이팅은 그림 실력이지 가르치는 실력이 아니다
     const answers = within(container).getByText('과거 답변')
     expect(answers).toBeInTheDocument()
+  })
+
+  /* 2026-09-23 피드백. 예치 규칙과 못 누르는 이유를 회색 두 줄로 깔아 뒀더니
+     「유저 입장에서 이렇게까지 보일 필요는 없다」고 했다. 지우지 않고 접었다 —
+     지우면 「요청 불가」만 보고 왜인지 모른다 */
+  it('예치 안내는 물음표 안에 접혀 있다', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MentorProfilePage />, {
+      route: '/mentor/creator2',
+      path: '/mentor/:userId',
+    })
+    await screen.findByText('멘토 자격', {}, { timeout: 4000 })
+
+    // 평소에는 지면에 없다
+    expect(screen.queryByText(/요청 시 예치됩니다/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '멘토링 요청 안내' }))
+    expect(await screen.findByText(/요청 시 예치됩니다/)).toBeInTheDocument()
   })
 })

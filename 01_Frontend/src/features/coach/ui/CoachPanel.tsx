@@ -61,6 +61,9 @@ interface CoachPanelProps {
    *  가이드만 비우면 `shots` 가 남아, 대화는 처음 화면인데 아래에 고쳐가기 카드가
    *  같이 떠 있는 어긋난 상태가 된다. 실제로 그렇게 보였다 (2026-09-26) */
   onReset?: () => void
+  /** 「이 그림으로 할게요」 — 이 그림을 들고 올리는 자리로 간다.
+   *  없으면 가이드를 끄기만 한다 (2026-09-23 피드백) */
+  onPublish?: (workId: string) => void
 }
 
 export function CoachPanel({
@@ -75,6 +78,7 @@ export function CoachPanel({
   blockedReason = null,
   onFinish,
   onReset,
+  onPublish,
 }: CoachPanelProps) {
   const c = useCoach()
   const rev = useRevise({ chosen: c.chosen, tax: c.tax, prompt: c.prompt })
@@ -436,10 +440,18 @@ export function CoachPanel({
                 onPrompt(kept.prompt)
                 return
               }
-              /* 「이 그림으로 작품 올리기」
-                 🟡 **아직 올리기로 안 간다.** 지금은 가이드를 끝내기만 한다 —
-                    작품 등록 페이지로 잇는 것은 BE 가 붙은 뒤다 */
+              /* 「이 그림으로 할게요」 — **올리는 자리로 바로 간다** (2026-09-23 피드백).
+                 전에는 가이드만 끄고 대화 화면으로 돌려보냈는데, 거기서 「작품으로
+                 올리기」를 한 번 더 찾아야 했다. 고른 그림이 이미 정해져 있으므로
+                 그대로 들고 간다.
+
+                 마지막 장을 고른다 — 「이 그림」이 가리키는 것은 지금 보고 있는
+                 한 장이고, `baseSet` 은 그 묶음이다 */
+              const pick = rev.stage === 'shot' ? rev.baseSet.at(-1) : undefined
               onFinish?.()
+              if (pick && onPublish) {
+                onPublish(pick.workId)
+              }
             }}
           />
         )}

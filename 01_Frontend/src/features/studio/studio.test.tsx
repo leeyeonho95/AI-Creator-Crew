@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { handlers } from '@/mocks/handlers'
+import StudioResultPage from '@/pages/StudioResultPage'
+import { studioCreations } from '@/mocks/fixtures'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import StudioCreatePage from '@/pages/StudioCreatePage'
 import UploadPage from '@/pages/UploadPage'
@@ -420,11 +422,133 @@ describe('SC-14 분류 확인', () => {
   })
 
   it('경계면 사람이 본다고 알려주되 올리는 건 막지 않는다', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1007' })
     expect(
       await screen.findByText('사람이 한 번 더 봅니다', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
+
+    /* 제목은 두 경로 모두 필수다. **경계 판정이 막는 것과 제목이 비어서 잠기는 것은
+       다른 일**이라, 제목을 채운 뒤에 버튼이 열리는지 본다 */
+    await user.type(screen.getByLabelText('제목'), '젖은 골목')
     expect(screen.getByRole('button', { name: '출품하기' })).toBeEnabled()
+  })
+
+  /* **모델·프롬프트가 미리 채워져야 한다.**
+   *
+   * 전에는 두 칸이 빈 채로 떴다. 스튜디오에서 만든 그림은 프롬프트와 모델이 이미
+   * 서버에 있는데(`artwork_generation_metadata`) 화면이 안 읽었다. 사용자는 자기가 쓴
+   * 것을 확인할 수도 고칠 수도 없었고, 그대로 등록하면 서버에 null 이 가서
+   * 「모델·프롬프트가 반영이 안 된다」로 보였다.
+   *
+   * 값의 출처는 `GET /api/works/:id` 의 `prompt` 다 — **주인은 공개 범위와 무관하게
+   * 본문을 받는다**(`ArtworkCatalogService.forOwner`). */
+  it('스튜디오에서 온 그림은 모델·프롬프트가 미리 채워져 있다', async () => {
+    server.use(
+      http.get(`${API_BASE}/works/2000`, () =>
+        HttpResponse.json({
+          data: {
+            workId: '2000',
+            title: '내 그림',
+            mediumUrl: 'https://example.test/m.png',
+            originalUrl: null,
+            width: 1024,
+            height: 1024,
+            creator: { userId: '1', nickname: '나', profileImage: null, isMentor: false },
+            styleId: '1',
+            styleName: '사실적',
+            subStyleIds: [],
+            hashtags: [],
+            description: null,
+            rating: null,
+            matchCount: 0,
+            winRate: null,
+            styleRank: null,
+            // **private 인데 본문이 온다.** 주인이라서다
+            prompt: { visibility: 'private', text: 'a sleeping cat', model: 'sdxl-base' },
+            status: 'approved',
+            isHidden: true,
+            isMine: true,
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      ),
+      http.get(`${API_BASE}/studio/works/2000/classification`, () =>
+        HttpResponse.json({
+          data: {
+            primary: { styleId: '1', confidence: 0.92 },
+            candidates: [],
+            secondary: [],
+            tags: [],
+            safety: { verdict: 'pass', reason: null },
+            styleChangeLeft: 1,
+          },
+        }),
+      ),
+    )
+
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=2000' })
+
+    expect(await screen.findByLabelText('프롬프트', {}, { timeout: 4000 })).toHaveValue(
+      'a sleeping cat',
+    )
+    expect(screen.getByLabelText('모델')).toHaveValue('sdxl-base')
+  })
+
+  /* **분석이 끝나기 전에 등록 화면에 온 경우.**
+   *
+   * 생성된 작품은 `ANALYSIS_PENDING` 으로 만들어지고 분석이 끝나야 `ACTIVE` 가 된다.
+   * 그 사이 `GET /api/works/{id}` 는 **404** 다. 그런데 화면은 그림이 나오자마자
+   * 「올리기」를 눌러 여기로 온다 — 2026-09-23 실측으로 그 틈이 26초였다.
+   *
+   * 전에는 그동안 그림 자리가 비고 모델·프롬프트도 빈 채로 떴다. 보관함 줄에 같은
+   * 값이 다 있으므로 그걸로 그린다. */
+  it('분석이 안 끝나 상세가 404 여도 그림과 프롬프트가 나온다', async () => {
+    server.use(
+      http.get(`${API_BASE}/works/2001`, () =>
+        HttpResponse.json({ code: 'RESOURCE_NOT_FOUND', message: '' }, { status: 404 }),
+      ),
+      http.get(`${API_BASE}/studio/creations`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              workId: '2001',
+              mediumUrl: 'https://example.test/pending.png',
+              width: 1024,
+              height: 1024,
+              prompt: 'a duck on a lake',
+              modelName: 'sdxl-lightning-4',
+              createdAt: new Date().toISOString(),
+              submitted: false,
+            },
+          ],
+        }),
+      ),
+      http.get(`${API_BASE}/studio/works/2001/classification`, () =>
+        HttpResponse.json({
+          data: {
+            // 분석 전이라 대표 화풍을 아직 모른다. 그래도 화면은 떠야 한다
+            primary: null,
+            candidates: [],
+            secondary: [],
+            tags: [],
+            safety: { verdict: 'pass', reason: null },
+            styleChangeLeft: 1,
+          },
+        }),
+      ),
+    )
+
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=2001' })
+
+    expect(await screen.findByLabelText('프롬프트', {}, { timeout: 4000 })).toHaveValue(
+      'a duck on a lake',
+    )
+    expect(screen.getByLabelText('모델')).toHaveValue('sdxl-lightning-4')
+    const shown = screen.getAllByRole('img', { hidden: true })
+    expect(shown.some((el) => el.getAttribute('src') === 'https://example.test/pending.png')).toBe(
+      true,
+    )
   })
 
   it('AI 가 확신하면 스타일을 고를 수 없다 — 여기서 바꾸게 두면 분류가 장식이 된다', async () => {
@@ -696,6 +820,16 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
 
   /* **적은 것이 실제로 나가야 한다.** 전에는 workId 만 보내서 스타일도
      태그도 설명도 버려지고 있었다 — 화면만 있고 배선이 없었다 */
+  /** 제목이 비어 있으면 잠근다. 무엇이 비었는지도 말한다 */
+  it('스튜디오에서 올려도 제목이 없으면 출품할 수 없다', async () => {
+    renderWithProviders(<UploadReviewPage />, { route: '/upload/review?work=1000' })
+    await screen.findByText('대표 스타일', {}, { timeout: 4000 })
+
+    expect(screen.getByLabelText('제목')).toHaveValue('')
+    expect(screen.getByRole('button', { name: '출품하기' })).toBeDisabled()
+    expect(screen.getByText(/제목을\(를\) 채우면 올릴 수 있습니다/)).toBeInTheDocument()
+  })
+
   it('출품하면 적은 것을 같이 보내고, 내 작품으로 보낸다', async () => {
     const user = userEvent.setup()
     let sent: Record<string, unknown> | null = null
@@ -711,12 +845,26 @@ describe('SC-14 파일로 올리기 — presigned 3단계', () => {
     })
     await screen.findByText('대표 스타일', {}, { timeout: 4000 })
 
-    await user.type(screen.getByPlaceholderText('이 그림을 만든 프롬프트'), '젖은 골목')
-    await user.type(screen.getByPlaceholderText('FLUX.1 dev'), 'SDXL 1.0')
+    /* **두 칸은 이미 채워져 있다.** 스튜디오에서 만든 그림의 프롬프트·모델을 서버가
+       주고 화면이 미리 넣는다. 고치려면 지우고 쓴다 — 예전에는 빈 칸에서 시작했고
+       이 시험도 그 시절 동작을 적고 있었다 */
+    const promptBox = screen.getByLabelText('프롬프트')
+    const modelBox = screen.getByLabelText('모델')
+    expect(promptBox).not.toHaveValue('')
+    expect(modelBox).not.toHaveValue('')
+
+    await user.clear(promptBox)
+    await user.type(promptBox, '젖은 골목')
+    await user.clear(modelBox)
+    await user.type(modelBox, 'SDXL 1.0')
+    /* **제목도 여기서 받는다.** 전에는 스튜디오 경로에만 이 칸이 없어서 작품 제목이
+       생성 프롬프트 그대로였다 — 갤러리 카드에 영어 프롬프트가 걸렸다 */
+    await user.type(screen.getByLabelText('제목'), '비 온 뒤')
     await user.click(screen.getByRole('button', { name: '출품하기' }))
 
     await waitFor(() => expect(sent).not.toBeNull())
     expect(sent).toMatchObject({
+      title: '비 온 뒤',
       prompt: '젖은 골목',
       model: 'SDXL 1.0',
       promptVisibility: 'public',
@@ -770,3 +918,22 @@ async function pngFile(w: number, h: number): Promise<File> {
 
   return new File([bytes], `${w}x${h}.png`, { type: 'image/png' })
 }
+
+/* 2026-09-23 피드백. 「올리기」가 업로드 1단계(확인 화면)로 보냈는데, 거기는
+   「이 그림 올릴 건가요」를 한 번 더 묻는 자리다 — 방금 올리기를 누른 사람에게는
+   이미 답한 질문이다. 제목·설명·프롬프트를 적는 칸은 2단계에 있다.
+
+   ⚠ `Canvas` 로는 못 본다. **그 컴포넌트는 아무 데서도 안 그려진다** — 실제
+   화면은 `ChatStage`(대화형)와 이 결과 지면이다. */
+describe('올리기가 가는 곳', () => {
+  it('결과 화면의 올리기는 적는 칸으로 곧장 간다', async () => {
+    // 목의 보관함에 미출품 건이 넷 있다. 그중 하나를 골라 연다
+    const item = studioCreations.find((c) => !c.submitted)!
+    renderWithProviders(<StudioResultPage />, {
+      route: `/studio/result?work=${item.workId}`,
+    })
+
+    const link = await screen.findByRole('link', { name: '올리기' }, { timeout: 4000 })
+    expect(link.getAttribute('href')).toMatch(/^\/upload\/review\?work=/)
+  })
+})

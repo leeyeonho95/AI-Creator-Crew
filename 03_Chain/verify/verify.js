@@ -98,6 +98,7 @@ check — 증명 확인하기 (경기 로그가 필요 없다)
 
 종료 코드
   0  전부 일치      1  불일치      2  실행 오류(파일 없음·미봉인 등)
+  3  나머지는 일치하나 대조할 값이 없는 항목이 있다 (규칙 이전에 봉인된 시즌)
 
 ★ prove/check 가 증명하는 것은 포함이지 완전성이 아니다. "이 경기가 기록에
   있다" 는 맞지만 "이 작품의 경기가 이게 전부다" 는 아니다 — 불리한 경기를
@@ -131,8 +132,22 @@ function compare(sealed, computed) {
     // 봉인돼 있어 대조할 값 자체가 없다.
     //
     // 채택하게 되면 여기에 한 줄 추가하면 된다 — readSeason 은 이미 읽어오고 있다.
-  ].map((r) => ({ ...r, ok: r.onchain.toLowerCase() === r.local.toLowerCase() }));
+  ].map((r) => {
+    const ok = r.onchain.toLowerCase() === r.local.toLowerCase();
+    // ★ 「대조할 값이 없다」와 「값이 다르다」를 가른다 (차민지님 지적 2026-09-16).
+    //
+    //   rankingHash 계산 규칙은 2026-09-15 에 정해졌는데 styleId 255 · seasonNo 999001
+    //   은 하루 먼저 봉인돼 0x00…00 이 박혔다. 되돌릴 수 없다.
+    //
+    //   이걸 불일치로 내면 읽는 사람한테 로그를 의심하라고 말하게 된다. 그 시즌은
+    //   조작된 적이 없다. 사람이 할 행동이 다르므로 상태도 달라야 한다.
+    const unset = !ok && r.key === "rankingHash" && /^0x0+$/i.test(r.onchain);
+    return { ...r, ok, status: ok ? "match" : unset ? "unset" : "mismatch" };
+  });
 }
+
+/** 대조 결과 기호. — 는 실패가 아니라 「대조할 값이 없다」다 */
+const MARK = { match: "✅", mismatch: "❌", unset: "—" };
 
 const short = (v) => (v.startsWith("0x") && v.length > 20 ? `${v.slice(0, 10)}…${v.slice(-8)}` : v);
 
@@ -149,13 +164,22 @@ function render(sealed, computed, rows, opts) {
   console.log(`  ${"─".repeat(68)}`);
   for (const r of rows) {
     console.log(
-      `  ${r.label.padEnd(20)}  ${short(r.onchain).padEnd(22)}  ${short(r.local).padEnd(22)}  ${r.ok ? "✅" : "❌"}`
+      `  ${r.label.padEnd(20)}  ${short(r.onchain).padEnd(22)}  ${short(r.local).padEnd(22)}  ${MARK[r.status]}`
     );
   }
 
-  const bad = rows.filter((r) => !r.ok);
+  const bad = rows.filter((r) => r.status === "mismatch");
+  const unset = rows.filter((r) => r.status === "unset");
   console.log(`\n${L}`);
-  if (bad.length === 0) {
+  if (bad.length === 0 && unset.length > 0) {
+    console.log(` ⚠ ${rows.length - unset.length}건 일치. ${unset.length}건은 대조할 값이 없다: ${unset.map((r) => r.key).join(", ")}`);
+    console.log("");
+    console.log("    불일치가 아니다. 온체인 값이 0x00…00 이라 맞춰볼 대상 자체가 없다.");
+    console.log("    규칙이 정해지기 전에 봉인된 시즌이라 그렇고, 되돌릴 수 없다.");
+    console.log("    경기 로그를 의심할 이유는 없다 — 나머지 항목은 전부 맞았다.");
+    console.log("");
+    console.log("    시연은 순위 해시까지 맞는 시즌으로 간다 (styleId 255 · seasonNo 9999).");
+  } else if (bad.length === 0) {
     console.log(" ✅ 전부 일치. 봉인 이후 경기 로그가 바뀌지 않았다.");
     console.log("");
     console.log("    대조한 것은 위 5개다. voterAuditRoot 는 빠져 있다 — 투표자 감사");
@@ -167,6 +191,11 @@ function render(sealed, computed, rows, opts) {
     console.log("    불일치는 둘 중 하나다.");
     console.log("      · 받은 CSV 가 봉인된 그 로그가 아니다 (파일이 다르거나 변조됐다)");
     console.log("      · 계산 규칙이 봉인 이후 바뀌었다 (그랬다면 과거 시즌 검증이 전부 깨진다)");
+    if (unset.length > 0) {
+      console.log("");
+      console.log(`    다만 ${unset.map((r) => r.key).join(", ")} 은 불일치가 아니라 대조할 값이`);
+      console.log("    없는 것이다 (규칙 이전에 봉인돼 0x00…00). 위 두 가지에 해당하지 않는다.");
+    }
     if (bad.some((r) => r.key === "rankingHash") && !opts.showRanking) {
       console.log("");
       console.log("    순위 해시만 다르다면 --show-ranking 으로 원문을 찍어 비교해볼 것.");
@@ -351,14 +380,19 @@ async function main() {
         matchCount: computed.matchCount,
         workCount: computed.workCount,
       },
-      rows: rows.map(({ key, onchain, local, ok }) => ({ key, onchain, local, ok })),
+      rows: rows.map(({ key, onchain, local, ok, status }) => ({ key, onchain, local, ok, status })),
       allMatch: rows.every((r) => r.ok),
+      unverifiable: rows.filter((r) => r.status === "unset").map((r) => r.key),
     }, null, 2));
   } else {
     render(sealed, computed, rows, opts);
   }
 
-  process.exit(rows.every((r) => r.ok) ? 0 : 1);
+  // 0 전부 일치 · 1 불일치 · 3 나머지는 맞으나 대조할 값이 없는 항목이 있다.
+  // 3 을 0 으로 내면 「검증됐다」가 되는데 그 시즌은 순위를 확인한 적이 없다.
+  // 1 로 내면 조작을 의심하게 된다. 둘 다 사실과 다르다.
+  if (rows.some((r) => r.status === "mismatch")) process.exit(1);
+  process.exit(rows.some((r) => r.status === "unset") ? 3 : 0);
 }
 
 if (require.main === module) {

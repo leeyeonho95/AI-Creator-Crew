@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * `GET /api/users/me/profile` — 내 프로필(SC-24).
@@ -110,7 +111,8 @@ class MyProfileApiTests {
 				.andExpect(jsonPath("$.data.activity.comparedPairs").value(0))
 				.andExpect(jsonPath("$.data.activity.works").value(0))
 				// 멘토링 테이블이 없다. 0 이 맞고, 칸이 사라지면 안 된다.
-				.andExpect(jsonPath("$.data.activity.mentorings").value(0))
+				.andExpect(jsonPath("$.data.activity.mentoringsAsked").value(0))
+				.andExpect(jsonPath("$.data.activity.mentoringsAnswered").value(0))
 				.andExpect(jsonPath("$.data.activity.joinedAt").isString());
 	}
 
@@ -179,9 +181,9 @@ class MyProfileApiTests {
 	/** 20경기를 못 채운 작품은 자격이 없다. 세 점이 있어도 성적이 안 생긴다. */
 	@Test
 	void ignoresWorksBelowTwentyMatches() throws Exception {
-		rated(userId, 1800, 19);
-		rated(userId, 1800, 19);
-		rated(userId, 1800, 19);
+		rated(userId, 1800, RatingDisclosure.RANK_ELIGIBLE_FROM - 1);
+		rated(userId, 1800, RatingDisclosure.RANK_ELIGIBLE_FROM - 1);
+		rated(userId, 1800, RatingDisclosure.RANK_ELIGIBLE_FROM - 1);
 
 		mockMvc.perform(profile(userId))
 				.andExpect(jsonPath("$.data.standings").isEmpty());

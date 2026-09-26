@@ -74,7 +74,7 @@ public interface MentorQuery {
 	record Standing(long mentorId, String styleId, long scoreMilli, long works) {
 	}
 
-	record Work(long mentorId, long artworkId, String objectKey, String styleId, long ratingMilli) {
+	record Work(long mentorId, long artworkId, String title, String objectKey, String styleId, long ratingMilli) {
 	}
 
 	record AnswerPreview(

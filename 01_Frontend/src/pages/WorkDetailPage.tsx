@@ -11,6 +11,7 @@ import { PromptBlock } from '@/features/gallery/ui/PromptBlock'
 import { TIER_TEXT } from '@/shared/ui/TierBadge'
 import { tierOf } from '@/shared/lib/rating'
 import { usePurchasePrompt } from '@/features/gallery/model/usePurchasePrompt'
+import { Avatar } from '@/features/account/ui/Avatar'
 import NotFoundPage from './NotFoundPage'
 import { NO_VALUE } from '@/shared/lib/glyph'
 
@@ -113,10 +114,14 @@ export default function WorkDetailPage() {
 
           <div className="flex items-center gap-3">
             {/* **아이디와 티어를 안 보여준다.** 서버 계약이 창작자에 `userId`·
-                `nickname`·`isMentor` 셋만 준다 — `handle` 과 `tier` 는 명시적으로
-                빠져 있다. 목에만 있던 값으로 화면을 채우고 있었다 */}
+                `nickname`·`profileImage`·`isMentor` 넷을 준다 — `handle` 과 `tier` 는
+                명시적으로 빠져 있다. 목에만 있던 값으로 화면을 채우고 있었다.
+
+                ⚠ **사진은 늘 빈 동그라미였다.** 여기에 `<span>` 만 두고 `profileImage` 를
+                  안 읽었다. 서버도 그 칸에 null 을 박고 있어서 양쪽이 같이 비어 있었고,
+                  프로필에서 사진을 바꿔도 작품 상세만 안 바뀌는 것으로 보였다 */}
             <Link to={to.publicProfile(w.creator.userId)} className="flex items-center gap-3">
-              <span className="size-9 shrink-0 rounded-full bg-sunken" />
+              <Avatar src={w.creator.profileImage} name={w.creator.nickname} size="sm" />
               <span className="text-ink">{w.creator.nickname}</span>
             </Link>
             {/* **버튼 둘이 눌러도 아무 일이 없었다.** `onClick` 이 없는 마크업만
@@ -155,11 +160,25 @@ export default function WorkDetailPage() {
               작품에 어떻게 붙는지 못 보면서 고치게 된다 */}
           {w.isMine && editing && <WorkEditForm work={w} onDone={() => setEditing(false)} />}
 
+          {/* **스타일 딱지를 누르면 그 화풍 랭킹으로 간다** (2026-09-23 피드백).
+              순위는 화풍 안에서만 존재하므로, 「이 그림은 애니메이션풍에서 몇 등인가」가
+              바로 다음에 궁금해지는 것이다. 전에는 딱지가 글자였을 뿐이라 갈 데가 없었다 */}
           <Section label="스타일">
             <div className="flex flex-wrap gap-2">
-              <Chip selected>{styleName(w.styleId)}</Chip>
+              <Link
+                to={`${PATH.RANK}?style=${w.styleId}`}
+                aria-label={`${styleName(w.styleId)} 랭킹 보기`}
+              >
+                <Chip selected>{styleName(w.styleId)}</Chip>
+              </Link>
               {w.subStyleIds.map((s) => (
-                <Chip key={s}>{styleName(s)}</Chip>
+                <Link
+                  key={s}
+                  to={`${PATH.RANK}?style=${s}`}
+                  aria-label={`${styleName(s)} 랭킹 보기`}
+                >
+                  <Chip>{styleName(s)}</Chip>
+                </Link>
               ))}
             </div>
           </Section>

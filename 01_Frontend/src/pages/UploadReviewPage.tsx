@@ -10,6 +10,7 @@ import { UploadFlow } from '@/features/studio/ui/UploadFlow'
 import { useStyles, useWorkDetail } from '@/features/gallery/api/queries'
 import {
   useClassification,
+  useCreations,
   useDraftClassification,
   useSubmitNewWork,
   useSubmitWork,
@@ -75,6 +76,13 @@ export default function UploadReviewPage() {
   const styles = useStyles()
   const work = useWorkDetail(workId ?? undefined)
   const cls = useClassification(workId)
+  /* **작품 상세만 믿으면 안 된다.** `GET /api/works/{id}` 는 분석이 끝나야 열린다 —
+     생성 직후의 작품은 `ANALYSIS_PENDING` 이라 404 고, 그 사이가 수십 초다.
+     그동안 그림도 프롬프트도 못 그렸다.
+
+     보관함 줄(`StudioCreation`)에 같은 값이 다 있고 **앞 화면이 이미 받아 둔 것**이라
+     추가 요청도 없다. 분석이 끝나면 상세가 열리고 그쪽 값이 이긴다 — 정본은 상세다 */
+  const made = useCreations(workId !== null)
   // 파일로 올리는 길도 분류를 받아야 한다 — 대표 스타일을 화면에 적으려면
   const draftCls = useDraftClassification(workId === null ? (draft?.file ?? null) : null)
   const submitStudio = useSubmitWork()
@@ -84,12 +92,27 @@ export default function UploadReviewPage() {
   const [tags, setTags] = useState<string[] | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [desc, setDesc] = useState('')
-  const [model, setModel] = useState('')
-  const [prompt, setPrompt] = useState('')
+  /* **서버 값으로 한 번 채운다.** 스튜디오에서 만든 그림은 프롬프트와 모델이 이미
+     서버에 있는데(`artwork_generation_metadata`), 전에는 두 칸이 빈 채로 떠서
+     사용자가 자기가 쓴 것을 확인할 수도 고칠 수도 없었다. 그대로 등록하면
+     「모델·프롬프트가 반영이 안 된다」로 보였다.
+
+     `null` 이 「아직 안 건드렸다」다. 빈 문자열로 두면 <b>지우는 것과 구분이 안 돼</b>
+     비울 때마다 서버 값이 되살아난다 */
+  const [model, setModel] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState<string | null>(null)
   const [visibility, setVisibility] = useState<Visibility>('public')
   const [price, setPrice] = useState('')
 
   const fromStudio = workId !== null
+
+  /* 주인은 공개 범위와 무관하게 자기 프롬프트를 받는다(`PromptResponse.forOwner`).
+     판매 중이어도 온다 — 자기가 얼마에 걸어 뒀는지와 함께 본다 */
+  const mine = work.data?.prompt
+  /** 보관함에 있는 같은 작품. 상세가 아직 안 열렸을 때 이걸로 그린다 */
+  const item = made.data?.find((c) => c.workId === workId)
+  const modelValue = model ?? (fromStudio ? (mine?.model ?? item?.modelName ?? '') : '')
+  const promptValue = prompt ?? (fromStudio ? (mine?.text ?? item?.prompt ?? '') : '')
 
   if (!fromStudio && !draft) {
     return (
@@ -105,7 +128,9 @@ export default function UploadReviewPage() {
     )
   }
 
-  if (fromStudio && (cls.isPending || work.isPending)) return <Skeleton />
+  /* 보관함도 기다린다. 안 기다리면 상세가 404 인 동안 그림 자리가 한 번 비었다가
+     채워져서, 사용자가 「그림이 안 올라갔다」로 읽는다 */
+  if (fromStudio && (cls.isPending || work.isPending || made.isPending)) return <Skeleton />
   if (fromStudio && (cls.isError || !cls.data)) {
     return <EmptyState title="분류 결과를 가져오지 못했습니다" />
   }
@@ -143,13 +168,18 @@ export default function UploadReviewPage() {
     setTagDraft('')
   }
 
-  /** 파일 경로에서 서버가 `@NotBlank` 로 막는 것들. 보내기 전에 여기서 센다 */
+  /* 보내기 전에 비어 있는 칸을 센다.
+   *
+   * 파일 경로는 서버가 `@NotBlank` 로 막는 것들이고, 스튜디오 경로는 **제목만** 센다 —
+   * 모델·프롬프트는 서버에 이미 있어서 비워 보내도 생성 때 값이 남지만, 제목을 비우면
+   * 프롬프트가 그대로 갤러리 라벨이 된다. 서버는 여전히 관대하다(빈 제목이면 안 덮는다).
+   * 여기서 한 번 더 묻는 것은 **그 결과가 사용자 눈에 띄는 자리에 걸리기 때문**이다. */
   const missing = fromStudio
-    ? []
+    ? [title.trim() ? null : '제목'].filter((x): x is string => x !== null)
     : [
         title.trim() ? null : '제목',
-        prompt.trim() ? null : '프롬프트',
-        model.trim() ? null : '모델',
+        promptValue.trim() ? null : '프롬프트',
+        modelValue.trim() ? null : '모델',
         styleId ? null : '대표 스타일',
       ].filter((x): x is string => x !== null)
 
@@ -163,14 +193,19 @@ export default function UploadReviewPage() {
        `failed` 로 이미 보여주는데, 그쪽은 거절된 프라미스를 하나 더 만들어서
        아무도 안 받는다(Unhandled Rejection). 올라간 뒤 할 일은 옵션으로 준다 */
     if (fromStudio && workId) {
+      if (missing.length > 0) return
       submitStudio.mutate(
         {
           workId,
+          title: title.trim() || null,
           ...(styleId ? { styleId } : {}),
           tags: list,
           description: desc.trim() || null,
-          model: model.trim() || null,
-          prompt: prompt.trim() || null,
+          /* **화면에 보이는 값을 그대로 보낸다.** 사용자가 안 고쳤으면 서버가 준
+             값이 그대로 돌아가고, 고쳤으면 고친 값이 간다. `model` 을 쓰면
+             안 고친 경우 null 이 가서 「반영이 안 된다」로 보인다 */
+          model: modelValue.trim() || null,
+          prompt: promptValue.trim() || null,
           promptVisibility: visibility,
           promptPrice: visibility === 'for_sale' ? price || '0' : null,
         },
@@ -185,8 +220,8 @@ export default function UploadReviewPage() {
         file: draft.file,
         title,
         description: desc.trim() || null,
-        prompt,
-        model,
+        prompt: promptValue,
+        model: modelValue,
         promptVisibility: VISIBILITY.find((v) => v.key === visibility)!.wire,
         promptPriceRaw: visibility === 'for_sale' ? price || '0' : null,
         primaryStyleId: styleId,
@@ -221,29 +256,35 @@ export default function UploadReviewPage() {
               판단하려면 내려쓰는 동안에도 그림이 보여야 한다 */}
           <div className="lg:sticky lg:top-6 lg:self-start">
             <Preview
-              src={fromStudio ? work.data?.mediumUrl : draft?.previewUrl}
-              width={fromStudio ? work.data?.width : draft?.width}
-              height={fromStudio ? work.data?.height : draft?.height}
+              src={fromStudio ? (work.data?.mediumUrl ?? item?.mediumUrl) : draft?.previewUrl}
+              width={fromStudio ? (work.data?.width ?? item?.width) : draft?.width}
+              height={fromStudio ? (work.data?.height ?? item?.height) : draft?.height}
             />
           </div>
 
           <div className="space-y-5">
-            {!fromStudio && (
-              <Field label="제목">
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))}
-                  maxLength={TITLE_MAX}
-                  placeholder="이 작품을 뭐라고 부를까요"
-                  aria-label="제목"
-                  className="w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
-                />
-                {/* 설명·프롬프트 칸과 같은 자리에 같은 모양으로 센다 */}
-                <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
-                  {title.length} / {TITLE_MAX}
-                </p>
-              </Field>
-            )}
+            {/* **두 경로 모두 제목을 받는다.**
+
+                전에는 `!fromStudio` 로 스튜디오 경로에서 이 칸을 통째로 숨겼다. 그래서
+                생성한 작품의 제목이 **생성 프롬프트 그대로**였다 — 갤러리 카드에
+                "A photograph of a duck on a lake." 가 벽 라벨처럼 걸렸다.
+
+                제목은 어느 길로 들어왔든 같은 자리에 걸리는 값이다. 두 경로가 같은 것을
+                물어야 한다 */}
+            <Field label="제목">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))}
+                maxLength={TITLE_MAX}
+                placeholder="이 작품을 뭐라고 부를까요"
+                aria-label="제목"
+                className="w-full rounded-sm border border-line-2 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-mute focus:border-ink-2"
+              />
+              {/* 설명·프롬프트 칸과 같은 자리에 같은 모양으로 센다 */}
+              <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
+                {title.length} / {TITLE_MAX}
+              </p>
+            </Field>
 
             {/* **고르는 자리가 아니다.** 규칙은 물음표 안에 접어 둔다 */}
             <Field
@@ -323,7 +364,7 @@ export default function UploadReviewPage() {
           <div className="space-y-5">
             <Field label="모델" hint={fromStudio ? '선택' : undefined}>
               <input
-                value={model}
+                value={modelValue}
                 onChange={(e) => setModel(e.target.value.slice(0, MODEL_MAX))}
                 placeholder="FLUX.1 dev"
                 aria-label="모델"
@@ -333,7 +374,7 @@ export default function UploadReviewPage() {
 
             <Field label="프롬프트" hint={fromStudio ? '선택' : undefined}>
               <textarea
-                value={prompt}
+                value={promptValue}
                 onChange={(e) => setPrompt(e.target.value.slice(0, PROMPT_MAX))}
                 rows={4}
                 placeholder="이 그림을 만든 프롬프트"
@@ -341,7 +382,7 @@ export default function UploadReviewPage() {
                 className="w-full resize-y rounded-sm border border-line-2 bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:font-sans placeholder:text-sm placeholder:text-mute focus:border-ink-2"
               />
               <p className="mt-1 text-right font-mono text-xs tabular-nums text-mute">
-                {prompt.length} / {PROMPT_MAX}
+                {promptValue.length} / {PROMPT_MAX}
               </p>
 
               {/* 적어 넣은 내용을 누가 보는지 */}

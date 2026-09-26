@@ -36,9 +36,10 @@ public record MyProfileView(
 	/**
 	 * @param mentorings 멘토링 테이블이 없어 <b>0 고정</b>이다. 화면이 칸을 요구하므로 채운다
 	 */
-	public record Activity(long comparedPairs, long works, long mentorings, Instant joinedAt) {
+	public record Activity(long comparedPairs, long works, long mentoringsAsked,
+			long mentoringsAnswered, Instant joinedAt) {
 	}
 
-	public record RecentWork(String workId, String thumbUrl, String styleId) {
+	public record RecentWork(String workId, String title, String thumbUrl, String styleId) {
 	}
 }

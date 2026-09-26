@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * `GET /api/rankings/works`(api.md 3.2). 자격 필터(20회 이상, 공개 상태), 정렬, cursor 페이지,
@@ -110,7 +111,7 @@ class WorkRankingApiTests {
 	@Test
 	void excludesWorksBelowTwentyMatches() throws Exception {
 		long ranked = eligible(1_100_000L, 20, 0);
-		long measuring = artworkWith(1_900_000L, 12, 7);
+		long measuring = artworkWith(1_900_000L, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 
 		mockMvc.perform(get("/api/rankings/works").param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())

@@ -476,16 +476,22 @@ export function workDetail(id: string): WorkDetail | null {
     matchCount: w.matchCount,
     winRate: measuring ? null : 0.4 + ((i * 7) % 40) / 100,
     styleRank: measuring ? null : 1 + (i % 40),
-    prompt:
-      i % 3 === 0
-        ? {
-            visibility: 'public',
-            text: promptTextOf(i, w.styleId, w.tags),
-            model: 'FLUX.1 dev',
-          }
-        : i % 3 === 1
-          ? { visibility: 'for_sale', price: '80' }
-          : { visibility: 'private' },
+    /* **주인은 공개 범위와 무관하게 본문을 받는다.**
+       공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다
+       (`ArtworkCatalogService` 의 `forOwner`). 목이 이걸 안 따르면
+       등록 확인 화면의 모델·프롬프트 미리 채우기를 시험할 수 없다 */
+    prompt: (() => {
+      const mine = `creator${creatorAt(i)}` === MY_HANDLE
+      const text = promptTextOf(i, w.styleId, w.tags)
+      const visibility = i % 3 === 0 ? 'public' : i % 3 === 1 ? 'for_sale' : 'private'
+      if (visibility === 'public') return { visibility, text, model: 'FLUX.1 dev' } as const
+      if (visibility === 'for_sale') {
+        return mine
+          ? ({ visibility, price: '80', text, model: 'FLUX.1 dev' } as const)
+          : ({ visibility, price: '80' } as const)
+      }
+      return mine ? ({ visibility, text, model: 'FLUX.1 dev' } as const) : ({ visibility } as const)
+    })(),
     status: 'approved',
     isHidden: false,
     /* **창작자가 나면 내 작품이다.** 전에는 `i === 2` 한 장만 내 것으로
@@ -1340,14 +1346,20 @@ export function myProfile() {
     activity: {
       comparedPairs: 348,
       works: mine.length,
-      mentorings: 3,
+      mentoringsAsked: 3,
+      mentoringsAnswered: 1,
       joinedAt: new Date(Date.UTC(2026, 6, 12)).toISOString(),
     },
     // 최근 순 — 목에서는 번호가 곧 순서다
     recentWorks: [...mine]
       .reverse()
       .slice(0, 6)
-      .map((w) => ({ workId: w.workId, thumbUrl: w.thumbUrl, styleId: w.styleId })),
+      .map((w) => ({
+        workId: w.workId,
+        title: workDetail(w.workId)!.title,
+        thumbUrl: w.thumbUrl,
+        styleId: w.styleId,
+      })),
   }
 }
 
@@ -1411,6 +1423,7 @@ export function publicProfile(handle: string) {
       .slice(0, 6)
       .map((w) => ({
         workId: w.workId,
+        title: workDetail(w.workId)!.title,
         thumbUrl: w.thumbUrl,
         styleId: w.styleId,
         rating: w.rating,
@@ -1998,6 +2011,7 @@ export function mentorProfile(userId: string) {
       .slice(0, 6)
       .map((w) => ({
         workId: w.workId,
+        title: workDetail(w.workId)!.title,
         thumbUrl: w.thumbUrl,
         styleId: w.styleId,
         rating: w.rating,

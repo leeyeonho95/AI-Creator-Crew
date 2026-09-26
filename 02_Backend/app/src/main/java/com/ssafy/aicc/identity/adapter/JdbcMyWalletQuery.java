@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import com.ssafy.aicc.identity.service.MyWalletQuery;
 
 /**
- * 토큰 내역을 네 출처에서 모은다.
+ * 토큰 내역을 여섯 출처에서 모은다.
  *
  * <p>새 표를 만들지 않는 대신 이미 남아 있는 기록을 합친다. 금액이 전부 상수이거나
  * 컬럼에 있어서 가능하다.
@@ -22,9 +22,41 @@ import com.ssafy.aicc.identity.service.MyWalletQuery;
  *   <li><b>GAME</b> — 안목 게임 보상. 청구가 붙은 판이고 금액은 {@code earned_tokens} 다.
  *       난이도별 2·5·9 T 를 오프체인에서 합산한 값이라 <b>여기서 다시 계산하지 않는다</b>
  *   <li><b>STUDIO_GENERATE</b> — 생성 소비. 성공한 잡의 {@code hold_amount} 다
+ *   <li><b>MENTORING_PAY</b> — 멘토링 예치. 요청자 쪽이고 {@code mentoring_threads.price} 만큼 음수다
+ *   <li><b>MENTORING_EARN</b> — 멘토링 수입. 멘토 쪽이고 답변이 끝난 건만 센다
  * </ul>
  *
- * <p>{@code MENTORING_*}·{@code PROMPT_*} 는 기능 자체가 없어 행이 생기지 않는다.
+ * <p><b>멘토링 두 줄은 나중에 붙였다.</b> 전에는 「기능 자체가 없어 행이 생기지 않는다」고
+ * 적혀 있었는데 멘토링이 구현되면서 틀린 말이 됐다. 30 T 를 실제로 보내고 답변까지 받은
+ * 사람의 내역에 그 줄이 없었다(2026-09-23 피드백) — 잔액은 131 에서 101 로 줄었는데
+ * 목록은 그대로였다. {@code PROMPT_BUY}·{@code PROMPT_SELL} 도 같은 날 붙었다 — 구매가 서버를
+ * 거치지 않아 기록할 표가 없었는데, {@code prompt_unlocks}(V27)와 구매 보고 경로를
+ * 만들면서 생겼다.
+ *
+ * <h2>반환된 예치</h2>
+ *
+ * <p><b>{@code DECLINED}·{@code EXPIRED} 는 아예 안 싣는다.</b> 거절되거나 72시간이 지나면
+ * 토큰이 돌아오므로, 「쓴 것 −30」만 남기면 목록 합계가 잔액과 어긋난다. 반환 줄을 따로
+ * 넣는 방법도 있지만 사유를 하나 더 만들어야 하고 화면 enum 도 같이 늘어난다 —
+ * <b>잔액과 맞는 것이 먼저다.</b> 「예치했다 돌려받은 기록」이 필요해지면 그때 넣는다.
+ *
+ * <h2>거래 해시</h2>
+ *
+ * <p><b>네 출처 모두 해시를 가져온다.</b> 전에는 가입 보상만 조인하고 나머지 셋에는
+ * {@code NULL} 을 박아 두어서, 화면이 <b>지급에 성공한 것까지 전부</b> 「체인 기록 없음」
+ * 으로 그렸다(2026-09-23 피드백). 해시는 진작 있었고 안 가져왔을 뿐이다.
+ *
+ * <ul>
+ *   <li>투표·게임 — {@code blockchain_requests} 를 청구 번호로 찾는다. 보상 요청이
+ *       {@code reference_id} 에 {@code reward_claim_id} 를 문자열로 넣어 둔다
+ *       ({@code SessionRewardPayload}·{@code DefaultGameRewardService})
+ *   <li>생성 — 소각은 사용자가 직접 부르므로 {@code settle_tx_hash} 컬럼에 있다(V21)
+ *   <li>멘토링 — 예치는 {@code escrow_tx_hash}, 지급은 {@code settle_tx_hash} 다(V22).
+ *       둘 다 컬럼에 있어 조인이 필요 없다
+ * </ul>
+ *
+ * <p>아직 안 실렸으면 {@code null} 이고, 그때는 화면이 「체인 기록 없음」이라고
+ * 적는 것이 <b>맞다</b> — 이제 그 말이 사실이다.
  */
 @Component
 class JdbcMyWalletQuery implements MyWalletQuery {
@@ -36,7 +68,7 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 	private static final int PAIR_REWARD = 2;
 
 	/**
-	 * 세 출처를 UNION 으로 한 줄씩 편다.
+	 * 여섯 출처를 UNION 으로 한 줄씩 편다.
 	 *
 	 * <p>{@code id} 는 출처를 접두어로 붙인다. 표가 달라 숫자 id 가 겹치기 때문이다 —
 	 * 화면이 이것을 목록 key 로 쓴다.
@@ -73,7 +105,13 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'VOTE_SESSION',
 			           CAST(session.completed_pairs AS bigint) * :pairReward,
 			           COALESCE(session.finished_at, session.created_at),
-			           NULL
+			           (SELECT attempt.tx_hash
+			              FROM blockchain_requests req
+			              JOIN blockchain_transaction_attempts attempt
+			                ON attempt.id = req.final_attempt_id
+			             WHERE req.request_type = 'SESSION_REWARD'
+			               AND req.reference_type = 'REWARD_CLAIM'
+			               AND req.reference_id = CAST(session.reward_claim_id AS varchar))
 			      FROM play_sessions session
 			     WHERE session.user_id = :userId
 			       AND session.reward_claim_id IS NOT NULL
@@ -88,11 +126,41 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'GAME',
 			           CAST(game.earned_tokens AS bigint),
 			           game.finished_at,
-			           NULL
+			           (SELECT attempt.tx_hash
+			              FROM blockchain_requests req
+			              JOIN blockchain_transaction_attempts attempt
+			                ON attempt.id = req.final_attempt_id
+			             WHERE req.request_type = 'GAME_REWARD'
+			               AND req.reference_type = 'REWARD_CLAIM'
+			               AND req.reference_id = CAST(game.reward_claim_id AS varchar))
 			      FROM game_sessions game
 			     WHERE game.user_id = :userId
 			       AND game.reward_claim_id IS NOT NULL
 			       AND game.earned_tokens > 0
+
+
+			    UNION ALL
+
+			    -- **프롬프트 구매 — 내가 낸 것.** 구매는 체인으로 직행하므로 우리 표에
+			    -- 남은 것이 유일한 기록이다(`prompt_unlocks`, V27)
+			    SELECT 'prompt-buy-' || u.id,
+			           'PROMPT_BUY',
+			           -CAST(u.price AS bigint),
+			           u.created_at,
+			           u.tx_hash
+			      FROM prompt_unlocks u
+			     WHERE u.buyer_id = :userId
+
+			    UNION ALL
+
+			    -- **프롬프트 판매 — 내가 받은 것.** 전액이 창작자에게 바로 간다(수수료 없음)
+			    SELECT 'prompt-sell-' || u.id,
+			           'PROMPT_SELL',
+			           CAST(u.price AS bigint),
+			           u.created_at,
+			           u.tx_hash
+			      FROM prompt_unlocks u
+			     WHERE u.seller_id = :userId
 
 			    UNION ALL
 
@@ -100,10 +168,42 @@ class JdbcMyWalletQuery implements MyWalletQuery {
 			           'STUDIO_GENERATE',
 			           -CAST(job.hold_amount AS bigint),
 			           COALESCE(job.completed_at, job.created_at),
-			           NULL
+			           -- 소각은 사용자가 직접 부르고 해시를 settle 로 보고한다(V21)
+			           job.settle_tx_hash
 			      FROM studio_generate_jobs job
 			     WHERE job.user_id = :userId
 			       AND job.status = 'SUCCEEDED'
+
+			    UNION ALL
+
+			    -- 멘토링 예치(요청자). 돌려받은 건은 빼므로 여기 남은 것은 실제로 나간 돈이다.
+			    -- asked_at 은 NOT NULL 이다(V22).
+			    SELECT 'mentoring-pay-' || thread.id,
+			           'MENTORING_PAY',
+			           -CAST(thread.price AS bigint),
+			           thread.asked_at,
+			           thread.escrow_tx_hash
+			      FROM mentoring_threads thread
+			     WHERE thread.asker_id = :userId
+			       AND thread.status NOT IN ('DECLINED', 'EXPIRED')
+
+			    UNION ALL
+
+			    -- 멘토링 수입(멘토). **답변이 끝난 것만 센다** - 컨트랙트가 release() 로
+			    -- 실제로 넘길 때 확정되기 때문이다. 예치만 걸린 건을 수입으로 적으면
+			    -- 거절·만료됐을 때 받지도 않은 토큰이 내역에 남는다.
+			    --
+			    -- answered_at 에 COALESCE 를 건다. 상태와 시각을 함께 강제하는 제약이 없어서
+			    -- ANSWERED 인데 시각이 비어 있으면 정렬 키가 null 이 되고, 읽는 쪽이
+			    -- toInstant() 에서 터진다.
+			    SELECT 'mentoring-earn-' || thread.id,
+			           'MENTORING_EARN',
+			           CAST(thread.price AS bigint),
+			           COALESCE(thread.answered_at, thread.asked_at),
+			           thread.settle_tx_hash
+			      FROM mentoring_threads thread
+			     WHERE thread.mentor_id = :userId
+			       AND thread.status = 'ANSWERED'
 			)
 			""";
 

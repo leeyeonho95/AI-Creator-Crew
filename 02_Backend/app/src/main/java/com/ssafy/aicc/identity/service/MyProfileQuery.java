@@ -44,14 +44,15 @@ public interface MyProfileQuery {
 	 */
 	long totalMatches(long userId);
 
-	record Activity(long comparedPairs, long works, Instant joinedAt) {
+	record Activity(long comparedPairs, long works, long mentoringsAsked, long mentoringsAnswered,
+			Instant joinedAt) {
 	}
 
-	record RecentWork(long artworkId, String objectKey, String styleId) {
+	record RecentWork(long artworkId, String title, String objectKey, String styleId) {
 	}
 
 	/** @param ratingMilli 1/1000 단위. 화면은 점수 단위로 읽는다 */
-	record BestWork(long artworkId, String objectKey, String styleId, long ratingMilli) {
+	record BestWork(long artworkId, String title, String objectKey, String styleId, long ratingMilli) {
 	}
 
 	/**

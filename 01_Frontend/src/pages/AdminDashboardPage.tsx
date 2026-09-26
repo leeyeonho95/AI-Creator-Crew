@@ -38,7 +38,11 @@ export default function AdminDashboardPage() {
 
   const d = dash.data
   const styleName = (id: string) => styles.data?.find((s) => s.id === id)?.name ?? id
-  const worst = [...d.styles].sort((a, b) => a.accuracy - b.accuracy)[0]
+  /* 분석 결과가 없는 화풍(accuracy === null)은 「가장 나쁜」 후보가 아니다.
+     모르는 것을 0 으로 치면 아직 한 장도 분석 안 한 화풍이 늘 1등으로 올라온다 */
+  const worst = d.styles
+    .filter((s): s is AdminStyleStat & { accuracy: number } => s.accuracy !== null)
+    .sort((a, b) => a.accuracy - b.accuracy)[0]
 
   return (
     <div className="space-y-6">
@@ -139,7 +143,7 @@ function Queue({ label, count, to }: { label: string; count: number; to: string 
 }
 
 function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
-  const low = row.accuracy < ACCURACY_FLOOR
+  const low = row.accuracy !== null && row.accuracy < ACCURACY_FLOOR
 
   return (
     <tr className="border-b border-line-2/60">
@@ -157,7 +161,7 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
       <td
         className={`py-1.5 text-right font-mono tabular-nums ${low ? 'text-accent' : 'text-ink-2'}`}
       >
-        {Math.round(row.accuracy * 100)}%
+        {row.accuracy === null ? '-' : `${Math.round(row.accuracy * 100)}%`}
         {row.appeals > 0 && <span className="ml-2 text-mute">이의 {row.appeals}</span>}
       </td>
     </tr>

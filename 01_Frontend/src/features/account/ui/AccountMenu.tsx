@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
 import { useLogout } from '../api/auth'
 import type { Me } from '@/shared/api/schema'
-import { useTokenBalance } from '@/features/wallet/api/balance'
+import { useMyTokens } from '@/features/wallet/api/balance'
 
 /* 계정 메뉴.
  *
@@ -25,7 +25,7 @@ interface AccountMenuProps {
 export function AccountMenu({ me, pendingRequests = 0 }: AccountMenuProps) {
   const logout = useLogout()
   // 지갑이 없거나 조회가 실패하면 null 이다. 그때는 숫자 자리를 아예 접는다
-  const balance = useTokenBalance().data?.balance ?? null
+  const balance = useMyTokens().balance
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 

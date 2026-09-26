@@ -9,10 +9,11 @@ import { Carousel } from '@/shared/ui/Carousel'
 import { to } from '@/shared/config/routes'
 import { ApiError } from '@/shared/api/client'
 import { contactLabel, findContacts } from '@/shared/lib/contactGuard'
+import { isUserRejectedError } from '@/shared/lib/wallet'
 import { useStyles } from '@/features/gallery/api/queries'
 import { useMyWorks } from '@/features/me/api/queries'
+import { useMyTokens } from '@/features/wallet/api/balance'
 import { useAskMentor } from '@/features/mentor/api/queries'
-import { useSession } from '@/features/account/model/session'
 import type { MentorProfile } from '@/shared/api/schema'
 
 /* 멘토링 요청 폼. SC-20
@@ -52,6 +53,23 @@ import type { MentorProfile } from '@/shared/api/schema'
 
 const MAX = 1000
 
+/** 왜 못 보냈는지.
+ *
+ *  **서버와 체인이 말해준 것을 버리지 않는다.** 전에는 `INSUFFICIENT_TOKEN` 말고
+ *  전부 「보내지 못했습니다. 잠시 후 다시 시도해주세요」로 뭉갰다. 서버는
+ *  「예치가 아직 확인되지 않았습니다」라고, 체인은 「멘토 설정이 없다」고 정확히
+ *  말해줬는데 화면만 아무것도 모르는 척했다 (2026-09-23). */
+function askFailure(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'INSUFFICIENT_TOKEN') return '토큰이 모자랍니다.'
+    // 서버 문구가 사람 말이다. 그대로 쓴다
+    if (error.message) return error.message
+  }
+  if (isUserRejectedError(error)) return '지갑에서 취소했습니다.'
+  if (error instanceof Error && error.message) return error.message
+  return '보내지 못했습니다. 잠시 후 다시 시도해주세요.'
+}
+
 export function AskForm({
   mentor,
   actionSlot,
@@ -62,8 +80,14 @@ export function AskForm({
 }) {
   const navigate = useNavigate()
   const styles = useStyles()
-  const { me } = useSession()
   const ask = useAskMentor()
+  /* **잔액은 전용 경로에서 읽는다.** `me.tokenBalance` 를 읽고 있었는데 서버가
+     `/api/users/me` 에 그 필드를 주지 않는다 — 늘 undefined 라 `?? 0` 이 0 이 되고,
+     잔액이 얼마든 「토큰이 모자랍니다」가 떠서 **멘토링 요청이 통째로 막혀 있었다.**
+     네브바와 계정 메뉴는 진작 이 경로로 옮겼는데 여기만 남아 있었다.
+
+     홀드를 뺀 `available` 을 본다. 생성 중에 잡아 둔 토큰은 쓸 수 없다 */
+  const tokens = useMyTokens()
 
   /* 질문에 붙일 내 작품. **보관함도 같이 올린다.**
    *
@@ -93,7 +117,11 @@ export function AskForm({
   const short = question.trim().length < 10
 
   const blocked = contacts.length > 0 || tooLong || short || askStyle === null
-  const poor = (me?.tokenBalance ?? 0) < mentor.price
+  /* 쓸 수 있는 돈. **모르면(null) 막지 않는다** — 지갑을 안 붙였거나 조회에 실패한
+     것이고, 그때 「부족하다」고 단정하면 멀쩡한 사람이 못 보낸다. 실제로 모자라면
+     서버가 INSUFFICIENT_TOKEN 으로 돌려주고 아래에서 그 말을 그대로 보여준다 */
+  const spendable = tokens.available
+  const poor = spendable !== null && spendable < mentor.price
 
   const openConfirm = () => {
     if (blocked || poor) return
@@ -275,19 +303,17 @@ export function AskForm({
               회색과 강조색이 섞여 있어서, 어떤 줄이 막는 줄이고 어떤 줄이
               그냥 안내인지 구별이 안 됐다 (2026-09-21 피드백) */}
           {poor && (
+            /* **잔액이 있는데 홀드 때문에 막히는 경우를 갈라 말한다.** 네브바에
+               131 T 가 떠 있는데 「30 T 모자랍니다」만 뜨면 화면이 거짓말하는 것으로
+               보인다 — 실제로 그렇게 보였다 (2026-09-23) */
             <p className="text-alert">
-              * 토큰이 {mentor.price - (me?.tokenBalance ?? 0)} T 모자랍니다.
+              {tokens.held > 0
+                ? `* 생성 중 ${tokens.held} T 가 잡혀 있어 ${mentor.price - (spendable ?? 0)} T 모자랍니다.`
+                : `* 토큰이 ${mentor.price - (spendable ?? 0)} T 모자랍니다.`}
             </p>
           )}
           {short && question.length > 0 && <p className="text-alert">* 10자 이상 입력해주세요.</p>}
-          {ask.isError && (
-            <p className="text-alert">
-              *{' '}
-              {ask.error instanceof ApiError && ask.error.code === 'INSUFFICIENT_TOKEN'
-                ? '토큰이 모자랍니다.'
-                : '보내지 못했습니다. 잠시 후 다시 시도해주세요.'}
-            </p>
-          )}
+          {ask.isError && <p className="text-alert">* {askFailure(ask.error)}</p>}
         </div>
       </div>
 

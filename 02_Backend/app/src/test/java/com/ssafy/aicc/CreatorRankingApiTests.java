@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ssafy.aicc.evaluation.rating.RatingDisclosure;
 
 /**
  * `GET /api/rankings/creators`(api.md 3.3). 상위 3작 평균, 3작 미만 제외, 그리고 작품 랭킹과
@@ -117,7 +118,7 @@ class CreatorRankingApiTests {
 		long creator = creator("cr-young");
 		eligible(creator, 1_500_000L);
 		eligible(creator, 1_500_000L);
-		artworkWith(creator, 1_900_000L, "ACTIVE", false, 12, 7);
+		artworkWith(creator, 1_900_000L, "ACTIVE", false, RatingDisclosure.RANK_ELIGIBLE_FROM - 1, 0);
 
 		mockMvc.perform(get("/api/rankings/creators").param("style", String.valueOf(styleTagId)))
 				.andExpect(status().isOk())

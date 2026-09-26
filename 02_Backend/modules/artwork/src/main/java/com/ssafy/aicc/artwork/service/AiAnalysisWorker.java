@@ -56,13 +56,15 @@ public class AiAnalysisWorker {
 			var cached = cache.find(artwork.getImageSha256Hash());
 			if (cached.isPresent()) {
 				log.debug("AI 분석 캐시 적중: jobId={}, artworkId={}", claim.jobId(), claim.artworkId());
-				results.succeed(claim, cached.get(), properties.allowMockResults());
+				results.succeed(claim, cached.get(), properties.allowMockResults(),
+						properties.moderationRequired());
 				return;
 			}
 			URI imageUrl = URI.create(imageUrls.resolve(artwork.getImageObjectKey()));
 			var result = client.analyze(imageUrl, String.valueOf(claim.artworkId()));
 			cache.put(artwork.getImageSha256Hash(), result);
-			results.succeed(claim, result, properties.allowMockResults());
+			results.succeed(claim, result, properties.allowMockResults(),
+						properties.moderationRequired());
 		} catch (AiAnalysisClientException exception) {
 			boolean retry = exception.failure() == AiAnalysisFailure.TIMEOUT
 					|| exception.failure() == AiAnalysisFailure.UNAVAILABLE

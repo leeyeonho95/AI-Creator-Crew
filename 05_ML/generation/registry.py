@@ -83,7 +83,9 @@ MODELS = {
         # 이름이 **화면의 유일한 설명이다.** `<select>` 한 줄뿐이라 괄호에 넣는다.
         # 어디에 강한 모델인지 안 적으면 고르는 사람이 판단할 근거가 없다
         "name": "SDXL 1.0 (그림체 다양)",
-        "price_token": 3,
+        # 2026-09-23: 3 → 30. 토큰이 사라지는 곳이 생성 하나뿐인데 그게 너무 싸서
+        # 경제가 안 돌았다. DB(V26)·BE 시험과 같이 올린다 — 셋이 갈리면 models-diff 가 운다
+        "price_token": 30,
         "sort_order": 20,
         "repo": "stabilityai/stable-diffusion-xl-base-1.0",
         "loader": "plain",
@@ -101,7 +103,7 @@ MODELS = {
     #    sd-server 를 `--variant fp16` 으로 띄워야 로드된다.
     "juggernaut-xl": {
         "name": "Juggernaut XL (사실적 인물)",
-        "price_token": 3,
+        "price_token": 30,          # SDXL 과 같은 등급. 단가 인상(2026-09-23)에 맞춘다
         "sort_order": 15,
         "repo": "RunDiffusion/Juggernaut-XL-v9",
         "loader": "plain",
@@ -128,7 +130,9 @@ MODELS = {
     #    그대로 나온다** — 안쪽에서 최대 2.6% 늘어나지만 눈에 안 띈다.
     "gms-image": {
         "name": "GMS 이미지",
-        "price_token": 3,
+        # 외부 게이트웨이라 실제 비용이 나가지만, 사용자에게는 같은 등급으로 보인다.
+        # 단가 인상(2026-09-23)에 맞춰 30 이다 — 갈라 두면 고를 때 이유를 설명할 수 없다
+        "price_token": 30,
         "sort_order": 25,
         "backend": "gms",
         "repo": "",                       # 가중치를 안 받는다. 함대 표에도 안 올라간다
@@ -140,7 +144,8 @@ MODELS = {
     },
     "sdxl-lightning-4": {
         "name": "빠른 생성 (4스텝)",
-        "price_token": 1,
+        # 2026-09-23: 1 → 10. 위와 같은 이유
+        "price_token": 10,
         "sort_order": 10,
         "repo": "ByteDance/SDXL-Lightning",
         "base": "stabilityai/stable-diffusion-xl-base-1.0",

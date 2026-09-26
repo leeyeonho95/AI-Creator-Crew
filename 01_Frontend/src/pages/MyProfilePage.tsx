@@ -4,6 +4,7 @@ import { Button } from '@/shared/ui/Button'
 import { TierBadge } from '@/shared/ui/TierBadge'
 import { PATH, to } from '@/shared/config/routes'
 import { useStyles } from '@/features/gallery/api/queries'
+import { useMyTokens } from '@/features/wallet/api/balance'
 import { useMyProfile } from '@/features/account/api/queries'
 import { useSession } from '@/features/account/model/session'
 import { Avatar } from '@/features/account/ui/Avatar'
@@ -38,6 +39,10 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 export default function MyProfilePage() {
   const profile = useMyProfile()
+  /* **잔액은 프로필 응답에서 안 읽는다.** `/api/users/me/profile` 도 같은 체인
+     `balanceOf` 를 주지만 캐시가 따로 놀아서, 네브바와 여기가 서로 다른 시점의
+     숫자를 보여줬다. 토큰은 사이트 전체가 이 훅 하나를 본다 */
+  const tokens = useMyTokens()
   const styles = useStyles()
   /* 공개 프로필 주소의 열쇠는 `userId` 다 — 내 프로필 계약에는 그 칸이 없어서
      로그인 정보에서 가져온다. `handle` 로 걸면 랭킹·작품 상세가 거는 주소와
@@ -73,7 +78,7 @@ export default function MyProfilePage() {
 
         <Link to={PATH.ME_WALLET} className="ml-auto shrink-0 text-right">
           <span className="block font-mono text-lg tabular-nums text-ink">
-            {p.tokenBalance === null ? NO_VALUE : p.tokenBalance.toLocaleString()} T
+            {tokens.balance === null ? NO_VALUE : tokens.balance.toLocaleString()} T
           </span>
           <span className="block text-xs text-mute">토큰 내역</span>
         </Link>
@@ -140,7 +145,9 @@ function Activity({ activity }: { activity: MyProfile['activity'] }) {
   const rows = [
     { label: '비교한 쌍', value: `${activity.comparedPairs.toLocaleString()}쌍` },
     { label: '출품한 작품', value: `${activity.works}작` },
-    { label: '멘토링', value: `${activity.mentorings}건` },
+    /* 토큰 내역이 「멘토링 요청 / 멘토링 답변」으로 갈라 적으므로 여기도 같은 말을 쓴다 */
+    { label: '멘토링 요청', value: `${activity.mentoringsAsked}건` },
+    { label: '멘토링 답변', value: `${activity.mentoringsAnswered}건` },
     { label: '함께한 날', value: new Date(activity.joinedAt).toLocaleDateString('ko-KR') },
   ]
 

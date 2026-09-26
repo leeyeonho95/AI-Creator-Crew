@@ -123,11 +123,14 @@ describe('SC-25 공개 프로필', () => {
 describe('SC-26 토큰 내역', () => {
   const open = (route = '/me/wallet') => renderWithProviders(<WalletPage />, { route })
 
-  it('잔액과 받은 것·쓴 것을 같이 보여준다', async () => {
+  /* 2026-09-23. 「받은 것 / 쓴 것」을 뺐다. 잔액(체인 실측)과 **다른 것을 세고
+     있어서** 나란히 놓으면 서로 안 맞았다 — 받은 것은 청구가 발급되기만 하면
+     더해진다(지급 실패해도). 「+170 · −0 인데 잔액 131」이 실제로 있었다 */
+  it('합계는 잔액 하나만 적는다 — 기준이 다른 수를 나란히 놓지 않는다', async () => {
     open()
     await screen.findByText('잔액', {}, { timeout: 4000 })
-    expect(screen.getByText(/받은 것 \+/)).toBeInTheDocument()
-    expect(screen.getByText(/쓴 것 −/)).toBeInTheDocument()
+    expect(screen.queryByText(/받은 것 \+/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/쓴 것 −/)).not.toBeInTheDocument()
   })
 
   it('사유를 코드가 아니라 한 일로 적는다', async () => {

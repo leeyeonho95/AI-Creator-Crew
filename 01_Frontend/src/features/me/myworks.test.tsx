@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { handlers } from '@/mocks/handlers'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import MyWorksPage from '@/pages/MyWorksPage'
+import { myWorks, workDetail } from '@/mocks/fixtures'
 import { MY_WORKS_SIZE } from '@/features/me/api/queries'
 
 /* SC-15 내 작품 — 필터와 쪽 넘기기.
@@ -182,5 +183,30 @@ describe('쪽 넘기기', () => {
     await user.click(screen.getByRole('button', { name: '랭킹 등재' }))
     expect(router.state.location.search).toContain('filter=ranked')
     expect(router.state.location.search).not.toContain('page')
+  })
+
+  /* 2026-09-23 피드백. 화풍만 적혀 있어서 「사실적」이 열 줄 이어졌다 —
+     목록에서 어느 그림인지 알 수가 없었다 */
+  it('화풍만이 아니라 작품 제목을 적는다', async () => {
+    open()
+    await list()
+    const first = myWorks()[0]!
+    const title = workDetail(first.workId)!.title
+    expect(screen.getByText(title)).toBeInTheDocument()
+  })
+
+  /* 사진만 눌렸다. 순위표는 4위 아래 줄이 진작 줄 전체로 열려 있었다 */
+  it('사진이 아니라 칸 아무 데나 눌러도 상세로 간다', async () => {
+    open()
+    await list()
+    const first = myWorks()[0]!
+
+    // 줄 전체를 덮는 링크가 있다. 제목을 눌러도 같은 곳으로 간다
+    const stretched = screen.getAllByRole('link', { name: /자세히 보기$/ })
+    expect(stretched.length).toBeGreaterThan(0)
+    expect(stretched[0]).toHaveAttribute('href', `/works/${first.workId}`)
+
+    // 버튼은 그 링크에 먹히지 않는다
+    expect(screen.getAllByRole('button', { name: '숨기기' }).length).toBeGreaterThan(0)
   })
 })

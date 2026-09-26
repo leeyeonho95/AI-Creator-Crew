@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.util.Base64;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +23,7 @@ import com.ssafy.aicc.artwork.repository.ArtworkDetailRepository;
 import com.ssafy.aicc.artwork.repository.GalleryArtworkRow;
 import com.ssafy.aicc.common.api.CursorPageResponse;
 import com.ssafy.aicc.artwork.web.dto.GalleryWorkResponse;
+import com.ssafy.aicc.artwork.domain.PromptVisibility;
 import com.ssafy.aicc.artwork.web.dto.WorkDetailResponse;
 import com.ssafy.aicc.artwork.web.dto.StyleResponse;
 import com.ssafy.aicc.artwork.web.dto.TagSuggestionResponse;
@@ -31,6 +33,8 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 @Service
 @Transactional(readOnly = true)
 public class ArtworkCatalogService {
+
+
 
 	private static final int MAX_SELECTED_HASHTAGS = 10;
 	private static final int SUGGESTION_LIMIT = 5;
@@ -44,16 +48,43 @@ public class ArtworkCatalogService {
 	private final ArtworkDetailRepository artworkDetailRepository;
 	private final ArtworkImageUrlResolver artworkImageUrlResolver;
 	private final ArtworkRatingLookup artworkRatingLookup;
+	/** 산 사람에게는 본문을 내려준다. 붙어 있지 않으면 아무도 못 산 것으로 본다 */
+	private final ObjectProvider<PromptUnlockLookup> promptUnlockLookupProvider;
 
 	public ArtworkCatalogService(TagRepository tagRepository, ArtworkGalleryRepository artworkGalleryRepository,
 			ArtworkDetailRepository artworkDetailRepository,
 			ArtworkImageUrlResolver artworkImageUrlResolver,
-			ArtworkRatingLookup artworkRatingLookup) {
+			ArtworkRatingLookup artworkRatingLookup,
+			ObjectProvider<PromptUnlockLookup> promptUnlockLookupProvider) {
 		this.tagRepository = tagRepository;
 		this.artworkGalleryRepository = artworkGalleryRepository;
 		this.artworkDetailRepository = artworkDetailRepository;
 		this.artworkImageUrlResolver = artworkImageUrlResolver;
 		this.artworkRatingLookup = artworkRatingLookup;
+		this.promptUnlockLookupProvider = promptUnlockLookupProvider;
+	}
+
+	/** DB 문자열을 enum 으로. 모르는 값은 가장 닫힌 쪽으로 읽는다 — 실수로 새지 않게. */
+	private static PromptVisibility visibilityOf(String raw) {
+		if (raw == null) {
+			return PromptVisibility.PRIVATE;
+		}
+		try {
+			return PromptVisibility.valueOf(raw);
+		} catch (IllegalArgumentException exception) {
+			return PromptVisibility.PRIVATE;
+		}
+	}
+
+	/**
+	 * 창작자 사진의 화면용 주소. 안 올렸으면 null 이고, 그건 정상이다 — 화면이 닉네임
+	 * 첫 글자로 떨어진다.
+	 *
+	 * <p>프로필 사진도 작품과 <b>같은 비공개 버킷</b>이라 같은 해결기로 푼다
+	 * ({@code ProfileImageService} · {@code JdbcArtworkCreatorLookup} 과 같은 판단).
+	 */
+	private String creatorProfileImage(String objectKey) {
+		return objectKey == null || objectKey.isBlank() ? null : artworkImageUrlResolver.resolve(objectKey);
 	}
 
 	public WorkDetailResponse getWork(long artworkId, Long viewerId) {
@@ -61,13 +92,30 @@ public class ArtworkCatalogService {
 		   404 다 — 「숨겨둔 작품이 있다」는 사실 자체를 흘리지 않는다 */
 		var row = artworkDetailRepository.findViewableById(artworkId, viewerId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		/* **사진 칸에 null 을 박아 두고 있었다.** 프로필에서 사진을 바꿔도 작품 상세의
+		   동그라미는 늘 비어 있어서, 사용자에게는 「바꾼 사진이 반영 안 된다」로 보였다.
+		   창작자 랭킹(`JdbcArtworkCreatorLookup`)은 진작 같은 열을 읽고 있다. */
 		var creator = new WorkDetailResponse.CreatorResponse(
-				String.valueOf(row.creatorId()), row.creatorNickname(), null, row.creatorMentor());
-		var prompt = switch (row.promptVisibility() == null ? "PRIVATE" : row.promptVisibility()) {
-			case "PUBLIC" -> WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName());
-			case "FOR_SALE" -> WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
-			default -> WorkDetailResponse.PromptResponse.privatePrompt();
-		};
+				String.valueOf(row.creatorId()), row.creatorNickname(),
+				creatorProfileImage(row.creatorProfileImageKey()), row.creatorMentor());
+		boolean mine = viewerId != null && viewerId.equals(row.creatorId());
+		/* **주인은 공개 범위와 무관하게 자기 프롬프트를 본다.**
+		   공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다. 전에는
+		   생성물이 PRIVATE 로 만들어지는 탓에 자기가 쓴 것을 자기가 못 봤고, 스튜디오에서
+		   만든 그림을 등록하려 하면 확인 화면의 모델·프롬프트 칸이 비어 있었다. */
+		var prompt = mine
+				? WorkDetailResponse.PromptResponse.forOwner(
+						visibilityOf(row.promptVisibility()), row.prompt(), row.modelName(),
+						row.promptPriceRaw())
+				: switch (row.promptVisibility() == null ? "PRIVATE" : row.promptVisibility()) {
+					case "PUBLIC" -> WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName());
+					/* **산 사람에게는 본문을 준다.** 전에는 누구에게나 본문 없이 내려줘서,
+					   결제가 성공해도 돈만 나가고 프롬프트를 못 봤다(2026-09-23) */
+					case "FOR_SALE" -> unlocked(viewerId, row.id())
+							? WorkDetailResponse.PromptResponse.publicPrompt(row.prompt(), row.modelName())
+							: WorkDetailResponse.PromptResponse.forSale(row.promptPriceRaw());
+					default -> WorkDetailResponse.PromptResponse.privatePrompt();
+				};
 		// 경기가 없으면 행이 없다. 그때는 경기 0회이고 점수·승률·순위가 없다.
 		var rating = artworkRatingLookup.findSummary(row.id())
 				.orElseGet(() -> new ArtworkRatingLookup.RatingSummary(null, 0L, null, null));
@@ -95,7 +143,7 @@ public class ArtworkCatalogService {
 				   false 로 두면 「다시 보이기」가 「숨김」으로 나오고 눌러도 같은 상태를
 				   다시 보내서 아무 일이 없다 */
 				row.hidden(),
-				viewerId != null && viewerId.equals(row.creatorId()),
+				mine,
 				row.createdAt()
 		);
 	}
@@ -232,4 +280,13 @@ public class ArtworkCatalogService {
 	}
 
 	private record GalleryCursor(OffsetDateTime createdAt, Long id) { }
+
+	/** 열람권을 샀나. 조회가 붙어 있지 않으면 <b>안 산 것으로 본다</b> */
+	private boolean unlocked(Long viewerId, long artworkId) {
+		if (viewerId == null) {
+			return false;
+		}
+		PromptUnlockLookup lookup = promptUnlockLookupProvider.getIfAvailable();
+		return lookup != null && lookup.unlocked(viewerId, artworkId);
+	}
 }

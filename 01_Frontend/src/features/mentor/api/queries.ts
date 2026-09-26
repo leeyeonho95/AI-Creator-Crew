@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
-import type { Address } from 'viem'
-import { request } from '@/shared/api/client'
+import type { Address, Hex } from 'viem'
+import { ApiError, request } from '@/shared/api/client'
 import { CHAIN_RPC_URL, CREW_TOKEN_ADDRESS, MENTORING_ESCROW_ADDRESS } from '@/shared/config/chain'
 import {
   buildApproveTransaction,
@@ -9,6 +9,8 @@ import {
   buildMentoringRequestTransaction,
   findProvider,
   readAllowance,
+  readMentorConfig,
+  waitForReceipt,
 } from '@/shared/lib/wallet'
 import { useWallet } from '@/features/wallet/model/useWallet'
 import { meQueryKey } from '@/features/account/model/session'
@@ -125,6 +127,24 @@ export function useAskMentor() {
       const provider = findProvider()
       if (!provider) throw new Error('지갑을 찾을 수 없습니다')
 
+      /* **서명을 청하기 전에 멘토 설정을 본다.**
+       *
+       * `configs` 기본값이 `active = false` 라, 멘토가 한 번도 설정을 안 올렸으면
+       * `request` 가 `MentorInactive` 로 되돌린다. 그걸 모르고 승인부터 받으면
+       * 사용자는 팝업을 두 번 넘기고 가스를 태운 끝에 「트랜잭션 실패」만 본다 —
+       * 2026-09-23 에 실제로 그랬고, 화면에는 서버 409 만 떠서 원인도 안 보였다.
+       *
+       * 읽기는 공짜다. RPC 가 대답을 못 하면(null) 막지 않고 그냥 진행한다 */
+      const config = await readMentorConfig(
+        CHAIN_RPC_URL,
+        MENTORING_ESCROW_ADDRESS,
+        input.mentorWalletAddress as Address,
+        Number(input.styleId),
+      )
+      if (config && !config.active) {
+        throw new Error('이 멘토는 아직 이 화풍의 예치 설정을 올리지 않았습니다')
+      }
+
       /* 이미 승인해 둔 금액이 충분하면 1차를 건너뛴다. 1차만 하고 2차에서 거부했다가
          다시 누르는 경우가 실제로 있다 — 그때 또 승인을 요구하면 창이 두 번 뜬다 */
       const allowance = await readAllowance(
@@ -157,18 +177,18 @@ export function useAskMentor() {
             Number(input.styleId),
           ),
         ],
-      })) as string
+      })) as Hex
 
-      return request('/mentorings', MentorAskResultSchema, {
-        method: 'POST',
-        body: {
-          mentorId: input.mentorId,
-          workId: input.workId,
-          question: input.question,
-          styleId: input.styleId,
-          txHash,
-        },
+      /* **블록에 실릴 때까지 기다린다.**
+       *
+       * 서버는 영수증을 못 찾으면 409 로 되돌린다(`MentoringAskService.verifyEscrow`).
+       * 보내자마자 부르면 블록이 10초인 이 체인에서는 그게 거의 항상이라,
+       * 멘토링 요청이 통째로 막혀 있었다. 프롬프트 구매는 진작 이렇게 기다린다 */
+      await waitForReceipt(CHAIN_RPC_URL, txHash, {
+        revertMessage: '예치가 체인에서 거부됐습니다. 멘토 설정이나 잔액을 확인해주세요',
       })
+
+      return postAsk(input, txHash)
     },
     onSuccess: () => {
       // 토큰이 빠져나갔다. 네브바와 내 요청 목록이 같이 바뀐다
@@ -176,6 +196,32 @@ export function useAskMentor() {
       void qc.invalidateQueries({ queryKey: mentorKeys.mine })
     },
   })
+}
+
+/** 예치가 끝났다고 서버에 알린다.
+ *
+ *  **같은 해시로 다시 부른다.** 영수증을 기다려도 서버 쪽 노드가 조금 늦으면
+ *  409 가 난다. 그때 버튼을 다시 누르게 하면 **새 트랜잭션이 나가서 30 T 가 두 번
+ *  예치된다** — 되돌릴 수 없는 돈이다. 서버는 같은 해시를 멱등으로 받게 돼 있으므로
+ *  (`findByEscrowTxHash` 가 있으면 그 스레드를 그대로 돌려준다) 해시를 들고 다시 묻는다. */
+async function postAsk(input: AskMentorInput, txHash: Hex) {
+  const body = {
+    mentorId: input.mentorId,
+    workId: input.workId,
+    question: input.question,
+    styleId: input.styleId,
+    txHash,
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request('/mentorings', MentorAskResultSchema, { method: 'POST', body })
+    } catch (e) {
+      const notYet = e instanceof ApiError && e.status === 409
+      if (!notYet || attempt >= 4) throw e
+      await new Promise((r) => setTimeout(r, 3_000))
+    }
+  }
 }
 
 /** SC-21 받은 요청함 */

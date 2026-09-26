@@ -28,7 +28,12 @@ export const MeSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'DELETED']).optional(),
 
   handle: z.string().optional(),
-  tokenBalance: z.number().optional(),
+  /* **`tokenBalance` 는 여기 없다.** 서버가 안 주고, 줘서도 안 된다 — 모든 화면이
+     세션 판정에 쓰는 경로라 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다.
+     잔액은 `/api/tokens/balance`(`useTokenBalance`) 로 따로 읽는다.
+
+     선언만 optional 로 남겨 뒀더니 세 화면이 이걸 읽었고, 늘 undefined 라
+     `?? 0` 이 0 이 되어 **멘토링 요청이 통째로 막혀 있었다.** 지웠다 */
   profileImage: z.string().nullable().optional(),
   walletAddress: z.string().nullable().optional(),
 })
@@ -82,8 +87,23 @@ export const PromptSchema = z.discriminatedUnion('visibility', [
   z.object({
     visibility: z.literal('for_sale'),
     price: z.union([z.string(), z.number()]).transform(String),
+    /* **주인에게만 온다.** 아래 `private` 과 같은 이유다 */
+    text: z.string().nullish(),
+    model: z.string().nullish(),
   }),
-  z.object({ visibility: z.literal('private') }),
+  /* **`private` 인데 본문이 올 수 있다 — 주인이 볼 때다.**
+     공개 범위는 남에게 감추는 규칙이지 주인에게 감추는 규칙이 아니다.
+     (`ArtworkCatalogService` 의 `forOwner`)
+
+     ⚠ **이 두 줄이 없으면 값이 조용히 사라진다.** zod 의 discriminated union 은
+       스키마에 없는 키를 **버린다** — 던지지 않는다. 그래서 서버가 채워 보내도
+       화면에는 안 온다. 실제로 그래서 스튜디오 등록 화면의 모델·프롬프트 칸이
+       비어 있었다 */
+  z.object({
+    visibility: z.literal('private'),
+    text: z.string().nullish(),
+    model: z.string().nullish(),
+  }),
 ])
 export type Prompt = z.infer<typeof PromptSchema>
 
@@ -713,6 +733,9 @@ export type WorkStatus = z.infer<typeof WorkStatusSchema>
 /** GET /api/me/works?tab=submitted|archive — SC-15 */
 export const MyWorkRowSchema = z.object({
   workId: z.string(),
+  /** 작품 제목. **화풍만 보여주고 있었다** — 「사실적」이 열 줄 이어지면 어느 그림인지
+   *  알 수가 없다 (2026-09-23 피드백). 갤러리·순위표는 진작 제목을 쓰고 있었다 */
+  title: z.string(),
   thumbUrl: z.string(),
   width: z.number(),
   height: z.number(),
@@ -877,11 +900,21 @@ export const MyProfileSchema = z.object({
     /** 내가 비교한 쌍 수 */
     comparedPairs: z.number(),
     works: z.number(),
-    mentorings: z.number(),
+    /** **요청과 답변을 나눈다.** 한 숫자면 「내가 물어본 것」인지 「내가 답해준 것」인지
+     *  알 수가 없다 (2026-09-23 피드백). 전에는 서버가 0 을 박아 보냈다 */
+    mentoringsAsked: z.number(),
+    mentoringsAnswered: z.number(),
     joinedAt: z.string(),
   }),
   /** 최근 올린 작품 */
-  recentWorks: z.array(z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string() })),
+  recentWorks: z.array(
+    z.object({
+      workId: z.string(),
+      title: z.string(),
+      thumbUrl: z.string(),
+      styleId: z.string(),
+    }),
+  ),
 })
 export type MyProfile = z.infer<typeof MyProfileSchema>
 
@@ -903,6 +936,7 @@ export const PublicProfileSchema = z.object({
   bestWorks: z.array(
     z.object({
       workId: z.string(),
+      title: z.string(),
       thumbUrl: z.string(),
       styleId: z.string(),
       rating: z.number(),
@@ -1166,7 +1200,13 @@ export const MentorProfileSchema = z.object({
   /** 그 안에서 필요한 배지 수 */
   badgesRequired: z.number(),
   bestWorks: z.array(
-    z.object({ workId: z.string(), thumbUrl: z.string(), styleId: z.string(), rating: z.number() }),
+    z.object({
+      workId: z.string(),
+      title: z.string(),
+      thumbUrl: z.string(),
+      styleId: z.string(),
+      rating: z.number(),
+    }),
   ),
   answers: z.array(MentorAnswerPreviewSchema),
   /** 오늘 더 받을 수 있는가. 멘토가 정한 하루 한도 */
@@ -1279,8 +1319,11 @@ export const AdminStyleStatSchema = z.object({
   works: z.number(),
   matches: z.number(),
   avgRating: z.number(),
-  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다** */
-  accuracy: z.number(),
+  /** AI 분류 정확도. **이게 나빠지면 레이팅이 엉뚱한 스타일에 쌓인다**
+   *
+   *  **null 은 「분석 결과가 없다」는 뜻이다.** 0 으로 내려받으면 화면이 0.85 미만을
+   *  빨갛게 칠해서, 아직 한 장도 분석하지 않은 화풍이 망가진 것처럼 보인다 */
+  accuracy: z.number().nullable(),
   appeals: z.number(),
   isActive: z.boolean(),
 })

@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { PATH } from '@/shared/config/routes'
-import { useTokenBalance } from '@/features/wallet/api/balance'
+import { useMyTokens } from '@/features/wallet/api/balance'
 import { useStudioModels } from '@/features/studio/api/queries'
 import type { GenerateInput } from '@/features/studio/api/mutations'
 import { useGenerate } from '@/features/studio/model/useGenerate'
@@ -79,7 +79,8 @@ export default function StudioCreatePage() {
   /* 잔액은 세션(`/api/users/me`)이 아니라 `/api/tokens/balance` 에서 온다.
      세션 경로에 체인을 물리면 RPC 가 흔들릴 때 전원이 로그아웃된다 —
      `docs/API_연결_계획.md` §2.3 의 결정이다 */
-  const balanceQuery = useTokenBalance()
+  const tokens = useMyTokens()
+  const balanceQuery = tokens.query
   const gen = useGenerate()
 
   const [prompt, setPrompt] = useState('')
@@ -122,8 +123,12 @@ export default function StudioCreatePage() {
   const [fakeBusy, setFakeBusy] = useState(false)
   const fakeSeq = useRef(0)
 
-  /** 홀드를 뺀 가용 잔액. **`null` 은 「모른다」다** — 0 과 구분해 그린다 */
-  const balance = balanceQuery.data?.available ?? null
+  /** **화면에 적는 잔액은 체인 값이다.** 네브바·내 프로필·토큰 내역과 같은 수여야
+   *  사람이 대조할 수 있다. 전에는 여기만 홀드를 뺀 값을 「잔액」이라 적어서
+   *  네브바와 다른 수가 나왔다. `null` 은 「모른다」다 — 0 과 구분해 그린다 */
+  const balance = tokens.balance
+  /** 지금 실제로 쓸 수 있는 몫. **막을지 말지는 이걸로 정한다** */
+  const spendable = tokens.available
   const list = models.data
 
   /* **고른 값을 effect 로 고치지 않는다.**
@@ -182,8 +187,12 @@ export default function StudioCreatePage() {
      화면에 「토큰 3 개 부족」이 떴다 — 막을 이유가 없는데 막힌 것처럼 보인다 */
   const blocked = !model
     ? '모델을 고르세요'
-    : !REAL_GEN && balance !== null && after !== null && after < 0
-      ? `토큰 ${price - balance} 개 부족`
+    : !REAL_GEN && spendable !== null && spendable < price
+      ? /* **왜 모자란지 나눠 말한다.** 잔액은 충분한데 홀드 때문에 막히는 경우가
+           있는데, 그냥 「부족」이라고만 하면 위에 적힌 잔액과 부딪혀 보인다 */
+        tokens.held > 0
+        ? `생성 중 ${tokens.held} T 가 잡혀 있어 ${price - spendable} T 부족`
+        : `토큰 ${price - spendable} 개 부족`
       : null
 
   /* 막지는 않지만 알려는 준다. 비용 패널에 「—」만 떠 있으면 왜 안 보이는지 모른다 */
@@ -432,6 +441,9 @@ export default function StudioCreatePage() {
                   collected.current = null
                   gen.reset()
                 }}
+                /* 「이 그림으로 할게요」를 누르면 올리는 자리로 데려간다.
+                   대화 화면의 「작품으로 올리기」와 같은 곳이다 */
+                onPublish={(workId) => navigate(`${PATH.UPLOAD_REVIEW}?work=${workId}`)}
               />
             ) : (
               /* **캔버스가 있던 자리다.** 마지막 한 장 대신 대화가 쌓인다 —
@@ -443,13 +455,27 @@ export default function StudioCreatePage() {
                 blockedReason={FAKE_GEN ? null : blocked}
                 onPublish={(workId) => {
                   /* 올리기로 했으면 업로드 탭으로 **그림을 들려 보낸다.**
-                     거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품 */
-                  navigate(`${PATH.UPLOAD}?work=${workId}`)
+                     거기서 파일로 올린 것과 같은 길을 탄다 — 분류 확인, 출품.
+
+                     **2단계로 바로 보낸다** (2026-09-23 피드백). 1단계는 「이 그림을
+                     올릴 건가요」를 한 번 더 묻는 확인 화면인데, 스튜디오에서 올리기를
+                     누른 사람에게는 이미 답한 질문이다. 제목·설명·프롬프트를 적는
+                     칸이 2단계에 있으므로 거기가 실제로 할 일이 있는 자리다 */
+                  navigate(`${PATH.UPLOAD_REVIEW}?work=${workId}`)
                 }}
               />
             )}
 
             <CoachToggle on={coachOn} onChange={setCoachOn} />
+
+            {/* **그림은 받았는데 장부가 안 맞는 경우.** 소각은 체인에 나갔는데 서버가
+                확정을 못 붙였다. 예전에는 이걸 조용히 삼켜서, 「토큰이 안 빠져나갔다」를
+                사용자가 한참 뒤에야 알았다 (2026-09-23). 결과는 그대로 두고 한 줄만 붙인다 */}
+            {gen.settleWarning && (
+              <p role="status" className="text-center text-sm text-alert">
+                {gen.settleWarning}
+              </p>
+            )}
 
             {/* 지갑은 여기서 처음 필요해진다. 가입 때가 아니다 */}
             <WalletNotice wallet={gen.wallet} />

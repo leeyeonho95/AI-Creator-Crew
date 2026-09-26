@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { request } from '@/shared/api/client'
 import type { Address, Hex } from 'viem'
 import { CHAIN_RPC_URL, CREW_TOKEN_ADDRESS, PAID_UNLOCK_ADDRESS } from '@/shared/config/chain'
 import {
@@ -8,6 +10,8 @@ import {
   findProvider,
   isUserRejectedError,
   readAllowance,
+  readPromptListing,
+  waitForReceipt,
 } from '@/shared/lib/wallet'
 import { useWallet } from '@/features/wallet/model/useWallet'
 
@@ -30,6 +34,9 @@ export type PurchasePhase =
   | 'confirming' // 블록에 실릴 때까지 기다림
   | 'done'
   | 'failed'
+
+/** 등록 안 된 프롬프트. `prompts[workId].creator` 가 이 값이면 `purchase` 가 되돌려진다 */
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
 /** 영수증을 기다리는 최대 시간. 블록이 10초라 넉넉히 둔다 */
 const CONFIRM_TIMEOUT_MS = 60_000
@@ -78,6 +85,19 @@ export function usePurchasePrompt(): PurchasePromptResult {
         const provider = findProvider()
         if (!provider) throw new Error('지갑을 찾을 수 없습니다')
 
+        /* **서명을 청하기 전에 체인 등록을 본다.**
+         *
+         * 우리 DB 의 「판매 중」과 체인은 별개다. 창작자가 `listPrompt` 를 올리지
+         * 않았으면 `purchase` 가 `NotListed` 로 되돌린다. 그걸 모르고 승인부터
+         * 받으면 사용자는 팝업을 넘기고 가스를 태운 끝에 「트랜잭션 실패」만 본다 —
+         * 2026-09-23 에 실제로 그랬다. 읽기는 공짜이므로 먼저 확인한다.
+         *
+         * RPC 가 대답을 못 하면(null) 막지 않고 그냥 진행한다 */
+        const listing = await readPromptListing(CHAIN_RPC_URL, PAID_UNLOCK_ADDRESS, workId)
+        if (listing && listing.creator === ZERO_ADDRESS) {
+          throw new Error('창작자가 아직 프롬프트를 판매 등록하지 않았습니다')
+        }
+
         /* 이미 승인해 둔 금액이 충분하면 1차 서명을 건너뛴다.
            1차만 하고 2차에서 거부했다가 다시 누르는 경우가 실제로 있다 */
         const allowance = await readAllowance(
@@ -109,9 +129,21 @@ export function usePurchasePrompt(): PurchasePromptResult {
         /* **확정을 기다린다.** 블록이 10초라 바로 재조회하면 서버가 아직
            hasAccess=false 를 본다 — "돈은 나갔는데 프롬프트가 안 보인다" 가 된다 */
         setPhase('confirming')
-        await waitForReceipt(hash)
+        await waitForReceipt(CHAIN_RPC_URL, hash, {
+          timeoutMs: CONFIRM_TIMEOUT_MS,
+          intervalMs: POLL_INTERVAL_MS,
+          revertMessage: '구매가 체인에서 거부됐습니다',
+        })
 
-        // 서버가 체인을 다시 보게 한다. 이제 본문이 딸려온다
+        /* **샀다고 서버에 알린다.** 구매는 체인으로 직행하므로 서버에는 흔적이 없다.
+           이걸 안 부르면 (1) 본문을 안 내려주고 (2) 토큰 내역에도 안 뜬다 —
+           2026-09-23 에 둘 다 그랬다. 서버가 체인의 `hasAccess` 로 확인하고 적는다 */
+        await request(`/works/${workId}/prompt-unlock`, z.unknown(), {
+          method: 'POST',
+          body: { txHash: hash },
+        })
+
+        // 이제 본문이 딸려온다
         await qc.invalidateQueries({ queryKey: ['work', workId] })
         setPhase('done')
       } catch (e) {
@@ -123,40 +155,6 @@ export function usePurchasePrompt(): PurchasePromptResult {
   )
 
   return { phase, error, txHash, purchase, reset }
-}
-
-/** 영수증이 나올 때까지 폴링한다.
- *
- *  이 체인에는 블록 탐색기가 없어서 사용자가 스스로 확인할 방법이 없다.
- *  화면이 대신 기다려줘야 한다. */
-async function waitForReceipt(hash: Hex): Promise<void> {
-  const deadline = Date.now() + CONFIRM_TIMEOUT_MS
-
-  while (Date.now() < deadline) {
-    const res = await fetch(CHAIN_RPC_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'eth_getTransactionReceipt',
-        params: [hash],
-      }),
-    })
-    const json = (await res.json()) as { result?: { status?: Hex } | null }
-
-    if (json.result) {
-      // status 0x0 은 revert 다. 토큰은 안 나갔지만 구매도 안 됐다
-      if (json.result.status === '0x0') throw new Error('구매가 체인에서 거부됐습니다')
-      return
-    }
-
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS))
-  }
-
-  /* 시간이 지나도 영수증이 없으면 **실패로 단정하지 않는다.** 늦게 실릴 수도
-     있어서, 다시 사라고 하면 이중 결제가 된다. 새로고침을 안내한다 */
-  throw new Error('처리가 길어지고 있습니다. 잠시 후 새로고침해 확인해주세요')
 }
 
 function messageOf(e: unknown): string {

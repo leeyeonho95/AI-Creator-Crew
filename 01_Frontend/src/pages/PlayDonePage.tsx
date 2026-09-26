@@ -7,6 +7,7 @@ import { PATH, to } from '@/shared/config/routes'
 import { usePlayStore } from '@/features/vote/model/playStore'
 import { finishPlay, settlePicks, useStartPlay } from '@/features/vote/api/queries'
 import { useStyles } from '@/features/gallery/api/queries'
+import { useMyTokens } from '@/features/wallet/api/balance'
 import type { PlayResult } from '@/shared/api/schema'
 
 /* SC-08 투표 결과.
@@ -43,8 +44,9 @@ function withheldText(reason: string): string {
 
 export default function PlayDonePage() {
   const navigate = useNavigate()
-  const { session, result, lastSession, finish, start } = usePlayStore()
+  const { session, result, lastSession, exhausted, finish, start } = usePlayStore()
   const styles = useStyles()
+  const tokens = useMyTokens()
   const startPlay = useStartPlay()
 
   const [error, setError] = useState(false)
@@ -129,7 +131,25 @@ export default function PlayDonePage() {
         ) : (
           <p className="mt-3 text-sm text-ink-2">
             <b className="font-mono text-ink">+{result.tokensEarned} T</b>
-            <span className="text-mute"> · 잔액 {result.tokenBalance.toLocaleString()} T</span>
+            {/* **잔액은 서버가 준 스냅숏을 쓰지 않는다.** `result.tokenBalance` 는
+                정산 시점의 값인데, 투표 보상은 청구만 나고 체인에는 나중에 실린다.
+                그래서 그 수는 네브바와 자주 어긋났다 — 같은 화면 안에서 두 숫자가
+                다르면 어느 쪽도 못 믿는다. 사이트 전체가 보는 값 하나만 적는다 */}
+            {tokens.balance !== null && (
+              <span className="text-mute"> · 잔액 {tokens.balance.toLocaleString()} T</span>
+            )}
+          </p>
+        )}
+
+        {/* **왜 일찍 끝났는지 말한다.** 한 판에서는 같은 작품을 두 번 안 보여주므로
+            후보를 다 보면 목표를 못 채운 채 끝난다. 그걸 안 적으면 화면이 그냥
+            넘어가서 「갑자기 꺼졌다」로 읽힌다 — 실제로 그렇게 보였다.
+
+            「상위」는 상위 30%만 겨루게 해서 후보가 3분의 1이라 더 빨리 닿는다 */}
+        {exhausted && (
+          <p className="mt-2 text-sm text-mute">
+            {styleName ? `${styleName}에서 ` : ''}겨룰 수 있는 작품을 다 봤습니다. 한 판에서는 같은
+            작품이 두 번 나오지 않습니다. 새로 시작하면 다시 볼 수 있습니다
           </p>
         )}
       </header>

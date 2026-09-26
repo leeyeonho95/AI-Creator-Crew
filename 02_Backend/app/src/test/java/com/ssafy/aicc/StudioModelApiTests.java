@@ -109,11 +109,11 @@ class StudioModelApiTests {
 				// sortOrder 오름차순이라 빠른 생성(10)이 먼저다.
 				.andExpect(jsonPath("$.data[0].id").value(FAST))
 				.andExpect(jsonPath("$.data[0].name").value("빠른 생성 (4스텝)"))
-				.andExpect(jsonPath("$.data[0].priceToken").value(1))
+				.andExpect(jsonPath("$.data[0].priceToken").value(10))
 				.andExpect(jsonPath("$.data[0].sortOrder").value(10))
 				.andExpect(jsonPath("$.data[1].id").value(BASE))
 				.andExpect(jsonPath("$.data[1].name").value("SDXL 1.0"))
-				.andExpect(jsonPath("$.data[1].priceToken").value(3))
+				.andExpect(jsonPath("$.data[1].priceToken").value(30))
 				.andExpect(jsonPath("$.data[1].sortOrder").value(20))
 				// 배열도 두 모델 모두 본다. 한쪽만 보면 나머지 모델의 규격이 조용히 바뀐다.
 				.andExpect(jsonPath("$.data[0].resolutions", contains(1024, 1536)))

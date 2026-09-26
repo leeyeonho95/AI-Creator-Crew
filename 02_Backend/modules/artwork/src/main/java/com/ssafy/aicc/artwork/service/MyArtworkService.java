@@ -121,6 +121,7 @@ public class MyArtworkService {
 		List<MyArtworkResponse> items = result.rows().stream()
 				.map(row -> new MyArtworkResponse(
 						String.valueOf(row.artworkId()),
+						row.title(),
 						imageUrlResolver.resolve(row.imageObjectKey()),
 						row.width(),
 						row.height(),
