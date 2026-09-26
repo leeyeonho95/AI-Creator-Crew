@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -66,12 +67,19 @@ class StudioModelApiTests {
 		}
 	}
 
-	/** 프론트 계약의 일곱 필드가 이름·타입 그대로 나온다. */
+	/**
+	 * 프론트 계약의 여덟 필드가 이름·타입 그대로 나온다.
+	 *
+	 * <p><b>개수는 세지 않는다.</b> 전에는 {@code hasSize(2)} 로 시드 개수를 박아 두어,
+	 * 모델을 하나 더하는 것만으로 이 시험이 깨졌다(V28 의 {@code gms-image}).
+	 * 여기서 보는 것은 <b>한 줄의 모양</b>이지 목록의 길이가 아니다.
+	 */
 	@Test
-	void servesTheSevenFieldsTheFrontendContractExpects() throws Exception {
+	void servesTheFieldsTheFrontendContractExpects() throws Exception {
 		mockMvc.perform(get("/api/studio/models").with(authentication(actor())))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data", hasSize(2)))
+				.andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(2))))
+				.andExpect(jsonPath("$.data[0].canEdit").isBoolean())
 				.andExpect(jsonPath("$.data[0].id").isString())
 				.andExpect(jsonPath("$.data[0].name").isString())
 				.andExpect(jsonPath("$.data[0].priceToken").isNumber())
@@ -98,7 +106,9 @@ class StudioModelApiTests {
 				JsonPath.read(result.getResponse().getContentAsString(), "$.data[0].keys()");
 
 		assertThat(keys).containsExactlyInAnyOrder(
-				"id", "name", "priceToken", "sortOrder", "isActive", "aspects", "resolutions");
+				"id", "name", "priceToken", "sortOrder", "isActive", "aspects", "resolutions",
+				// V28. 없으면 화면이 모든 모델을 「못 고친다」로 읽어 AI 가이드가 모델을 못 바꾼다
+				"canEdit");
 	}
 
 	/** 시드 값이 AI 레지스트리와 같다. 한쪽만 고치면 화면 단가와 실제 과금이 어긋난다. */
@@ -153,10 +163,12 @@ class StudioModelApiTests {
 	void hidesModelsTurnedOff() throws Exception {
 		jdbc.sql("UPDATE studio_models SET is_active = false WHERE id = :id").param("id", BASE).update();
 
+		/* **사라졌는지를 본다.** 개수로 재면 모델을 더할 때마다 깨진다 —
+		   이 시험의 주장은 「끈 모델이 목록에 없다」이지 「목록이 한 줄이다」가 아니다 */
 		mockMvc.perform(get("/api/studio/models").with(authentication(actor())))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data", hasSize(1)))
-				.andExpect(jsonPath("$.data[0].id").value(FAST));
+				.andExpect(jsonPath("$.data[*].id", hasItem(FAST)))
+				.andExpect(jsonPath("$.data[*].id", not(hasItem(BASE))));
 	}
 
 	/** 정렬은 `sortOrder` → `id` 다. 같은 순서값이면 순서가 흔들리지 않게 id 가 가른다. */
@@ -173,7 +185,8 @@ class StudioModelApiTests {
 		// sortOrder 10 묶음 안에서 id 오름차순이고, sortOrder 20 인 SDXL 1.0 이 마지막이다.
 		// 상대 순서만 비교하면 ORDER BY 에서 id 를 떼도 통과할 수 있다 — 동순위 네 행을
 		// 플래너가 (is_active, sort_order, id) 인덱스로 훑으면 id 순으로 나오기 때문이다.
-		assertThat(ids).containsExactly(FAST, "test-a", "test-b", BASE);
+		/* sortOrder 25 인 gms-image 가 뒤에 붙는다(V28). 앞쪽 상대 순서가 이 시험의 주장이다 */
+		assertThat(ids).startsWith(FAST, "test-a", "test-b", BASE);
 	}
 
 	@Test

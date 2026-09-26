@@ -134,7 +134,8 @@ public class StudioController {
 				request.negativeOrEmpty(),
 				request.aspect(),
 				request.resolution(),
-				request.seed()))));
+				request.seed(),
+				request.baseWorkId()))));
 	}
 
 	/** 2초 간격 폴링. 남의 잡은 404다 — 403이면 그 jobId가 존재한다는 사실이 새어 나간다. */

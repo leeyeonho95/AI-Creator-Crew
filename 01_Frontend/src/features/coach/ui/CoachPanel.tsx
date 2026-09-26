@@ -10,7 +10,6 @@ import { TurnCard } from './TurnCard'
 import { ReviseCard } from './ReviseCard'
 import { CopyPrompt } from './CopyPrompt'
 import { ShotStrip } from './ShotImage'
-import { toBase64 } from '../lib/toBase64'
 
 /* 코칭이 켜졌을 때 캔버스 자리에 들어가는 대화.
  *
@@ -33,7 +32,8 @@ interface CoachPanelProps {
   /** 이 문장으로 `count` 장을 **한 장씩** 만들어 달라고 페이지에 부탁한다.
    *
    *  `seed` 를 주면 그 시드로 고정한다 — 지정해서 바꿀 때만 준다 */
-  onGenerate?: (prompt: string, count: number, seed?: number, initB64?: string) => void
+  /** @param base 기준 그림. 있으면 새로 그리지 않고 **이 그림을 고친다** */
+  onGenerate?: (prompt: string, count: number, seed?: number, base?: Shot) => void
   /** 고른 모델이 **기준 그림에서 고칠 수 있나.**
    *
    *  켜져 있으면 「이걸로 바꿔서 만들기」가 그림을 같이 보내고 **그 그림을 고친다** —
@@ -134,7 +134,7 @@ export function CoachPanel({
     count: number,
     m: 'first' | 'more' | 'apply',
     seed?: number,
-    initB64?: string,
+    base?: Shot,
   ) {
     /* ⚠️ **빈 문장은 내보내지 않는다.** 서버가 422 로 되돌려 보내는데 화면에는
        「만들지 못했습니다」만 떠서, 왜 못 만들었는지 알 길이 없다.
@@ -150,7 +150,7 @@ export function CoachPanel({
     archive(m === 'apply' ? '바꾸기 전 그림이에요' : '이때 만든 그림이에요', c.chosen)
     mode.current = m
     handled.current = null
-    onGenerate?.(prompt, count, seed, initB64)
+    onGenerate?.(prompt, count, seed, base)
   }
 
   /* 배치가 끝나면 고쳐가기로 넘긴다. **끝나기 전에 넘기면** 한 장만 받고
@@ -410,10 +410,12 @@ export function CoachPanel({
                  못 고치는 모델이면 예전처럼 시드만 물려준다 */
               void rev.build().then((built) => {
                 if (!built) return
-                if (canEdit && base?.url) {
-                  void toBase64(base.url).then((b64) =>
-                    ask(built.prompt, built.shots, 'apply', undefined, b64 || undefined),
-                  )
+                /* **그림을 여기서 읽지 않는다.** 전에는 `toBase64` 로 바이트를 떠서
+                   넘겼는데, 그러면 수 MB 가 Spring 과 RabbitMQ 를 지나간다.
+                   id 만 넘기면 서버가 저장 키로 바꿔 05_ML 이 직접 꺼낸다.
+                   로컬 직통 경로에서 필요한 b64 변환은 `StudioCreatePage` 가 맡는다 */
+                if (canEdit && base) {
+                  ask(built.prompt, built.shots, 'apply', undefined, base)
                   return
                 }
                 ask(built.prompt, built.shots, 'apply', base?.seed)

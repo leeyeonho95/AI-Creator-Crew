@@ -39,7 +39,28 @@ public record StudioGenerateRequest(
 		 * 재현하려면 나머지도 그대로 보내야 한다.
 		 */
 		@Schema(description = "재현용 시드. 비우면 서버가 정한다", example = "42")
-		@PositiveOrZero Long seed
+		@PositiveOrZero Long seed,
+
+		/**
+		 * 「기준 그림에서 고치기」의 바탕이 될 <b>내 작품 id</b>.
+		 *
+		 * <p>시드를 고정해도 구도가 안 남던 문제 때문에 생겼다. 고쳐가기는 새로 그리는 것이
+		 * 아니라 <b>그 그림을 고치는</b> 것이라, 바탕이 무엇인지 알려줘야 한다.
+		 *
+		 * <p><b>그림 자체(base64)를 받지 않는다.</b> 1024급 PNG 는 base64 로 수 MB 라
+		 * Spring 과 RabbitMQ 가 그 크기를 그대로 나른다. id 만 받아 서버가 저장 키로 바꿔
+		 * 큐에 {@code init_key} 로 넣고, 05_ML 이 MinIO 에서 직접 꺼낸다.
+		 *
+		 * <p>남의 작품 id 를 넣으면 <b>조용히 무시한다</b>({@code JdbcBaseImageKeyAdapter}).
+		 * 거절하지 않는 이유는 기준 그림이 부속이기 때문이다 — 이것 때문에 생성을 막으면
+		 * 사용자가 이유를 모른 채 튕긴다.
+		 *
+		 * <p>⚠️ 못 고치는 모델에 이 값이 오면 <b>05_ML 이 거절한다.</b> 판단을 두 곳에
+		 * 두지 않는다 — 모델의 능력은 레지스트리가 정본이다.
+		 */
+		@Schema(description = "기준 그림으로 쓸 내 작품 id. 고쳐가기에서만 보낸다",
+				example = "615", nullable = true)
+		@Size(max = 40) String baseWorkId
 ) {
 
 	public String negativeOrEmpty() {

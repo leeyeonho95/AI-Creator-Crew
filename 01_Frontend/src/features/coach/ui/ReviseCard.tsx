@@ -5,7 +5,6 @@ import { MAX_PICK, type Shot, type useRevise } from '../model/useRevise'
 import { hasSample } from '../lib/optionSample'
 import { labelOf } from '../lib/optionLabel'
 import { OptionSample } from './OptionSample'
-import { CopyPrompt } from './CopyPrompt'
 import { ShotImage } from './ShotImage'
 
 /** 화풍 기준의 이름. **다른 기준과 다르게 말해야 해서** 여기서만 이름으로 가른다 —

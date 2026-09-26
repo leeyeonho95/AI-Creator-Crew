@@ -14,6 +14,7 @@ import { useImageChat } from '@/features/imagechat/model/useImageChat'
 import { CoachToggle } from '@/features/coach/ui/CoachToggle'
 import { CoachPanel } from '@/features/coach/ui/CoachPanel'
 import type { Shot } from '@/features/coach/model/useRevise'
+import { toBase64 } from '@/features/coach/lib/toBase64'
 import { WalletNotice } from '@/features/wallet/ui/WalletNotice'
 import type { Aspect, Resolution } from '@/shared/api/schema'
 import { NO_VALUE } from '@/shared/lib/glyph'
@@ -254,7 +255,7 @@ export default function StudioCreatePage() {
      *  나머지는 그대로여야 「고친 곳만 달라졌다」를 눈으로 확인할 수 있다.
      *  반대로 「같은 문장으로 2장 더」는 **일부러 안 준다.** 시드를 흔드는 게
      *  그 기능의 목적이다 */
-    (text: string, n: number, seed?: number, initB64?: string) => {
+    (text: string, n: number, seed?: number, base?: Shot) => {
       if (FAKE_GEN) {
         /* **한 번에 n 장을 같이 준다.** 한 장씩 흘려보내면 가이드가 배치가 끝난
            줄 알고 다음 단계로 먼저 넘어간다 */
@@ -275,17 +276,32 @@ export default function StudioCreatePage() {
          1 로 굳은 채 「그리는 중」에서 영영 멈춘다.** 실제로 그렇게 걸렸다 */
       gen.reset()
       setShots([])
-      setLastInput({
+      const input: GenerateInput = {
         modelId: model.id,
         prompt: text,
         negative,
         aspect,
         resolution,
         ...(seed === undefined ? {} : { seed }),
-        /* **기준 그림.** 있으면 서버가 새로 안 그리고 이 그림을 고친다.
+        /* **기준 그림은 id 로 보낸다.** 서버가 저장 키로 바꿔 05_ML 이 MinIO 에서
+           직접 꺼낸다. 그림 자체를 실으면 수 MB 가 Spring 과 큐를 지나간다.
            `canEdit` 인 모델에서만 온다 (`CoachPanel` 의 `onApply`) */
-        ...(initB64 ? { initB64 } : {}),
-      })
+        ...(base ? { baseWorkId: base.workId } : {}),
+      }
+
+      /* **로컬 직통 경로만 그림을 실어 보낸다.**
+         그 경로는 MSW 가 가로채 05_ML 로 바로 보내는데, 로컬에는 MinIO 가 없어
+         `init_key` 로 꺼낼 데가 없다. 실서버로는 나가지 않는다 — MSW 가 먼저 잡는다.
+         변환이 실패해도(빈 문자열) 그냥 새로 그린다. 여기서 막을 일이 아니다 */
+      if (REAL_GEN && base?.url) {
+        void toBase64(base.url).then((b64) => {
+          setLastInput(b64 ? { ...input, initB64: b64 } : input)
+          setRemaining(n)
+        })
+        return
+      }
+
+      setLastInput(input)
       setRemaining(n)
     },
     [model, negative, aspect, resolution, gen],

@@ -53,6 +53,12 @@ class AmqpGpuJobPublisher implements GpuJobPublisher {
 		payload.put("aspect", message.aspect());
 		payload.put("resolution", message.resolution());
 		payload.put("seed", message.seed());
+		/* **있을 때만 넣는다.** 05_ML 은 빈 문자열을 「없음」으로 읽지만(`init_key: str = ""`),
+		   워커가 버전이 갈릴 수 있어 모르는 키를 늘 보내지 않는 쪽이 안전하다.
+		   b64 는 절대 여기로 안 온다 — 큐가 수 MB 를 들고 있게 된다 */
+		if (message.initKey() != null && !message.initKey().isBlank()) {
+			payload.put("init_key", message.initKey());
+		}
 
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("job_id", message.jobId());

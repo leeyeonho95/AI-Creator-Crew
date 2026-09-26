@@ -409,6 +409,17 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_USER: ${MINIO_USER}
       MINIO_PASSWORD: ${MINIO_PASSWORD}
+      # GMS 이미지 게이트웨이.
+      #
+      # 긴 문장에서 화풍·동작이 밀리는 것은 SDXL 의 CLIP 인코더 한계라, LLM 인코더를 쓰는
+      # 모델을 나란히 올렸다. **새 포트도 볼륨도 없다** — 아웃바운드로 gms.ssafy.io 만 나간다.
+      #
+      # ⚠️ **비어 있으면 05_ML 이 그 모델을 비활성으로 본다.** 그런데 화면이 보는 목록은
+      #    05_ML 이 아니라 `studio_models` 표다(V28 이 행을 넣는다). 키 없이 켜 두면
+      #    고를 수는 있는데 생성이 실패한다 — 키를 넣기 전까지는 표에서 꺼 둘 것:
+      #      UPDATE studio_models SET is_active = false WHERE id = 'gms-image';
+      GMS_BASE: ${GMS_BASE:-}
+      GMS_KEY: ${GMS_KEY:-}
       TZ: Asia/Seoul
     # 모델 가중치 1.6GB. **볼륨이 없으면 재시작마다 다시 받는다.**
     # Dockerfile 이 HF_HOME=/models 를 두고 「볼륨에 캐시한다」고 적었는데 그 볼륨이 없었다.

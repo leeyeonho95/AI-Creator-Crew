@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -89,11 +90,25 @@ class StudioGenerateApiTests {
 		when(tokenBalancePort.balanceOf(userId)).thenReturn(OptionalLong.empty());
 	}
 
+	/**
+	 * 기준 그림 시험이 만든 <b>남의 계정</b>. 여기 담아 두고 같이 지운다.
+	 *
+	 * <p>안 지우면 그 작품이 {@code fk_artworks_creator} 로 사용자를 잡고 있어,
+	 * 사용자를 지우는 <b>다른 시험</b>이 통째로 깨진다 — 실제로 identity 쪽 여섯 클래스가
+	 * 그렇게 무너졌다. 이 시험은 {@code @Transactional} 이 아니라 스스로 치워야 한다.
+	 */
+	private final List<Long> extraUsers = new ArrayList<>();
+
 	@AfterEach
 	void cleanUp() {
 		jdbc.sql("DELETE FROM studio_generate_jobs WHERE user_id = :id").param("id", userId).update();
 		jdbc.sql("DELETE FROM artworks WHERE creator_id = :id").param("id", userId).update();
 		jdbc.sql("DELETE FROM users WHERE id = :id").param("id", userId).update();
+		for (Long extra : extraUsers) {
+			jdbc.sql("DELETE FROM artworks WHERE creator_id = :id").param("id", extra).update();
+			jdbc.sql("DELETE FROM users WHERE id = :id").param("id", extra).update();
+		}
+		extraUsers.clear();
 	}
 
 	@Test
@@ -139,6 +154,62 @@ class StudioGenerateApiTests {
 		// seed -1은 "무작위로 고르고 실제로 쓴 값을 알려 달라"는 뜻이다.
 		assertThat(message.seed()).isEqualTo(-1L);
 		assertThat(message.outputKey()).startsWith("works/" + userId + "/");
+	}
+
+	/*
+	 * ── 기준 그림에서 고치기 ──────────────────────────────────
+	 *
+	 * 시드를 고정해도 구도가 안 남던 문제 때문에 생겼다. 고쳐가기는 새로 그리는 것이
+	 * 아니라 **그 그림을 고치는** 것이라, 바탕이 무엇인지 알려줘야 한다.
+	 *
+	 * ⚠️ 그림 자체(base64)는 받지 않는다. 1024급 PNG 는 base64 로 수 MB 라 Spring 과
+	 *    RabbitMQ 가 그 크기를 그대로 나른다. **큐에는 키만 오간다.**
+	 */
+
+	/** 내 작품을 기준으로 주면 <b>저장 키</b>가 큐로 간다. 이 시험이 이 변경의 핵심이다. */
+	@Test
+	void sendsTheBaseImageKeyToTheWorker() throws Exception {
+		long baseId = myArtwork();
+
+		mockMvc.perform(generateWithBase(BASE, String.valueOf(baseId)))
+				.andExpect(status().isAccepted());
+
+		assertThat(published().initKey()).isEqualTo("works/" + userId + "/base.png");
+	}
+
+	/** 안 보내면 빈 문자열이다. 새로 그리는 평소 경로가 그대로여야 한다. */
+	@Test
+	void sendsAnEmptyKeyWhenThereIsNoBase() throws Exception {
+		mockMvc.perform(generate(BASE, "1:1", 1024)).andExpect(status().isAccepted());
+
+		assertThat(published().initKey()).isEmpty();
+	}
+
+	/**
+	 * <b>남의 작품은 기준으로 못 쓴다.</b>
+	 *
+	 * <p>id 만으로 꺼내면 순차 id 를 찍어 남의 비공개 작품을 바탕으로 삼을 수 있고,
+	 * 그러면 그 구도가 새 그림에 그대로 남는다.
+	 *
+	 * <p>거절이 아니라 <b>무시</b>다 — 기준 그림은 부속이라 이것 때문에 생성을 막으면
+	 * 사용자가 이유를 모른 채 튕긴다. 그냥 새로 그린다.
+	 */
+	@Test
+	void ignoresSomeoneElsesArtworkAsABase() throws Exception {
+		long theirs = someoneElsesArtwork();
+
+		mockMvc.perform(generateWithBase(BASE, String.valueOf(theirs)))
+				.andExpect(status().isAccepted());
+
+		assertThat(published().initKey()).isEmpty();
+	}
+
+	/** 숫자가 아닌 값도 조용히 넘긴다. 화면이 목 데이터의 `fake-1` 을 보낼 수 있다. */
+	@Test
+	void ignoresABaseIdThatIsNotANumber() throws Exception {
+		mockMvc.perform(generateWithBase(BASE, "fake-1")).andExpect(status().isAccepted());
+
+		assertThat(published().initKey()).isEmpty();
 	}
 
 	/**
@@ -329,6 +400,52 @@ class StudioGenerateApiTests {
 	private static String body(String modelId, String aspect, int resolution) {
 		return "{\"modelId\":\"" + modelId + "\",\"prompt\":\"a watercolor cat\",\"negative\":\"\",\"aspect\":\""
 				+ aspect + "\",\"resolution\":" + resolution + "}";
+	}
+
+	private MockHttpServletRequestBuilder generateWithBase(String modelId, String baseWorkId) {
+		return post("/api/studio/generate").with(authentication(actor())).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"modelId\":\"" + modelId + "\",\"prompt\":\"a watercolor cat\","
+						+ "\"negative\":\"\",\"aspect\":\"1:1\",\"resolution\":1024,"
+						+ "\"baseWorkId\":\"" + baseWorkId + "\"}");
+	}
+
+	private GpuJobPublisher.GenerateJobMessage published() {
+		ArgumentCaptor<GpuJobPublisher.GenerateJobMessage> captor =
+				ArgumentCaptor.forClass(GpuJobPublisher.GenerateJobMessage.class);
+		verify(publisher).publishGenerate(captor.capture());
+		return captor.getValue();
+	}
+
+	private long myArtwork() {
+		return artwork(userId, "works/" + userId + "/base.png");
+	}
+
+	private long someoneElsesArtwork() {
+		long otherId = jdbc.sql("INSERT INTO users (nickname) VALUES (:n) RETURNING id")
+				.param("n", "남-" + java.util.UUID.randomUUID().toString().substring(0, 6))
+				.query(Long.class).single();
+		extraUsers.add(otherId);
+		return artwork(otherId, "works/" + otherId + "/theirs.png");
+	}
+
+	/** {@code ck_artworks_upload_state} 가 업로드가 끝난 상태에 치수·해시까지 요구한다. */
+	private long artwork(long creatorId, String objectKey) {
+		return jdbc.sql("""
+				INSERT INTO artworks (
+				    creator_id, title, origin, status, image_object_key, image_original_filename,
+				    image_content_type, image_size_bytes, image_width, image_height,
+				    image_sha256_hash, upload_expires_at, upload_completed_at
+				)
+				VALUES (:u, '기준 그림', 'GENERATED', 'ACTIVE', :k, 'x.png', 'image/png',
+				        1024, 1024, 1024, :s,
+				        CURRENT_TIMESTAMP + INTERVAL '15 minutes', CURRENT_TIMESTAMP)
+				RETURNING id""")
+				.param("u", creatorId).param("k", objectKey)
+				// uk_artworks_creator_image_hash 가 있다. 작품마다 달라야 한다.
+				.param("s", java.util.UUID.randomUUID().toString().replace("-", "")
+						+ java.util.UUID.randomUUID().toString().replace("-", ""))
+				.query(Long.class).single();
 	}
 
 	private Map<String, Object> onlyJob() {

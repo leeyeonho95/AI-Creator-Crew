@@ -18,7 +18,14 @@ public record StudioModelResponse(
 		int sortOrder,
 		boolean isActive,
 		List<String> aspects,
-		List<Integer> resolutions
+		List<Integer> resolutions,
+		/**
+		 * 기준 그림을 받아 고칠 수 있는 모델인가.
+		 *
+		 * <p>없으면 화면이 모든 모델을 「못 고친다」로 읽어(기본 false), AI 가이드를 켜도
+		 * 모델이 안 바뀌고 고쳐가기가 기준 그림을 안 보낸다.
+		 */
+		boolean canEdit
 ) {
 
 	public static StudioModelResponse from(StudioModelView view) {
@@ -29,6 +36,7 @@ public record StudioModelResponse(
 				view.sortOrder(),
 				view.active(),
 				view.aspects(),
-				view.resolutions());
+				view.resolutions(),
+				view.canEdit());
 	}
 }

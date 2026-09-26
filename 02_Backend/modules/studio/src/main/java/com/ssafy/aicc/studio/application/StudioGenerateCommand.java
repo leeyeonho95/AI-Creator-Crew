@@ -14,6 +14,8 @@ public record StudioGenerateCommand(
 		String aspect,
 		int resolution,
 		/** 화면이 준 재현용 시드. null 이면 워커가 무작위로 고른다. */
-		Long seed
+		Long seed,
+		/** 기준 그림으로 쓸 내 작품 id. 고쳐가기에서만 온다. 비어 있으면 새로 그린다 */
+		String baseWorkId
 ) {
 }

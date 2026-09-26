@@ -335,24 +335,27 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
 
   it('고칠 수 있는 모델이면 기준 그림을 같이 보낸다', async () => {
     /* **시드 고정으로는 구도가 안 남았다.** 화풍만 바꿔도 통째로 달라졌다
-       (2026-09-26 실측). 그림을 같이 보내 그 그림을 고치면 구도가 남는다.
+       (2026-09-26 실측). 그 그림을 고치면 구도가 남는다.
+
+       ⚠️ **그림이 아니라 id 를 넘긴다.** 전에는 여기서 `toBase64` 로 바이트를 떠서
+          넘겼는데, 그러면 수 MB 가 Spring 과 RabbitMQ 를 지나간다. 서버가 id 를
+          저장 키로 바꿔 05_ML 이 MinIO 에서 직접 꺼낸다.
 
        그때는 시드를 안 보낸다 — 이 모델에는 시드가 아예 없다. */
     const user = userEvent.setup()
-    const sent: { prompt: string; seed?: number; initB64?: string }[] = []
+    const sent: { prompt: string; seed?: number; base?: Shot }[] = []
     const props = (shots: Shot[]) => ({
       onPrompt: () => {},
       shots,
       genBusy: false,
       canEdit: true,
-      onGenerate: (prompt: string, _n: number, seed?: number, initB64?: string) => {
-        sent.push({ prompt, seed, initB64 })
+      onGenerate: (prompt: string, _n: number, seed?: number, base?: Shot) => {
+        sent.push({ prompt, seed, base })
       },
     })
     const view = render(<CoachPanel {...props([])} />)
     await buildPrompt(user)
     await user.click(screen.getByRole('button', { name: '이 프롬프트로 만들기' }))
-    /* `data:` URL 이라 앞머리만 떼면 b64 다 — 로컬 확인 경로가 그렇다 */
     view.rerender(
       <CoachPanel
         {...props([{ workId: 'w1', url: 'data:image/png;base64,QUJD', prompt: 'EN(1)' }])}
@@ -362,7 +365,7 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
 
     await swapStyle(user, sent)
 
-    expect(sent[1]!.initB64).toBe('QUJD')
+    expect(sent[1]!.base?.workId).toBe('w1')
     expect(sent[1]!.seed).toBeUndefined()
   }, 20000)
 
