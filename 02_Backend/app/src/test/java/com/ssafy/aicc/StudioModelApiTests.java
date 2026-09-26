@@ -58,8 +58,20 @@ class StudioModelApiTests {
 
 	@AfterEach
 	void restoreSeed() {
-		// 운영 레버(is_active)를 만지는 테스트가 있으므로 원래대로 돌린다.
-		jdbc.sql("UPDATE studio_models SET is_active = true").update();
+		/* 운영 레버(is_active)를 만지는 테스트가 있으므로 원래대로 돌린다.
+		 *
+		 * ⚠️ **조건 없이 전부 켜지 않는다.** 시드에는 <b>일부러 꺼 둔 모델</b>이 있다
+		 *    (V56 의 {@code juggernaut-xl} — GPU 에 가중치가 있는지 확인될 때까지 비활성).
+		 *    전부 켜면 복구가 아니라 없던 모델을 켜는 것이고, 그 모델의 sortOrder 15 가
+		 *    FAST(10) 와 BASE(20) 사이로 끼어들어 뒤 시험이 보는 자리가 한 칸씩 밀린다.
+		 *    그래서 시험 <b>두 개</b>가 깨졌다: 자리로 값을 보는 seedsTheSameValuesAsTheAiRegistry 와
+		 *    앞 네 줄을 그대로 비교하는 ordersBySortOrderThenId 다 (2026-09-26).
+		 *
+		 *    이 시험들이 끄는 것은 FAST·BASE 뿐이다. 켜는 것도 그 둘로 한정한다. */
+		jdbc.sql("UPDATE studio_models SET is_active = true WHERE id IN (:fast, :base)")
+				.param("fast", FAST)
+				.param("base", BASE)
+				.update();
 		jdbc.sql("DELETE FROM studio_models WHERE id LIKE 'test-%'").update();
 		if (userId > 0) {
 			jdbc.sql("DELETE FROM users WHERE id = :id").param("id", userId).update();
@@ -185,7 +197,9 @@ class StudioModelApiTests {
 		// sortOrder 10 묶음 안에서 id 오름차순이고, sortOrder 20 인 SDXL 1.0 이 마지막이다.
 		// 상대 순서만 비교하면 ORDER BY 에서 id 를 떼도 통과할 수 있다 — 동순위 네 행을
 		// 플래너가 (is_active, sort_order, id) 인덱스로 훑으면 id 순으로 나오기 때문이다.
-		/* sortOrder 25 인 gms-image 가 뒤에 붙는다(V28). 앞쪽 상대 순서가 이 시험의 주장이다 */
+		/* sortOrder 25 인 gms-image 가 뒤에 붙는다(V28). 앞쪽 상대 순서가 이 시험의 주장이다.
+		   V56 의 juggernaut-xl 은 sortOrder 15 라 켜져 있으면 test-b 와 BASE 사이에 끼지만,
+		   시드가 비활성이라 목록에 없다 — 활성 모델을 sortOrder 10~20 사이에 더하면 여기가 깨진다 */
 		assertThat(ids).startsWith(FAST, "test-a", "test-b", BASE);
 	}
 
