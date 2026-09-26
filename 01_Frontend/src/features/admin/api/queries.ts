@@ -3,13 +3,17 @@ import { z } from 'zod'
 import { request } from '@/shared/api/client'
 import {
   AdminDashboardSchema,
+  AdminRewardPageSchema,
   AdminStyleStatSchema,
   AdminStylesSchema,
   AdminUserListSchema,
   AdminUserSchema,
   ReviewItemSchema,
   ReviewQueueSchema,
+  RewardRetrySchema,
   type AdminUserStatus,
+  type RewardClaimStatus,
+  type RewardKind,
   type RejectReason,
   type ReviewTab,
 } from '@/shared/api/schema'
@@ -25,6 +29,8 @@ export const adminKeys = {
   works: (tab: ReviewTab) => ['admin', 'works', tab] as const,
   users: (q: string, filter: string) => ['admin', 'users', q, filter] as const,
   styles: ['admin', 'styles'] as const,
+  rewards: (kind: RewardKind, status: RewardClaimStatus, page: number) =>
+    ['admin', 'rewards', kind, status, page] as const,
 }
 
 export function useAdminDashboard() {
@@ -95,7 +101,7 @@ export function useAdminStyles() {
   })
 }
 
-function useStyleMutation<V>(fn: (v: V) => Promise<unknown>) {
+function useStyleMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
@@ -134,4 +140,33 @@ export function useResolveStyleAppeal() {
       body: { accept: v.accept },
     }),
   )
+}
+
+/** 한 쪽에 몇 건. 서버 상한은 100 이다 */
+export const REWARD_PAGE_SIZE = 20
+
+/** 보상 청구 상태별 목록(결정 #33). 기본은 재처리 대상인 FAILED */
+export function useAdminRewards(kind: RewardKind, status: RewardClaimStatus, page: number) {
+  return useQuery({
+    queryKey: adminKeys.rewards(kind, status, page),
+    queryFn: () =>
+      request('/admin/rewards', AdminRewardPageSchema, {
+        query: { kind: kind.toLowerCase(), status, page, size: REWARD_PAGE_SIZE },
+      }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** FAILED 청구를 같은 청구 번호로 다시 보낸다. 이미 Blockchain 에 있으면 서버가 보내지 않고 전달로 닫는다 */
+export function useRetryReward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { kind: RewardKind; claimId: number }) =>
+      request(`/admin/rewards/${v.kind.toLowerCase()}/${v.claimId}/retry`, RewardRetrySchema, {
+        method: 'POST',
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['admin', 'rewards'] })
+    },
+  })
 }

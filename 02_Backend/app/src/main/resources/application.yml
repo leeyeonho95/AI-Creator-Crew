@@ -1,8 +1,18 @@
 spring:
   application:
     name: aicc-backend
+  task:
+    scheduling:
+      pool:
+        # relay·재전송·리퍼·AI worker 가 한 스레드를 나눠 쓰면 원격을 기다리는 작업 하나가 나머지를 밀어낸다
+        # (4단계 검증: 보상 재전송의 10초 대기 동안 작품 이벤트 relay 가 멈춤). 작업마다 한 스레드가 돌 만큼 둔다
+        size: ${SCHEDULING_POOL_SIZE:4}
   profiles:
     default: local
+  # Accept-Language 가 없을 때의 기본 로케일(검증 메시지 언어). JVM 기본값을 따르면 호스트(ko)와 컨테이너(en)가
+  # 다른 말로 답한다(MSA 0단계 검증). app 과 서비스가 같은 값을 쓴다
+  web:
+    locale: ko_KR
   lifecycle:
     timeout-per-shutdown-phase: 30s
   servlet:
@@ -28,7 +38,9 @@ spring:
         jdbc:
           time_zone: UTC
   flyway:
-    enabled: true
+    # 로컬 개발은 app 이 뜰 때 적용한다. 배포(dev·prod·MSA 스택)는 migration 단계(tools/db-migrator)가 먼저 적용하고
+    # app 은 FLYWAY_ENABLED=false 로 뜬다 — 런타임 계정에는 DDL 권한이 없다(6단계 정책 5)
+    enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
     validate-migration-naming: true
   data:
@@ -65,6 +77,10 @@ management:
     health:
       probes:
         enabled: true
+      # readiness 는 애플리케이션 준비 상태에 DB 연결까지 본다. Gateway 의 /actuator/health/ready/<서비스> 가 이것을 전달한다
+      group:
+        readiness:
+          include: readinessState,db
 
 springdoc:
   swagger-ui:
@@ -74,6 +90,43 @@ springdoc:
     doc-expansion: none
 
 aicc:
+  # app 의 Identity 이벤트 수신부가 이 프로세스의 다른 서비스 읽기 모델(creator_profiles·member_profiles)에도 쓸지.
+  # app 단독이면 켜 둔다. MSA 스택은 각 서비스가 직접 받으므로 끈다 — app 은 user_profiles 에만 쓴다(6단계 정책 1)
+  identity-events:
+    local-read-models:
+      enabled: ${IDENTITY_EVENTS_LOCAL_READ_MODELS_ENABLED:true}
+  # 서버 측 조립(결정 #37, docs/features/msa-composition-api.md). 토큰 내역·관리자 조회의 조각을 주인 서비스에서 받는다.
+  # remote 를 끄면(app 단독) 같은 모듈의 조회를 같은 프로세스에서 부르고, 켜면(MSA 스택) 각 서비스 내부 API 로 받는다.
+  # internal 을 켜면 이 프로세스가 조각 API 를 연다(서비스들은 켠다, app 은 테스트에서만 켠다).
+  composition:
+    remote:
+      enabled: ${COMPOSITION_REMOTE_ENABLED:false}
+      identity-base-url: ${IDENTITY_SERVICE_BASE_URL:}
+      artwork-base-url: ${ARTWORK_SERVICE_BASE_URL:}
+      evaluation-base-url: ${EVALUATION_SERVICE_BASE_URL:}
+      studio-base-url: ${STUDIO_SERVICE_BASE_URL:}
+      mentoring-base-url: ${MENTORING_SERVICE_BASE_URL:}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${COMPOSITION_CONNECT_TIMEOUT:1s}
+      read-timeout: ${COMPOSITION_READ_TIMEOUT:3s}
+    internal:
+      enabled: ${COMPOSITION_INTERNAL_ENABLED:false}
+  # Artwork 내부 API(요약·생성물 등록, MSA 3a). 전환기에는 app 이 답한다. 3b 에서 artwork-service 로 옮기면 여기서 끈다.
+  # 키가 비어 있으면 모든 요청을 거절한다(기동은 막지 않는다).
+  artwork:
+    internal-api:
+      enabled: ${ARTWORK_INTERNAL_API_ENABLED:true}
+      key: ${AICC_SERVICE_INTERNAL_KEY:}
+    # 작품 이벤트 relay(MSA 4단계). app 단독 배포는 켜고 주소를 비워 같은 프로세스의 Evaluation 후보 읽기 모델로
+    # 보낸다. artwork-service 가 relay 를 돌리는 스택에서는 ARTWORK_OUTBOX_RELAY_ENABLED=false 로 끈다
+    outbox:
+      relay-enabled: ${ARTWORK_OUTBOX_RELAY_ENABLED:true}
+      consumer-base-url: ${ARTWORK_EVENT_CONSUMER_BASE_URL:}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      fixed-delay: ${ARTWORK_OUTBOX_RELAY_DELAY:2s}
+  work-confirmation:
+    receiver:
+      enabled: ${WORK_CONFIRMATION_RECEIVER_ENABLED:false}
   studio:
     queue:
       # 05_ML/config.py 의 JOB_QUEUE 와 같아야 한다. 큐의 소유자는 EC2 이고 양쪽 다 선언하지 않는다.
@@ -82,10 +135,17 @@ aicc:
       result-queue: ${GPU_RESULT_QUEUE:gpu_result_queue}
       # 왕복 프로브의 응답 대기. 생성(8.6초)이 아니라 살아 있는지 보는 용도라 짧다.
       probe-timeout: ${GPU_PROBE_TIMEOUT:5s}
+    result-listener:
+      # 결과 큐 소비자. studio-service 와 같이 켜면 결과 메시지를 나눠 가져가므로 한 곳만 켠다(MSA 스택에서는 끈다)
+      enabled: ${STUDIO_RESULT_LISTENER_ENABLED:true}
     reaper:
       # 데드라인을 넘긴 잡의 홀드를 푼다. 없으면 토큰이 영원히 잡힌 채로 남는다.
       enabled: ${STUDIO_REAPER_ENABLED:true}
       fixed-delay: ${STUDIO_REAPER_DELAY:15s}
+    result-retry:
+      # 결과는 받았는데 작품 등록이 실패한 잡(RESULT_RECEIVED)을 다시 등록한다. 여러 프로세스가 켜도 한 잡은 한 곳만 집는다
+      enabled: ${STUDIO_RESULT_RETRY_ENABLED:true}
+      fixed-delay: ${STUDIO_RESULT_RETRY_DELAY:15s}
   ai:
     enabled: ${AI_ANALYSIS_ENABLED:false}
     base-url: ${ML_BASE_URL:http://ml:8000}
@@ -101,6 +161,10 @@ aicc:
     # 제목·프롬프트를 쓰는 시간이 있어 넉넉해야 하고, 길게 둬도 값이 이미지 해시에 묶여 있어
     # 다른 그림에 잘못 붙지 않는다.
     result-cache-ttl: ${ML_RESULT_CACHE_TTL:1h}
+    # 분석 잡 worker·어휘 동기화 예약 작업. 한 실행 파일에서만 켠다 — MSA 스택에서는 artwork-service 가 돌리고
+    # 여기서 끈다(분석 클라이언트는 Studio 분류가 계속 쓴다). app 단독 배포는 기본값 그대로 켠다.
+    worker:
+      enabled: ${AI_ANALYSIS_WORKER_ENABLED:true}
     vocabulary:
       sync-enabled: ${AI_VOCABULARY_SYNC_ENABLED:true}
       sync-delay: ${AI_VOCABULARY_SYNC_DELAY:6h}
@@ -128,46 +192,47 @@ aicc:
     # 시간이 붙는다(BE-QUEUE-CONTRACT.md §2).
     queue-timeout: ${COACH_QUEUE_TIMEOUT:30s}
   blockchain:
-    enabled: ${BLOCKCHAIN_ENABLED:false}
-    chain-id: ${CHAIN_ID:31221}
-    confirmations: ${CHAIN_CONFIRMATIONS:3}
-    # 서명 키 사고(2026-09-17~22)로 거절된 보상을 다시 보내는 일회성 스위치.
-    # 켜고 기동하면 한 번 돌고, 끝나면 이 변수를 지운다.
-    # 자세한 것은 docs/features/vote-reward-connection-fix.md §6.6
-    backfill:
-      accrued-enabled: ${BACKFILL_ACCRUED_ENABLED:false}
-      # 세션 보상은 주소당 하루 100 CREW 한도가 있어 여러 날 돌려야 한다.
-      # 켜 둔 채로 하루 한 번 backend 를 다시 올리면 그날 예산만큼만 나간다.
-      session-enabled: ${BACKFILL_SESSION_ENABLED:false}
-    contracts:
-      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
-      work-registry-address: ${CONTRACT_WORK_ADDRESS:}
-      mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
-      # 프롬프트 열람권. 프론트의 VITE_CONTRACT_UNLOCK_ADDRESS 와 같은 주소여야 한다
-      paid-unlock-address: ${CONTRACT_UNLOCK_ADDRESS:}
+    remote:
+      enabled: ${BLOCKCHAIN_REMOTE_ENABLED:false}
+      base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+    # 투표·게임 보상 청구 중 Blockchain Service 에 못 넘긴 것을 같은 claimId 로 다시 보낸다(원격 모드에서만).
+    reward-dispatch:
+      # 재전송 worker 를 이 실행 파일에서 돌릴지. MSA 스택은 evaluation-service 가 돌리고 호스트 app 은 끈다
+      enabled: ${REWARD_DISPATCH_ENABLED:true}
+      grace: ${REWARD_DISPATCH_GRACE:2m}
+      reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}
+    # 온체인 작품 등록 요청·재확인 worker(Artwork 모듈 소유). app 단독이면 여기서, MSA 스택이면 artwork-service 가 돌리고 app 은 끈다
     work-registration:
       enabled: ${WORK_REGISTRATION_ENABLED:false}
-      submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}
-      submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
       reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
       reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
-    listener:
-      base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
-      internal-api-key: ${INTERNAL_KEY:}
-      connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
-      read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
-    rpc:
-      url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
-      connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
-      read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
-    polling:
-      enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
-      fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
-      batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
+    mentoring-release:
+      enabled: ${MENTORING_RELEASE_ENABLED:false}
+      reconciliation-delay: ${MENTORING_RELEASE_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${MENTORING_RELEASE_RECONCILIATION_BATCH_SIZE:20}
+    mentoring-refund:
+      enabled: ${MENTORING_REFUND_ENABLED:false}
+      reconciliation-delay: ${MENTORING_REFUND_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${MENTORING_REFUND_RECONCILIATION_BATCH_SIZE:20}
     test:
       claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
       claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
+  sanction:
+    # 보상 자격(제재) 판정을 Identity 내부 API 로 묻는다(결정 #35). 끄면 같은 프로세스의 Identity 제재 정책을 부른다
+    remote:
+      enabled: ${SANCTION_REMOTE_ENABLED:false}
+      base-url: ${IDENTITY_SERVICE_BASE_URL:}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:3s}
   evaluation:
+    wallet-entries:
+      internal:
+        enabled: ${EVALUATION_WALLET_ENTRIES_INTERNAL_ENABLED:false}
     play:
       session-ttl: ${PLAY_SESSION_TTL:PT6H}
       completed-ttl: ${PLAY_COMPLETED_TTL:PT10M}
@@ -208,6 +273,56 @@ aicc:
       authorization-uri: https://kauth.kakao.com/oauth/authorize
       token-uri: https://kauth.kakao.com/oauth/token
       user-info-uri: https://kapi.kakao.com/v2/user/me
+  identity:
+    # MSA 스택의 app 이 Identity 정본을 내부 API 로 읽는다 — 계정 상태 확인(요청마다)과 현재 사용자 조회. 끄면(app 단독) 같은 DB 를 본다.
+    # app 전용 DB 계정은 identity schema 를 읽지 못하므로 MSA 스택에서는 켠다
+    remote:
+      enabled: ${IDENTITY_REMOTE_ENABLED:false}
+      base-url: ${IDENTITY_SERVICE_BASE_URL:}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${IDENTITY_STATUS_CONNECT_TIMEOUT:1s}
+      read-timeout: ${IDENTITY_STATUS_READ_TIMEOUT:2s}
+    sanctions:
+      # 관리자 제재 명령을 쓰는 방식(결정 #35). 끄면(app 단독) Identity 제재 정책을 바로 부르고, 켜면(MSA 스택)
+      # identity-service 내부 API 로 보낸다 — 판정 기록과 계정 상태 변경은 Identity 가 한 트랜잭션으로 한다
+      remote:
+        enabled: ${IDENTITY_SANCTIONS_REMOTE_ENABLED:false}
+        base-url: ${IDENTITY_SERVICE_BASE_URL:}
+        internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+        connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+        read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:5s}
+    preferences:
+      # 내 정보 화면의 계정 칸(설정·사진·닉네임)을 쓰는 방식(결정 #32). 끄면(app 단독) Identity 모듈을 바로 부르고,
+      # 켜면(MSA 스택) identity-service 내부 API 로 보낸다 — app 이 identity.users 에 쓰지 않는다
+      remote:
+        enabled: ${IDENTITY_PREFERENCES_REMOTE_ENABLED:false}
+        base-url: ${IDENTITY_SERVICE_BASE_URL:}
+        internal-key: ${AICC_SERVICE_INTERNAL_KEY:}
+        connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+        read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:5s}
+    # 가입 보상 전달 감시(6단계 정책 10). 가입 보상 relay 를 돌리는 실행 파일에서 켠다 — MSA 스택은 identity-service,
+    # app 단독 배포는 IDENTITY_OUTBOX_RELAY_ENABLED 와 함께 여기서 켠다
+    signup-reward-watch:
+      enabled: ${SIGNUP_REWARD_WATCH_ENABLED:false}
+      threshold: ${SIGNUP_REWARD_WATCH_THRESHOLD:10m}
+      fixed-delay: ${SIGNUP_REWARD_WATCH_DELAY:1m}
+    # 지갑 연결은 늘 가입 보상 이벤트를 outbox 에 기록한다(features/identity/msa-identity-service.md §6.3 B3).
+    # relay-enabled 는 한 실행 파일에서만 켠다. 전환기에는 identity-service 가 켜고 app 은 끈다.
+    outbox:
+      relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      # user-created·profile-changed 를 사용자 읽기 모델(app 의 /internal/v1/identity-events)로 보낸다.
+      # 한 실행 파일에서만 켠다 — MSA 스택은 identity-service, identity-service 없이 app 만 띄우면 app 에서 자기 자신으로.
+      profile-relay-enabled: ${IDENTITY_PROFILE_RELAY_ENABLED:false}
+      profile-consumer-base-url: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
+      blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+      fixed-delay: ${IDENTITY_OUTBOX_RELAY_DELAY:10s}
+      lease-duration: ${IDENTITY_OUTBOX_LEASE_DURATION:30s}
+      retry-base-delay: ${IDENTITY_OUTBOX_RETRY_BASE_DELAY:10s}
+      retry-max-delay: ${IDENTITY_OUTBOX_RETRY_MAX_DELAY:10m}
+      batch-size: ${IDENTITY_OUTBOX_BATCH_SIZE:20}
   security:
     jwt:
       issuer: ${JWT_ISSUER:aicc-backend}
@@ -216,3 +331,13 @@ aicc:
       refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
       remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
       secret-base64: ${JWT_SECRET_BASE64:}
+      # Access Token ES256 전환(features/identity/msa-identity-service.md §5.2). 비워 두면 기존 HS256 그대로다.
+      # 전환기에는 app 도 identity-service 와 같은 키를 가진다 — 되돌릴 때 app 이 다시 발급해야 한다(§5.3).
+      access:
+        signing-algorithm: ${JWT_ACCESS_SIGNING_ALGORITHM:HS256}
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        private-key: ${JWT_ACCESS_PRIVATE_KEY:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}

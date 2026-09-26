@@ -1,0 +1,8 @@
+\set ON_ERROR_STOP on
+
+-- Run with app blockchain writes/workers stopped, from a private empty directory.
+-- The two CSV files contain wallet addresses and transaction data: never commit them.
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+\copy (SELECT id, request_id, request_type, reference_type, reference_id, canonical_payload, payload_hash, status, final_attempt_id, next_retry_at, created_at, updated_at, completed_at, version FROM blockchain_requests ORDER BY id) TO 'blockchain_requests.csv' WITH (FORMAT csv, HEADER true)
+\copy (SELECT id, blockchain_request_id, attempt_no, status, chain_id, contract_address, tx_hash, nonce, replaced_attempt_id, block_number, block_hash, confirmation_count, error_code, error_message, created_at, submitted_at, confirmed_at, updated_at, version FROM blockchain_transaction_attempts ORDER BY id) TO 'blockchain_transaction_attempts.csv' WITH (FORMAT csv, HEADER true)
+COMMIT;

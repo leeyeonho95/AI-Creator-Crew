@@ -10,6 +10,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// 컨트롤러의 API 문서 주석(@Operation, @Tag)만 쓴다. 문서 화면은 실행 파일이 springdoc 으로 연다.
+	// 버전은 app 의 springdoc-openapi 3.1.1 이 가져오는 것과 맞춘다.
+	compileOnly 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.55'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.security:spring-security-test'
 }

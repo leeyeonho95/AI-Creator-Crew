@@ -1147,7 +1147,7 @@ export const handlers = [
     })
   }),
 
-  http.get(url('/me/profile'), async () => {
+  http.get(url('/users/me/profile'), async () => {
     await delay(180)
     return HttpResponse.json({
       ...myProfile(),
@@ -1166,7 +1166,7 @@ export const handlers = [
   }),
 
   /** SC-26 토큰 내역. 내 작품과 같은 번호 쪽이다 */
-  http.get(url('/me/wallet'), async ({ request }) => {
+  http.get(url('/users/me/wallet'), async ({ request }) => {
     const q = new URL(request.url).searchParams
     const reason = q.get('reason')
     const size = Math.min(Number(q.get('size') ?? 10), 50)
@@ -1189,12 +1189,12 @@ export const handlers = [
     })
   }),
 
-  http.get(url('/me/settings'), async () => {
+  http.get(url('/users/me/settings'), async () => {
     await delay(150)
     return HttpResponse.json(settings)
   }),
 
-  http.patch(url('/me/settings'), async ({ request }) => {
+  http.patch(url('/users/me/settings'), async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     // 목이라 얕게 덮는다. 중첩 객체는 통째로 받는다
     Object.assign(settings, body)
@@ -1495,4 +1495,76 @@ export const handlers = [
     await delay(250)
     return r ? HttpResponse.json(r) : adminNotFound()
   }),
+
+  /* 보상 청구 운영(결정 #33). 실패 두 건과 보내는 중 한 건을 둔다.
+     다시 보내면 PENDING 으로 옮긴다 — 실서버는 재전송 worker 가 같은 청구 번호로 보낸다 */
+  http.get(url('/admin/rewards'), async ({ request }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const q = new URL(request.url).searchParams
+    const kind = (q.get('kind') ?? 'session').toUpperCase()
+    const status = q.get('status') ?? 'FAILED'
+    const items = mockRewardClaims.filter((c) => c.kind === kind && c.status === status)
+    await delay(150)
+    return HttpResponse.json({ items, total: items.length })
+  }),
+
+  http.post(url('/admin/rewards/:kind/:claimId/retry'), async ({ params }) => {
+    if (mockRole !== 'ADMIN') return adminNotFound()
+    const claim = mockRewardClaims.find(
+      (c) =>
+        c.kind === String(params['kind']).toUpperCase() && c.claimId === Number(params['claimId']),
+    )
+    await delay(200)
+    if (!claim) return adminNotFound()
+    if (claim.status !== 'FAILED') {
+      return HttpResponse.json(
+        { code: 'CONFLICT', message: '실패한 청구만 다시 보낼 수 있습니다.', fields: [] },
+        { status: 409 },
+      )
+    }
+    claim.status = 'PENDING'
+    return HttpResponse.json({ claimId: claim.claimId, result: 'REQUEUED', blockchainStatus: null })
+  }),
+]
+
+const mockRewardClaims: {
+  kind: string
+  claimId: number
+  userId: number
+  amount: number
+  attempts: number
+  lastError: string | null
+  closedAt: string | null
+  status: string
+}[] = [
+  {
+    kind: 'SESSION',
+    claimId: 9001,
+    userId: 42,
+    amount: 20,
+    attempts: 30,
+    lastError: 'RETRY_EXHAUSTED: EXTERNAL_SERVICE_UNAVAILABLE',
+    closedAt: '2026-09-24T03:10:00Z',
+    status: 'FAILED',
+  },
+  {
+    kind: 'SESSION',
+    claimId: 9002,
+    userId: 43,
+    amount: 10,
+    attempts: 1,
+    lastError: 'VALIDATION_FAILED',
+    closedAt: '2026-09-24T04:00:00Z',
+    status: 'FAILED',
+  },
+  {
+    kind: 'GAME',
+    claimId: 7001,
+    userId: 42,
+    amount: 5,
+    attempts: 2,
+    lastError: null,
+    closedAt: null,
+    status: 'PENDING',
+  },
 ]

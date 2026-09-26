@@ -9,6 +9,7 @@ import java.util.List;
  * @param balance <b>온체인 {@code balanceOf} 다.</b> 아래 행들의 누계가 아니다 —
  *                사용자가 지갑에서 직접 전송하면 둘이 갈린다. 잔액의 정본은 체인이다.
  *                <b>모르면 null 이다</b> — 0(없다)과 다르다
+ * @param unavailable 응답하지 않아 빠진 조각(결정 #37). 비어 있으면 전부 모았다
  */
 public record MyWalletView(
 		Long balance,
@@ -18,7 +19,8 @@ public record MyWalletView(
 		List<Row> items,
 		long total,
 		int page,
-		int size
+		int size,
+		List<String> unavailable
 ) {
 
 	/**

@@ -8,6 +8,8 @@ import {
   useSetStyleActive,
 } from '@/features/admin/api/queries'
 import type { AdminStyleStat, StyleAppeal } from '@/shared/api/schema'
+import { PartialNotice } from '@/shared/ui/PartialNotice'
+import { orDash } from '@/shared/lib/glyph'
 
 /* SC-32 스타일 관리.
  *
@@ -45,6 +47,7 @@ export default function AdminStylesPage() {
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl text-ink">스타일 관리</h1>
+      <PartialNotice unavailable={admin.data.unavailable} what="스타일 지표 일부" />
 
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
         <section className="space-y-1.5">
@@ -108,7 +111,7 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
       </td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">{row.works}</td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">
-        {row.matches.toLocaleString()}
+        {orDash(row.matches)}
       </td>
       <td
         className={`px-3 py-1.5 text-right font-mono tabular-nums ${low ? 'text-accent' : 'text-ink-2'}`}
@@ -117,6 +120,12 @@ function StyleRow({ row, name }: { row: AdminStyleStat; name: string }) {
       </td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">{row.appeals}</td>
       <td className="px-3 py-1.5 text-right">
+        {/* 켜고 끄기는 됐는데 지표 조각만 못 받은 경우. 바뀐 한 줄의 응답에도 unavailable 이 온다 */}
+        {toggle.data && toggle.data.unavailable.length > 0 && (
+          <span role="status" className="mr-2 text-xs text-ink-2">
+            바꿨습니다 · 지표 일부 확인 불가
+          </span>
+        )}
         <Button
           size="sm"
           variant="ghost"

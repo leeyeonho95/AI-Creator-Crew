@@ -6,15 +6,19 @@ import java.util.Optional;
 /**
  * 화풍 운영 지표 조회(ADM-06).
  *
- * <p>모듈 경계를 넘는 집계라 JPA 로 짜지 않는다 - 태그·작품·투표·레이팅·AI 분석 잡이 각각
- * 다른 모듈에 있다({@link ReviewQueueQuery} · {@link AdminUserQuery} 와 같은 판단이다).
+ * <p>화풍·작품·AI 분석은 Artwork, 매치·레이팅은 Evaluation 소유라 각 주인이 준 조각을 모은다(결정 #37 §3.3). Artwork 가
+ * 응답하지 않으면 503 이고, Evaluation 이 빠지면 매치·평균 레이팅을 0 으로 두고 {@link Styles#unavailable()} 에 적는다.
  */
 public interface AdminStyleQuery {
 
-	List<Row> findAll();
+	Styles findAll();
+
+	record Styles(List<Row> rows, List<String> unavailable) {
+	}
 
 	/** 한 줄. 방금 켜고 끈 화풍을 돌려줄 때 쓴다. */
-	Optional<Row> findOne(long styleId);
+	/** 한 줄. Evaluation 조각이 빠졌으면 {@link Styles#unavailable()} 에 적는다 */
+	Optional<Styles> findOne(long styleId);
 
 	/**
 	 * @param avgRating 점수 단위. 1/1000 단위 저장값을 절단한 값이다
@@ -26,8 +30,8 @@ public interface AdminStyleQuery {
 			long styleId,
 			String displayName,
 			long works,
-			long matches,
-			long avgRating,
+			Long matches,
+			Long avgRating,
 			Double accuracy,
 			long appeals,
 			boolean active

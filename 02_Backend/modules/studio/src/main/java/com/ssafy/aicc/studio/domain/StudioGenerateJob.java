@@ -22,7 +22,7 @@ import jakarta.persistence.Table;
  * <p>다른 모듈 Entity와 연관을 걸지 않고 ID만 갖는다. FK는 DB가 지킨다.
  */
 @Entity
-@Table(name = "studio_generate_jobs")
+@Table(name = "studio_generate_jobs", schema = "studio")
 public class StudioGenerateJob {
 
 	@Id
@@ -106,6 +106,17 @@ public class StudioGenerateJob {
 	@Column(name = "elapsed_ms")
 	private Integer elapsedMs;
 
+	/** RESULT_RECEIVED 에서 작품 등록을 몇 번 실패했는가(V45) */
+	@Column(name = "result_attempts", nullable = false)
+	private int resultAttempts;
+
+	/** RESULT_RECEIVED 인 동안 다음에 등록을 시도할 시각. 재시도 worker 가 이 시각이 지난 것을 집는다 */
+	@Column(name = "result_next_attempt_at")
+	private Instant resultNextAttemptAt;
+
+	@Column(name = "result_last_error", length = 500)
+	private String resultLastError;
+
 	protected StudioGenerateJob() {
 	}
 
@@ -140,24 +151,50 @@ public class StudioGenerateJob {
 	}
 
 	/**
-	 * 워커가 만든 그림을 작품으로 붙인다.
+	 * 워커의 성공 회신을 받아 둔다. 작품 등록은 이 뒤에 따로 한다 — Studio DB 와 Artwork DB 를 한 트랜잭션으로 묶지
+	 * 않는다(상위 설계 §4.5).
 	 *
-	 * @param artworkId 같은 바이트의 작품이 이미 있으면 그 id다. 유니크 인덱스
-	 *                  {@code uk_artworks_creator_image_hash} 가 중복 INSERT를 막는다
+	 * @param firstAttemptAt 등록을 처음 시도할 시각. 받은 곳이 바로 시도하므로 그동안 재시도 worker 가 겹쳐 집지 않게
+	 *                       조금 뒤로 둔다
 	 */
-	public void succeed(long artworkId, Integer width, Integer height, Long seed, Integer elapsedMs, Instant now) {
-		this.status = StudioJobStatus.SUCCEEDED;
-		this.artworkId = artworkId;
+	public void receiveResult(Integer width, Integer height, Long seed, Integer elapsedMs, Instant firstAttemptAt) {
+		this.status = StudioJobStatus.RESULT_RECEIVED;
 		this.width = width;
 		this.height = height;
 		this.seed = seed;
 		this.elapsedMs = elapsedMs;
+		this.resultNextAttemptAt = firstAttemptAt;
+	}
+
+	/**
+	 * 받아 둔 그림을 작품으로 붙인다.
+	 *
+	 * @param artworkId 같은 바이트의 작품이 이미 있으면 그 id다. 유니크 인덱스
+	 *                  {@code uk_artworks_creator_image_hash} 가 중복 INSERT를 막는다
+	 */
+	public void succeed(long artworkId, Instant now) {
+		this.status = StudioJobStatus.SUCCEEDED;
+		this.artworkId = artworkId;
+		this.resultNextAttemptAt = null;
 		this.completedAt = now;
+	}
+
+	/** 작품 등록이 실패했다. 다음 시도 시각을 미루고 이유를 남긴다 */
+	public void postponeRegistration(String error, Instant nextAttemptAt) {
+		this.resultAttempts++;
+		this.resultLastError = truncate(error);
+		this.resultNextAttemptAt = nextAttemptAt;
+	}
+
+	/** 재시도 worker 가 집었다. 부르는 동안 다른 worker 가 같은 잡을 집지 않게 시각을 미룬다 */
+	public void leaseRegistration(Instant until) {
+		this.resultNextAttemptAt = until;
 	}
 
 	/** 홀드도 함께 풀린다 — 상태가 곧 홀드이기 때문이다. */
 	public void fail(String errorCode, String errorMessage, Instant now) {
 		this.status = StudioJobStatus.FAILED;
+		this.resultNextAttemptAt = null;
 		this.errorCode = errorCode;
 		this.errorMessage = truncate(errorMessage);
 		this.completedAt = now;
@@ -286,5 +323,17 @@ public class StudioGenerateJob {
 
 	public Integer getElapsedMs() {
 		return elapsedMs;
+	}
+
+	public int getResultAttempts() {
+		return resultAttempts;
+	}
+
+	public Instant getResultNextAttemptAt() {
+		return resultNextAttemptAt;
+	}
+
+	public String getResultLastError() {
+		return resultLastError;
 	}
 }

@@ -15,6 +15,8 @@ public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
 
 	boolean existsByImageObjectKey(String imageObjectKey);
 
+	Optional<Artwork> findByImageObjectKey(String imageObjectKey);
+
 	Optional<Artwork> findByCreatorIdAndImageSha256Hash(Long creatorId, String imageSha256Hash);
 
 	/**

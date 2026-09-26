@@ -1,0 +1,86 @@
+\set ON_ERROR_STOP on
+
+-- Target: a newly migrated, empty Blockchain Service database (Flyway V1-V5).
+-- Run from the private directory containing both CSV files. Never run against the app DB.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM blockchain_requests)
+       OR EXISTS (SELECT 1 FROM blockchain_transaction_attempts)
+       OR EXISTS (SELECT 1 FROM work_registration_confirmation_outbox) THEN
+        RAISE EXCEPTION 'Blockchain target tables must be empty before import';
+    END IF;
+END $$;
+
+CREATE TEMP TABLE import_requests (LIKE blockchain_requests) ON COMMIT DROP;
+CREATE TEMP TABLE import_attempts (LIKE blockchain_transaction_attempts) ON COMMIT DROP;
+
+\copy import_requests (id, request_id, request_type, reference_type, reference_id, canonical_payload, payload_hash, status, final_attempt_id, next_retry_at, created_at, updated_at, completed_at, version) FROM 'blockchain_requests.csv' WITH (FORMAT csv, HEADER true)
+\copy import_attempts (id, blockchain_request_id, attempt_no, status, chain_id, contract_address, tx_hash, nonce, replaced_attempt_id, block_number, block_hash, confirmation_count, error_code, error_message, created_at, submitted_at, confirmed_at, updated_at, version) FROM 'blockchain_transaction_attempts.csv' WITH (FORMAT csv, HEADER true)
+
+-- CONFIRMED requests require a final attempt, while attempts reference requests.
+-- Temporarily remove only that CHECK in this transaction; every FK remains active.
+ALTER TABLE blockchain_requests DROP CONSTRAINT ck_blockchain_requests_final_attempt;
+
+INSERT INTO blockchain_requests (
+    id, request_id, request_type, reference_type, reference_id, canonical_payload,
+    payload_hash, status, final_attempt_id, next_retry_at, created_at, updated_at,
+    completed_at, version
+)
+SELECT id, request_id, request_type, reference_type, reference_id, canonical_payload,
+       payload_hash, status, NULL, next_retry_at, created_at, updated_at,
+       completed_at, version
+FROM import_requests ORDER BY id;
+
+-- Self-replacement references may point to a later attempt; fill them after all rows exist.
+INSERT INTO blockchain_transaction_attempts (
+    id, blockchain_request_id, attempt_no, status, chain_id, contract_address,
+    tx_hash, nonce, replaced_attempt_id, block_number, block_hash,
+    confirmation_count, error_code, error_message, created_at, submitted_at,
+    confirmed_at, updated_at, version
+)
+SELECT id, blockchain_request_id, attempt_no, status, chain_id, contract_address,
+       tx_hash, nonce, NULL, block_number, block_hash,
+       confirmation_count, error_code, error_message, created_at, submitted_at,
+       confirmed_at, updated_at, version
+FROM import_attempts ORDER BY id;
+
+UPDATE blockchain_transaction_attempts AS target
+SET replaced_attempt_id = source.replaced_attempt_id
+FROM import_attempts AS source
+WHERE target.id = source.id AND source.replaced_attempt_id IS NOT NULL;
+
+UPDATE blockchain_requests AS target
+SET final_attempt_id = source.final_attempt_id
+FROM import_requests AS source
+WHERE target.id = source.id AND source.final_attempt_id IS NOT NULL;
+
+ALTER TABLE blockchain_requests
+    ADD CONSTRAINT ck_blockchain_requests_final_attempt CHECK (
+        (status = 'CONFIRMED' AND final_attempt_id IS NOT NULL)
+        OR (status <> 'CONFIRMED' AND final_attempt_id IS NULL)
+    );
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM blockchain_requests) <> (SELECT count(*) FROM import_requests)
+       OR (SELECT count(*) FROM blockchain_transaction_attempts) <> (SELECT count(*) FROM import_attempts)
+       OR EXISTS (
+           SELECT 1 FROM blockchain_requests AS r
+           JOIN blockchain_transaction_attempts AS a ON a.id = r.final_attempt_id
+           WHERE a.blockchain_request_id <> r.id
+       ) THEN
+        RAISE EXCEPTION 'Blockchain import validation failed';
+    END IF;
+END $$;
+
+SELECT setval(pg_get_serial_sequence('blockchain_requests', 'id'),
+              COALESCE((SELECT max(id) FROM blockchain_requests), 1),
+              EXISTS (SELECT 1 FROM blockchain_requests));
+SELECT setval(pg_get_serial_sequence('blockchain_transaction_attempts', 'id'),
+              COALESCE((SELECT max(id) FROM blockchain_transaction_attempts), 1),
+              EXISTS (SELECT 1 FROM blockchain_transaction_attempts));
+
+COMMIT;

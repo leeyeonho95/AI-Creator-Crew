@@ -10,9 +10,6 @@ import java.time.Instant;
  */
 public interface AdminDashboardQuery {
 
-	/** @param from KST 자정. 서비스가 계산해 넘긴다 */
-	Today today(Instant from);
-
-	record Today(long signups, long uploads, long sessions, long generates) {
-	}
+	/** 가입 수. 사용자 읽기 모델(app 소유)로 센다. @param from KST 자정. 서비스가 계산해 넘긴다 */
+	long signups(Instant from);
 }

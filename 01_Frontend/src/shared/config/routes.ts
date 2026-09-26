@@ -85,6 +85,7 @@ export const PATH = {
   ADMIN_WORKS: '/admin/works',
   ADMIN_USERS: '/admin/users',
   ADMIN_STYLES: '/admin/styles',
+  ADMIN_REWARDS: '/admin/rewards',
 } as const
 
 /** 링크를 만들 때 쓴다. 파라미터가 있는 경로만 있다. */
@@ -145,4 +146,5 @@ export const ADMIN_NAV = [
   { label: '작품 검수', path: PATH.ADMIN_WORKS },
   { label: '유저', path: PATH.ADMIN_USERS },
   { label: '스타일', path: PATH.ADMIN_STYLES },
+  { label: '보상', path: PATH.ADMIN_REWARDS },
 ] as const

@@ -16,6 +16,13 @@ public interface RewardPort {
 	RewardOutcome requestSessionReward(long claimId, long userId, int completedPairs);
 
 	/**
+	 * 제재 등으로 이 청구를 <b>보내지 않기로 했다</b>는 것을 남긴다. 원격 구현은 이것을 적어 두어야
+	 * 나중에 재전송 worker 가 제재 중 끝난 세션을 보상하지 않는다. 기본은 아무것도 하지 않는다.
+	 */
+	default void withheld(long claimId) {
+	}
+
+	/**
 	 * @param tokensEarned  이번 세션으로 받은 토큰
 	 * @param tokenBalance  지급 후 잔액
 	 * @param withheldReason 지급이 보류된 이유. 정상 지급이면 null

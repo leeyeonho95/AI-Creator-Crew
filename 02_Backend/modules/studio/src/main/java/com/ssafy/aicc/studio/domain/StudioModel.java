@@ -27,7 +27,7 @@ import jakarta.persistence.Table;
  * <p>운영 중 갱신은 SQL 로 한다. 애플리케이션에 수정 경로를 두지 않아 갱신 메서드가 없다.
  */
 @Entity
-@Table(name = "studio_models")
+@Table(name = "studio_models", schema = "studio")
 public class StudioModel {
 
 	@Id

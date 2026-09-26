@@ -76,10 +76,14 @@ public class PlayFinishService {
 		// RewardPort의 멱등성과 제출 잠금이 listener 중복 호출을 차단한다.
 		// 제재는 앞으로를 막는 것이다. 이미 저장된 투표와 레이팅은 그대로 두고 지급만 멈춘다 -
 		// 온체인 청구를 아예 보내지 않으므로 claimId 는 쓰이지 않은 채 남는다.
-		RewardOutcome reward = rewardEligibility.isRewardBlocked(session.userId())
-				? RewardOutcome.sanctioned()
-				: rewardPort.requestSessionReward(
-						session.rewardClaimId(), session.userId(), session.completedPairs());
+		RewardOutcome reward;
+		if (rewardEligibility.isRewardBlocked(session.userId())) {
+			rewardPort.withheld(session.rewardClaimId());
+			reward = RewardOutcome.sanctioned();
+		} else {
+			reward = rewardPort.requestSessionReward(
+					session.rewardClaimId(), session.userId(), session.completedPairs());
+		}
 		store.complete(sessionId);
 
 		return new PlayFinishResult(

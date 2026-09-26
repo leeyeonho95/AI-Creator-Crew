@@ -20,6 +20,8 @@ class FakeRewardLedger implements FinishedGamePort, GameRewardPort {
 	private final AtomicLong sequence = new AtomicLong(1_000L);
 	private final Map<String, Long> claimIdByGame = new HashMap<>();
 	final List<Grant> grants = new ArrayList<>();
+	/** 제재로 보류된 청구 번호 */
+	final List<Long> withheld = new ArrayList<>();
 
 	/** 지급이 터지는 상황을 재현할 때 켠다. */
 	boolean grantThrows = false;
@@ -36,6 +38,11 @@ class FakeRewardLedger implements FinishedGamePort, GameRewardPort {
 		}
 		grants.add(new Grant(claimId, userId, tokens));
 		return RewardOutcome.notConnected();
+	}
+
+	@Override
+	public void withheld(long claimId) {
+		withheld.add(claimId);
 	}
 
 	int recorded() {

@@ -134,7 +134,8 @@ pipeline {
 
                     env.BUILD_SERVICES = sh(
                         returnStdout: true,
-                        script: "bash ${env.INFRA_DIR}/scripts/changed-services.sh ${args}"
+                        // --env: 그 환경의 STACK_MODE(monolith|msa)를 읽어 MSA 업무 서비스·migration 이미지까지 고른다
+                        script: "bash ${env.INFRA_DIR}/scripts/changed-services.sh ${args} --env ${env.DEPLOY_ENV}"
                     ).trim()
 
                     // 배포하지 않고 테스트만 할 대상 (03_Chain/contracts).

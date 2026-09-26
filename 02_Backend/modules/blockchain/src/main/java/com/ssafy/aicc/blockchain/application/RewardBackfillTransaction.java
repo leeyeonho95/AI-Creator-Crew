@@ -1,5 +1,6 @@
 package com.ssafy.aicc.blockchain.application;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
  * 그대로 붙잡는다 — {@link BlockchainSubmissionTransaction} 이 같은 이유로 같은 모양이다.
  */
 @Component
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class RewardBackfillTransaction {
 
 	private final BlockchainRequestRepository requestRepository;

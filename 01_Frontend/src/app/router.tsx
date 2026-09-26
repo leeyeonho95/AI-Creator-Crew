@@ -42,6 +42,7 @@ import VerifySeasonPage from '@/pages/VerifySeasonPage'
 import AdminDashboardPage from '@/pages/AdminDashboardPage'
 import AdminWorksPage from '@/pages/AdminWorksPage'
 import AdminUsersPage from '@/pages/AdminUsersPage'
+import AdminRewardsPage from '@/pages/AdminRewardsPage'
 import AdminStylesPage from '@/pages/AdminStylesPage'
 
 /* 기능명세서 §5 라우팅 맵과 1:1 이다.
@@ -180,6 +181,7 @@ export const router = createBrowserRouter(
         { path: PATH.ADMIN_WORKS, element: <AdminWorksPage /> },
         { path: PATH.ADMIN_USERS, element: <AdminUsersPage /> },
         { path: PATH.ADMIN_STYLES, element: <AdminStylesPage /> },
+        { path: PATH.ADMIN_REWARDS, element: <AdminRewardsPage /> },
       ],
     },
   ],

@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +13,7 @@ import com.ssafy.aicc.blockchain.domain.BlockchainRequestStatus;
 import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
 
 @Service
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class BlockchainReceiptPollingTransaction {
 
 	private static final EnumSet<BlockchainRequestStatus> WAITING_STATUSES = EnumSet.of(

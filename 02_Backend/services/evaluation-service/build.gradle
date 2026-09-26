@@ -1,0 +1,26 @@
+plugins {
+	id 'org.springframework.boot'
+}
+
+description = 'AICC Evaluation Service'
+
+dependencies {
+	implementation project(':shared:common')
+	implementation project(':modules:evaluation')
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.security:spring-security-oauth2-jose'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	// 작품·프로필 사진 주소 서명(S3Presigner)만 쓴다. 버전은 Artwork 모듈과 맞춘다
+	implementation 'software.amazon.awssdk:s3:2.32.20'
+	// Flyway 는 넣지 않는다. 전환기에는 evaluation schema 의 migration 정본이 app 이다(V42·V43)
+	runtimeOnly 'org.postgresql:postgresql'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	testImplementation 'org.flywaydb:flyway-core'
+	testImplementation 'org.flywaydb:flyway-database-postgresql'
+}

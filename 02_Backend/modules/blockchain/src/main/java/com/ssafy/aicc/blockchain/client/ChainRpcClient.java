@@ -53,4 +53,11 @@ public interface ChainRpcClient {
 	 * 두면 한쪽만 바뀌었을 때 한도를 잘못 세고 트랜잭션이 거절된다.
 	 */
 	BigInteger tokenPairRewardRate(String tokenAddress);
+
+	/**
+	 * {@code MentoringEscrow.requests(id)} 의 상태 칸. 0 None, 1 Requested(아직 잠겨 있음), 2 Released, 3 Declined, 4 Refunded.
+	 *
+	 * <p>운영 재처리가 「돈이 아직 안 나갔다」를 확인하는 데 쓴다 — DB 의 요청 상태가 아니라 체인이 정본이다.
+	 */
+	int mentoringEscrowStatus(String escrowAddress, BigInteger escrowRequestId);
 }

@@ -2,7 +2,6 @@ package com.ssafy.aicc;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -218,10 +217,12 @@ class MyProfileApiTests {
 		String canonical = mockMvc.perform(profile(userId))
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
-
-		mockMvc.perform(get(ALIAS).with(authentication(actor(userId))))
+		String alias = mockMvc.perform(get(ALIAS).with(authentication(actor(userId))))
 				.andExpect(status().isOk())
-				.andExpect(content().json(canonical, true));
+				.andReturn().getResponse().getContentAsString();
+
+		// 이미지 주소의 서명(X-Amz-Date·Signature)은 요청마다 초 단위로 달라진다. 서명 쿼리를 떼고 비교한다
+		org.skyscreamer.jsonassert.JSONAssert.assertEquals(unsigned(canonical), unsigned(alias), true);
 	}
 
 	@Test
@@ -232,6 +233,10 @@ class MyProfileApiTests {
 		mockMvc.perform(get(ALIAS))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+	}
+
+	private static String unsigned(String body) {
+		return body.replaceAll("\\?X-Amz-[^\"]*", "");
 	}
 
 	private MockHttpServletRequestBuilder profile(long actorId) {

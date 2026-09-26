@@ -63,7 +63,8 @@ public class StudioJobQueryService {
 					job.getErrorCode() == null ? "INTERNAL" : job.getErrorCode(),
 					// 실패·만료는 홀드가 풀린 상태다. 상태가 곧 홀드이기 때문이다.
 					true);
-			case QUEUED, RUNNING -> running(job);
+			// 결과는 왔고 작품 등록을 기다린다. 화면에는 아직 만드는 중으로 보인다
+			case QUEUED, RUNNING, RESULT_RECEIVED -> running(job);
 		};
 	}
 

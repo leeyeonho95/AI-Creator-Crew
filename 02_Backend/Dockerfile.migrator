@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+
+# 배포 전 migration 단계 이미지(6단계 정책 5). app DB(V1~)와 Blockchain DB(V1~)를 소유자 계정으로 적용하고 끝난다.
+# app·서비스는 런타임에 DDL 을 돌리지 않는다(FLYWAY_ENABLED=false). migration SQL 의 정본은 app·blockchain-service 폴더 그대로다.
+#   docker build -f Dockerfile.migrator -t aicc/db-migrator .
+#   docker run --rm -e MIGRATION_TARGET=app -e MIGRATION_DB_URL=... -e MIGRATION_DB_USERNAME=... -e MIGRATION_DB_PASSWORD=... aicc/db-migrator
+FROM eclipse-temurin:21-jdk-alpine AS build
+WORKDIR /build
+
+COPY gradlew ./
+COPY gradle/ gradle/
+COPY settings.gradle build.gradle ./
+COPY app/build.gradle                         app/build.gradle
+COPY shared/common/build.gradle               shared/common/build.gradle
+COPY modules/identity/build.gradle            modules/identity/build.gradle
+COPY modules/artwork/build.gradle             modules/artwork/build.gradle
+COPY modules/evaluation/build.gradle          modules/evaluation/build.gradle
+COPY modules/blockchain/build.gradle          modules/blockchain/build.gradle
+COPY modules/studio/build.gradle              modules/studio/build.gradle
+COPY modules/mentoring/build.gradle           modules/mentoring/build.gradle
+COPY services/identity-service/build.gradle   services/identity-service/build.gradle
+COPY services/artwork-service/build.gradle    services/artwork-service/build.gradle
+COPY services/evaluation-service/build.gradle services/evaluation-service/build.gradle
+COPY services/blockchain-service/build.gradle services/blockchain-service/build.gradle
+COPY services/studio-service/build.gradle     services/studio-service/build.gradle
+COPY services/mentoring-service/build.gradle  services/mentoring-service/build.gradle
+COPY tools/db-migrator/build.gradle           tools/db-migrator/build.gradle
+
+RUN chmod +x gradlew \
+    && ./gradlew ":tools:db-migrator:dependencies" --no-daemon --console=plain > /dev/null
+
+COPY . .
+
+RUN chmod +x gradlew \
+    && ./gradlew ":tools:db-migrator:bootJar" --no-daemon --console=plain -x test
+
+FROM eclipse-temurin:21-jre-alpine
+
+RUN addgroup -S app && adduser -S -G app app
+WORKDIR /app
+COPY --from=build --chown=app:app /build/tools/db-migrator/build/libs/*.jar migrator.jar
+
+USER app
+ENTRYPOINT ["java", "-jar", "/app/migrator.jar"]

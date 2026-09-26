@@ -44,7 +44,8 @@ public interface StudioGenerateJobRepository extends JpaRepository<StudioGenerat
 			+ " WHERE j.userId = :userId"
 			+ " AND j.settledAt IS NULL"
 			+ " AND (j.status IN (com.ssafy.aicc.studio.domain.StudioJobStatus.QUEUED,"
-			+ "                   com.ssafy.aicc.studio.domain.StudioJobStatus.RUNNING)"
+			+ "                   com.ssafy.aicc.studio.domain.StudioJobStatus.RUNNING,"
+			+ "                   com.ssafy.aicc.studio.domain.StudioJobStatus.RESULT_RECEIVED)"
 			+ "      OR (j.status = com.ssafy.aicc.studio.domain.StudioJobStatus.SUCCEEDED"
 			+ "          AND j.completedAt > :holdFloor))")
 	long sumActiveHolds(@Param("userId") long userId, @Param("holdFloor") Instant holdFloor);
@@ -77,6 +78,17 @@ public interface StudioGenerateJobRepository extends JpaRepository<StudioGenerat
 			+ " AND j.deadlineAt < :now"
 			+ " ORDER BY j.deadlineAt")
 	List<StudioGenerateJob> findExpired(@Param("now") Instant now, Limit limit);
+
+	/**
+	 * 작품 등록을 다시 시도할 잡(V45). 여러 프로세스가 같이 돌아도 한 잡은 한 곳만 집게 잠긴 행은 건너뛴다 —
+	 * 집은 쪽이 다음 시도 시각을 미루고 커밋한 뒤 Artwork 를 부른다.
+	 */
+	@Query(value = "SELECT j.request_id FROM studio.studio_generate_jobs j"
+			+ " WHERE j.status = 'RESULT_RECEIVED' AND j.result_next_attempt_at <= :now"
+			+ " ORDER BY j.result_next_attempt_at LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+	List<UUID> lockDueResults(@Param("now") Instant now, @Param("limit") int limit);
+
+	List<StudioGenerateJob> findAllByRequestIdIn(List<UUID> requestIds);
 
 	List<StudioGenerateJob> findAllByUserIdAndStatusOrderByCreatedAtDesc(long userId, StudioJobStatus status);
 

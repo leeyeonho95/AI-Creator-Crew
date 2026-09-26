@@ -15,7 +15,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "auth_identities")
+@Table(name = "auth_identities", schema = "identity")
 public class AuthIdentity {
 
 	private static final int MAX_PROVIDER_USER_ID_LENGTH = 255;
