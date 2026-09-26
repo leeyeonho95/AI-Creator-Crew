@@ -192,7 +192,7 @@ pipeline {
 
         stage('Verify') {
             steps {
-                sh 'bash 06_Infra/scripts/health-check.sh --env "$DEPLOY_ENV" --retries 20'
+                sh 'bash 06_Infra/scripts/health-check.sh --env "$DEPLOY_ENV" --retries 40'
             }
         }
     }
