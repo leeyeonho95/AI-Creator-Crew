@@ -19,7 +19,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 @Entity
-@Table(name = "artwork_generation_metadata")
+@Table(name = "artwork_generation_metadata", schema = "artwork")
 public class ArtworkGenerationMetadata {
 
 	@Id

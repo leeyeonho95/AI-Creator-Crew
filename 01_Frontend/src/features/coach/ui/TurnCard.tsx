@@ -1,8 +1,16 @@
 import { useState } from 'react'
 import type { ChosenAxis, CoachAxis, CoachOption } from '../api/schema'
 import { hasSample } from '../lib/optionSample'
+import { labelOf } from '../lib/optionLabel'
 import { OptionSample } from './OptionSample'
-import type { Question } from '../model/useCoach'
+import { SUBJECT, type Question } from '../model/useCoach'
+
+/** 보는 거리 기준의 이름 */
+const SHOT = 'composition_shot'
+
+/** 동작이 보이는 거리. **`term`(영어)으로 가른다** — 한글 라벨은 부르는 말이
+ *  바뀔 수 있지만(`optionLabel`), `term` 은 사전의 뼈대라 안 흔들린다 */
+const CLOSE_SHOTS = new Set(['close-up', 'macro'])
 
 /* 한 턴 = 기준 몇 개를 한 카드에 펼친 것.
  *
@@ -47,6 +55,8 @@ interface TurnCardProps {
   /** 앞 턴으로. **첫 턴이면 없다** */
   onPrev?: () => void
   onFinish: () => void
+  /** 이 그림에 동작이 있나. 거리를 고를 때 미리 알린다 */
+  hasAction?: boolean
 }
 
 export function TurnCard({
@@ -62,6 +72,7 @@ export function TurnCard({
   onNext,
   onPrev,
   onFinish,
+  hasAction = false,
 }: TurnCardProps) {
   /* 「직접 적기」가 열린 기준. 한 번에 하나만 연다 — 여러 칸이 열려 있으면
      어디에 쓰고 있는지 헷갈린다 */
@@ -114,6 +125,19 @@ export function TurnCard({
               {q.why && <span className="ml-2 text-xs text-mute">{q.why}</span>}
             </p>
 
+            {/* **동작이 있으면 거리를 고르기 전에 알린다.**
+             *
+             * 동작은 얼굴과 그릇 사이 같은 **작은 영역**에서 일어난다. 멀리
+             * 잡으면 물리적으로 안 보인다 — 「밥 먹는 고양이」를 중간 거리로
+             * 뽑으면 밥그릇은 그려지는데 먹지는 않는다 (2026-09-26 화면 확인).
+             *
+             * **막지는 않는다.** 넓게 찍고 싶을 수도 있다. 말해주고 고르게 한다 */}
+            {axis.name === SHOT && hasAction && (
+              <p className="mt-1 text-xs text-accent">
+                동작이 들어 있어요. 멀리서 잡으면 잘 안 보입니다. 가까이 볼수록 또렷해져요.
+              </p>
+            )}
+
             {/* **낱말 길이대로 흐른다.** 칸을 억지로 맞추면 짧은 낱말에 빈자리가
                 생겨 무엇이 선택지인지 흐려진다. 줄바꿈은 흐르는 대로 둔다 */}
             <div
@@ -124,7 +148,12 @@ export function TurnCard({
               ].join(' ')}
             >
               {axis.options.map((o) => {
-                const on = picked?.entry?.ko === o.ko
+                /* ⚠️ **주제는 모양이 다르다.** 다른 기준은 `{entry}` 인데 주제는
+                   `{value_en, value_ko}` 로 들어간다. 이걸 안 갈라서 **주인공
+                   되묻기(「어떤 아이인가요?」)의 선택지가 눌러도 켜지지 않았다** —
+                   상태는 바뀌는데 화면이 그대로라 고장으로 보였다 (2026-09-26) */
+                const on =
+                  axis.name === SUBJECT ? picked?.value_en === o.term : picked?.entry?.ko === o.ko
                 return (
                   <button
                     key={o.ko}
@@ -146,7 +175,14 @@ export function TurnCard({
                     {/* **한국어만 둔다.** 영어와 「검증됨」(✓)을 같이 얹으면 칩마다
                         두 줄이 되어 고르는 일보다 읽는 일이 많아진다. 영어는 끝의
                         「만들어진 프롬프트」 카드에 완성된 문장으로 한 번에 보여준다 */}
-                    <span className="text-sm font-medium leading-tight">{o.ko}</span>
+                    <span className="text-sm font-medium leading-tight">
+                      {labelOf(axis.name, o.ko)}
+                    </span>
+                    {/* 동작이 있을 때 **가까이 보는 거리만** 추천으로 표시한다.
+                        글자로만 말하면 어느 것이 그건지 찾아야 한다 */}
+                    {axis.name === SHOT && hasAction && CLOSE_SHOTS.has(o.term) && (
+                      <span className="text-[0.65rem] leading-none text-accent">추천</span>
+                    )}
                   </button>
                 )
               })}

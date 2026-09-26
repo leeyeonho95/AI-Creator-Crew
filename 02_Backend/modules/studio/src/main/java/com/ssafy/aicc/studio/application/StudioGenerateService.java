@@ -2,6 +2,7 @@ package com.ssafy.aicc.studio.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.OptionalLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,18 +46,25 @@ public class StudioGenerateService {
 
 	private final StudioGenerateTransaction transaction;
 	private final GpuJobPublisher publisher;
+	/** 기준 그림 id 를 저장 키로 바꾼다. 남의 작품이면 빈 값이 온다 */
+	private final BaseImageKeyPort baseImageKeys;
 	private final PromptTranslationPort translator;
+	private final TokenBalancePort tokenBalancePort;
 	private final Clock clock;
 
 	public StudioGenerateService(
 			StudioGenerateTransaction transaction,
 			GpuJobPublisher publisher,
+			BaseImageKeyPort baseImageKeys,
 			PromptTranslationPort translator,
+			TokenBalancePort tokenBalancePort,
 			Clock clock
 	) {
 		this.transaction = transaction;
 		this.publisher = publisher;
+		this.baseImageKeys = baseImageKeys;
 		this.translator = translator;
+		this.tokenBalancePort = tokenBalancePort;
 		this.clock = clock;
 	}
 
@@ -65,7 +73,9 @@ public class StudioGenerateService {
 		// **토큰을 잡기 전에 옮긴다.** 홀드 뒤에 하면 번역이 실패했을 때 잡을 되돌려야 하고,
 		// 그 사이 사용자는 잔액이 줄었다 늘었다 하는 것을 본다.
 		StudioGenerateCommand translated = translate(command);
-		QueuedJob queued = transaction.queue(translated, now);
+		// External balance lookup must finish before the DB transaction takes the user lock.
+		OptionalLong balance = tokenBalancePort.balanceOf(command.userId());
+		QueuedJob queued = transaction.queue(translated, now, balance);
 		StudioGenerateJob job = queued.job();
 
 		try {
@@ -79,7 +89,11 @@ public class StudioGenerateService {
 					job.getAspect(),
 					job.getResolution(),
 					// 잡에 적힌 값이 정본이다. 화면이 안 줬으면 queue() 가 -1 을 넣어 뒀다.
-					job.getSeed() == null ? RANDOM_SEED : job.getSeed()));
+					job.getSeed() == null ? RANDOM_SEED : job.getSeed(),
+					/* **잡에 담지 않는다.** 기준 그림은 이 한 번의 발행에만 쓰이고 재시도
+					   대상이 아니다 — 잡에 넣으면 컬럼과 마이그레이션이 따라붙는데
+					   되살릴 값이 아니다. 남의 작품이면 여기서 빈 문자열이 된다 */
+					baseImageKey(translated)));
 		} catch (RuntimeException exception) {
 			// 잡은 이미 커밋됐다. 그대로 두면 리퍼가 90초 뒤에나 홀드를 푼다.
 			log.error("생성 작업 발행 실패 jobId={}", job.getRequestId(), exception);
@@ -104,6 +118,19 @@ public class StudioGenerateService {
 	 * ollama 가 흔들릴 때 생성이 통째로 막히면 사용자는 아무것도 못 한다. 대신 <b>로그에는
 	 * 남긴다</b> — 「그림이 이상하다」는 제보가 왔을 때 여기를 보면 된다.
 	 */
+	/**
+	 * 기준 그림 id 를 저장 키로 바꾼다. <b>못 바꾸면 빈 문자열</b>이다.
+	 *
+	 * <p>거절하지 않는다 — 기준 그림은 부속이고, 없으면 그냥 새로 그리면 된다.
+	 * 남의 작품 id·숫자가 아닌 값·지워진 작품이 전부 여기로 떨어진다.
+	 */
+	private String baseImageKey(StudioGenerateCommand command) {
+		if (command.baseWorkId() == null || command.baseWorkId().isBlank()) {
+			return "";
+		}
+		return baseImageKeys.objectKeyOf(command.baseWorkId(), command.userId()).orElse("");
+	}
+
 	private StudioGenerateCommand translate(StudioGenerateCommand command) {
 		String prompt = command.prompt();
 		if (prompt == null || !HANGUL.matcher(prompt).find()) {
@@ -118,6 +145,6 @@ public class StudioGenerateService {
 				command.userId(), prompt, english);
 		return new StudioGenerateCommand(
 				command.userId(), command.modelId(), english, command.negative(),
-				command.aspect(), command.resolution(), command.seed());
+				command.aspect(), command.resolution(), command.seed(), command.baseWorkId());
 	}
 }

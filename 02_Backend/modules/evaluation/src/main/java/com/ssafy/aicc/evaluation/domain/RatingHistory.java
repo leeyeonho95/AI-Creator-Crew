@@ -18,7 +18,7 @@ import jakarta.persistence.Table;
  * 적용한 K와 이전 경기 수를 함께 남긴다.
  */
 @Entity
-@Table(name = "rating_history")
+@Table(name = "rating_history", schema = "evaluation")
 public class RatingHistory {
 
 	@Id

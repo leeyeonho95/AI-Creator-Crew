@@ -12,7 +12,8 @@ public interface MySettingsQuery {
 	Settings find(long userId);
 
 	/** null 인 칸은 건드리지 않는다. 화면이 바뀐 것만 보내기 때문이다(`Partial<Settings>`). */
-	void update(long userId, Patch patch);
+	/** @param nickname 비었거나 null 이면 그대로 둔다 */
+	void update(long userId, String nickname, Patch patch);
 
 	/**
 	 * 프로필 사진을 지운다.

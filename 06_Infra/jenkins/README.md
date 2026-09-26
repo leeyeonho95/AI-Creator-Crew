@@ -177,6 +177,39 @@ bash 06_Infra/scripts/queue-check.sh --env dev
 
 ---
 
+## 3-3. Job 생성 — `a302-signup-reward-watch`
+
+가입 보상이 10분 넘게 전달되지 않는지 5분마다 본다(MSA 6단계 정책 10). 배포·큐 감시 Job 과 **따로 만든다.**
+환경마다 Job 을 하나씩 둔다 — 주기 실행은 매개변수 기본값(`WATCH_ENV=dev`)으로 돌므로, prod Job 은 `WATCH_ENV` 의
+기본값을 `prod` 로 바꿔 만든다(Job 설정 → 매개변수).
+
+| 항목 | 값 |
+| --- | --- |
+| Definition | Pipeline script from SCM |
+| SCM | Git · 저장소 URL · Credentials `gitlab-credentials` |
+| Branch | `*/dev`(dev 감시) · `*/master`(prod 감시) |
+| Script Path | **`06_Infra/Jenkinsfile.signup-reward-watch`** |
+
+만들고 나서 `지금 빌드` 를 한 번 눌러야 `cron('H/5 * * * *')` 이 등록된다.
+
+### 무엇을 보나
+
+```bash
+bash 06_Infra/scripts/signup-reward-check.sh --env dev
+```
+
+identity-service 컨테이너 안에서 감시 API(`GET /internal/v1/ops/signup-rewards/overdue`)를 부른다. 키·포트는 컨테이너
+환경변수를 쓰고 저장소에 적지 않는다. 읽기 전용이다.
+
+| 종료코드 | 빌드 | 뜻 |
+| --- | --- | --- |
+| 0 | 파랑 | 10분 넘게 PENDING 인 가입 보상 없음 |
+| 1 | **빨강** | 10분 넘게 PENDING 인 가입 보상이 있다 — relay·Blockchain Service·RPC 가 막혔다 |
+| 3 | 노랑 | 확인할 수 없다 — identity-service 가 없거나 감시 API 가 응답하지 않는다 |
+
+알림은 상태가 바뀔 때만 간다. 빨강 → 파랑으로 돌아오면 「복구」 알림이 한 번 간다 — 이것으로 해소를 확인한다.
+identity-service 로그에도 같은 전환이 `SIGNUP_REWARD_PENDING_OVERDUE`·`SIGNUP_REWARD_PENDING_RECOVERED` 로 남는다.
+
 ## 4. GitLab 웹훅 등록
 
 GitLab 저장소 → `Settings → Webhooks → Add new webhook`

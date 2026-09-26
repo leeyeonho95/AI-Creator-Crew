@@ -9,8 +9,8 @@ dependencies {
 	implementation project(':modules:identity')
 	implementation project(':modules:artwork')
 	implementation project(':modules:evaluation')
-	implementation project(':modules:blockchain')
 	implementation project(':modules:studio')
+	implementation project(':modules:mentoring')
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-amqp'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'

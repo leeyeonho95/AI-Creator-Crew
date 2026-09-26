@@ -1,0 +1,95 @@
+spring:
+  application:
+    name: blockchain-service
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: ${BLOCKCHAIN_DB_URL}
+    username: ${BLOCKCHAIN_DB_USERNAME}
+    password: ${BLOCKCHAIN_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    # 배포는 migration 단계(tools/db-migrator, MIGRATION_TARGET=blockchain)가 먼저 적용하고 이 서비스는 FLYWAY_ENABLED=false 로
+    # 뜬다 — 런타임 계정에는 DDL 권한이 없다(6단계 정책 5). 로컬 단독 실행은 기본값대로 뜰 때 적용한다
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    validate-migration-naming: true
+
+aicc:
+  blockchain:
+    enabled: ${BLOCKCHAIN_ENABLED:false}
+    chain-id: ${CHAIN_ID:31221}
+    confirmations: ${CHAIN_CONFIRMATIONS:3}
+    contracts:
+      crew-token-address: ${CONTRACT_TOKEN_ADDRESS:}
+      work-registry-address: ${CONTRACT_WORK_ADDRESS:}
+      mentoring-escrow-address: ${CONTRACT_ESCROW_ADDRESS:}
+      # 프롬프트 열람권. 프론트의 VITE_CONTRACT_UNLOCK_ADDRESS 와 같은 주소여야 한다
+      paid-unlock-address: ${CONTRACT_UNLOCK_ADDRESS:}
+    work-registration:
+      enabled: ${WORK_REGISTRATION_ENABLED:false}
+      submission-delay: ${WORK_REGISTRATION_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${WORK_REGISTRATION_SUBMISSION_BATCH_SIZE:10}
+      reconciliation-delay: ${WORK_REGISTRATION_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${WORK_REGISTRATION_RECONCILIATION_BATCH_SIZE:20}
+    mentoring-release:
+      enabled: ${MENTORING_RELEASE_ENABLED:false}
+      submission-delay: ${MENTORING_RELEASE_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${MENTORING_RELEASE_SUBMISSION_BATCH_SIZE:10}
+    mentoring-refund:
+      enabled: ${MENTORING_REFUND_ENABLED:false}
+      submission-delay: ${MENTORING_REFUND_SUBMISSION_DELAY:5s}
+      submission-batch-size: ${MENTORING_REFUND_SUBMISSION_BATCH_SIZE:10}
+    work-confirmation:
+      relay-enabled: ${WORK_CONFIRMATION_RELAY_ENABLED:false}
+      artwork-base-url: ${ARTWORK_SERVICE_BASE_URL:http://artwork-service:8082}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${WORK_CONFIRMATION_CONNECT_TIMEOUT:2s}
+      read-timeout: ${WORK_CONFIRMATION_READ_TIMEOUT:10s}
+      fixed-delay: ${WORK_CONFIRMATION_RELAY_DELAY:10s}
+      lease-duration: ${WORK_CONFIRMATION_LEASE_DURATION:1m}
+      retry-delay: ${WORK_CONFIRMATION_RETRY_DELAY:1m}
+      batch-size: ${WORK_CONFIRMATION_BATCH_SIZE:20}
+    listener:
+      base-url: ${CHAIN_LISTENER_BASE_URL:http://chain-listener:3000}
+      internal-api-key: ${INTERNAL_KEY:}
+      connect-timeout: ${CHAIN_LISTENER_CONNECT_TIMEOUT:2s}
+      read-timeout: ${CHAIN_LISTENER_READ_TIMEOUT:10s}
+    rpc:
+      url: ${CHAIN_RPC_URL:https://rpc.ssafy-blockchain.com}
+      connect-timeout: ${CHAIN_RPC_CONNECT_TIMEOUT:2s}
+      read-timeout: ${CHAIN_RPC_READ_TIMEOUT:10s}
+    polling:
+      enabled: ${CHAIN_RECEIPT_POLL_ENABLED:true}
+      fixed-delay: ${CHAIN_RECEIPT_POLL_DELAY:10s}
+      batch-size: ${CHAIN_RECEIPT_POLL_BATCH_SIZE:20}
+
+server:
+  port: ${SERVER_PORT:8084}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # readiness 는 애플리케이션 준비 상태에 DB 연결까지 본다. Gateway 의 /actuator/health/ready/<서비스> 가 이것을 전달한다
+      group:
+        readiness:
+          include: readinessState,db
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:unknown},%X{traceId:-}]"

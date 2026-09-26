@@ -17,7 +17,7 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "artwork_tags")
+@Table(name = "artwork_tags", schema = "artwork")
 public class ArtworkTag {
 
 	@EmbeddedId

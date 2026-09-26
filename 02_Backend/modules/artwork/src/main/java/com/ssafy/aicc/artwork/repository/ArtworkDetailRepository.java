@@ -74,7 +74,7 @@ public class ArtworkDetailRepository {
 				       metadata.prompt_price_raw,
 				       a.created_at
 				FROM artworks a
-				JOIN users u ON u.id = a.creator_id
+				JOIN creator_profiles u ON u.user_id = a.creator_id
 				JOIN artwork_tags primary_style
 				  ON primary_style.artwork_id = a.id
 				 AND primary_style.primary_style = true

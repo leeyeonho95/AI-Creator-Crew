@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ChosenAxis, CoachAxis, CoachOption, ParsedAxis, Taxonomy } from '../api/schema'
+import type { Shot } from './shot'
+import { labelOf } from '../lib/optionLabel'
 
 /* 코칭 대화 상태.
  *
@@ -32,8 +34,12 @@ const TURN_SIZE = 3
  *  `/coach/subject-count` 라는 제 길이 따로 있다. */
 const ABSORB_EXEMPT = new Set(['count'])
 
-/** 목록에서 주제를 가리키는 이름. 기준 하나처럼 다루지만 사전이 없다 */
-const SUBJECT = 'subject'
+/** 목록에서 주제를 가리키는 이름. 기준 하나처럼 다루지만 사전이 없다.
+ *
+ *  ⚠️ **`chosen` 에 들어가는 모양이 다르다.** 다른 기준은 `{entry}` 인데 주제는
+ *     `{value_en, value_ko}` 다 — 조립이 번역된 영어를 문장 머리에 그대로 쓴다.
+ *     그래서 「고른 것인가」를 볼 때 주제만 따로 봐야 한다 (`TurnCard`). */
+export const SUBJECT = 'subject'
 
 export type Phase = 'idle' | 'parsing' | 'asking' | 'assembling' | 'done'
 
@@ -45,6 +51,14 @@ export interface Msg {
   why?: string
   /** 프롬프트로 못 고치는 한계를 알릴 때 */
   hard?: boolean
+  /** 그때 만든 그림들. **대화에 남는다** — 스크롤을 올리면 지난 라운드가 보인다 */
+  shots?: Shot[]
+  /** 그 그림들을 만든 상태.
+   *
+   *  **그림만 남겨서는 부족하다.** 3라운드까지 간 뒤 1라운드 그림을 기준으로
+   *  잡으면 그림은 1라운드인데 정해진 것은 3라운드라, 「고친 곳만 달라졌다」가
+   *  깨진다. 그래서 그때의 `chosen` 과 문장을 통째로 들고 있다가 되돌린다 */
+  snap?: { chosen: Record<string, ChosenAxis>; prompt: string }
 }
 
 /** 한 기준에 무엇을 물을지. `level === 1` 이면 문구가 달라진다 */
@@ -140,6 +154,8 @@ export function useCoach() {
   const [preset, setPreset] = useState<Preset[]>([])
   /** 「동물」. 무엇으로 보고 있는지 — 이게 갈리면 묻는 것 자체가 달라진다 */
   const [categoryKo, setCategoryKo] = useState<string | null>(null)
+  /** 이 그림에 동작이 있나. **거리를 고를 때 미리 알리는 데** 쓴다 */
+  const [hasAction, setHasAction] = useState(false)
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -173,7 +189,15 @@ export function useCoach() {
      무엇이 잘못됐는지 말풍선으로 알리고 끝낸다 — 화면만 얼어 있으면 원인을 모른다 */
   const fail = (e: unknown) => {
     push(msg('ai', `AI 서버에 닿지 못했어요. ${String(e).slice(0, 120)}`, { hard: true }))
-    setPhase('idle')
+    /* ⚠️ **끝난 화면은 되돌리지 않는다.**
+     *
+     * 전에는 무조건 `idle` 로 돌렸다. 그러면 프롬프트를 다 만든 뒤(`done`)에
+     * 뒤늦게 뭔가 실패했을 때 화면이 **처음 상태로 돌아간다** — 되묻기에서 고른
+     * 것이 전부 「비어 있음」으로 보이고, 고쳐가기에 들어가도 바꿀 기준이 없다.
+     * 실제로 그렇게 걸렸다 (2026-09-26).
+     *
+     * 실패는 말풍선으로 알리면 된다. 이미 만든 것까지 버릴 이유가 없다. */
+    setPhase((p) => (p === 'done' ? p : 'idle'))
     setBusy(false)
   }
 
@@ -207,9 +231,36 @@ export function useCoach() {
   const build = useCallback(async (picked: Record<string, ChosenAxis>) => {
     setPhase('assembling')
     try {
-      const built = await api.assemble(picked)
+      /* **개수는 주어를 다시 옮겨야 반영된다.**
+       *
+       * 조립기는 개수를 문장에 따로 안 넣는다 — 주어가 이미 말하기 때문이다
+       * (`assemble.py`: 「clause 가 빈 기준(개수)은 서술형 문장에 넣지 않는다」).
+       * 그래서 주어를 복수로 바꾸지 않으면 「여럿」을 골라도 프롬프트는
+       * `a young businessperson` 인 채로 남는다. 실제로 그랬다 (2026-09-23).
+       *
+       * 복수형은 코드로 만들면 틀린다(person/people). 서버가 옮겨준다.
+       *
+       * ⚠️ **실패해도 조립은 그대로 간다.** 개수 하나 때문에 정리 전체가
+       *    날아가면 앞에서 고른 것을 다 잃는다 */
+      let use = picked
+      const cnt = picked['count']
+      const subj = picked['subject']
+      const countKo = cnt?.entry?.ko ?? cnt?.extra ?? ''
+      if (countKo && subj?.value_ko) {
+        try {
+          const r = await api.subjectCount(subj.value_ko, countKo)
+          if (r.en) use = { ...picked, subject: { ...subj, value_en: r.en } }
+        } catch {
+          // 개수만 못 살린다. 나머지는 그대로 만든다
+        }
+      }
+
+      const built = await api.assemble(use)
       setPrompt(built.prompt)
-      push(msg('ai', '이렇게 정리했어요. 마음에 안 드는 곳은 바로 고쳐도 됩니다.'))
+      /* ⚠️ **없는 기능을 말하지 않는다.** 전에는 「마음에 안 드는 곳은 바로
+         고쳐도 됩니다」였는데, 이 단계에서 고칠 길이 없다 — 할 수 있는 것은
+         만들기·다시 하기·복사뿐이다. 고치기를 붙이게 되면 그때 문구도 되돌린다 */
+      push(msg('ai', '이렇게 정리했어요. 이대로 만들어 볼까요?'))
       setPhase('done')
     } catch (e) {
       fail(e)
@@ -238,6 +289,7 @@ export function useCoach() {
            엉뚱한 걸 묻는 이유를 알 수 없다. 나머지 안내와 달리 이건 대화로 남긴다 */
         const catKo = p.category ? (t.categories?.[p.category] ?? p.category) : null
         setCategoryKo(catKo)
+        setHasAction(Boolean(p.has_action))
         if (catKo) push(msg('ai', `${catKo}${ro(catKo)} 보고 진행할게요.`))
 
         /* 첫 입력만으로 **구체적으로** 채워진 기준은 묻지 않는다.
@@ -256,11 +308,39 @@ export function useCoach() {
           subject: { value_en: subj?.value_en, value_ko: subj?.value_ko ?? text },
         }
         const answered: string[] = []
+        /** 주제가 이미 말한 것. 묻지도 조립하지도 않고 **화면에만** 보인다 */
+        const inSubject: Preset[] = []
         for (const [name, a] of Object.entries(src)) {
           if (name === 'subject' || a?.level !== 2 || !a.value_ko) continue
-          /* 사전에 있는 표현이면 그 항목을 쓰고, 없으면 사용자 말을 그대로 살린다 */
+          /* ⚠️ **주제가 이미 말한 것은 문장에 안 넣는다.**
+           *
+           * 서버가 `in_subject` 로 표시해 준다. 「밥 먹는 고양이」의 「밥 먹는」이
+           * 그렇다 — 주제 영어(`a cat eating cat food`)에 이미 들어 있어서, 또 넣으면
+           * `a cat eating cat food, eating food` 가 되고 서로 부딪힌다.
+           *
+           * `skipped` 로 넣는다. 아래 `absorbed` 와 같은 모양이다 —
+           * **묻지 않고**(`filled` 에 있으니 `rest` 에서 빠진다), **조립에도 안 들어가고**
+           * (서버 `_live()` 가 거른다), 화면 머리줄에는 「정해둠」으로 보인다.
+           * 안 보여주면 「내가 쓴 걸 안 읽었나」가 된다 */
+          if (a.in_subject) {
+            filled[name] = { skipped: true }
+            inSubject.push({ ko: t.axis_ko[name] ?? name, value: a.value_ko })
+            continue
+          }
+          /* 사전에 있는 표현이면 그 항목을 쓴다.
+           *
+           * ⚠️ **사전 밖이면 `value_en` 을 쓴다. 한국어를 넣으면 안 된다.**
+           *    전에는 `{ extra: a.value_ko }` 였다. 서버가 사전 밖 값을 버리던
+           *    시절에는 이 경로가 거의 안 탔는데, 서버가 「이미 말한 것은 다시
+           *    묻지 않는다」로 바뀌자 **한국어가 그대로 프롬프트에 실렸다** —
+           *    `A photograph of ..., 작업하고 있는, ... 사무실, ...` (2026-09-23).
+           *    SDXL 은 그걸 그대로 토큰으로 먹고 그림이 망가진다.
+           *
+           *    영어가 없으면 아예 채우지 않는다. 그 기준은 되묻기로 넘어가고,
+           *    `classify` 가 영어로 옮겨준다 — 한국어를 싣는 것보다 낫다 */
           const hit = t.axes.find((x) => x.name === name)?.options.find((o) => o.ko === a.value_ko)
-          filled[name] = hit ? { entry: hit } : { extra: a.value_ko }
+          if (!hit && !a.value_en) continue
+          filled[name] = hit ? { entry: hit } : { extra: a.value_en! }
           answered.push(name)
         }
 
@@ -310,6 +390,7 @@ export function useCoach() {
             ko: t.axis_ko[n] ?? n,
             value: filled[n]?.entry?.ko ?? filled[n]?.extra ?? '',
           })),
+          ...inSubject,
           ...absorbed,
         ])
 
@@ -332,7 +413,7 @@ export function useCoach() {
            실패해도 조용히 넘어간다 — 있으면 좋은 것이지 없으면 못 쓰는 게 아니다 */
         origSubject.current = filled[SUBJECT] ?? null
         void api
-          .subjectAsk(subj?.value_ko ?? text, p.category ?? undefined)
+          .subjectAsk(subj?.value_ko ?? text, p.category ?? undefined, subj?.value_en ?? '')
           .then((ask) => {
             if (!ask.needed || ask.options.length < 3) return
             setSubjectAxis({
@@ -457,7 +538,10 @@ export function useCoach() {
         .map((a) => {
           const p = chosen[a.name]
           const v = p && !p.skipped ? (p.entry?.ko ?? p.extra ?? '') : ''
-          return v ? `${a.ko} ${v}` : null
+          /* 부르는 말로 적는다. **저장되는 값은 사전의 `ko` 그대로다** —
+             화면에서 「가깝게(상반신)」을 골랐는데 대화에는 「상반신」이 남으면
+             같은 것을 두 이름으로 부르는 꼴이 된다 */
+          return v ? `${a.ko} ${labelOf(a.name, v)}` : null
         })
         .filter(Boolean)
       return picked.length ? picked.join(' · ') : null
@@ -511,6 +595,41 @@ export function useCoach() {
     setPrompt(v)
   }, [])
 
+  /** 한 라운드를 **대화에 남긴다.**
+   *
+   *  전에는 그림이 페이지 상태로만 있어서 다음 배치를 시작하면 사라졌다 —
+   *  두 장을 보고 고치고 나면 앞의 것이 화면에서 없어져 무엇에서 무엇으로 왔는지
+   *  되짚을 수가 없었다 (2026-09-26 요청).
+   *
+   *  ⚠️ **같은 라운드를 두 번 남기지 않는다.** 부르는 쪽이 `workId` 로 막는다. */
+  const noteShots = useCallback((shots: Shot[], text: string, snap: Msg['snap']) => {
+    if (!shots.length) return
+    push(msg('ai', text, { shots, ...(snap ? { snap } : {}) }))
+  }, [])
+
+  /** 사전이 없으면 받아온다.
+   *
+   *  **사전은 첫 입력(`start`)에서만 채워진다.** 그런데 고쳐가기는 첫 입력 없이도
+   *  열릴 수 있다 — 가이드를 껐다 켜면 이 훅은 새로 시작하는데 그림(`shots`)은
+   *  페이지가 들고 있어 살아남는다. 그때 사전이 없으면 「어디를 바꿔볼까요?」에
+   *  **고를 기준이 하나도 없다.**
+   *
+   *  전에는 그 경우 고쳐가기를 아예 안 열었는데, 그러면 **그림까지 안 보였다.**
+   *  막는 대신 받아온다. 카테고리를 모르므로 기본(전체) 사전을 쓴다.
+   *
+   *  ⚠️ **한 번만 시도한다.** 실패했는데 계속 부르면 효과가 돌 때마다 요청이 나간다 */
+  const taxTried = useRef(false)
+  const ensureTax = useCallback(() => {
+    if (tax || taxTried.current) return
+    taxTried.current = true
+    void api
+      .taxonomy()
+      .then(setTax)
+      .catch(() => {
+        /* 못 받아도 대화는 살아 있다. 고쳐가기만 안 열린다 */
+      })
+  }, [tax])
+
   const reset = useCallback(() => {
     setPhase('idle')
     setMessages([])
@@ -520,6 +639,7 @@ export function useCoach() {
     setParsed({})
     setPreset([])
     setCategoryKo(null)
+    setHasAction(false)
     setSubjectAxis(null)
     origSubject.current = null
     setPrompt('')
@@ -537,6 +657,7 @@ export function useCoach() {
     turnCount: turns.length,
     /** 무엇으로 보고 있나. 머리줄에 둔다 */
     categoryKo,
+    hasAction,
     /** 묻기 전에 이미 정해진 것. 머리줄에 둔다 — **대화에는 안 남긴다** */
     preset,
     chosen,
@@ -545,6 +666,8 @@ export function useCoach() {
     questionOf,
     applyChosen,
     setBuilt,
+    noteShots,
+    ensureTax,
     start,
     choose,
     skipAxis,

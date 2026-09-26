@@ -8,6 +8,7 @@
 그대로 두고, `worker/consume.py` 가 하는 매핑을 거쳐 `/generate` 에 넣는다.
 모델은 쓰지 않는다 (GEN_BACKEND=mock) — 여기서 보는 것은 계약이지 그림이 아니다.
 """
+import base64
 import time
 import uuid
 
@@ -153,3 +154,93 @@ def test_object_key_outside_works_is_rejected(client):
     r = client.post("/generate", json=to_payload(envelope(output_key="tmp/x.png")),
                     headers={KEY: config.INTERNAL_KEY})
     assert r.status_code == 400
+
+
+# ── GMS — 우리 GPU 와 나란히 ──────────────────────────────────
+#
+# SDXL 은 CLIP 을 텍스트 인코더로 써서 지시가 열 개쯤 되면 작은 것부터 밀린다.
+# 같은 시드로 다섯 번 뽑아 확인했다 — 짧게 주면 픽셀 아트도 나오고 밥도 먹는데,
+# 길어지면 둘 다 사라졌다 (2026-09-26 실측). GMS 는 LLM 기반 인코더라 따라간다.
+
+def test_the_model_picks_the_backend(monkeypatch):
+    """**전에는 전역으로 하나만 골랐다.**
+
+    둘을 스튜디오에 같이 올리면서 요청마다 갈라야 해졌다 — 목록에 둘 다 뜨는데
+    한쪽으로만 보내면 고른 모델과 다른 데서 그려지고, 그건 **조용한 오답**이다.
+    """
+    from generation import backends as B
+
+    monkeypatch.setattr(config, "GEN_BACKEND", "a1111")
+    assert B.backend_for("gms-image").name == "gms"
+    assert B.backend_for("juggernaut-xl").name != "gms"
+    assert B.backend_for("").name != "gms", "모델을 모르면 기본 백엔드다"
+
+
+def test_mock_mode_never_calls_the_paid_api():
+    """**연동만 볼 때 외부 과금이 나가면 안 된다.**
+
+    테스트도 이 경로로 돈다 (`conftest` 가 mock 으로 세운다).
+    """
+    from generation import backends as B
+
+    assert config.GEN_BACKEND == "mock", "테스트는 mock 이어야 한다"
+    assert B.backend_for("gms-image").name == "mock"
+
+
+def test_gms_maps_our_five_aspects_onto_its_three_sizes():
+    """GMS 는 정사각·가로·세로 셋뿐이다. **가장 가까운 것**으로 요청한다.
+
+    돌아온 그림은 라우터가 우리 치수로 되맞추므로 **사용자가 고른 비율이 그대로**
+    나온다. 안쪽에서 조금 늘어나지만 눈에 안 띈다.
+    """
+    from generation import backends as B
+    from generation import registry as R
+
+    got = {a: B.gms_size(*R.LATENT[a]) for a in R.ASPECTS}
+    assert got["1:1"] == "1024x1024"
+    assert got["3:2"] == got["16:9"] == "1536x1024", "가로는 가로로"
+    assert got["4:5"] == got["9:16"] == "1024x1536", "세로는 세로로"
+
+
+def test_gms_tells_the_screen_what_it_cannot_do():
+    """**시드·네거티브·스텝·cfg 가 없다.**
+
+    조용히 무시하면 「시드를 줬는데 왜 다른 그림이지」로 하루를 쓴다.
+    화면은 이 값을 보고 슬라이더를 잠근다.
+    """
+    from generation import registry as R
+
+    res = R.resolve("gms-image", {"prompt": "x", "aspect": "3:2", "resolution": 1024,
+                                  "seed": 7, "steps": 40, "negative_prompt": "bad"})
+    for k in ("seed", "steps", "negative_prompt"):
+        assert k in res["overridden"], "%s 를 무시했다고 알려야 한다" % k
+    assert res["warnings"]
+
+
+def test_asking_to_edit_a_model_that_cannot_is_rejected(client):
+    """**「고쳐줘」와 「새로 그려줘」는 다른 요청이다.**
+
+    못 고치는데 새 그림을 주면 화면은 「기준 그림에서 고쳤어요」라고 적어 둔 채
+    딴 그림을 보여준다. 전에는 경고만 달았는데 **화면이 `warnings` 를 안 읽어서**
+    사실상 말없이 새로 그리는 것과 같았다 (2026-09-26 확인).
+
+    400 이어야 워커가 `BAD_REQUEST` 로 옮겨 재시도를 안 한다.
+    """
+    msg = envelope()
+    msg["payload"]["model_id"] = "sdxl-base"          # 편집을 못 하는 쪽
+    msg["payload"]["init_b64"] = base64.b64encode(b"not-a-real-png").decode()
+    r = client.post("/generate", json=to_payload(msg), headers={KEY: config.INTERNAL_KEY})
+
+    assert r.status_code == 400
+    assert "고치지 못합니다" in r.json().get("detail", "")
+
+
+def test_gms_is_off_without_a_key():
+    """키가 없으면 **목록에서 빠진다.** 고르자마자 실패하는 것보다 낫다."""
+    from generation.backends import GmsBackend
+
+    be = GmsBackend()
+    if not (config.GMS_BASE and config.GMS_KEY):
+        assert be.ready("gms-image") is False
+    else:
+        assert be.ready("gms-image") is True

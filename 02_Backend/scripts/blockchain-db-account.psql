@@ -1,0 +1,27 @@
+\set ON_ERROR_STOP on
+-- Blockchain Service 의 제한 런타임 DB 계정(6단계 정책 5, 결정 #42). Blockchain 전용 DB(app DB 가 아니다)에서 실행한다.
+--
+-- 전에는 blockchain-service 가 뜰 때 Flyway 를 돌려 표 소유자 계정으로 떴다. 이제 migration 은 배포 전 단계(tools/db-migrator,
+-- MIGRATION_TARGET=blockchain)가 소유자 계정으로 하고, 서비스는 이 계정으로 표를 읽고 쓰기만 한다(DDL 없음, FLYWAY_ENABLED=false).
+--
+-- migration 단계(V1~V5 이상) 뒤 Blockchain DB 소유자로 실행한다. 비밀번호는 SQL 파일이 아니라 psql 변수로 넘긴다:
+--   psql "$BLOCKCHAIN_OWNER_URL" -v blockchain_runtime_password="$BLOCKCHAIN_RUNTIME_DB_PASSWORD" -f blockchain-db-account.psql
+-- (psql -v 값도 실행 중에는 프로세스 목록에 보인다. 공유 호스트에서는 계정 생성 뒤 비밀번호를 ALTER ROLE 로 한 번 더 바꾸거나
+--  다른 사용자가 프로세스 목록을 볼 수 없는 곳에서 실행한다)
+-- blockchain-service 에 BLOCKCHAIN_DB_USERNAME=aicc_blockchain_runtime, BLOCKCHAIN_DB_PASSWORD 를 준다. 여러 번 실행해도 같다.
+SELECT format('CREATE ROLE aicc_blockchain_runtime LOGIN PASSWORD %L', :'blockchain_runtime_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_blockchain_runtime') \gexec
+-- 역할이 이미 있어도 넘긴 비밀번호로 맞춘다. 비밀번호를 바꿨거나 손으로 먼저 만든 역할이 .env 와 달라 서비스가 인증에 실패하는 것을 막는다
+SELECT format('ALTER ROLE aicc_blockchain_runtime LOGIN PASSWORD %L', :'blockchain_runtime_password') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO aicc_blockchain_runtime', current_database()) \gexec
+
+GRANT USAGE ON SCHEMA public TO aicc_blockchain_runtime;
+-- 요청·시도·확정 전달 outbox. 지우지 않는다(체인 기록의 감사 근거)
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO aicc_blockchain_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO aicc_blockchain_runtime;
+-- migration 이력 표는 쓰지 못하게 한다(읽기만)
+REVOKE INSERT, UPDATE ON public.flyway_schema_history FROM aicc_blockchain_runtime;
+-- 앞으로 소유자가 만드는 표·시퀀스에도 같은 권한을 준다
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO aicc_blockchain_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO aicc_blockchain_runtime;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;

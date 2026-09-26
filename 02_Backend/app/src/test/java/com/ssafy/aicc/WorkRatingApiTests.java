@@ -155,7 +155,10 @@ class WorkRatingApiTests {
 	/** 갤러리에서 내려간 작품도 Rating은 남는다. 숨긴 작품도 같다. */
 	@Test
 	void servesTheRatingOfWithdrawnAndHiddenWorks() throws Exception {
-		long withdrawn = EvaluationFixtures.insertArtwork(jdbc, creatorId, styleTagId, "WITHDRAWN", false);
+		// 철회는 공개된 작품이 내려가는 것이다(ACTIVE → WITHDRAWN). Rating 조회는 Evaluation 후보 읽기 모델을 보고,
+		// 읽기 모델은 공개된 적 있는 작품의 이벤트로 채워진다(MSA 4단계, 결정 #22)
+		long withdrawn = EvaluationFixtures.insertArtwork(jdbc, creatorId, styleTagId, "ACTIVE", false);
+		jdbc.sql("UPDATE artworks SET status = 'WITHDRAWN' WHERE id = :id").param("id", withdrawn).update();
 		long hidden = EvaluationFixtures.insertArtwork(jdbc, creatorId, styleTagId, "ACTIVE", true);
 		EvaluationFixtures.insertRating(jdbc, withdrawn, 1_300_000L, 20, 0);
 		EvaluationFixtures.insertRating(jdbc, hidden, 1_100_000L, 15, 5);

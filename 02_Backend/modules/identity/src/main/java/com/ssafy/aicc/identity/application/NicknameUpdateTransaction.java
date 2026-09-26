@@ -10,15 +10,18 @@ import com.ssafy.aicc.common.error.CommonErrorCode;
 import com.ssafy.aicc.identity.domain.User;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.error.IdentityErrorCode;
+import com.ssafy.aicc.identity.outbox.IdentityOutbox;
 import com.ssafy.aicc.identity.repository.UserRepository;
 
 @Component
 class NicknameUpdateTransaction {
 
 	private final UserRepository userRepository;
+	private final IdentityOutbox outbox;
 
-	NicknameUpdateTransaction(UserRepository userRepository) {
+	NicknameUpdateTransaction(UserRepository userRepository, IdentityOutbox outbox) {
 		this.userRepository = userRepository;
+		this.outbox = outbox;
 	}
 
 	@Transactional
@@ -33,6 +36,7 @@ class NicknameUpdateTransaction {
 		}
 		user.changeNickname(nickname, now);
 		userRepository.flush();
+		outbox.appendProfileChanged(user.getId());
 		return new CurrentUserResult(
 				user.getId(),
 				user.getNickname(),

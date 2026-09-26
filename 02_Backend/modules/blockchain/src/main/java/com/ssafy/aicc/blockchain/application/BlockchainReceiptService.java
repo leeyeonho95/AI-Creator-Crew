@@ -2,6 +2,7 @@ package com.ssafy.aicc.blockchain.application;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.math.BigInteger;
 import java.util.Optional;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,17 +23,20 @@ public class BlockchainReceiptService {
 	private final ChainRpcClient chainRpcClient;
 	private final BlockchainReceiptTransaction receiptTransaction;
 	private final WorkRegistrationEventDecoder workRegistrationEventDecoder;
+	private final MentoringRequestedEventDecoder mentoringEventDecoder;
 	private final BlockchainProperties properties;
 
 	public BlockchainReceiptService(
 			ChainRpcClient chainRpcClient,
 			BlockchainReceiptTransaction receiptTransaction,
 			WorkRegistrationEventDecoder workRegistrationEventDecoder,
+			MentoringRequestedEventDecoder mentoringEventDecoder,
 			BlockchainProperties properties
 	) {
 		this.chainRpcClient = chainRpcClient;
 		this.receiptTransaction = receiptTransaction;
 		this.workRegistrationEventDecoder = workRegistrationEventDecoder;
+		this.mentoringEventDecoder = mentoringEventDecoder;
 		this.properties = properties;
 	}
 
@@ -62,6 +66,18 @@ public class BlockchainReceiptService {
 				: (int) confirmationCount;
 		if (confirmationCount < properties.confirmations()) {
 			return receiptTransaction.markPending(preparation, receipt, storedConfirmationCount);
+		}
+		if (preparation.mentoringReleaseId().isPresent()
+				&& !mentoringEventDecoder.isReleased(receipt,
+						properties.contracts().mentoringEscrowAddress(),
+						BigInteger.valueOf(preparation.mentoringReleaseId().orElseThrow()))) {
+			throw invalidRpcResponse();
+		}
+		if (preparation.mentoringRefundId().isPresent()
+				&& !mentoringEventDecoder.isRefunded(receipt,
+						properties.contracts().mentoringEscrowAddress(),
+						BigInteger.valueOf(preparation.mentoringRefundId().orElseThrow()))) {
+			throw invalidRpcResponse();
 		}
 		WorkRegistrationEvent workRegistrationEvent = preparation.workRegistration()
 				.map(expectation -> workRegistrationEventDecoder.decode(
@@ -96,6 +112,7 @@ public class BlockchainReceiptService {
 		String expectedAddress = switch (preparation.requestType()) {
 			case ACCRUED_REWARD, SESSION_REWARD, GAME_REWARD -> properties.contracts().crewTokenAddress();
 			case WORK_REGISTRATION -> properties.contracts().workRegistryAddress();
+			case MENTORING_RELEASE, MENTORING_REFUND -> properties.contracts().mentoringEscrowAddress();
 			default -> throw invalidRpcResponse();
 		};
 		if (expectedAddress == null || !expectedAddress.equalsIgnoreCase(actualAddress)) {

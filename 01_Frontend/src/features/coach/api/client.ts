@@ -89,8 +89,11 @@ export const classify = (text: string, askedAxis: string | null, allowAskback = 
 
 /* 2026-09-22 에 BE 프록시가 들어갔다(`CoachController.subjectAsk`).
    그 전에는 404 라 화면이 되묻기를 건너뛰고 그냥 진행했다. */
-export const subjectAsk = (valueKo: string, category?: string) => {
-  const body = { value_ko: valueKo, category: category ?? null }
+/* `valueEn` 은 `parse` 가 이미 옮긴 주제다. 모델에 보내는 게 아니라 **서버가
+   선택지를 검증하는 데** 쓴다 — 7B 가 「골목에서 밥 먹는 고양이」에서 「밥」을
+   흘려 `a cat eating` 으로 만들던 것을 대조로 막는다 (2026-09-26). */
+export const subjectAsk = (valueKo: string, category?: string, valueEn?: string) => {
+  const body = { value_ko: valueKo, category: category ?? null, value_en: valueEn ?? '' }
   if (DIRECT_BASE) return direct<SubjectAsk>('/subject-ask', body)
   return request<SubjectAsk>('/coach/subject-ask', passthrough<SubjectAsk>(), {
     method: 'POST',

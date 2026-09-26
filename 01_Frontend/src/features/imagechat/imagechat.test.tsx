@@ -114,11 +114,25 @@ describe('대화형 AI 스튜디오', () => {
     expect(sent[0]!.prompt).toBe('EN(노을 지는 골목)')
   })
 
+  it('starts on 새로 그리기 so nothing is carried by accident', async () => {
+    /* **기본이 「이어서 고치기」면 안 된다.** 처음 들어온 사람은 앞 그림의
+       프롬프트가 따라붙는 줄 모르고 다음 주제를 적는다. 이어갈 사람은 누르면 된다 */
+    const user = setup()
+    await say(user, '고양이')
+    await screen.findByAltText('고양이', {}, TIMEOUT)
+
+    await say(user, '강아지')
+    await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
+    expect(composed[1]!.prev).toBe('')
+    expect(sent[1]!.seed).toBeUndefined()
+  })
+
   it('carries the previous prompt into the next instruction', async () => {
     const user = setup()
     await say(user, '노을 지는 골목')
     await screen.findByAltText('노을 지는 골목', {}, TIMEOUT)
 
+    await user.click(screen.getByRole('button', { name: '이어서 고치기' }))
     await say(user, '좀 더 밝게')
     await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
 
@@ -132,6 +146,7 @@ describe('대화형 AI 스튜디오', () => {
     await say(user, '고양이')
     await screen.findByAltText('고양이', {}, TIMEOUT)
 
+    await user.click(screen.getByRole('button', { name: '이어서 고치기' }))
     await say(user, '좀 더 밝게')
     await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
 
@@ -225,5 +240,27 @@ describe('대화형 AI 스튜디오', () => {
     /* **스튜디오는 그냥 그리는 곳이다.** 영어를 익히는 일은 가이드 몫이라
        여기서 프롬프트를 보여주면 두 화면의 역할이 겹친다 */
     expect(screen.queryByText(/EN\(/)).not.toBeInTheDocument()
+  })
+
+  it('starts a new conversation without carrying anything over', async () => {
+    /* **처음부터 다시 할 길이 없었다.** 주제를 바꾸려면 앞 대화를 계속 끌고
+       가거나 새로고침해야 했다. 비울 때 시드도 같이 버려야 진짜 새 대화가 된다 */
+    const user = setup()
+    await say(user, '고양이')
+    await screen.findByAltText('고양이', {}, TIMEOUT)
+
+    await user.click(screen.getByRole('button', { name: '새 대화 시작' }))
+    expect(screen.queryByAltText('고양이')).not.toBeInTheDocument()
+    expect(screen.getByText('무엇을 그려볼까요?')).toBeInTheDocument()
+
+    await say(user, '강아지')
+    await waitFor(() => expect(sent).toHaveLength(2), TIMEOUT)
+    expect(composed[1]!.prev).toBe('')
+    expect(sent[1]!.seed).toBeUndefined()
+  })
+
+  it('hides the restart control while nothing has been said', async () => {
+    setup()
+    expect(screen.queryByRole('button', { name: '새 대화 시작' })).not.toBeInTheDocument()
   })
 })

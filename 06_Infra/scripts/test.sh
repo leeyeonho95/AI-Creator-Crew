@@ -132,6 +132,17 @@ ensure_cache_volume "$PIP_CACHE_VOL"
 ensure_cache_volume "$HOME_CACHE_VOL"
 ensure_cache_volume "$GRADLE_CACHE_VOL"
 
+# MSA 업무 서비스·migration 이미지는 모두 02_Backend 에서 나온다. backend 테스트 한 번으로 모은다
+normalized=''
+for svc in $SERVICES; do
+    case "$svc" in
+        identity-service|artwork-service|evaluation-service|blockchain-service|studio-service|mentoring-service|db-migrator)
+            svc=backend ;;
+    esac
+    case " ${normalized} " in *" ${svc} "*) ;; *) normalized="${normalized}${normalized:+ }${svc}" ;; esac
+done
+SERVICES="$normalized"
+
 for svc in $SERVICES; do
     case "$svc" in
         backend)
@@ -159,7 +170,7 @@ for svc in $SERVICES; do
                     -e HOME=/home/ci \
                     -e GRADLE_USER_HOME=/home/ci/.gradle \
                     eclipse-temurin:21-jdk-alpine \
-                    sh -euc 'sh ./gradlew --no-daemon --console=plain test'
+                    sh -euc 'sh ./gradlew --no-daemon --console=plain verifyServiceBoundaries test'
             else
                 warn '02_Backend/gradlew 없음 — 건너뜀'
             fi

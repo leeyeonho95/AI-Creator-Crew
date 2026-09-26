@@ -1,0 +1,28 @@
+\set ON_ERROR_STOP on
+-- 다른 schema 에서 표를 옮겨 오는 migration 뒤에는 이 스크립트를 다시 실행한다(V51 은 계정이 있을 때 옮긴 표에 권한을 준다).
+-- 기본 권한(DEFAULT PRIVILEGES)은 새로 만든 표에만 붙고 SET SCHEMA 로 들어온 표에는 붙지 않는다. 여러 번 실행해도 같다.
+-- evaluation-service 전용 DB 계정(MSA 4단계, 상위 설계 §7).
+--
+-- app V42 가 투표·Rating·게임 표를, V43 이 후보·회원 읽기 모델을 evaluation schema 에 둔 뒤, 그 schema 의 소유자(app 의
+-- Flyway 계정)로 실행한다. 비밀번호는 명령줄이 아니라 psql 변수로 넘긴다:
+--   psql 'service=aicc_app_owner' -v evaluation_password="$EVALUATION_DB_PASSWORD" -f evaluation-db-account.psql
+-- evaluation-service 에 EVALUATION_DB_USERNAME=aicc_evaluation, EVALUATION_DB_PASSWORD 를 준다.
+--
+-- 이 계정은 evaluation schema 의 표만 읽고 쓴다. public·identity·artwork 는 볼 수 없다. 읽기 모델 수신 표 정리가
+-- 행을 지울 수 있어 DELETE 도 준다.
+SELECT format('CREATE ROLE aicc_evaluation LOGIN PASSWORD %L', :'evaluation_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aicc_evaluation') \gexec
+-- 역할이 이미 있어도 넘긴 비밀번호로 맞춘다. 비밀번호를 바꿨거나 손으로 먼저 만든 역할이 .env 와 달라 서비스가 인증에 실패하는 것을 막는다
+SELECT format('ALTER ROLE aicc_evaluation LOGIN PASSWORD %L', :'evaluation_password') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO aicc_evaluation', current_database()) \gexec
+
+GRANT USAGE ON SCHEMA evaluation TO aicc_evaluation;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA evaluation TO aicc_evaluation;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA evaluation TO aicc_evaluation;
+-- 앞으로 이 소유자가 evaluation schema 에 만드는 표·시퀀스에도 같은 권한을 준다
+ALTER DEFAULT PRIVILEGES IN SCHEMA evaluation GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO aicc_evaluation;
+ALTER DEFAULT PRIVILEGES IN SCHEMA evaluation GRANT USAGE, SELECT ON SEQUENCES TO aicc_evaluation;
+-- 다른 schema 의 표는 주지 않는다. PUBLIC 에 준 권한이 있으면 그 표는 이 계정도 읽을 수 있으니 점검한다
+SELECT table_schema, table_name AS "PUBLIC 에 열린 표 (없어야 한다)"
+FROM information_schema.role_table_grants
+WHERE grantee = 'PUBLIC' AND table_schema IN ('public', 'identity', 'artwork');

@@ -1,18 +1,16 @@
 package com.ssafy.aicc.admin.service;
 
-import java.time.Instant;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.aicc.admin.domain.UserSanction;
 import com.ssafy.aicc.admin.dto.AdminUserListResponse;
 import com.ssafy.aicc.admin.dto.AdminUserResponse;
 import com.ssafy.aicc.admin.dto.SanctionRequest;
-import com.ssafy.aicc.admin.repository.UserSanctionRepository;
 import com.ssafy.aicc.common.error.BusinessException;
 import com.ssafy.aicc.common.error.CommonErrorCode;
+import com.ssafy.aicc.identity.error.IdentityErrorCode;
 
 /**
  * 관리자 유저 조회·제재(SC-31).
@@ -35,56 +33,49 @@ public class AdminUserService {
 	private static final int PAGE_SIZE = 50;
 
 	private final AdminUserQuery userQuery;
-	private final UserSanctionRepository sanctions;
-	private final UserSanctionSync accounts;
+	private final IdentitySanctions sanctions;
 
 	public AdminUserService(
 			AdminUserQuery userQuery,
-			UserSanctionRepository sanctions,
-			UserSanctionSync accounts
+			IdentitySanctions sanctions
 	) {
 		this.userQuery = userQuery;
 		this.sanctions = sanctions;
-		this.accounts = accounts;
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37) — HTTP 를 기다리며 DB 연결을 붙잡지 않는다
 	public AdminUserListResponse list(String keyword, String filter) {
-		AdminUserQuery.Filter parsed = parse(filter);
-		List<AdminUserResponse> items = userQuery.find(keyword, parsed, PAGE_SIZE).stream()
-				.map(AdminUserResponse::from)
+		AdminUserQuery.Listing listing = userQuery.find(keyword, parse(filter), PAGE_SIZE);
+		List<AdminUserResponse> items = listing.rows().stream()
+				.map(row -> AdminUserResponse.from(row, listing.unavailable()))
 				.toList();
-		return new AdminUserListResponse(items, userQuery.count(keyword, parsed));
+		return new AdminUserListResponse(items, listing.total(), listing.unavailable());
 	}
 
 	/**
 	 * 제재 단계를 정한다.
 	 *
-	 * <p><b>이 메서드는 판정을 기록할 뿐 아무것도 막지 않는다.</b> 단계별 집행이 아직 없다 -
-	 * {@code REWARD_BLOCKED} 를 보는 코드가 보상 경로에 한 줄도 없고, {@code SUSPENDED} 도
-	 * {@code users.status} 를 건드리지 않으므로 로그인을 막지 못한다. 기록과 집행을 한 커밋에
-	 * 섞지 않은 이유는 집행이 각각 다른 모듈의 결정이기 때문이다(보상은 evaluation,
-	 * 로그인은 identity). 화면에 「제재 중」이 보이는데 실제로 막히지 않는다는 뜻이므로,
-	 * 집행을 붙이기 전에는 운영자에게 이 사실을 알려야 한다.
+	 * <p>판정과 집행은 Identity 가 한다(결정 #35) — {@code SUSPENDED} 는 계정을 정지하고 {@code NORMAL} 은 복구하며,
+	 * {@code REWARD_BLOCKED}·{@code SUSPENDED} 는 Evaluation 이 보상을 보내기 전에 묻는 보상 자격 판정에서 막힌다(결정 #33).
 	 *
 	 * <p>응답으로 방금 처리한 한 명을 돌려준다 - 화면이 그걸로 목록의 한 줄을 갈아 끼운다
 	 * ({@code AdminArtworkReviewService.decide} 와 같은 모양이다).
 	 */
-	@Transactional
+	// 트랜잭션을 걸지 않는다. 판정은 Identity 가 한 트랜잭션으로 하고(원격일 수 있다), 여기는 응답만 조립한다
 	public AdminUserResponse sanction(long adminId, String handle, SanctionRequest request) {
 		long userId = userQuery.findUserIdByHandle(handle)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		if (userId == adminId) {
+			// Identity 도 막지만 원격 호출 전에 끊는다
+			throw new BusinessException(IdentityErrorCode.SELF_SANCTION_FORBIDDEN);
+		}
 
-		sanctions.saveAndFlush(
-				UserSanction.of(userId, request.status(), request.note(), adminId));
-		// 정지는 계정 상태까지 바꿔야 실제로 막힌다. JWT 검증과 보상 어댑터가 둘 다
-		// users.status 를 보기 때문이다. 해제는 정지를 푸는 것이지 탈퇴를 되살리지 않는다.
-		accounts.apply(userId, request.status(), Instant.now());
+		// 제재 정책은 Identity 소유다(결정 #35). 판정 기록과 계정 상태 변경(정지·복구)을 Identity 가 한 번에 한다
+		sanctions.apply(userId, request.status(), request.note(), adminId);
 
-		// saveAndFlush 여야 한다. 아래는 JPA 가 아니라 raw SQL 이고, Hibernate 는 JPQL 앞에서만
-		// 자동 flush 한다 - 그냥 save 하면 방금 넣은 판정을 이 조회가 못 본다.
+		// 목록의 한 줄은 여러 도메인을 모은 조회다(결정 #37). 상태 칸은 Identity 가 바로 답한다
 		return userQuery.findOne(userId)
-				.map(AdminUserResponse::from)
+				.map(one -> AdminUserResponse.from(one.rows().getFirst(), one.unavailable()))
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 	}
 

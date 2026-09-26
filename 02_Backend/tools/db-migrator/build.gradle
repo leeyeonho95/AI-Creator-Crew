@@ -1,0 +1,26 @@
+plugins {
+	id 'org.springframework.boot'
+}
+
+description = 'AICC DB migration runner (Flyway only)'
+
+// 배포 전 한 번 도는 migration 단계(6단계 정책 5). app·서비스는 런타임에 DDL 을 돌리지 않는다.
+// migration SQL 의 정본은 그대로다 — app(V1~) 과 blockchain-service(V1~) 의 db/migration 을 이 jar 에 담는다.
+dependencies {
+	implementation 'org.flywaydb:flyway-core'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	runtimeOnly 'org.postgresql:postgresql'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	testImplementation 'org.assertj:assertj-core'
+	testRuntimeOnly 'org.postgresql:postgresql'
+}
+
+tasks.named('processResources') {
+	from('../../app/src/main/resources/db/migration') { into 'db/app' }
+	from('../../services/blockchain-service/src/main/resources/db/migration') { into 'db/blockchain' }
+}
+
+springBoot {
+	mainClass = 'com.ssafy.aicc.migrator.DbMigrator'
+}

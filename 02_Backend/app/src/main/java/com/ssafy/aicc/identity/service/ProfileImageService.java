@@ -5,9 +5,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.storage.ArtworkImageInspector;
+import com.ssafy.aicc.identity.application.ProfileImageUrlProvider;
 import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
 
 /**
@@ -25,7 +25,7 @@ import com.ssafy.aicc.artwork.storage.ArtworkObjectStorage;
  * 주소를 저장하면 그 시간이 지난 뒤 사진이 통째로 깨진다.
  */
 @Service
-public class ProfileImageService {
+public class ProfileImageService implements ProfileImageUrlProvider {
 
 	/** 화면과 같은 값이어야 한다. 서버가 더 빡빡하면 화면에서 통과한 것이 여기서 막힌다. */
 	static final long MAX_BYTES = 2L * 1024 * 1024;
@@ -62,7 +62,7 @@ public class ProfileImageService {
 	 * <p><b>옛 파일을 지우지 않는다.</b> 같은 사람이 여러 번 바꾸면 쓰레기가 남지만, 지우다
 	 * 실패하면 방금 올린 사진이 사라지는 쪽이 더 나쁘다. 정리는 나중에 일괄로 한다.
 	 */
-	@Transactional
+	// 트랜잭션을 걸지 않는다. 객체 저장과 Identity 호출(원격일 수 있다)을 기다리는 동안 DB 커넥션을 쥐지 않는다(결정 #32)
 	public MySettingsView upload(long userId, byte[] bytes, String contentType) {
 		ArtworkImageInspector.InspectedImage image =
 				inspector.inspect(bytes, contentType, MAX_BYTES, MIN_SIDE);
@@ -84,7 +84,6 @@ public class ProfileImageService {
 	 * 매핑돼 있지 않기 때문이다 — V16 이 더한 열 개를 매핑하면 identity 도메인이 화면 설정으로
 	 * 부푼다는 결정이 있었고({@code MySettingsQuery} 주석), 그 결정을 뒤집을 만한 일이 아니다.
 	 */
-	@Transactional(readOnly = true)
 	public String urlOf(long userId) {
 		return settingsService.imageUrlOf(settingsQuery.find(userId).profileImage());
 	}

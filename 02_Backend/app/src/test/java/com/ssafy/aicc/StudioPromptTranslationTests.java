@@ -145,7 +145,7 @@ class StudioPromptTranslationTests {
 	}
 
 	private static StudioGenerateCommand command(long userId, String prompt) {
-		return new StudioGenerateCommand(userId, "sdxl-base", prompt, "", "1:1", 1024, null);
+		return new StudioGenerateCommand(userId, "sdxl-base", prompt, "", "1:1", 1024, null, null);
 	}
 
 	private long user() {

@@ -45,6 +45,14 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	/** keccak256("PAIR_REWARD_RATE()") — 투표 한 쌍당 지급액. */
 	private static final String PAIR_REWARD_RATE_SELECTOR = "0xb88dc057";
 
+	/**
+	 * keccak256("requests(uint256)") — MentoringEscrow 의 public mapping getter. 구조체 칸 여섯 개(mentee, mentor, styleId,
+	 * amount, deadline, status)를 32바이트 워드로 나란히 돌려준다.
+	 */
+	private static final String ESCROW_REQUESTS_SELECTOR = "0x81d12c58";
+	private static final int ESCROW_REQUEST_WORDS = 6;
+	private static final Pattern WORDS = Pattern.compile("^0x(?:[0-9a-fA-F]{64})+$");
+
 	/** eth_call 반환값은 32바이트 워드다. 0x + 64자리. */
 	private static final Pattern WORD = Pattern.compile("^0x[0-9a-fA-F]{64}$");
 	private static final Pattern TRANSACTION_HASH = Pattern.compile("^0x[0-9a-fA-F]{64}$");
@@ -185,6 +193,30 @@ public class JsonRpcChainRpcClient implements ChainRpcClient {
 	@Override
 	public BigInteger tokenPairRewardRate(String tokenAddress) {
 		return callWord(tokenAddress, PAIR_REWARD_RATE_SELECTOR);
+	}
+
+	@Override
+	public int mentoringEscrowStatus(String escrowAddress, BigInteger escrowRequestId) {
+		validateAddress(escrowAddress);
+		if (escrowRequestId == null || escrowRequestId.signum() <= 0 || escrowRequestId.bitLength() > 256) {
+			throw invalidResponse();
+		}
+		RpcQuantityResponse response = execute(
+				new JsonRpcCallRequest(JSON_RPC_VERSION, REQUEST_ID, CALL,
+						List.of(new CallObject(escrowAddress, ESCROW_REQUESTS_SELECTOR
+								+ padWord(escrowRequestId.toString(16))), "latest")),
+				RpcQuantityResponse.class);
+		validateEnvelope(response == null ? null : response.jsonrpc(), response == null ? null : response.id());
+		throwIfRpcError(response.error());
+		String result = response.result();
+		if (result == null || !WORDS.matcher(result).matches() || result.length() != 2 + 64 * ESCROW_REQUEST_WORDS) {
+			throw invalidResponse();
+		}
+		BigInteger status = new BigInteger(result.substring(2 + 64 * (ESCROW_REQUEST_WORDS - 1)), 16);
+		if (status.compareTo(BigInteger.valueOf(4)) > 0) {
+			throw invalidResponse();
+		}
+		return status.intValueExact();
 	}
 
 	/** 인자 없는 호출은 selector 가 곧 data 다. 인자가 있으면 부르는 쪽이 붙여서 넘긴다. */

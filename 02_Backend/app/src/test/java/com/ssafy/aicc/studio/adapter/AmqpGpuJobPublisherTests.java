@@ -115,7 +115,7 @@ class AmqpGpuJobPublisherTests {
 	void neverSendsANonPositiveExpiration() {
 		publisher.publishGenerate(new GenerateJobMessage(
 				"3f2a8c1e-0000-4000-8000-000000000000", "works/42/cat.png", NOW.minusSeconds(10),
-				"a watercolor cat", "", "sdxl-base", "16:9", 1024, -1L));
+				"a watercolor cat", "", "sdxl-base", "16:9", 1024, -1L, ""));
 
 		assertThat(sent().getMessageProperties().getExpiration()).isEqualTo("1");
 	}
@@ -123,7 +123,7 @@ class AmqpGpuJobPublisherTests {
 	private static GenerateJobMessage message() {
 		return new GenerateJobMessage(
 				"3f2a8c1e-0000-4000-8000-000000000000", "works/42/cat.png", DEADLINE,
-				"a watercolor cat", "", "sdxl-base", "16:9", 1024, -1L);
+				"a watercolor cat", "", "sdxl-base", "16:9", 1024, -1L, "");
 	}
 
 	private Message sent() {

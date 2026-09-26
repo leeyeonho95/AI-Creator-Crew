@@ -3,6 +3,7 @@ package com.ssafy.aicc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.hamcrest.Matchers.hasSize;
@@ -90,6 +91,7 @@ class PlayFinishApiTests {
 	void cleanUp() {
 		jdbc.sql("DELETE FROM rating_history WHERE artwork_id IN (:a, :b)")
 				.param("a", artworkA).param("b", artworkB).update();
+		jdbc.sql("DELETE FROM user_sanctions WHERE user_id = :id").param("id", voterId).update();
 		jdbc.sql("DELETE FROM votes WHERE voter_id = :id").param("id", voterId).update();
 		jdbc.sql("DELETE FROM play_sessions WHERE user_id = :id").param("id", voterId).update();
 		jdbc.sql("DELETE FROM artwork_ratings WHERE artwork_id IN (:a, :b)")
@@ -156,6 +158,25 @@ class PlayFinishApiTests {
 
 		assertThat(rewardClaimId()).isEqualTo(firstClaim);
 		assertThat(voteCount()).isEqualTo(1);
+	}
+
+	/**
+	 * <b>제재 중에 끝낸 세션은 보상을 요청하지 않고, 보류했다고 적는다.</b> 적지 않으면 원격 모드의
+	 * 재전송 worker 가 제재가 풀린 뒤 이 청구를 보상한다(MSA 1단계).
+	 */
+	@Test
+	void withholdsTheRewardOfASanctionedVoterAndRecordsIt() throws Exception {
+		jdbc.sql("INSERT INTO user_sanctions (user_id, status, decided_by) VALUES (:u, 'REWARD_BLOCKED', :a)")
+				.param("u", voterId).param("a", creatorId).update();
+		Session session = startSessionWithPair();
+		pick(session, artworkA);
+
+		mockMvc.perform(finish(session.sessionId(), voterId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.withheldReason").value("REWARD_SANCTIONED"));
+
+		verify(rewardPort).withheld(rewardClaimId());
+		verify(rewardPort, never()).requestSessionReward(anyLong(), anyLong(), anyInt());
 	}
 
 	/** 화면만 열고 나간 세션. DB 행이 없으므로 보상도 결과도 없다. */

@@ -1,11 +1,18 @@
 package com.ssafy.aicc;
 
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -20,9 +27,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient;
+import com.ssafy.aicc.blockchain.remote.BlockchainRemoteClient.RequestSnapshot;
 import com.ssafy.aicc.identity.domain.UserRole;
 import com.ssafy.aicc.identity.domain.UserStatus;
 import com.ssafy.aicc.identity.token.TokenSubject;
@@ -30,12 +40,24 @@ import com.ssafy.aicc.identity.token.TokenSubject;
 /**
  * `GET /api/users/me/wallet` — 토큰 내역(SC-26).
  *
- * <p>원장 표가 없다. 세 출처에서 조립한다 — 가입 보상(`blockchain_requests`),
- * 투표 보상(`play_sessions`), 생성 소비(`studio_generate_jobs`).
+ * <p>원장 표가 없다. 여러 출처에서 조립한다 — 가입 보상(Blockchain Service 요청 조회),
+ * 투표·게임 보상(`play_sessions`·`game_sessions`, 해시는 Blockchain Service 배치 조회),
+ * 생성 소비(`studio_generate_jobs`), 멘토링, 프롬프트 열람권(`prompt_unlocks`).
  * 그래서 <b>금액이 규칙대로 나오는지</b>가 이 테스트의 핵심이다.
+ *
+ * <p><b>원격 모드로 본다(MSA 1단계).</b> app 은 Blockchain 소유 표를 SQL 로 읽지 않는다. 가입 보상과
+ * 확정 해시는 {@link BlockchainRemoteClient} 목이 Blockchain Service 역할을 한다.
+ * 설정은 {@code StudioSettleApiTests} 와 같게 둬서 Spring 컨텍스트를 함께 쓴다.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@SpringBootTest(properties = {
+		"aicc.blockchain.remote.enabled=true",
+		"aicc.blockchain.remote.base-url=http://localhost:1",
+		"aicc.blockchain.remote.internal-key=test",
+		"aicc.blockchain.work-registration.enabled=false",
+		"aicc.blockchain.mentoring-release.enabled=false",
+		"aicc.blockchain.mentoring-refund.enabled=false"
+})
 @AutoConfigureMockMvc
 class MyWalletApiTests {
 
@@ -49,6 +71,12 @@ class MyWalletApiTests {
 	@Autowired
 	private JdbcClient jdbc;
 
+	@MockitoBean
+	private BlockchainRemoteClient blockchain;
+
+	/** Blockchain Service 가 확정했다고 답할 보상 거래 해시. requestId → txHash */
+	private final Map<String, String> confirmedHashes = new HashMap<>();
+
 	private long userId;
 	private long otherUserId;
 	private String wallet;
@@ -58,6 +86,13 @@ class MyWalletApiTests {
 		wallet = "0x" + "%040x".formatted(SEQUENCE.incrementAndGet());
 		userId = insertUser(wallet);
 		otherUserId = insertUser("0x" + "%040x".formatted(SEQUENCE.incrementAndGet()));
+		when(blockchain.request(anyString())).thenReturn(Optional.empty());
+		when(blockchain.confirmedRewardHashes(anyList())).thenAnswer(invocation -> {
+			List<String> ids = invocation.getArgument(0);
+			Map<String, String> found = new HashMap<>();
+			ids.stream().filter(confirmedHashes::containsKey).forEach(id -> found.put(id, confirmedHashes.get(id)));
+			return found;
+		});
 	}
 
 	@AfterEach
@@ -69,15 +104,16 @@ class MyWalletApiTests {
 				.param("a", userId).param("b", otherUserId).update();
 		jdbc.sql("DELETE FROM play_sessions WHERE user_id IN (:a, :b)")
 				.param("a", userId).param("b", otherUserId).update();
-		// 시도가 요청을 FK 로 가리킨다. 요청의 final_attempt_id 를 먼저 끊어야 지워진다.
-		jdbc.sql("UPDATE blockchain_requests SET status = 'REQUESTED', final_attempt_id = NULL,"
-						+ " completed_at = NULL WHERE reference_id = :wallet")
-				.param("wallet", wallet).update();
-		jdbc.sql("DELETE FROM blockchain_transaction_attempts WHERE blockchain_request_id IN ("
-						+ " SELECT id FROM blockchain_requests WHERE reference_id = :wallet)")
-				.param("wallet", wallet).update();
-		jdbc.sql("DELETE FROM blockchain_requests WHERE reference_id = :wallet")
-				.param("wallet", wallet).update();
+		jdbc.sql("DELETE FROM game_sessions WHERE user_id IN (:a, :b)")
+				.param("a", userId).param("b", otherUserId).update();
+		jdbc.sql("DELETE FROM prompt_unlocks WHERE buyer_id IN (:a, :b) OR seller_id IN (:a, :b)")
+				.param("a", userId).param("b", otherUserId).update();
+		jdbc.sql("DELETE FROM artwork_ratings WHERE artwork_id IN (SELECT id FROM artworks WHERE creator_id IN (:a, :b))")
+				.param("a", userId).param("b", otherUserId).update();
+		jdbc.sql("DELETE FROM artwork_tags WHERE artwork_id IN (SELECT id FROM artworks WHERE creator_id IN (:a, :b))")
+				.param("a", userId).param("b", otherUserId).update();
+		jdbc.sql("DELETE FROM artworks WHERE creator_id IN (:a, :b)")
+				.param("a", userId).param("b", otherUserId).update();
 		// 멘토링이 두 사용자를 FK 로 가리킨다. 안 지우면 아래 users 삭제가 막힌다.
 		jdbc.sql("DELETE FROM mentoring_threads WHERE asker_id IN (:a, :b) OR mentor_id IN (:a, :b)")
 				.param("a", userId).param("b", otherUserId).update();
@@ -210,13 +246,9 @@ class MyWalletApiTests {
 	/** 확정되지 않은 보상은 넣지 않는다. 받지도 않은 토큰이 내역에 뜨면 안 된다. */
 	@Test
 	void leavesOutRewardsThatAreNotConfirmed() throws Exception {
-		jdbc.sql("INSERT INTO blockchain_requests (request_id, request_type, reference_type, reference_id,"
-						+ " canonical_payload, payload_hash, status) VALUES (:rid, 'ACCRUED_REWARD', 'WALLET',"
-						+ " :wallet, '{}', :hash, 'REQUESTED')")
-				.param("rid", "req-" + SEQUENCE.incrementAndGet())
-				.param("wallet", wallet)
-				.param("hash", "%064x".formatted(SEQUENCE.incrementAndGet()))
-				.update();
+		when(blockchain.request("reward:accrued:" + wallet)).thenReturn(Optional.of(new RequestSnapshot(
+				"reward:accrued:" + wallet, "ACCRUED_REWARD", "WALLET", wallet, "SUBMITTED", false,
+				"0x" + "%064x".formatted(SEQUENCE.incrementAndGet()), null, null, 0, null)));
 
 		mockMvc.perform(wallet(userId))
 				.andExpect(jsonPath("$.data.items").isEmpty())
@@ -231,6 +263,19 @@ class MyWalletApiTests {
 				.param("id", sessionId).update();
 
 		mockMvc.perform(wallet(userId)).andExpect(jsonPath("$.data.items").isEmpty());
+	}
+
+	/** 제재로 보류됐거나 실패로 닫힌 청구는 받은 토큰으로 보이지 않는다(결정 #33) */
+	@Test
+	void leavesOutClaimsThatWereWithheldOrFailed() throws Exception {
+		long withheld = insertSession(4);
+		long failed = insertSession(3);
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'WITHHELD_SANCTION' WHERE id = :id").param("id", withheld).update();
+		jdbc.sql("UPDATE play_sessions SET reward_status = 'FAILED' WHERE id = :id").param("id", failed).update();
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(jsonPath("$.data.items").isEmpty())
+				.andExpect(jsonPath("$.data.earned").value(0));
 	}
 
 	/** `reason` 필터. 없는 종류를 고르면 빈 목록이다 — 기능이 아직 없어서다. */
@@ -286,20 +331,74 @@ class MyWalletApiTests {
 
 	/**
 	 * 2026-09-23 피드백. 투표·게임·생성 줄에 {@code NULL} 을 박아 두어서, 지급에
-	 * <b>성공한 것까지 전부</b> 화면에 「체인 기록 없음」으로 떴다. 해시는 진작
-	 * {@code blockchain_requests} 에 있었고 조인만 안 했을 뿐이다.
+	 * <b>성공한 것까지 전부</b> 화면에 「체인 기록 없음」으로 떴다. 해시는 진작 있었고
+	 * 안 가져왔을 뿐이다. 이제 Blockchain Service 의 확정 해시 배치 조회로 붙인다.
 	 */
 	@Test
 	void voteEntryCarriesTheChainHash() throws Exception {
 		long sessionId = insertSession(5);
 		long claimId = jdbc.sql("SELECT reward_claim_id FROM play_sessions WHERE id = :id")
 				.param("id", sessionId).query(Long.class).single();
-		String txHash = confirmedRewardRequest("SESSION_REWARD", String.valueOf(claimId));
+		String txHash = confirmedReward("reward:session:" + claimId);
 
 		mockMvc.perform(wallet(userId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.items[0].reason").value("VOTE_SESSION"))
 				.andExpect(jsonPath("$.data.items[0].txHash").value(txHash));
+	}
+
+	/** 게임 보상도 같은 배치 조회로 해시를 붙인다. 금액은 컬럼 그대로다(난이도 합산값) */
+	@Test
+	void gameEntryCarriesTheChainHash() throws Exception {
+		long claimId = SEQUENCE.incrementAndGet();
+		jdbc.sql("INSERT INTO game_sessions (game_key, user_id, kind, total_questions, correct_count,"
+						+ " earned_tokens, reward_claim_id, finished_at) VALUES (:key, :userId, 'RATING', 5, 3, 9,"
+						+ " :claim, CURRENT_TIMESTAMP)")
+				.param("key", UUID.randomUUID().toString()).param("userId", userId).param("claim", claimId)
+				.update();
+		String txHash = confirmedReward("reward:game:" + claimId);
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].reason").value("GAME"))
+				.andExpect(jsonPath("$.data.items[0].amount").value(9))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(txHash));
+	}
+
+	/**
+	 * 프롬프트 열람권. 산 사람은 쓴 것, 판 사람은 받은 것이다. 2026-09-23 dev 병합 때 이 두 갈래에
+	 * 열이 하나 빠져 조회 전체가 500 이 났다 — 이 줄들을 싣는 테스트가 없었다.
+	 */
+	@Test
+	void showsPromptPurchasesOnBothSides() throws Exception {
+		long artworkId = EvaluationFixtures.insertActiveArtwork(jdbc, otherUserId, anyStyleTagId());
+		long myArtwork = EvaluationFixtures.insertActiveArtwork(jdbc, userId, anyStyleTagId());
+		String boughtHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
+		promptUnlock(artworkId, userId, otherUserId, 12, boughtHash);   // 내가 산 것
+		promptUnlock(myArtwork, otherUserId, userId, 5, null);          // 내가 판 것
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[?(@.reason == 'PROMPT_BUY')].amount").value(Matchers.contains(-12)))
+				.andExpect(jsonPath("$.data.items[?(@.reason == 'PROMPT_BUY')].txHash")
+						.value(Matchers.contains(boughtHash)))
+				.andExpect(jsonPath("$.data.items[?(@.reason == 'PROMPT_SELL')].amount").value(Matchers.contains(5)))
+				.andExpect(jsonPath("$.data.earned").value(5))
+				.andExpect(jsonPath("$.data.spent").value(12));
+	}
+
+	/** 해시 조회만 실패하면 금액은 다 모였으니 누계를 그대로 내고, 해시만 비운 사실을 알린다(결정 #37) */
+	@Test
+	void keepsTheRunningBalanceWhenOnlyTheHashLookupFails() throws Exception {
+		insertSession(5);
+		when(blockchain.confirmedRewardHashes(anyList())).thenThrow(new com.ssafy.aicc.common.error.BusinessException(
+				com.ssafy.aicc.common.error.CommonErrorCode.EXTERNAL_SERVICE_UNAVAILABLE));
+
+		mockMvc.perform(wallet(userId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].balanceAfter").value(10))
+				.andExpect(jsonPath("$.data.items[0].txHash").value(org.hamcrest.Matchers.nullValue()))
+				.andExpect(jsonPath("$.data.unavailable").value(Matchers.contains("CHAIN_HASH")));
 	}
 
 	/** 아직 안 실린 것은 {@code null} 이 맞다. 그때의 「체인 기록 없음」은 사실이다. */
@@ -369,41 +468,33 @@ class MyWalletApiTests {
 	}
 
 	/**
-	 * 확정된 가입 보상 한 건. `reference_id` 가 지갑 주소인 것이 조립의 열쇠다.
-	 *
-	 * <p><b>실제 흐름과 같은 순서로 만든다.</b> 요청을 먼저 넣고, 시도를 붙이고, 그 시도를
-	 * final_attempt_id 로 가리키며 CONFIRMED 로 올린다 —
-	 * ck_blockchain_requests_final_attempt 가 확정에 시도를 요구하고,
-	 * 시도는 요청을 FK 로 가리키므로 한 번에 넣을 수 없다.
+	 * Blockchain Service 가 확정했다고 답하는 가입 보상 한 건. requestId 가 지갑 주소로 정해진다
+	 * ({@code reward:accrued:<소문자 지갑>}) — 이것이 조립의 열쇠다.
 	 */
 	private String signupReward() {
-		String requestId = "req-" + SEQUENCE.incrementAndGet();
-		long id = jdbc.sql("INSERT INTO blockchain_requests (request_id, request_type, reference_type,"
-						+ " reference_id, canonical_payload, payload_hash, status) VALUES (:rid,"
-						+ " 'ACCRUED_REWARD', 'WALLET', :wallet, '{}', :hash, 'REQUESTED') RETURNING id")
-				.param("rid", requestId)
-				.param("wallet", wallet)
-				.param("hash", "%064x".formatted(SEQUENCE.incrementAndGet()))
-				.query(Long.class).single();
 		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
-		long attemptId = jdbc.sql("INSERT INTO blockchain_transaction_attempts (blockchain_request_id,"
-						+ " attempt_no, status, chain_id, tx_hash, confirmed_at) VALUES (:requestId, 1,"
-						+ " 'CONFIRMED', 31221, :txHash, CURRENT_TIMESTAMP) RETURNING id")
-				.param("requestId", id).param("txHash", txHash)
-				.query(Long.class).single();
-		jdbc.sql("UPDATE blockchain_requests SET status = 'CONFIRMED', final_attempt_id = :attemptId,"
-						+ " completed_at = CURRENT_TIMESTAMP WHERE id = :id")
-				.param("attemptId", attemptId).param("id", id).update();
+		// 확정 시각은 가장 오래된 것으로 둔다. 쪽 나누기 테스트가 최신순을 본다
+		when(blockchain.request("reward:accrued:" + wallet)).thenReturn(Optional.of(new RequestSnapshot(
+				"reward:accrued:" + wallet, "ACCRUED_REWARD", "WALLET", wallet, "CONFIRMED", false,
+				txHash, null, 1L, 12, OffsetDateTime.now().minusDays(1))));
 		return txHash;
 	}
 
-	/**
-	 * 확정된 보상 요청 한 건. {@code reference_id} 가 <b>청구 번호</b>인 것이 조립의 열쇠다
-	 * ({@code SessionRewardPayload} 가 {@code String.valueOf(claimId)} 로 넣는다).
-	 *
-	 * <p>순서는 {@link #signupReward()} 와 같다 — 확정에는 시도가 있어야 하고
-	 * 시도는 요청을 FK 로 가리키므로 한 번에 넣을 수 없다.
-	 */
+	/** Blockchain Service 가 확정했다고 답하는 투표·게임 보상 해시 한 건 */
+	private String confirmedReward(String requestId) {
+		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
+		confirmedHashes.put(requestId, txHash);
+		return txHash;
+	}
+
+	private void promptUnlock(long artworkId, long buyerId, long sellerId, int price, String txHash) {
+		jdbc.sql("INSERT INTO prompt_unlocks (artwork_id, buyer_id, seller_id, price, tx_hash)"
+						+ " VALUES (:artwork, :buyer, :seller, :price, :txHash)")
+				.param("artwork", artworkId).param("buyer", buyerId).param("seller", sellerId)
+				.param("price", price).param("txHash", txHash)
+				.update();
+	}
+
 	/**
 	 * 멘토링 한 건. 예치 영수증을 돌려준다.
 	 *
@@ -429,28 +520,6 @@ class MyWalletApiTests {
 				.param("answered", answered)
 				.param("txHash", txHash)
 				.update();
-		return txHash;
-	}
-
-	private String confirmedRewardRequest(String requestType, String referenceId) {
-		long id = jdbc.sql("INSERT INTO blockchain_requests (request_id, request_type, reference_type,"
-						+ " reference_id, canonical_payload, payload_hash, status) VALUES (:rid,"
-						+ " CAST(:type AS varchar), 'REWARD_CLAIM', :ref, '{}', :hash, 'REQUESTED')"
-						+ " RETURNING id")
-				.param("rid", "req-" + SEQUENCE.incrementAndGet())
-				.param("type", requestType)
-				.param("ref", referenceId)
-				.param("hash", "%064x".formatted(SEQUENCE.incrementAndGet()))
-				.query(Long.class).single();
-		String txHash = "0x" + "%064x".formatted(SEQUENCE.incrementAndGet());
-		long attemptId = jdbc.sql("INSERT INTO blockchain_transaction_attempts (blockchain_request_id,"
-						+ " attempt_no, status, chain_id, tx_hash, confirmed_at) VALUES (:requestId, 1,"
-						+ " 'CONFIRMED', 31221, :txHash, CURRENT_TIMESTAMP) RETURNING id")
-				.param("requestId", id).param("txHash", txHash)
-				.query(Long.class).single();
-		jdbc.sql("UPDATE blockchain_requests SET status = 'CONFIRMED', final_attempt_id = :attemptId,"
-						+ " completed_at = CURRENT_TIMESTAMP WHERE id = :id")
-				.param("attemptId", attemptId).param("id", id).update();
 		return txHash;
 	}
 

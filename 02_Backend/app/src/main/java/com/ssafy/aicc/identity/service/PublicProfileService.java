@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.aicc.artwork.service.ArtworkImageUrlResolver;
 import com.ssafy.aicc.common.error.BusinessException;
@@ -57,22 +56,23 @@ public class PublicProfileService {
 		this.imageUrlResolver = imageUrlResolver;
 	}
 
-	@Transactional(readOnly = true)
+	// 트랜잭션을 걸지 않는다. 조각을 주인 서비스에서 받는다(결정 #37) — HTTP 를 기다리며 DB 연결을 붙잡지 않는다
 	public PublicProfileView get(long userId) {
-		MyProfileQuery.Card card = profileQuery.card(userId);
+		MyProfileQuery.Profile profile = profileQuery.load(userId, 0, BEST_WORKS, true);
+		MyProfileQuery.Card card = profile.card();
 		if (card == null || !card.publicProfile()) {
 			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "사용자를 찾을 수 없습니다.");
 		}
 
-		List<MyProfileQuery.Standing> standings = profileQuery.standings(userId);
-		MyProfileQuery.Activity activity = profileQuery.activity(userId);
-		long matches = profileQuery.totalMatches(userId);
+		List<MyProfileQuery.Standing> standings = profile.standings();
+		MyProfileQuery.Activity activity = profile.activity();
+		long matches = profile.totalMatches();
 
 		List<MyProfileView.StyleStanding> shown = standings.stream()
 				.map(PublicProfileService::toStanding)
 				.toList();
 
-		List<PublicProfileView.BestWork> best = profileQuery.bestWorks(userId, BEST_WORKS).stream()
+		List<PublicProfileView.BestWork> best = profile.bestWorks().stream()
 				.map(work -> new PublicProfileView.BestWork(
 						String.valueOf(work.artworkId()),
 						work.title(),

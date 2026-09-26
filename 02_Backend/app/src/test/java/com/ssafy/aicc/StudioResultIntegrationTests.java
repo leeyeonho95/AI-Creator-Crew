@@ -13,6 +13,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +30,8 @@ import com.ssafy.aicc.studio.application.GeneratedArtworkPort;
 import com.ssafy.aicc.studio.application.GeneratedArtworkPort.StoredArtwork;
 import com.ssafy.aicc.studio.application.GeneratedObjectMissingException;
 import com.ssafy.aicc.studio.application.GpuJobResult;
+import com.ssafy.aicc.studio.application.StudioJobReaper;
+import com.ssafy.aicc.studio.application.StudioResultRetryWorker;
 import com.ssafy.aicc.studio.application.StudioResultService;
 
 /**
@@ -42,6 +47,12 @@ class StudioResultIntegrationTests {
 
 	@Autowired
 	private StudioResultService resultService;
+
+	@Autowired
+	private StudioResultRetryWorker retryWorker;
+
+	@Autowired
+	private StudioJobReaper reaper;
 
 	@Autowired
 	private JdbcClient jdbc;
@@ -168,6 +179,123 @@ class StudioResultIntegrationTests {
 		assertThat(job().get("status")).isEqualTo("EXPIRED");
 	}
 
+	/**
+	 * 작품 등록이 실패해도 결과를 잃지 않는다(MSA 5단계). 잡은 RESULT_RECEIVED 로 남아 토큰을 잡고 있고, 다음 시도
+	 * 시각이 15초 뒤로 잡힌다.
+	 */
+	@Test
+	void keepsTheResultWhenArtworkRegistrationFails() {
+		doThrow(new IllegalStateException("artwork-service 503")).when(artworkPort).store(any());
+
+		resultService.apply(success(1344, 768, 42L, 8612));
+
+		Map<String, Object> job = job();
+		assertThat(job.get("status")).isEqualTo("RESULT_RECEIVED");
+		assertThat(job.get("result_attempts")).isEqualTo(1);
+		assertThat(job.get("result_last_error")).isEqualTo("artwork-service 503");
+		assertThat(((Timestamp) job.get("result_next_attempt_at")).toInstant())
+				.isAfter(Instant.now().plusSeconds(10));
+		assertThat(job.get("width")).isEqualTo(1344);
+		assertThat(job.get("completed_at")).isNull();
+		assertThat(heldAmount()).isEqualTo(3);
+	}
+
+	/** Artwork 가 돌아오면 재시도 worker 가 같은 객체 키로 다시 불러 성공으로 닫는다 */
+	@Test
+	void retriesTheRegistrationWithTheSameKeyUntilItSucceeds() {
+		long artworkId = insertArtwork("ffff");
+		when(artworkPort.store(any()))
+				.thenThrow(new IllegalStateException("artwork-service 503"))
+				.thenReturn(new StoredArtwork(artworkId, false));
+		resultService.apply(success(1024, 1024, 3L, 8000));
+		makeRetryDue();
+
+		assertThat(retryWorker.retryDue()).isEqualTo(1);
+
+		Map<String, Object> job = job();
+		assertThat(job.get("status")).isEqualTo("SUCCEEDED");
+		assertThat(job.get("artwork_id")).isEqualTo(artworkId);
+		assertThat(job.get("seed")).isEqualTo(3L);
+		assertThat(job.get("result_next_attempt_at")).isNull();
+		org.mockito.ArgumentCaptor<GeneratedArtworkPort.StoreGeneratedArtwork> commands =
+				org.mockito.ArgumentCaptor.forClass(GeneratedArtworkPort.StoreGeneratedArtwork.class);
+		verify(artworkPort, times(2)).store(commands.capture());
+		assertThat(commands.getAllValues()).extracting(GeneratedArtworkPort.StoreGeneratedArtwork::objectKey)
+				.containsOnly("works/" + userId + "/" + jobId + ".png");
+	}
+
+	/** 한도까지 불러도 안 되면 실패로 닫아 홀드를 푼다 */
+	@Test
+	void givesUpAfterTheLastAttempt() {
+		doThrow(new IllegalStateException("artwork-service 503")).when(artworkPort).store(any());
+		resultService.apply(success(1024, 1024, 3L, 8000));
+		jdbc.sql("UPDATE studio_generate_jobs SET result_attempts = 11 WHERE request_id = CAST(:jobId AS uuid)")
+				.param("jobId", jobId.toString()).update();
+		makeRetryDue();
+
+		retryWorker.retryDue();
+
+		Map<String, Object> job = job();
+		assertThat(job.get("status")).isEqualTo("FAILED");
+		assertThat(job.get("error_code")).isEqualTo("ARTWORK_REGISTRATION_FAILED");
+		assertThat(job.get("result_attempts")).isEqualTo(12);
+		assertThat(heldAmount()).isZero();
+	}
+
+	/** 결과를 받은 잡은 데드라인이 지나도 리퍼가 내리지 않는다 — 그림은 이미 있고 등록만 남았다 */
+	@Test
+	void theReaperLeavesAReceivedResult() {
+		doThrow(new IllegalStateException("artwork-service 503")).when(artworkPort).store(any());
+		resultService.apply(success(1024, 1024, 3L, 8000));
+		jdbc.sql("UPDATE studio_generate_jobs SET deadline_at = CURRENT_TIMESTAMP - interval '1 minute'"
+						+ " WHERE request_id = CAST(:jobId AS uuid)")
+				.param("jobId", jobId.toString()).update();
+
+		reaper.reap();
+
+		assertThat(job().get("status")).isEqualTo("RESULT_RECEIVED");
+	}
+
+	/** 결과가 다시 와도 받아 둔 잡의 등록을 겹쳐 부르지 않는다. 이어 가는 것은 재시도 worker 다 */
+	@Test
+	void aRedeliveredResultDoesNotRegisterAgain() {
+		doThrow(new IllegalStateException("artwork-service 503")).when(artworkPort).store(any());
+		GpuJobResult result = success(1024, 1024, 3L, 8000);
+
+		resultService.apply(result);
+		resultService.apply(result);
+
+		verify(artworkPort, times(1)).store(any());
+		assertThat(job().get("result_attempts")).isEqualTo(1);
+	}
+
+	/** 두 worker 가 같이 돌아도 한 잡은 한 곳만 부른다 — 집은 쪽이 다음 시도 시각을 미루고 커밋한 뒤 부른다 */
+	@Test
+	void twoWorkersDoNotRegisterTheSameJobTogether() throws Exception {
+		long artworkId = insertArtwork("abab");
+		CountDownLatch calling = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		when(artworkPort.store(any()))
+				.thenThrow(new IllegalStateException("artwork-service 503"))
+				.thenAnswer(invocation -> {
+					calling.countDown();
+					release.await(10, TimeUnit.SECONDS);
+					return new StoredArtwork(artworkId, false);
+				});
+		resultService.apply(success(1024, 1024, 3L, 8000));
+		makeRetryDue();
+
+		CompletableFuture<Integer> first = CompletableFuture.supplyAsync(retryWorker::retryDue);
+		assertThat(calling.await(10, TimeUnit.SECONDS)).isTrue();
+		int second = retryWorker.retryDue();
+		release.countDown();
+
+		assertThat(second).isZero();
+		assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+		assertThat(job().get("status")).isEqualTo("SUCCEEDED");
+		verify(artworkPort, times(2)).store(any());
+	}
+
 	/** 우리가 보낸 적 없는 jobId. 남의 큐를 읽고 있거나 배포가 어긋난 상황이다. */
 	@Test
 	void ignoresAResultForAnUnknownJob() {
@@ -215,6 +343,21 @@ class StudioResultIntegrationTests {
 				.param("jobId", jobId.toString())
 				.query()
 				.singleRow();
+	}
+
+	private void makeRetryDue() {
+		jdbc.sql("UPDATE studio_generate_jobs SET result_next_attempt_at = CURRENT_TIMESTAMP - interval '1 second'"
+						+ " WHERE request_id = CAST(:jobId AS uuid)")
+				.param("jobId", jobId.toString()).update();
+	}
+
+	/** 가용 잔액 계산이 빼는 금액(StudioGenerateJobRepository.sumActiveHolds) */
+	private long heldAmount() {
+		return jdbc.sql("SELECT coalesce(sum(hold_amount), 0) FROM studio_generate_jobs"
+						+ " WHERE user_id = :id AND status IN ('QUEUED', 'RUNNING', 'RESULT_RECEIVED')"
+						+ " AND settled_at IS NULL")
+				.param("id", userId)
+				.query(Long.class).single();
 	}
 
 	/** 아직 잡혀 있는 금액. 실패·만료면 0이어야 한다. */

@@ -15,7 +15,7 @@ import { meQueryKey } from '../model/session'
 export function useMyProfile() {
   return useQuery({
     queryKey: ['me', 'profile'],
-    queryFn: () => request('/me/profile', MyProfileSchema),
+    queryFn: () => request('/users/me/profile', MyProfileSchema),
   })
 }
 
@@ -36,7 +36,7 @@ export function useWallet(page: number, reason: LedgerReason | null) {
   return useQuery({
     queryKey: ['me', 'wallet', page, reason],
     queryFn: () =>
-      request('/me/wallet', WalletSchema, {
+      request('/users/me/wallet', WalletSchema, {
         query: { page, size: WALLET_SIZE, reason: reason ?? undefined },
       }),
     // 쪽을 넘길 때 목록이 통째로 사라졌다 다시 나타나면 눈이 튄다
@@ -48,7 +48,7 @@ export function useWallet(page: number, reason: LedgerReason | null) {
 export function useSettings() {
   return useQuery({
     queryKey: ['me', 'settings'],
-    queryFn: () => request('/me/settings', SettingsSchema),
+    queryFn: () => request('/users/me/settings', SettingsSchema),
   })
 }
 
@@ -124,7 +124,7 @@ export function useUpdateSettings() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: Partial<Settings>) =>
-      request('/me/settings', SettingsSchema, { method: 'PATCH', body: patch }),
+      request('/users/me/settings', SettingsSchema, { method: 'PATCH', body: patch }),
     // 닉네임이 바뀌면 네브바와 계정 메뉴도 같이 바뀌어야 한다
     onSuccess: (next) => applySettings(qc, next),
   })

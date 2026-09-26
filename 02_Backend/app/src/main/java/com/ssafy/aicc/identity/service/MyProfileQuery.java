@@ -13,36 +13,28 @@ import java.util.List;
  */
 public interface MyProfileQuery {
 
-	Activity activity(long userId);
-
-	List<RecentWork> recentWorks(long userId, int limit);
-
-	/** 자격(상위 3작)이 있는 스타일만 돌아온다. 규칙은 창작자 랭킹과 같다(RTG-05). */
-	List<Standing> standings(long userId);
+	/**
+	 * 한 화면에 필요한 것을 한 번에 모은다 — 조각을 주인 서비스에서 받을 때(결정 #37) 같은 조각을 여러 번 부르지 않게.
+	 *
+	 * <p>{@code card} 가 {@code null} 이면(없거나 활동 중이 아닌 사람) 나머지는 비어 있다. {@code publicOnly} 인데 공개를 꺼 둔
+	 * 사람이면 카드만 채우고 나머지 조각은 부르지 않는다 — 다른 조각이 죽어 있어도 404 로 답하게.
+	 *
+	 * @param recentWorks 최근 올린 공개 작품 수(내 프로필). 0 이면 싣지 않는다
+	 * @param bestWorks   레이팅 높은 공개 작품 수(공개 프로필). 0 이면 싣지 않는다
+	 * @param publicOnly  공개 프로필 요청이다
+	 */
+	Profile load(long userId, int recentWorks, int bestWorks, boolean publicOnly);
 
 	/**
-	 * 사람 자체의 값. 내 프로필과 공개 프로필이 같이 쓴다.
-	 *
-	 * <p>{@code null} 이면 그런 사용자가 없거나 활동 상태가 아니다.
+	 * @param standings    자격(상위 3작)이 있는 스타일만. 규칙은 창작자 랭킹과 같다(RTG-05)
+	 * @param recentWorks  최근 올린 것. 내 자리는 방금 올린 것이 어떻게 됐는지 보는 곳이다
+	 * @param bestWorks    레이팅 높은 순. 남에게 보이는 자리는 포트폴리오라 잘된 것이 앞에 와야 한다
+	 * @param totalMatches 이 사람 작품들이 치른 경기 수 합계. {@link Activity#comparedPairs()} 와 <b>다른 값이다</b> —
+	 *                     저쪽은 이 사람이 남을 비교한 횟수고 이쪽은 이 사람 작품이 평가받은 횟수다
 	 */
-	Card card(long userId);
-
-	/**
-	 * 레이팅 높은 순으로 몇 작. 공개 프로필의 대표작이다.
-	 *
-	 * <p>내 프로필의 {@code recentWorks}(최근 올린 것)와 <b>고르는 기준이 다르다.</b>
-	 * 남에게 보이는 자리는 포트폴리오라 잘된 것이 앞에 와야 하고, 내 자리는 방금 올린 것이
-	 * 어떻게 됐는지 보는 곳이다.
-	 */
-	List<BestWork> bestWorks(long userId, int limit);
-
-	/**
-	 * 이 사람 작품들이 치른 경기 수 합계.
-	 *
-	 * <p>{@link Activity#comparedPairs()} 와 <b>다른 값이다</b> — 저쪽은 이 사람이 남을 비교한
-	 * 횟수고 이쪽은 이 사람 작품이 평가받은 횟수다. 공개 프로필의 「총 경기」는 뒤쪽이다.
-	 */
-	long totalMatches(long userId);
+	record Profile(Card card, Activity activity, List<Standing> standings, List<RecentWork> recentWorks,
+			List<BestWork> bestWorks, long totalMatches) {
+	}
 
 	record Activity(long comparedPairs, long works, long mentoringsAsked, long mentoringsAnswered,
 			Instant joinedAt) {

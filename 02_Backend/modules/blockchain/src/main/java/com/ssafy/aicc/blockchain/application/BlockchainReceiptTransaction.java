@@ -1,9 +1,11 @@
 package com.ssafy.aicc.blockchain.application;
 
+import java.math.BigInteger;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,7 @@ import com.ssafy.aicc.blockchain.repository.BlockchainRequestRepository;
 import com.ssafy.aicc.blockchain.repository.BlockchainTransactionAttemptRepository;
 
 @Service
+@ConditionalOnProperty(prefix = "aicc.blockchain", name = "enabled", havingValue = "true")
 public class BlockchainReceiptTransaction {
 
 	private static final String TRANSACTION_REVERTED = "TRANSACTION_REVERTED";
@@ -24,15 +27,18 @@ public class BlockchainReceiptTransaction {
 	private final BlockchainRequestRepository requestRepository;
 	private final BlockchainTransactionAttemptRepository attemptRepository;
 	private final ObjectProvider<WorkRegistrationConfirmationProjection> workRegistrationProjection;
+	private final ObjectProvider<WorkRegistrationConfirmationOutbox> confirmationOutbox;
 
 	public BlockchainReceiptTransaction(
 			BlockchainRequestRepository requestRepository,
 			BlockchainTransactionAttemptRepository attemptRepository,
-			ObjectProvider<WorkRegistrationConfirmationProjection> workRegistrationProjection
+			ObjectProvider<WorkRegistrationConfirmationProjection> workRegistrationProjection,
+			ObjectProvider<WorkRegistrationConfirmationOutbox> confirmationOutbox
 	) {
 		this.requestRepository = requestRepository;
 		this.attemptRepository = attemptRepository;
 		this.workRegistrationProjection = workRegistrationProjection;
+		this.confirmationOutbox = confirmationOutbox;
 	}
 
 	@Transactional(readOnly = true)
@@ -48,15 +54,21 @@ public class BlockchainReceiptTransaction {
 			throw new BlockchainSubmissionStateException("attempt chain or transaction hash is invalid");
 		}
 		Optional<WorkRegistrationReceiptExpectation> workRegistration = Optional.empty();
+		Optional<Long> mentoringReleaseId = Optional.empty();
+		Optional<Long> mentoringRefundId = Optional.empty();
 		if (request.getRequestType() == BlockchainRequestType.WORK_REGISTRATION) {
 			WorkRegistrationPayload payload = WorkRegistrationPayload.verify(request);
 			workRegistration = Optional.of(new WorkRegistrationReceiptExpectation(
 					payload.artworkId(), payload.styleId(), payload.creatorAddress()));
+		} else if (request.getRequestType() == BlockchainRequestType.MENTORING_RELEASE) {
+			mentoringReleaseId = Optional.of(MentoringReleasePayload.verify(request).escrowRequestId());
+		} else if (request.getRequestType() == BlockchainRequestType.MENTORING_REFUND) {
+			mentoringRefundId = Optional.of(MentoringRefundPayload.verify(request).escrowRequestId());
 		}
 		return new ReceiptPreparation(
 				request.getId(), attempt.getId(), requestId, request.getStatus(), attempt.getTxHash(),
 				attempt.getBlockNumber(), attempt.getConfirmationCount(), request.getRequestType(),
-				workRegistration);
+				workRegistration, mentoringReleaseId, mentoringRefundId);
 	}
 
 	@Transactional(readOnly = true)
@@ -114,11 +126,8 @@ public class BlockchainReceiptTransaction {
 			if (workRegistrationEvent == null) {
 				throw new BlockchainSubmissionStateException("work registration event is required");
 			}
-			WorkRegistrationConfirmationProjection projection = workRegistrationProjection.getIfUnique();
-			if (projection == null) {
-				throw new BlockchainSubmissionStateException("work registration projection is not configured");
-			}
-			projection.confirm(
+			recordWorkRegistrationConfirmation(
+					preparation.requestId(),
 					preparation.workRegistration().orElseThrow().artworkId(),
 					workRegistrationEvent.workId(), now);
 		} else if (workRegistrationEvent != null) {
@@ -160,11 +169,28 @@ public class BlockchainReceiptTransaction {
 				|| !preparation.txHash().equalsIgnoreCase(attempt.getTxHash())) {
 			throw new BlockchainSubmissionStateException("confirmed work registration changed during reconciliation");
 		}
+		recordWorkRegistrationConfirmation(
+				preparation.requestId(), preparation.expectation().artworkId(),
+				event.workId(), preparation.confirmedAt());
+	}
+
+	private void recordWorkRegistrationConfirmation(
+			String requestId,
+			long artworkId,
+			BigInteger workId,
+			OffsetDateTime confirmedAt
+	) {
 		WorkRegistrationConfirmationProjection projection = workRegistrationProjection.getIfUnique();
-		if (projection == null) {
-			throw new BlockchainSubmissionStateException("work registration projection is not configured");
+		WorkRegistrationConfirmationOutbox outbox = confirmationOutbox.getIfUnique();
+		if ((projection == null) == (outbox == null)) {
+			throw new BlockchainSubmissionStateException(
+					"exactly one work registration confirmation sink must be configured");
 		}
-		projection.confirm(preparation.expectation().artworkId(), event.workId(), preparation.confirmedAt());
+		if (projection != null) {
+			projection.confirm(artworkId, workId, confirmedAt);
+		} else {
+			outbox.record(requestId, artworkId, workId, confirmedAt);
+		}
 	}
 
 	private LockedReceiptEntities lockAndVerify(ReceiptPreparation preparation) {
@@ -213,7 +239,9 @@ public class BlockchainReceiptTransaction {
 			Long blockNumber,
 			int confirmationCount,
 			BlockchainRequestType requestType,
-			Optional<WorkRegistrationReceiptExpectation> workRegistration
+			Optional<WorkRegistrationReceiptExpectation> workRegistration,
+			Optional<Long> mentoringReleaseId,
+			Optional<Long> mentoringRefundId
 	) {
 	}
 

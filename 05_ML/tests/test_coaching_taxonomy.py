@@ -14,9 +14,10 @@ from coaching import taxonomy as T  # noqa: E402
 
 
 def test_axis_and_entry_counts():
-    assert len(T.QUESTIONS) == 15
-    # 108 -> 100 (화풍 17->9) -> 98 (조명 11->9). 둘 다 2026-09-21
-    assert sum(len(v) for v in T.DICT.values()) == 98
+    assert len(T.QUESTIONS) == 16      # 15 -> 16 (주변 사람 `crowd` 신설)
+    # 108 -> 100 (화풍 17->9) -> 98 (조명 11->9) -> 97 (배경에서 「책상 위」 뺌)
+    #     -> 100 (`crowd` 3개)
+    assert sum(len(v) for v in T.DICT.values()) == 100
     # 조명은 **보기 이미지로 설명할 수 있는 것만** 남긴다.
     # 렘브란트·버터플라이는 사람 얼굴 음영이 정의라 마스코트로 못 보여준다
     assert len(T.DICT["lighting"]) == 9
@@ -115,10 +116,15 @@ def test_snap_to_dict_refuses_when_ambiguous():
     assert snap_to_dict("environment", "카페", "person") is None
 
 
-def test_parse_drops_axis_values_that_are_not_in_the_dictionary():
-    """사전에 없으면 **level 을 0 으로 내려 다시 묻는다.**
+def test_a_value_already_in_the_subject_is_not_asked_again():
+    """**주제가 이미 말한 것은 묻지도, 문장에 넣지도 않는다.**
 
-    그대로 두면 한국어가 프롬프트에 실린다. 되물으면 classify 가 영어로 옮겨준다.
+    전에는 사전에 없으면 `level 0` 으로 내려 다시 물었다. 그런데 「카페의 여자」라고
+    써놓고 배경을 또 묻는 것이 바로 없애려던 경험이었고, 반대로 그냥 채우면
+    주제 영어(`a woman in a cafe`)에 이미 든 말이 문장에 두 번 나갔다.
+
+    그래서 **`level 2` 로 남기되 `in_subject` 를 단다** — 화면은 「정해둠」으로
+    보여주고, 조립은 건너뛴다 (2026-09-26).
     """
     from coaching.llm import normalize_parsed
 
@@ -128,9 +134,30 @@ def test_parse_drops_axis_values_that_are_not_in_the_dictionary():
          "environment": {"level": 2, "value_ko": "카페"}},
         "카페의 여자")
 
-    assert got["axes"]["environment"]["level"] == 0
-    assert got["axes"]["environment"]["value_ko"] is None
+    env = got["axes"]["environment"]
+    assert env["level"] == 2, "다시 묻지 않는다"
+    assert env["in_subject"] is True, "문장에는 안 넣는다"
+    assert "value_en" not in env, "프롬프트로 나갈 값이 없어야 한다"
     assert any("카페" in n for n in got["notes"])
+
+
+def test_an_axis_the_category_never_asks_is_not_filled():
+    """**안 묻는 축은 채우지도 않는다.**
+
+    「밥 먹는 고양이」는 동물이라 의상을 묻지 않는데, 채우기는 16개를 다 돌아서
+    의상에 「밥」이 들어갔다. 화면에는 안 뜨고 프롬프트에만 실렸다 —
+    사용자가 고른 적 없는 값이 그림을 바꿨다 (2026-09-26 화면 확인).
+    """
+    from coaching.llm import normalize_parsed
+
+    got = normalize_parsed(
+        {"category": "animal",
+         "subject": {"value_ko": "고양이", "value_en": "a cat"},
+         "outfit": {"level": 2, "value_ko": "밥"}},
+        "고양이")
+
+    assert got["axes"]["outfit"] == {"level": 0, "value_ko": None}
+    assert any("의상" in n or "outfit" in n for n in got["notes"])
 
 
 def test_parse_snaps_axis_values_it_can_place():
@@ -144,5 +171,8 @@ def test_parse_snaps_axis_values_it_can_place():
          "pose": {"level": 2, "value_ko": "걷는"}},
         "골목을 걷는 여자")
 
-    assert got["axes"]["environment"] == {"level": 2, "value_ko": "좁은 골목"}
-    assert got["axes"]["pose"] == {"level": 2, "value_ko": "걷는"}
+    # 둘 다 주제 「골목을 걷는 여자」 안에 있는 말이다. 사전으로 맞춰 봐야
+    # 주제 영어가 이미 담고 있어서 문장에 두 번 나갈 뿐이다
+    assert got["axes"]["environment"]["in_subject"] is True
+    assert got["axes"]["pose"]["in_subject"] is True
+    assert got["axes"]["environment"]["level"] == 2, "다시 묻지 않는다"

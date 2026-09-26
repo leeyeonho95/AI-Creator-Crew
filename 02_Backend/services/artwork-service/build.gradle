@@ -1,0 +1,26 @@
+plugins {
+	id 'org.springframework.boot'
+}
+
+description = 'AICC Artwork Service'
+
+dependencies {
+	implementation project(':shared:common')
+	implementation project(':modules:artwork')
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.security:spring-security-oauth2-jose'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	// AI 분석 결과 캐시. Studio 분류(app)가 넣은 값을 분석 worker 가 꺼낸다
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	// Flyway 는 넣지 않는다. 전환기에는 artwork schema 의 migration 정본이 app 이다(V38, identity-service 와 같다)
+	runtimeOnly 'org.postgresql:postgresql'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	// 테스트 DB 에 app 의 migration 을 그대로 적용한다
+	testImplementation 'org.flywaydb:flyway-core'
+	testImplementation 'org.flywaydb:flyway-database-postgresql'
+}

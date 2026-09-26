@@ -10,6 +10,7 @@
 GPU 는 한 장뿐인 자원이라 SD 서버가 이미 줄을 세운다(LOCK). 여기서 또 세면
 두 겹이 되어 타임아웃 원인을 못 찾는다 — 줄은 한 곳에서만 선다.
 """
+import base64
 import io
 import time
 import uuid
@@ -23,7 +24,7 @@ import storage
 from auth import require_key
 
 from . import registry as R
-from .backends import GenError, backend
+from .backends import GenError, backend, backend_for
 
 router = APIRouter(tags=["generation"])
 
@@ -47,6 +48,29 @@ def _upscale(png: bytes, w: int, h: int) -> bytes:
     buf = io.BytesIO()
     im.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def _init_bytes(body) -> bytes:
+    """고쳐가기의 기준 그림을 꺼내 온다. 없으면 빈 값.
+
+    **키가 먼저다.** 배포에서는 그림이 이미 MinIO 에 있어 키만 오가면 되고,
+    b64 로 주고받으면 큐와 BE 가 수 MB 를 나른다. `init_b64` 는 저장소가 없는
+    로컬 확인용 뒷길이다.
+    """
+    if body.init_key:
+        try:
+            return storage.get_bytes(body.init_key)
+        except Exception as e:
+            raise HTTPException(502, "기준 그림을 못 읽었습니다: %s" % str(e)[:160])
+    if body.init_b64:
+        raw = body.init_b64
+        if "," in raw[:64] and raw.lstrip().startswith("data:"):
+            raw = raw.split(",", 1)[1]      # `data:image/png;base64,...` 도 받아준다
+        try:
+            return base64.b64decode(raw)
+        except Exception:
+            raise HTTPException(400, "init_b64 를 읽지 못했습니다")
+    return b""
 
 
 def _keep(job_id: str, i: int, png: bytes) -> str:
@@ -87,6 +111,17 @@ class GenerateIn(BaseModel):
     seed: int = Field(-1, description="-1 이면 무작위. 재현하려면 응답의 seed 를 그대로 넣는다")
     job_id: str = Field("", description="BE 의 작업 id. 저장 경로에 쓴다")
     object_key: str = Field("", description="저장 위치. BE 가 정한다. works/ 로 시작해야 한다")
+    # ── 고쳐가기 — 기준 그림에서 고친다 ──────────────────────
+    #
+    # 하나라도 오면 **편집**이다. 새로 그리지 않고 그 그림을 고친다.
+    # 시드 고정으로는 구도가 안 남았다 — 화풍만 바꿔도 통째로 달라졌다
+    # (2026-09-26 실측). 그림이 연속성을 들고 있으면 그 문제가 사라진다.
+    #
+    # ⚠️ **둘 다 받는 이유가 있다.** 배포는 그림이 MinIO 에 있어 `init_key` 로
+    #    키만 오가면 되고, 로컬 확인은 저장소 없이 `data:` URL 로 도니 `init_b64`
+    #    가 필요하다. 키가 있으면 키를 먼저 쓴다.
+    init_key: str = Field("", description="기준 그림의 저장 키. 05_ML 이 직접 꺼내 온다")
+    init_b64: str = Field("", description="기준 그림 자체. 저장소가 없는 로컬 확인용")
     return_base64: bool = Field(False, description="개발용. 켜면 응답이 커진다")
 
 
@@ -137,7 +172,7 @@ def models():
 
     없는 모델을 켜두면 첫 요청이 7GB 를 받다가 데드라인을 넘긴다.
     """
-    return R.catalog(lambda mid: backend().ready(mid))
+    return R.catalog(lambda mid: backend_for(mid).ready(mid))
 
 
 @router.post("/generate", response_model=GenerateOut,
@@ -145,7 +180,9 @@ def models():
 def generate(body: GenerateIn):
     t0 = time.time()
     job_id = body.job_id or uuid.uuid4().hex[:12]
-    be = backend()
+    # **모델이 백엔드를 고른다.** 우리 GPU 와 GMS 가 목록에 같이 올라 있어서,
+    # 전역으로 하나만 고르면 고른 모델과 다른 데서 그려진다
+    be = backend_for(body.model_id or "")
     req = body.model_dump()
     key_base = _safe_key(body.object_key)
 
@@ -170,8 +207,29 @@ def generate(body: GenerateIn):
         req["cfg_scale"] = body.cfg_scale if body.cfg_scale is not None else 7.0
         applied = {k: req[k] for k in ("width", "height", "steps", "cfg_scale")}
 
+    # ── 기준 그림이 오면 **고친다.** 새로 안 그린다 ───────────
+    #
+    # 키가 먼저다 — 배포는 그림이 MinIO 에 있어 키만 오가면 되고, 저장소가 없는
+    # 로컬 확인에서만 b64 가 온다.
+    init = _init_bytes(body)
+    edit = bool(init) and hasattr(be, "img2img")
+    if init and not edit:
+        # ⚠️ **거절한다. 새로 그려서 돌려주지 않는다.**
+        #
+        # 「고쳐줘」와 「새로 그려줘」는 다른 요청이다. 못 고치는데 새 그림을 주면
+        # 화면은 「기준 그림에서 고쳤어요」라고 적어 둔 채 **딴 그림을 보여준다.**
+        #
+        # 전에는 경고만 달았는데, **화면이 `warnings` 를 안 읽는다.** 그래서
+        # 사실상 말없이 새로 그리는 것과 같았다 (2026-09-26 확인).
+        #
+        # 400 이어야 워커가 `BAD_REQUEST` 로 옮겨 **재시도를 안 한다** — 같은
+        # 요청을 다시 보내봐야 결과가 같다 (`test_generation_contract.py` 의 규칙).
+        raise HTTPException(
+            400, "%s 는 기준 그림에서 고치지 못합니다. 고치려면 그 기능을 지원하는 "
+                 "모델을 고르세요" % (model_id or "이 모델"))
+
     try:
-        images, info = be.txt2img(req)
+        images, info = be.img2img(req, init) if edit else be.txt2img(req)
     except GenError as e:
         raise HTTPException(502, str(e))
     except Exception as e:

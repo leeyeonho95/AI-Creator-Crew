@@ -1,0 +1,172 @@
+# 환경 변수 이름은 app 과 같다. 같은 .env 로 두 실행 파일을 띄울 수 있어야 전환기에 되돌릴 수 있다.
+# 비밀값(DB·Redis·JWT)에는 기본값을 두지 않는다 — 없으면 기동 단계에서 멈춘다.
+spring:
+  application:
+    name: identity-service
+  # Accept-Language 가 없을 때의 기본 로케일(검증 메시지 언어). JVM 기본값을 따르면 호스트(ko)와 컨테이너(en)가
+  # 다른 말로 답한다(MSA 0단계 검증). app 과 서비스가 같은 값을 쓴다
+  web:
+    locale: ko_KR
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    # 전환기에는 app 과 같은 DB 를 쓴다(§4.1). 계정은 identity schema(users·auth_identities·identity_outbox)만 쓸 수 있는
+    # 전용 계정을 쓰고(§4.2), 공용 app 계정으로 떨어지지 않는다 — 없으면 기동하지 않는다(6단계, 결정 #31).
+    # Identity 표는 identity schema 에 있다(app V36). 이 서비스는 그 schema 만 본다
+    url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?currentSchema=identity"
+    username: ${IDENTITY_DB_USERNAME}
+    password: ${IDENTITY_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  data:
+    redis:
+      # Refresh 세션·OAuth state 키를 app 과 공유한다. Gateway 를 app 으로 되돌려도 로그인이 유지된다
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+
+aicc:
+  storage:
+    # 프로필 사진(avatars/) 주소 서명용. app 과 같은 버킷·키 이름이다.
+    # public 은 브라우저가 여는 주소라 서명 URL 에 그대로 박혀 나간다 — 반드시 바깥에서 닿아야 한다.
+    # 기본값을 두지 않는다. localhost 로 떨어지면 기동은 되는데 사진만 전부 깨진다(app prod 설정과 같은 이유).
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+    # app 도 환경 변수 없이 코드 기본값 10분을 쓴다. 한쪽만 바꿀 수 있는 변수를 새로 만들지 않는다
+    get-url-ttl: 10m
+  auth:
+    ssafy:
+      client-id: ${SSAFY_CLIENT_ID:}
+      client-secret: ${SSAFY_CLIENT_SECRET:}
+      redirect-uri: ${SSAFY_REDIRECT_URI:http://localhost:8080/api/auth/ssafy/callback}
+      login-success-uri: ${SSAFY_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${SSAFY_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://project.ssafy.com/oauth/sso-check
+      token-uri: https://project.ssafy.com/ssafy/oauth2/token
+      user-info-uri: https://project.ssafy.com/ssafy/resources/userInfo
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/auth/google/callback}
+      login-success-uri: ${GOOGLE_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${GOOGLE_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+      token-uri: https://oauth2.googleapis.com/token
+      user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:8080/api/auth/kakao/callback}
+      login-success-uri: ${KAKAO_LOGIN_SUCCESS_URI:http://localhost:8080/dev/auth-test}
+      login-failure-uri: ${KAKAO_LOGIN_FAILURE_URI:http://localhost:8080/dev/auth-test}
+      authorization-uri: https://kauth.kakao.com/oauth/authorize
+      token-uri: https://kauth.kakao.com/oauth/token
+      user-info-uri: https://kapi.kakao.com/v2/user/me
+  identity:
+    # 내부 API(/internal/v1/users/{id}, /status). 이 서비스가 정본이라 기본으로 켠다. app 은 끈다
+    internal-api:
+      enabled: ${IDENTITY_INTERNAL_API_ENABLED:true}
+      key: ${AICC_SERVICE_INTERNAL_KEY:}
+    # 가입 보상 전달 감시(6단계 정책 10). 10분 넘게 PENDING 인 가입 보상이 생기거나 풀릴 때 로그를 남기고,
+    # 인프라 감시 Job 이 GET /internal/v1/ops/signup-rewards/overdue 로 읽어 운영 채널에 알린다
+    signup-reward-watch:
+      enabled: ${SIGNUP_REWARD_WATCH_ENABLED:true}
+      threshold: ${SIGNUP_REWARD_WATCH_THRESHOLD:10m}
+      fixed-delay: ${SIGNUP_REWARD_WATCH_DELAY:1m}
+    # 지갑 연결 가입 보상 outbox(§6.3 B3). 전환기에는 relay 를 이 서비스에서 켠다(§4.1). 변수 이름은 app 과 같다.
+    outbox:
+      relay-enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      # user-created·profile-changed 를 사용자 읽기 모델(app 의 /internal/v1/identity-events)로 보낸다.
+      # 한 실행 파일에서만 켠다 — MSA 스택은 identity-service, identity-service 없이 app 만 띄우면 app 에서 자기 자신으로.
+      profile-relay-enabled: ${IDENTITY_PROFILE_RELAY_ENABLED:false}
+      profile-consumer-base-url: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
+      # 받는 곳마다 따로 보내고 따로 재시도한다(V39). 이름은 전달 상태 표에 남으니 바꾸지 않는다
+      profile-consumers:
+        app: ${IDENTITY_PROFILE_CONSUMER_BASE_URL:http://localhost:8080}
+        artwork: ${IDENTITY_PROFILE_ARTWORK_CONSUMER_BASE_URL:http://artwork-service:8082}
+        evaluation: ${IDENTITY_PROFILE_EVALUATION_CONSUMER_BASE_URL:http://evaluation-service:8083}
+        mentoring: ${IDENTITY_PROFILE_MENTORING_CONSUMER_BASE_URL:http://mentoring-service:8086}
+      blockchain-base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-api-key: ${AICC_SERVICE_INTERNAL_KEY:}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+      fixed-delay: ${IDENTITY_OUTBOX_RELAY_DELAY:10s}
+      lease-duration: ${IDENTITY_OUTBOX_LEASE_DURATION:30s}
+      retry-base-delay: ${IDENTITY_OUTBOX_RETRY_BASE_DELAY:10s}
+      retry-max-delay: ${IDENTITY_OUTBOX_RETRY_MAX_DELAY:10m}
+      batch-size: ${IDENTITY_OUTBOX_BATCH_SIZE:20}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+      refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:1d}
+      remember-me-refresh-token-ttl: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL:14d}
+      # 기본값을 두지 않는다. 비어 있으면 JwtConfiguration 이 prod 가 아닐 때 임의 키를 만드는데,
+      # 그 키로 발급한 토큰은 app 이 검증하지 못한다. 같은 키를 app 과 나눠 가진다(§5.3 전환기 예외).
+      secret-base64: ${JWT_SECRET_BASE64}
+      # Access Token ES256 전환(§5.2). 비워 두면 기존 HS256 그대로다. 변수 이름은 app 과 같다.
+      access:
+        signing-algorithm: ${JWT_ACCESS_SIGNING_ALGORITHM:HS256}
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        private-key: ${JWT_ACCESS_PRIVATE_KEY:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
+      refresh-name: ${AUTH_REFRESH_COOKIE_NAME:AICC_REFRESH_TOKEN}
+      access-path: /
+      refresh-path: /api/auth
+      secure: ${AUTH_COOKIE_SECURE:true}
+      same-site: Lax
+    # local 프로필 전용 개발 로그인(POST /api/auth/local/login, LocalAuthController). 다른 프로필에서는 컨트롤러가 없어 404 다.
+    # 키가 비면 local 프로필이어도 로그인이 거절된다. app 의 application-local.yml 과 같은 값이다
+    local-auth:
+      key: ${LOCAL_AUTH_KEY:}
+      provider-user-id: ${LOCAL_AUTH_PROVIDER_USER_ID:local-developer}
+      email: ${LOCAL_AUTH_EMAIL:}
+      nickname: ${LOCAL_AUTH_NICKNAME:로컬 개발자}
+
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # readiness 는 애플리케이션 준비 상태에 DB 연결까지 본다. Gateway 의 /actuator/health/ready/<서비스> 가 이것을 전달한다
+      group:
+        readiness:
+          include: readinessState,db
+      show-details: never
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:unknown},%X{traceId:-}]"

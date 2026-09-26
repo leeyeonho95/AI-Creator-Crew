@@ -1,0 +1,154 @@
+# 환경 변수 이름은 app 과 같다. 같은 .env 로 두 실행 파일을 띄울 수 있어야 전환기에 되돌릴 수 있다.
+# 비밀값(DB·Redis·MinIO·JWT·내부 키)에는 기본값을 두지 않는다 — 없으면 기동 단계에서 멈춘다.
+spring:
+  application:
+    name: evaluation-service
+  task:
+    scheduling:
+      pool:
+        # relay·재전송·리퍼·AI worker 가 한 스레드를 나눠 쓰면 원격을 기다리는 작업 하나가 나머지를 밀어낸다
+        # (4단계 검증: 보상 재전송의 10초 대기 동안 작품 이벤트 relay 가 멈춤). 작업마다 한 스레드가 돌 만큼 둔다
+        size: ${SCHEDULING_POOL_SIZE:4}
+  web:
+    locale: ko_KR
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    # 전환기에는 app 과 같은 DB 를 쓰되 evaluation schema 만 본다(app V42·V43). 계정은 evaluation schema 만 쓸 수
+    # 있는 전용 계정(scripts/evaluation-db-account.psql)을 쓰고, 공용 app 계정으로 떨어지지 않는다 — 없으면 기동하지 않는다(6단계, 결정 #31).
+    url: "jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?currentSchema=evaluation"
+    username: ${EVALUATION_DB_USERNAME}
+    password: ${EVALUATION_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  data:
+    redis:
+      # 투표 세션·발급한 pair·게임 세션. 전환기에는 app 과 같은 Redis 를 써서 gateway 를 되돌려도 진행 중 세션이 이어진다
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+
+aicc:
+  # 서버 측 조립의 Evaluation 조각 API(결정 #37) — 관리자 조회의 투표 통계·오늘 세션·화풍별 매치와 레이팅
+  composition:
+    internal:
+      enabled: ${COMPOSITION_INTERNAL_ENABLED:true}
+  storage:
+    # 작품·프로필 사진 주소 서명용. app 과 같은 버킷·키·공개 주소다(브라우저가 연다)
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET}
+    get-url-ttl: 10m
+  evaluation:
+    internal-api:
+      key: ${AICC_SERVICE_INTERNAL_KEY}
+    # 작품 이벤트(artwork-service relay)·Identity 이벤트(identity-service relay) 수신부 → 후보·회원 읽기 모델
+    event-inbox:
+      enabled: true
+    # 활성 화풍 목록은 Artwork 내부 API 로 받는다(1분마다 새로, Artwork 가 멈추면 마지막 목록)
+    artwork-remote:
+      enabled: true
+      base-url: ${ARTWORK_SERVICE_BASE_URL}
+      style-refresh: ${ARTWORK_STYLE_REFRESH:1m}
+    wallet-entries:
+      internal:
+        enabled: ${EVALUATION_WALLET_ENTRIES_INTERNAL_ENABLED:true}
+    play:
+      session-ttl: ${PLAY_SESSION_TTL:PT6H}
+      completed-ttl: ${PLAY_COMPLETED_TTL:PT10M}
+      max-prefetch: ${PLAY_MAX_PREFETCH:3}
+      draw:
+        weight-offset: ${PLAY_WEIGHT_OFFSET:10}
+        recent-window: ${PLAY_RECENT_WINDOW:P30D}
+        top-fraction: ${PLAY_TOP_FRACTION:0.3}
+        near-gap-points: ${PLAY_NEAR_GAP_POINTS:150}
+        far-gap-points: ${PLAY_FAR_GAP_POINTS:400}
+        gold-min-matches: ${PLAY_GOLD_MIN_MATCHES:20}
+        min-candidates: ${PLAY_MIN_CANDIDATES:8}
+  blockchain:
+    # 투표·게임 보상은 Blockchain Service 내부 API 로 요청한다(설계 §9 단계 4). 끄면 보상이 없다
+    remote:
+      enabled: ${BLOCKCHAIN_REMOTE_ENABLED:true}
+      base-url: ${BLOCKCHAIN_SERVICE_BASE_URL:http://blockchain-service:8084}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${BLOCKCHAIN_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BLOCKCHAIN_SERVICE_READ_TIMEOUT:10s}
+    reward-dispatch:
+      enabled: ${REWARD_DISPATCH_ENABLED:true}
+      grace: ${REWARD_DISPATCH_GRACE:2m}
+      reconciliation-delay: ${REWARD_DISPATCH_RECONCILIATION_DELAY:1m}
+      reconciliation-batch-size: ${REWARD_DISPATCH_RECONCILIATION_BATCH_SIZE:50}
+    # local 프로필의 보상 청구 번호 범위(RewardClaimIdConfiguration). app 과 같은 값이어야 두 곳에서 만든 번호가 겹치지 않는다.
+    # local 이 아니면 쓰지 않는다 — 없으면 local 프로필로 띄운 서비스가 기동하지 않는다
+    test:
+      claim-id-min: ${BLOCKCHAIN_TEST_CLAIM_ID_MIN:9000000000000}
+      claim-id-max: ${BLOCKCHAIN_TEST_CLAIM_ID_MAX:9999999999999}
+  sanction:
+    # 제재 정책은 Identity 소유다(결정 #35). 이 서비스는 user_sanctions 를 읽지 않고 Identity 내부 API 로 묻는다
+    remote:
+      enabled: true
+      base-url: ${IDENTITY_SERVICE_BASE_URL}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${IDENTITY_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${IDENTITY_SERVICE_READ_TIMEOUT:3s}
+  security:
+    # 계정 상태를 요청마다 Identity 정본에서 확인한다(6단계 정책 3). 정지·탈퇴 계정은 기존 토큰으로도 통과하지 못하고,
+    # Identity 를 확인할 수 없으면 인증이 필요한 요청은 503 이다
+    account-status:
+      identity-base-url: ${IDENTITY_SERVICE_BASE_URL}
+      internal-key: ${AICC_SERVICE_INTERNAL_KEY}
+      connect-timeout: ${IDENTITY_STATUS_CONNECT_TIMEOUT:1s}
+      read-timeout: ${IDENTITY_STATUS_READ_TIMEOUT:2s}
+    jwt:
+      issuer: ${JWT_ISSUER:aicc-backend}
+      audience: ${JWT_AUDIENCE:aicc-api}
+      # 전환기 HS256 Access Token 을 받는 동안 필요하다. 발급은 Identity 만 한다
+      secret-base64: ${JWT_SECRET_BASE64:}
+      access:
+        accept-legacy-hs256: ${JWT_ACCESS_ACCEPT_LEGACY_HS256:true}
+        key-id: ${JWT_ACCESS_KEY_ID:}
+        public-key: ${JWT_ACCESS_PUBLIC_KEY:}
+        previous-key-id: ${JWT_ACCESS_PREVIOUS_KEY_ID:}
+        previous-public-key: ${JWT_ACCESS_PREVIOUS_PUBLIC_KEY:}
+    csrf:
+      cookie-name: ${CSRF_COOKIE_NAME:AICC_XSRF_TOKEN}
+      cookie-path: ${CSRF_COOKIE_PATH:/}
+      secure: ${CSRF_COOKIE_SECURE:true}
+    cookie:
+      access-name: ${AUTH_ACCESS_COOKIE_NAME:AICC_ACCESS_TOKEN}
+
+server:
+  port: ${SERVER_PORT:8083}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # readiness 는 애플리케이션 준비 상태에 DB 연결까지 본다. Gateway 의 /actuator/health/ready/<서비스> 가 이것을 전달한다
+      group:
+        readiness:
+          include: readinessState,db
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:unknown},%X{traceId:-}]"

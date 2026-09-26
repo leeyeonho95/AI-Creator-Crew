@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router'
 import { Button } from '@/shared/ui/Button'
 import { useAdminUsers, useSanctionUser } from '@/features/admin/api/queries'
 import type { AdminUser, AdminUserStatus } from '@/shared/api/schema'
-import { NO_VALUE } from '@/shared/lib/glyph'
+import { NO_VALUE, orDash } from '@/shared/lib/glyph'
+import { ApiError } from '@/shared/api/client'
+import { PartialNotice } from '@/shared/ui/PartialNotice'
 
 /* SC-31 유저 관리.
  *
@@ -84,6 +86,8 @@ export default function AdminUsersPage() {
         </p>
       </div>
 
+      <PartialNotice unavailable={users.data?.unavailable} what="회원 지표 일부" />
+
       <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[1fr_24rem]">
         <div className="overflow-x-auto rounded-sm border border-line-2 bg-surface">
           <table className="w-full text-sm">
@@ -143,9 +147,11 @@ function UserRow({
       <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-mute">
         {user.joinedAt.slice(2, 10).replace(/-/g, '.')}
       </td>
-      <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">{user.works}</td>
       <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">
-        {user.votes.toLocaleString()}
+        {orDash(user.works)}
+      </td>
+      <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-2">
+        {orDash(user.votes)}
       </td>
       <td
         className={`px-3 py-1.5 text-right font-mono tabular-nums ${
@@ -178,7 +184,7 @@ function Detail({ user }: { user: AdminUser }) {
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="투표" value={user.votes.toLocaleString()} />
+        <Stat label="투표" value={orDash(user.votes)} />
         <Stat
           label="쌍당 평균"
           value={user.secPerPair === null ? NO_VALUE : `${user.secPerPair.toFixed(1)}초`}
@@ -224,7 +230,19 @@ function Detail({ user }: { user: AdminUser }) {
           함수가 없고, 있으면 「우리도 못 고칩니다」가 거짓말이 됩니다
         </p>
 
-        {sanction.isError && <p className="text-sm text-accent">처리하지 못했습니다</p>}
+        {sanction.isError && (
+          <p role="alert" className="text-sm text-accent">
+            {sanction.error instanceof ApiError && sanction.error.code === 'SELF_SANCTION_FORBIDDEN'
+              ? '자기 자신에게는 제재를 적용할 수 없습니다. 다른 관리자에게 요청해 주세요'
+              : '처리하지 못했습니다'}
+          </p>
+        )}
+        {/* 제재는 됐는데 작품·투표 수 조각만 못 받은 경우. 바뀐 한 줄의 응답에도 unavailable 이 온다 */}
+        {sanction.data && sanction.data.unavailable.length > 0 && (
+          <p role="status" className="text-xs text-ink-2">
+            처리했습니다. 작품·투표 수 일부는 지금 확인하지 못했습니다
+          </p>
+        )}
       </div>
     </div>
   )
