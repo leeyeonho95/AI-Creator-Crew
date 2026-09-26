@@ -214,8 +214,19 @@ def generate(body: GenerateIn):
     init = _init_bytes(body)
     edit = bool(init) and hasattr(be, "img2img")
     if init and not edit:
-        # **조용히 새로 그리면 안 된다.** 「고쳤는데 딴 그림이 왔다」가 된다
-        warnings.append("이 모델은 기준 그림에서 고치지 못합니다. 새로 그렸습니다.")
+        # ⚠️ **거절한다. 새로 그려서 돌려주지 않는다.**
+        #
+        # 「고쳐줘」와 「새로 그려줘」는 다른 요청이다. 못 고치는데 새 그림을 주면
+        # 화면은 「기준 그림에서 고쳤어요」라고 적어 둔 채 **딴 그림을 보여준다.**
+        #
+        # 전에는 경고만 달았는데, **화면이 `warnings` 를 안 읽는다.** 그래서
+        # 사실상 말없이 새로 그리는 것과 같았다 (2026-09-26 확인).
+        #
+        # 400 이어야 워커가 `BAD_REQUEST` 로 옮겨 **재시도를 안 한다** — 같은
+        # 요청을 다시 보내봐야 결과가 같다 (`test_generation_contract.py` 의 규칙).
+        raise HTTPException(
+            400, "%s 는 기준 그림에서 고치지 못합니다. 고치려면 그 기능을 지원하는 "
+                 "모델을 고르세요" % (model_id or "이 모델"))
 
     try:
         images, info = be.img2img(req, init) if edit else be.txt2img(req)

@@ -8,6 +8,7 @@
 그대로 두고, `worker/consume.py` 가 하는 매핑을 거쳐 `/generate` 에 넣는다.
 모델은 쓰지 않는다 (GEN_BACKEND=mock) — 여기서 보는 것은 계약이지 그림이 아니다.
 """
+import base64
 import time
 import uuid
 
@@ -214,6 +215,24 @@ def test_gms_tells_the_screen_what_it_cannot_do():
     for k in ("seed", "steps", "negative_prompt"):
         assert k in res["overridden"], "%s 를 무시했다고 알려야 한다" % k
     assert res["warnings"]
+
+
+def test_asking_to_edit_a_model_that_cannot_is_rejected(client):
+    """**「고쳐줘」와 「새로 그려줘」는 다른 요청이다.**
+
+    못 고치는데 새 그림을 주면 화면은 「기준 그림에서 고쳤어요」라고 적어 둔 채
+    딴 그림을 보여준다. 전에는 경고만 달았는데 **화면이 `warnings` 를 안 읽어서**
+    사실상 말없이 새로 그리는 것과 같았다 (2026-09-26 확인).
+
+    400 이어야 워커가 `BAD_REQUEST` 로 옮겨 재시도를 안 한다.
+    """
+    msg = envelope()
+    msg["payload"]["model_id"] = "sdxl-base"          # 편집을 못 하는 쪽
+    msg["payload"]["init_b64"] = base64.b64encode(b"not-a-real-png").decode()
+    r = client.post("/generate", json=to_payload(msg), headers={KEY: config.INTERNAL_KEY})
+
+    assert r.status_code == 400
+    assert "고치지 못합니다" in r.json().get("detail", "")
 
 
 def test_gms_is_off_without_a_key():
