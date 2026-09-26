@@ -16,9 +16,19 @@ interface ModelSelectProps {
   /** 가용 잔액. **`null` 은 「모른다」다** — 지갑 미연결·조회 실패가 여기 해당한다 */
   balance: number | null
   onChange: (id: string) => void
+  /** 지금 못 바꾸는 이유. 있으면 **잠그고 그 이유를 적는다.**
+   *
+   *  잠그기만 하면 고장으로 보이고, 안 잠그면 골라도 되돌아가서 더 나쁘다 */
+  lockedReason?: string | null
 }
 
-export function ModelSelect({ models, value, balance, onChange }: ModelSelectProps) {
+export function ModelSelect({
+  models,
+  value,
+  balance,
+  onChange,
+  lockedReason = null,
+}: ModelSelectProps) {
   const picked = models.find((m) => m.id === value) ?? null
   /* 잔액을 모를 때 0 으로 치면 **모든 모델이 「모자랍니다」가 된다.** 지갑을 연결하지
      않은 사람에게 「10 개 모자람」은 틀린 말이고, 할 일도 잘못 알려준다 */
@@ -29,6 +39,7 @@ export function ModelSelect({ models, value, balance, onChange }: ModelSelectPro
       <div className="relative">
         <select
           value={value ?? ''}
+          disabled={Boolean(lockedReason)}
           onChange={(e) => onChange(e.target.value)}
           aria-label="생성 모델"
           className="w-full appearance-none rounded-sm border border-line-2 bg-surface py-2.5 pl-3 pr-9 text-sm text-ink outline-none transition focus:border-ink-2"
@@ -48,6 +59,9 @@ export function ModelSelect({ models, value, balance, onChange }: ModelSelectPro
           ▾
         </span>
       </div>
+
+      {/* **왜 잠겼는지 적는다.** 잠긴 셀렉트만 있으면 고장으로 보인다 */}
+      {lockedReason && <p className="mt-1.5 text-xs text-mute">{lockedReason}</p>}
 
       {/* 잔액으로 못 사는 모델도 고를 수는 있게 둔다.
           막아버리면 왜 못 고르는지도, 얼마가 모자란지도 안 보인다 */}

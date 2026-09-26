@@ -130,7 +130,32 @@ export default function StudioCreatePage() {
    *
    * 모델마다 지원 비율·해상도가 다른데, 못 쓰는 조합을 setState 로 되돌리면
    * 한 번은 잘못된 상태로 그려진 뒤에 바뀐다. 렌더 중에 유도하면 그 순간이 없다. */
-  const model = (pickedModelId ? list?.find((m) => m.id === pickedModelId) : list?.[0]) ?? null
+  /* **가이드를 켜면 고칠 수 있는 모델을 기본으로 잡는다.**
+   *
+   * 고쳐가기가 「바꾼 곳만 달라진다」를 보여주는 기능인데, 못 고치는 모델에서는
+   * 시드만 물려주고 구도가 안 남는다 — 화풍만 바꿔도 통째로 달라졌다
+   * (2026-09-26 실측). 기본이 그쪽이면 가이드가 제 값을 못 낸다.
+   *
+   * ⚠️ **고른 것은 안 건드린다.** `pickedModelId` 가 있으면 그게 이긴다.
+   *    여기는 **아직 안 고른 사람의 기본값**만 바꾼다.
+   *
+   * ⚠️ 모델 이름이 아니라 `canEdit` 로 고른다. 서버가 알려주는 능력이라
+   *    모델이 바뀌어도 화면을 안 고친다 */
+  const editable = list?.find((m) => m.canEdit) ?? null
+  const chosenModel = pickedModelId ? (list?.find((m) => m.id === pickedModelId) ?? null) : null
+  /* **가이드를 켜면 고칠 수 있는 모델로 고정한다.** 고른 것보다 앞선다.
+   *
+   * 고쳐가기가 「바꾼 곳만 달라진다」를 보여주는 기능인데, 못 고치는 모델은 시드만
+   * 물려주고 구도가 안 남는다 — 화풍만 바꿔도 통째로 달라졌다 (2026-09-26 실측).
+   * 가이드를 켠 채 다른 모델이면 그 기능이 그냥 거짓말이 된다.
+   *
+   * ⚠️ **셀렉트도 같이 잠근다.** 고정만 하고 열어두면 골라도 되돌아가서
+   *    고장으로 보인다. 잠그고 이유를 적는다.
+   *
+   * 고칠 수 있는 모델이 없으면(키가 없을 때) 예전처럼 고른 것·첫째로 간다 */
+  const model = (coachOn ? (editable ?? chosenModel) : chosenModel) ?? list?.[0] ?? null
+  const modelLocked =
+    coachOn && editable ? 'AI 가이드를 켜면 고쳐가기가 되는 모델로 만듭니다' : null
   const aspect = model && !model.aspects.includes(pickedAspect) ? model.aspects[0]! : pickedAspect
   const resolution =
     model && !model.resolutions.includes(pickedResolution)
@@ -298,6 +323,7 @@ export default function StudioCreatePage() {
                   value={model?.id ?? null}
                   balance={balance}
                   onChange={setPickedModelId}
+                  lockedReason={modelLocked}
                 />
               )}
             </Field>
