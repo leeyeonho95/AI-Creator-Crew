@@ -85,6 +85,25 @@ SD_URLS = [u.strip() for u in os.getenv("SD_URLS", "").split(",") if u.strip()] 
 SD_FLEET_TTL = float(os.getenv("SD_FLEET_TTL", "30"))   # 표를 다시 묻는 주기(초)
 SD_TOKEN = os.getenv("SD_TOKEN", "")
 GEN_TIMEOUT = float(os.getenv("GEN_TIMEOUT", "90"))    # FE 폴링 상한 120초보다 안쪽이어야 한다
+
+# ── GMS (OpenAI 호환 게이트웨이) ──────────────────────────────
+#
+# 우리 GPU 와 **나란히** 쓴다. SDXL 은 CLIP 을 텍스트 인코더로 써서 지시가 열 개쯤
+# 되면 작은 것부터 밀린다 — 화풍·동작·주변 사람이 사라진다 (2026-09-26 실측).
+# 이쪽은 LLM 기반 인코더라 긴 문장을 따라간다.
+#
+# ⚠️ **시드·네거티브·스텝·cfg 가 없다.** 레지스트리가 `fixed`/`ignored` 로 막고,
+#    화면은 그 값을 보고 슬라이더를 잠근다.
+#
+# 키는 레포 루트 `.env` 에 있다(gitignore 됨). 컨테이너에는 주입해야 한다.
+GMS_BASE = os.getenv("GMS_BASE", "").rstrip("/")
+GMS_KEY = os.getenv("GMS_KEY", "")
+GMS_MODEL = os.getenv("GMS_MODEL", "gpt-image-1-mini")
+# ⚠️ **`low` 로 두면 화풍이 안 나온다.** 같은 긴 프롬프트에서 `low` 는 유화처럼
+#    뭉개졌고 `medium` 은 픽셀 격자가 또렷했다 (2026-09-26 실측). 11.9s -> 15.2s.
+#    비용이 오르므로 바꾸려면 환경변수로 내린다.
+GMS_QUALITY = os.getenv("GMS_QUALITY", "medium")
+GMS_TIMEOUT = float(os.getenv("GMS_TIMEOUT", "120"))
 GEN_LOCAL_DIR = os.getenv("GEN_LOCAL_DIR", "~/server/generated")
 
 # MinIO — 이미지는 큐가 아니라 여기로 다닌다.

@@ -23,7 +23,7 @@ import storage
 from auth import require_key
 
 from . import registry as R
-from .backends import GenError, backend
+from .backends import GenError, backend, backend_for
 
 router = APIRouter(tags=["generation"])
 
@@ -137,7 +137,7 @@ def models():
 
     없는 모델을 켜두면 첫 요청이 7GB 를 받다가 데드라인을 넘긴다.
     """
-    return R.catalog(lambda mid: backend().ready(mid))
+    return R.catalog(lambda mid: backend_for(mid).ready(mid))
 
 
 @router.post("/generate", response_model=GenerateOut,
@@ -145,7 +145,9 @@ def models():
 def generate(body: GenerateIn):
     t0 = time.time()
     job_id = body.job_id or uuid.uuid4().hex[:12]
-    be = backend()
+    # **모델이 백엔드를 고른다.** 우리 GPU 와 GMS 가 목록에 같이 올라 있어서,
+    # 전역으로 하나만 고르면 고른 모델과 다른 데서 그려진다
+    be = backend_for(body.model_id or "")
     req = body.model_dump()
     key_base = _safe_key(body.object_key)
 

@@ -80,7 +80,9 @@ BASE_NEGATIVE = (
 #         첫 요청 때 7GB 를 받으면 데드라인 안에 절대 못 들어온다
 MODELS = {
     "sdxl-base": {
-        "name": "SDXL 1.0",
+        # 이름이 **화면의 유일한 설명이다.** `<select>` 한 줄뿐이라 괄호에 넣는다.
+        # 어디에 강한 모델인지 안 적으면 고르는 사람이 판단할 근거가 없다
+        "name": "SDXL 1.0 (그림체 다양)",
         "price_token": 3,
         "sort_order": 20,
         "repo": "stabilityai/stable-diffusion-xl-base-1.0",
@@ -90,6 +92,51 @@ MODELS = {
         "res_caps": {2048: {"max_steps": 20}},     # 2048 은 스텝을 잠근다
         "aspects": ASPECTS,
         "resolutions": [1024, 1536],               # 2048 은 실측 뒤에 연다
+    },
+    # SDXL base 를 사실적인 그림에서 눈에 띄게 앞선다고 보아 올린다 (2026-09-26).
+    # 얼굴·피부·질감이 특히 다르다. 손·여러 사람이 무너지는 것은 **둘 다 같다** —
+    # 그건 모델 등급이 아니라 장면 난이도 문제다.
+    #
+    # ⚠️ 커뮤니티 파인튜닝이라 가중치가 **fp16 전용 파일명**으로만 올라와 있다.
+    #    sd-server 를 `--variant fp16` 으로 띄워야 로드된다.
+    "juggernaut-xl": {
+        "name": "Juggernaut XL (사실적 인물)",
+        "price_token": 3,
+        "sort_order": 15,
+        "repo": "RunDiffusion/Juggernaut-XL-v9",
+        "loader": "plain",
+        # 이 파인튜닝은 cfg 를 낮게 쓰라고 안내한다. 실측으로도 4.5 가 프롬프트를
+        # 가장 잘 따랐다 — 7.0·9.0 은 오히려 지시를 덜 따르고 대비만 세졌다
+        "defaults": {"steps": 30, "cfg_scale": 4.5, "negative_prompt": BASE_NEGATIVE},
+        "ranges": {"steps": (20, 40), "cfg_scale": (3.0, 12.0)},
+        "aspects": ASPECTS,
+        "resolutions": [1024, 1536],
+    },
+    # 우리 GPU 가 아니라 **외부 게이트웨이**에서 그린다. `backend: "gms"` 가 그 표시고,
+    # `backends.backend_for()` 가 이걸 보고 보낼 곳을 고른다.
+    #
+    # 왜 같이 올리나 — SDXL 은 CLIP 을 텍스트 인코더로 써서 지시가 열 개쯤 되면 작은
+    # 것부터 밀린다. 같은 시드로 다섯 번 뽑아 확인했다: 짧게 주면 픽셀 아트도 나오고
+    # 밥도 먹는데, 길어지면 둘 다 사라졌다 (2026-09-26 실측). 이쪽은 LLM 기반
+    # 인코더라 긴 문장을 따라간다.
+    #
+    # ⚠️ **시드·네거티브·스텝·cfg 가 전부 없다.** `fixed` 는 덮어쓸 값이 아예 없어서
+    #    안 쓰고, `ignored` 로 「보내도 효과가 없다」를 화면에 알린다.
+    #
+    # ⚠️ **비율이 3종뿐이다.** 5종 중 가장 가까운 것으로 요청하고(`backends.gms_size`),
+    #    돌아온 그림을 라우터가 우리 치수로 되맞춘다. 그래서 **사용자가 고른 비율이
+    #    그대로 나온다** — 안쪽에서 최대 2.6% 늘어나지만 눈에 안 띈다.
+    "gms-image": {
+        "name": "GMS 이미지",
+        "price_token": 3,
+        "sort_order": 25,
+        "backend": "gms",
+        "repo": "",                       # 가중치를 안 받는다. 함대 표에도 안 올라간다
+        "loader": "remote",
+        "defaults": {},
+        "ignored": ["negative_prompt", "seed", "steps", "cfg_scale"],
+        "aspects": ASPECTS,
+        "resolutions": [1024],            # 키우지 않는다. 원격이 이미 1024급으로 준다
     },
     "sdxl-lightning-4": {
         "name": "빠른 생성 (4스텝)",

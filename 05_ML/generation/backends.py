@@ -130,6 +130,77 @@ class A1111Backend:
         return images, info
 
 
+#: GMS 가 받는 크기 세 가지. 우리 비율은 다섯이라 **가장 가까운 것으로 맞춘다.**
+#
+# 정확한 비가 아니어도 된다 — 응답의 실제 크기를 그대로 내보내므로 화면 레이아웃은
+# 안 깨진다. 다만 **사용자가 고른 비율과 다를 수 있어** 라우터가 경고로 알린다.
+_GMS_SIZES = ((1024, 1024), (1536, 1024), (1024, 1536))
+
+
+def gms_size(width: int, height: int) -> str:
+    """우리 치수 -> GMS 크기 문자열. 세로비가 가장 가까운 것을 고른다."""
+    want = (height or 1024) / float(width or 1024)
+    best = min(_GMS_SIZES, key=lambda s: abs(s[1] / float(s[0]) - want))
+    return "%dx%d" % best
+
+
+class GmsBackend:
+    """OpenAI 호환 게이트웨이(`/images/generations`) 를 부른다.
+
+    **우리 GPU 와 나란히 둔다.** SDXL 은 CLIP 을 텍스트 인코더로 써서 지시가 열 개쯤
+    되면 작은 것부터 밀린다 — 화풍·동작·주변 사람이 사라졌다 (2026-09-26 실측).
+    이쪽은 LLM 기반 인코더라 긴 문장을 따라간다.
+
+    ⚠️ **시드가 없다.** 같은 입력으로 같은 그림을 다시 못 뽑는다. 레지스트리가
+       `ignored` 로 알리고, 화면은 슬라이더를 잠근다. `info["seed"]` 는 -1 이다.
+
+    ⚠️ **네거티브도 없다.** 손·글자를 막던 `BASE_NEGATIVE` 가 안 탄다.
+    """
+
+    name = "gms"
+
+    def model(self) -> str:
+        return config.GMS_MODEL if config.GMS_KEY else "gms(키 없음)"
+
+    def ready(self, model_id: str) -> bool:
+        """키와 주소가 있으면 켠다. **가중치를 받을 필요가 없다** — 원격이다."""
+        return bool(config.GMS_BASE and config.GMS_KEY)
+
+    def txt2img(self, req: dict):
+        if not (config.GMS_BASE and config.GMS_KEY):
+            raise GenError("GMS 주소나 키가 없습니다. GMS_BASE·GMS_KEY 를 넣어주세요")
+
+        body = {
+            "model": config.GMS_MODEL,
+            "prompt": req["prompt"],
+            "n": 1,
+            "size": gms_size(int(req.get("width") or 1024), int(req.get("height") or 1024)),
+            "quality": config.GMS_QUALITY,
+        }
+        t0 = time.time()
+        try:
+            r = httpx.post(config.GMS_BASE + "/images/generations",
+                           headers={"Authorization": "Bearer " + config.GMS_KEY},
+                           json=body, timeout=config.GMS_TIMEOUT)
+        except httpx.HTTPError as e:
+            raise GenError("GMS 호출 실패: %s" % e)
+        if r.status_code != 200:
+            # **본문을 잘라서 남긴다.** 쿼터·모델명 오류가 여기에만 적혀 온다
+            raise GenError("GMS %s: %s" % (r.status_code, r.text[:300]))
+
+        try:
+            item = (r.json().get("data") or [{}])[0]
+        except json.JSONDecodeError:
+            raise GenError("GMS 응답을 읽지 못했습니다")
+        b64 = item.get("b64_json")
+        if not b64:
+            raise GenError("GMS 가 그림을 안 줬습니다")
+
+        info = {"seed": -1, "sd_model_name": config.GMS_MODEL,
+                "took_sec": round(time.time() - t0, 2)}
+        return [base64.b64decode(b64)], info
+
+
 class MockBackend:
     """모델 없이. **같은 프롬프트면 항상 같은 그림**이다.
 
@@ -166,8 +237,11 @@ class MockBackend:
 _BACKEND = None
 
 
+_GMS = None
+
+
 def backend():
-    """첫 요청 때 고른다."""
+    """기본 백엔드. **모델을 모를 때만** 쓴다 (원시 시험 경로·상태 조회)."""
     global _BACKEND
     if _BACKEND is None:
         if config.GEN_BACKEND == "mock":
@@ -175,3 +249,27 @@ def backend():
         else:
             _BACKEND = A1111Backend(config.SD_URLS, config.SD_TOKEN)
     return _BACKEND
+
+
+def gms():
+    global _GMS
+    if _GMS is None:
+        _GMS = GmsBackend()
+    return _GMS
+
+
+def backend_for(model_id: str):
+    """**모델이 백엔드를 고른다.**
+
+    전에는 전역으로 하나만 골랐다. 우리 GPU 와 GMS 를 스튜디오에 **나란히** 올리면서
+    요청마다 갈라야 해졌다 — 목록에 둘 다 뜨는데 한쪽으로만 보내면, 고른 모델과
+    다른 데서 그려지고 그건 조용한 오답이 된다.
+
+    `mock` 일 때는 전부 mock 이다. 연동만 먼저 볼 때 외부 과금이 나가면 안 된다.
+    """
+    if config.GEN_BACKEND == "mock":
+        return backend()
+    from . import registry as R
+    if (R.MODELS.get(model_id) or {}).get("backend") == "gms":
+        return gms()
+    return backend()
