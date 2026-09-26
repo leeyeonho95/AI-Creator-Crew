@@ -294,6 +294,22 @@ describe('AI 가이드 — 만든 뒤 고쳐가기', () => {
     expect(await screen.findByText(/어디를 바꿔볼까요/, {}, TIMEOUT)).toBeInTheDocument()
   })
 
+  it('화풍을 바꾸면 구도까지 바뀐다고 미리 말한다', async () => {
+    /* ⚠️ **시드를 물려준다고 「바꾼 것만 달라진다」가 되지는 않는다.**
+       전에는 「달라진 건 바꾼 항목 때문입니다」라고만 적었는데, 그게
+       「바꾼 것만 달라진다」로 읽혀서 화풍만 바꿨는데 구도가 달라지면
+       고장으로 보였다 (2026-09-26 화면 확인).
+
+       시드가 고정하는 건 출발 노이즈뿐이고, 어디로 걸어갈지는 문장이 정한다.
+       **「화풍은 국소 수정이 아니다」는 가이드가 가르칠 거리다.** 숨기지 않는다 */
+    const { user, deliver, sent } = await renderWithShot()
+    await swapStyle(user, sent)
+    deliver([SHOT(2)])
+
+    expect(await screen.findByText(/구도까지 달라지는 것이/, {}, TIMEOUT)).toBeInTheDocument()
+    expect(screen.queryByText(/달라진 건 바꾼 항목 때문입니다/)).not.toBeInTheDocument()
+  }, 20000)
+
   it('비교에서 바꾼 그림을 안고 이어 고칠 수 있다', async () => {
     /* **여기가 막혀 있었다.** 비교 화면의 「다른 곳도 바꿔보기」는 이름과 달리
        방금 바꾼 것을 **버리고** 이전으로 돌아갔다 — 화풍을 바꾼 뒤 구도도
