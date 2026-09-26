@@ -175,6 +175,31 @@ def test_the_same_place_said_twice_appears_once():
     assert got.lower().count("hospital") == 1
 
 
+def test_a_word_repeated_by_a_later_axis_is_dropped():
+    """**주제만 보면 안 된다.** 앞선 기준이 말한 것도 다시 넣지 않는다.
+
+    「밥 먹는 고양이」의 주제가 `a cat eating cat food` 인데 어느 축이 `the food` 를
+    또 들고 있었다. 프롬프트에 먹이가 두 번 실려 **그림에 밥 무더기가 둘** 나왔다
+    (2026-09-26 화면 확인).
+    """
+    got = _with_subject(
+        "a cat eating cat food",
+        pose={"entry": {"ko": "웅크린", "term": "curled up", "clause": "curled up"}},
+        outfit={"entry": {"ko": "밥", "term": "the food", "clause": "the food"}},
+    )
+    assert got.lower().count("food") == 1
+    assert "curled up" in got, "겹치지 않는 기준은 남는다"
+
+
+def test_extra_text_is_checked_too():
+    """`extra`(직접 적은 말)도 본다. clause 만 보면 새어 나간다."""
+    got = _with_subject(
+        "a cat eating cat food",
+        outfit={"entry": {"ko": "밥", "term": "", "clause": ""}, "extra": "cat food"},
+    )
+    assert got.lower().count("food") == 1
+
+
 def test_a_different_place_is_kept():
     """**겹칠 때만 뺀다.** 주제가 공원을 말해도 사용자가 숲을 골랐으면 숲이다."""
     got = _with_subject("a child reading a book in a park",

@@ -49,7 +49,9 @@ def assemble(axes: Dict[str, Any], prompt_style: str = "narrative") -> dict:
 
     narrative = prompt_style == "narrative"
     sa_subject = axes.get("subject") or {}
-    subject_en = (sa_subject.get("value_en") or "") if not sa_subject.get("skipped") else ""
+    #: 지금까지 문장에 들어간 말. 뒤에 오는 기준이 같은 말을 또 넣는 것을 막는다.
+    #  주제로 시작한다 — 주제가 제일 먼저 나가고, 겹침도 거기서 가장 많이 난다
+    sofar = (sa_subject.get("value_en") or "") if not sa_subject.get("skipped") else ""
 
     for ax in T.ORDER:
         if ax == "style":
@@ -71,10 +73,13 @@ def assemble(axes: Dict[str, Any], prompt_style: str = "narrative") -> dict:
         # clause 가 빈 기준(개수)은 서술형 문장에 넣지 않는다 — 주어가 이미 말한다
         if narrative and not cl and not extra:
             continue
-        # 주제가 이미 말한 것은 두 번 넣지 않는다
-        if narrative and subject_en and _in_subject(subject_en, cl):
+        # **이미 나온 말은 두 번 넣지 않는다.** 주제뿐 아니라 앞선 기준까지 본다
+        if narrative and (_said_already(sofar, cl) or _said_already(sofar, extra)):
             continue
         parts[ax] = {"term": (entry or {}).get("term") or "", "clause": cl, "extra": extra}
+        # 붙인 것은 「이미 나온 말」에 더한다. T.ORDER 가 문장 순서와 같아서
+        # 앞에서 말한 것이 뒤를 거른다
+        sofar = "%s %s %s" % (sofar, cl, extra)
 
     if narrative:
         prompt, unslotted = _narrative(parts, style)
@@ -114,19 +119,29 @@ def _bare(text: str) -> str:
     return t
 
 
-def _in_subject(subject_en: str, clause: str) -> bool:
-    """그 절이 **주제에 이미 들어 있나.**
+def _said_already(sofar: str, clause: str) -> bool:
+    """그 절이 **이미 나온 말인가.**
 
-    7B 는 주제에 있는 말을 기준에도 한 번 더 넣는다 — 「사람들 사이에서 밥 먹는
-    고양이」가 주제 `a cat eating food among people` 에 `environment: among people`
-    까지 얹어서 `... among people. Among people, ...` 가 됐다 (2026-09-26 실측).
+    7B 는 같은 말을 주제에도 기준에도 넣는다.
+
+      「사람들 사이에서 밥 먹는 고양이」
+        주제 `a cat eating food among people` + `environment: among people`
+        -> `... among people. Among people, ...`                (2026-09-26 실측)
+
+      「밥 먹는 고양이」
+        주제 `a cat eating cat food` + 어느 축의 `the food`
+        -> `a cat eating cat food, curled up, the food, ...`
+        그림에 **밥 무더기가 둘** 나왔다                          (2026-09-26 화면 확인)
+
+    ⚠️ **주제만 보면 안 된다.** 두 번째 예가 그렇다 — 어느 축이 들고 있든 앞에서
+       이미 말한 것이면 빼야 한다. 그래서 `sofar` 는 지금까지 붙인 문장 전부다.
 
     ⚠️ **여기서 막지, `parse` 에서 막지 않는다.** 거기서 값을 비우면 그 기준이
        「아직 안 정해진 것」이 되어 **다시 묻는다** — 「병원에서 주사맞는 아이」에
        장소를 또 묻던 그 문제로 되돌아간다. 묻는 것과 문장에 넣는 것은 다른 일이다.
     """
     t = _bare(clause)
-    return bool(t) and t in (subject_en or "").lower()
+    return bool(t) and t in (sofar or "").lower()
 
 
 def _narrative(parts: Dict[str, dict], style: Optional[dict]):
