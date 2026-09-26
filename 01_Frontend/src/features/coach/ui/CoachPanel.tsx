@@ -314,6 +314,7 @@ export function CoachPanel({
             index={c.turnIndex}
             count={c.turnCount}
             chosen={c.chosen}
+            hasAction={c.hasAction}
             questionOf={c.questionOf}
             busy={c.busy}
             onChoose={c.choose}

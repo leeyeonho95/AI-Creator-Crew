@@ -152,6 +152,37 @@ const ALL_AXES: MockAxis[] = [
       { ko: '생각에 잠긴', term: 'thoughtful', clause: 'looking thoughtful', verified: false },
     ],
   },
+  /* **보는 거리.** 목에 이게 없어서 「동작이 들어 있어요」 안내와 「추천」 표시가
+     테스트에서 한 번도 안 돌아봤다 — 목이 실서버와 어긋나면 버그가 테스트를
+     통과한다 (2026-09-26). 값은 `05_ML/coaching/taxonomy.py` 실물 그대로다 */
+  {
+    name: 'composition_shot',
+    ko: '보는 거리',
+    question: '얼마나 가까이서 본 장면인가요?',
+    why: '피사체가 화면에서 차지하는 크기가 정해집니다',
+    priority: 4,
+    question_vague: '거리를 더 정해볼까요? 지금은 {value} 라고만 적혀 있어요',
+    group: 2,
+    options: [
+      {
+        ko: '아주 넓게',
+        term: 'extreme wide shot',
+        clause: 'in an extreme wide shot',
+        verified: true,
+      },
+      { ko: '넓게', term: 'wide shot', clause: 'in a wide shot', verified: true },
+      { ko: '상반신', term: 'medium shot', clause: 'in a medium shot', verified: true },
+      { ko: '얼굴 클로즈업', term: 'close-up', clause: 'in a close-up', verified: true },
+      { ko: '접사', term: 'macro', clause: 'in extreme macro detail', verified: true },
+      {
+        ko: '거대해 보이게',
+        term: 'towering',
+        clause: 'towering over the frame',
+        verified: true,
+      },
+      { ko: '아주 작게', term: 'tiny', clause: 'tiny within a vast space', verified: true },
+    ],
+  },
   {
     name: 'composition_angle',
     ko: '보는 높이',
@@ -472,14 +503,19 @@ export async function parse(text: string): Promise<Parsed> {
      여기서 친절하게 채워주면 화면의 보정(`useCoach` 의 「주제 안에 있는 말」)이
      mock 에서 한 번도 안 돌아보고, 실서버에서만 또 묻는 일이 생긴다 */
 
+  /* **동작을 쓰면 주제 영어에도 담는다.** 실서버가 그렇게 준다 —
+     `has_action` 은 이 영어에서 뽑는 값이라, 여기서 주제만 `a cat` 으로 두면
+     mock 에서는 거리 안내가 한 번도 안 뜬다 */
+  const doing = /먹|자는|걷|읽|뛰|맞는/.test(text)
+  const base = category === 'animal' ? 'a cat' : 'a woman'
   axes.subject = {
     level: 2,
     value_ko: text,
-    value_en: category === 'animal' ? 'a cat' : 'a woman',
+    value_en: doing ? `${base} eating` : base,
     subject_count: 1,
   }
 
-  return { category, axes, notes: [] }
+  return { category, axes, has_action: doing, notes: [] }
 }
 
 /** 주인공 되묻기. **실서버는 LLM 이 그때그때 만든다** — 주제마다 물어볼 게 다르다.

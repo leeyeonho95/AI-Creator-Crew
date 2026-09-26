@@ -154,6 +154,8 @@ export function useCoach() {
   const [preset, setPreset] = useState<Preset[]>([])
   /** 「동물」. 무엇으로 보고 있는지 — 이게 갈리면 묻는 것 자체가 달라진다 */
   const [categoryKo, setCategoryKo] = useState<string | null>(null)
+  /** 이 그림에 동작이 있나. **거리를 고를 때 미리 알리는 데** 쓴다 */
+  const [hasAction, setHasAction] = useState(false)
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -287,6 +289,7 @@ export function useCoach() {
            엉뚱한 걸 묻는 이유를 알 수 없다. 나머지 안내와 달리 이건 대화로 남긴다 */
         const catKo = p.category ? (t.categories?.[p.category] ?? p.category) : null
         setCategoryKo(catKo)
+        setHasAction(Boolean(p.has_action))
         if (catKo) push(msg('ai', `${catKo}${ro(catKo)} 보고 진행할게요.`))
 
         /* 첫 입력만으로 **구체적으로** 채워진 기준은 묻지 않는다.
@@ -305,8 +308,25 @@ export function useCoach() {
           subject: { value_en: subj?.value_en, value_ko: subj?.value_ko ?? text },
         }
         const answered: string[] = []
+        /** 주제가 이미 말한 것. 묻지도 조립하지도 않고 **화면에만** 보인다 */
+        const inSubject: Preset[] = []
         for (const [name, a] of Object.entries(src)) {
           if (name === 'subject' || a?.level !== 2 || !a.value_ko) continue
+          /* ⚠️ **주제가 이미 말한 것은 문장에 안 넣는다.**
+           *
+           * 서버가 `in_subject` 로 표시해 준다. 「밥 먹는 고양이」의 「밥 먹는」이
+           * 그렇다 — 주제 영어(`a cat eating cat food`)에 이미 들어 있어서, 또 넣으면
+           * `a cat eating cat food, eating food` 가 되고 서로 부딪힌다.
+           *
+           * `skipped` 로 넣는다. 아래 `absorbed` 와 같은 모양이다 —
+           * **묻지 않고**(`filled` 에 있으니 `rest` 에서 빠진다), **조립에도 안 들어가고**
+           * (서버 `_live()` 가 거른다), 화면 머리줄에는 「정해둠」으로 보인다.
+           * 안 보여주면 「내가 쓴 걸 안 읽었나」가 된다 */
+          if (a.in_subject) {
+            filled[name] = { skipped: true }
+            inSubject.push({ ko: t.axis_ko[name] ?? name, value: a.value_ko })
+            continue
+          }
           /* 사전에 있는 표현이면 그 항목을 쓴다.
            *
            * ⚠️ **사전 밖이면 `value_en` 을 쓴다. 한국어를 넣으면 안 된다.**
@@ -370,6 +390,7 @@ export function useCoach() {
             ko: t.axis_ko[n] ?? n,
             value: filled[n]?.entry?.ko ?? filled[n]?.extra ?? '',
           })),
+          ...inSubject,
           ...absorbed,
         ])
 
@@ -618,6 +639,7 @@ export function useCoach() {
     setParsed({})
     setPreset([])
     setCategoryKo(null)
+    setHasAction(false)
     setSubjectAxis(null)
     origSubject.current = null
     setPrompt('')
@@ -635,6 +657,7 @@ export function useCoach() {
     turnCount: turns.length,
     /** 무엇으로 보고 있나. 머리줄에 둔다 */
     categoryKo,
+    hasAction,
     /** 묻기 전에 이미 정해진 것. 머리줄에 둔다 — **대화에는 안 남긴다** */
     preset,
     chosen,

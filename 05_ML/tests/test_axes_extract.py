@@ -361,6 +361,88 @@ def test_subject_ask_without_a_category_does_not_filter():
     assert llm.verify_subject_ask(ok)["needed"] is True
 
 
+# ── 동작이 있나 (거리 안내의 근거) ───────────────────────────
+
+def test_an_action_in_the_subject_is_detected():
+    """**동작은 작은 영역에서 일어난다.** 멀리 잡으면 물리적으로 안 보인다.
+
+    「밥 먹는 고양이」를 중간 거리로 뽑으면 밥그릇은 그려지는데 먹지는 않았다.
+    클로즈업에서는 뚜렷했다 (2026-09-26 화면 확인). 화면이 이 값으로 거리를
+    고르기 전에 알린다.
+    """
+    assert llm.has_action("a cat eating cat food") is True
+    assert llm.has_action("a child reading a book") is True
+    assert llm.has_action("a cat sitting on a chair") is True
+    assert llm.has_action("a cat") is False
+
+
+def test_nouns_that_end_in_ing_are_not_actions():
+    """**`-ing` 로 끝나는 명사를 동작으로 보면 안 된다.**
+
+    「건물」만 써도 「멀리서는 동작이 안 보인다」고 말하게 된다.
+    """
+    assert llm.has_action("a building in a city") is False
+    assert llm.has_action("a wooden chair by a window in the morning") is False
+
+
+def test_a_chosen_pose_counts_as_an_action():
+    """주제에 없어도 **자세 기준이 잡혔으면** 동작이다."""
+    axes = {"pose": {"level": 2, "value_ko": "걷는"}}
+    assert llm.has_action("a woman", axes) is True
+    assert llm.has_action("a woman", {"pose": {"level": 0, "value_ko": None}}) is False
+
+
+# ── 주제가 이미 말한 것 ──────────────────────────────────────
+
+def test_an_action_in_the_subject_is_not_asked_again():
+    """**「주제에 있다」와 「아직 안 정했다」는 다르다.**
+
+    전에는 자세가 주제에 있으면 `level 0` 으로 뺐는데, 그건 「안 정함」이라 화면이
+    **다시 묻는다.** 「밥 먹는 고양이」라고 써놓고 자세를 또 물어서, 사용자가
+    「웅크린」을 고르면 `a cat eating ..., curled up` 으로 **먹는 것과 부딪혔다**
+    (2026-09-26 화면 확인).
+    """
+    got = llm.normalize_parsed(
+        {"category": "animal",
+         "subject": {"value_ko": "밥 먹는 고양이", "value_en": "a cat eating cat food"},
+         "pose": {"level": 2, "value_ko": "밥 먹는"}},
+        "밥 먹는 고양이")
+
+    pose = got["axes"]["pose"]
+    assert pose["level"] == 2, "다시 묻지 않는다"
+    assert pose["in_subject"] is True, "문장에는 안 넣는다"
+
+
+def test_korean_is_what_we_compare():
+    """**영어로 대조하면 샌다.**
+
+    7B 는 같은 「밥」을 주제에서는 `cat food`, 다른 축에서는 `food for cats` 로
+    달리 옮긴다. 글자가 달라 영어 대조를 빠져나가고, 프롬프트에 먹이가 두 번
+    실려 **그림에 밥 무더기가 둘** 나왔다 (2026-09-26 화면 확인).
+    """
+    got = llm.normalize_parsed(
+        {"category": "animal",
+         "subject": {"value_ko": "밥 먹는 고양이", "value_en": "a cat eating cat food"},
+         "material": {"level": 2, "value_ko": "밥", "value_en": "food for cats"}},
+        "밥 먹는 고양이")
+
+    assert got["axes"]["material"]["in_subject"] is True
+    assert "value_en" not in got["axes"]["material"], "프롬프트로 나갈 값이 없어야 한다"
+
+
+def test_a_value_not_in_the_subject_is_untouched():
+    """**주제 밖의 값은 그대로 쓴다.** 안 그러면 되묻기가 아무 일도 못 한다."""
+    got = llm.normalize_parsed(
+        {"category": "animal",
+         "subject": {"value_ko": "고양이", "value_en": "a cat"},
+         "environment": {"level": 2, "value_ko": "좁은 골목"}},
+        "고양이")
+
+    env = got["axes"]["environment"]
+    assert env["value_ko"] == "좁은 골목"
+    assert not env.get("in_subject")
+
+
 # ── 엉뚱한 기준에 실린 것 옮기기 ─────────────────────────────
 
 def test_dictionary_words_are_unique_across_axes():

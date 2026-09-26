@@ -398,6 +398,49 @@ describe('코칭 대화', () => {
   })
 })
 
+describe('동작과 보는 거리', () => {
+  /* **동작은 작은 영역에서 일어난다.** 얼굴과 그릇 사이 몇십 픽셀이다.
+     멀리 잡으면 물리적으로 안 보인다 — 「밥 먹는 고양이」를 중간 거리로 뽑으면
+     밥그릇은 그려지는데 먹지는 않았다. 클로즈업에서는 뚜렷했다
+     (2026-09-26 화면 확인).
+
+     **막지는 않는다.** 넓게 찍고 싶을 수도 있다. 말해주고 고르게 한다. */
+
+  /** 「보는 거리」 질문이 뜰 때까지 「다음」을 누른다 */
+  async function untilShot(user: ReturnType<typeof userEvent.setup>) {
+    for (let i = 0; i < 8; i += 1) {
+      if (screen.queryByText('얼마나 가까이서 본 장면인가요?')) return
+      const next = screen.queryByRole('button', { name: '다음' })
+      if (!next) break
+      await user.click(next)
+    }
+    throw new Error('보는 거리 질문이 안 나왔다')
+  }
+
+  it('동작이 있으면 거리를 고르기 전에 알린다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '밥 먹는 고양이')
+    await untilShot(user)
+
+    expect(screen.getByText(/동작이 들어 있어요/)).toBeInTheDocument()
+    /* 어느 것이 가까운 거리인지 글자로만 말하면 찾아야 한다 */
+    expect(screen.getAllByText('추천')).toHaveLength(2) // 얼굴 클로즈업 · 접사
+  }, 20000)
+
+  it('동작이 없으면 아무 말도 하지 않는다', async () => {
+    const user = userEvent.setup()
+    render(<CoachPanel onPrompt={() => {}} />)
+
+    await startWith(user, '고양이')
+    await untilShot(user)
+
+    expect(screen.queryByText(/동작이 들어 있어요/)).not.toBeInTheDocument()
+    expect(screen.queryByText('추천')).not.toBeInTheDocument()
+  }, 20000)
+})
+
 describe('주인공 되묻기', () => {
   it('첫 턴을 막지 않고, 준비되면 다음 턴으로 끼운다', async () => {
     const user = userEvent.setup()
@@ -410,7 +453,7 @@ describe('주인공 되묻기', () => {
     expect(screen.queryByText('어떤 고양이인가요?')).not.toBeInTheDocument()
 
     /* 받아오면 턴이 하나 늘어난다 */
-    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 6/)).toBeInTheDocument(), TIMEOUT)
 
     await user.click(screen.getByRole('button', { name: '다음' }))
     expect(await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)).toBeInTheDocument()
@@ -422,7 +465,7 @@ describe('주인공 되묻기', () => {
     render(<CoachPanel onPrompt={(v) => (handed = v)} />)
 
     await startWith(user, '고양이')
-    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 6/)).toBeInTheDocument(), TIMEOUT)
     await user.click(screen.getByRole('button', { name: '다음' }))
     await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
 
@@ -447,7 +490,7 @@ describe('주인공 되묻기', () => {
     render(<CoachPanel onPrompt={() => {}} />)
 
     await startWith(user, '고양이')
-    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 6/)).toBeInTheDocument(), TIMEOUT)
     await user.click(screen.getByRole('button', { name: '다음' }))
     await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
 
@@ -461,7 +504,7 @@ describe('주인공 되묻기', () => {
     render(<CoachPanel onPrompt={(v) => (handed = v)} />)
 
     await startWith(user, '고양이')
-    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 5/)).toBeInTheDocument(), TIMEOUT)
+    await waitFor(() => expect(screen.getByText(/^턴 1 \/ 6/)).toBeInTheDocument(), TIMEOUT)
     await user.click(screen.getByRole('button', { name: '다음' }))
     await screen.findByText('어떤 고양이인가요?', {}, TIMEOUT)
 

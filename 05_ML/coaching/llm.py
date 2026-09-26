@@ -27,7 +27,7 @@ import httpx
 import config
 
 from . import taxonomy as T
-from .assemble import options_for
+from .assemble import axes_for, options_for
 
 HANGUL = re.compile(r"[가-힣]")
 NEGATIVE = re.compile(r"\bno\b|without", re.I)
@@ -521,6 +521,34 @@ def snap_to_dict(axis: str, value_ko: str, category: Optional[str]) -> Optional[
     return near[0] if len(near) == 1 else None
 
 
+#: 동작처럼 보이지만 아닌 `-ing` 낱말. **명사이거나 늘 붙어 다니는 수식어다.**
+#  이걸 안 빼면 「건물」(building)만 써도 「멀리서는 동작이 안 보인다」고 말한다.
+_NOT_ACTION = {
+    "building", "painting", "drawing", "lighting", "clothing", "ceiling",
+    "morning", "evening", "spring", "string", "ring", "king", "thing",
+    "everything", "something", "nothing", "during", "wedding", "setting",
+    "surrounding", "surroundings", "glowing", "shining", "stunning",
+}
+
+
+def has_action(subject_en: str, axes: Optional[dict] = None) -> bool:
+    """이 그림에 **동작이 들어 있나.**
+
+    동작은 얼굴과 손 사이 같은 **작은 영역**에서 일어난다. 그래서 멀리서 잡으면
+    물리적으로 안 보인다 — 「밥 먹는 고양이」를 중간 거리로 뽑으면 밥그릇은
+    그려지는데 먹지는 않는다 (2026-09-26 화면 확인). 클로즈업에서는 뚜렷했다.
+
+    화면이 이 값으로 **거리를 고를 때 미리 알린다.** 고르지 못하게 막지는
+    않는다 — 넓게 찍고 싶을 수도 있다.
+    """
+    for m in re.finditer(r"\b(\w+ing)\b", subject_en or "", re.I):
+        if m.group(1).lower() not in _NOT_ACTION:
+            return True
+    # 주제에서 못 찾아도 자세 기준이 잡혔으면 동작이다
+    pose = (axes or {}).get("pose") or {}
+    return bool(pose.get("value_ko")) and pose.get("level") == 2
+
+
 def _ko_owner() -> Dict[str, str]:
     """사전 낱말 -> 그 낱말이 속한 기준. 겹치는 낱말은 **하나도 없다**
     (100개 전수 확인, 2026-09-26). 그래서 옮길 곳이 모호하지 않다."""
@@ -582,16 +610,50 @@ def normalize_parsed(out: dict, text: str, extra: Optional[Dict[str, dict]] = No
     cat0 = cat0 if cat0 in T.CATEGORIES else None
     out = rehome_axes(out, cat0, notes)
     extra = rehome_axes(extra, cat0, notes)
+    # ⚠️ **안 묻는 축은 채우지도 않는다.**
+    #
+    # 「밥 먹는 고양이」는 동물이라 의상을 **묻지 않는데**, 채우기는 카테고리와
+    # 무관하게 16개를 다 돌아서 의상에 「밥」이 들어갔다. 화면에는 안 뜨고
+    # 프롬프트에만 `food for cats` 로 조용히 실렸다 (2026-09-26 화면 확인).
+    #
+    # 사용자가 고른 적 없는 값이 그림을 바꾸는 것이라, 묻는 것과 같은 기준으로
+    # 거른다. 카테고리를 못 정했으면(`None`) 예전처럼 전부 채운다.
+    askable = set(axes_for(cat0)) if cat0 else set(T.QUESTIONS)
+    #: 주제의 한국어. 축 값이 여기 들어 있으면 주제에서 떼어낸 조각이다
+    subj_ko = ((out.get("subject") or {}).get("value_ko") or "").strip()
+
     for ax in T.QUESTIONS:
         v = out.get(ax) or {}
         lv = v.get("level") if v.get("level") in (0, 1, 2) else 0
         ko = v.get("value_ko") or None
         en = None
 
+        if ax not in askable:
+            if lv == 2 and ko:
+                notes.append("%s: 「%s」 %s 에는 안 묻는 기준 -> 뺀다" % (ax, ko, cat0))
+            axes[ax] = {"level": 0, "value_ko": None}
+            continue
+
         # 축 전용 호출이 잡은 것이 우선이다
         e = extra.get(ax)
         if e:
             lv, ko, en = 2, e["value_ko"], e.get("value_en")
+
+        # ⚠️ **「주제에 이미 있다」와 「아직 안 정했다」는 다른 것이다.**
+        #
+        # 전에는 자세가 주제에 있으면 `level 0` 으로 뺐다. 그런데 그건 「안 정함」이라
+        # **화면이 다시 묻는다** — 「밥 먹는 고양이」라고 써놓고 자세를 또 물어서,
+        # 사용자가 「웅크린」을 고르면 「먹는」과 부딪혔다 (2026-09-26 화면 확인).
+        #
+        # **한국어로 대조한다.** 7B 가 「밥」을 주제에서는 `cat food`, 다른 축에서는
+        # `food for cats` 로 달리 옮겨서 영어 대조는 빠져나간다.
+        #
+        # 축이 맞는 자리인지는 **안 본다.** 의상에 「밥」이 들어갔든 자세에 「밥 먹는」이
+        # 들어갔든, 주제가 이미 말한 것이면 문장에 또 넣을 이유가 없다.
+        if lv == 2 and ko and subj_ko and ko in subj_ko:
+            notes.append("%s: 「%s」 주제에 이미 있다 -> 묻지 않고 문장에도 안 넣는다" % (ax, ko))
+            axes[ax] = {"level": 2, "value_ko": ko, "in_subject": True}
+            continue
 
         if lv == 2 and ko:
             snapped = snap_to_dict(ax, ko, cat0)
@@ -637,21 +699,23 @@ def normalize_parsed(out: dict, text: str, extra: Optional[Dict[str, dict]] = No
     # ── 주제가 이미 동작을 담고 있으면 자세를 빼낸다 ─────────────
     #
     # 「밥 먹는 고양이」는 주제가 `a cat eating` 이고 자세도 `eating food` 다.
-    # 둘 다 실으면 `a cat eating …, eating food` 가 되어 **같은 말이 두 번** 나간다.
-    # 토큰만 먹고 뜻도 흐려진다 (2026-09-26 실측).
+    # 둘 다 실으면 `a cat eating …, eating food` 가 되어 같은 말이 두 번 나간다.
     #
-    # 자세 축이 빠져도 동작은 주제에 살아 있다. 반대로 주제에서 빼면 되묻기에서
-    # 주인공을 고를 때 동작이 사라진다 — 그래서 **주제를 남기고 자세를 뺀다.**
+    # ⚠️ **한국어 대조가 못 잡는 경우만 남는다.** 위에서 `ko in subj_ko` 로 거르는데,
+    #    7B 가 주제에 없는 말로 자세를 지어내면(「있는」 -> `sitting`) 안 걸린다.
+    #    그때는 영어 머리낱말이 주제에 들어 있는지로 한 번 더 본다.
     pose = axes.get("pose") or {}
-    if ven and pose.get("level") == 2:
+    if ven and pose.get("level") == 2 and not pose.get("in_subject"):
         head = ((pose.get("value_en") or "").strip().lower().split() or [""])[0]
         if head and head in ven.lower():
-            notes.append("pose: 「%s」 주제에 이미 있다 -> 뺀다" % pose.get("value_ko"))
-            axes["pose"] = {"level": 0, "value_ko": None}
+            notes.append("pose: 「%s」 주제에 이미 있다 -> 묻지 않고 문장에도 안 넣는다"
+                         % pose.get("value_ko"))
+            pose["in_subject"] = True
+            pose.pop("value_en", None)
 
     cat = out.get("category")
     return {"axes": axes, "category": cat if cat in T.CATEGORIES else None,
-            "notes": notes}
+            "has_action": has_action(ven, axes), "notes": notes}
 
 
 async def _en_only(sys_prompt: str, user: str) -> Tuple[Optional[str], dict]:
