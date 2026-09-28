@@ -1,41 +1,99 @@
-# 프로젝트 설계 문서
+# 프로젝트 문서
 
-현재 서비스는 AI 이미지 비교·평가와 학습을 연결하는 AICC(AI Creator Crew)다.
+**아크크 (AICC · AI Creator Crew)** — AI 창작물 블라인드 쌍대비교 투표 서비스
+SSAFY 15기 특화 프로젝트 **S15P21A302** · 최종 정리 2026-09-28
 
-- [자동 태깅 AI 서버 연동 명세](tagging-api.md) — BE 가 `/analyze` 를 붙일 때 볼 문서
-- [AI 코칭](ai-coaching.md)
-- [백엔드 설계 안내](../02_Backend/README.md)
-이 폴더에는 **한 파트에 속하지 않는 문서**만 둔다. 한 파트 안에서만 쓰는 문서는
-그 파트 폴더에 둔다.
+- 운영 <https://j15a302.p.ssafy.io/> · 개발 <https://j15a302.p.ssafy.io/dev/>
+- 배포본 `prod-192` (커밋 `69a8f196`)
 
-## 전체 문서
+---
 
-| 문서 | 내용 | 갱신 |
+## 문서 목록
+
+| # | 문서 | 내용 |
 | --- | --- | --- |
-| [구현현황.md](구현현황.md) | 파트별·기능별 반영 현황과 남은 작업. **코드 기준** | 2026-09-18 |
-| [API_명세서.md](API_명세서.md) | Backend·ML 전체 endpoint와 서비스 간 불일치 현황 | 2026-09-18 |
-| [기능목록.md](기능목록.md) | 기능 117개와 우선순위(P0~P3) | — |
+| 01 | **[요구사항 명세서](01_요구사항_명세서.md)** | 배경·문제 정의·목표·비기능 요구사항·제약·설계 결정 |
+| 02 | **[기능 명세서](02_기능_명세서.md)** | 기능 117개 상세와 **구현 현황** |
+| 03 | **[API 명세서](03_API_명세서.md)** | 공개 endpoint 106개 · 경로별 담당 서비스 |
+| 04 | **[시스템 아키텍처](04_시스템_아키텍처.md)** | MSA 구성·통신·불변 규칙 |
+| 05 | **[데이터베이스 설계](05_데이터베이스_설계.md)** | schema 6개 · 표 39개 · 계정 권한 |
+| 06 | **[블록체인 설계](06_블록체인_설계.md)** | 컨트랙트 5종 · 신뢰 구조 · 서명 주체 |
+| 07 | **[AI 파이프라인](07_AI_파이프라인.md)** | 생성·분석·코칭 경로와 장애 진단 |
+| 08 | **[인프라 및 배포](08_인프라_및_배포.md)** | CI/CD · MSA 전환 · 운영에서 배운 것 |
+| 09 | **[화면 정의서](09_화면_정의서.md)** | 화면 33개와 캡처 · 설계 원칙 |
+| 10 | **[트러블슈팅](10_트러블슈팅.md)** | 실제로 터진 일 15건과 진단 경로 |
 
-## 파트 문서로 가는 길
+### 제출물
 
-| 파트 | 문서 |
+평가 제출용 문서는 **[`exec/`](../exec/)** 에 따로 있다.
+
+| 문서 | 내용 |
 | --- | --- |
-| Frontend | [01_Frontend/README.md](../01_Frontend/README.md) |
-| Backend | [02_Backend/README.md](../02_Backend/README.md) · 상세 [02_Backend/docs/](../02_Backend/docs/README.md) |
-| Chain | [03_Chain/README.md](../03_Chain/README.md) · 상세 [03_Chain/docs/](../03_Chain/docs/) |
-| ML | [05_ML/README.md](../05_ML/README.md) |
-| Infra | [06_Infra/README.md](../06_Infra/README.md) |
+| [빌드 및 배포 가이드](../exec/01_빌드_및_배포_가이드.md) | 클론 후 빌드·배포 · 버전·환경변수 전체 |
+| [외부 서비스 정보](../exec/02_외부_서비스_정보.md) | OAuth·GMS·체인 발급 절차 |
+| [시연 시나리오](../exec/03_시연_시나리오.md) | 화면별·클릭별 시연 순서 |
+| [DB 덤프](../exec/db/README.md) | 덤프 생성·복원 |
 
-자주 찾는 Backend 문서:
+### 다이어그램
 
-- [전체 API 명세](../02_Backend/docs/api-specification.md) — Backend endpoint의 정본
-- [기획 변경과 미정 결정](../02_Backend/docs/decisions.md)
-- [Spring Boot Story 계획](../02_Backend/docs/sprint-plan.md)
+| 파일 | 형식 |
+| --- | --- |
+| [`06_Infra/architecture.md`](../06_Infra/architecture.md) | **Mermaid 6종** (전체·Gateway·서비스 호출·데이터·생성 흐름·배포) |
+| [`06_Infra/architecture.drawio`](../06_Infra/architecture.drawio) | draw.io 3페이지 |
 
-## 고칠 때
+---
 
-- API 경로나 상태가 바뀌면 [api-specification.md](../02_Backend/docs/api-specification.md)
-  와 [API_명세서.md](API_명세서.md) 를 **함께** 고친다. 한쪽만 고치면 다음 사람이 틀린 쪽을 본다.
-- 기능이 실제로 붙으면 [구현현황.md](구현현황.md) 의 표와 남은 작업 목록을 같이 옮긴다.
+## 어디부터 읽나
 
-원격 Jira와 외부 서비스의 실제 상태는 이 문서에서 보증하지 않는다.
+| 상황 | 순서 |
+| --- | --- |
+| **처음 본다** | [01 요구사항](01_요구사항_명세서.md) → [04 아키텍처](04_시스템_아키텍처.md) → [09 화면](09_화면_정의서.md) |
+| **기능을 찾는다** | [02 기능 명세서](02_기능_명세서.md) → [03 API](03_API_명세서.md) |
+| **코드를 고친다** | [04 아키텍처](04_시스템_아키텍처.md) 불변 규칙 → 해당 파트 README |
+| **배포한다** | [`exec/01`](../exec/01_빌드_및_배포_가이드.md) → [`06_Infra/README.md`](../06_Infra/README.md) |
+| **장애가 났다** | [10 트러블슈팅](10_트러블슈팅.md) → [07 AI 파이프라인](07_AI_파이프라인.md) 진단표 |
+| **시연을 준비한다** | [`exec/03`](../exec/03_시연_시나리오.md) |
+
+---
+
+## 파트별 문서
+
+| 파트 | 경로 | 문서 |
+| --- | --- | --- |
+| Frontend | `01_Frontend/` | [README](../01_Frontend/README.md) |
+| Backend | `02_Backend/` | [README](../02_Backend/README.md) · [상세](../02_Backend/docs/README.md) |
+| Chain | `03_Chain/` | [README](../03_Chain/README.md) · [상세](../03_Chain/docs/) |
+| Test | `04_Test/` | [README](../04_Test/README.md) |
+| ML | `05_ML/` | [README](../05_ML/README.md) |
+| Infra | `06_Infra/` | [README](../06_Infra/README.md) |
+
+---
+
+## 문서 규칙
+
+1. **이 폴더에는 한 파트에 속하지 않는 문서만 둔다.** 한 파트 안에서만 쓰는 문서는 그 파트 폴더에.
+2. **정본이 하나여야 한다.** 같은 내용을 두 곳에 적으면 반드시 한쪽만 고쳐지고 갈라진다.
+   이 문서들은 상세를 파트 문서에 **위임**하고 링크한다.
+3. **코드가 문서를 이긴다.** 값이 어긋나면 코드가 맞다. 문서를 고친다.
+4. 기능이 실제로 붙으면 [02 기능 명세서](02_기능_명세서.md) 의 구현 현황을 같이 옮긴다.
+
+### 정본이 어디인가
+
+| 주제 | 정본 |
+| --- | --- |
+| API 경로 | 컨트롤러 코드 · Gateway `02_Backend/infra/nginx/msa.conf` |
+| 배포 절차 | [`06_Infra/README.md`](../06_Infra/README.md) |
+| 아키텍처 다이어그램 | [`06_Infra/architecture.md`](../06_Infra/architecture.md) |
+| 모델 목록 | DB 표 `studio.studio_models` |
+| 큐 계약 | `02_Backend/docs/BE-QUEUE-CONTRACT.md` |
+| 체인 수치 규약 | `03_Chain/docs/블록체인_기술_스펙.md` |
+
+---
+
+## 레거시
+
+개발 과정에서 쓴 문서 **26건**은 [`legacy/`](legacy/) 로 옮겼다.
+**더 이상 정본이 아니다.** MSA 전환 이전 구조를 전제하거나, 끝난 작업의 계획서다.
+
+어떤 판단을 왜 했는지는 거기에만 있는 것이 많아 지우지 않았다.
+자세한 사유는 [`legacy/README.md`](legacy/README.md).
