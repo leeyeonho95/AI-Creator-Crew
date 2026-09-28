@@ -1,0 +1,323 @@
+<mxfile host="app.diagrams.net" agent="a302" version="24.7.17">
+  <diagram id="overview" name="1. 전체 시스템">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="t1" value="아크크 (AICC) — MSA 시스템 아키텍처&#10;2026-09-27 · dev·prod 전환 완료" style="text;html=1;align=left;verticalAlign=middle;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="620" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- 사용자 -->
+        <mxCell id="gClient" value="사용자" style="rounded=0;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="260" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="브라우저&#10;React 19 + TypeScript + Vite&#10;체인 접근은 viem" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="60" y="120" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="mm" value="MetaMask&#10;개인키는 여기에만 있다" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="60" y="192" width="220" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- EC2 -->
+        <mxCell id="gEc2" value="EC2 (Lightsail) — 외부에 열린 포트는 22 / 80 / 443 뿐" style="rounded=0;html=1;fillColor=#ffffff;strokeColor=#666666;verticalAlign=top;fontStyle=1;fontSize=13;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="360" y="90" width="700" height="700" as="geometry" />
+        </mxCell>
+
+        <mxCell id="hostnginx" value="호스트 nginx :443 — TLS 종단&#10;/ → prod frontend 3000   |   /api/ → prod gateway 8080&#10;/dev/ → dev frontend 3010   |   /dev/api/ → dev gateway 8081&#10;/aicc-artworks/ → MinIO   |   /jenkins/ → 9090   |   /internal/ → 404" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="380" y="120" width="660" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- prod 스택 -->
+        <mxCell id="gProd" value="a302-prod 스택  (compose -p a302-prod)" style="rounded=0;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="220" width="660" height="290" as="geometry" />
+        </mxCell>
+        <mxCell id="pfe" value="frontend&#10;nginx :3000" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="400" y="250" width="110" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="pgw" value="gateway (nginx) :8080&#10;backend 의 호스트 포트를 이어받았다" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="530" y="250" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="psvc" value="업무 서비스 6&#10;identity 8081 · artwork 8082 · evaluation 8083&#10;blockchain 8084 · studio 8085 · mentoring 8086&#10;+ backend(app) 8080 — 화면 조립만, worker 없음" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="400" y="320" width="620" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="pdata" value="데이터 계층&#10;postgres (a302: identity·artwork·evaluation·studio·mentoring schema)&#10;blockchain-postgres (전용 DB) · redis · minio · rabbitmq&#10;※ 어느 것도 외부에 포트를 열지 않는다" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="400" y="415" width="620" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- dev 스택 -->
+        <mxCell id="gDev" value="a302-dev 스택 — 같은 구성 (frontend 3010 / gateway 8081)" style="rounded=0;html=1;fillColor=#f5f5f5;strokeColor=#b3b3b3;verticalAlign=top;fontStyle=1;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="530" width="660" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="dnote" value="dev 도 전환 완료. 스택이 통째로 한 벌 더 돈다 — JVM 이 7개 늘어 메모리를 본다" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="400" y="560" width="620" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="jenkins" value="Jenkins :9090&#10;Job 하나 — dev → a302-dev, master → a302-prod&#10;도커 데몬이 하나라 동시 빌드 금지" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="400" y="620" width="620" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="guard" value="⚠ 첫 전환만 사람이 한다&#10;STACK_MODE=msa 인데 .msa-active 가 없으면 deploy.sh 가 멈춘다.&#10;--cutover 로 한 번 돌리고 --commit 해야 자동 배포가 산다" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="400" y="695" width="620" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- GPU -->
+        <mxCell id="gGpu" value="GPU 서버 — 교육망 안. EC2 에서 HTTP 로 못 간다" style="rounded=0;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;verticalAlign=top;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="220" width="440" height="290" as="geometry" />
+        </mxCell>
+        <mxCell id="tunnel" value="역방향 SSH 터널 (GPU 가 연다)&#10;AMQP 5673 · MinIO 9000/9010" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffe6cc;strokeColor=#d79b00;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="250" width="400" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="worker" value="작업 워커 — 큐 소비&#10;prod: gpu_queue_prod / gpu_result_queue_prod&#10;dev : gpu_queue / gpu_result_queue" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="310" width="400" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ai" value="AI 서버 :8000 (FastAPI)&#10;모델 레지스트리가 여기 있다 — registry.py" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="385" width="400" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="sd" value="SDXL · Juggernaut XL · Ollama · CLIP" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="445" width="400" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- 외부 -->
+        <mxCell id="gExt" value="외부" style="rounded=0;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="530" width="440" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="chain" value="SSAFY 체인 RPC — rpc.ssafy-blockchain.com · chainId 31221&#10;CrewToken (ERC-20) · SeasonRegistry · WorkRegistry&#10;MentoringEscrow · PaidUnlock" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="560" width="400" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="oauth" value="OAuth — SSAFY · Google · Kakao" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="632" width="400" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="gms" value="GMS 게이트웨이 → OpenAI&#10;gms.ssafy.io — 호출 주체는 GPU 의 AI 서버다" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="684" width="400" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- 연결 -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="browser" target="hostnginx">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1l" value="HTTPS" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e1">
+          <mxGeometry x="-0.2" relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;dashed=1;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="mm" target="chain">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="170" y="820" /><mxPoint x="1080" y="820" /><mxPoint x="1080" y="590" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2l" value="사용자 트랜잭션은 브라우저가 직접 서명한다 (서버에 개인키 없음)" style="edgeLabel;html=1;fontSize=11;fontColor=#d79b00;" vertex="1" connectable="0" parent="e2">
+          <mxGeometry x="-0.1" relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="hostnginx" target="pgw">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3l" value="/api/" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="hostnginx" target="pfe">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="pgw" target="psvc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="psvc" target="pdata">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;startArrow=classic;startFill=1;dashed=1;" edge="1" parent="1" source="pdata" target="worker">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7l" value="큐 왕복 (터널)" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="worker" target="ai">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="ai" target="sd">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="ai" target="gms">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10l" value="gms-image 모델일 때만" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="psvc" target="oauth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11l" value="identity-service" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="1" source="psvc" target="chain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12l" value="blockchain-service + chain-listener&#10;ORACLE · SEALER 만" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;dashed=1;" edge="1" parent="1" source="jenkins" target="gProd">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13l" value="빌드 · 배포" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="e13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="services" name="2. 서비스 간 호출">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="20" />
+        <mxCell id="21" parent="20" />
+
+        <mxCell id="st2" value="서비스 간 호출 — 전부 /internal/v1/** · X-Internal-Api-Key 검사&#10;Gateway 와 호스트 nginx 양쪽이 /internal/ 을 밖에서 막는다" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontStyle=1;" vertex="1" parent="21">
+          <mxGeometry x="40" y="20" width="760" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_gw" value="gateway (nginx)&#10;사용자 요청의 유일한 입구" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="21">
+          <mxGeometry x="560" y="90" width="260" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_app" value="backend (app) :8080&#10;화면 조립 — 관리자 · 프로필&#10;토큰 내역 · 리포트&#10;worker 없음 · 계정 aicc_app" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="21">
+          <mxGeometry x="560" y="200" width="260" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_id" value="identity-service :8081&#10;인증 · 사용자 · 제재&#10;worker: 가입 보상 relay·감시&#10;프로필 이벤트 relay" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="21">
+          <mxGeometry x="100" y="200" width="230" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_aw" value="artwork-service :8082&#10;작품 · 태그 · 검수&#10;worker: 작품 이벤트 relay&#10;분석 · 어휘 동기화 · 등록 재확인" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="21">
+          <mxGeometry x="100" y="330" width="230" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_ev" value="evaluation-service :8083&#10;투표 · Elo · 시즌 · 보상&#10;worker: 보상 재전송" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="21">
+          <mxGeometry x="100" y="460" width="230" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_st" value="studio-service :8085&#10;생성 · 코칭 · 토큰 홀드&#10;worker: GPU 결과 소비&#10;홀드 리퍼 · 등록 재시도" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="21">
+          <mxGeometry x="1020" y="200" width="230" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_me" value="mentoring-service :8086&#10;멘토링 스레드 · 정산&#10;worker: 지급·반환 재확인" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="21">
+          <mxGeometry x="1020" y="330" width="230" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_bc" value="blockchain-service :8084&#10;Gateway 경로 없음 — 내부 전용&#10;전용 DB blockchain-postgres&#10;worker: 체인 제출 · 영수증 조회" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="21">
+          <mxGeometry x="560" y="460" width="260" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_cl" value="chain-listener (Node) :3000&#10;서버 지갑은 여기에만&#10;DB 에 직접 붙지 않는다 — 내부 REST 로 넘긴다" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="21">
+          <mxGeometry x="540" y="600" width="300" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_ml" value="ml (FastAPI) :8000&#10;이미지 검증 · 태깅 · 어휘&#10;생성 경로에는 없다" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="21">
+          <mxGeometry x="1020" y="460" width="230" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_mq" value="RabbitMQ&#10;studio-service 만 쓴다" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="21">
+          <mxGeometry x="1020" y="600" width="230" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="f1" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_gw" target="s_app"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f2" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_gw" target="s_id"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f3" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_gw" target="s_st"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f4" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_app" target="s_id"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f4l" value="6개 전부 조회" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f4"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f5" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_id" target="s_aw"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f5l" value="프로필 이벤트 전달" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f5"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f6" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_aw" target="s_ev"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f6l" value="작품 이벤트" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f6"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f7" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_aw" target="s_bc"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f7l" value="작품 등록 제출" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f7"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f8" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_ev" target="s_bc"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f8l" value="보상 지급 요청" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f8"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f9" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_me" target="s_bc"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f9l" value="예치 · 지급 · 반환" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f9"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f10" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_st" target="s_aw"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f10l" value="작품 생성 · 기준 그림" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f10"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f11" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_st" target="s_bc"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f11l" value="소각 영수증 조회" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f11"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f12" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;startArrow=classic;startFill=1;" edge="1" parent="21" source="s_bc" target="s_cl"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f12l" value="제출 ↔ 이벤트 콜백" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f12"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f13" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;" edge="1" parent="21" source="s_aw" target="s_ml"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f13l" value="/analyze · /vocabulary" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f13"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="f14" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;startArrow=classic;startFill=1;" edge="1" parent="21" source="s_st" target="s_mq"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="f14l" value="image.generate · coach.*" style="edgeLabel;html=1;fontSize=11;" vertex="1" connectable="0" parent="f14"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="data" name="3. 데이터 소유">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="30" />
+        <mxCell id="31" parent="30" />
+
+        <mxCell id="dt" value="데이터 소유 — 서비스마다 제한 계정으로 자기 schema 에만 붙는다&#10;런타임 DDL 권한 없음 (FLYWAY_ENABLED=false). migration 은 배포 전 단계가 소유자 계정으로 돌린다" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontStyle=1;" vertex="1" parent="31">
+          <mxGeometry x="40" y="20" width="900" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_pg" value="postgres — DB a302" style="rounded=0;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;fontStyle=1;" vertex="1" parent="31">
+          <mxGeometry x="480" y="90" width="330" height="410" as="geometry" />
+        </mxCell>
+        <mxCell id="d_s1" value="identity schema" style="rounded=1;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="31"><mxGeometry x="500" y="125" width="290" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_s2" value="artwork schema" style="rounded=1;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="31"><mxGeometry x="500" y="180" width="290" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_s3" value="evaluation schema" style="rounded=1;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="31"><mxGeometry x="500" y="235" width="290" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_s4" value="studio schema" style="rounded=1;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="31"><mxGeometry x="500" y="290" width="290" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_s5" value="mentoring schema" style="rounded=1;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="31"><mxGeometry x="500" y="345" width="290" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_s6" value="public&#10;user_profiles · identity_event_inbox" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="31"><mxGeometry x="500" y="400" width="290" height="50" as="geometry" /></mxCell>
+
+        <mxCell id="d_bpg" value="blockchain-postgres — DB blockchain&#10;blockchain_requests · blockchain_transaction_attempts&#10;전환 때 CSV 로 이관하고 한 글자씩 대조했다" style="rounded=0;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;fontStyle=1;" vertex="1" parent="31">
+          <mxGeometry x="480" y="530" width="330" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_id" value="identity-service" style="rounded=1;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="31"><mxGeometry x="140" y="125" width="200" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_aw" value="artwork-service" style="rounded=1;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="31"><mxGeometry x="140" y="180" width="200" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_ev" value="evaluation-service" style="rounded=1;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="31"><mxGeometry x="140" y="235" width="200" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_st" value="studio-service" style="rounded=1;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="31"><mxGeometry x="140" y="290" width="200" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_me" value="mentoring-service" style="rounded=1;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="31"><mxGeometry x="140" y="345" width="200" height="40" as="geometry" /></mxCell>
+        <mxCell id="d_app" value="backend (app)&#10;계정 aicc_app" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="31"><mxGeometry x="140" y="400" width="200" height="50" as="geometry" /></mxCell>
+        <mxCell id="d_bc" value="blockchain-service" style="rounded=1;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="31"><mxGeometry x="140" y="555" width="200" height="40" as="geometry" /></mxCell>
+
+        <mxCell id="d_redis" value="redis&#10;세션 · 플레이 큐" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="31"><mxGeometry x="900" y="125" width="220" height="50" as="geometry" /></mxCell>
+        <mxCell id="d_minio" value="MinIO&#10;버킷 aicc-artworks&#10;원본은 온체인에 올리지 않는다 — 해시만" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="31"><mxGeometry x="900" y="200" width="220" height="70" as="geometry" /></mxCell>
+
+        <mxCell id="d_rule" value="DB 에 쓰는 주체는 Spring 하나다.&#10;Node(chain-listener)와 FastAPI(ml)는&#10;PostgreSQL 에 직접 붙지 않는다.&#10;Node 는 내부 REST 로 넘긴다.&#10;&#10;체인 이벤트 처리는 멱등하다 —&#10;tx_hash + log_index 가 유니크 키다." style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="31">
+          <mxGeometry x="900" y="300" width="220" height="150" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_mig" value="migration 순서 (deploy.sh 가 강제)&#10;app-migrator → db-accounts → blockchain-migrator → blockchain-db-account → 서비스 교체&#10;하나라도 실패하면 서비스는 바뀌지 않는다" style="rounded=1;html=1;whiteSpace=wrap;align=left;spacingLeft=10;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="31">
+          <mxGeometry x="140" y="660" width="980" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="g1" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_id" target="d_s1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g2" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_aw" target="d_s2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g3" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_ev" target="d_s3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g4" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_st" target="d_s4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g5" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_me" target="d_s5"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g6" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_app" target="d_s6"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g7" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="31" source="d_bc" target="d_bpg"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g8" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;" edge="1" parent="31" source="d_ev" target="d_redis"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="g9" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;" edge="1" parent="31" source="d_aw" target="d_minio"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
